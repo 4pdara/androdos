@@ -10,7 +10,6 @@
 #include <nativehelper/jni_macros.h>
 #include <nativehelper/ScopedPrimitiveArray.h>
 #include "ScopedBytes.h"
-#include "guest_proc.h"
 #include <nativehelper/ScopedUtfChars.h>
 #include <cstring>
 #include <algorithm>
@@ -120,6 +119,15 @@ jstring Linux_strerror(JNIEnv* env,jobject,jint number) {
     return env->NewStringUTF(message);
 }
 jobject open_text(JNIEnv* env,const std::string& text);
+// The /proc files of the app process, made by the VM module (guest_proc.cpp).
+bool proc_text(const char* guest,std::string& text) {
+    using Make=int (*)(const char*,void (*)(void*,const char*,size_t),void*);
+    static const Make make=[]()->Make {
+        HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+        return vm?reinterpret_cast<Make>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmProcText"))):nullptr;
+    }();
+    return make && make(guest,[](void* data,const char* bytes,size_t size){static_cast<std::string*>(data)->assign(bytes,size);},&text);
+}
 jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
     const jint access=flags&kO_ACCMODE;
     if((flags&~(kO_ACCMODE|kO_CLOEXEC|kO_NOFOLLOW|kO_CREAT|kO_EXCL|kO_TRUNC|kO_APPEND)) || (access!=kO_RDONLY && access!=kO_WRONLY && access!=kO_RDWR)) {
@@ -129,7 +137,7 @@ jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
     if(name && !writing) {
         ScopedUtfChars guest(env,name);if(!guest.c_str())return nullptr;
         std::string text;
-        if(!std::strncmp(guest.c_str(),"/proc/",6) && adr_proc::text(guest.c_str(),&text))return open_text(env,text);
+        if(!std::strncmp(guest.c_str(),"/proc/",6) && proc_text(guest.c_str(),text))return open_text(env,text);
     }
     if(!writing && (flags&(kO_CREAT|kO_TRUNC|kO_APPEND))){adr_java::errno_exception(env,"open read-only creation",kEINVAL);return nullptr;}
     std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
@@ -824,11 +832,13 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle
 // art/framework/windows-resource-jni.patch): the APK file the asset is stored
 // in, uncompressed, opened by androidfw, becomes a read-only descriptor of this
 // table, so the app reads it (FileInputStream, FileChannel.map) as on a device.
+// So does a file the Windows user chose to save to (framework_desktop.cpp),
+// writable as the engine opened it.
 // The table takes the handle in every case (closed on failure). -1 for a
 // handle that is not a regular disk file, or when the quota is reached.
-extern "C" __attribute__((visibility("default"))) jint AndroDosGuestAdoptReadOnlyFile(HANDLE handle) {
+extern "C" __attribute__((visibility("default"))) jint AndroDosGuestAdoptFile(HANDLE handle,jint writable,jint append) {
     if(!handle || handle==INVALID_HANDLE_VALUE)return -1;
-    auto entry=std::make_shared<Entry>();entry->handle=handle;entry->writable=false;
+    auto entry=std::make_shared<Entry>();entry->handle=handle;entry->writable=writable!=0;entry->append=append!=0;
     BY_HANDLE_FILE_INFORMATION info{};
     if(GetFileType(handle)!=FILE_TYPE_DISK || !GetFileInformationByHandle(handle,&info) || (info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))return -1;
     LARGE_INTEGER start{};
@@ -837,6 +847,7 @@ extern "C" __attribute__((visibility("default"))) jint AndroDosGuestAdoptReadOnl
     if(table.size()>=maximum_files || next_descriptor>static_cast<uint64_t>(std::numeric_limits<jint>::max()))return -1;
     const jint id=static_cast<jint>(next_descriptor++);table.emplace(id,entry);return id;
 }
+extern "C" __attribute__((visibility("default"))) jint AndroDosGuestAdoptReadOnlyFile(HANDLE handle){return AndroDosGuestAdoptFile(handle,0,0);}
 // Writes and syncs on owned descriptors for the standard-stream and
 // FileDescriptor natives registered elsewhere.
 jint AndroDosOwnedWriteBytes(JNIEnv* env,jobject fd,jobject data,jint offset,jint count){return write_file(env,fd,data,offset,count,false,0);}

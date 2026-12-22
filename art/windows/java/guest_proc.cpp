@@ -161,3 +161,10 @@ bool text(const std::string& guest,std::string* out) {
     return false;
 }
 }  // namespace adr_proc
+
+// For libjavacore.so (owned_files.cpp), which does not link this module:
+// hands the text over and answers 1, or 0 when it is none of these files.
+extern "C" int AndroDosArtVmProcText(const char* guest,void (*take)(void*,const char*,size_t),void* data) {
+    std::string text;if(!guest || !adr_proc::text(guest,&text))return 0;
+    take(data,text.data(),text.size());return 1;
+}

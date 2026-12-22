@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// What an app asks of the Windows user's desktop (art/framework/ACTIVITY-HOST.md,
+// "The Windows user's desktop"): opening a web link in the user's browser and
+// saving a file where the user chooses. The engine's part outside the
+// AppContainer. See desktop_request.cpp.
+#pragma once
+#include <windows.h>
+#include <atomic>
+#include <filesystem>
+#include <map>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace androdos {
+
+// One run-app process's requests: short lines of text on one inherited pipe,
+// answered one at a time on another. Nothing happens without the user: a link
+// opens after the user confirmed its address, a file is written where the
+// user chose in Windows' own Save dialog.
+class DesktopRequests {
+public:
+    // home: DATA_ROOT\APP_ID, which the app cannot write to; the files the
+    // user chose are remembered there, so the app can open them again in a
+    // later run (a persisted grant on a phone).
+    explicit DesktopRequests(std::filesystem::path home);
+    ~DesktopRequests();
+    DesktopRequests(const DesktopRequests&) = delete;
+    DesktopRequests& operator=(const DesktopRequests&) = delete;
+    HANDLE requests_for_child() const { return child_requests_; }
+    HANDLE answers_for_child() const { return child_answers_; }
+    // ANDRODOS_DESKTOP=<requests>,<answers>,<engine process id>.
+    std::vector<std::wstring> environment() const;
+    // After CreateProcess: the child ends are the app's now; process is where
+    // the handles of saved files go.
+    void start(HANDLE process);
+    // After the app process ended: closes an open dialog and stops.
+    void finish();
+
+private:
+    void serve();
+    std::string answer(const std::string& line);
+    std::string link(const std::string& url);
+    std::string save(const std::string& name);
+    std::string open(const std::string& arguments);
+    void recall();
+    void remember();
+    std::filesystem::path home_;
+    DWORD app_process_ = 0;
+    HANDLE requests_ = nullptr, answers_ = nullptr;
+    HANDLE child_requests_ = nullptr, child_answers_ = nullptr, app_ = nullptr;
+    std::thread thread_;
+    std::atomic<DWORD> thread_id_{0};
+    std::atomic<bool> finished_{false};
+    // The files the user chose; the app names them by number only. One opened
+    // in this run is held open, so that its name stays the user's choice.
+    struct File { std::wstring path; HANDLE handle = nullptr; };
+    std::map<unsigned, File> files_;
+    unsigned next_file_ = 0;
+};
+
+}  // namespace androdos

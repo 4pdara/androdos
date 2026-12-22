@@ -33,6 +33,8 @@ public final class HostDocumentsProvider extends FileSystemProvider {
     static final String ROOT_ID = "primary";
     /** Document IDs of files picked in Windows' Open dialog. */
     static final String WINDOWS_ID = "windows";
+    /** Document IDs of files the user chose to save to in Windows' Save dialog ({@link HostDesktop}). */
+    static final String SAVED_ID = "saved";
     private static final String[] ROOT_PROJECTION = {
             Root.COLUMN_ROOT_ID, Root.COLUMN_FLAGS, Root.COLUMN_ICON, Root.COLUMN_TITLE,
             Root.COLUMN_DOCUMENT_ID, Root.COLUMN_AVAILABLE_BYTES,
@@ -160,6 +162,67 @@ public final class HostDocumentsProvider extends FileSystemProvider {
     /** The path of a shared-storage file relative to the root ("" for the root). */
     String getDocIdForFileForPicker(File file) throws FileNotFoundException {
         return getDocIdForFile(file).substring(ROOT_ID.length() + 1);
+    }
+
+    // ---- Files of the Windows user the app may write (HostDesktop): no
+    // place in the guest's file system, only what the engine opens.
+
+    private static String saved(String docId) {
+        return docId != null && docId.startsWith(SAVED_ID + ":") ? docId.substring(SAVED_ID.length() + 1) : null;
+    }
+
+    /** The document URI of a file chosen in Windows' Save dialog. */
+    static Uri savedDocument(String id) {
+        return DocumentsContract.buildDocumentUri(AUTHORITY, SAVED_ID + ":" + id);
+    }
+
+    private static String type(String name) {
+        int dot = name.lastIndexOf('.');
+        String type = dot < 0 ? null : android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT));
+        return type != null ? type : "application/octet-stream";
+    }
+
+    @Override
+    public Cursor queryDocument(String docId, String[] projection) throws FileNotFoundException {
+        String id = saved(docId);
+        if (id == null) {
+            return super.queryDocument(docId, projection);
+        }
+        String name = id.substring(id.indexOf('/') + 1);
+        MatrixCursor result = new MatrixCursor(projection != null ? projection : DOCUMENT_PROJECTION);
+        MatrixCursor.RowBuilder row = result.newRow();
+        try (android.os.ParcelFileDescriptor file = openDocument(docId, "r", null)) {
+            android.system.StructStat stat = android.system.Os.fstat(file.getFileDescriptor());
+            row.add(Document.COLUMN_DOCUMENT_ID, docId);
+            row.add(Document.COLUMN_DISPLAY_NAME, name);
+            row.add(Document.COLUMN_MIME_TYPE, type(name));
+            row.add(Document.COLUMN_SIZE, stat.st_size);
+            row.add(Document.COLUMN_LAST_MODIFIED, stat.st_mtime * 1000L);
+            row.add(Document.COLUMN_FLAGS, Document.FLAG_SUPPORTS_WRITE);
+        } catch (IOException | android.system.ErrnoException e) {
+            throw new FileNotFoundException("Missing file for " + docId);
+        }
+        return result;
+    }
+
+    @Override
+    public String getDocumentType(String docId) throws FileNotFoundException {
+        String id = saved(docId);
+        return id == null ? super.getDocumentType(docId) : type(id);
+    }
+
+    @Override
+    public android.os.ParcelFileDescriptor openDocument(String docId, String mode, android.os.CancellationSignal signal)
+            throws FileNotFoundException {
+        String id = saved(docId);
+        return id == null ? super.openDocument(docId, mode, signal)
+                : new android.os.ParcelFileDescriptor(HostDesktop.open(id, mode));
+    }
+
+    @Override
+    public boolean isChildDocument(String parentDocId, String docId) {
+        return saved(docId) == null && saved(parentDocId) == null && super.isChildDocument(parentDocId, docId);
     }
 
     @Override

@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.host;
+
+import android.app.Activity;
+import android.app.ActivityThread;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+
+import java.io.FileDescriptor;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The Windows user's desktop for the app (art/framework/ACTIVITY-HOST.md,
+ * "The Windows user's desktop"): what other apps of a phone do for it. A web
+ * link opens in the user's browser, after the user confirmed its address; a
+ * shared file is saved where the user chooses in Windows' Save dialog, shared
+ * text goes to the clipboard; a chooser shows no list, it goes straight to
+ * what can be done. The engine does the first two outside the AppContainer
+ * (engine/src/desktop_request.cpp) and shows its own dialogs.
+ */
+final class HostDesktop {
+    private HostDesktop() {}
+
+    /** Whether the engine offers the desktop to this run (product runs). */
+    static native boolean available();
+
+    /** One request line and its answer; waits for the user (never on the main thread). */
+    private static native byte[] request(byte[] line);
+
+    /** A descriptor for a file handle the engine gave this process, or -1. */
+    private static native int adopt(long handle, boolean writable, boolean append);
+
+    private static String ask(String line) {
+        byte[] answer = request(line.replace('\n', ' ').replace('\r', ' ').getBytes(StandardCharsets.UTF_8));
+        String text = answer == null ? "failed" : new String(answer, StandardCharsets.UTF_8);
+        int space = line.indexOf(' ');
+        int end = text.indexOf(' ');
+        HostLog.record("desktop." + (space < 0 ? line : line.substring(0, space)) + " " + (end < 0 ? text : text.substring(0, end)));
+        return text;
+    }
+
+    // ---- Intents other apps of a phone would answer.
+
+    private static boolean web(Uri data) {
+        String scheme = data == null || data.getScheme() == null ? "" : data.getScheme().toLowerCase(Locale.ROOT);
+        return "http".equals(scheme) || "https".equals(scheme);
+    }
+
+    /** Whether the host answers this intent (only when the app has no activity for it). */
+    static boolean handles(Intent intent) {
+        if (intent == null || intent.getPackage() != null || !available()) {
+            return false;
+        }
+        String action = intent.getAction();
+        return Intent.ACTION_VIEW.equals(action) && web(intent.getData()) || Intent.ACTION_CHOOSER.equals(action)
+                || Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
+    }
+
+    /** Whether an activity this component resolves to is the host's answer. */
+    static boolean is(ActivityInfo info) {
+        return info != null && HostDesktop.class.getName().equals(info.name);
+    }
+
+    /** The answer as a component of the app (resolved, never launched). */
+    static ResolveInfo resolveInfo(ApplicationInfo app) {
+        ResolveInfo resolved = HostPermissionRequest.resolveInfo(app);
+        resolved.activityInfo.name = HostDesktop.class.getName();
+        return resolved;
+    }
+
+    /** What the chooser was made for; null without one. */
+    static Intent chosen(Intent chooser) {
+        return chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+    }
+
+    /** Does what the intent asks, off the main thread. */
+    static void answer(final Intent intent) {
+        Thread thread = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    act(intent);
+                } catch (RuntimeException e) {  // never the app's failure
+                    HostLog.record("desktop.answer " + e);
+                    HostToast.show(text("failed"));
+                }
+            }
+        }, "AndroDos desktop");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private static void act(Intent intent) {
+        String action = intent == null ? null : intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && web(intent.getData())) {
+            if (ask("link " + ascii(intent.getData().toString())).equals("failed")) {
+                HostToast.show(text("no-link"));
+            }
+            return;
+        }
+        if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            List<Uri> files = new ArrayList<>();
+            if (Intent.ACTION_SEND.equals(action)) {
+                Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+                if (one != null) {
+                    files.add(one);
+                }
+            } else {
+                List<Uri> several = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class);
+                if (several != null) {
+                    files.addAll(several);
+                }
+            }
+            for (Uri file : files) {
+                if (!save(file)) {
+                    return;  // the user cancelled: the rest are not asked about
+                }
+            }
+            CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (files.isEmpty() && shared != null) {
+                Context context = ActivityThread.currentApplication();
+                context.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(null, shared));
+                HostToast.show(text("copied"));
+                return;
+            }
+            if (!files.isEmpty()) {
+                return;
+            }
+        }
+        HostToast.show(text("nothing"));
+    }
+
+    /** The address as a browser sends it: everything but plain ASCII percent-encoded. */
+    private static String ascii(String address) {
+        StringBuilder result = new StringBuilder();
+        for (byte b : address.getBytes(StandardCharsets.UTF_8)) {
+            int c = b & 0xff;
+            if (c < 0x21 || c > 0x7e || "\"<>`^|\\{}".indexOf(c) >= 0) {
+                result.append(String.format(Locale.ROOT, "%%%02X", c));
+            } else {
+                result.append((char) c);
+            }
+        }
+        return result.toString();
+    }
+
+    /** Saves a shared file where the user chooses; false when the user cancelled. */
+    private static boolean save(Uri file) {
+        ContentResolver resolver = ActivityThread.currentApplication().getContentResolver();
+        String name = file.getLastPathSegment();
+        try (Cursor cursor = resolver.query(file, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) {
+                name = cursor.getString(0);
+            }
+        } catch (RuntimeException e) {
+            HostLog.record("desktop.name " + e);
+        }
+        try (InputStream in = resolver.openInputStream(file)) {
+            if (in == null) {
+                throw new FileNotFoundException();
+            }
+            String id = choose(name == null ? "" : name);
+            if (id == null) {
+                return false;
+            }
+            try (OutputStream out = new FileOutputStream(open(id, "wt"))) {
+                in.transferTo(out);
+            }
+            HostToast.show(text("saved"));
+        } catch (IOException | RuntimeException e) {
+            HostLog.record("desktop.save " + e);
+            HostToast.show(text("failed"));
+        }
+        return true;
+    }
+
+    // ---- Files the user chose to save to: "<number>/<name>".
+
+    /** Windows' Save dialog: the new file's id, or null when the user cancelled. */
+    static String choose(String suggested) throws IOException {
+        String answer = ask("save " + suggested);
+        if (answer.equals("cancelled")) {
+            return null;
+        }
+        String[] parts = answer.split(" ", 3);
+        if (parts.length != 3 || !parts[0].equals("chosen")) {
+            throw new IOException("The file could not be created");
+        }
+        return parts[1] + "/" + parts[2];
+    }
+
+    /** Opens it ({@code mode} as ContentResolver's). */
+    static FileDescriptor open(String id, String mode) throws FileNotFoundException {
+        String number = id.substring(0, Math.max(0, id.indexOf('/')));
+        boolean append = mode.indexOf('a') >= 0;
+        boolean write = append || mode.indexOf('w') >= 0;
+        boolean read = mode.indexOf('r') >= 0;
+        // "w" truncates, as ParcelFileDescriptor.parseMode has it.
+        boolean truncate = mode.indexOf('t') >= 0 || write && !read && !append;
+        String answer = number.matches("[0-9]{1,6}")
+                ? ask("open " + number + " " + (read ? "r" : "") + (write ? "w" : "") + (truncate && write ? " t" : "")) : "failed";
+        int descriptor = -1;
+        if (answer.startsWith("handle ")) {
+            descriptor = adopt(Long.parseLong(answer.substring(7)), write, append);
+        }
+        if (descriptor < 0) {
+            throw new FileNotFoundException("The file is not available");
+        }
+        FileDescriptor result = new FileDescriptor();
+        result.setInt$(descriptor);
+        return result;
+    }
+
+    static String text(String key) {
+        String language = Locale.getDefault().getLanguage();
+        boolean hebrew = "iw".equals(language) || "he".equals(language);
+        switch (key) {
+            case "saved": return hebrew ? "הקובץ נשמר" : "File saved";
+            case "copied": return hebrew ? "הטקסט הועתק" : "Text copied";
+            case "no-link": return hebrew ? "לא ניתן לפתוח את הקישור" : "The link cannot be opened";
+            case "nothing": return hebrew ? "אין אפליקציה שיכולה לבצע את הפעולה" : "No app can do this";
+            case "failed": return hebrew ? "הפעולה נכשלה" : "This did not work";
+            case "settings": return hebrew ? "ההגדרה הזו לא קיימת ב‑AndroDos" : "AndroDos does not have this setting";
+            default: return key;
+        }
+    }
+
+    /** The result of an activity the user left without choosing anything. */
+    static final int RESULT = Activity.RESULT_CANCELED;
+}

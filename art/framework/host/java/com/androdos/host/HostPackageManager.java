@@ -554,6 +554,11 @@ final class HostPackageManager extends IPackageManager.Default {
             found.add(HostDocumentPicker.resolveInfo(applicationInfo(0)));
         }
         // The permission and role requests (PermissionController's role on a device).
+        if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDesktop.handles(intent)) {
+            // What other apps of a phone would answer: links, sharing, choosers.
+            found = new ArrayList<>();
+            found.add(HostDesktop.resolveInfo(applicationInfo(0)));
+        }
         if (found.isEmpty() && intent != null && intent.getComponent() == null && HostPermissionRequest.handles(intent)) {
             found = new ArrayList<>();
             found.add(HostPermissionRequest.resolveInfo(applicationInfo(0)));

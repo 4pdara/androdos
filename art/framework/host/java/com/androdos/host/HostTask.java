@@ -140,7 +140,30 @@ final class HostTask {
     /** IActivityTaskManager.startActivity from the app. */
     static int startActivity(Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode) {
         ResolveInfo resolved = HostActivityLauncher.packages().resolveIntent(intent, resolvedType, 0, 0);
+        if (resolved != null && HostDesktop.is(resolved.activityInfo) && Intent.ACTION_CHOOSER.equals(intent.getAction())) {
+            // A chooser never fails on a phone: the one thing that can answer
+            // it is started (an activity of the app, a file picker, or the
+            // host below), else the user is told that nothing can.
+            Intent chosen = HostDesktop.chosen(intent);
+            ResolveInfo inner = chosen == null || Intent.ACTION_CHOOSER.equals(chosen.getAction()) ? null
+                    : HostActivityLauncher.packages().resolveIntent(chosen, chosen.resolveTypeIfNeeded(
+                            android.app.ActivityThread.currentApplication().getContentResolver()), 0, 0);
+            HostLog.record("task.chooser " + chosen + " -> " + (inner == null || inner.activityInfo == null ? "nothing" : inner.activityInfo.name));
+            if (inner != null && inner.activityInfo != null) {
+                intent = new Intent(chosen).addFlags(intent.getFlags());
+                resolved = inner;
+            }
+        }
         if (resolved == null || resolved.activityInfo == null) {
+            String action = intent.getAction();
+            if (action != null && action.startsWith("android.settings.") && HostDesktop.available()) {
+                // Every phone has these screens, so apps open them without a
+                // check; there is no such setting here, and the user is told.
+                HostLog.record("task.settings " + action);
+                answered(resultTo, resultWho, requestCode, HostDesktop.RESULT, null);
+                HostToast.show(HostDesktop.text("settings"));
+                return ActivityManager.START_SUCCESS;
+            }
             HostLog.record("task.startActivity unresolved " + intent);
             return ActivityManager.START_INTENT_NOT_RESOLVED;
         }
@@ -152,6 +175,12 @@ final class HostTask {
             if (target != null) {
                 info = target;
             }
+        }
+        if (HostDesktop.is(info)) {
+            // Other apps of a phone would answer it; nothing of theirs comes back.
+            answered(resultTo, resultWho, requestCode, HostDesktop.RESULT, null);
+            HostDesktop.answer(new Intent(intent));
+            return ActivityManager.START_SUCCESS;
         }
         Intent launch = new Intent(intent);
         launch.setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
@@ -194,6 +223,27 @@ final class HostTask {
         }
         post();
         return ActivityManager.START_SUCCESS;
+    }
+
+    /** The result of a request the host answered itself, for the activity that made it. */
+    private static void answered(IBinder resultTo, String resultWho, int requestCode, int code, Intent data) {
+        synchronized (LOCK) {
+            Record caller = resultTo != null ? find(resultTo) : null;
+            if (caller != null && requestCode >= 0) {
+                caller.results.add(new ResultInfo(resultWho, requestCode, code, data));
+            }
+        }
+        post();
+    }
+
+    /** The activity in front, when it is resumed (main thread). */
+    static android.app.Activity front() {
+        IBinder token;
+        synchronized (LOCK) {
+            Record top = top();
+            token = top == null || top.finishing || top.state != State.RESUMED ? null : top.token;
+        }
+        return token == null ? null : ActivityThread.currentActivityThread().getActivity(token);
     }
 
     /** IActivityClientController.finishActivity: a result goes to the caller when it resumes. */

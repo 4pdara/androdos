@@ -202,10 +202,14 @@ try:
     command("diagnostics", str(out / "diagnostics.json"))
     assert "com.ath0.rpn" not in (out / "diagnostics.json").read_text()
     assert json.loads((out / "diagnostics.json").read_text(encoding="utf-8"))["EngineConfigured"] is True
+    # Removing an app takes its data and its stored APK with it, as a phone uninstalls.
+    data = root / "data" / app["Id"]
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "left.txt").write_text("the app's file", encoding="utf-8")
     command("remove", app["Id"])
     assert json.loads(command("list").stdout) == []
-    assert cached.exists()
-    summary["library_removal_retains_engine_data"] = True
+    assert not cached.exists() and not data.exists(), "Removing an app left its files"
+    summary["library_removal_deletes_app_files"] = True
     # The store against the real F-Droid: the signed index, a search, and an app downloaded, checked and imported.
     refreshed = json.loads(command("store", "refresh").stdout)
     assert refreshed["Apps"] > 3000, refreshed

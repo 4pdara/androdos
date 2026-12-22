@@ -47,6 +47,10 @@ import java.util.Locale;
  * is returned as a document of {@link HostDocumentsProvider}. When the user
  * cancels it, the picker over the app's shared storage stays, with a button
  * that opens the dialog again; with nothing there, the picker closes.
+ *
+ * <p>Creating starts with Windows' own Save dialog in the same way
+ * ({@link HostDesktop}): the app gets the file the user chose, to write and,
+ * in later runs too, to open again.
  */
 public final class HostDocumentPicker extends Activity {
     private boolean create;
@@ -103,6 +107,7 @@ public final class HostDocumentPicker extends Activity {
             case "storage": return hebrew ? "אחסון פנימי" : french ? "Mémoire interne" : "Internal storage";
             case "up": return hebrew ? "↑ תיקייה למעלה" : french ? "↑ Dossier parent" : "↑ Up";
             case "computer": return hebrew ? "קובץ מהמחשב…" : french ? "Fichier de l’ordinateur…" : "File on this computer…";
+            case "to-computer": return hebrew ? "שמירה במחשב…" : french ? "Enregistrer sur l’ordinateur…" : "Save on this computer…";
             case "waiting": return hebrew ? "בוחרים קובץ בחלון של Windows…"
                     : french ? "Choisissez un fichier dans la fenêtre de Windows…" : "Choose a file in the Windows window…";
             default: return key;
@@ -136,8 +141,7 @@ public final class HostDocumentPicker extends Activity {
             name = new EditText(this);
             name.setSingleLine(true);
             name.setInputType(InputType.TYPE_CLASS_TEXT);
-            String suggested = intent.getStringExtra(Intent.EXTRA_TITLE);
-            name.setText(suggested != null && !suggested.isEmpty() ? suggested : "document");
+            name.setText(suggestedName());
             // Enter (or the keyboard's Done) saves, as the Save button does.
             name.setImeOptions(EditorInfo.IME_ACTION_DONE);
             name.setOnEditorActionListener(new TextView.OnEditorActionListener() {
@@ -173,9 +177,9 @@ public final class HostDocumentPicker extends Activity {
             }
         });
         buttons.addView(cancel);
-        if (!create && HostWindowsFiles.available()) {
+        if (create ? HostDesktop.available() : HostWindowsFiles.available()) {
             computer = new Button(this);
-            computer.setText(text("computer"));
+            computer.setText(text(create ? "to-computer" : "computer"));
             computer.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     openWindows(false);
@@ -217,7 +221,20 @@ public final class HostDocumentPicker extends Activity {
         HostLog.record("picker.windows");
         Thread thread = new Thread(new Runnable() {
             @Override public void run() {
-                final File chosen = HostWindowsFiles.open();
+                Uri document = null;
+                try {
+                    if (create) {
+                        String id = HostDesktop.choose(suggestedName());
+                        document = id == null ? null : HostDocumentsProvider.savedDocument(id);
+                    } else {
+                        File file = HostWindowsFiles.open();
+                        document = file == null ? null : documents.windowsDocument(file);
+                    }
+                } catch (Exception e) {
+                    HostLog.record("picker.windows " + e);
+                    HostToast.show(HostDesktop.text("failed"));
+                }
+                final Uri chosen = document;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         windowsChosen(chosen, first);
@@ -229,19 +246,20 @@ public final class HostDocumentPicker extends Activity {
         thread.start();
     }
 
-    private void windowsChosen(File chosen, boolean first) {
+    private String suggestedName() {
+        String suggested = getIntent().getStringExtra(Intent.EXTRA_TITLE);
+        return suggested != null && !suggested.isEmpty() ? suggested : "document";
+    }
+
+    private void windowsChosen(Uri chosen, boolean first) {
         windowsOpen = false;
         if (isFinishing() || isDestroyed() || delivered) {
             return;
         }
         computer.setEnabled(true);
         if (chosen != null) {
-            try {
-                deliver(documents.windowsDocument(chosen), false);
-                return;
-            } catch (Exception e) {
-                HostLog.record("picker.windows " + e);
-            }
+            deliver(chosen, create);
+            return;
         }
         if (first && entries.isEmpty()) {
             setResult(RESULT_CANCELED);

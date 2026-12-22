@@ -47,6 +47,77 @@ final class HostNotificationManager extends INotificationManager.Default {
         return false;
     }
 
+    private static long duration(int duration) {
+        return duration == android.widget.Toast.LENGTH_LONG ? 3500 : 2000;
+    }
+
+    /** A text toast, shown by the host as SystemUI does (HostToast). */
+    @Override
+    public boolean enqueueTextToast(String pkg, IBinder token, CharSequence text, int duration, boolean isUiContext,
+            int displayId, final android.app.ITransientNotificationCallback callback) {
+        HostLog.record("notification.enqueueTextToast");
+        if (!HostActivityLauncher.interactive()) {
+            return true;
+        }
+        HostToast.show(token, text, duration(duration), callback == null ? null : new Runnable() {
+            @Override public void run() {
+                try {
+                    callback.onToastShown();
+                } catch (android.os.RemoteException e) {
+                    HostLog.record("toast.callback " + e);
+                }
+            }
+        }, callback == null ? null : new Runnable() {
+            @Override public void run() {
+                try {
+                    callback.onToastHidden();
+                } catch (android.os.RemoteException e) {
+                    HostLog.record("toast.callback " + e);
+                }
+            }
+        });
+        return true;
+    }
+
+    /** A toast with the app's own view: the app shows it itself, over the activity in front, for as long as it is told. */
+    @Override
+    public boolean enqueueToast(String pkg, IBinder token, final android.app.ITransientNotification callback, final int duration,
+            boolean isUiContext, int displayId) {
+        HostLog.record("notification.enqueueToast");
+        if (!HostActivityLauncher.interactive() || callback == null) {
+            return true;
+        }
+        HostActivityLauncher.post(new Runnable() {
+            @Override public void run() {
+                android.app.Activity activity = HostTask.front();
+                if (activity == null) {
+                    return;
+                }
+                try {
+                    callback.show(activity.getActivityToken());
+                } catch (android.os.RemoteException e) {
+                    HostLog.record("toast.callback " + e);
+                    return;
+                }
+                activity.getWindow().getDecorView().postDelayed(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            callback.hide();
+                        } catch (android.os.RemoteException e) {
+                            HostLog.record("toast.callback " + e);
+                        }
+                    }
+                }, duration(duration));
+            }
+        });
+        return true;
+    }
+
+    @Override
+    public void cancelToast(String pkg, IBinder token) {
+        HostToast.cancel(token);
+    }
+
     private final Map<String, NotificationChannel> channels = new LinkedHashMap<>();
     private final Map<String, NotificationChannelGroup> groups = new LinkedHashMap<>();
 

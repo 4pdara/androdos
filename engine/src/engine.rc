@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+// AndroDos.Engine.exe's icon, name and version, as Explorer and Task Manager
+// show them: every running app is a process of this program.
+#include <winver.h>
+1 ICON "../../src/AndroDos.Desktop/Assets/AndroDos.ico"
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0,8,0,0
+PRODUCTVERSION 0,8,0,0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "000004b0"
+    BEGIN
+      VALUE "CompanyName", "AndroDos"
+      VALUE "FileDescription", "AndroDos"
+      VALUE "FileVersion", "0.8.0"
+      VALUE "InternalName", "AndroDos.Engine"
+      VALUE "LegalCopyright", "Copyright 2026 AndroDos contributors"
+      VALUE "OriginalFilename", "AndroDos.Engine.exe"
+      VALUE "ProductName", "AndroDos"
+      VALUE "ProductVersion", "0.8.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0, 1200
+  END
+END

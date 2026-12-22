@@ -742,7 +742,15 @@ final class HostWindowSession extends IWindowSession.Default {
             HostLog.record("compositor.window " + shown[0] + "x" + shown[1] + " equal=" + shown[2] + " visible=" + shown[3]);
         }
         // The shown window is the top window: the window manager focuses it.
-        if (layer != null && !HostCompositor.focus(layer, true)) {
+        // One that takes no focus (a toast, a list of suggestions) leaves it
+        // where it was, unless it is the activity's own window.
+        boolean focusable;
+        synchronized (layers) {
+            WindowManager.LayoutParams p = params.get(window.asBinder());
+            focusable = p == null || (p.flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) == 0
+                    || p.type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION || !HostActivityLauncher.interactive();
+        }
+        if (layer != null && focusable && !HostCompositor.focus(layer, true)) {
             HostLog.record("compositor.focus failed");
         }
         HostActivityLauncher.windowDrawn(frame, shown, layer);

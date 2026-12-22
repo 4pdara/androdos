@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+// The checks of what an app sends to the desktop (engine/src/desktop_text.cpp).
+#include "../src/desktop_text.h"
+#include <cstdio>
+
+int main() {
+    using androdos::suggested_name;
+    using androdos::web_link;
+    int failures = 0;
+    const auto expect = [&](bool ok, const char* what) {
+        if (!ok) { std::printf("FAILED %s\n", what); ++failures; }
+    };
+    for (const char* good : {"https://organicmaps.app/", "HTTP://example.com", "http://127.0.0.1:8080/a?b=c&d=%D7%90#e", "https://a.b/x@y",
+                             "https://example.com?q=1"})
+        expect(web_link(good), good);
+    for (const char* bad : {"", "https://", "https:///x", "http://:80/", "ftp://a/", "file:///C:/Windows/notepad.exe", "javascript:alert(1)",
+                            "https://a b/", "https://a/\"&calc", "https://bank.example@evil.example/", "https://a/\\\\x", "https://a/\n", "https://\xd7\x90/",
+                            "ms-settings:x", " https://a/", "calc.exe", "https\x1a//a"})
+        expect(!web_link(bad), bad);
+    expect(web_link("https://a/" + std::string(2038, 'x')) && !web_link("https://a/" + std::string(2039, 'x')), "length");
+    const struct { const wchar_t* given; const wchar_t* expected; const char* what; } names[] = {
+        {L"\u05E1\u05E4\u05E8.pdf", L"\u05E1\u05E4\u05E8.pdf", "hebrew"},
+        {L"..\\..\\Startup\\run.bat", L"run.bat", "backslashes"}, {L"/etc/a.txt", L"a.txt", "slashes"},
+        {L"a:b*?.txt", L"a_b__.txt", "characters"}, {L"photo\u202Egpj.exe", L"photogpj.exe", "turned text"},
+        {L"con.txt", L"_con.txt", "device"}, {L"COM1", L"_COM1", "port"}, {L"name. . ", L"name", "end"}, {L"", L"document", "empty"},
+        {L"a\\", L"document", "folder"}, {L"line\r\nbreak.txt", L"linebreak.txt", "line"}};
+    for (const auto& n : names) expect(suggested_name(n.given) == n.expected, n.what);
+    const std::wstring longest = suggested_name(std::wstring(300, L'a') + L".json");
+    expect(longest.size() == 120 && longest.substr(115) == L".json", "long name");
+    std::printf("%s\n", failures ? "desktop text: FAILED" : "desktop text: ok");
+    return failures ? 1 : 0;
+}
