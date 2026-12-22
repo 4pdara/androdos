@@ -9,7 +9,10 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
-import android.widget.TextView;
+import android.view.ContextMenu;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.EditText;
 
 import java.io.File;
 
@@ -22,14 +25,32 @@ import java.io.File;
  */
 final class Clips {
     private static final Handler main = new Handler(Looper.getMainLooper());
-    private static final String[] STEPS = {"read", "own", "sensitive", "other", "background", "large"};
+    private static final String[] STEPS = {"read", "own", "sensitive", "other", "background", "large", "menu"};
+
+    private static ContextMenu menu;
 
     private Clips() {}
 
     static void start(Activity activity) {
-        TextView view = new TextView(activity);
-        view.setText("Clips");
+        final EditText view = new EditText(activity);
+        view.setText("Clips העתקה");
+        view.setSelectAllOnFocus(true);
+        view.setOnCreateContextMenuListener(new View.OnCreateContextMenuListener() {
+            @Override public void onCreateContextMenu(ContextMenu made, View on, ContextMenu.ContextMenuInfo info) {
+                menu = made;  // the text's own items are in it already
+            }
+        });
         activity.setContentView(view);
+        view.requestFocus();
+        main.postDelayed(new Runnable() {
+            @Override public void run() {  // where the text is, for the script's right click
+                int[] at = new int[2];
+                view.getLocationInWindow(at);
+                int x = at[0] + view.getTotalPaddingLeft() + (int) view.getLayout().getPrimaryHorizontal(2);
+                int y = at[1] + view.getTotalPaddingTop() + view.getLayout().getHeight() / 2;
+                AppsActivity.record(activity, "clip_point", x + " " + y);
+            }
+        }, 1500);
         await(activity, 0);
     }
 
@@ -82,6 +103,16 @@ final class Clips {
                 String wrong = clipboard.hasText() || clipboard.getPrimaryClip().getItemAt(0).getUri() == null ? "read in the background; " : "";
                 clipboard.setPrimaryClip(ClipData.newPlainText("", "app from the background"));
                 return wrong + text(clipboard, "app from the background", false);
+            }
+            case "menu": {  // the script pressed the right mouse button on the text
+                if (menu == null || menu.findItem(android.R.id.paste) == null && menu.findItem(android.R.id.copy) == null) {
+                    return "no context menu" + (menu == null ? "" : " with copy or paste, " + menu.size());
+                }
+                MenuItem copy = menu.findItem(android.R.id.copy);
+                if (copy == null || !copy.isEnabled() || !menu.performIdentifierAction(android.R.id.copy, 0)) {
+                    return "copy " + copy;
+                }
+                return text(clipboard, "Clips העתקה", false);
             }
             default: {
                 String wrong = clipboard.getPrimaryClip() == null ? "" : "a text without limit; ";

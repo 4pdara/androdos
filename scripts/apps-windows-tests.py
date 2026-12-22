@@ -56,7 +56,7 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
 CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'bitmap_parcel', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
+          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'bitmap_parcel', 'media_router', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
           'fonts', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 KEPT = {'ספר מהאפליקציה.pdf': '%PDF של האפליקציה\n'.encode('utf-8'), 'saved picture.png': b'by its path\n'}
@@ -433,6 +433,14 @@ def clips_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         step('background', clipboard.window, ('windows not for the background', plain))
         clipboard.write('x' * 1000001)
         step('large', window, none)
+        # The right mouse button on a selected text: its context menu, with Copy.
+        x, y = map(int, said('clip_point').split())
+        for message, buttons in ((0x0204, 2), (0x0205, 0)):  # WM_RBUTTONDOWN, WM_RBUTTONUP
+            ui.user.PostMessageW(window, message, buttons, y << 16 | x)
+            time.sleep(0.1)
+        time.sleep(2)
+        (out / 'context-menu.bmp').write_bytes(ui.capture(window))
+        step('menu', window, ('Clips העתקה', plain))
         record['report'] = pick.read_report(files / 'apps.txt')
         if alive():
             ui.close(window)

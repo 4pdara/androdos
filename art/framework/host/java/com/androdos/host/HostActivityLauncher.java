@@ -402,6 +402,9 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostDevicePolicyManager.SERVICE, new HostDevicePolicyManager().asBinder());
             // MediaSession (Auxio's and Transistor's playback services, matrix run 49278704350).
             HostServiceManager.register(HostMediaSessionService.SERVICE, new HostMediaSessionService().asBinder());
+            // MediaRouter and MediaRouter2 (what apps that cast to a TV open with): the PC's sound only.
+            HostServiceManager.register(HostMediaRouterService.SERVICE, new HostMediaRouterService().asBinder());
+            HostServiceManager.register(HostVpnManager.SERVICE, new HostVpnManager().asBinder());
             // LocationManager (Organic Maps' application, matrix run 49305481314): the PC's location, through the engine.
             HostServiceManager.register(HostLocationManager.SERVICE, new HostLocationManager().asBinder());
             // CameraManager: the PC's webcam, through the engine (art/framework/CAMERA-HOST.md).

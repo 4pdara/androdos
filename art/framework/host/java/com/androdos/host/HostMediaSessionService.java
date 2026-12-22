@@ -1,23 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.host;
 
+import android.app.ActivityThread;
 import android.app.PendingIntent;
 import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ParceledListSlice;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
+import android.media.Rating;
+import android.media.VolumeProvider;
 import android.media.session.ISession;
 import android.media.session.ISessionCallback;
 import android.media.session.ISessionController;
 import android.media.session.ISessionControllerCallback;
 import android.media.session.ISessionManager;
+import android.media.session.MediaController;
 import android.media.session.MediaSession;
+import android.media.session.ParcelableListBinder;
 import android.media.session.PlaybackState;
+import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.RemoteException;
+import android.os.ResultReceiver;
+import android.view.KeyEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Host side of {@code ISessionManager} ({@code media_session}), which
@@ -81,6 +95,13 @@ final class HostMediaSessionService extends ISessionManager.Default {
         MediaMetadata metadata;
         PlaybackState playbackState;
         CharSequence queueTitle;
+        List<MediaSession.QueueItem> queue;
+        boolean remote;
+        AudioAttributes attributes;
+        int volumeControl;
+        int volumeMax;
+        int volume;
+        String volumeId;
         Bundle extras;
         int ratingType;
 
@@ -165,13 +186,95 @@ final class HostMediaSessionService extends ISessionManager.Default {
         }
 
         @Override
-        public synchronized void setQueueTitle(CharSequence title) {
-            queueTitle = title;
+        public void sendEvent(String event, Bundle data) {
+            for (ISessionControllerCallback cb : listeners()) {
+                try {
+                    cb.onEvent(event, data);
+                } catch (RemoteException e) {
+                    unregister(cb);
+                }
+            }
+        }
+
+        /** The queue comes through a binder of its own, in parts when it is long (MediaSession.setQueue). */
+        @Override
+        public IBinder getBinderForSetQueue() {
+            return new ParcelableListBinder<MediaSession.QueueItem>(MediaSession.QueueItem.class,
+                    new Consumer<List<MediaSession.QueueItem>>() {
+                        @Override
+                        public void accept(List<MediaSession.QueueItem> list) {
+                            changeQueue(new ArrayList<>(list));
+                        }
+                    });
         }
 
         @Override
-        public synchronized void setExtras(Bundle extras) {
-            this.extras = extras;
+        public void resetQueue() {
+            changeQueue(null);
+        }
+
+        private void changeQueue(List<MediaSession.QueueItem> list) {
+            synchronized (this) {
+                queue = list;
+            }
+            for (ISessionControllerCallback cb : listeners()) {
+                try {
+                    cb.onQueueChanged(list == null ? null : new ParceledListSlice<>(list));
+                } catch (RemoteException e) {
+                    unregister(cb);
+                }
+            }
+        }
+
+        @Override
+        public void setQueueTitle(CharSequence title) {
+            synchronized (this) {
+                queueTitle = title;
+            }
+            for (ISessionControllerCallback cb : listeners()) {
+                try {
+                    cb.onQueueTitleChanged(title);
+                } catch (RemoteException e) {
+                    unregister(cb);
+                }
+            }
+        }
+
+        @Override
+        public void setExtras(Bundle extras) {
+            synchronized (this) {
+                this.extras = extras == null ? null : new Bundle(extras);
+            }
+            for (ISessionControllerCallback cb : listeners()) {
+                try {
+                    cb.onExtrasChanged(extras);
+                } catch (RemoteException e) {
+                    unregister(cb);
+                }
+            }
+        }
+
+        @Override
+        public synchronized void setPlaybackToLocal(AudioAttributes attributes) {
+            remote = false;
+            this.attributes = attributes;
+        }
+
+        @Override
+        public synchronized void setPlaybackToRemote(int control, int max, String controlId) {
+            remote = true;
+            volumeControl = control;
+            volumeMax = max;
+            volumeId = controlId;
+        }
+
+        @Override
+        public synchronized void setCurrentVolume(int currentVolume) {
+            volume = currentVolume;
+        }
+
+        private synchronized List<ISessionControllerCallback> listeners() {
+            return new ArrayList<>(callbacks);
         }
 
         @Override
@@ -289,6 +392,13 @@ final class HostMediaSessionService extends ISessionManager.Default {
             }
         }
 
+        @Override
+        public ParceledListSlice getQueue() {
+            synchronized (session) {
+                return session.queue == null ? null : new ParceledListSlice<>(session.queue);
+            }
+        }
+
         // Transport controls, as MediaSessionRecord forwards them to the session's callback.
         @Override
         public void play(String packageName) throws RemoteException {
@@ -318,6 +428,125 @@ final class HostMediaSessionService extends ISessionManager.Default {
         @Override
         public void seekTo(String packageName, long pos) throws RemoteException {
             session.callback.onSeekTo(packageName, android.os.Process.myPid(), android.os.Process.myUid(), pos);
+        }
+
+        @Override
+        public void prepare(String packageName) throws RemoteException {
+            session.callback.onPrepare(packageName, android.os.Process.myPid(), android.os.Process.myUid());
+        }
+
+        @Override
+        public void prepareFromMediaId(String packageName, String mediaId, Bundle extras) throws RemoteException {
+            session.callback.onPrepareFromMediaId(packageName, android.os.Process.myPid(), android.os.Process.myUid(), mediaId, extras);
+        }
+
+        @Override
+        public void prepareFromSearch(String packageName, String query, Bundle extras) throws RemoteException {
+            session.callback.onPrepareFromSearch(packageName, android.os.Process.myPid(), android.os.Process.myUid(), query, extras);
+        }
+
+        @Override
+        public void prepareFromUri(String packageName, Uri uri, Bundle extras) throws RemoteException {
+            session.callback.onPrepareFromUri(packageName, android.os.Process.myPid(), android.os.Process.myUid(), uri, extras);
+        }
+
+        @Override
+        public void playFromMediaId(String packageName, String mediaId, Bundle extras) throws RemoteException {
+            session.callback.onPlayFromMediaId(packageName, android.os.Process.myPid(), android.os.Process.myUid(), mediaId, extras);
+        }
+
+        @Override
+        public void playFromSearch(String packageName, String query, Bundle extras) throws RemoteException {
+            session.callback.onPlayFromSearch(packageName, android.os.Process.myPid(), android.os.Process.myUid(), query, extras);
+        }
+
+        @Override
+        public void playFromUri(String packageName, Uri uri, Bundle extras) throws RemoteException {
+            session.callback.onPlayFromUri(packageName, android.os.Process.myPid(), android.os.Process.myUid(), uri, extras);
+        }
+
+        @Override
+        public void skipToQueueItem(String packageName, long id) throws RemoteException {
+            session.callback.onSkipToTrack(packageName, android.os.Process.myPid(), android.os.Process.myUid(), id);
+        }
+
+        @Override
+        public void fastForward(String packageName) throws RemoteException {
+            session.callback.onFastForward(packageName, android.os.Process.myPid(), android.os.Process.myUid());
+        }
+
+        @Override
+        public void rewind(String packageName) throws RemoteException {
+            session.callback.onRewind(packageName, android.os.Process.myPid(), android.os.Process.myUid());
+        }
+
+        @Override
+        public void rate(String packageName, Rating rating) throws RemoteException {
+            session.callback.onRate(packageName, android.os.Process.myPid(), android.os.Process.myUid(), rating);
+        }
+
+        @Override
+        public void setPlaybackSpeed(String packageName, float speed) throws RemoteException {
+            session.callback.onSetPlaybackSpeed(packageName, android.os.Process.myPid(), android.os.Process.myUid(), speed);
+        }
+
+        @Override
+        public void sendCustomAction(String packageName, String action, Bundle args) throws RemoteException {
+            session.callback.onCustomAction(packageName, android.os.Process.myPid(), android.os.Process.myUid(), action, args);
+        }
+
+        @Override
+        public void sendCommand(String packageName, String command, Bundle args, ResultReceiver cb) throws RemoteException {
+            session.callback.onCommand(packageName, android.os.Process.myPid(), android.os.Process.myUid(), command, args, cb);
+        }
+
+        @Override
+        public boolean sendMediaButton(String packageName, KeyEvent mediaButton) throws RemoteException {
+            Intent intent = new Intent(Intent.ACTION_MEDIA_BUTTON);
+            intent.putExtra(Intent.EXTRA_KEY_EVENT, mediaButton);
+            session.callback.onMediaButtonFromController(packageName, android.os.Process.myPid(), android.os.Process.myUid(), intent);
+            return true;
+        }
+
+        // The volume: Android's for music, unless the session plays on a device of its own.
+        @Override
+        public MediaController.PlaybackInfo getVolumeAttributes() {
+            synchronized (session) {
+                AudioAttributes attributes = session.attributes != null ? session.attributes
+                        : new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build();
+                if (session.remote) {
+                    return new MediaController.PlaybackInfo(MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE, session.volumeControl,
+                            session.volumeMax, session.volume, attributes, session.volumeId);
+                }
+                AudioManager audio = audio();
+                return new MediaController.PlaybackInfo(MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL,
+                        VolumeProvider.VOLUME_CONTROL_ABSOLUTE,
+                        audio == null ? 0 : audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                        audio == null ? 0 : audio.getStreamVolume(AudioManager.STREAM_MUSIC), attributes, null);
+            }
+        }
+
+        @Override
+        public void adjustVolume(String packageName, String opPackageName, int direction, int flags) throws RemoteException {
+            if (session.remote) {
+                session.callback.onAdjustVolume(packageName, android.os.Process.myPid(), android.os.Process.myUid(), direction);
+            } else if (audio() != null) {
+                audio().adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, flags);
+            }
+        }
+
+        @Override
+        public void setVolumeTo(String packageName, String opPackageName, int value, int flags) throws RemoteException {
+            if (session.remote) {
+                session.callback.onSetVolumeTo(packageName, android.os.Process.myPid(), android.os.Process.myUid(), value);
+            } else if (audio() != null) {
+                audio().setStreamVolume(AudioManager.STREAM_MUSIC, value, flags);
+            }
+        }
+
+        private static AudioManager audio() {
+            Context context = ActivityThread.currentApplication();
+            return context == null ? null : (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         }
     }
 }

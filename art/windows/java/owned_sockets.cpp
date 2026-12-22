@@ -363,6 +363,9 @@ jobject Linux_socket(JNIEnv* env,jobject,jint domain,jint type,jint protocol) {
     if(kind==kSOCK_STREAM)windows_type=SOCK_STREAM;else if(kind==kSOCK_DGRAM)windows_type=SOCK_DGRAM;
     else{adr_java::errno_exception(env,"socket",kEPROTONOSUPPORT);return nullptr;}
     SOCKET handle=WSASocketW(family,windows_type,protocol,nullptr,0,WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT);
+    // Windows without IPv6: libcore asks for an IPv6 socket for every address, and takes an IPv4 one.
+    if(handle==INVALID_SOCKET && family==AF_INET6 && WSAGetLastError()==WSAEAFNOSUPPORT)
+        handle=WSASocketW(family=AF_INET,windows_type,protocol,nullptr,0,WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT);
     if(handle==INVALID_SOCKET){wsa_exception(env,"socket");return nullptr;}
     auto s=std::make_shared<Socket>();s->handle=handle;s->family=family;
     if(family==AF_INET6){DWORD off=0;setsockopt(handle,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof(off));}
@@ -550,6 +553,13 @@ bool windows_option(jint level,jint option,int& out_level,int& out_option) {
 jint Linux_getsockoptInt(JNIEnv* env,jobject,jobject fd,jint level,jint option) {
     SOCKET handle;auto s=lookup(env,fd,"getsockopt",handle);if(!s)return 0;
     if(s->unix_end){int32_t v=0;uint32_t size=sizeof v;unix_done(env,*s,"getsockopt",unix_sockets()->get_option(s->unix_end,level,option,&v,&size));return v;}
+    // What libcore asks of every accepted connection (BlockGuardOs.isInetSocket): without it no ServerSocket.accept returned.
+    if(level==kSOL_SOCKET && option==kSO_DOMAIN)return s->family==AF_INET6?kAF_INET6:kAF_INET;
+    if(level==kSOL_SOCKET && option==kSO_PROTOCOL) {
+        WSAPROTOCOL_INFOW info{};int size=sizeof info;
+        if(getsockopt(handle,SOL_SOCKET,SO_PROTOCOL_INFOW,reinterpret_cast<char*>(&info),&size)!=0){wsa_exception(env,"getsockopt");return 0;}
+        return info.iProtocol;
+    }
     int wl,wo;if(!windows_option(level,option,wl,wo)){adr_java::errno_exception(env,"getsockopt",kENOPROTOOPT);return 0;}
     int value=0;int length=sizeof(value);
     if(getsockopt(handle,wl,wo,reinterpret_cast<char*>(&value),&length)!=0){wsa_exception(env,"getsockopt");return 0;}
@@ -1086,8 +1096,10 @@ jboolean Net_canJoin6WithIPv4Group0(JNIEnv*,jclass){return JNI_FALSE;}
 jint Net_socket0(JNIEnv* env,jclass,jboolean prefer_ipv6,jboolean stream,jboolean,jboolean) {
     // SO_REUSEADDR (reuse) is not set: Winsock's SO_REUSEADDR would let another socket take a
     // bound port, which Linux's never does; Winsock already binds as Linux does with it.
-    const int family=prefer_ipv6?AF_INET6:AF_INET;
+    int family=prefer_ipv6?AF_INET6:AF_INET;
     SOCKET handle=WSASocketW(family,stream?SOCK_STREAM:SOCK_DGRAM,0,nullptr,0,WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT);
+    if(handle==INVALID_SOCKET && family==AF_INET6 && WSAGetLastError()==WSAEAFNOSUPPORT)
+        handle=WSASocketW(family=AF_INET,stream?SOCK_STREAM:SOCK_DGRAM,0,nullptr,0,WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT);
     if(handle==INVALID_SOCKET){io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));return -1;}
     if(family==AF_INET6){DWORD off=0;setsockopt(handle,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof(off));}
     auto s=std::make_shared<Socket>();s->handle=handle;s->family=family;

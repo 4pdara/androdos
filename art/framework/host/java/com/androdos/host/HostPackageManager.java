@@ -592,7 +592,8 @@ final class HostPackageManager extends IPackageManager.Default {
             found = new ArrayList<>();
             found.add(HostDesktop.resolveInfo(applicationInfo(0)));
         }
-        if (found.isEmpty() && intent != null && intent.getComponent() == null && HostPermissionRequest.handles(intent)) {
+        if (found.isEmpty() && intent != null && (intent.getComponent() == null || HostPermissionRequest.vpn(intent))
+                && HostPermissionRequest.handles(intent)) {
             found = new ArrayList<>();
             found.add(HostPermissionRequest.resolveInfo(applicationInfo(0)));
         }

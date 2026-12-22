@@ -35,6 +35,9 @@ final class SocketClose {
                             open.add(next);
                         }
                     } catch (IOException closed) {
+                        if (!server.isClosed()) {
+                            wrong.compareAndSet(null, "server " + closed);
+                        }
                         for (Socket each : open) {
                             try {
                                 each.close();
@@ -58,14 +61,17 @@ final class SocketClose {
                             int second = cancelled.getInputStream().read();
                             wrong.compareAndSet(null, "read " + first + " then " + second);
                         } catch (IOException expected) {
-                            // closed
+                            if (reading.getCount() != 0) {  // before the connection was closed
+                                wrong.compareAndSet(null, String.valueOf(expected));
+                                reading.countDown();
+                            }
                         }
                     }
                 };
                 reader.start();
                 readers.add(reader);
                 if (!reading.await(20, TimeUnit.SECONDS)) {
-                    return "no byte in round " + i;
+                    return "no byte in round " + i + " " + wrong.get();
                 }
                 if (i % 3 == 0) {
                     Thread.sleep(2);  // surely inside the read

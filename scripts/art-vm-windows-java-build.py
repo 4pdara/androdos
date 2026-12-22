@@ -118,9 +118,15 @@ def main():
             table=run([generated/'os-constants'],log)
         rows=re.findall(r'^ADR_OS_CONSTANT\((\w+), (-?\d+)\)$',table,re.MULTILINE)
         require(len(rows)==568 and len(set(n for n,_ in rows))==568,'Original OS constant coverage changed')
+        # The numbers Android's own C library has, where glibc's differ: apps pass
+        # them to native code, and compare results with them.
+        bionic_path=REPO/'art/windows/java/os-constants-bionic.inc'
+        bionic=dict(re.findall(r'^ADR_OS_CONSTANT\((\w+), (-?\d+)\)$',bionic_path.read_text(),re.MULTILINE))
+        require(len(bionic)==109 and set(bionic)<=set(n for n,_ in rows),'Bionic constants not in the original table')
+        table=''.join(f'ADR_OS_CONSTANT({n}, {bionic.get(n,v)})\n' for n,v in rows)
         table_path=generated/'os-constants.inc';table_path.write_text(table)
-        result['os_constants']={'profile':'original Linux x64 hosted libcore compatibility values',
-            'count':len(rows),'original_source_sha256':digest(constants_source),
+        result['os_constants']={'profile':'original Linux x64 hosted libcore compatibility values, with bionic\'s numbers where they differ',
+            'count':len(rows),'original_source_sha256':digest(constants_source),'bionic_sha256':digest(bionic_path),
             'generator_sha256':digest(generator),'table_sha256':digest(table_path)}
         profile_path=REPO/'art/windows/java/source-profile.json';profile=read(profile_path)
         require(profile['art_commit']==report['art_commit'],'Native profile ART version mismatch')

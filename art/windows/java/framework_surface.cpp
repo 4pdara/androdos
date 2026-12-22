@@ -1281,7 +1281,7 @@ struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title,app_id
 struct IdentityRequest{std::wstring title;std::vector<jint> big,small;int big_size=0,small_size=0;};
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
-struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;bool swallow_char=false;
+struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false,secondary=false;wchar_t high_surrogate=0;bool swallow_char=false;
     int64_t key_down_time[256]{};int32_t key_repeat[256]{};bool hovering=false;int client_width=0,client_height=0;
     std::vector<Child> children;AndroDosInputTarget* touch_target=nullptr;int touch_dx=0,touch_dy=0;
     AndroDosGpuWindow* gpu=nullptr;  // its EGL window surface (GPU presentation), if any
@@ -1634,7 +1634,7 @@ void send_hover(HWND window,int32_t action,float x,float y) {
     AndroDosInputSendMouse(target,action,0,now,now,x-dx,y-dy,0,0);
 }
 void hover_move(HWND window,LPARAM position) {
-    auto* entry=entry_of(window);if(!entry || entry->pressed)return;
+    auto* entry=entry_of(window);if(!entry || entry->pressed || entry->secondary)return;
     const float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
     if(!entry->hovering) {
         TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,window,0};TrackMouseEvent(&track);
@@ -1713,6 +1713,24 @@ void send_touch(HWND window,int32_t action,LPARAM position) {
     else if(!entry->pressed)return;
     AndroDosInputSendPointer(entry->touch_target?entry->touch_target:entry->input,kSourceTouchscreen,action,0,0,kToolFinger,entry->down_time,now,x-entry->touch_dx,y-entry->touch_dy);
     if(action==1 || action==3){entry->pressed=false;entry->touch_target=nullptr;entry->touch_dx=entry->touch_dy=0;}
+}
+// The right button is a mouse's secondary button, with the events Android's
+// input reader makes of it: a down and its button press, moves, the button's
+// release and an up. Views open their context menu at it (a text's Cut, Copy
+// and Paste).
+void send_secondary(HWND window,int32_t action,LPARAM position) {
+    auto* entry=entry_of(window);if(!entry || !entry->input)return;
+    constexpr uint32_t kSourceMouse=0x2002;constexpr int32_t kToolMouse=3,kSecondary=2;
+    if(action==0){entry->down_time=AndroDosUptimeNanos();entry->secondary=true;}
+    else if(!entry->secondary)return;
+    const float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    if(action==0)entry->touch_target=pointer_target(entry,static_cast<int>(x),static_cast<int>(y),entry->touch_dx,entry->touch_dy);
+    const auto send=[&](int32_t what,int32_t button,int32_t state){AndroDosInputSendPointer(entry->touch_target?entry->touch_target:entry->input,kSourceMouse,
+        what,button,state,kToolMouse,entry->down_time,AndroDosUptimeNanos(),x-entry->touch_dx,y-entry->touch_dy);};
+    if(action==1)send(12,kSecondary,0);  // ACTION_BUTTON_RELEASE
+    send(action,0,action==0 || action==2?kSecondary:0);
+    if(action==0)send(11,kSecondary,kSecondary);  // ACTION_BUTTON_PRESS
+    if(action==1 || action==3){entry->secondary=false;entry->touch_target=nullptr;entry->touch_dx=entry->touch_dy=0;}
 }
 // The frame each window painted last, for readback comparisons; for a GPU
 // window also its presenter record and how many presents it has queued.
@@ -2111,7 +2129,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         auto* entry=entry_of(window);if(!entry)return 0;
         for(auto it=entry->children.begin();it!=entry->children.end();++it)if(it->layer.get()==reinterpret_cast<LayerState*>(lparam)) {
             const bool focused=it->focused;
-            if(entry->touch_target==it->input){entry->touch_target=nullptr;entry->pressed=false;}
+            if(entry->touch_target==it->input){entry->touch_target=nullptr;entry->pressed=entry->secondary=false;}
             it->layer->host=nullptr;AndroDosInputTargetRelease(it->input);entry->children.erase(it);
             if(focused && window==wm_focused)AndroDosInputSendFocus(focused_input(entry),true);
             InvalidateRect(window,nullptr,FALSE);return 1;
@@ -2135,10 +2153,12 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
             return 1;
         }
         return 0;}
-    case WM_LBUTTONDOWN:hover_exit(window);SetCapture(window);send_touch(window,0,lparam);return 0;
-    case WM_MOUSEMOVE:if(wparam&MK_LBUTTON)send_touch(window,2,lparam);else hover_move(window,lparam);return 0;
+    case WM_LBUTTONDOWN:if(auto* entry=entry_of(window);entry && entry->secondary)return 0;hover_exit(window);SetCapture(window);send_touch(window,0,lparam);return 0;
+    case WM_MOUSEMOVE:if(wparam&MK_LBUTTON)send_touch(window,2,lparam);else if(wparam&MK_RBUTTON)send_secondary(window,2,lparam);else hover_move(window,lparam);return 0;
     case WM_LBUTTONUP:send_touch(window,1,lparam);if(GetCapture()==window)ReleaseCapture();return 0;
-    case WM_CAPTURECHANGED:if(auto* entry=entry_of(window);entry && entry->pressed)send_touch(window,3,0);return 0;
+    case WM_RBUTTONDOWN:if(auto* entry=entry_of(window);entry && entry->pressed)return 0;hover_exit(window);SetCapture(window);send_secondary(window,0,lparam);return 0;
+    case WM_RBUTTONUP:send_secondary(window,1,lparam);if(auto* entry=entry_of(window);GetCapture()==window && !(entry && entry->pressed))ReleaseCapture();return 0;
+    case WM_CAPTURECHANGED:if(auto* entry=entry_of(window)){if(entry->pressed)send_touch(window,3,0);if(entry->secondary)send_secondary(window,3,0);}return 0;
     case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)timed_paint(window,dc);EndPaint(window,&paint);return 0;}
     case WM_PRINTCLIENT:cpu_paint(window);paint_layer(window,reinterpret_cast<HDC>(wparam),true);return 0;
     case WM_ERASEBKGND:return 1;

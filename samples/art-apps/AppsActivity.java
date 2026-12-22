@@ -454,7 +454,19 @@ public class AppsActivity extends Activity {
         });
         check("socket_close", new Check() {
             @Override public String run() throws Exception {
-                return SocketClose.run();
+                final String[] result = {"did not end"};
+                Thread thread = new Thread("socket close") {  // no network on the main thread
+                    @Override public void run() {
+                        try {
+                            result[0] = SocketClose.run();
+                        } catch (Throwable e) {
+                            result[0] = String.valueOf(e);
+                        }
+                    }
+                };
+                thread.start();
+                thread.join(90000);
+                return result[0];
             }
         });
         check("sysconf", new Check() {
@@ -466,6 +478,10 @@ public class AppsActivity extends Activity {
                         try {
                             android.system.Os.sysconf(field.getInt(null));
                         } catch (Throwable e) {
+                            if (field.getName().startsWith("_SC_XBS5_") || field.getName().equals("_SC_2_C_VERSION")
+                                    || field.getName().equals("_SC_XOPEN_XCU_VERSION")) {
+                                continue;  // Android's own answer to these six is EINVAL
+                            }
                             wrong.append(field.getName()).append(' ').append(e).append("; ");
                         }
                     }
@@ -520,10 +536,40 @@ public class AppsActivity extends Activity {
                             .putBitmap(android.media.MediaMetadata.METADATA_KEY_ART, cover).build());
                     session.setQueue(java.util.Collections.singletonList(new android.media.session.MediaSession.QueueItem(
                             new android.media.MediaDescription.Builder().setMediaId("1").setTitle("פרק").setIconBitmap(cover).build(), 1)));
+                    java.util.List<android.media.session.MediaSession.QueueItem> queue = session.getController().getQueue();
+                    if (queue == null || queue.size() != 1 || !"1".equals(queue.get(0).getDescription().getMediaId())
+                            || session.getController().getPlaybackInfo().getMaxVolume() < 1) {
+                        return "queue " + queue + " " + session.getController().getPlaybackInfo();
+                    }
+                    session.setQueue(null);
+                    if (session.getController().getQueue() != null) {
+                        return "queue not cleared";
+                    }
                 } finally {
                     session.release();
                 }
                 return null;
+            }
+        });
+        check("media_router", new Check() {
+            // What an app that can play on a TV asks at its start.
+            @Override public String run() throws Exception {
+                android.media.MediaRouter old = (android.media.MediaRouter) getSystemService(MEDIA_ROUTER_SERVICE);
+                if (old.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO) == null) {
+                    return "no selected route";
+                }
+                android.media.MediaRouter2 router = android.media.MediaRouter2.getInstance(AppsActivity.this);
+                android.media.MediaRouter2.RouteCallback routes = new android.media.MediaRouter2.RouteCallback() { };
+                router.registerRouteCallback(getMainExecutor(), routes, new android.media.RouteDiscoveryPreference.Builder(
+                        java.util.Collections.singletonList(android.media.MediaRoute2Info.FEATURE_LIVE_AUDIO), false).build());
+                String selected = String.valueOf(router.getSystemController().getSelectedRoutes());
+                int count = router.getSystemController().getSelectedRoutes().size();
+                router.unregisterRouteCallback(routes);
+                if (count != 1) {
+                    return selected;
+                }
+                android.content.Intent vpn = android.net.VpnService.prepare(AppsActivity.this);
+                return vpn != null && getPackageManager().resolveActivity(vpn, 0) != null ? null : "vpn " + vpn;
             }
         });
         check("file_dup", new Check() {

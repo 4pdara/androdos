@@ -49,7 +49,12 @@ final class HostPermissionRequest {
     static boolean handles(Intent intent) {
         String action = intent == null ? null : intent.getAction();
         return PackageManager.ACTION_REQUEST_PERMISSIONS.equals(action) || RoleManager.ACTION_REQUEST_ROLE.equals(action)
-                || android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(action);
+                || android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(action) || vpn(intent);
+    }
+
+    /** VpnService.prepare's question (it names the system's dialog, not an action). */
+    static boolean vpn(Intent intent) {
+        return intent != null && intent.getComponent() != null && "com.android.vpndialogs".equals(intent.getComponent().getPackageName());
     }
 
     /** Whether an activity this component resolves to is the host's answer. */
@@ -126,6 +131,11 @@ final class HostPermissionRequest {
         if (android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(intent.getAction())) {
             // The default apps screen: the user leaves it without choosing (no role is offered).
             HostLog.record("role.manageDefaultApps -> unchanged");
+            return new Object[] {Activity.RESULT_CANCELED, null};
+        }
+        if (vpn(intent)) {
+            // An app cannot route the PC's traffic (HostVpnManager): as if the user refused.
+            HostLog.record("vpn.request -> not granted");
             return new Object[] {Activity.RESULT_CANCELED, null};
         }
         HostLog.record("role.request " + intent.getStringExtra(Intent.EXTRA_ROLE_NAME) + " -> not granted");
