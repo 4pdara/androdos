@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The location fixture (art/framework/LOCATION-HOST.md): one activity that
+     asks for the location permission and reports what the framework's
+     LocationManager gives it. CoarseManifest.xml is the same app with the
+     approximate permission alone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.locationfixture">
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <application android:label="AndroDos location fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.locationfixture.LocationActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

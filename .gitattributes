@@ -7,6 +7,7 @@ samples/art-webview/** text eol=lf
 samples/art-media-player/** text eol=lf
 samples/art-picker/** text eol=lf
 samples/art-apps/** text eol=lf
+samples/art-location/** text eol=lf
 samples/art-microg/** text eol=lf
 samples/art-split/** text eol=lf
 samples/art-system/** text eol=lf
