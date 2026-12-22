@@ -44,7 +44,14 @@ found, all fixed since and waiting for the next full gate:
   when the VM is freed). Apps whose threads all ended closed the same way. An
   app's process now ends without destroying the VM (`process_ended`). The
   fixture's runs still destroy it, so this fault can return there, rarely.
-MediaPlayer, CPU pass, windows-2025: skew 54 and 66 ms in two runs (limit 50).
+MediaPlayer, since the clock starts with the sound (2cbae59): 3 of 32 passes
+over the limits, all on windows-2025 with CPU drawing (skew 54, 66 and 91 ms of
+50; late pictures 0, 1 and 4 of 30). Before beta 6 it was 2 of 44. In the two
+with late pictures the player's own thread woke 50 and 160 ms late right after
+the first picture and then caught up. The sink holds only 100 ms of sound at
+that moment, so a delay over about 50 ms can also interrupt the sound once
+(`underruns=1` in 2 of the 32, one of them within the limits). Not fixed: a
+larger first write would delay the second picture in every playback.
 A diagnose run is no release evidence: input `diagnose_build` (a run id) runs
 only the Windows jobs of the branch on that run's build artifacts, and
 `diagnose_fixture` builds the test APKs again from the branch.
