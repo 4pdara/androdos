@@ -63,7 +63,7 @@ try
             Print(new { launch.Process.Id, Requested = true, launch.Log, NetworkAccess = app.Identity.Internet, FunctionalSuccess = "not determined" });
             // The engine's proof (stdout) and run log (stderr) are recorded in the logs folder.
             return await launch.Completion;
-        case "remove": await library.RemoveFromLibraryAsync(Arg(1)); Print(new { RemovedFromLibrary = true, EngineDataRetained = true }); break;
+        case "remove": Print(new { RemovedFromLibrary = true, EverythingDeleted = await library.RemoveFromLibraryAsync(Arg(1)) }); break;
         case "mark":
             // The user's own mark for an app (shown in the manager; it wins over the compatibility list).
             AppMark? mark = Arg(2).ToLowerInvariant() switch

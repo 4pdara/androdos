@@ -228,15 +228,23 @@ public sealed class LibraryService(AppPaths paths,
         }
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { return -1; }
     }
-    public async Task RemoveFromLibraryAsync(string id, CancellationToken token = default)
+    /// <summary>Removes an app as a phone uninstalls it: its data (also what it saved in its own storage) and
+    /// its APK files, except those another app in the library uses. True when nothing was left behind.</summary>
+    public async Task<bool> RemoveFromLibraryAsync(string id, CancellationToken token = default)
     {
         await gate.WaitAsync(token);
         try
         {
             await using var stateLock = await StateLock.AcquireAsync(paths, token);
-            var apps = Apps.Where(x => x.Id != id).ToList();
+            var catalog = Apps;
+            if (catalog.FirstOrDefault(x => x.Id == id) is not { } app) return true;
+            var apps = catalog.Where(x => x.Id != id).ToList();
             JsonFiles.Save(paths.CatalogFile, apps);
-            // Keep engine data and cached APKs. This is explicitly a library removal, not an engine uninstall.
+            var used = apps.SelectMany(Files).ToHashSet(StringComparer.Ordinal);
+            var unused = Files(app).Where(x => !used.Contains(x)).ToList();
+            return await Task.Run(() => unused.Aggregate(FileTree.Delete(paths.Data(app)), (all, digest) => FileTree.Delete(paths.Apk(digest)) && all), CancellationToken.None);
+
+            static IEnumerable<string> Files(ManagedApp x) => (x.Splits ?? []).Prepend(x.Sha256);
         }
         finally { gate.Release(); }
     }

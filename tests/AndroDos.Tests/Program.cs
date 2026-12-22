@@ -452,17 +452,30 @@ Test("run-app command: engine bundle, stored APK, data root, app ID, window mode
     await Reject(() => { EngineCommands.App(settings, app with { Id = "../outside" }, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
     await Reject(() => { EngineCommands.App(new Settings(), app, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
 });
-Test("library removal retains engine data and diagnostic export omits app identity", async () =>
+Test("removing an app deletes its data and APK, never what a link leads to; diagnostic export omits app identity", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "removal"));
     var fake = new FakeVerifier(Facts());
     using var library = Library(paths, fake);
-    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Private application");
+    var downloaded = Fixture(temporary);
+    var app = await library.ImportAsync(downloaded, EngineKind.AndroDos, "Private application");
     var report = library.ExportDiagnostics(Path.Combine(paths.Root, "diagnostics.json"));
     var text = File.ReadAllText(report);
     Assert(text.Contains("\"EngineConfigured\": true") && !text.Contains(app.Identity.Package) && !text.Contains(app.DisplayName) && !text.Contains(paths.Root));
-    await library.RemoveFromLibraryAsync(app.Id);
-    Assert(library.Apps.Count == 0 && File.Exists(paths.Apk(app.Sha256)) && Directory.Exists(paths.Data(app)));
+    var (files, outside) = (Path.Combine(paths.Data(app), "first", "files"), Path.Combine(temporary, "outside the app"));
+    Directory.CreateDirectory(files);
+    Directory.CreateDirectory(outside);
+    File.WriteAllText(Path.Combine(outside, "kept.txt"), "kept");
+    File.WriteAllText(Path.Combine(files, "map.mwm"), "map");
+    File.SetAttributes(Path.Combine(files, "map.mwm"), FileAttributes.ReadOnly);
+    try { Directory.CreateSymbolicLink(Path.Combine(files, "link"), outside); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Windows without developer mode
+    // Another app that uses the same APK file keeps it.
+    var shared = app with { Id = Guid.NewGuid().ToString("N") };
+    JsonFiles.Save(paths.CatalogFile, new[] { app, shared });
+    Assert(await library.RemoveFromLibraryAsync(app.Id) && library.Apps.Single().Id == shared.Id && File.Exists(paths.Apk(app.Sha256)) && !Directory.Exists(paths.Data(app)));
+    Assert(File.ReadAllText(Path.Combine(outside, "kept.txt")) == "kept");
+    Assert(await library.RemoveFromLibraryAsync(shared.Id) && library.Apps.Count == 0 && !File.Exists(paths.Apk(app.Sha256)));
+    Assert(File.Exists(downloaded)); // the user's own file stays where it is
 });
 Test("shell metacharacters stay in a single argument and credentials are filtered", () =>
 {

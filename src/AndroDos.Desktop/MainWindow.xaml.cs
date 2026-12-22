@@ -430,16 +430,18 @@ public partial class MainWindow : Window
 
     private async Task RemoveAppAsync(ManagedApp app)
     {
+        if (runningAppIds.Contains(app.Id)) { AppMessageDialog.ShowError(this, $"\"{app.DisplayName}\" פתוחה עכשיו", "סגור את החלון שלה, ואז הסר אותה."); return; }
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
-            $"הסרת \"{app.DisplayName}\" מהספרייה",
-            $"להסיר את \"{app.DisplayName}\" מהספרייה?\n\nנתוני מנוע ההרצה וקובץ ה־APK השמור יישארו במחשב.",
-            "כן, הסר");
+            $"הסרת \"{app.DisplayName}\"",
+            $"להסיר את \"{app.DisplayName}\" ולמחוק את כל הנתונים שלה מהמחשב?\n\nיימחקו גם קבצים שהאפליקציה הורידה או שמרה באחסון שלה, ועותק ההתקנה ש־AndroDos שמר. קובץ APK שהורדת בעצמך נשאר במקומו. אי אפשר לבטל את המחיקה.",
+            "כן, הסר ומחק");
         if (!confirmed) return;
 
         await WorkAsync(async () =>
         {
-            await library.RemoveFromLibraryAsync(app.Id);
+            StatusText.Text = $"מסיר את \"{app.DisplayName}\"…";
+            var clean = await library.RemoveFromLibraryAsync(app.Id);
             prefs.PinnedAppIds.Remove(app.Id);
             prefs.AppSettings.Remove(app.Id);
             prefsStore.Save(prefs);
@@ -447,7 +449,8 @@ public partial class MainWindow : Window
             {
                 ShowAppsPage();
             }
-            StatusText.Text = $"האפליקציה \"{app.DisplayName}\" הוסרה מהספרייה.";
+            StatusText.Text = clean ? $"האפליקציה \"{app.DisplayName}\" והנתונים שלה נמחקו."
+                : $"האפליקציה \"{app.DisplayName}\" הוסרה, אבל חלק מהקבצים שלה לא נמחקו. הם בתיקייה {library.Paths.Data(app)}.";
         }, "לא ניתן להסיר את האפליקציה");
     }
 
@@ -462,20 +465,9 @@ public partial class MainWindow : Window
 
         await WorkAsync(async () =>
         {
-            var dataDir = library.Paths.Data(app);
-            await Task.Run(() =>
-            {
-                if (Directory.Exists(dataDir))
-                {
-                    foreach (var entry in Directory.EnumerateFileSystemEntries(dataDir))
-                    {
-                        if (Directory.Exists(entry)) Directory.Delete(entry, true);
-                        else File.Delete(entry);
-                    }
-                }
-            });
+            var clean = await Task.Run(() => FileTree.DeleteContents(library.Paths.Data(app)));
             DetailsPage.RefreshDataUsage();
-            StatusText.Text = $"נתוני האפליקציה \"{app.DisplayName}\" נוקו.";
+            StatusText.Text = clean ? $"נתוני האפליקציה \"{app.DisplayName}\" נוקו." : $"חלק מהנתונים של \"{app.DisplayName}\" לא נמחקו. סגור את האפליקציה ונסה שוב.";
         }, "לא ניתן לנקות את נתוני האפליקציה");
     }
 
