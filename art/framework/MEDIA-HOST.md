@@ -790,6 +790,16 @@ traversal's count more than once (frame 9, drawn after 7): the stale frame
 in between is now never taken. The checks on the frames, the stress count
 and the timeouts are unchanged; nothing is retried.
 
+**Again in beta 6 (run 50963639760, both hosts, CPU).** The decoder filled the
+500 ms buffer within 20 ms of the sound's start, before a position past AAC's
+21 ms encoder delay had played. NuPlayer's one anchor attempt was negative and
+rejected ("reject anchor time since it is negative"), its next is at least
+20 ms later and only while it writes, so the clock again had no anchor for
+250 ms and pictures 1-6 were dropped. The sink now takes at most 100 ms of a
+run of sound until 25 ms of it have played (`startAllowance`,
+`mediacodec/jni/audio_output.cpp`); NuPlayer returns after half of what is
+pending and anchors then. NuPlayer's sources stay unchanged.
+
 ### Fixtures
 
 `scripts/media-video-fixture.py` synthesizes 30 frames of 320x240 in YUV

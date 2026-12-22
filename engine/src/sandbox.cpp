@@ -982,7 +982,7 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
     if (!GetFileInformationByHandle(input.get(), &info) ||
         (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
         !GetFileSizeEx(input.get(), &size) || size.QuadPart < 64 || static_cast<uint64_t>(size.QuadPart) > maximum)
-        throw ElfError("Invalid trusted palette component");
+        throw ElfError("Invalid trusted " + kind + " component (not a plain file, or its size): " + narrow(source.filename().wstring()));
     std::vector<char> bytes(static_cast<size_t>(size.QuadPart)); DWORD read = 0;
     if (!ReadFile(input.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size())
         throw ElfError("Cannot snapshot trusted palette component");
@@ -1499,7 +1499,7 @@ int art_java_test(const std::wstring& runtime_input, const std::wstring& apk_inp
     set_acl(listing_denied / L"canary.txt", user, {}, false, false);
     const auto exe = runtime / L"AndroDos.Engine.exe";
     const auto apk = runtime / L"fixture.apk";
-    stage_palette_component(apk_input, apk, "signed Java fixture", 16 * 1024 * 1024, &expected_sha256);
+    stage_palette_component(apk_input, apk, "signed Java fixture", 64 * 1024 * 1024, &expected_sha256);
     set_acl(apk, user, {a}, false, false);
     const auto host = root / L"host-canary.txt", peer = other / L"peer-canary.txt", own = data / L"own.txt";
     { std::ofstream file(host); file << "AndroDos synthetic ART host canary"; }

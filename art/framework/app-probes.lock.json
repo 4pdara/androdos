@@ -55,6 +55,14 @@
               "wait": 6
             },
             {
+              "name": "changes-ok",
+              "click": [
+                60,
+                752
+              ],
+              "wait": 6
+            },
+            {
               "name": "main",
               "wait": 6
             },

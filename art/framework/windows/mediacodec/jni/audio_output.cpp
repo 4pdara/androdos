@@ -23,6 +23,7 @@
 #include <utils/Mutex.h>
 #include <utils/Timers.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include "../sha256.h"
@@ -146,6 +147,7 @@ public:
         mChannels = channelCount;
         mFramesWritten = 0;
         mTimestampSeen = false;
+        mStarted = false;
         event("open", 0, 0, track->getStartThresholdInFrames());
         return OK;
     }
@@ -156,7 +158,8 @@ public:
     }
     ssize_t write(const void* buffer, size_t size, bool blocking) override {
         if (mTrack == nullptr) return NO_INIT;
-        const ssize_t written = mTrack->write(buffer, size, blocking);
+        if (!blocking) size = startAllowance(size);
+        const ssize_t written = size ? mTrack->write(buffer, size, blocking) : 0;
         if (written > 0) {
             const uint64_t before = mFramesWritten;
             if (!before) event("first_write");
@@ -192,6 +195,7 @@ public:
         mTrack->flush();
         mFramesWritten = 0;
         mTimestampSeen = false;
+        mStarted = false;
         endSegment();
     }
     void pause() override {
@@ -219,6 +223,24 @@ public:
 private:
     // Sink calls and start-up points with their time (CLOCK_MONOTONIC us),
     // the first 40 (for the media tests).
+    // How much of a write a run of sound that has just started takes. NuPlayer
+    // anchors its clock on a played position past the stream's encoder delay
+    // (AAC: 21 ms) and only while it writes. A decoder that fills the whole
+    // buffer (500 ms) before that leaves the clock without an anchor until half
+    // of it has played: the picture stood still for 250 ms and six pictures
+    // were dropped. So at most 100 ms are taken until 25 ms have played;
+    // NuPlayer comes back after half of what is pending.
+    size_t startAllowance(size_t size) const {
+        if (mStarted || !mSampleRate) return size;
+        uint32_t position = 0;
+        if (mTrack->getPosition(&position) == OK && position >= mSampleRate / 40) {
+            mStarted = true;
+            return size;
+        }
+        const uint64_t limit = mSampleRate / 10;
+        const uint64_t room = mFramesWritten < limit ? limit - mFramesWritten : 0;
+        return static_cast<size_t>(std::min<uint64_t>(size, room * static_cast<uint64_t>(frameSize())));
+    }
     void event(const char* what, uint32_t position = 0, int64_t serverStartUs = 0, ssize_t startThreshold = 0) const {
         if (mEventLines.fetch_add(1) >= 40) return;
         std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK event=%s written=%llu ts_position=%u server_start_us=%lld start_threshold=%lld at_us=%lld\n",
@@ -248,6 +270,7 @@ private:
     int mClockLines = 0;
     mutable std::atomic<int> mEventLines{0};
     mutable bool mTimestampSeen = false;
+    mutable bool mStarted = false;  // 25 ms of this run have played
     uint64_t mFramesWritten = 0;
     float mLeft = 1.0f, mRight = 1.0f;
 };
