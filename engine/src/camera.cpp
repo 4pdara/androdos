@@ -28,6 +28,7 @@
 #include <iostream>
 #include <mutex>
 #include <stdexcept>
+#include <syncstream>
 #include <type_traits>
 
 namespace androdos {
@@ -305,7 +306,7 @@ struct CameraBroker::Capture {
         if (watcher.joinable()) watcher.join();
         if (withdrawn) {
             if (!pictures) result = "denied";
-            std::cerr << "ANDRODOS_CAMERA allowed=withdrawn pictures=" + std::to_string(pictures) + "\n";
+            std::osyncstream(std::cerr) << "ANDRODOS_CAMERA allowed=withdrawn pictures=" + std::to_string(pictures) + "\n";
         }
         static_cast<Header*>(ring)->state.store(withdrawn ? camera::kWithdrawn : stop ? camera::kClosed : camera::kLost);
         SetEvent(arrived);
@@ -419,7 +420,7 @@ void CameraBroker::finish() {
     const HANDLE thread = reinterpret_cast<HANDLE>(thread_.native_handle());
     for (int attempt = 0; attempt < 200 && WaitForSingleObject(stopped_, 50) == WAIT_TIMEOUT; ++attempt) CancelSynchronousIo(thread);
     if (WaitForSingleObject(stopped_, 0) == WAIT_OBJECT_0) thread_.join();
-    else std::cerr << "ANDRODOS_CAMERA stop=late\n";
+    else std::osyncstream(std::cerr) << "ANDRODOS_CAMERA stop=late\n";
 }
 
 void CameraBroker::serve() {
@@ -456,7 +457,7 @@ std::string CameraBroker::answer(const std::string& line) {
         return "closed";
     }
     const std::string reply = open(line);
-    if (reply.compare(0, 6, "opened") != 0) std::cerr << "ANDRODOS_CAMERA open=" << reply << "\n";
+    if (reply.compare(0, 6, "opened") != 0) std::osyncstream(std::cerr) << "ANDRODOS_CAMERA open=" << reply << "\n";
     return reply;
 }
 
@@ -503,11 +504,11 @@ std::string CameraBroker::open(const std::string& line) {
     }
     if (std::string(capture->result) != "opened") {
         const std::string result = capture->result;
-        std::cerr << "ANDRODOS_CAMERA error=0x" << std::hex << static_cast<unsigned long>(capture->error) << std::dec << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_CAMERA error=0x" << std::hex << static_cast<unsigned long>(capture->error) << std::dec << "\n";
         close();
         return result;
     }
-    std::cerr << "ANDRODOS_CAMERA open=opened size=" << want.width << "x" << want.height << " fps=" << want.fps << " test=" << (test_ ? 1 : 0) << "\n";
+    std::osyncstream(std::cerr) << "ANDRODOS_CAMERA open=opened size=" << want.width << "x" << want.height << " fps=" << want.fps << " test=" << (test_ ? 1 : 0) << "\n";
     return "opened " + std::to_string(want.width) + " " + std::to_string(want.height) + " " + std::to_string(want.fps) + shared_;
 }
 
@@ -517,11 +518,11 @@ void CameraBroker::close() {
     capture.stop = true;
     capture.shut(2000);
     if (WaitForSingleObject(capture.ended, 5000) != WAIT_OBJECT_0) {
-        std::cerr << "ANDRODOS_CAMERA close=late\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_CAMERA close=late\n";
         return;  // still open: a new open answers busy until it ends
     }
     capture.thread.join();
-    std::cerr << "ANDRODOS_CAMERA closed pictures=" << capture.pictures << "\n";
+    std::osyncstream(std::cerr) << "ANDRODOS_CAMERA closed pictures=" << capture.pictures << "\n";
     capture_.reset();
 }
 

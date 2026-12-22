@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
+#include <syncstream>
 
 namespace androdos {
 using namespace microphone;
@@ -211,7 +212,7 @@ void MicrophoneBroker::finish() {
     const HANDLE thread = reinterpret_cast<HANDLE>(thread_.native_handle());
     for (int attempt = 0; attempt < 200 && WaitForSingleObject(thread, 50) == WAIT_TIMEOUT; ++attempt) CancelSynchronousIo(thread);
     if (WaitForSingleObject(thread, 0) == WAIT_OBJECT_0) thread_.join();
-    else std::cerr << "ANDRODOS_MICROPHONE stop=late\n";
+    else std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE stop=late\n";
 }
 
 void MicrophoneBroker::serve() {
@@ -229,7 +230,7 @@ void MicrophoneBroker::serve() {
 Answer MicrophoneBroker::answer(const Request& request) {
     Answer reply{kMagic, kOk, 0, 0};
     if (!valid(request)) {
-        std::cerr << "ANDRODOS_MICROPHONE request=invalid\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE request=invalid\n";
         reply.status = kBadRequest;  // and no more requests are read
         return reply;
     }
@@ -252,7 +253,7 @@ Answer MicrophoneBroker::answer(const Request& request) {
         reply.status = stream.status;
         if (reply.status != kOk) stream.thread.join();
     }
-    std::cerr << "ANDRODOS_MICROPHONE start stream=" << request.stream << " rate=" << request.rate << " channels=" << request.channels
+    std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE start stream=" << request.stream << " rate=" << request.rate << " channels=" << request.channels
               << " sample=" << (request.sample == kFloat ? "float" : "pcm16") << " source=" << (test_ ? "tone" : "device") << " answer="
               << (reply.status == kOk ? "ok" : reply.status == kNotAllowed ? "not-allowed" : reply.status == kNoDevice ? "no-device"
                   : reply.status == kBlocked ? "blocked-by-windows" : "failed") << "\n";
@@ -282,7 +283,7 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
         const HRESULT result = test_ ? S_OK : capture.open(request);
         stream.status = status_of(result);
         if (FAILED(result) && result != AUDCLNT_E_DEVICE_INVALIDATED)
-            std::cerr << "ANDRODOS_MICROPHONE open error=" << hex(result) << "\n";
+            std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE open error=" << hex(result) << "\n";
         if (SUCCEEDED(result)) {
             // An empty recording of this generation before the app hears of it.
             header.sequence.fetch_add(1);
@@ -306,7 +307,7 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
                 asked = now;
                 const bool was = allowed;
                 allowed = device_allowed(home_, Device::Microphone);
-                if (was != allowed) std::cerr << "ANDRODOS_MICROPHONE stream=" << index << (allowed ? " allowed=again\n" : " allowed=withdrawn\n");
+                if (was != allowed) std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE stream=" << index << (allowed ? " allowed=again\n" : " allowed=withdrawn\n");
                 if (!allowed && capture.sound()) {
                     capture.close();
                     origin = tried = now;
@@ -338,7 +339,7 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
                     ++lost;
                     origin = tried = last;
                     paced = 0;
-                    std::cerr << "ANDRODOS_MICROPHONE lost stream=" << index << " result=" << hex(step) << "\n";
+                    std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE lost stream=" << index << " result=" << hex(step) << "\n";
                 }
             } else {
                 const uint64_t due = static_cast<uint64_t>(static_cast<double>(last - origin) * request.rate / static_cast<double>(second));
@@ -373,7 +374,7 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
     }  // the device is closed here
     if (stream.status == kOk) {
         header.running.store(0);
-        std::cerr << "ANDRODOS_MICROPHONE stop stream=" << index << " frames=" << frames << " silent=" << silent << " lost=" << lost << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE stop stream=" << index << " frames=" << frames << " silent=" << silent << " lost=" << lost << "\n";
     }
     if (SUCCEEDED(com)) CoUninitialize();
 }

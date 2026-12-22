@@ -227,17 +227,22 @@ final class Modern {
         activity.check("camera2_busy", new CameraActivity.Check() {
             @Override public String run() throws Exception {
                 try (Opened opened = new Opened(manager, BACK)) {
-                    String wrong = busy(BACK, CameraAccessException.CAMERA_IN_USE);
-                    return wrong != null ? wrong : busy(FRONT, CameraAccessException.MAX_CAMERAS_IN_USE);
+                    // CameraManager throws for the open camera; for another one it tells the callback alone.
+                    String wrong = busy(BACK, "reason " + CameraAccessException.CAMERA_IN_USE);
+                    return wrong != null ? wrong : busy(FRONT, "instead of CameraDevice: error " + CameraDevice.StateCallback.ERROR_MAX_CAMERAS_IN_USE);
                 }
             }
 
-            private String busy(String id, int reason) throws Exception {
+            private String busy(String id, String expected) throws Exception {
+                String said;
                 try (Opened again = new Opened(manager, id)) {
-                    return id + " opened too";
+                    said = "opened too";
                 } catch (CameraAccessException e) {
-                    return e.getReason() == reason ? null : id + " " + e;
+                    said = "reason " + e.getReason();
+                } catch (IllegalStateException e) {
+                    said = e.getMessage();
                 }
+                return expected.equals(said) ? null : id + " " + said;
             }
         });
     }

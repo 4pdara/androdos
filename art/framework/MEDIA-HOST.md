@@ -397,6 +397,11 @@ Only the service and Binder surface, and what Windows lacks:
   descriptor; Sound's `fcntl(F_DUPFD_CLOEXEC)` the same
   (`jni/soundpool_fd.h`). `AMediaExtractor_setDataSourceFd` takes a native
   descriptor, so `jni/ndk_host.cpp` marks its calls as C runtime ones.
+- **App paths**: `MediaExtractor.setDataSource(String)` gives the path to
+  `FileSource`, whose `open` is `AndroDosMediaGuestOpen` (`jni/guest_fd.cpp`):
+  libcore resolves the guest's name (`AndroDosGuestOpenForReading`,
+  `owned_files.cpp`). Until beta 7 every such path failed ("Failed to instantiate
+  extractor"); found by the microphone gate, which reads its recordings back.
 - **Threads**: libutils threads created with `canCallJava` (the JNI's
   looper threads that call `MediaCodec.Callback`, SoundPool's workers) are
   attached to the VM as daemons (`androidSetCreateThreadFunc`).

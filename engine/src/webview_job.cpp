@@ -48,6 +48,7 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <syncstream>
 
 namespace androdos {
 namespace {
@@ -324,7 +325,7 @@ WebViewJob::WebViewJob(HANDLE job, const JOBOBJECT_EXTENDED_LIMIT_INFORMATION& l
     }
     wchar_t minimum[32];
     swprintf_s(minimum, L"%u.%u.%u.%u", kWebViewMinimumVersion[0], kWebViewMinimumVersion[1], kWebViewMinimumVersion[2], kWebViewMinimumVersion[3]);
-    std::cerr << "ANDRODOS_WEBVIEW_RUNTIME status=" << (runtime_.ok ? "ok" : "unavailable")
+    std::osyncstream(std::cerr) << "ANDRODOS_WEBVIEW_RUNTIME status=" << (runtime_.ok ? "ok" : "unavailable")
               << " reason=" << (runtime_.ok ? "none" : utf8(runtime_.reason)) << " version=" << utf8(runtime_.version.empty() ? L"none" : runtime_.version)
               << " minimum=" << utf8(minimum) << " candidates=" << runtime_.candidates << " simulated=" << (runtime_.simulated ? 1 : 0)
               << " signer=\"" << utf8(runtime_.signer) << "\" folder=\"" << utf8(runtime_.folder) << "\"\n";
@@ -374,7 +375,7 @@ void WebViewJob::widen() {
         std::lock_guard<std::mutex> hold(lock_);
         requested_ = true;
         if (!runtime_.ok) {
-            std::cerr << "ANDRODOS_WEBVIEW_JOB request refused reason=" << utf8(runtime_.reason) << "\n";
+            std::osyncstream(std::cerr) << "ANDRODOS_WEBVIEW_JOB request refused reason=" << utf8(runtime_.reason) << "\n";
             return;
         }
         if (widened_) { SetEvent(granted_); return; }
@@ -382,14 +383,14 @@ void WebViewJob::widen() {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = limits_;
     limits.BasicLimitInformation.ActiveProcessLimit = kWebViewProcessLimit;
     if (!SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits, sizeof(limits))) {
-        std::cerr << "ANDRODOS_WEBVIEW_JOB widen failed error=" << GetLastError() << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_WEBVIEW_JOB widen failed error=" << GetLastError() << "\n";
         return;
     }
     {
         std::lock_guard<std::mutex> hold(lock_);
         widened_ = true;
     }
-    std::cerr << "ANDRODOS_WEBVIEW_JOB widened limit=" << kWebViewProcessLimit << " image=\"" << utf8(runtime_.exe) << "\"\n";
+    std::osyncstream(std::cerr) << "ANDRODOS_WEBVIEW_JOB widened limit=" << kWebViewProcessLimit << " image=\"" << utf8(runtime_.exe) << "\"\n";
     SetEvent(granted_);
 }
 
@@ -408,7 +409,7 @@ void WebViewJob::admit(DWORD pid) {
             return;
         }
         // A process the engine cannot even inspect: fail closed, the whole job ends.
-        std::cerr << "ANDRODOS_WEBVIEW_JOB ended-job pid=" << pid << " reason=uninspectable error=" << error << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_WEBVIEW_JOB ended-job pid=" << pid << " reason=uninspectable error=" << error << "\n";
         TerminateJobObject(job_, kWebViewRejectedExit);
         std::lock_guard<std::mutex> hold(lock_);
         killed_.emplace_back(pid, L"<uninspectable>");
@@ -453,10 +454,10 @@ void WebViewJob::admit(DWORD pid) {
         const bool ended = target && TerminateProcess(target, kWebViewRejectedExit);
         if (target) CloseHandle(target);
         if (!ended) {
-            std::cerr << "ANDRODOS_WEBVIEW_JOB ended-job pid=" << pid << " reason=unterminable error=" << GetLastError() << "\n";
+            std::osyncstream(std::cerr) << "ANDRODOS_WEBVIEW_JOB ended-job pid=" << pid << " reason=unterminable error=" << GetLastError() << "\n";
             TerminateJobObject(job_, kWebViewRejectedExit);
         }
-        std::cerr << "ANDRODOS_WEBVIEW_JOB killed pid=" << pid << " image=\"" << utf8(image) << "\" reason=not-webview2\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_WEBVIEW_JOB killed pid=" << pid << " image=\"" << utf8(image) << "\" reason=not-webview2\n";
         std::lock_guard<std::mutex> hold(lock_);
         killed_.emplace_back(pid, image);
         return;

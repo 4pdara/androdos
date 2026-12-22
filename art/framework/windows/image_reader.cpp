@@ -270,11 +270,59 @@ jint image_fence(JNIEnv*,jobject){return -1;}
 jobject image_hardware_buffer(JNIEnv*,jobject){return nullptr;}
 
 // ---- android.media.PublicFormatUtils, as android_media_PublicFormatUtils.cpp.
+// The mapping is that of frameworks/native/libs/ui/PublicFormat.cpp. This
+// library links libs/hostgraphics, whose functions of the same names return
+// their argument: a JPEG reader would get a format no buffer has.
 
-jint hal_format(JNIEnv*,jclass,jint format){return android::mapPublicFormatToHalFormat(static_cast<android::PublicFormat>(format));}
-jint hal_dataspace(JNIEnv*,jclass,jint format){return static_cast<jint>(android::mapPublicFormatToHalDataspace(static_cast<android::PublicFormat>(format)));}
+using android::PublicFormat;
+// aidl android.hardware.graphics.common.Dataspace.
+constexpr jint kUnknownSpace=0,kArbitrary=1,kDepth=0x1000,kDynamicDepth=0x1002,kHeif=0x1004,kJpegR=0x1005,kHeifUltraHdr=0x1006,kJfif=0x8C20000;
+static_assert(kJfif==HAL_DATASPACE_V0_JFIF && kDepth==HAL_DATASPACE_DEPTH && kArbitrary==HAL_DATASPACE_ARBITRARY);
+
+jint hal_format(JNIEnv*,jclass,jint format) {
+    switch(static_cast<PublicFormat>(format)) {
+        case PublicFormat::JPEG: case PublicFormat::DEPTH_POINT_CLOUD: case PublicFormat::DEPTH_JPEG:
+        case PublicFormat::HEIC: case PublicFormat::HEIC_ULTRAHDR: case PublicFormat::JPEG_R: return HAL_PIXEL_FORMAT_BLOB;
+        case PublicFormat::DEPTH16: return HAL_PIXEL_FORMAT_Y16;
+        case PublicFormat::RAW_SENSOR: case PublicFormat::RAW_DEPTH: return HAL_PIXEL_FORMAT_RAW16;
+        case PublicFormat::RAW_DEPTH10: return HAL_PIXEL_FORMAT_RAW10;
+        default: return format;
+    }
+}
+jint hal_dataspace(JNIEnv*,jclass,jint format) {
+    switch(static_cast<PublicFormat>(format)) {
+        case PublicFormat::JPEG: case PublicFormat::YUV_420_888: case PublicFormat::NV21: case PublicFormat::YV12: return kJfif;
+        case PublicFormat::DEPTH_POINT_CLOUD: case PublicFormat::DEPTH16: case PublicFormat::RAW_DEPTH: case PublicFormat::RAW_DEPTH10: return kDepth;
+        case PublicFormat::RAW_SENSOR: case PublicFormat::RAW_PRIVATE: case PublicFormat::RAW10: case PublicFormat::RAW12: return kArbitrary;
+        case PublicFormat::DEPTH_JPEG: return kDynamicDepth;
+        case PublicFormat::HEIC: return kHeif;
+        case PublicFormat::HEIC_ULTRAHDR: return kHeifUltraHdr;
+        case PublicFormat::JPEG_R: return kJpegR;
+        default: return kUnknownSpace;
+    }
+}
 jint public_format(JNIEnv*,jclass,jint format,jint dataspace) {
-    return static_cast<jint>(android::mapHalFormatDataspaceToPublicFormat(format,static_cast<android_dataspace>(dataspace)));
+    const auto either=[&](PublicFormat depth,PublicFormat other){return static_cast<jint>(dataspace==kDepth?depth:other);};
+    switch(format) {
+        case HAL_PIXEL_FORMAT_RAW10: return either(PublicFormat::RAW_DEPTH10,PublicFormat::RAW10);
+        case HAL_PIXEL_FORMAT_RAW16: return either(PublicFormat::RAW_DEPTH,PublicFormat::RAW_SENSOR);
+        case HAL_PIXEL_FORMAT_Y16: return either(PublicFormat::DEPTH16,PublicFormat::Y16);
+        case HAL_PIXEL_FORMAT_RGBA_8888: case HAL_PIXEL_FORMAT_RGBX_8888: case HAL_PIXEL_FORMAT_RGBA_FP16: case HAL_PIXEL_FORMAT_RGBA_1010102:
+        case HAL_PIXEL_FORMAT_RGB_888: case HAL_PIXEL_FORMAT_RGB_565: case HAL_PIXEL_FORMAT_Y8: case HAL_PIXEL_FORMAT_RAW12:
+        case HAL_PIXEL_FORMAT_YCbCr_420_888: case HAL_PIXEL_FORMAT_YV12: case HAL_PIXEL_FORMAT_YCBCR_P010: case HAL_PIXEL_FORMAT_RAW_OPAQUE:
+        case HAL_PIXEL_FORMAT_YCbCr_422_SP: case HAL_PIXEL_FORMAT_YCrCb_420_SP: case HAL_PIXEL_FORMAT_YCbCr_422_I:
+        case HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED: return format;  // the same number, some under another name
+        case HAL_PIXEL_FORMAT_BLOB:
+            switch(dataspace) {
+                case kDepth: return static_cast<jint>(PublicFormat::DEPTH_POINT_CLOUD);
+                case kHeif: return static_cast<jint>(PublicFormat::HEIC);
+                case kDynamicDepth: return static_cast<jint>(PublicFormat::DEPTH_JPEG);
+                case kJpegR: return static_cast<jint>(PublicFormat::JPEG_R);
+                case kHeifUltraHdr: return static_cast<jint>(PublicFormat::HEIC_ULTRAHDR);
+                default: return static_cast<jint>(PublicFormat::JPEG);
+            }
+        default: return static_cast<jint>(PublicFormat::UNKNOWN);
+    }
 }
 
 const JNINativeMethod reader_methods[]={

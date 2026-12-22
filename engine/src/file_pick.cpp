@@ -22,6 +22,7 @@
 #include <aclapi.h>
 #include <iostream>
 #include <stdexcept>
+#include <syncstream>
 
 namespace androdos {
 namespace fs = std::filesystem;
@@ -157,7 +158,7 @@ void FilePickBroker::finish() {
         Sleep(50);
     }
     if (WaitForSingleObject(exited_, 0) == WAIT_OBJECT_0) thread_.join();
-    else std::cerr << "ANDRODOS_FILE_PICK stop=late\n";
+    else std::osyncstream(std::cerr) << "ANDRODOS_FILE_PICK stop=late\n";
 }
 
 void FilePickBroker::serve() {
@@ -178,7 +179,7 @@ void FilePickBroker::serve() {
 }
 
 void FilePickBroker::answer(unsigned sequence) {
-    std::cerr << "ANDRODOS_FILE_PICK request sequence=" << sequence << "\n";
+    std::osyncstream(std::cerr) << "ANDRODOS_FILE_PICK request sequence=" << sequence << "\n";
     IFileOpenDialog* dialog = nullptr;
     HRESULT shown = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
     if (FAILED(shown)) {
@@ -217,7 +218,7 @@ void FilePickBroker::answer(unsigned sequence) {
     const std::wstring target = folder + L"\\" + name;
     if (!CreateDirectoryW(folder.c_str(), nullptr) ||
         !CopyFileExW(long_path(source).c_str(), target.c_str(), nullptr, nullptr, &cancel_copy_, COPY_FILE_FAIL_IF_EXISTS)) {
-        std::cerr << "ANDRODOS_FILE_PICK copy failed error=" << GetLastError() << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_FILE_PICK copy failed error=" << GetLastError() << "\n";
         write_result(sequence, "failed", L"", 0);
         return;
     }
@@ -243,7 +244,7 @@ void FilePickBroker::write_result(unsigned sequence, const char* status, const s
         CloseHandle(file);
     }
     written = written && MoveFileExW(temporary.c_str(), result.c_str(), MOVEFILE_REPLACE_EXISTING);
-    std::cerr << "ANDRODOS_FILE_PICK sequence=" << sequence << " status=" << status << " size=" << size
+    std::osyncstream(std::cerr) << "ANDRODOS_FILE_PICK sequence=" << sequence << " status=" << status << " size=" << size
               << " answer=" << (written ? "written" : "failed") << "\n";
     SetEvent(done_);
 }

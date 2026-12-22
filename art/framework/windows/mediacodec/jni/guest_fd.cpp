@@ -80,6 +80,31 @@ extern "C" long long AndroDosMediaGuestLseek64(int fd, long long offset, int whe
     return -1;
 }
 
+// open() of libdatasource's FileSource (compiled with open ->
+// AndroDosMediaGuestOpen): the path an app gives MediaExtractor.setDataSource,
+// "/data/user/0/..." for a file of its own, which only libcore's file system
+// (AndroDosGuestOpenForReading, owned_files.cpp) can find. Without libcore, in
+// the build's own tools, the name is the host's.
+extern "C" int AndroDosMediaGuestOpen(const char* name, int flags, ...) {
+    using GuestOpen = HANDLE (*)(const char*);
+    HMODULE javacore = GetModuleHandleW(L"libjavacore.so");
+    if (!javacore) return _open(name, flags | _O_BINARY);
+    static const GuestOpen guest_open = reinterpret_cast<GuestOpen>(GetProcAddress(javacore, "AndroDosGuestOpenForReading"));
+    if ((flags & (_O_WRONLY | _O_RDWR)) || !guest_open) {
+        errno = EACCES;
+        return -1;
+    }
+    HANDLE handle = guest_open(name);
+    if (!handle) {
+        const DWORD error = GetLastError();
+        errno = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? ENOENT : error == ERROR_INVALID_NAME ? EINVAL : EACCES;
+        return -1;
+    }
+    const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+    if (fd < 0) CloseHandle(handle);
+    return fd;
+}
+
 extern "C" int AndroDosMediaGuestDup(int fd) {
     if (host_descriptors) return _dup(fd);
     if (GuestFileHandle function = guest_file_handle()) {

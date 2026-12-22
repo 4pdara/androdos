@@ -133,7 +133,15 @@ final class HostClipboard extends IClipboard.Default {
     @Override
     public synchronized ClipDescription getPrimaryClipDescription(String callingPackage, String attributionTag, int userId, int deviceId) {
         ClipData clip = current(false);
-        return clip == null ? null : new ClipDescription(clip.getDescription());
+        if (clip == null) {
+            return null;
+        }
+        ClipDescription description = new ClipDescription(clip.getDescription());
+        PersistableBundle extras = clip.getDescription().getExtras();
+        if (extras != null) {  // the copy leaves them out; a Parcel would not
+            description.setExtras(new PersistableBundle(extras));
+        }
+        return description;
     }
 
     @Override

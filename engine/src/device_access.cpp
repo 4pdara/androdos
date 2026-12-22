@@ -10,6 +10,7 @@
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <syncstream>
 #include <utility>
 
 namespace androdos {
@@ -142,7 +143,7 @@ DeviceDecision ask_device(const std::filesystem::path& home, Device device, cons
             result = "dismissed";
         }
     }
-    std::cerr << "ANDRODOS_DEVICE_ACCESS device=" << device_name(device) << " question=" << result << "\n";
+    std::osyncstream(std::cerr) << "ANDRODOS_DEVICE_ACCESS device=" << device_name(device) << " question=" << result << "\n";
     return decision;
 }
 

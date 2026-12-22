@@ -1045,7 +1045,7 @@ jobs:
       # even if an earlier gate failed.
       - name: Preview, read and photograph the test camera from an app (camera gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
-        run: python scripts/camera-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-camera-results
+        run: python scripts/camera-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-camera-results
       # Microphone gate (art/framework/MEDIA-HOST.md, "The microphone"): the same
       # fixture; refused before the user allowed it, then the engine's test
       # tone through AudioRecord and MediaRecorder (AAC), closed while it

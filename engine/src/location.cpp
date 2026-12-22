@@ -30,6 +30,7 @@
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <syncstream>
 #include <utility>
 
 namespace androdos {
@@ -255,7 +256,7 @@ void LocationBroker::finish() {
             SetEvent(inbox_->wake);
         }
         if (WaitForSingleObject(handle, 0) == WAIT_OBJECT_0) thread->join();
-        else std::cerr << "ANDRODOS_LOCATION stop=late\n";
+        else std::osyncstream(std::cerr) << "ANDRODOS_LOCATION stop=late\n";
     }
 }
 
@@ -267,7 +268,7 @@ void LocationBroker::read_commands() {
         if (have < sizeof(command)) continue;
         have = 0;
         if (!wire::valid(command)) {
-            std::cerr << "ANDRODOS_LOCATION stopped reason=command\n";
+            std::osyncstream(std::cerr) << "ANDRODOS_LOCATION stopped reason=command\n";
             break;
         }
         inbox_->put(command);
@@ -297,11 +298,11 @@ void LocationBroker::serve() {
     const auto close_source = [&](const char* why) {
         if (!source) return;
         source.reset();
-        std::cerr << "ANDRODOS_LOCATION closed reason=" << why << " positions=" << sent << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_LOCATION closed reason=" << why << " positions=" << sent << "\n";
     };
     const auto tell = [&](wire::State now) {
         state = now;
-        if (logged != now) std::cerr << "ANDRODOS_LOCATION state=" << name(now) << "\n";
+        if (logged != now) std::osyncstream(std::cerr) << "ANDRODOS_LOCATION state=" << name(now) << "\n";
         logged = now;
         return write(wire::state_record(now));
     };
@@ -387,7 +388,7 @@ void LocationBroker::serve() {
             else if (test == TestMode::Off || !let_in()) opened = wire::kOff;
             else source = std::make_unique<WindowsLocation>(inbox_, command.interval_ms, command.precise != 0);
         } catch (const winrt::hresult_error& error) {
-            std::cerr << "ANDRODOS_LOCATION open failed hresult=0x" << std::hex << static_cast<uint32_t>(error.code().value) << std::dec << "\n";
+            std::osyncstream(std::cerr) << "ANDRODOS_LOCATION open failed hresult=0x" << std::hex << static_cast<uint32_t>(error.code().value) << std::dec << "\n";
             opened = error.code() == winrt::hresult(E_ACCESSDENIED) ? wire::kOff : wire::kUnavailable;
         }
         if (finished_) break;
@@ -396,8 +397,9 @@ void LocationBroker::serve() {
         if (source) {
             interval = command.interval_ms;
             last = GetTickCount64();
-            std::cerr << "ANDRODOS_LOCATION open source=" << (test == TestMode::None ? "windows" : "test") << " interval_ms=" << interval
-                      << " precise=" << command.precise << "\n";
+            // As every line here, one write: the app's process writes to the same stream.
+            std::osyncstream(std::cerr) << "ANDRODOS_LOCATION open source=" << (test == TestMode::None ? "windows" : "test") << " interval_ms=" << interval
+                                        << " precise=" << command.precise << "\n";
         }
         working = tell(opened);
         // An app that asks again and again does not make Windows open its location as fast.

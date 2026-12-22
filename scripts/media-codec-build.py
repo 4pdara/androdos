@@ -347,6 +347,8 @@ def units(src, target='windows'):
         # NuMediaExtractor duplicates an app's descriptor: a libcore one here (jni/guest_fd.cpp).
         for u in out:
             if u['name'] == 'stagefright/NuMediaExtractor.cpp': u['flags'].append('-Ddup=AndroDosMediaGuestDup')
+            # The path an app gives MediaExtractor is a guest's (jni/guest_fd.cpp).
+            if u['name'] == 'datasource/FileSource.cpp': u['flags'].append('-Dopen=AndroDosMediaGuestOpen')
             # MediaMuxer's writers duplicate the app's descriptor too; WebmWriter first checks its access mode.
             if u['name'] in ('muxer/MPEG4Writer.cpp', 'muxer/OggWriter.cpp', 'muxer/WebmWriter.cpp'): u['flags'].append('-Ddup=AndroDosMediaGuestDup')
             if u['name'] == 'muxer/WebmWriter.cpp': u['flags'].append('-Dfcntl=AndroDosMediaGuestFcntl')

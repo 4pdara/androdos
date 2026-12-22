@@ -108,6 +108,23 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   (fixtures not uploaded or with CRLF, one request code used twice, a variable).
   Camera, old app and native activity have therefore not run on Windows yet.
   The privacy text for beta 7 is in PRIVACY-POLICY.he.md and LegalTexts.cs.
+- Second full gate (51050820886, 9ff6fdc): on both hosts WebView, native activity,
+  location (one garbled log line on 2022), MediaPlayer, microG, split APK, system apps
+  and the reported apps passed; app patterns, camera, microphone and old app failed,
+  each for one or two reasons, the same on both hosts. Engine faults, fixed:
+  - MediaExtractor.setDataSource(path) could open no file of the app: FileSource
+    opened the guest's name as a Windows one (MEDIA-HOST.md, "App paths");
+  - ImageReader refused JPEG: the PublicFormat functions linked are libs/hostgraphics',
+    which map nothing, so no app could take a photo (image_reader.cpp has the mapping);
+  - ClipboardManager.getPrimaryClipDescription lost the mark of a sensitive text.
+  Gate faults, fixed: ANGLE was not staged for the camera gate; a dismissed test
+  notification left its file; an app changed after signing is refused with
+  INSTALL_PARSE_FAILED_UNEXPECTED_EXCEPTION (as on Android; the message now has the
+  cause); Camera2 tells about another open camera through onError, not by throwing;
+  and the engine's log lines were written in pieces, between which the app's could land.
+  Under wine, with the engine's real camera and microphone brokers around the app
+  process and their test sources, every camera and microphone check passed since,
+  except the two previews in a TextureView (no GPU there) and the question itself.
 - Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
   say beta 7 since 22 December. They describe the new parts as working: the second
   full gate (51050820886, 9ff6fdc) must confirm each before main gets them, and the

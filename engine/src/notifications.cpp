@@ -29,6 +29,7 @@
 #include <charconv>
 #include <fstream>
 #include <iostream>
+#include <syncstream>
 #include <map>
 #include <vector>
 
@@ -136,13 +137,15 @@ struct NotificationBroker::Shown {
         const std::lock_guard<std::mutex> hold(lock);
         if (!channel) return;
         const bool front = bring_forward(app);
-        std::cerr << "ANDRODOS_NOTIFICATIONS clicked key=" << key << " window_in_front=" << front << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS clicked key=" << key << " window_in_front=" << front << "\n";
         channel->event("clicked " + std::to_string(key));
     }
 
     void dismissed(unsigned key) {
         const std::lock_guard<std::mutex> hold(lock);
-        if (channel && toasts_by_key.erase(key)) channel->event("dismissed " + std::to_string(key));
+        if (!channel || !toasts_by_key.erase(key)) return;
+        if (const std::wstring folder = test_folder(); !folder.empty()) DeleteFileW((std::filesystem::path(folder) / (std::to_wstring(key) + L".xml")).c_str());
+        channel->event("dismissed " + std::to_string(key));
     }
 };
 
@@ -179,7 +182,7 @@ bool NotificationBroker::finish() {
     try {
         toasts::ToastNotificationManager::History().Clear(shown_->id);
     } catch (const winrt::hresult_error& error) {
-        std::cerr << "ANDRODOS_NOTIFICATIONS clear error=0x" << std::hex << static_cast<unsigned long>(error.code()) << std::dec << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS clear error=0x" << std::hex << static_cast<unsigned long>(error.code()) << std::dec << "\n";
     }
     RegDeleteTreeW(HKEY_CURRENT_USER, registration(shown_->id).c_str());
     DeleteFileW((home_ / L"notification-icon.png").c_str());
@@ -220,12 +223,12 @@ std::string NotificationBroker::ask(const std::wstring& title) {
     const int answer = ask_user(text, title);
     if (answer != IDYES && answer != IDNO) {
         ++dismissed_;
-        std::cerr << "ANDRODOS_NOTIFICATIONS question=dismissed\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS question=dismissed\n";
         return "unasked";
     }
     const NotificationDecision chosen = answer == IDYES ? NotificationDecision::Allowed : NotificationDecision::Denied;
     const bool kept = replace_file(home_ / L"notifications.txt", notification_file(chosen));
-    std::cerr << "ANDRODOS_NOTIFICATIONS question=" << (!kept ? "not-kept" : answer == IDYES ? "allowed" : "denied") << "\n";
+    std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS question=" << (!kept ? "not-kept" : answer == IDYES ? "allowed" : "denied") << "\n";
     return kept && answer == IDYES ? "allowed" : "denied";
 }
 
@@ -246,7 +249,7 @@ std::string NotificationBroker::answer(const std::string& message) {
             return "ok";
         }
     } catch (const winrt::hresult_error& error) {
-        std::cerr << "ANDRODOS_NOTIFICATIONS " << (verb == "show" || verb == "remove" || verb == "state" ? verb : "request") << " error=0x" << std::hex
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS " << (verb == "show" || verb == "remove" || verb == "state" ? verb : "request") << " error=0x" << std::hex
                   << static_cast<unsigned long>(error.code()) << std::dec << "\n";
         return verb == "state" ? "blocked" : "failed";
     }
@@ -269,7 +272,7 @@ std::string NotificationBroker::state() {
         if (setting == static_cast<unsigned long>(HRESULT_FROM_WIN32(ERROR_NOT_FOUND))) setting = 0;  // no notification yet, so no switch either
     }
     if (setting && !test_folder().empty() && !shown_->told) {  // the test goes on without Windows' part, and says so
-        std::cerr << "ANDRODOS_NOTIFICATIONS windows setting=0x" << std::hex << setting << std::dec << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS windows setting=0x" << std::hex << setting << std::dec << "\n";
         shown_->told = true;
     }
     return !setting || !test_folder().empty() ? "enabled" : "blocked";
@@ -327,19 +330,19 @@ std::string NotificationBroker::show(const std::string& arguments, const std::st
         if (const auto s = weak.lock()) s->dismissed(key);
     });
     toast.Failed([](const auto&, const toasts::ToastFailedEventArgs& why) {
-        std::cerr << "ANDRODOS_NOTIFICATIONS not shown error=0x" << std::hex << static_cast<unsigned long>(why.ErrorCode()) << std::dec << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS not shown error=0x" << std::hex << static_cast<unsigned long>(why.ErrorCode()) << std::dec << "\n";
     });
     try {
         shown_->windows().Show(toast);
     } catch (const winrt::hresult_error& error) {
         if (test_folder().empty()) throw;
-        std::cerr << "ANDRODOS_NOTIFICATIONS not shown error=0x" << std::hex << static_cast<unsigned long>(error.code()) << std::dec << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS not shown error=0x" << std::hex << static_cast<unsigned long>(error.code()) << std::dec << "\n";
     }
     shown_->toasts_by_key.insert_or_assign(key, toast);
     if (const std::wstring folder = test_folder(); !folder.empty())
         replace_file(std::filesystem::path(folder) / (std::to_wstring(key) + L".xml"), xml);
     if (first || popup)
-        std::cerr << "ANDRODOS_NOTIFICATIONS show key=" << key << " popup=" << popup << " sound=" << sound << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS show key=" << key << " popup=" << popup << " sound=" << sound << "\n";
     return popup ? "popup" : "quiet";
 }
 

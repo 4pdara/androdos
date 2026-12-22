@@ -122,7 +122,7 @@ def run(name, engine, runtime, install, framework, out, ui, dialogs, certificate
     need(not faults, '%s: faults %r' % (name, faults))
     need('ANDRODOS_DEVICE_ACCESS' not in stderr, name + ': a device was asked about')
     if certificate is None:
-        need(proc.returncode != 0 and not installed and len(refused) == 1 and 'error=INSTALL_PARSE_FAILED_NO_CERTIFICATES' in refused[0],
+        need(proc.returncode != 0 and not installed and len(refused) == 1 and 'error=INSTALL_PARSE_FAILED_UNEXPECTED_EXCEPTION message=Failed reading classes.dex ' in refused[0] and 'has invalid digest for classes.dex' in refused[0],
              '%s: exit %r refused %r installed %r' % (name, proc.returncode, refused, installed))
     else:
         try:

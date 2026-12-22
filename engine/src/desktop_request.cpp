@@ -30,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <syncstream>
 
 namespace androdos {
 namespace {
@@ -132,7 +133,7 @@ void DesktopRequests::finish() {
         CancelSynchronousIo(thread);
     }
     if (WaitForSingleObject(thread, 0) == WAIT_OBJECT_0) thread_.join();
-    else std::cerr << "ANDRODOS_DESKTOP stop=late\n";
+    else std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP stop=late\n";
 }
 
 void DesktopRequests::serve() {
@@ -168,7 +169,7 @@ std::string DesktopRequests::answer(const std::string& line) {
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest) : "failed";
     // Never the address or the name: they can be personal.
-    std::cerr << "ANDRODOS_DESKTOP request=" << (verb == "link" || verb == "save" || verb == "open" ? verb : "unknown")
+    std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP request=" << (verb == "link" || verb == "save" || verb == "open" ? verb : "unknown")
               << " answer=" << reply.substr(0, reply.find(' ')) << "\n";
     return reply;
 }
@@ -243,7 +244,7 @@ std::string DesktopRequests::save(const std::string& name) {
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
-        std::cerr << "ANDRODOS_DESKTOP save error=" << GetLastError() << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP save error=" << GetLastError() << "\n";
         return "failed";
     }
     mark_downloaded(path);

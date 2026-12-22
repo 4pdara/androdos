@@ -903,6 +903,35 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle
     if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS))return nullptr;
     return copy;
 }
+// The file an app names by its path to native code that opens it itself, for
+// reading (MediaExtractor.setDataSource(String), whose path reaches
+// libdatasource's FileSource): the guest's name, resolved as Linux.open does.
+// JNI's UTF-8, where a character beyond U+FFFF may be two of three bytes. Null
+// with GetLastError for a name or a file that open refuses. The caller owns the
+// handle.
+extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestOpenForReading(const char* name) {
+    const auto refuse=[](DWORD code)->HANDLE{SetLastError(code);return nullptr;};
+    std::wstring path;
+    for(const auto* at=reinterpret_cast<const unsigned char*>(name?name:"");*at;) {
+        const int more=*at<0x80?0:(*at&0xE0)==0xC0?1:(*at&0xF0)==0xE0?2:(*at&0xF8)==0xF0?3:-1;
+        if(more<0)return refuse(ERROR_INVALID_NAME);
+        uint32_t c=more==0?*at:*at&(0x3Fu>>more);++at;
+        for(int i=0;i<more;++i,++at){if((*at&0xC0)!=0x80)return refuse(ERROR_INVALID_NAME);c=(c<<6)|(*at&0x3Fu);}
+        if(!c || c>0x10FFFF)return refuse(ERROR_INVALID_NAME);
+        if(c>0xFFFF){path+=static_cast<wchar_t>(0xD800+((c-0x10000)>>10));c=0xDC00+((c-0x10000)&0x3FF);}
+        path+=static_cast<wchar_t>(c);
+    }
+    if(path.rfind(L"//",0)==0 || path.rfind(L"\\\\",0)==0)return refuse(ERROR_INVALID_NAME);
+    if(path.empty())return refuse(ERROR_FILE_NOT_FOUND);
+    if(const auto code=adr_system_mount::guest(path))return refuse(code);
+    if(const auto code=adr_java::absolute_path(path))return refuse(code);
+    if(path.size()<3 || !iswalpha(path[0]) || path[1]!=L':' || path[2]!=L'\\')return refuse(ERROR_INVALID_NAME);
+    path=L"\\\\?\\"+path;
+    HANDLE handle=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(handle==INVALID_HANDLE_VALUE)return nullptr;
+    if(GetFileType(handle)!=FILE_TYPE_DISK){CloseHandle(handle);return refuse(ERROR_NOT_SUPPORTED);}
+    return handle;
+}
 // Closes a descriptor of the app that Java detached for native code (PdfRenderer's
 // document, art/framework/PDF-HOST.md). False for a number of neither table.
 extern "C" __attribute__((visibility("default"))) bool AndroDosGuestCloseFile(jint descriptor){return close_number(descriptor);}

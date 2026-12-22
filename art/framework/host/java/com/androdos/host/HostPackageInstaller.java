@@ -170,7 +170,9 @@ final class HostPackageInstaller {
             parsed = new PackageParser().parsePackage(directory, parseFlags);
             PackageParser.collectCertificates(parsed, false);
         } catch (PackageParser.PackageParserException e) {
-            throw refuse(e.error, e.getMessage(), system);
+            // "Failed reading classes.dex in ...": the cause says that its digest is wrong.
+            String cause = e.getCause() == null ? null : e.getCause().getMessage();
+            throw refuse(e.error, e.getMessage() + (cause == null ? "" : ": " + cause.replace('\n', ' ')), system);
         }
         String[] splitPaths = parsed.splitCodePaths == null ? new String[0] : parsed.splitCodePaths.clone();
         parsed.setApplicationInfoSplitCodePaths(splitPaths);
