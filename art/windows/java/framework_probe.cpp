@@ -297,6 +297,15 @@ static void app_system_exit(jint status) {
     AndroDosAppProcessExit(static_cast<int>(status&0xff),"system-exit");  // the engine's report of the run
     TerminateProcess(GetCurrentProcess(),static_cast<UINT>(status&0xff));for(;;)Sleep(INFINITE);
 }
+// The app kills its own process (Process.killProcess(Process.myPid()), an Exit
+// button on Android): the end of the run, not a crash.
+void AndroDosAppEndsItself(int signal) {
+    std::fprintf(stderr,"ANDRODOS_APP_KILLED_ITSELF signal=%d\n",signal);std::fflush(stderr);
+    AndroDosPrintFrameStatsAtExit();
+    AndroDosAppProcessExit(0,"killed-itself");
+    TerminateProcess(GetCurrentProcess(),0);for(;;)Sleep(INFINITE);
+}
+extern "C" __declspec(dllexport) void AndroDosArtVmAppEndsItself(int signal){AndroDosAppEndsItself(signal);}  // os_more.cpp
 extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;

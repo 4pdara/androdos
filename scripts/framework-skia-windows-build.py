@@ -11,6 +11,10 @@ def checked_snapshot(directory,lock):
     for row in read(directory/'source-manifest.json'):
         file=directory/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed original graphics input: '+row['file'])
     return report
+# A 32-bit bitmap is R, G, B, A in memory, as on Android (Skia's Windows default
+# is B, G, R, A): apps read and write those bytes themselves. Every unit that
+# includes Skia's headers needs the same.
+SK_N32='-DSK_R32_SHIFT=0'
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['sources','resource-sources','resources','core-build','output']:p.add_argument('--'+name,required=True)
@@ -32,7 +36,7 @@ def main():
         ports=re.findall(r'"([^"\n]+\.(?:cpp|cc|c))"',text[windows:end]);require(len(ports)==3,'Original Windows Skia selection changed')
         names=baseline+ports;require(len(names)==len(set(names)),'Duplicate Skia implementation unit')
         directories=[skia/'win',skia,skia/'modules/skcms',skia/'include/config',root/'external/freetype/include',root/'external/harfbuzz_ng/src',root/'external/libjpeg-turbo',root/'external/webp/src',root/'external/expat/expat/lib',root/'external/expat',root/'external/wuffs-mirror-release-c/release/c',native/'source/external/libpng',resources/'generated',native/'source/frameworks/native/include']
-        flags=b['compiler_flags']+['-std=gnu++20','-O1','-fexceptions','-fms-extensions','-UNOGDI','-UNOUSER','-DSKIA_IMPLEMENTATION=1','-DSKIA_DLL','-DSK_ENABLE_OPTIMIZE_SIZE','-DSKCMS_DISABLE_HSW','-DSKCMS_DISABLE_SKX','-DSK_PDF_USE_HARFBUZZ_SUBSET']
+        flags=b['compiler_flags']+['-std=gnu++20','-O1','-fexceptions','-fms-extensions','-UNOGDI','-UNOUSER','-DSKIA_IMPLEMENTATION=1','-DSKIA_DLL','-DSK_ENABLE_OPTIMIZE_SIZE','-DSKCMS_DISABLE_HSW','-DSKCMS_DISABLE_SKX','-DSK_PDF_USE_HARFBUZZ_SUBSET',SK_N32]
         for directory in directories:require(directory.is_dir(),'Missing graphics include directory: '+str(directory));flags+=['-I',str(directory)]
         report['compiler_flags']=flags;report['selection_sha256']=hashlib.sha256(json.dumps(names,separators=(',',':')).encode()).hexdigest()
         def compile(name):

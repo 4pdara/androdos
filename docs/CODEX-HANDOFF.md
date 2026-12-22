@@ -15,6 +15,7 @@ owner publishes.
 | VLC does not open again right after closing | run-app waits for the previous run of the app (AppRun in sandbox.cpp) |
 | Second window, hang (AntennaPod); popup in a dialog (Easter Eggs) | one desktop window per app |
 | Telegram, YouTube, 2048, Webmini, Open Grind, Block Blast | missing natives, component lists, /proc (NDK-HOST.md, MEDIA-HOST.md) |
+| Found by comparing the framework's natives with the build | GLUtils (pictures of Java games), Process.killProcess, SharedMemory, MemoryFile, writable mmap, animated GIF/WebP, PdfDocument, Debug memory figures, debuggable APKs; bitmap memory is now RGBA (GPU-HOST.md) |
 | Boxes for emoji (Match Three) | fonts (SYSTEM-FONTS-WINDOWS.md) |
 | Playing PC files in VLC | manager: "העתקת קבצים מהמחשב לאפליקציה…" |
 | Removing an app keeps its data | the manager deletes the app's data and APK copy |
@@ -26,7 +27,8 @@ Windows evidence: desktop run 50954315815 (6f2f8c8) green on both hosts;
 engine gate 50956383793 (ed08754) running when this was written.
 
 Not in beta 6: v1-only (JAR) signatures, location, microphone, camera, ARM
-translation, a full CJK font. Block Blast, Telegram and YouTube themselves were
+translation, a full CJK font, PdfRenderer, NativeActivity, ImageReader,
+LocalSocket and HardwareBuffer. Block Blast, Telegram and YouTube themselves were
 not run again: their APKs are not in CI. Automatic sending of crash reports was
 offered to the owner as an opt-in; without an answer and a privacy policy
 update nothing is sent without a click.

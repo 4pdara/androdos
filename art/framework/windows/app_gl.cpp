@@ -71,6 +71,7 @@ int register_android_opengl_jni_GLES31Ext(JNIEnv*);
 int register_android_opengl_jni_GLES32(JNIEnv*);
 int register_com_google_android_gles_jni_EGLImpl(JNIEnv*);
 int register_com_google_android_gles_jni_GLImpl(JNIEnv*);
+namespace android {int register_android_opengl_classes(JNIEnv*);}  // GLUtils, ETC1, Visibility
 
 namespace {
 void line(const char* format,...) {
@@ -943,7 +944,8 @@ bool AndroDosRegisterAppGl(JNIEnv* env) {
         {"GLES10",register_android_opengl_jni_GLES10},{"GLES10Ext",register_android_opengl_jni_GLES10Ext},{"GLES11",register_android_opengl_jni_GLES11},
         {"GLES11Ext",register_android_opengl_jni_GLES11Ext},{"GLES20",register_android_opengl_jni_GLES20},{"GLES30",register_android_opengl_jni_GLES30},
         {"GLES31",register_android_opengl_jni_GLES31},{"GLES31Ext",register_android_opengl_jni_GLES31Ext},{"GLES32",register_android_opengl_jni_GLES32},
-        {"EGLImpl",register_com_google_android_gles_jni_EGLImpl},{"GLImpl",register_com_google_android_gles_jni_GLImpl}};
+        {"EGLImpl",register_com_google_android_gles_jni_EGLImpl},{"GLImpl",register_com_google_android_gles_jni_GLImpl},
+        {"GLUtils",android::register_android_opengl_classes}};
     for(const auto& r:kRegistrations) {
         if(r.function(env)<0 || env->ExceptionCheck()) {
             if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}

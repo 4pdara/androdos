@@ -180,3 +180,129 @@
  };
  
  int register_android_graphics_BitmapRegionDecoder(JNIEnv* env)
+--- a/AnimatedImageDrawable.cpp
++++ b/AnimatedImageDrawable.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include <SkAndroidCodec.h>
++#include <nativehelper/jni_macros.h>
+ #include <SkAnimatedImage.h>
+ #include <SkColorFilter.h>
+ #include <SkEncodedImageFormat.h>
+@@ -38,8 +39,8 @@
+ 
+ using namespace android;
+ 
+-static jclass gAnimatedImageDrawableClass;
+-static jmethodID gAnimatedImageDrawable_callOnAnimationEndMethodID;
++static jclass gPostClass;  // com.androdos.host.HostAnimations.post(WeakReference)
++static jmethodID gPostMethodID;
+ 
+ // Note: jpostProcess holds a handle to the ImageDecoder.
+ static jlong AnimatedImageDrawable_nCreate(JNIEnv* env, jobject /*clazz*/,
+@@ -142,7 +143,7 @@
+     drawable->setStagingAlpha(alpha);
+ }
+ 
+-static jlong AnimatedImageDrawable_nGetAlpha(JNIEnv* env, jobject /*clazz*/, jlong nativePtr) {
++static jint AnimatedImageDrawable_nGetAlpha(JNIEnv* env, jobject /*clazz*/, jlong nativePtr) {
+     auto* drawable = reinterpret_cast<AnimatedImageDrawable*>(nativePtr);
+     return drawable->getStagingAlpha();
+ }
+@@ -197,9 +198,11 @@
+     }
+ 
+     virtual void handleMessage(const Message&) override {
+-        auto* env = get_env_or_die(mJvm);
+-        env->CallStaticVoidMethod(gAnimatedImageDrawableClass,
+-                                  gAnimatedImageDrawable_callOnAnimationEndMethodID, mCallbackRef);
++        // Drawing ends the animation, on whatever thread draws; the callback
++        // belongs to the main thread (there is no native Looper to post to).
++        auto* env = requireEnv(mJvm);
++        env->CallStaticVoidMethod(gPostClass, gPostMethodID, mCallbackRef);
++        if (env->ExceptionCheck()) env->ExceptionClear();
+     }
+ 
+ private:
+@@ -289,33 +292,29 @@
+ }
+ 
+ static const JNINativeMethod gAnimatedImageDrawableMethods[] = {
+-        {"nCreate", "(JLandroid/graphics/ImageDecoder;IIJZLandroid/graphics/Rect;)J",
+-         (void*)AnimatedImageDrawable_nCreate},
+-        {"nGetNativeFinalizer", "()J", (void*)AnimatedImageDrawable_nGetNativeFinalizer},
+-        {"nDraw", "(JJ)J", (void*)AnimatedImageDrawable_nDraw},
+-        {"nSetAlpha", "(JI)V", (void*)AnimatedImageDrawable_nSetAlpha},
+-        {"nGetAlpha", "(J)I", (void*)AnimatedImageDrawable_nGetAlpha},
+-        {"nSetColorFilter", "(JJ)V", (void*)AnimatedImageDrawable_nSetColorFilter},
+-        {"nIsRunning", "(J)Z", (void*)AnimatedImageDrawable_nIsRunning},
+-        {"nStart", "(J)Z", (void*)AnimatedImageDrawable_nStart},
+-        {"nStop", "(J)Z", (void*)AnimatedImageDrawable_nStop},
+-        {"nGetRepeatCount", "(J)I", (void*)AnimatedImageDrawable_nGetRepeatCount},
+-        {"nSetRepeatCount", "(JI)V", (void*)AnimatedImageDrawable_nSetRepeatCount},
+-        {"nSetOnAnimationEndListener", "(JLjava/lang/ref/WeakReference;)V",
+-         (void*)AnimatedImageDrawable_nSetOnAnimationEndListener},
+-        {"nNativeByteSize", "(J)J", (void*)AnimatedImageDrawable_nNativeByteSize},
+-        {"nSetMirrored", "(JZ)V", (void*)AnimatedImageDrawable_nSetMirrored},
+-        {"nSetBounds", "(JLandroid/graphics/Rect;)V", (void*)AnimatedImageDrawable_nSetBounds},
+-        {"nSetFilterBitmap", "(JZ)Z", (void*)AnimatedImageDrawable_nSetFilterBitmap},
+-        {"nGetFilterBitmap", "(J)Z", (void*)AnimatedImageDrawable_nGetFilterBitmap},
++        MAKE_JNI_NATIVE_METHOD("nCreate", "(JLandroid/graphics/ImageDecoder;IIJZLandroid/graphics/Rect;)J", AnimatedImageDrawable_nCreate),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetNativeFinalizer", "()J", AnimatedImageDrawable_nGetNativeFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nDraw", "(JJ)J", AnimatedImageDrawable_nDraw),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetAlpha", "(JI)V", AnimatedImageDrawable_nSetAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetAlpha", "(J)I", AnimatedImageDrawable_nGetAlpha),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetColorFilter", "(JJ)V", AnimatedImageDrawable_nSetColorFilter),
++        MAKE_JNI_FAST_NATIVE_METHOD("nIsRunning", "(J)Z", AnimatedImageDrawable_nIsRunning),
++        MAKE_JNI_FAST_NATIVE_METHOD("nStart", "(J)Z", AnimatedImageDrawable_nStart),
++        MAKE_JNI_FAST_NATIVE_METHOD("nStop", "(J)Z", AnimatedImageDrawable_nStop),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetRepeatCount", "(J)I", AnimatedImageDrawable_nGetRepeatCount),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetRepeatCount", "(JI)V", AnimatedImageDrawable_nSetRepeatCount),
++        MAKE_JNI_NATIVE_METHOD("nSetOnAnimationEndListener", "(JLjava/lang/ref/WeakReference;)V", AnimatedImageDrawable_nSetOnAnimationEndListener),
++        MAKE_JNI_FAST_NATIVE_METHOD("nNativeByteSize", "(J)J", AnimatedImageDrawable_nNativeByteSize),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetMirrored", "(JZ)V", AnimatedImageDrawable_nSetMirrored),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetBounds", "(JLandroid/graphics/Rect;)V", AnimatedImageDrawable_nSetBounds),
++        MAKE_JNI_FAST_NATIVE_METHOD("nSetFilterBitmap", "(JZ)Z", AnimatedImageDrawable_nSetFilterBitmap),
++        MAKE_JNI_FAST_NATIVE_METHOD("nGetFilterBitmap", "(J)Z", AnimatedImageDrawable_nGetFilterBitmap),
+ };
+ 
+ int register_android_graphics_drawable_AnimatedImageDrawable(JNIEnv* env) {
+-    gAnimatedImageDrawableClass = reinterpret_cast<jclass>(env->NewGlobalRef(
+-            FindClassOrDie(env, "android/graphics/drawable/AnimatedImageDrawable")));
+-    gAnimatedImageDrawable_callOnAnimationEndMethodID =
+-            GetStaticMethodIDOrDie(env, gAnimatedImageDrawableClass, "callOnAnimationEnd",
+-                                   "(Ljava/lang/ref/WeakReference;)V");
++    gPostClass = reinterpret_cast<jclass>(
++            env->NewGlobalRef(FindClassOrDie(env, "com/androdos/host/HostAnimations")));
++    gPostMethodID = GetStaticMethodIDOrDie(env, gPostClass, "post", "(Ljava/lang/ref/WeakReference;)V");
+ 
+     return android::RegisterMethodsOrDie(env, "android/graphics/drawable/AnimatedImageDrawable",
+             gAnimatedImageDrawableMethods, NELEM(gAnimatedImageDrawableMethods));
+--- a/pdf/PdfDocument.cpp
++++ b/pdf/PdfDocument.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "GraphicsJNI.h"
++#include <nativehelper/jni_macros.h>
+ #include <vector>
+ 
+ #include "CreateJavaOutputStreamAdaptor.h"
+@@ -147,11 +148,11 @@
+ }
+ 
+ static const JNINativeMethod gPdfDocument_Methods[] = {
+-    {"nativeCreateDocument", "()J", (void*) nativeCreateDocument},
+-    {"nativeStartPage", "(JIIIIII)J", (void*) nativeStartPage},
+-    {"nativeFinishPage", "(J)V", (void*) nativeFinishPage},
+-    {"nativeWriteTo", "(JLjava/io/OutputStream;[B)V", (void*) nativeWriteTo},
+-    {"nativeClose", "(J)V", (void*) nativeClose}
++    MAKE_JNI_NATIVE_METHOD("nativeCreateDocument", "()J", nativeCreateDocument),
++    MAKE_JNI_NATIVE_METHOD("nativeStartPage", "(JIIIIII)J", nativeStartPage),
++    MAKE_JNI_NATIVE_METHOD("nativeFinishPage", "(J)V", nativeFinishPage),
++    MAKE_JNI_NATIVE_METHOD("nativeWriteTo", "(JLjava/io/OutputStream;[B)V", nativeWriteTo),
++    MAKE_JNI_NATIVE_METHOD("nativeClose", "(J)V", nativeClose)
+ };
+ 
+ int register_android_graphics_pdf_PdfDocument(JNIEnv* env) {

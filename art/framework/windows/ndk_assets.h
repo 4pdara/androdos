@@ -36,3 +36,4 @@ struct AndroDosNdkBitmaps {
     int (*lock_pixels)(JNIEnv*, jobject, void**);
     int (*unlock_pixels)(JNIEnv*, jobject);
 };
+extern "C" __declspec(dllexport) const AndroDosNdkBitmaps* AndroDosNdkBitmapFunctions();

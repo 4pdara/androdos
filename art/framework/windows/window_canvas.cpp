@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Software Canvas binding for android.view.Surface (A2, art/framework/WINDOW-HOST.md).
-// The engine's Surface.lockCanvas owns a 32-bit BGRA buffer; this binds it to
+// The engine's Surface.lockCanvas owns a 32-bit RGBA buffer; this binds it to
 // the original Java Canvas (its HWUI SkiaCanvas) the way the platform's
 // ACanvas_setBuffer does, and clips to the dirty rectangle. A null buffer
 // detaches the Canvas on unlockCanvasAndPost.

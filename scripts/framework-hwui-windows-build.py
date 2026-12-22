@@ -59,7 +59,7 @@ def main():
             for row in g['outputs']:
                 file=sysprop/row['file'];require(file.is_file() and not file.is_symlink() and sha(file)==row['sha256'],'Changed generated HWUI source')
             report['sysprop_build_report_sha256']=sha(sysprop/'report.json')
-        flags=b['compiler_flags']+['-std=gnu++2b','-O1','-fexceptions','-fms-extensions','-UNOGDI','-UNOUSER','-DSK_ENABLE_OPTIMIZE_SIZE','-DLOG_TAG="HWUI"','-DATRACE_TAG=ATRACE_TAG_VIEW','-DEGL_EGLEXT_PROTOTYPES','-DGL_GLEXT_PROTOTYPES','-DHWUI_NULL_GPU','-DNULL_GPU_MAX_TEXTURE_SIZE=4096','-D__INTRODUCED_IN(n)=']
+        flags=b['compiler_flags']+['-std=gnu++2b','-O1','-fexceptions','-fms-extensions','-UNOGDI','-UNOUSER','-DSK_ENABLE_OPTIMIZE_SIZE','-DSK_R32_SHIFT=0','-DLOG_TAG="HWUI"','-DATRACE_TAG=ATRACE_TAG_VIEW','-DEGL_EGLEXT_PROTOTYPES','-DGL_GLEXT_PROTOTYPES','-DHWUI_NULL_GPU','-DNULL_GPU_MAX_TEXTURE_SIZE=4096','-D__INTRODUCED_IN(n)=']
         # GPU profile: Ganesh GL, and EGL/GLES declarations for the EGL
         # platform in the resource module (hwui_egl.cpp): no dllimport, and
         # EGLNativeWindowType is the ANativeWindow pointer HWUI passes.

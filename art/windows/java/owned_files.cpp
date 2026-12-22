@@ -37,6 +37,7 @@ namespace {
 struct Entry {
     HANDLE handle=INVALID_HANDLE_VALUE;
     bool writable=false,append=false;
+    bool memory=false;  // SharedMemory (an ashmem region on a device)
     std::mutex position;
     std::atomic<bool> closing{false};
     std::atomic<jlong> owner{0};
@@ -191,7 +192,7 @@ jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
 // fcntl seals, which owned files do not have (EINVAL, as a kernel without
 // sealing answers).
 constexpr jint kMfdCloexec=0x0001,kMfdAllowSealing=0x0002;
-jobject anonymous_file(JNIEnv* env,const std::string* text) {
+jobject anonymous_file(JNIEnv* env,const std::string* text,jint memory=0) {
     wchar_t directory[MAX_PATH+1]{};const DWORD length=GetTempPathW(MAX_PATH+1,directory);
     if(!length || length>MAX_PATH){io_error(env,"memfd_create",GetLastError());return nullptr;}
     wchar_t path[MAX_PATH+1]{};
@@ -200,6 +201,10 @@ jobject anonymous_file(JNIEnv* env,const std::string* text) {
     entry->handle=CreateFileW(path,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_ALWAYS,
         FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
     if(entry->handle==INVALID_HANDLE_VALUE){const auto code=GetLastError();DeleteFileW(path);io_error(env,"memfd_create",code);return nullptr;}
+    if(memory>0) {
+        FILE_END_OF_FILE_INFO end{};end.EndOfFile.QuadPart=memory;entry->memory=true;
+        if(!SetFileInformationByHandle(entry->handle,FileEndOfFileInfo,&end,sizeof(end))){io_error(env,"SharedMemory_create",GetLastError());return nullptr;}
+    }
     if(text) {
         DWORD written=0;
         if(!WriteFile(entry->handle,text->data(),static_cast<DWORD>(text->size()),&written,nullptr) || written!=text->size() ||
@@ -224,6 +229,35 @@ jobject Linux_memfd_create(JNIEnv* env,jobject,jstring name,jint flags) {
     if(flags&~(kMfdCloexec|kMfdAllowSealing) || (flags&kMfdAllowSealing)){adr_java::errno_exception(env,"memfd_create",kEINVAL);return nullptr;}
     return anonymous_file(env,nullptr);
 }
+// android.os.SharedMemory (and MemoryFile over it): on a device an ashmem
+// region; here an anonymous file of the region's size, mapped shared, so every
+// mapping sees the same bytes. Only its own descriptors have a size (-1 for
+// any other file); nSetProt takes writing away from mappings made later, and
+// memory is never purged, so pinning changes nothing.
+jobject SharedMemory_nCreate(JNIEnv* env,jclass,jstring,jint size) {
+    if(size<=0){adr_java::errno_exception(env,"SharedMemory_create",kEINVAL);return nullptr;}
+    return anonymous_file(env,nullptr,size);
+}
+jint memory_size(JNIEnv* env,jclass,jobject fd) {
+    auto entry=lookup(env,fd,"SharedMemory");if(!entry){env->ExceptionClear();return -1;}
+    LARGE_INTEGER size{};
+    return entry->memory && GetFileSizeEx(entry->handle,&size)?static_cast<jint>(size.QuadPart):-1;
+}
+jint SharedMemory_nSetProt(JNIEnv* env,jclass,jobject fd,jint protection) {
+    auto entry=lookup(env,fd,"SharedMemory");if(!entry || !entry->memory){env->ExceptionClear();return kEINVAL;}
+    if((protection&kPROT_WRITE)!=0)return entry->writable?0:kEINVAL;  // a protection is only ever taken away
+    entry->writable=false;return 0;
+}
+jboolean MemoryFile_native_pin(JNIEnv*,jclass,jobject,jboolean){return JNI_FALSE;}
+JNINativeMethod shared_memory_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nCreate","(Ljava/lang/String;I)Ljava/io/FileDescriptor;",SharedMemory_nCreate),
+    MAKE_JNI_NATIVE_METHOD("nGetSize","(Ljava/io/FileDescriptor;)I",memory_size),
+    MAKE_JNI_NATIVE_METHOD("nSetProt","(Ljava/io/FileDescriptor;I)I",SharedMemory_nSetProt)
+};
+JNINativeMethod memory_file_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_pin","(Ljava/io/FileDescriptor;Z)Z",MemoryFile_native_pin),
+    MAKE_JNI_NATIVE_METHOD("native_get_size","(Ljava/io/FileDescriptor;)I",memory_size)
+};
 // A /proc file (guest_proc.cpp): its text as it is now, in an anonymous file.
 jobject open_text(JNIEnv* env,const std::string& text){return anonymous_file(env,&text);}
 jobject Linux_fstat(JNIEnv* env,jobject,jobject fd) {
@@ -513,26 +547,29 @@ jint channel_unmap(JNIEnv* env,jclass,jlong address,jlong length) {
     if(error){channel_error(env,"unmap view",error);return -1;}
     return 0;
 }
-// libcore.io.Linux.mmap and munmap (Os.mmap) for owned regular files, read
-// only: a file view at a page-aligned offset, as the original verifier of
-// APK signatures (APK Signature Scheme v2/v3, ApkSigningBlockUtils via
+// libcore.io.Linux.mmap and munmap (Os.mmap) for owned regular files: a file
+// view at a page-aligned offset, read only, as the original verifier of APK
+// signatures (APK Signature Scheme v2/v3, ApkSigningBlockUtils via
 // MemoryMappedFileDataSource) maps each 1 MB chunk it digests
-// (art/framework/SPLIT-APK.md). Windows maps from allocation-granularity
+// (art/framework/SPLIT-APK.md), or shared and writable, as SharedMemory maps
+// its region. Windows maps from allocation-granularity
 // offsets, so the view starts at the granule holding the offset and the
 // address returned is the offset's byte in it. The views share
 // FileChannel.map's quota. A request outside this profile (an address hint,
-// writable or executable protection, other flags, a range past the end of the
+// executable or privately writable, other flags, a range past the end of the
 // file) fails with EINVAL, as no file mapping is made; munmap takes exactly a
 // mapping this table made, with its length.
 std::unordered_map<void*,std::pair<std::shared_ptr<View>,uint64_t>> linux_maps;
 jlong Linux_mmap(JNIEnv* env,jobject,jlong address,jlong length,jint protection,jint flags,jobject fd,jlong offset) {
     SYSTEM_INFO info{};GetSystemInfo(&info);
     const jint shared_or_private=kMAP_SHARED|kMAP_PRIVATE;
-    if(address!=0 || length<=0 || offset<0 || protection!=kPROT_READ || (flags&~(shared_or_private|kMAP_POPULATE))!=0 ||
+    const bool write=(protection&kPROT_WRITE)!=0;
+    if(address!=0 || length<=0 || offset<0 || (protection!=kPROT_READ && protection!=(kPROT_READ|kPROT_WRITE)) || (write && (flags&kMAP_SHARED)==0) || (flags&~(shared_or_private|kMAP_POPULATE))!=0 ||
        (flags&shared_or_private)==0 || (flags&shared_or_private)==shared_or_private || offset%info.dwPageSize!=0) {
         adr_java::errno_exception(env,"mmap",kEINVAL);return 0;
     }
     auto entry=lookup(env,fd,"mmap");if(!entry)return 0;
+    if(write && !entry->writable){adr_java::errno_exception(env,"mmap",kEACCES);return 0;}
     LARGE_INTEGER file_size{};
     if(!GetFileSizeEx(entry->handle,&file_size) || offset>file_size.QuadPart || length>file_size.QuadPart-offset) {
         adr_java::errno_exception(env,"mmap",kEINVAL);return 0;
@@ -546,8 +583,8 @@ jlong Linux_mmap(JNIEnv* env,jobject,jlong address,jlong length,jint protection,
         std::lock_guard<std::mutex> guard(view_lock);
         quota=views.size()>=maximum_views || view->charged>maximum_mapped_bytes-mapped_bytes;
         if(!quota) {
-            view->section=CreateFileMappingW(entry->handle,nullptr,PAGE_READONLY,0,0,nullptr);
-            if(view->section)view->address=MapViewOfFile(view->section,FILE_MAP_READ,static_cast<DWORD>(base>>32),static_cast<DWORD>(base),
+            view->section=CreateFileMappingW(entry->handle,nullptr,write?PAGE_READWRITE:PAGE_READONLY,0,0,nullptr);
+            if(view->section)view->address=MapViewOfFile(view->section,write?FILE_MAP_READ|FILE_MAP_WRITE:FILE_MAP_READ,static_cast<DWORD>(base>>32),static_cast<DWORD>(base),
                                                          static_cast<SIZE_T>(view->length));
             if(view->address) {
                 result=static_cast<char*>(view->address)+delta;
@@ -809,6 +846,17 @@ JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,mmap,"(JJIILjava/io/FileDescriptor;J)J"),
     NATIVE_METHOD(Linux,munmap,"(JJ)V")
 };
+}
+// The framework's SharedMemory and MemoryFile: framework_services.cpp, in the
+// VM's module, calls this through GetProcAddress once framework.jar is there.
+extern "C" bool AndroDosGuestRegisterFrameworkMemory(JNIEnv* env) {
+    for(auto [name,methods,count]:{std::tuple{"android/os/SharedMemory",shared_memory_methods,sizeof(shared_memory_methods)/sizeof(shared_memory_methods[0])},
+                                   std::tuple{"android/os/MemoryFile",memory_file_methods,sizeof(memory_file_methods)/sizeof(memory_file_methods[0])}}) {
+        auto type=env->FindClass(name);if(!type)return false;
+        const bool bound=env->RegisterNatives(type,methods,static_cast<jint>(count))==JNI_OK;env->DeleteLocalRef(type);
+        if(!bound || env->ExceptionCheck())return false;
+    }
+    return true;
 }
 // A new Windows handle for the file an owned descriptor names, for native
 // code that receives the descriptor from Java and reads the file itself (the

@@ -65,7 +65,7 @@ status and message, file names only).
      not on IncFS (Windows has none; `art/windows/java/framework_services.cpp`),
      so it verifies the v3/v2 signing block. That check digests the APK in
      1 MB chunks mapped with `Os.mmap`: `libcore.io.Linux.mmap`/`munmap`
-     are implemented for owned files, read-only
+     are implemented for owned files, read-only or shared and writable
      (`art/windows/java/owned_files.cpp`; Windows maps from 64 KB
      granules, so the view starts at the granule and the address returned
      is the requested byte; FileChannel.map's quota). Runs 49292241722 and

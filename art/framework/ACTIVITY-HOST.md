@@ -198,7 +198,10 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
   complete the run's report from the host's lifecycle state
   (`ANDRODOS_APP_PROCESS_END=exit-group|system-exit status= ran-and-closed=`)
   before the process ends: Mindustry (libGDX) calls `System.exit(0)` when its
-  window closes.
+  window closes. Since beta 6 `Process.killProcess(Process.myPid())` and
+  `Os.kill` of itself end the run the same way (`ANDRODOS_APP_KILLED_ITSELF
+  signal=`), and an app that was shown and then ended itself with status 0
+  counts as closed, not crashed: that is what an app's Exit button does.
 
 Not yet: APK signature verification before a run (M6 installer), external
 storage, several Activities or processes, and an app's own `finish()` or

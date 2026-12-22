@@ -452,6 +452,81 @@ public class AppsActivity extends Activity {
                 return "מסמך.txt 4 Download/Fixture/".equals(found) && deleted == 1 ? null : found + " " + deleted;
             }
         });
+        check("bitmap_bytes", new Check() {
+            @Override public String run() {
+                // The bytes of a bitmap, as games and native code read them: R, G, B, A.
+                Bitmap bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                bitmap.setPixel(0, 0, 0xff102030);
+                java.nio.ByteBuffer bytes = java.nio.ByteBuffer.allocate(4);
+                bitmap.copyPixelsToBuffer(bytes);
+                return Arrays.equals(bytes.array(), new byte[] {0x10, 0x20, 0x30, (byte) 0xff}) ? null : Arrays.toString(bytes.array());
+            }
+        });
+        check("shared_memory", new Check() {
+            @Override public String run() throws Exception {
+                android.os.SharedMemory memory = android.os.SharedMemory.create("fixture", 8192);
+                java.nio.ByteBuffer write = memory.mapReadWrite();
+                write.putInt(4096, 0x12345678);
+                memory.setProtect(android.system.OsConstants.PROT_READ);
+                java.nio.ByteBuffer read = memory.mapReadOnly();
+                int value = read.getInt(4096), size = memory.getSize();
+                android.os.SharedMemory.unmap(write);
+                android.os.SharedMemory.unmap(read);
+                memory.close();
+                android.os.MemoryFile file = new android.os.MemoryFile("fixture", 100);
+                file.writeBytes(new byte[] {7, 8, 9}, 0, 50, 3);
+                byte[] back = new byte[3];
+                file.readBytes(back, 50, 0, 3);
+                file.close();
+                return value == 0x12345678 && size == 8192 && back[2] == 9 ? null : Integer.toHexString(value) + " " + size + " " + Arrays.toString(back);
+            }
+        });
+        check("memory_info", new Check() {
+            @Override public String run() {
+                android.os.Debug.MemoryInfo info = new android.os.Debug.MemoryInfo();
+                android.os.Debug.getMemoryInfo(info);
+                return info.getTotalPss() > 10000 && android.os.Debug.getPss() > 10000 ? null : info.getTotalPss() + " " + android.os.Debug.getPss();
+            }
+        });
+        check("pdf_document", new Check() {
+            @Override public String run() throws Exception {
+                android.graphics.pdf.PdfDocument pdf = new android.graphics.pdf.PdfDocument();
+                android.graphics.pdf.PdfDocument.Page page = pdf.startPage(new android.graphics.pdf.PdfDocument.PageInfo.Builder(200, 300, 1).create());
+                page.getCanvas().drawText("PDF שלום", 20, 50, new Paint());
+                pdf.finishPage(page);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                pdf.writeTo(out);
+                pdf.close();
+                String text = new String(out.toByteArray(), StandardCharsets.ISO_8859_1);
+                return text.startsWith("%PDF-") && text.contains("/Type /Page") ? null : text.length() + " bytes";
+            }
+        });
+        check("animated_image", new Check() {
+            @Override public String run() throws Exception {
+                // A GIF of two 1x1 frames, red and blue.
+                byte[] gif = new BigInteger("47494638396101000100800000ff00000000ff21f904000a0000002c00000000010001000002024401"
+                        + "0021f904000a0000002c00000000010001000002024c01003b", 16).toByteArray();
+                android.graphics.drawable.Drawable image = android.graphics.ImageDecoder.decodeDrawable(
+                        android.graphics.ImageDecoder.createSource(java.nio.ByteBuffer.wrap(gif)));
+                if (!(image instanceof android.graphics.drawable.AnimatedImageDrawable)) {
+                    return String.valueOf(image);
+                }
+                Bitmap bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                image.setBounds(0, 0, 1, 1);
+                image.draw(new Canvas(bitmap));
+                return bitmap.getPixel(0, 0) == Color.RED ? null : Integer.toHexString(bitmap.getPixel(0, 0));
+            }
+        });
+        check("tone_generator", new Check() {
+            @Override public String run() {
+                try {
+                    new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 50);
+                    return null;
+                } catch (RuntimeException expected) {  // no tones here: the documented failure
+                    return null;
+                }
+            }
+        });
         check("texture_image", new Check() {
             @Override public String run() throws Exception {
                 return Textures.image();

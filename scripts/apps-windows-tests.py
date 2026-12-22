@@ -16,7 +16,8 @@ From outside:
   do nothing when the user says no;
 - run again at once after closing, the app must start again; that run draws on
   the GPU path (ANDRODOS_GPU=warp) and shows two TextureViews, one drawn with
-  a Canvas and one with OpenGL ES: the window must show red above green.
+  a Canvas and one with OpenGL ES: the window must show red above green; then
+  it ends its own process, as an Exit button does, which is a normal end.
 """
 import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 from pathlib import Path
@@ -39,7 +40,7 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
 CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'texture_image', 'emoji', 'scripts',
+          'network_interfaces', 'pipe', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
           'fonts', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 SAVED_TEXT = 'נשמר דרך Windows\n'.encode('utf-8')
@@ -217,9 +218,8 @@ def main():
                 need(split.close_to(colours[0], (255, 0, 0), 8) and split.close_to(colours[1], (0, 255, 0), 8), 'the TextureViews show %r' % colours)
             else:
                 need(False, 'the TextureViews have no window')
-            for window in app_windows(dialogs):
-                ui.close(window)
-            second.wait(timeout=180)
+            (files / 'quit').write_text('')  # its Exit button: Process.killProcess(Process.myPid())
+            wait(lambda: second.poll() is not None, 60)
         finally:
             if second.poll() is None:
                 second.kill()
@@ -227,6 +227,7 @@ def main():
             for reader in second_readers:
                 reader.join(30)
             (out / 'second.stderr.log').write_text(second_output.get('stderr', ''), encoding='utf-8')
+        need('ANDRODOS_APP_KILLED_ITSELF signal=9' in second_output.get('stderr', ''), 'the app did not end its own process')
         need(result['reopened'] and second.returncode == 0, 'run again at once: opened %r exit %r' % (result['reopened'], second.returncode))
         stderr = output.get('stderr', '')
         try:

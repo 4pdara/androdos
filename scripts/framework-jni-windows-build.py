@@ -5,7 +5,7 @@ Building a DLL does not establish that its native methods execute on Windows.
 import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-MORE_GRAPHICS=['android_graphics_Color.cpp','Camera.cpp','PathIterator.cpp','BitmapRegionDecoder.cpp']
+MORE_GRAPHICS=['android_graphics_Color.cpp','Camera.cpp','PathIterator.cpp','BitmapRegionDecoder.cpp','AnimatedImageDrawable.cpp','pdf/PdfDocument.cpp']
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def read(p):return json.loads(p.read_text())
 def require(v,m):
@@ -139,7 +139,7 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('view-graphics-patch-check.log' if mode else 'view-graphics-patch.log')).write_text(proc.stdout+proc.stderr)
             for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['view_graphics_requested']=True
-            # Color (HSV), Camera (3D transforms), PathIterator and BitmapRegionDecoder: apps use them, no View does.
+            # Color (HSV), Camera (3D transforms), PathIterator, BitmapRegionDecoder, animated images and PdfDocument: apps use them, no View does.
             patch=ROOT/'art/framework/windows-more-graphics-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
             require(members==MORE_GRAPHICS,'Unexpected graphics patch members')
             changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
@@ -239,12 +239,15 @@ def main():
             patch=ROOT/'art/framework/windows-app-gl-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
             gl_units=['android_opengl_EGL14.cpp','android_opengl_EGL15.cpp','android_opengl_EGLExt.cpp','android_opengl_GLES10.cpp','android_opengl_GLES10Ext.cpp',
                       'android_opengl_GLES11.cpp','android_opengl_GLES11Ext.cpp','android_opengl_GLES20.cpp','android_opengl_GLES30.cpp','android_opengl_GLES31.cpp',
-                      'android_opengl_GLES31Ext.cpp','android_opengl_GLES32.cpp','com_google_android_gles_jni_EGLImpl.cpp','com_google_android_gles_jni_GLImpl.cpp']
-            require(members==gl_units and sorted(p.name for p in app_gl_jni.iterdir())==sorted(gl_units),'Unexpected GL JNI patch members')
+                      'android_opengl_GLES31Ext.cpp','android_opengl_GLES32.cpp','com_google_android_gles_jni_EGLImpl.cpp','com_google_android_gles_jni_GLImpl.cpp','util.cpp']
+            # GLUtils, ETC1 and Visibility (util.cpp) with their code, unchanged.
+            gl_support=['etc1.cpp','etc1.h','poly.h','poly_clip.cpp']
+            require(members==gl_units and sorted(p.name for p in app_gl_jni.iterdir())==sorted(gl_units+gl_support),'Unexpected GL JNI patch members')
             changes=[{'file':name,'original_sha256':sha(app_gl_jni/name)} for name in members]
             for mode in [['--dry-run'],[]]:
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=app_gl_jni,capture_output=True,text=True,check=True);(out/('app-gl-patch-check.log' if mode else 'app-gl-patch.log')).write_text(proc.stdout+proc.stderr)
             for row in changes:row['compiled_sha256']=sha(app_gl_jni/row['file'])
+            (app_gl_jni/'ETC1').mkdir();(app_gl_jni/'etc1.h').rename(app_gl_jni/'ETC1/etc1.h')
             report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             # The slots: every function the original headers HWUI's profile compiles against declare.
             opengl=[Path(hwui_flags[i+1]) for i,f in enumerate(hwui_flags) if f=='-I' and hwui_flags[i+1].endswith('frameworks/native/opengl/include')]
@@ -283,7 +286,7 @@ def main():
         dirs[dirs.index(build/'dex/source/libnativehelper/include_jni')]=native/'source/libnativehelper/include_jni'
         for directory in dirs:flags+=['-I',str(directory)]
         if a.skia:
-            skia_flags=read(Path(a.skia)/'report.json')['compiler_flags'];flags+=['-DANDRODOS_CPU_GRAPHICS']
+            skia_flags=read(Path(a.skia)/'report.json')['compiler_flags'];flags+=['-DANDRODOS_CPU_GRAPHICS','-DSK_R32_SHIFT=0']
             for index,flag in enumerate(skia_flags):
                 if flag=='-I':flags+=['-I',skia_flags[index+1]]
             skia=graphics_root/'external/skia'
@@ -373,6 +376,9 @@ def main():
             for name in gl_units:
                 entries.append(('appgl-jni/'+name,app_gl_jni/name))
                 entry_flags['appgl-jni/'+name]=flags[:3]+gl_dirs+flags[3:]+['-include',str(ROOT/'art/framework/windows/app_gl_rename.h')]
+            entry_flags['appgl-jni/util.cpp']=flags[:3]+gl_dirs+['-I',str(app_gl_jni)]+flags[3:]+['-include',str(ROOT/'art/framework/windows/app_gl_rename.h')]
+            for name in ['etc1.cpp','poly_clip.cpp']:
+                entries.append(('appgl-jni/'+name,app_gl_jni/name));entry_flags['appgl-jni/'+name]=flags[:3]+['-I',str(app_gl_jni)]+flags[3:]
             entries.append(('windows/app_gl.cpp',ROOT/'art/framework/windows/app_gl.cpp'))
             entry_flags['windows/app_gl.cpp']=flags[:3]+gl_dirs+flags[3:]+['-UNOGDI','-UNOUSER']
             # SurfaceTexture and HWUI's texture layer (TextureView): GPU-HOST.md.
@@ -400,7 +406,7 @@ def main():
             entries += [('hwui-jni/'+name,geometry/name) for name in ['Picture.cpp','android_graphics_Picture.cpp']]
             entries.append(('windows/rendernode_check.cpp',ROOT/'art/framework/windows/rendernode_check.cpp'))
             entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp', 'android_util_PathParser.cpp', 'android_graphics_drawable_AnimatedVectorDrawable.cpp']]
-            entries += [('more-graphics/'+name,geometry/name) for name in MORE_GRAPHICS]
+            entries += [('more-graphics/'+name.split('/')[-1],geometry/name) for name in MORE_GRAPHICS]
             # Support unit for Shader and ColorFilter runtime effects (no JNI table).
             entries.append(('view-graphics/RuntimeEffectUtils.cpp',geometry/'RuntimeEffectUtils.cpp'))
             entries += [('text-jni/'+name.split('/')[-1],geometry/name) for name in ['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp']]

@@ -2792,3 +2792,66 @@
  };
  
  int register_com_google_android_gles_jni_GLImpl(JNIEnv *_env)
+--- a/util.cpp
++++ b/util.cpp
+@@ -16,13 +16,14 @@
+ 
+ #include "jni.h"
+ #include <nativehelper/JNIHelp.h>
++#include <memory>
++#include <nativehelper/jni_macros.h>
+ 
+ #include <math.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <assert.h>
+-#include <dlfcn.h>
+ 
+ #include <android/graphics/bitmap.h>
+ #include <GLES2/gl2.h>
+@@ -934,28 +935,28 @@
+  */
+ 
+ static const JNINativeMethod gVisibilityMethods[] = {
+-    { "computeBoundingSphere", "([FII[FI)V", (void*)util_computeBoundingSphere },
+-    { "frustumCullSpheres", "([FI[FII[III)I", (void*)util_frustumCullSpheres },
+-    { "visibilityTest", "([FI[FI[CII)I", (void*)util_visibilityTest },
++    MAKE_JNI_NATIVE_METHOD("computeBoundingSphere", "([FII[FI)V", util_computeBoundingSphere),
++    MAKE_JNI_NATIVE_METHOD("frustumCullSpheres", "([FI[FII[III)I", util_frustumCullSpheres),
++    MAKE_JNI_NATIVE_METHOD("visibilityTest", "([FI[FI[CII)I", util_visibilityTest),
+ };
+ 
+ static const JNINativeMethod gUtilsMethods[] = {
+-    { "native_getInternalFormat", "(Landroid/graphics/Bitmap;)I", (void*) util_getInternalFormat },
+-    { "native_getType", "(Landroid/graphics/Bitmap;)I", (void*) util_getType },
+-    { "native_texImage2D", "(IIILandroid/graphics/Bitmap;II)I", (void*)util_texImage2D },
+-    { "native_texSubImage2D", "(IIIILandroid/graphics/Bitmap;II)I", (void*)util_texSubImage2D },
++    MAKE_JNI_NATIVE_METHOD("native_getInternalFormat", "(Landroid/graphics/Bitmap;)I", util_getInternalFormat),
++    MAKE_JNI_NATIVE_METHOD("native_getType", "(Landroid/graphics/Bitmap;)I", util_getType),
++    MAKE_JNI_NATIVE_METHOD("native_texImage2D", "(IIILandroid/graphics/Bitmap;II)I", util_texImage2D),
++    MAKE_JNI_NATIVE_METHOD("native_texSubImage2D", "(IIIILandroid/graphics/Bitmap;II)I", util_texSubImage2D),
+ };
+ 
+ static const JNINativeMethod gEtc1Methods[] = {
+-    { "encodeBlock", "(Ljava/nio/Buffer;ILjava/nio/Buffer;)V", (void*) etc1_encodeBlock },
+-    { "decodeBlock", "(Ljava/nio/Buffer;Ljava/nio/Buffer;)V", (void*) etc1_decodeBlock },
+-    { "getEncodedDataSize", "(II)I", (void*) etc1_getEncodedDataSize },
+-    { "encodeImage", "(Ljava/nio/Buffer;IIIILjava/nio/Buffer;)V", (void*) etc1_encodeImage },
+-    { "decodeImage", "(Ljava/nio/Buffer;Ljava/nio/Buffer;IIII)V", (void*) etc1_decodeImage },
+-    { "formatHeader", "(Ljava/nio/Buffer;II)V", (void*) etc1_formatHeader },
+-    { "isValid", "(Ljava/nio/Buffer;)Z", (void*) etc1_isValid },
+-    { "getWidth", "(Ljava/nio/Buffer;)I", (void*) etc1_getWidth },
+-    { "getHeight", "(Ljava/nio/Buffer;)I", (void*) etc1_getHeight },
++    MAKE_JNI_NATIVE_METHOD("encodeBlock", "(Ljava/nio/Buffer;ILjava/nio/Buffer;)V", etc1_encodeBlock),
++    MAKE_JNI_NATIVE_METHOD("decodeBlock", "(Ljava/nio/Buffer;Ljava/nio/Buffer;)V", etc1_decodeBlock),
++    MAKE_JNI_NATIVE_METHOD("getEncodedDataSize", "(II)I", etc1_getEncodedDataSize),
++    MAKE_JNI_NATIVE_METHOD("encodeImage", "(Ljava/nio/Buffer;IIIILjava/nio/Buffer;)V", etc1_encodeImage),
++    MAKE_JNI_NATIVE_METHOD("decodeImage", "(Ljava/nio/Buffer;Ljava/nio/Buffer;IIII)V", etc1_decodeImage),
++    MAKE_JNI_NATIVE_METHOD("formatHeader", "(Ljava/nio/Buffer;II)V", etc1_formatHeader),
++    MAKE_JNI_NATIVE_METHOD("isValid", "(Ljava/nio/Buffer;)Z", etc1_isValid),
++    MAKE_JNI_NATIVE_METHOD("getWidth", "(Ljava/nio/Buffer;)I", etc1_getWidth),
++    MAKE_JNI_NATIVE_METHOD("getHeight", "(Ljava/nio/Buffer;)I", etc1_getHeight),
+ };
+ 
+ typedef struct _ClassRegistrationInfo {

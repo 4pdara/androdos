@@ -50,7 +50,7 @@
          // pixel format is available, we should branch out and do more check.
          fboInfo.fFormat = GL_RGBA8;
 +#ifdef _WIN32
-+        // kN32 is BGRA in the Windows Skia build (RGBA on Android): the
++        // The pipeline's colour type, whatever the build's kN32 is: the
 +        // GL_RGBA8 framebuffer is wrapped as RGBA_8888, as on Android.
 +        colorType = kRGBA_8888_SkColorType;
 +#endif

@@ -9,7 +9,7 @@
 // A transaction collects per-layer changes (visibility and opacity flags,
 // window crop, parent, buffer, frame-rate hints, blur regions) and commits
 // them atomically on apply, as SurfaceFlinger does. Software drawing (the A2
-// path, ThreadedRenderer disabled until A5) locks a 32-bit BGRA buffer owned by
+// path, ThreadedRenderer disabled until A5) locks a 32-bit RGBA buffer owned by
 // the queue: Surface.lockCanvas binds it to the original Canvas through the
 // HWUI resource module, and unlockCanvasAndPost queues the frame to the layer
 // in a transaction, through BLASTBufferQueue's sync and pending-transaction
@@ -635,7 +635,7 @@ struct Queue {
     std::mutex lock;std::string name;bool update_destination=false;
     std::shared_ptr<LayerState> layer;jint width=0,height=0,format=0;
     std::shared_ptr<TextureSink> texture;  // a SurfaceTexture's queue: its layer is no window's, frames go here
-    std::vector<uint32_t> back;jint back_width=0,back_height=0;bool locked=false;bool abandoned=false;
+    std::vector<uint32_t> back;/* R, G, B, A in memory: what the Canvas draws in */jint back_width=0,back_height=0;bool locked=false;bool abandoned=false;
     LARGE_INTEGER locked_at{};  // Surface.lockCanvas, for the frame's render time
     uint64_t next_frame=1,last_acquired=0;
     std::vector<std::pair<uint64_t,Transaction*>> pending;  // mergeWithNextTransaction
@@ -901,7 +901,10 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
         std::lock_guard<std::mutex> hold(queue.lock);queue.locked=false;render_us=microseconds_since(queue.locked_at);
         if(queue.abandoned || !queue.layer)return;
         frame->width=queue.back_width;frame->height=queue.back_height;
-        try{frame->pixels=queue.back;}catch(const std::bad_alloc&){throw_new(env,"java/lang/OutOfMemoryError","Frame");return;}
+        // The Canvas drew R, G, B, A (Android's order in memory); frames are Windows' B, G, R, A.
+        try{frame->pixels.resize(queue.back.size());}catch(const std::bad_alloc&){throw_new(env,"java/lang/OutOfMemoryError","Frame");return;}
+        {const uint32_t* from=queue.back.data();uint32_t* to=frame->pixels.data();const size_t count=queue.back.size();
+            for(size_t i=0;i<count;++i){const uint32_t c=from[i];to[i]=(c&0xFF00FF00u)|((c&0xFF)<<16)|((c>>16)&0xFF);}}
         texture=number_texture_frame(queue,*frame);
         if(!texture) {
             if(!number_frame(env,queue,frame,transaction,sync))return;

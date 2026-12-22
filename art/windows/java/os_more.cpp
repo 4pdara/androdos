@@ -74,10 +74,19 @@ jobject Linux_getrlimit(JNIEnv* env,jobject,jint resource) {
     return env->NewObject(type,constructor,limit,resource==4 || resource==3?unlimited:limit);
 }
 // An app signals itself (killProcess, crash handlers); there is no one else.
+// Killing itself is how Android apps quit: the process ends as with
+// System.exit(0) (framework_probe.cpp).
+void app_ends_itself(int signal) {  // in the VM's module, which this one does not link
+    using End=void (*)(int);
+    HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+    auto end=vm?reinterpret_cast<End>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmAppEndsItself"))):nullptr;
+    if(end)end(signal);
+}
 void Linux_kill(JNIEnv* env,jobject,jint pid,jint signal) {
     if(pid!=static_cast<jint>(GetCurrentProcessId())){adr_java::errno_exception(env,"kill",kESRCH);return;}
     if(signal<0 || signal>64){adr_java::errno_exception(env,"kill",kEINVAL);return;}
-    if(signal==kSIGKILL || signal==kSIGTERM || signal==kSIGABRT || signal==kSIGINT || signal==kSIGQUIT)TerminateProcess(GetCurrentProcess(),128+static_cast<UINT>(signal));
+    if(signal==kSIGKILL || signal==kSIGTERM || signal==kSIGINT)app_ends_itself(signal);
+    if(signal==kSIGABRT || signal==kSIGQUIT)TerminateProcess(GetCurrentProcess(),128+static_cast<UINT>(signal));
 }
 jobjectArray Linux_environ(JNIEnv* env,jobject) {
     const auto& api=adr_guest_environment::api();char** table=api.table?api.table():nullptr;

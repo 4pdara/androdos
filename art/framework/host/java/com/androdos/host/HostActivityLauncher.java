@@ -875,6 +875,11 @@ public final class HostActivityLauncher {
             if (status != 0 || !interactive || failure != null) {
                 return false;
             }
+            // An Exit button (System.exit(0), Process.killProcess(myPid())):
+            // the app ran and ended itself, which Android shows as closing.
+            if (!"new".equals(state) && !"prepared".equals(state) && !"binding".equals(state)) {
+                return true;
+            }
         }
         return HostTask.closedOrEnded();
     }

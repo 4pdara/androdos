@@ -35,6 +35,7 @@ int register_android_graphics_text_TextShaper(JNIEnv*);
 int register_android_graphics_Picture(JNIEnv*);
 int register_android_graphics_Color(JNIEnv*);
 int register_android_graphics_PathIterator(JNIEnv*);
+int register_android_graphics_pdf_PdfDocument(JNIEnv*);
 #endif
 }
 #if defined(ANDRODOS_HWUI_CPU)
@@ -44,6 +45,7 @@ int register_android_graphics_PathEffect(JNIEnv*);
 int register_android_graphics_RenderEffect(JNIEnv*);
 int register_android_graphics_Shader(JNIEnv*);
 int register_android_graphics_Camera(JNIEnv*);
+int register_android_graphics_drawable_AnimatedImageDrawable(JNIEnv*);
 #endif
 #if defined(ANDRODOS_HWUI_CPU)
 bool AndroDosRegisterVirtualRefBasePtr(JNIEnv*);
@@ -100,6 +102,9 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(register_android_graphics_Camera(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_PathIterator(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(::register_android_graphics_BitmapRegionDecoder(env)!=JNI_OK || env->ExceptionCheck())return false;
+    // Animated GIF and WebP (ImageDecoder), and writing PDF files.
+    if(::register_android_graphics_drawable_AnimatedImageDrawable(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_pdf_PdfDocument(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_GraphemeBreak(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_LineBreaker(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_MeasuredText(env)<0 || env->ExceptionCheck())return false;

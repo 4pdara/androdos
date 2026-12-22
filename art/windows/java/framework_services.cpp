@@ -15,6 +15,7 @@
 // no Activity/View replacement, Google identity or Android system server.
 #include "guest_proc.h"
 #include <windows.h>
+#include <psapi.h>
 #include <time.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -282,7 +283,73 @@ void process_set_can_self_background(JNIEnv*,jclass,jboolean) {}
 // in use by app code). Mindustry shows them in its HUD (matrix run 49393741511).
 }  // namespace
 bool AndroDosAppNativeHeap(uint64_t out[3]);
+void AndroDosAppEndsItself(int signal);  // framework_probe.cpp
 namespace {
+// Process.sendSignal and killProcess: only to the app's own process; anything
+// else is dropped, as the kernel refuses another app's (the original logs it).
+void process_send_signal(JNIEnv*,jclass,jint pid,jint signal) {
+    if(pid!=static_cast<jint>(GetCurrentProcessId()))return;
+    if(signal==9 || signal==15 || signal==2)AndroDosAppEndsItself(signal);
+    if(signal==3)return;  // SIGQUIT asks ART for a thread dump
+    if(signal>0 && signal<=64)TerminateProcess(GetCurrentProcess(),128+static_cast<UINT>(signal));
+}
+jlong process_total_memory(JNIEnv*,jclass){MEMORYSTATUSEX m{};m.dwLength=sizeof(m);return GlobalMemoryStatusEx(&m)?static_cast<jlong>(m.ullTotalPhys):0;}
+jlong process_free_memory(JNIEnv*,jclass){MEMORYSTATUSEX m{};m.dwLength=sizeof(m);return GlobalMemoryStatusEx(&m)?static_cast<jlong>(m.ullAvailPhys):0;}
+jint process_no_id(JNIEnv*,jclass,jstring){return -1;}  // no such user or group
+jint process_get_scheduler(JNIEnv* env,jclass,jint tid){HANDLE thread=own_thread(env,tid,0);if(thread)CloseHandle(thread);return 0;}  // SCHED_OTHER
+void process_set_scheduler(JNIEnv* env,jclass,jint,jint policy,jint) {
+    if(policy!=0)process_exception(env,"java/lang/SecurityException","No permission to change the scheduling policy");
+}
+void process_set_group(JNIEnv*,jclass,jint,jint) {}  // no scheduling groups (getProcessGroup)
+jintArray process_exclusive_cores(JNIEnv* env,jclass){return env->NewIntArray(0);}
+// android.os.Debug's memory figures, in KiB: what Windows counts for the
+// process, its private bytes (PSS) and its working set (RSS). The native part
+// is the app's C library heap; the rest is reported as "other".
+struct Memory{jlong pss=0,rss=0;};
+Memory process_memory() {
+    PROCESS_MEMORY_COUNTERS_EX counters{};counters.cb=sizeof(counters);
+    if(!K32GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),sizeof(counters)))return {};
+    return {static_cast<jlong>(counters.PrivateUsage/1024),static_cast<jlong>(counters.WorkingSetSize/1024)};
+}
+jlong debug_heap_allocated(JNIEnv*,jclass);
+void debug_memory_info(JNIEnv* env,jclass klass,jobject info) {
+    if(!info){process_exception(env,"java/lang/NullPointerException","memoryInfo");return;}
+    auto type=env->GetObjectClass(info);const auto memory=process_memory();
+    const jint native=static_cast<jint>(std::min<jlong>(debug_heap_allocated(env,klass)/1024,memory.pss)),other=static_cast<jint>(memory.pss)-native;
+    for(const auto& [name,value]:{std::pair{"nativePss",native},std::pair{"nativePrivateDirty",native},std::pair{"nativeRss",native},
+                                  std::pair{"otherPss",other},std::pair{"otherPrivateDirty",other},std::pair{"otherRss",static_cast<jint>(std::max<jlong>(memory.rss-native,0))}}) {
+        auto field=env->GetFieldID(type,name,"I");if(!field)return;
+        env->SetIntField(info,field,value);
+    }
+}
+jboolean debug_memory_info_of(JNIEnv* env,jclass klass,jint pid,jobject info) {
+    if(pid!=static_cast<jint>(GetCurrentProcessId()))return JNI_FALSE;
+    debug_memory_info(env,klass,info);return env->ExceptionCheck()?JNI_FALSE:JNI_TRUE;
+}
+jlong debug_pss(JNIEnv*,jclass){return process_memory().pss;}
+jlong debug_rss(JNIEnv*,jclass){return process_memory().rss;}
+void fill(JNIEnv* env,jlongArray out,std::initializer_list<jlong> values) {
+    if(!out)return;
+    const jsize length=env->GetArrayLength(out);std::vector<jlong> all(static_cast<size_t>(length));
+    size_t i=0;for(jlong v:values)if(i<all.size())all[i++]=v;
+    env->SetLongArrayRegion(out,0,length,all.data());
+}
+jlong debug_pss_of(JNIEnv* env,jclass,jint pid,jlongArray uss,jlongArray memtrack) {
+    const auto memory=pid==static_cast<jint>(GetCurrentProcessId())?process_memory():Memory{};
+    fill(env,uss,{memory.pss,0,memory.rss});fill(env,memtrack,{});return memory.pss;  // USS, swap PSS, RSS
+}
+jlong debug_rss_of(JNIEnv* env,jclass,jint pid,jlongArray memtrack){fill(env,memtrack,{});return pid==static_cast<jint>(GetCurrentProcessId())?process_memory().rss:0;}
+void debug_mem_info(JNIEnv* env,jclass,jlongArray out) {  // MEMINFO_TOTAL, _FREE, _BUFFERS, _CACHED, then figures only a kernel has
+    MEMORYSTATUSEX m{};m.dwLength=sizeof(m);GlobalMemoryStatusEx(&m);
+    const jlong available=static_cast<jlong>(m.ullAvailPhys/1024);
+    fill(env,out,{static_cast<jlong>(m.ullTotalPhys/1024),available,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,available});
+}
+jint debug_no_objects(JNIEnv*,jclass){return 0;}
+jlong debug_no_figure(JNIEnv*,jclass){return -1;}
+jboolean debug_no(JNIEnv*,jclass){return JNI_FALSE;}
+void debug_dump_nothing(JNIEnv*,jclass,jobject) {}
+jboolean debug_dump_timeout(JNIEnv*,jclass,jint,jstring,jint){return JNI_FALSE;}
+jstring debug_unreachable(JNIEnv* env,jclass,jint,jboolean){return env->NewStringUTF("");}
 jlong debug_native_heap(int which) {uint64_t values[3]{};return AndroDosAppNativeHeap(values)?static_cast<jlong>(values[which]):0;}
 jlong debug_heap_size(JNIEnv*,jclass){return debug_native_heap(0);}
 jlong debug_heap_allocated(JNIEnv*,jclass){return debug_native_heap(1);}
@@ -290,7 +357,31 @@ jlong debug_heap_free(JNIEnv*,jclass){return debug_native_heap(2);}
 JNINativeMethod debug_methods[]={
     MAKE_JNI_NATIVE_METHOD("getNativeHeapSize","()J",debug_heap_size),
     MAKE_JNI_NATIVE_METHOD("getNativeHeapAllocatedSize","()J",debug_heap_allocated),
-    MAKE_JNI_NATIVE_METHOD("getNativeHeapFreeSize","()J",debug_heap_free)
+    MAKE_JNI_NATIVE_METHOD("getNativeHeapFreeSize","()J",debug_heap_free),
+    MAKE_JNI_NATIVE_METHOD("getMemoryInfo","(Landroid/os/Debug$MemoryInfo;)V",debug_memory_info),
+    MAKE_JNI_NATIVE_METHOD("getMemoryInfo","(ILandroid/os/Debug$MemoryInfo;)Z",debug_memory_info_of),
+    MAKE_JNI_NATIVE_METHOD("getPss","()J",debug_pss),
+    MAKE_JNI_NATIVE_METHOD("getPss","(I[J[J)J",debug_pss_of),
+    MAKE_JNI_NATIVE_METHOD("getRss","()J",debug_rss),
+    MAKE_JNI_NATIVE_METHOD("getRss","(I[J)J",debug_rss_of),
+    MAKE_JNI_NATIVE_METHOD("getMemInfo","([J)V",debug_mem_info),
+    MAKE_JNI_NATIVE_METHOD("dumpNativeHeap","(Ljava/io/FileDescriptor;)V",debug_dump_nothing),
+    MAKE_JNI_NATIVE_METHOD("dumpNativeMallocInfo","(Ljava/io/FileDescriptor;)V",debug_dump_nothing),
+    MAKE_JNI_NATIVE_METHOD("getBinderSentTransactions","()I",debug_no_objects),
+    MAKE_JNI_NATIVE_METHOD("getBinderReceivedTransactions","()I",debug_no_objects),
+    MAKE_JNI_NATIVE_METHOD("getBinderLocalObjectCount","()I",debug_no_objects),
+    MAKE_JNI_NATIVE_METHOD("getBinderProxyObjectCount","()I",debug_no_objects),
+    MAKE_JNI_NATIVE_METHOD("getBinderDeathObjectCount","()I",debug_no_objects),
+    MAKE_JNI_NATIVE_METHOD("dumpJavaBacktraceToFileTimeout","(ILjava/lang/String;I)Z",debug_dump_timeout),
+    MAKE_JNI_NATIVE_METHOD("dumpNativeBacktraceToFileTimeout","(ILjava/lang/String;I)Z",debug_dump_timeout),
+    MAKE_JNI_NATIVE_METHOD("getUnreachableMemory","(IZ)Ljava/lang/String;",debug_unreachable),
+    MAKE_JNI_NATIVE_METHOD("getZramFreeKb","()J",debug_no_figure),
+    MAKE_JNI_NATIVE_METHOD("getGpuTotalUsageKb","()J",debug_no_figure),
+    MAKE_JNI_NATIVE_METHOD("getGpuPrivateMemoryKb","()J",debug_no_figure),
+    MAKE_JNI_NATIVE_METHOD("getDmabufTotalExportedKb","()J",debug_no_figure),
+    MAKE_JNI_NATIVE_METHOD("getDmabufMappedSizeKb","()J",debug_no_figure),
+    MAKE_JNI_NATIVE_METHOD("isVmapStack","()Z",debug_no),
+    MAKE_JNI_NATIVE_METHOD("logAllocatorStats","()Z",debug_no)
 };
 JNINativeMethod process_methods[]={
     MAKE_JNI_NATIVE_METHOD("setArgV0Native","(Ljava/lang/String;)V",process_set_argv0),
@@ -299,7 +390,19 @@ JNINativeMethod process_methods[]={
     MAKE_JNI_NATIVE_METHOD("setThreadPriority","(I)V",process_set_own_priority),
     MAKE_JNI_NATIVE_METHOD("getThreadPriority","(I)I",process_get_priority),
     MAKE_JNI_NATIVE_METHOD("getElapsedCpuTime","()J",process_elapsed_cpu_time),
-    MAKE_JNI_NATIVE_METHOD("setCanSelfBackground","(Z)V",process_set_can_self_background)
+    MAKE_JNI_NATIVE_METHOD("setCanSelfBackground","(Z)V",process_set_can_self_background),
+    MAKE_JNI_NATIVE_METHOD("sendSignal","(II)V",process_send_signal),
+    MAKE_JNI_NATIVE_METHOD("sendSignalQuiet","(II)V",process_send_signal),
+    MAKE_JNI_NATIVE_METHOD("getTotalMemory","()J",process_total_memory),
+    MAKE_JNI_NATIVE_METHOD("getFreeMemory","()J",process_free_memory),
+    MAKE_JNI_NATIVE_METHOD("getUidForName","(Ljava/lang/String;)I",process_no_id),
+    MAKE_JNI_NATIVE_METHOD("getGidForName","(Ljava/lang/String;)I",process_no_id),
+    MAKE_JNI_NATIVE_METHOD("getThreadScheduler","(I)I",process_get_scheduler),
+    MAKE_JNI_NATIVE_METHOD("setThreadScheduler","(III)V",process_set_scheduler),
+    MAKE_JNI_NATIVE_METHOD("setThreadGroup","(II)V",process_set_group),
+    MAKE_JNI_NATIVE_METHOD("setThreadGroupAndCpuset","(II)V",process_set_group),
+    MAKE_JNI_NATIVE_METHOD("setProcessGroup","(II)V",process_set_group),
+    MAKE_JNI_NATIVE_METHOD("getExclusiveCores","()[I",process_exclusive_cores)
 };
 // com.android.internal.os.ClassLoaderFactory: on a device libnativeloader
 // creates a linker namespace that limits which .so files an app class loader
@@ -331,6 +434,40 @@ JNINativeMethod incremental_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeIsIncrementalFd","(I)Z",incremental_fd),
     MAKE_JNI_NATIVE_METHOD("nativeUnsafeGetFileSignature","(Ljava/lang/String;)[B",incremental_signature)
 };
+// What this engine has no hardware or service for, answered as a device
+// without it answers: a tone generator that cannot start (its constructor's
+// documented RuntimeException, which apps catch), no hint manager
+// (getSystemService returns null) and an old Movie that does not decode (null).
+void tone_setup(JNIEnv* env,jobject,jint,jint,jstring){process_exception(env,"java/lang/RuntimeException","Init failed");}
+jboolean tone_start(JNIEnv*,jobject,jint,jint){return JNI_FALSE;}
+void tone_nothing(JNIEnv*,jobject) {}
+jint tone_session(JNIEnv*,jobject){return 0;}
+JNINativeMethod tone_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_setup","(IILjava/lang/String;)V",tone_setup),
+    MAKE_JNI_NATIVE_METHOD("startTone","(II)Z",tone_start),
+    MAKE_JNI_NATIVE_METHOD("stopTone","()V",tone_nothing),
+    MAKE_JNI_NATIVE_METHOD("release","()V",tone_nothing),
+    MAKE_JNI_NATIVE_METHOD("native_finalize","()V",tone_nothing),
+    MAKE_JNI_NATIVE_METHOD("getAudioSessionId","()I",tone_session)
+};
+jlong hint_manager(JNIEnv*,jclass){return 0;}
+jlong hint_rate(JNIEnv*,jclass,jlong){return -1;}
+JNINativeMethod hint_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeAcquireManager","()J",hint_manager),
+    MAKE_JNI_NATIVE_METHOD("nativeGetPreferredUpdateRateNanos","(J)J",hint_rate)
+};
+// Activity.getDlWarning: what the dynamic linker logged at startup, asked for
+// each time an activity of a debuggable APK starts. Nothing.
+jstring activity_dl_warning(JNIEnv*,jobject){return nullptr;}
+JNINativeMethod activity_methods[]={MAKE_JNI_NATIVE_METHOD("getDlWarning","()Ljava/lang/String;",activity_dl_warning)};
+jobject movie_asset(JNIEnv*,jclass,jlong){return nullptr;}
+jobject movie_stream(JNIEnv*,jclass,jobject){return nullptr;}
+jobject movie_bytes(JNIEnv*,jclass,jbyteArray,jint,jint){return nullptr;}
+JNINativeMethod movie_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeDecodeAsset","(J)Landroid/graphics/Movie;",movie_asset),
+    MAKE_JNI_NATIVE_METHOD("nativeDecodeStream","(Ljava/io/InputStream;)Landroid/graphics/Movie;",movie_stream),
+    MAKE_JNI_NATIVE_METHOD("decodeByteArray","([BII)Landroid/graphics/Movie;",movie_bytes)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -339,6 +476,14 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (
 }
 bool AndroDosRegisterFrameworkTrace(JNIEnv*);
 bool AndroDosRegisterFrameworkSharedMemory(JNIEnv*);
+// SharedMemory and MemoryFile live with the descriptors (owned_files.cpp, in
+// libjavacore.so, which this module does not link).
+static bool AndroDosRegisterFrameworkMemory(JNIEnv* env) {
+    using Register=bool (*)(JNIEnv*);
+    HMODULE javacore=GetModuleHandleW(L"libjavacore.so");
+    auto bind_memory=javacore?reinterpret_cast<Register>(reinterpret_cast<void*>(GetProcAddress(javacore,"AndroDosGuestRegisterFrameworkMemory"))):nullptr;
+    return bind_memory && bind_memory(env);
+}
 bool AndroDosRegisterFrameworkDisplay(JNIEnv*);
 bool AndroDosRegisterFrameworkSurface(JNIEnv*);
 bool AndroDosRegisterFrameworkParcel(JNIEnv*);
@@ -358,6 +503,11 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            bind(env,"android/util/EventLog",event_methods) &&
            bind(env,"android/os/Process",process_methods) &&
            bind(env,"android/os/Debug",debug_methods) &&
+           bind(env,"android/media/ToneGenerator",tone_methods) &&
+           bind(env,"android/os/PerformanceHintManager",hint_methods) &&
+           bind(env,"android/graphics/Movie",movie_methods) &&
+           bind(env,"android/app/Activity",activity_methods) &&
+           AndroDosRegisterFrameworkMemory(env) &&
            bind(env,"com/android/internal/os/ClassLoaderFactory",classloader_methods) &&
            bind(env,"android/os/incremental/IncrementalManager",incremental_methods) &&
            AndroDosRegisterFrameworkTrace(env) &&

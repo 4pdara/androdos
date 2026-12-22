@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "purpose": "The original GL JNI of libandroid_runtime (android.opengl EGL14, EGL15, EGLExt, GLES10 to GLES32 and their extensions; com.google.android.gles_jni EGLImpl and GLImpl for EGL10/GL10) at frameworks/base android-16.0.0_r1, the framework this runtime converts (inputs.lock.json), built into the resource module over the app GL layer (art/framework/windows/app_gl.cpp) by scripts/framework-jni-windows-build.py --app-gl. A source snapshot is not build or runtime proof.",
+ "purpose": "The original GL JNI of libandroid_runtime (android.opengl EGL14, EGL15, EGLExt, GLES10 to GLES32 and their extensions; com.google.android.gles_jni EGLImpl and GLImpl for EGL10/GL10; GLUtils, ETC1 and Visibility with their ETC1 and polygon code) at frameworks/base android-16.0.0_r1, the framework this runtime converts (inputs.lock.json), built into the resource module over the app GL layer (art/framework/windows/app_gl.cpp) by scripts/framework-jni-windows-build.py --app-gl. A source snapshot is not build or runtime proof.",
  "upstream_reference": {
   "project": "platform/frameworks/base",
   "tag": "android-16.0.0_r1",
@@ -119,6 +119,46 @@
    "destination": "frameworks/base/core/jni/com_google_android_gles_jni_GLImpl.cpp",
    "bytes": 298243,
    "sha256": "35ea3d95447b9cddcf4708ad27e8985c5e5822541a29918793bb9568972983fa"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android/opengl/util.cpp",
+   "destination": "frameworks/base/core/jni/android/opengl/util.cpp",
+   "bytes": 30597,
+   "sha256": "dceb8ad203ed5f99dbccb3afc419959dd0c94daf1deccc6a84caedcc718cbf37"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android/opengl/poly.h",
+   "destination": "frameworks/base/core/jni/android/opengl/poly.h",
+   "bytes": 1571,
+   "sha256": "d0832169ce33b1d0b1750da83ec96d4b45a218164ef3a7c91c57121f39c35f4e"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "core/jni/android/opengl/poly_clip.cpp",
+   "destination": "frameworks/base/core/jni/android/opengl/poly_clip.cpp",
+   "bytes": 4989,
+   "sha256": "47d45cfc909872bd70e641a4ab2f68ff2f467eb25f09506c197def856e137a3e"
+  },
+  {
+   "project": "platform/frameworks/native",
+   "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+   "file": "opengl/libs/ETC1/etc1.cpp",
+   "destination": "frameworks/native/opengl/libs/ETC1/etc1.cpp",
+   "bytes": 21828,
+   "sha256": "5e6e1f9d5515f9a4ee58ef3e40ec71ed23995ae1410c72db3ccab6e25ae1931b"
+  },
+  {
+   "project": "platform/frameworks/native",
+   "commit": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+   "file": "opengl/include/ETC1/etc1.h",
+   "destination": "frameworks/native/opengl/include/ETC1/etc1.h",
+   "bytes": 3528,
+   "sha256": "f5de21e1e5888b56d82126b695e3d582499dd251ac7048c92856371d913be033"
   }
  ]
 }

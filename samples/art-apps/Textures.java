@@ -119,6 +119,21 @@ final class Textures {
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
             ByteBuffer pixels = ByteBuffer.allocateDirect(16 * 16 * 4).order(ByteOrder.LITTLE_ENDIAN);
             GLES20.glReadPixels(0, 0, 16, 16, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels);
+            // GLUtils, as games load their pictures: blue read back through a framebuffer.
+            android.graphics.Bitmap picture = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888);
+            picture.eraseColor(Color.BLUE);
+            int[] loaded = new int[2];
+            GLES20.glGenTextures(1, loaded, 0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, loaded[0]);
+            android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, picture, 0);
+            GLES20.glGenFramebuffers(1, loaded, 1);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, loaded[1]);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, loaded[0], 0);
+            ByteBuffer one = ByteBuffer.allocateDirect(4).order(ByteOrder.LITTLE_ENDIAN);
+            GLES20.glReadPixels(1, 1, 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, one);
+            if (one.getInt(0) != 0xffff0000) {
+                return "GLUtils.texImage2D gives " + Integer.toHexString(one.getInt(0));
+            }
             int below = pixels.getInt((3 * 16 + 8) * 4), above = pixels.getInt((12 * 16 + 8) * 4), error = GLES20.glGetError();
             surface.release();
             texture.release();
@@ -197,5 +212,16 @@ final class Textures {
                 AppsActivity.record(activity, "end", "1");
             }
         }, 5000);
+        // An Exit button, pressed by the test through the file "quit": the app
+        // ends its own process, which is no crash.
+        final Handler quit = new Handler(Looper.getMainLooper());
+        quit.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (new java.io.File(activity.getFilesDir(), "quit").exists()) {
+                    android.os.Process.killProcess(android.os.Process.myPid());
+                }
+                quit.postDelayed(this, 500);
+            }
+        }, 500);
     }
 }

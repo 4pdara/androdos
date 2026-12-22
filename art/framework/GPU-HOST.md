@@ -867,6 +867,24 @@ Checked by the app patterns gate (`scripts/apps-windows-tests.py`):
 `texture_image` samples a Canvas frame in OpenGL ES, and a run on WARP shows
 one TextureView drawn with a Canvas and one with OpenGL ES.
 
+## GLUtils, and the bytes of a bitmap
+
+`android.opengl.GLUtils`, `ETC1` and `Visibility` are the original
+`core/jni/android/opengl/util.cpp` (with `poly_clip.cpp` and `etc1.cpp`) in the
+app GL module: most games written in Java load their pictures with
+`GLUtils.texImage2D`, which had no native before beta 6. `util.cpp` reads a
+Bitmap through hwui's `android/graphics/bitmap.h`; the stand-in of that name
+(`art/framework/windows/appgl`) goes through the module's own AndroidBitmap
+functions.
+
+Skia's native 32-bit order on Windows is BGRA, so until beta 6 a Bitmap's
+memory was B, G, R, A, while Android's is R, G, B, A: what an app read or wrote
+itself (`copyPixelsToBuffer`, `AndroidBitmap_lockPixels`, a texture upload) had
+red and blue exchanged. Skia, HWUI and the JNI are now built with
+`SK_R32_SHIFT=0`, as on a device. The window frames handed to GDI stay BGRA:
+a Canvas-drawn frame is converted when it is posted.
+Checks: `bitmap_bytes` and `texture_image` in `scripts/apps-windows-tests.py`.
+
 ## What remains
 
 - WebView: `GLFunctorDrawable`/`WebViewFunctorManager` (the host functor
