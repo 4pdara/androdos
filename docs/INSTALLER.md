@@ -28,8 +28,11 @@ The payload is the owner bundle of a qualified gate job
 manifest): the engine without its test programs, the runtime (with its
 `/system`: fonts, original bionic libraries, CA certificates) and the audited
 Framework, plus `scripts/owner/owner-run-apk.ps1` (run an APK; now with
-`-DataRoot`, which the Start menu entry sets to the data folder above) and
-`LICENSE.txt`.
+`-DataRoot`, which the Start menu entry sets to the data folder above),
+`LICENSE.txt` and `THIRD-PARTY-NOTICES.txt` (the open source components with
+their licences, from `packaging/`; `scripts/third-party-notices.py` makes and
+checks it, and the build stops if a file of the payload belongs to no component
+in it).
 
 The WebView provider (our own `com.androdos.webview`, built in CI from
 `art/framework/webview/provider`) ships as an AndroDos package, not an APK:

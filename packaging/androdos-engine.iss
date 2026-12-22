@@ -59,6 +59,7 @@ Type: filesandordirs; Name: "{app}\docs"
 Type: files; Name: "{app}\owner-run-apk.ps1"
 Type: files; Name: "{app}\install-manifest.json"
 Type: files; Name: "{app}\LICENSE.txt"
+Type: files; Name: "{app}\THIRD-PARTY-NOTICES.txt"
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
