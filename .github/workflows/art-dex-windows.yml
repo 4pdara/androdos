@@ -62,6 +62,10 @@ on:
         required: false
         default: ''
         type: string
+      diagnose_fixture:
+        description: With diagnose_build, build the test APKs again from this head instead of using that run's (a fixture fix without the 32-minute build)
+        type: boolean
+        default: false
       page_heap:
         description: Diagnostics only - run the Windows jobs with full page heap for AndroDos.Engine.exe (catches heap corruption where it happens)
         required: false
@@ -100,7 +104,7 @@ env:
   PYTHONUTF8: '1'
 jobs:
   resource-apk:
-    if: github.event_name == 'workflow_dispatch' && (inputs.resource_probe || inputs.fixture_only) && inputs.diagnose_build == ''
+    if: github.event_name == 'workflow_dispatch' && (inputs.resource_probe || inputs.fixture_only) && (inputs.diagnose_build == '' || inputs.diagnose_fixture)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -769,7 +773,7 @@ jobs:
         with:
           name: framework-resource-apk
           path: artifacts/windows-resource-apk
-          run-id: ${{ inputs.diagnose_build || github.run_id }}
+          run-id: ${{ !inputs.diagnose_fixture && inputs.diagnose_build || github.run_id }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe

@@ -76,8 +76,8 @@ public final class FontProbe {
         try(InputStream input=new java.io.FileInputStream(font)) {
             check(input.read()==0 && input.read()==1 && input.read()==0 && input.read()==0,"system font stream");
         }
-        // Roboto, Noto Sans Hebrew and the Noto Sans CJK subset, each with its OFL notice.
-        String[] names=new java.io.File("/system/fonts").list();check(names!=null && names.length==6,"system directory enumeration");
+        // The ten fonts of font-data.lock.json, each with its OFL notice.
+        String[] names=new java.io.File("/system/fonts").list();check(names!=null && names.length==20,"system directory enumeration");
         check(!new java.io.File("/systematic/fonts/Roboto.ttf").exists(),"mount prefix collision");
         check(!new java.io.File("/system/../host-canary.txt").exists(),"mount parent traversal");
     }
