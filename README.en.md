@@ -63,7 +63,7 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - The app matrix ([`app-matrix-windows.yml`](.github/workflows/app-matrix-windows.yml)) runs 50 F-Droid apps pinned by SHA-256 and signer, on CPU and GPU.
 - [`installer-windows.yml`](.github/workflows/installer-windows.yml) builds and signs the engine installer and tests clean install, upgrade, rollback and uninstall.
 - [`windows.yml`](.github/workflows/windows.yml) builds the manager and the single Setup and tests, on a clean runner, install, engine discovery, an app and a bundle run through the manager, and uninstall.
-- [`release-alpha.yml`](.github/workflows/release-alpha.yml) publishes a test version only from files that passed all of the above and match pinned SHA-256 digests; the owner starts it.
+- [`release-alpha.yml`](.github/workflows/release-alpha.yml) publishes a test version only from files that passed all of the above and match pinned SHA-256 digests.
 - Every step that passed is recorded in [`docs/validation`](docs/validation) with its run id, commit and per-host result.
 
 ## Repository layout

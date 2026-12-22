@@ -1,5 +1,5 @@
 name: Publish the beta pre-release (manual)
-# The owner starts this from the Actions tab. It publishes only files that
+# It publishes only files that
 # came out of the pinned, successful runs on main and match the pinned SHA-256
 # digests below; it builds nothing. A deliberate change of the published files
 # updates the pins in the same commit.
