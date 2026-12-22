@@ -132,6 +132,7 @@ jobs:
           python3 scripts/picker-fixture.py --output artifacts/windows-resource-apk/picker
           python3 scripts/apps-fixture.py --output artifacts/windows-resource-apk/apps
           python3 scripts/camera-fixture.py --output artifacts/windows-resource-apk/camera
+          python3 scripts/camera-fixture.py --fixture recorder --output artifacts/windows-resource-apk/recorder
       - name: Build and officially sign the location fixture (precise and approximate location)
         run: python3 scripts/location-fixture.py --output artifacts/windows-resource-apk/location
       - name: Build the old app fixture and sign it with a JAR (v1) signature alone (target API 22, and API 30 to be refused)
@@ -169,6 +170,9 @@ jobs:
             artifacts/windows-resource-apk/camera/report.json
             artifacts/windows-resource-apk/camera/*.log
             artifacts/windows-resource-apk/camera/*.apk
+            artifacts/windows-resource-apk/recorder/report.json
+            artifacts/windows-resource-apk/recorder/*.log
+            artifacts/windows-resource-apk/recorder/*.apk
             artifacts/windows-resource-apk/location/report.json
             artifacts/windows-resource-apk/location/*.log
             artifacts/windows-resource-apk/location/*.apk
@@ -807,7 +811,7 @@ jobs:
     # scripts/fidelity-windows-tests.py also runs with the runner's own languages.
     env:
       ANDRODOS_UI_LANGUAGES: he-IL;en-US
-    timeout-minutes: ${{ inputs.gpu_stress > 0 && 330 || inputs.app_probe && 115 || inputs.resource_probe && 60 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs; the owner's scripts run from the bundle; A5 stability: the GPU stress
+    timeout-minutes: ${{ inputs.gpu_stress > 0 && 330 || inputs.app_probe && 125 || inputs.resource_probe && 70 || 8 }}  # A5 M3: every real app also runs its GPU (WARP) pass; A7: the WebView runs; the owner's scripts run from the bundle; A5 stability: the GPU stress
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -1046,6 +1050,28 @@ jobs:
       - name: Preview, read and photograph the test camera from an app (camera gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
         run: python scripts/camera-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-camera-results
+      # Recording gate (art/framework/CAMERA-HOST.md, "Recording video"): videos
+      # of the test camera and the test tone through MediaRecorder and
+      # MediaCodec, on the CPU and the GPU path. Windows Server has Windows'
+      # H.264 encoder, which every desktop Windows but the N editions has, only
+      # with this feature; the gates before this one ran without it. Its files
+      # are decoded in the job "recordings". Runs even if an earlier gate failed.
+      - name: Give this Windows Server the Media Foundation that desktop Windows has
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        run: |
+          $encoder = Join-Path $env:SystemRoot 'System32\mfh264enc.dll'
+          "Before: $(Test-Path $encoder)"
+          if (-not (Test-Path $encoder)) { Install-WindowsFeature Server-Media-Foundation | Format-List }
+          "After: $(Test-Path $encoder)"
+      - name: Record videos of the test camera and the test tone in an app (recording gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        run: python scripts/recording-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-recording-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        with:
+          name: recordings-${{ matrix.os }}
+          path: artifacts/windows-recording-results
+          if-no-files-found: error
       # Microphone gate (art/framework/MEDIA-HOST.md, "The microphone"): the same
       # fixture; refused before the user allowed it, then the engine's test
       # tone through AudioRecord and MediaRecorder (AAC), closed while it
@@ -1156,6 +1182,7 @@ jobs:
             artifacts/windows-microphone-results
             artifacts/windows-apps-results
             artifacts/windows-camera-results
+            artifacts/windows-recording-results
             artifacts/windows-location-results
             artifacts/windows-old-app-results
             artifacts/windows-native-activity-results
@@ -1184,6 +1211,37 @@ jobs:
             artifacts/dex-engine-results
             artifacts/owner-scripts
           if-no-files-found: error
+  # The videos the recording gate made on Windows, decoded by a program that has
+  # nothing of AndroDos: the test picture, its times, the test tone, and both
+  # together (scripts/recording-check.py).
+  recordings:
+    needs: windows
+    if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && needs.windows.result != 'skipped'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: recordings-${{ matrix.os }}
+          path: recordings
+      - name: Decode the recordings with FFmpeg and compare them with the test picture and the test tone
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg
+          python3 scripts/recording-check.py --recordings recordings --output recordings-${{ matrix.os }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: recordings-checked-${{ matrix.os }}
+          path: recordings-${{ matrix.os }}.json
+          if-no-files-found: warn
   # M6 (docs/INSTALLER.md): the installer built from this run's owner bundle,
   # signed with a per-run key, and installed, run, upgraded, rolled back and
   # uninstalled (both data choices) on clean windows-2022 and windows-2025.

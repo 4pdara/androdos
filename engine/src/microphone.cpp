@@ -147,7 +147,8 @@ bool read_all(HANDLE pipe, void* data, DWORD size) {
 
 MicrophoneBroker::MicrophoneBroker(std::filesystem::path home) : home_(std::move(home)) {
     wchar_t text[3]{};
-    test_ = GetEnvironmentVariableW(L"ANDRODOS_MICROPHONE_TEST", text, 3) == 1 && text[0] == L'1';
+    test_ = GetEnvironmentVariableW(L"ANDRODOS_MICROPHONE_TEST", text, 3) == 1 && (text[0] == L'1' || text[0] == L'2');
+    beat_ = test_ && text[0] == L'2';
     HANDLE their_requests = nullptr, their_answers = nullptr;
     const HANDLE self = GetCurrentProcess();
     section_ = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, static_cast<DWORD>(kSectionBytes), nullptr);
@@ -347,8 +348,9 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
                 if (test_ && allowed) {
                     block.resize(static_cast<size_t>(count) * frame);
                     for (uint64_t i = 0; i < count; ++i) {
+                        const bool rests = beat_ && tone_rests(origin + static_cast<int64_t>(paced + i) * second / request.rate, second);
                         for (uint32_t c = 0; c < request.channels; ++c) {
-                            const double value = tone(frames + i, request.rate, c);
+                            const double value = rests ? 0.0 : tone(frames + i, request.rate, c);
                             const size_t at = static_cast<size_t>(i * request.channels + c);
                             if (request.sample == kFloat) reinterpret_cast<float*>(block.data())[at] = static_cast<float>(value);
                             else reinterpret_cast<int16_t*>(block.data())[at] = static_cast<int16_t>(std::lrint(value * 32768));

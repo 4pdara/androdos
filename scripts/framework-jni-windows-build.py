@@ -433,6 +433,7 @@ def main():
             entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioRecord.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
             entries.append(('media-jni/AudioParameter.cpp',media/'source/frameworks/av/media/libmediahelper/AudioParameter.cpp'))
             entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_record.cpp','microphone_client.cpp','audio_flinger.cpp','audio_runtime.cpp','camera_runtime.cpp','camera_host.cpp','camera_metadata.cpp','image_reader.cpp']]
+            if media_codec:entry_flags['windows/camera_host.cpp']=flags[:3]+['-DANDRODOS_MEDIA_CODEC']+flags[3:]  # the video profiles ask its encoder
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

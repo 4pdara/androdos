@@ -129,5 +129,8 @@ inline double tone(uint64_t frame, uint32_t rate, uint32_t channel) {
     // The phase from the frame's number modulo one second: exact for hours of tone.
     return kToneLevel / (channel + 1) * std::sin(6.283185307179586 * kToneHertz * static_cast<double>(frame % rate) / rate);
 }
+// ANDRODOS_MICROPHONE_TEST=2: silent for the first fifth of every second of the
+// performance counter, as the test camera's pictures are grey then (camera_frame.h).
+inline bool tone_rests(int64_t ticks, int64_t second) { return ticks % second < second / 5; }
 
 }  // namespace androdos::microphone

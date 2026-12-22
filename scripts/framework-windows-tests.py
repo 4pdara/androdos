@@ -1016,6 +1016,11 @@ def video_check(text):
     listed={}
     for entry in lines[0][len('video-codecs='):].split(','):
         parts=entry.split(':');listed[parts[0]]=parts[1:]
+    encoders={name:listed.pop(name) for name,parts in list(listed.items()) if 'encoder' in parts}
+    require(sorted(encoders)==sorted(n for n,t in expected_encoders().items() if t.startswith('video/')),'video: MediaCodecList reports the encoders %r'%sorted(encoders))
+    for name,parts in encoders.items():
+        require(parts[0]=='video/avc/1920x1920' and '320x240=true' in parts and 'flexible=true' in parts and 'software' not in parts and
+                any(p.startswith('profiles=') and int(p[len('profiles='):])>0 for p in parts),'video: %s listed as %r'%(name,parts))
     require(sorted(listed)==sorted(VIDEO_DECODERS),'video: MediaCodecList reports %r'%sorted(listed))
     for name,parts in listed.items():
         media_type,_,size=parts[0].rpartition('/')
@@ -1057,6 +1062,12 @@ def video_check(text):
         require(fields['same_data']=='1' and fields==ref,'video: MediaMuxer %s differs from the Linux reference: %r vs %r'%(label,fields,ref))
         require(0<=int(fields['max_time_delta_us'])<=1000,'video: MediaMuxer %s moved sample times by %s us'%(label,fields['max_time_delta_us']))
     return {'codecs':sorted(listed),'clips':rows,'remux':muxed}
+def expected_encoders():
+    """The encoders of this machine: AAC is built in; H.264 is Windows' own
+    (Media Foundation), listed exactly where Windows has it. The runners have
+    no graphics card, whose encoder would be listed without the file too."""
+    windows=(Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/mfh264enc.dll').is_file()
+    return {'c2.android.aac.encoder':'audio/mp4a-latm',**({'c2.androdos.avc.encoder':'video/avc'} if windows else {})}
 def media_check(text,audio_lines):
     """The app's media.txt (MediaProbe.java) against the Linux reference, and
     the host audio server's report of the decoded stream the app played."""
@@ -1067,6 +1078,9 @@ def media_check(text,audio_lines):
     listed={}
     for entry in codecs[len('codecs='):].split(','):
         parts=entry.split(':');listed[parts[0]]=parts[1:]
+    encoders={name:listed.pop(name) for name,parts in list(listed.items()) if 'encoder' in parts}
+    require({name:parts[0].split('/')[:2] for name,parts in encoders.items()}=={n:t.split('/') for n,t in expected_encoders().items()} and
+            all(('software' in parts)==(name=='c2.android.aac.encoder') for name,parts in encoders.items()),'media: MediaCodecList reports the encoders %r'%encoders)
     # Exactly the linked decoders, each software-only with its one media type
     # (milestone 3 adds the video decoders: their capabilities are checked by
     # video_check; here only their media type, software-only, no encoder).

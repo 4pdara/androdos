@@ -42,7 +42,7 @@ private:
     void close();
     bool make_ring();
     std::filesystem::path home_;
-    bool test_ = false, had_ = false;  // had_: the user allowed it at an open of this run
+    bool test_ = false, beat_ = false, had_ = false;  // ANDRODOS_CAMERA_TEST=1 and =2; had_: the user allowed it at an open of this run
     HANDLE requests_ = nullptr, answers_ = nullptr;
     HANDLE child_requests_ = nullptr, child_answers_ = nullptr, app_ = nullptr, stopped_ = nullptr;
     // The ring (camera_frame.h), made at the first open and kept for the run.

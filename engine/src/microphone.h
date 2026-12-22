@@ -46,6 +46,7 @@ private:
     void close_handles();
     std::filesystem::path home_;
     bool test_ = false;  // ANDRODOS_MICROPHONE_TEST=1: the test tone instead of a device
+    bool beat_ = false;  // =2: with a rest in every second
     HANDLE requests_ = nullptr, answers_ = nullptr, section_ = nullptr, data_ = nullptr;
     HANDLE child_requests_ = nullptr, child_answers_ = nullptr, child_section_ = nullptr, child_data_ = nullptr;
     uint8_t* view_ = nullptr;

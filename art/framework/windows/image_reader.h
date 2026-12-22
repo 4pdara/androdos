@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// The camera's way into an ImageReader (image_reader.cpp): its pictures are
-// NV21 or a JPEG file, which the compositor's queues (32-bit pixels) do not
-// carry. context: AndroDosNativeWindowBridge.image_context of the queue, valid
-// while the caller refers to the queue.
+// The camera's way into an ImageReader (image_reader.cpp) or a video
+// encoder's input Surface (mediacodec/encoder/video_input.cpp): its pictures
+// are NV21 or a JPEG file, which the compositor's queues (32-bit pixels) do
+// not carry. context: AndroDosNativeWindowBridge.image_context of the queue,
+// an AndroDosPictureTaker, valid while the caller refers to the queue.
 #pragma once
 #include <jni.h>
 #include <cstddef>
@@ -11,6 +12,21 @@
 #include <vector>
 
 struct AndroDosImageFormat {int width,height,hal_format,dataspace;uint64_t usage;};
+// What the context of every queue made with image_create is.
+class AndroDosPictureTaker {
+public:
+    virtual ~AndroDosPictureTaker()=default;
+    virtual void format(AndroDosImageFormat*)=0;
+    virtual int nv21(JNIEnv*,const uint8_t* nv21,int width,int height,int64_t time_ns)=0;
+    virtual int jpeg(JNIEnv*,const uint8_t* file,size_t size,int64_t time_ns)=0;
+    // Whether a producer waits for it: then nobody paces the producer's frames.
+    virtual bool waits() const {return false;}
+};
+// The time a producer gives the frame it posts next on this thread
+// (eglPresentationTimeANDROID, nanoseconds; -1 none), and what the taker of
+// that frame reads: the given time, or the one it came at.
+void AndroDosSetPictureTime(int64_t time_ns);
+int64_t AndroDosPictureTime(int64_t arrived_ns);
 void AndroDosImageFormatOf(void* context,AndroDosImageFormat*);
 // 1 if the reader took the picture; 0 when it is closed, holds and waits for
 // all it may, or has another format. NV21 of width x height (both even).

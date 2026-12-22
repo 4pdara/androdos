@@ -94,6 +94,7 @@ int main() {
     expect(std::lrint(tone(12, 48000, 0) * 32768) == 8192 && std::lrint(tone(36, 48000, 0) * 32768) == -8192 &&
            std::lrint(tone(12, 48000, 1) * 32768) == 4096 && tone(0, 44100, 0) == 0, "the tone's level");
     expect(tone(3600ull * 44100 + 17, 44100, 0) == tone(17, 44100, 0), "the tone after an hour");
+    expect(tone_rests(50000000, 10000000) && tone_rests(51999999, 10000000) && !tone_rests(52000000, 10000000) && !tone_rests(59999999, 10000000), "the tone's rests");
     std::printf("%s lost=%llu\n", failures ? "microphone: FAILED" : "microphone: ok", static_cast<unsigned long long>(lost));
     return failures ? 1 : 0;
 }

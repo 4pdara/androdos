@@ -44,7 +44,18 @@ struct Reader {
     jobject weak=nullptr;                         // WeakReference<ImageReader>
     void* queue=nullptr;                          // the reader's reference to its queue, until it closes
 };
-using ReaderRef=std::shared_ptr<Reader>;
+int post_nv21(JNIEnv*,Reader&,const uint8_t*,int,int,int64_t);
+int post_jpeg(JNIEnv*,Reader&,const uint8_t*,size_t,int64_t);
+struct ReaderRef final:AndroDosPictureTaker {
+    std::shared_ptr<Reader> reader;
+    explicit ReaderRef(std::shared_ptr<Reader> r):reader(std::move(r)) {}
+    void format(AndroDosImageFormat* out) override {*out=reader->format;}
+    int nv21(JNIEnv* env,const uint8_t* pixels,int width,int height,int64_t time_ns) override {return post_nv21(env,*reader,pixels,width,height,time_ns);}
+    int jpeg(JNIEnv* env,const uint8_t* file,size_t size,int64_t time_ns) override {return post_jpeg(env,*reader,file,size,time_ns);}
+};
+// A queue's context (void*) is the taker, not the class that is one.
+AndroDosPictureTaker* taker(void* context){return static_cast<AndroDosPictureTaker*>(context);}
+thread_local int64_t picture_time=-1;
 
 jfieldID reader_context=nullptr,image_buffer=nullptr,image_time=nullptr,image_dataspace=nullptr,image_transform=nullptr,image_scaling=nullptr;
 jmethodID reader_post=nullptr,plane_ctor=nullptr;
@@ -117,7 +128,8 @@ void to_packed(const uint32_t* bgra,size_t count,int format,std::vector<uint8_t>
 }
 // The compositor's side: a frame something drew into the reader's Surface.
 int sink_picture(void* context,JNIEnv* env,const uint32_t* bgra,int width,int height,int64_t time_ns) {
-    Reader& reader=**static_cast<ReaderRef*>(context);const int format=reader.format.hal_format;
+    Reader& reader=*static_cast<ReaderRef*>(taker(context))->reader;const int format=reader.format.hal_format;
+    time_ns=AndroDosPictureTime(time_ns);
     const bool even=width%2==0 && height%2==0 && width>=2 && height>=2,planar=yuv(format) || format==HAL_PIXEL_FORMAT_YV12;
     if(!opaque(format) && !bytes_per_pixel(format) && !(planar && even))return 0;
     return post(env,reader,width,height,time_ns,true,[&](std::vector<uint8_t>& out) {
@@ -129,13 +141,26 @@ int sink_picture(void* context,JNIEnv* env,const uint32_t* bgra,int width,int he
         if(!yuv(format))AndroDosNv21ToYv12(nv21.data(),width,height,out);
     });
 }
-void sink_release(void* context){delete static_cast<ReaderRef*>(context);}
+int post_nv21(JNIEnv* env,Reader& reader,const uint8_t* nv21,int width,int height,int64_t time_ns) {
+    const int format=reader.format.hal_format;
+    if(!opaque(format) && !yuv(format) && format!=HAL_PIXEL_FORMAT_YV12)return 0;
+    return post(env,reader,width,height,time_ns,false,[&](std::vector<uint8_t>& out) {
+        if(opaque(format))out.clear();
+        else if(yuv(format))out.assign(nv21,nv21+androdos::camera::nv21_bytes(width,height));
+        else AndroDosNv21ToYv12(nv21,width,height,out);
+    });
+}
+int post_jpeg(JNIEnv* env,Reader& reader,const uint8_t* file,size_t size,int64_t time_ns) {
+    if(reader.format.hal_format!=HAL_PIXEL_FORMAT_BLOB)return 0;
+    return post(env,reader,reader.format.width,reader.format.height,time_ns,false,[&](std::vector<uint8_t>& out){out.assign(file,file+size);});
+}
+void sink_release(void* context){delete taker(context);}
 const AndroDosImageSink sink{sink_picture,sink_release};
 
 // ---- android.media.ImageReader.
 
 Reader* native_of(JNIEnv* env,jobject self) {
-    auto* ref=reader_context?reinterpret_cast<ReaderRef*>(env->GetLongField(self,reader_context)):nullptr;return ref?ref->get():nullptr;
+    auto* ref=reader_context?reinterpret_cast<ReaderRef*>(env->GetLongField(self,reader_context)):nullptr;return ref?ref->reader.get():nullptr;
 }
 Picture* picture_of(JNIEnv* env,jobject image) {
     return image && image_buffer?reinterpret_cast<Picture*>(env->GetLongField(image,image_buffer)):nullptr;
@@ -165,7 +190,7 @@ void init(JNIEnv* env,jobject self,jobject weak,jint width,jint height,jint most
     reader->format={width,height,format,dataspace,static_cast<uint64_t>(usage)};reader->most=most;
     auto theirs=std::make_unique<ReaderRef>(reader),ours=std::make_unique<ReaderRef>(reader);
     reader->weak=env->NewGlobalRef(weak);
-    reader->queue=reader->weak?bridge->image_create(&sink,theirs.get(),width,height,format):nullptr;
+    reader->queue=reader->weak?bridge->image_create(&sink,static_cast<AndroDosPictureTaker*>(theirs.get()),width,height,format):nullptr;
     if(!reader->queue) {
         if(reader->weak)env->DeleteGlobalRef(reader->weak);
         throw_new(env,"java/lang/IllegalStateException","Failed to set buffer consumer default size");return;
@@ -176,7 +201,7 @@ void init(JNIEnv* env,jobject self,jobject weak,jint width,jint height,jint most
 void close(JNIEnv* env,jobject self) {
     auto* ref=reader_context?reinterpret_cast<ReaderRef*>(env->GetLongField(self,reader_context)):nullptr;if(!ref)return;
     env->SetLongField(self,reader_context,0);
-    const ReaderRef reader=*ref;delete ref;
+    const std::shared_ptr<Reader> reader=ref->reader;delete ref;
     void* queue=nullptr;jobject weak=nullptr;
     {
         std::lock_guard<std::mutex> hold(reader->lock);
@@ -364,20 +389,14 @@ void AndroDosNv21ToYv12(const uint8_t* nv21,int width,int height,std::vector<uin
     const uint8_t* vu=nv21+static_cast<size_t>(width)*height;uint8_t *v=&out[row*height],*u=v+half*(height/2);
     for(int y=0;y<height/2;++y,vu+=width)for(int x=0;x<width/2;++x){v[y*half+x]=vu[2*x];u[y*half+x]=vu[2*x+1];}
 }
-void AndroDosImageFormatOf(void* context,AndroDosImageFormat* format){*format=(*static_cast<ReaderRef*>(context))->format;}
+void AndroDosSetPictureTime(int64_t time_ns){picture_time=time_ns;}
+int64_t AndroDosPictureTime(int64_t arrived_ns){return picture_time>=0?picture_time:arrived_ns;}
+void AndroDosImageFormatOf(void* context,AndroDosImageFormat* format){taker(context)->format(format);}
 int AndroDosImagePostNv21(JNIEnv* env,void* context,const uint8_t* nv21,int width,int height,int64_t time_ns) {
-    Reader& reader=**static_cast<ReaderRef*>(context);const int format=reader.format.hal_format;
-    if(!androdos::camera::valid_size(width,height) || (!opaque(format) && !yuv(format) && format!=HAL_PIXEL_FORMAT_YV12))return 0;
-    return post(env,reader,width,height,time_ns,false,[&](std::vector<uint8_t>& out) {
-        if(opaque(format))out.clear();
-        else if(yuv(format))out.assign(nv21,nv21+androdos::camera::nv21_bytes(width,height));
-        else AndroDosNv21ToYv12(nv21,width,height,out);
-    });
+    return androdos::camera::valid_size(width,height)?taker(context)->nv21(env,nv21,width,height,time_ns):0;
 }
 int AndroDosImagePostJpeg(JNIEnv* env,void* context,const uint8_t* file,size_t size,int64_t time_ns) {
-    Reader& reader=**static_cast<ReaderRef*>(context);
-    if(reader.format.hal_format!=HAL_PIXEL_FORMAT_BLOB || !size)return 0;
-    return post(env,reader,reader.format.width,reader.format.height,time_ns,false,[&](std::vector<uint8_t>& out){out.assign(file,file+size);});
+    return size?taker(context)->jpeg(env,file,size,time_ns):0;
 }
 // Before the class is initialized: its static block loads libmedia_jni, whose
 // own table has no ImageReader, and calls nativeClassInit.

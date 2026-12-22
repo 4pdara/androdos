@@ -25,14 +25,14 @@ jclass camera_class=nullptr,host_class=nullptr;
 jmethodID camera_event=nullptr;
 // HostLegacyCamera's static methods, in the order of the table below.
 enum Call {kCount,kInfo,kSetup,kRelease,kPreviewSurface,kPreviewTexture,kCallbackSurface,kStart,kStop,kEnabled,kCallback,kBuffer,kFocus,kPhoto,
-    kSetParameters,kGetParameters,kReconnect,kOrientation,kUnsupported,kNothing,kCalls};
+    kSetParameters,kGetParameters,kReconnect,kOrientation,kUnsupported,kNothing,kAllowed,kRecorder,kRecord,kCalls};
 struct Method {const char *name,*signature;};
 constexpr Method kMethods[]={{"count","()I"},{"info","(ILandroid/hardware/Camera$CameraInfo;)Z"},{"setup","(Ljava/lang/Object;I)J"},{"release","(J)V"},
     {"setPreviewSurface","(JLandroid/view/Surface;)V"},{"setPreviewTexture","(JLandroid/graphics/SurfaceTexture;)V"},
     {"setPreviewCallbackSurface","(JLandroid/view/Surface;)V"},{"startPreview","(J)V"},{"stopPreview","(J)V"},{"previewEnabled","(J)Z"},
     {"setHasPreviewCallback","(JZZ)V"},{"addCallbackBuffer","(J[BI)V"},{"autoFocus","(J)V"},{"takePicture","(JI)V"},
     {"setParameters","(JLjava/lang/String;)V"},{"getParameters","(J)Ljava/lang/String;"},{"reconnect","(J)V"},{"setDisplayOrientation","(JI)V"},
-    {"unsupported","(JLjava/lang/String;)V"},{"nothing","(J)V"}};
+    {"unsupported","(JLjava/lang/String;)V"},{"nothing","(J)V"},{"allowed","()Z"},{"openRecorder","(ILandroid/view/Surface;)J"},{"record","(JLandroid/view/Surface;III)Z"}};
 static_assert(std::size(kMethods)==kCalls);
 jmethodID calls[kCalls]{};
 
@@ -139,6 +139,30 @@ bool bind_host(JNIEnv* env) {
     env->DeleteLocalRef(host);return host_class!=nullptr;
 }
 }  // namespace
+
+// ---- MediaRecorder (mediacodec/jni/media_recorder.cpp), on a thread of the VM.
+// No exception is left behind except by the first.
+namespace {
+bool failed(JNIEnv* env){if(!env->ExceptionCheck())return false;env->ExceptionDescribe();env->ExceptionClear();return true;}
+}
+// The token of an opened Camera; 0 with the exception a released one gets.
+int64_t AndroDosCameraToken(JNIEnv* env,jobject camera){return camera_of(env,camera);}
+// The user's decision about the camera; asks for an app that cannot ask itself.
+bool AndroDosCameraAllowed(JNIEnv* env) {
+    if(!host_class)return false;
+    const bool allowed=env->CallStaticBooleanMethod(host_class,calls[kAllowed]);return !failed(env) && allowed;
+}
+// A camera of the recorder's own, for an app that gave it none: its token, or a negative errno.
+int64_t AndroDosRecorderCamera(JNIEnv* env,int id,jobject preview) {
+    if(!host_class)return -kENODEV;
+    const jlong token=env->CallStaticLongMethod(host_class,calls[kRecorder],static_cast<jint>(id),preview);return failed(env)?-kENODEV:token;
+}
+void AndroDosRecorderCameraRelease(JNIEnv* env,int64_t token){env->CallStaticVoidMethod(host_class,calls[kRelease],static_cast<jlong>(token));failed(env);}
+// Its pictures also go to the surface (then the camera's to release), or no longer: null.
+bool AndroDosCameraRecord(JNIEnv* env,int64_t token,jobject surface,int width,int height,int fps) {
+    const bool recording=env->CallStaticBooleanMethod(host_class,calls[kRecord],static_cast<jlong>(token),surface,static_cast<jint>(width),static_cast<jint>(height),static_cast<jint>(fps));
+    return !failed(env) && recording;
+}
 
 // AndroidRuntime's register_android_hardware_Camera: the context field and the
 // event method it uses, then the table.

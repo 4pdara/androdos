@@ -8,7 +8,50 @@
  #include <nativehelper/JNIHelp.h>
  #include <nativehelper/ScopedLocalRef.h>
  
-@@ -3441,7 +3442,7 @@
+@@ -1927,8 +1928,8 @@
+         return NULL;
+     }
+ 
+-    sp<Surface> surface = new Surface(
+-            persistentSurface->getBufferProducer(), true);
++    jobject surface = android_view_Surface_createFromIGraphicBufferProducer(
++            env, persistentSurface->getBufferProducer());
+     if (surface == NULL) {
+         return NULL;
+     }
+@@ -1948,10 +1949,22 @@
+     jobject lock = env->GetObjectField(
+             object, gPersistentSurfaceClassInfo.mLock);
+     if (env->MonitorEnter(lock) == JNI_OK) {
++        // AndroDos: a Java Surface's native object is the compositor's here, not
++        // libgui's Surface; the one just made for the queue moves to the object.
++        jclass surfaceClazz = env->GetObjectClass(surface);
++        jfieldID nativeObject = env->GetFieldID(surfaceClazz, "mNativeObject", "J");
++        const jlong handle = env->GetLongField(surface, nativeObject);
++        jobject surfaceLock = env->GetObjectField(surface, gPersistentSurfaceClassInfo.mLock);
++        if (env->MonitorEnter(surfaceLock) == JNI_OK) {
++            env->CallVoidMethod(surface, gPersistentSurfaceClassInfo.setNativeObjectLocked, (jlong)0);
++            env->MonitorExit(surfaceLock);
++        }
++        env->DeleteLocalRef(surfaceLock);
++        env->DeleteLocalRef(surfaceClazz);
+         env->CallVoidMethod(
+                 object,
+                 gPersistentSurfaceClassInfo.setNativeObjectLocked,
+-                (jlong)surface.get());
++                handle);
+         env->SetLongField(
+                 object,
+                 gPersistentSurfaceClassInfo.mPersistentObject,
+@@ -1964,7 +1977,6 @@
+     env->DeleteLocalRef(lock);
+ 
+     if (object != NULL) {
+-        surface->incStrong(&sRefBaseOwner);
+         persistentSurface->incStrong(&sRefBaseOwner);
+     }
+ 
+@@ -3441,7 +3453,7 @@
      return NULL;
  }
  
@@ -17,7 +60,7 @@
          JNIEnv *env, jobject thiz) {
      ALOGV("android_media_MediaCodec_getName");
  
-@@ -4282,169 +4283,109 @@
+@@ -4282,169 +4294,109 @@
  }
  
  static const JNINativeMethod gMethods[] = {

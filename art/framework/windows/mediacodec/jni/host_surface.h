@@ -30,6 +30,7 @@ public:
     // attached to the VM, as the compositor's commit calls Java listeners).
     bool post(const uint32_t* bgra, int width, int height) const;
     bool isHostQueue() const override { return true; }
+    void* hostQueue() const override { return mWindow; }
 
 private:
     HostSurfaceProducer(const void* bridge, void* window) : mBridge(bridge), mWindow(window) {}

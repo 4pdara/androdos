@@ -8,7 +8,7 @@
 // Also android.hardware.camera2.utils.SurfaceUtils, which asks what a Surface
 // is (android_hardware_camera2_utils_SurfaceUtils.cpp), and CamcorderProfile and
 // CameraProfile (android_media_MediaProfiles.cpp): CameraX asks which videos the
-// camera can record, and there are none.
+// camera can record.
 #include "image_reader.h"
 #include "../../windows/java/framework_gpu.h"
 #include "../../../engine/src/camera_frame.h"
@@ -16,10 +16,15 @@
 #include <system/graphics.h>
 #include <cstdio>
 #include <cwchar>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
+
+#ifdef ANDRODOS_MEDIA_CODEC
+bool AndroDosVideoEncoderAvailable();  // mediacodec/jni/media_jni.cpp
+#endif
 
 namespace {
 namespace cam=androdos::camera;
@@ -236,9 +241,53 @@ const JNINativeMethod surface_methods[]={
 // ---- android.media.CamcorderProfile and CameraProfile.
 
 void profiles_init(JNIEnv*,jclass){}
-jobject camcorder_profile(JNIEnv* env,jclass,jint,jint){throw_new(env,"java/lang/RuntimeException","Error retrieving camcorder profile params");return nullptr;}
-jobject camcorder_profiles(JNIEnv*,jclass,jint,jint,jboolean){return nullptr;}
-jboolean has_camcorder_profile(JNIEnv*,jclass,jint,jint){return JNI_FALSE;}
+// What the recorder (mediacodec/jni/media_recorder.cpp) makes of the camera's
+// own sizes: H.264 and AAC in MP4, only for a camera that is there and when
+// Windows has an H.264 encoder.
+struct Profile {jint quality,width,height,video_bits,audio_bits;};
+constexpr Profile kProfiles[]={
+    {2,176,144,192000,64000},{7,320,240,600000,96000},{3,352,288,1000000,96000},{4,720,480,4000000,128000},{5,1280,720,10000000,192000},{6,1920,1080,17000000,192000},
+};
+constexpr jint kLow=0,kHigh=1,kTimeLapse=1000;  // QUALITY_*; the time lapse ones are the same, without sound
+constexpr jint kSeconds=30,kMp4=2,kFps=30,kH264=2,kAac=3,kRate=48000,kChannels=1;
+bool videos() {
+#ifdef ANDRODOS_MEDIA_CODEC
+    static const bool available=count(nullptr,nullptr)>0 && AndroDosVideoEncoderAvailable();return available;
+#else
+    return false;
+#endif
+}
+// Null: no such profile. Cameras 0 and 1 are the webcam (HostCamera.java).
+const Profile* find_profile(jint camera,jint quality) {
+    if(camera<0 || camera>1 || quality<0)return nullptr;
+    if(quality>=kTimeLapse)quality-=kTimeLapse;
+    if(quality==kLow)quality=std::begin(kProfiles)->quality;
+    else if(quality==kHigh)quality=std::prev(std::end(kProfiles))->quality;
+    for(const Profile& profile:kProfiles)if(profile.quality==quality)return videos()?&profile:nullptr;
+    return nullptr;
+}
+jobject camcorder_profile(JNIEnv* env,jclass type,jint camera,jint quality) {
+    const Profile* p=find_profile(camera,quality);
+    if(!p){throw_new(env,"java/lang/RuntimeException","Error retrieving camcorder profile params");return nullptr;}
+    const jmethodID constructor=env->GetMethodID(type,"<init>","(IIIIIIIIIIII)V");if(!constructor)return nullptr;
+    return env->NewObject(type,constructor,kSeconds,quality,kMp4,kH264,p->video_bits,kFps,p->width,p->height,kAac,p->audio_bits,kRate,kChannels);
+}
+jobject camcorder_profiles(JNIEnv* env,jclass,jint camera,jint quality,jboolean) {
+    const Profile* p=find_profile(camera,quality);if(!p)return nullptr;
+    jclass video_type=env->FindClass("android/media/EncoderProfiles$VideoProfile");if(!video_type)return nullptr;
+    jclass audio_type=env->FindClass("android/media/EncoderProfiles$AudioProfile");if(!audio_type)return nullptr;
+    jclass type=env->FindClass("android/media/EncoderProfiles");if(!type)return nullptr;
+    const jmethodID make_video=env->GetMethodID(video_type,"<init>","(IIIIIIIII)V");if(!make_video)return nullptr;
+    const jmethodID make_audio=env->GetMethodID(audio_type,"<init>","(IIIII)V");if(!make_audio)return nullptr;
+    const jmethodID make=env->GetMethodID(type,"<init>","(II[Landroid/media/EncoderProfiles$VideoProfile;[Landroid/media/EncoderProfiles$AudioProfile;)V");if(!make)return nullptr;
+    // The codecs' profiles are the encoders' choice (-1); 4:2:0, 8 bits, no HDR.
+    jobject video=env->NewObject(video_type,make_video,kH264,p->width,p->height,kFps,p->video_bits,-1,0,8,0);if(!video)return nullptr;
+    jobject audio=env->NewObject(audio_type,make_audio,kAac,kChannels,kRate,p->audio_bits,-1);if(!audio)return nullptr;
+    jobjectArray videos=env->NewObjectArray(1,video_type,video);if(!videos)return nullptr;
+    jobjectArray audios=env->NewObjectArray(1,audio_type,audio);if(!audios)return nullptr;
+    return env->NewObject(type,make,kSeconds,kMp4,videos,audios);
+}
+jboolean has_camcorder_profile(JNIEnv*,jclass,jint camera,jint quality){return find_profile(camera,quality)?JNI_TRUE:JNI_FALSE;}
 constexpr jint kQualities[]={70,80,90};  // MediaProfiles' own when no file names others
 jint quality_count(JNIEnv*,jclass,jint){return 3;}
 jint quality_at(JNIEnv* env,jclass,jint,jint index) {

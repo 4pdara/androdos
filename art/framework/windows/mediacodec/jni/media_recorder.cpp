@@ -5,25 +5,38 @@
 // android.media.MediaRecorder's JNI drives libmedia's MediaRecorder client
 // (mediarecorder.cpp), which asks mediaserver for an IMediaRecorder
 // (MediaRecorderClient over StagefrightRecorder). Here the original client
-// runs over this one, which plays both roles for sound: the host AudioRecord
-// (audio_record.cpp), the AAC encoder and the MP4, 3GP or ADTS file
-// (player/recorder_writer.cpp). The setters' checks and defaults are
-// StagefrightRecorder's.
+// runs over this one, which plays both roles: the host AudioRecord
+// (audio_record.cpp) and the AAC encoder for sound, the camera or a Surface
+// (encoder/video_input.h) and Windows' H.264 encoder (encoder/encoder_thread.h)
+// for pictures, and the MP4, 3GP or ADTS file (player/recorder_writer.cpp).
+// The setters' checks and defaults are StagefrightRecorder's.
 //
-// Not offered, and refused as a device without them does: pictures (no video
-// encoder), AMR and Opus (no encoder is built), WebM, Ogg, RTP and MPEG-2 TS
-// files, and a next output file. AudioEncoder.DEFAULT is AAC here (AMR-NB on
-// Android).
+// Both are timed on one clock, CLOCK_MONOTONIC (Windows' performance counter):
+// a camera's picture by when it came, a surface's by its producer, the sound by
+// when the microphone gave its first frame. A pause is cut out of both.
+//
+// Not offered, and refused as a device without them does: other pictures than
+// H.264 (and none at all when Windows has no encoder), AMR and Opus (no
+// encoder is built), WebM, Ogg, RTP and MPEG-2 TS files, and a next output
+// file. AudioEncoder.DEFAULT is AAC here (AMR-NB on Android), VideoEncoder.DEFAULT
+// H.264.
 #include <media/AudioRecord.h>
 #include <media/IMediaPlayerService.h>
 #include <media/IMediaRecorder.h>
 #include <media/IMediaRecorderClient.h>
 #include <media/mediarecorder.h>
 #include <gui/IGraphicBufferProducer.h>
+#include <media/stagefright/PersistentSurface.h>
+#include <utils/Timers.h>
+#include <camera/Camera.h>
+#include <android_runtime/android_view_Surface.h>
 #include <jni.h>
 #include <unistd.h>
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -33,11 +46,19 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "encoder/encoder_thread.h"
+#include "encoder/host_encoder.h"
+#include "encoder/video_input.h"
 #include "recorder_writer.h"
 
 extern "C" JavaVM* AndroDosMediaJavaVm();
 extern "C" int AndroDosMediaGuestDup(int fd);
 bool AndroDosMicrophoneAllowed();  // audio_runtime.cpp
+// camera_runtime.cpp
+bool AndroDosCameraAllowed(JNIEnv* env);
+int64_t AndroDosRecorderCamera(JNIEnv* env, int id, jobject preview);
+void AndroDosRecorderCameraRelease(JNIEnv* env, int64_t token);
+bool AndroDosCameraRecord(JNIEnv* env, int64_t token, jobject surface, int width, int height, int fps);
 
 namespace android {
 
@@ -47,20 +68,90 @@ status_t BnMediaRecorderClient::onTransact(uint32_t, const Parcel&, Parcel*, uin
 
 namespace {
 
-class Recorder : public BnMediaRecorder {
+// This thread in the VM.
+class Attached {
+public:
+    Attached() : mVm(AndroDosMediaJavaVm()) {
+        if (!mVm || mVm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_4) == JNI_OK) return;
+        JavaVMAttachArgs args{JNI_VERSION_1_4, const_cast<char*>("binder:media-recorder"), nullptr};
+        mAttached = mVm->AttachCurrentThreadAsDaemon(&env, &args) == JNI_OK;
+        if (!mAttached) env = nullptr;
+    }
+    ~Attached() {
+        if (mAttached) mVm->DetachCurrentThread();
+    }
+    Attached(const Attached&) = delete;
+    Attached& operator=(const Attached&) = delete;
+    JNIEnv* env = nullptr;
+
+private:
+    JavaVM* const mVm;
+    bool mAttached = false;
+};
+int64_t now_ns() { return systemTime(SYSTEM_TIME_MONOTONIC); }
+
+class Recorder : public BnMediaRecorder, private VideoEncoderThread::Sink {
 public:
     explicit Recorder(const content::AttributionSourceState& client) : mClient(client) {}
-    ~Recorder() override { finish(); }
+    ~Recorder() override {
+        finish();
+        closeVideo();
+    }
 
-    // ---- What there is no source or encoder for.
-    status_t setCamera(const sp<hardware::ICamera>&, const sp<ICameraRecordingProxy>&) override { return INVALID_OPERATION; }
-    status_t setPreviewSurface(const sp<IGraphicBufferProducer>&) override { return OK; }  // shown by a camera only
-    status_t setVideoSource(int) override { return INVALID_OPERATION; }
-    status_t setVideoEncoder(int) override { return INVALID_OPERATION; }
-    status_t setVideoSize(int, int) override { return INVALID_OPERATION; }
-    status_t setVideoFrameRate(int) override { return INVALID_OPERATION; }
-    status_t setInputSurface(const sp<PersistentSurface>&) override { return INVALID_OPERATION; }
-    sp<IGraphicBufferProducer> querySurfaceMediaSource() override { return nullptr; }
+    // ---- The pictures.
+    status_t setCamera(const sp<hardware::ICamera>& camera, const sp<ICameraRecordingProxy>&) override {
+        std::lock_guard<std::mutex> guard(mLock);
+        if (camera == nullptr) return BAD_VALUE;
+        mCamera = camera->token;
+        return OK;
+    }
+    // Shown by a camera of the recorder's own only: the app's has its preview.
+    status_t setPreviewSurface(const sp<IGraphicBufferProducer>& surface) override {
+        std::lock_guard<std::mutex> guard(mLock);
+        mPreview = surface;
+        return OK;
+    }
+    status_t setVideoSource(int source) override {
+        if (source < VIDEO_SOURCE_DEFAULT || source >= VIDEO_SOURCE_LIST_END) return BAD_VALUE;
+        if (!VideoEncoder::Available()) return refused("video");
+        // MediaRecorderClient: a surface's pictures are whoever draws them's to answer for.
+        if (source != VIDEO_SOURCE_SURFACE) {
+            const Attached thread;
+            if (!thread.env || !AndroDosCameraAllowed(thread.env)) return PERMISSION_DENIED;
+        }
+        std::lock_guard<std::mutex> guard(mLock);
+        mVideoSource = source == VIDEO_SOURCE_DEFAULT ? static_cast<int>(VIDEO_SOURCE_CAMERA) : source;
+        return OK;
+    }
+    status_t setVideoEncoder(int encoder) override {
+        if (encoder < VIDEO_ENCODER_DEFAULT || encoder >= VIDEO_ENCODER_LIST_END) return BAD_VALUE;
+        std::lock_guard<std::mutex> guard(mLock);
+        mVideoEncoder = encoder == VIDEO_ENCODER_DEFAULT ? static_cast<int>(VIDEO_ENCODER_H264) : encoder;
+        return OK;
+    }
+    status_t setVideoSize(int width, int height) override {
+        if (width <= 0 || height <= 0) return BAD_VALUE;
+        std::lock_guard<std::mutex> guard(mLock);
+        mWidth = width;
+        mHeight = height;
+        return OK;
+    }
+    status_t setVideoFrameRate(int rate) override {
+        if ((rate <= 0 && rate != -1) || rate > 120) return BAD_VALUE;
+        std::lock_guard<std::mutex> guard(mLock);
+        mFrameRate = rate;
+        return OK;
+    }
+    status_t setInputSurface(const sp<PersistentSurface>& surface) override {
+        std::lock_guard<std::mutex> guard(mLock);
+        if (surface == nullptr || surface->getBufferProducer() == nullptr || surface->getBufferProducer()->hostQueue() == nullptr) return BAD_VALUE;
+        mPersistent = static_cast<VideoInput*>(surface->getBufferProducer().get());
+        return OK;
+    }
+    sp<IGraphicBufferProducer> querySurfaceMediaSource() override {
+        std::lock_guard<std::mutex> guard(mLock);
+        return mVideoSource == VIDEO_SOURCE_SURFACE && mPersistent == nullptr ? sp<IGraphicBufferProducer>(mInput) : nullptr;
+    }
     status_t setNextOutputFile(int) override { return INVALID_OPERATION; }
     status_t getMetrics(Parcel*) override { return INVALID_OPERATION; }
     status_t getRtpDataUsage(uint64_t* bytes) override { *bytes = 0; return INVALID_OPERATION; }
@@ -125,7 +216,7 @@ public:
         }
     }
     status_t setListener(const sp<IMediaRecorderClient>& listener) override {
-        std::lock_guard<std::mutex> guard(mLock);
+        std::lock_guard<std::mutex> guard(mListenerLock);
         mListener = listener;
         return OK;
     }
@@ -140,10 +231,37 @@ public:
     status_t start() override {
         std::lock_guard<std::mutex> guard(mLock);
         if (mThread.joinable()) return INVALID_OPERATION;
+        if (mRecording) return INVALID_OPERATION;
         if (mWriter == nullptr) {
             const status_t prepared = prepare_l();
             if (prepared != OK) return prepared;
         }
+        mPaused = mStop = mParked = mDone = mVideoOver = false;
+        mShiftUs = 0;
+        if (mSound) {
+            const status_t started = startSound();
+            if (started != OK) return started;
+        }
+        if (mVideo != nullptr) {
+            const status_t started = startVideo();
+            if (started != OK) {
+                if (mRecord != nullptr) mRecord->stop();
+                mRecord.clear();
+                return started;
+            }
+        }
+        mRecording = true;
+        if (mSound) mThread = std::thread([this] { run(); });
+        std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER start format=%d encoder=%d rate=%d channels=%d bitrate=%d\n", mFormat, mSound ? mEncoder : -1, mRate, mChannels, mBitRate);
+        if (mVideo != nullptr) {
+            std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER video source=%d size=%dx%d fps=%.3f bitrate=%d rotation=%d capture_fps=%.3f\n", mVideoSource, mWidth, mHeight,
+                         mFps, mVideoBitRate, mRotation, mTimeLapse ? mCaptureFps : 0.0);
+        }
+        std::fflush(stderr);
+        return OK;
+    }
+private:
+    status_t startSound() {
         sp<AudioRecord> record = new AudioRecord(mClient);
         const audio_channel_mask_t mask = audio_channel_in_mask_from_count(static_cast<uint32_t>(mChannels));
         size_t minimum = 0;
@@ -158,27 +276,46 @@ public:
         if (result == OK) result = record->start();
         if (result != OK) return UNKNOWN_ERROR;
         mRecord = record;
-        mPaused = mStop = mParked = false;
         mMeasuring = false;
         mPeak = 0;
-        mThread = std::thread([this] { run(); });
-        std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER start format=%d encoder=%d rate=%d channels=%d bitrate=%d\n", mFormat, mEncoder, mRate, mChannels, mBitRate);
-        std::fflush(stderr);
         return OK;
     }
+    status_t startVideo() {
+        mInput->resume(now_ns(), 0);
+        if (mVideoSource != VIDEO_SOURCE_CAMERA) return OK;
+        const Attached thread;
+        if (!thread.env) return UNKNOWN_ERROR;
+        // The camera releases it when it stops.
+        jobject surface = android_view_Surface_createFromIGraphicBufferProducer(thread.env, mInput);
+        const bool recording = surface && AndroDosCameraRecord(thread.env, mCamera, surface, mWidth, mHeight, static_cast<int>(std::lround(mFps)));
+        if (surface) thread.env->DeleteLocalRef(surface);
+        return recording ? static_cast<status_t>(OK) : UNKNOWN_ERROR;
+    }
+
+public:
     status_t pause() override {
         std::unique_lock<std::mutex> guard(mLock);
-        if (!mThread.joinable()) return INVALID_OPERATION;
+        if (!mRecording) return INVALID_OPERATION;
         if (mPaused) return OK;
         mPaused = true;
+        mPausedAt = now_ns();
+        if (mVideo != nullptr) mInput->suspend(true);
+        if (!mSound) return OK;
         mRecord->stop();  // the microphone is closed while the recording is paused
-        mChanged.wait(guard, [this] { return mParked || mDone; });
+        while (!mParked && !mDone) mChanged.wait_for(guard, std::chrono::milliseconds(20));
         return OK;
     }
     status_t resume() override {
         std::lock_guard<std::mutex> guard(mLock);
-        if (!mThread.joinable()) return INVALID_OPERATION;
+        if (!mRecording) return INVALID_OPERATION;
         if (!mPaused) return OK;
+        if (!mSound) {
+            mShiftUs += (now_ns() - mPausedAt) / 1000;
+            if (!mDone) mInput->resume(now_ns(), -mShiftUs * 1000);
+            mPaused = false;
+            return OK;
+        }
+        mAnchor = mVideo != nullptr;  // the pictures go on with the sound (run)
         if (!mDone && mRecord->start() != OK) return UNKNOWN_ERROR;
         mPaused = false;
         mChanged.notify_all();
@@ -188,7 +325,22 @@ public:
     status_t close() override { finish(); return OK; }
     status_t reset() override {
         finish();
+        closeVideo();
         std::lock_guard<std::mutex> guard(mLock);
+        mCamera = 0;
+        mPreview.clear();
+        mPersistent.clear();
+        mVideoSource = VIDEO_SOURCE_LIST_END;
+        mVideoEncoder = VIDEO_ENCODER_H264;
+        mWidth = 176;
+        mHeight = 144;
+        mFrameRate = -1;
+        mVideoBitRate = 192000;
+        mBitRateMode = 1;
+        mKeySeconds = 1;
+        mRotation = mProfile = mCameraId = 0;
+        mTimeLapse = false;
+        mCaptureFps = 0;
         mSource = AUDIO_SOURCE_INVALID;
         mFormat = OUTPUT_FORMAT_THREE_GPP;
         mEncoder = AUDIO_ENCODER_AMR_NB;
@@ -261,12 +413,25 @@ private:
         if (key == "audio-param-encoding-bitrate") return small && number > 0 ? (mBitRate = static_cast<int>(number), OK) : BAD_VALUE;
         if (key == "param-geotag-latitude") return whole ? (mLatitude = static_cast<int>(number), OK) : BAD_VALUE;
         if (key == "param-geotag-longitude") return whole ? (mLongitude = static_cast<int>(number), OK) : BAD_VALUE;
-        // Settings of the file's bookkeeping and of video, which change nothing here.
+        if (key == "video-param-encoding-bitrate") return small && number > 0 ? (mVideoBitRate = static_cast<int>(number), OK) : BAD_VALUE;
+        // MediaCodec's modes: 0 constant quality, 1 variable, 2 constant.
+        if (key == "video-param-bitrate-mode") return number == 1 || number == 2 ? (mBitRateMode = static_cast<int>(number), OK) : BAD_VALUE;
+        if (key == "video-param-i-frames-interval") return whole ? (mKeySeconds = static_cast<int>(std::clamp(number, -1LL, 3600LL)), OK) : BAD_VALUE;
+        if (key == "video-param-rotation-angle-degrees") return whole && number >= 0 && number < 360 && number % 90 == 0 ? (mRotation = static_cast<int>(number), OK) : BAD_VALUE;
+        if (key == "video-param-camera-id") return small ? (mCameraId = static_cast<int>(number), OK) : BAD_VALUE;
+        if (key == "video-param-encoder-profile") {
+            // -1: the encoder's own; else MediaCodecInfo.CodecProfileLevel's.
+            const int profile = number == 1 || number == 0x10000 ? 66 : number == 2 ? 77 : number == 8 || number == 0x80000 ? 100 : number == -1 ? 0 : -1;
+            return whole && profile >= 0 ? (mProfile = profile, OK) : BAD_VALUE;
+        }
+        if (key == "time-lapse-enable") return whole && (number == 0 || number == 1) ? (mTimeLapse = number == 1, OK) : BAD_VALUE;
+        if (key == "time-lapse-fps") {
+            const double fps = std::strtod(value.c_str(), &end);
+            return !value.empty() && *end == '\0' && fps > 0 && fps <= 1000 ? (mCaptureFps = fps, OK) : BAD_VALUE;
+        }
+        // Settings of the file's bookkeeping, and the level, which Windows' encoder chooses.
         static const char* const kKnown[] = {"interleave-duration-us", "param-movie-time-scale", "param-use-64bit-offset", "param-track-time-status",
-                                             "audio-param-time-scale", "video-param-time-scale", "video-param-rotation-angle-degrees",
-                                             "video-param-encoding-bitrate", "video-param-bitrate-mode", "video-param-i-frames-interval",
-                                             "video-param-encoder-profile", "video-param-encoder-level", "video-param-camera-id",
-                                             "time-lapse-enable", "time-lapse-fps", "log-session-id"};
+                                             "audio-param-time-scale", "video-param-time-scale", "video-param-encoder-level", "log-session-id"};
         for (const char* known : kKnown)
             if (key == known) return OK;
         return BAD_VALUE;
@@ -275,15 +440,23 @@ private:
     // Opens the encoder and the file (under mLock).
     status_t prepare_l() {
         if (mWriter != nullptr) return OK;
-        if (mFd < 0 || mSource == AUDIO_SOURCE_INVALID) return INVALID_OPERATION;
+        const bool video = mVideoSource != VIDEO_SOURCE_LIST_END;
+        if (mFd < 0 || (mSource == AUDIO_SOURCE_INVALID && !video)) return INVALID_OPERATION;
         RecorderWriter::Config config;
+        // As StagefrightRecorder: a time lapse has no sound.
+        mSound = mSource != AUDIO_SOURCE_INVALID && !(video && mTimeLapse);
+        config.sound = mSound;
         switch (mFormat) {
             case OUTPUT_FORMAT_THREE_GPP: config.file = RecorderWriter::THREE_GPP; break;
             case OUTPUT_FORMAT_MPEG_4: config.file = RecorderWriter::MPEG_4; break;
             case OUTPUT_FORMAT_AAC_ADTS: config.file = RecorderWriter::ADTS; break;
             default: return refused("format");
         }
-        switch (mEncoder) {
+        if (video) {
+            if (config.file == RecorderWriter::ADTS) return refused("format");
+            if (mVideoEncoder != VIDEO_ENCODER_H264) return refused("video-encoder");
+        }
+        if (mSound) switch (mEncoder) {
             case AUDIO_ENCODER_AAC: config.profile = RecorderWriter::LC; break;
             case AUDIO_ENCODER_HE_AAC: config.profile = RecorderWriter::HE; break;
             case AUDIO_ENCODER_AAC_ELD:
@@ -300,8 +473,111 @@ private:
         config.bitrate = mBitRate;
         config.latitudex10000 = mLatitude;
         config.longitudex10000 = mLongitude;
+        if (video) {
+            const status_t opened = openVideo(&config.video);
+            if (opened != OK) return opened;
+        }
         mWriter = RecorderWriter::Create(mFd, config);
-        return mWriter != nullptr ? static_cast<status_t>(OK) : refused("configuration");
+        if (mWriter != nullptr) return OK;
+        closeVideo_l();
+        return refused("configuration");
+    }
+
+    // The encoder, its input and the camera (under mLock).
+    status_t openVideo(RecorderWriter::Video* file) {
+        const bool camera = mVideoSource == VIDEO_SOURCE_CAMERA;
+        if (mWidth % 2 || mHeight % 2 || std::min(mWidth, mHeight) < kEncoderLeastSide || std::max(mWidth, mHeight) > kEncoderMostSide) return refused("video-size");
+        mFps = mFrameRate > 0 ? mFrameRate : 30;
+        VideoEncoderConfig config;
+        config.width = mWidth;
+        config.height = mHeight;
+        config.fps = mFps;
+        config.bitrate = std::min(mVideoBitRate, 50000000);
+        config.keySeconds = mKeySeconds;
+        config.constantBitrate = mBitRateMode == 2;
+        config.profile = mProfile;
+        config.bt709 = mWidth > 720 || mHeight > 720 || mWidth * mHeight > 720 * 576;
+        VideoEncoderThread::Options options;
+        if (mTimeLapse) options.captureFps = mCaptureFps;
+        if (mPersistent != nullptr && !camera) mInput = mPersistent;
+        else mInput = VideoInput::WithSurface(mWidth, mHeight);
+        std::string why;
+        if (mInput != nullptr) mVideo = std::make_unique<VideoEncoderThread>(config, mInput, options);
+        if (mVideo == nullptr || !mVideo->open(&why)) {
+            closeVideo_l();
+            return refused("video-configuration");
+        }
+        mInput->suspend(true);  // until start
+        mVideo->start(this);
+        if (camera && !mCamera) {
+            const Attached thread;
+            jobject preview = thread.env && mPreview != nullptr ? android_view_Surface_createFromIGraphicBufferProducer(thread.env, mPreview) : nullptr;
+            const int64_t token = thread.env ? AndroDosRecorderCamera(thread.env, mCameraId, preview) : -1;
+            if (preview) thread.env->DeleteLocalRef(preview);
+            if (token <= 0) {
+                closeVideo_l();
+                return refused("camera");
+            }
+            mCamera = token;
+            mOwnCamera = true;
+        }
+        *file = {mWidth, mHeight, config.bitrate, mFps, mTimeLapse ? mCaptureFps : 0, mRotation, config.bt709};
+        return OK;
+    }
+    void closeVideo() {
+        std::lock_guard<std::mutex> guard(mLock);
+        closeVideo_l();
+    }
+    void closeVideo_l() {
+        if (mCamera && (mOwnCamera || (mRecording && mVideoSource == VIDEO_SOURCE_CAMERA))) {
+            const Attached thread;
+            if (thread.env) {
+                AndroDosCameraRecord(thread.env, mCamera, nullptr, 0, 0, 0);
+                if (mOwnCamera) AndroDosRecorderCameraRelease(thread.env, mCamera);
+            }
+            if (mOwnCamera) mCamera = 0;
+            mOwnCamera = false;
+        }
+        mVideo.reset();  // no picture comes any more
+        if (mInput != nullptr && mInput != mPersistent) mInput->abandon();
+        mInput.clear();
+    }
+
+    // ---- VideoEncoderThread::Sink.
+    void onParameterSets(const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) override {
+        if (mWriter->setVideoHeader(sps, pps) != OK) broken(UNKNOWN_ERROR);
+    }
+    void onPicture(EncodedPicture&& picture) override {
+        const status_t written = mWriter->writeVideo(picture.bytes.data(), picture.bytes.size(), picture.ptsUs, picture.key);
+        if (written != OK) broken(written);
+        else if (!mSound && mMaxDurationUs > 0 && mWriter->durationUs() >= mMaxDurationUs) ended(MEDIA_RECORDER_EVENT_INFO, MEDIA_RECORDER_INFO_MAX_DURATION_REACHED);
+        else if (full()) ended(MEDIA_RECORDER_EVENT_INFO, MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED);
+    }
+    void onEnd(bool failed) override {
+        if (failed) broken(UNKNOWN_ERROR);
+        std::lock_guard<std::mutex> guard(mVideoLock);
+        mVideoOver = true;
+        mVideoChanged.notify_all();
+    }
+    bool full() const { return mMaxBytes > 0 && mWriter->bytes() + mWriter->indexBytes() + kFileOverhead >= mMaxBytes; }
+    void broken(status_t error) {
+        status_t none = OK;
+        mError.compare_exchange_strong(none, error);
+        ended(MEDIA_RECORDER_EVENT_ERROR, MEDIA_RECORDER_ERROR_UNKNOWN);
+    }
+    // The recording ends itself, from either thread, once; the app hears of it and calls stop().
+    void ended(int event, int code) {
+        if (mDone.exchange(true)) return;
+        if (mVideo != nullptr) mInput->suspend(true);
+        mChanged.notify_all();
+        sp<IMediaRecorderClient> listener;
+        {
+            std::lock_guard<std::mutex> guard(mListenerLock);
+            listener = mListener;
+        }
+        std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER event=%d code=%d\n", event, code);
+        std::fflush(stderr);
+        if (listener != nullptr) listener->notify(event, code, 0);
     }
     status_t refused(const char* what) {
         std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER refused=%s format=%d encoder=%d rate=%d channels=%d\n", what, mFormat, mEncoder, mRate, mChannels);
@@ -320,16 +596,27 @@ private:
             mChanged.notify_all();
         }
         if (thread.joinable()) thread.join();
+        if (mVideo != nullptr && mRecording) {
+            // The pictures that came until now, all of them.
+            mInput->end();
+            std::unique_lock<std::mutex> guard(mVideoLock);
+            if (!mVideoChanged.wait_for(guard, std::chrono::seconds(15), [this] { return mVideoOver; })) mError = TIMED_OUT;
+        }
         std::lock_guard<std::mutex> guard(mLock);
+        const bool video = mVideo != nullptr;
+        closeVideo_l();
         status_t result = OK;
-        if (mRecord != nullptr) {
+        if (mRecording) {
             result = mWriter != nullptr ? mWriter->stop() : static_cast<status_t>(UNKNOWN_ERROR);
             if (mError != OK) result = mError;
-            std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER stop result=%d duration_ms=%lld bytes=%lld\n", result,
+            std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER stop result=%d duration_ms=%lld bytes=%lld", result,
                          static_cast<long long>(mWriter != nullptr ? mWriter->durationUs() / 1000 : 0),
                          static_cast<long long>(mWriter != nullptr ? mWriter->bytes() : 0));
+            if (video) std::fprintf(stderr, " pictures=%lld", static_cast<long long>(mWriter != nullptr ? mWriter->pictures() : 0));
+            std::fprintf(stderr, "\n");
             std::fflush(stderr);
         }
+        mRecording = false;
         mWriter.reset();
         mRecord.clear();
         mError = OK;
@@ -355,8 +642,8 @@ private:
         }
         std::vector<int16_t> block(1024 * channels);
         size_t frames = 0;
-        int event = 0, code = 0;
-        while (!event) {
+        int64_t start = 0;  // of the sound, with pictures
+        while (!mDone) {
             const ssize_t bytes = record->read(block.data(), block.size() * sizeof(int16_t), true);
             size_t count = bytes > 0 ? static_cast<size_t>(bytes) / sizeof(int16_t) / channels : 0;
             if (count == 0) {
@@ -376,37 +663,35 @@ private:
             }
             count = std::min(count, limitFrames - frames);
             measure(block.data(), count * channels);
+            if (mVideo != nullptr) {
+                // The time of this block's first frame, for the pictures' sake.
+                if (frames == 0) {
+                    start = begun(*record, count);
+                    mWriter->setSoundStart(start);
+                    if (mAnchor.exchange(false)) mInput->resume(start * 1000, 0);
+                } else if (mAnchor.exchange(false)) {
+                    // After a pause: the pictures from here on follow the sound.
+                    const int64_t at = begun(*record, count);
+                    mInput->resume(at * 1000, (start + static_cast<int64_t>(frames) * 1000000 / mRate - at) * 1000);
+                }
+            }
             const status_t written = mWriter->write(block.data(), count);
             frames += count;
-            if (written != OK) {
-                event = MEDIA_RECORDER_EVENT_ERROR;
-                code = MEDIA_RECORDER_ERROR_UNKNOWN;
-                std::lock_guard<std::mutex> guard(mLock);
-                mError = written;
-            } else if (frames >= limitFrames) {
-                event = MEDIA_RECORDER_EVENT_INFO;
-                code = MEDIA_RECORDER_INFO_MAX_DURATION_REACHED;
-            } else if (mMaxBytes > 0 && mWriter->bytes() + kFileOverhead >= mMaxBytes) {
-                event = MEDIA_RECORDER_EVENT_INFO;
-                code = MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED;
-            }
+            if (written != OK) broken(written);
+            else if (frames >= limitFrames) ended(MEDIA_RECORDER_EVENT_INFO, MEDIA_RECORDER_INFO_MAX_DURATION_REACHED);
+            else if (full()) ended(MEDIA_RECORDER_EVENT_INFO, MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED);
         }
-        if (event) {
-            // The recording ends itself; the app hears of it and calls stop().
-            record->stop();
-            sp<IMediaRecorderClient> listener;
-            {
-                std::lock_guard<std::mutex> guard(mLock);
-                mDone = true;
-                listener = mListener;
-            }
-            mChanged.notify_all();
-            std::fprintf(stderr, "ANDRODOS_MEDIA_RECORDER event=%d code=%d\n", event, code);
-            std::fflush(stderr);
-            if (listener != nullptr) listener->notify(event, code, 0);
-        }
+        if (mDone) record->stop();
         record.clear();
         if (attached) vm->DetachCurrentThread();
+    }
+    // When the microphone gave the first frame of the block just read (microseconds).
+    int64_t begun(AudioRecord& record, size_t count) const {
+        ExtendedTimestamp timestamp;
+        if (record.getTimestamp(&timestamp) != OK) return now_ns() / 1000 - static_cast<int64_t>(count) * 1000000 / mRate;
+        const int64_t first = timestamp.mPosition[ExtendedTimestamp::LOCATION_CLIENT] - static_cast<int64_t>(count);
+        const int64_t newest = timestamp.mPosition[ExtendedTimestamp::LOCATION_SERVER];
+        return timestamp.mTimeNs[ExtendedTimestamp::LOCATION_SERVER] / 1000 - (newest - first) * 1000000 / mRate;
     }
     void measure(const int16_t* samples, size_t count) {
         std::lock_guard<std::mutex> guard(mPeakLock);
@@ -420,14 +705,31 @@ private:
     mutable std::mutex mLock;
     std::condition_variable mChanged;
     std::thread mThread;
-    bool mPaused = false, mParked = false, mStop = false, mDone = false;
-    status_t mError = OK;
+    bool mRecording = false, mPaused = false, mParked = false, mStop = false;
+    std::atomic<bool> mDone{false};  // it ended itself
+    std::atomic<status_t> mError{OK};
     sp<AudioRecord> mRecord;
     std::unique_ptr<RecorderWriter> mWriter;  // while mThread runs, its alone
+    std::mutex mListenerLock;
     sp<IMediaRecorderClient> mListener;
     std::mutex mPeakLock;
     bool mMeasuring = false;
     int mPeak = 0;
+
+    // The pictures: while the encoder's thread runs, these stay.
+    bool mSound = true;
+    sp<VideoInput> mInput, mPersistent;
+    std::unique_ptr<VideoEncoderThread> mVideo;
+    std::mutex mVideoLock;
+    std::condition_variable mVideoChanged;
+    bool mVideoOver = false, mOwnCamera = false;
+    std::atomic<bool> mAnchor{false};
+    int64_t mCamera = 0, mPausedAt = 0, mShiftUs = 0;
+    sp<IGraphicBufferProducer> mPreview;
+    int mVideoSource = VIDEO_SOURCE_LIST_END, mVideoEncoder = VIDEO_ENCODER_H264;
+    int mWidth = 176, mHeight = 144, mFrameRate = -1, mVideoBitRate = 192000, mBitRateMode = 1, mKeySeconds = 1, mRotation = 0, mProfile = 0, mCameraId = 0;
+    double mFps = 30, mCaptureFps = 0;
+    bool mTimeLapse = false;
 
     audio_source_t mSource = AUDIO_SOURCE_INVALID;
     bool mPrivate = false;

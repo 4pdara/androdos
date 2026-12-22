@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The recording fixture (scripts/recording-windows-tests.py): the ways apps
+     record a video, with the camera and the microphone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.recorderfixture">
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+  <application android:label="AndroDos recorder" android:debuggable="true" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.recorderfixture.RecorderActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

@@ -244,7 +244,7 @@ struct Webcam {
 struct CameraBroker::Capture {
     std::filesystem::path home;
     Open want;
-    bool test = false;
+    bool test = false, beat = false;
     void* ring = nullptr;
     HANDLE arrived = nullptr;
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr), ended = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -346,7 +346,7 @@ struct CameraBroker::Capture {
         std::vector<uint8_t> pixels(static_cast<size_t>(want.width) * want.height * 4);
         const int64_t start = now_ns();
         for (uint64_t number = 1; !stop && !blocked; ++number) {
-            camera::test_picture(pixels.data(), want.width, want.height, ++drawn);
+            camera::test_picture(pixels.data(), want.width, want.height, ++drawn, beat && camera::test_beat(now_ns()));
             publish([&](uint8_t* nv21) {
                 camera::bgrx_to_nv21(pixels.data(), static_cast<ptrdiff_t>(want.width) * 4, want.width, want.height, nv21, want.width, want.height);
             });
@@ -405,7 +405,9 @@ struct CameraBroker::Capture {
 
 CameraBroker::CameraBroker(std::filesystem::path home) : home_(std::move(home)) {
     wchar_t test[2]{};
-    test_ = GetEnvironmentVariableW(L"ANDRODOS_CAMERA_TEST", test, 2) == 1 && test[0] == L'1';
+    const bool set = GetEnvironmentVariableW(L"ANDRODOS_CAMERA_TEST", test, 2) == 1;
+    beat_ = set && test[0] == L'2';
+    test_ = beat_ || (set && test[0] == L'1');
     HANDLE their_requests = nullptr, their_answers = nullptr;
     stopped_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     const bool made = stopped_ && CreatePipe(&requests_, &their_requests, nullptr, 0) && CreatePipe(&their_answers, &answers_, nullptr, 0) &&
@@ -526,6 +528,7 @@ std::string CameraBroker::open(const std::string& line) {
     capture->want = want;
     capture->blocked = !allowed;
     capture->test = test_;
+    capture->beat = beat_;
     capture->ring = ring_;
     capture->arrived = arrived_;
     // The thread keeps its own reference: one that will not stop outlives this.

@@ -339,11 +339,13 @@ def units(src, target='windows'):
     # Host code standing in for services, HALs and kernel interfaces (see the header).
     add('host', HOST, ['media_modules.cpp', 'dmabuf_heap.cpp', 'binder_media.cpp', 'media_host.cpp', 'c2_graphic.cpp', 'video_output.cpp'], 'c++', ['-D__ANDROID__'])
     # MediaRecorder's encoder and file (the JNI's MediaCodec.h stand-in first, as for the muxer).
-    add('host', HOST / 'player', ['recorder_writer.cpp'], 'c++', ['-D__ANDROID__'],
+    add('host', HOST / 'player', ['recorder_writer.cpp', 'aac_encoder.cpp'], 'c++', ['-D__ANDROID__'],
         [HOST / 'jni', stagefright, stagefright / 'include'] + [aac / d for d in m_aac['export_include_dirs']])
     if target == 'windows':
         add('host', HOST / 'win32', ['posix_compat.cpp', 'mman.cpp'], 'c++', [])
         add('host', HOST / 'jni', ['guest_fd.cpp'], 'c++', [])
+        # Windows' H.264 encoder (Media Foundation), for the apps that record.
+        add('host', HOST / 'encoder', ['mf_video_encoder.cpp'], 'c++', [])
         # NuMediaExtractor duplicates an app's descriptor: a libcore one here (jni/guest_fd.cpp).
         for u in out:
             if u['name'] == 'stagefright/NuMediaExtractor.cpp': u['flags'].append('-Ddup=AndroDosMediaGuestDup')
@@ -659,8 +661,10 @@ def main():
                                  'includes': [soundpool] + jni_dirs})
             selected.append({'name': 'media-jni-lib/roundup.c', 'path': src / 'system/media/audio_utils/roundup.c', 'lang': 'c',
                              'flags': [], 'includes': []})
-            for name in ['media_codec.cpp', 'media_codec_list.cpp', 'media_jni.cpp', 'parcel_forms.cpp', 'audio_output.cpp', 'media_recorder.cpp']:
-                selected.append({'name': 'media-jni-host/' + name, 'path': HOST / 'jni' / name, 'lang': 'c++',
+            for name in ['media_codec.cpp', 'media_codec_list.cpp', 'media_jni.cpp', 'parcel_forms.cpp', 'audio_output.cpp', 'media_recorder.cpp',
+                         'video_input.cpp', 'encoder_thread.cpp', 'host_encoder.cpp']:
+                directory = 'encoder' if name in ('video_input.cpp', 'encoder_thread.cpp', 'host_encoder.cpp') else 'jni'
+                selected.append({'name': 'media-jni-host/' + name, 'path': HOST / directory / name, 'lang': 'c++',
                                  'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI'], 'includes': [HOST / 'player'] + jni_dirs})
             selected.append({'name': 'media-jni-host/ndk_host.cpp', 'path': HOST / 'jni/ndk_host.cpp', 'lang': 'c++',
                              'flags': ['-D__ANDROID__'] + ndk_flags, 'includes': jni_dirs + [src / AV / 'ndk']})
@@ -775,7 +779,7 @@ def main():
             # libraries last, so they are initialized before the media modules
             # (C2Store.cpp reads system properties from a static initializer).
             cmd = cxx[:3] + ['-fuse-ld=' + lld, '-L' + str(gcc), '-static', '-pthread', reference, *media, *platform,
-                             '-latomic', '-ladvapi32', '-lws2_32', '-o', str(tool)]
+                             '-latomic', '-ladvapi32', '-lws2_32', '-lole32', '-o', str(tool)]
         else:
             tool = out / 'media-codec-reference'
             # Platform libraries first: ELF runs .init_array in link order.
