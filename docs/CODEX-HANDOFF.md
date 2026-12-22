@@ -185,6 +185,12 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   the camera, the archive of sources that licences require, processes and intake for
   Google's official packages (own fixtures only). They are merged after
   beta 7 is on main, then one full gate runs for all.
+  On the branch so far: the sources archive; the manager's accessibility (desktop run
+  51171053280 green on both hosts: 31 screens, no problem found, real Tab keys; nobody has
+  listened with a screen reader yet, docs/ui/ACCESSIBILITY-MANUAL-PASS.he.md); the fix for
+  libraries that decrypt their own code (Block Blast, NDK-HOST.md "Libraries that keep data
+  in their code"); the MediaPlayer fix (MEDIA-HOST.md "Pictures late at the start"). Their
+  full gate is run 51173420515 (5283018), the first Windows evidence for the last two.
 
   | Finding | Cause and fix |
   | --- | --- |
