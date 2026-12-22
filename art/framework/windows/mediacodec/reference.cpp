@@ -44,6 +44,7 @@
 #include <media/mediaplayer.h>
 #include <media/AudioSystem.h>
 #include <media/MediaPlayerInterface.h>
+#include <media/IMediaRecorder.h>
 #include <atomic>
 #include <time.h>
 #include "host_surface.h"

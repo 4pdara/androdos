@@ -419,7 +419,7 @@ SYSV SLresult record_set_state(SLRecordItf self,SLuint32 state) {
         if(r->state_now==state)return SL_RESULT_SUCCESS;
         if(state==SL_RECORDSTATE_RECORDING) {
             const android::status_t status=r->source->start();
-            if(status!=android::NO_ERROR)return status==android::PERMISSION_DENIED?SL_RESULT_PERMISSION_DENIED:SL_RESULT_IO_ERROR;
+            if(status!=android::OK)return status==android::PERMISSION_DENIED?SL_RESULT_PERMISSION_DENIED:SL_RESULT_IO_ERROR;
         } else {
             r->source->stop();
             if(state==SL_RECORDSTATE_STOPPED)r->bytes=0;
