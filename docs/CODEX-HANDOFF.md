@@ -223,6 +223,12 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   drift) and the other gates on both hosts; it failed on two expectations of the new
   tests (line endings of the recorder fixture, the AAC encoder's old name) and on a
   second log line per library that the loader wrote (KeePass' check); all three fixed.
+  Its 32 of 32 regression apps and 7 of 7 reported apps passed on both hosts.
+  Diagnostic run 51189014274: recording video passed on both hosts (CAMERA-HOST.md); the
+  Google part passed but for a sign-in window left after its app closed, fixed at ad16af0.
+  **Beta 8's full gate is run 51198274522 (ad16af0)**; run 51192310268 (6fe32ed, no real
+  apps) is the first Windows run of text to speech; desktop run 51198333238. Then as for
+  beta 7: main, engine installer 0.2.0.8 with 40 minutes, pins, windows.yml, release pins.
 
   | Finding | Cause and fix |
   | --- | --- |
