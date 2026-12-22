@@ -63,6 +63,10 @@ def screenshot_ui(name):
     # The store: nothing is fetched before the user agrees; then seven tested apps of nine (made up) are shown.
     assert metadata.get("StoreWelcomeRendered") is True and metadata.get("StoreCards") == 7, metadata
     assert not (root / "store" / "catalog.json").exists()
+    # A running download is in sight wherever the list is scrolled (beta 5 showed it under the last card).
+    assert metadata.get("StoreProgressInSight") is True, metadata
+    # Ten small touchpad messages scroll as far as the mouse notch they add up to, not ten notches.
+    assert metadata["WheelMouse"] >= 16 and abs(metadata["WheelTouchpad"] - metadata["WheelMouse"]) < 2, metadata
     # microG: its switch is shown, off, and nothing of it is on the disk.
     assert metadata.get("MicroGOffByDefault") is True and not (root / "microg").exists(), metadata
     # WCAG 1.4.3 (IS 5568, level AA): text on every button, in light and dark.

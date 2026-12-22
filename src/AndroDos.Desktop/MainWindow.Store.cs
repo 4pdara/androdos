@@ -15,6 +15,8 @@ public partial class MainWindow
     private StoreService? store;
     private StoreCatalog? storeCatalog;
     private bool storeBusy;
+    private readonly Queue<StoreCard> storeQueue = new();
+    private CancellationTokenSource? storeDownload;
     private CancellationTokenSource storeIcons = new();
     private StoreService Store => store ??= new StoreService(library.Paths);
 
@@ -22,6 +24,7 @@ public partial class MainWindow
     {
         StorePage.RefreshRequested += async () => await RefreshStoreAsync(force: true);
         StorePage.ActionRequested += async card => await StoreActionAsync(card);
+        StorePage.CancelRequested += () => storeDownload?.Cancel();
         StorePage.IconsWanted += cards => _ = LoadStoreIconsAsync(cards);
     }
 
@@ -57,36 +60,63 @@ public partial class MainWindow
             StorePage.EndProgress(message);
             StorePage.Bind(storeCatalog, library.Apps, compatList);
         }
+        await InstallQueuedAsync();
     }
 
     private async Task StoreActionAsync(StoreCard card)
     {
         if (card is { Action: StoreAction.Open, Installed: { } installed }) { await LaunchAppAsync(installed); return; }
-        if (storeBusy) return;
         var app = card.App;
+        if (StorePage.JobOf(app.Package) is not null) return;
         var update = card.Action == StoreAction.Update;
         var lines = new List<string> { $"גרסה {app.Version}, {FormatHelper.FormatBytes(app.Bytes)}, מ־F-Droid. רישיון: {(app.License.Length > 0 ? app.License : "לא צוין")}." };
         if (app.Internet) lines.Add("האפליקציה מבקשת גישה לאינטרנט.");
         lines.AddRange(app.Notes.Select(StoreNotes.Explain).OfType<string>().Select(x => "F-Droid מציין: " + x));
         if (card.PillKind == Models.StatusPillKind.NotTested) lines.Add("האפליקציה עוד לא נבדקה ב־AndroDos, וייתכן שלא תעבוד.");
+        if (storeBusy) lines.Add("הורדה אחרת כבר פעילה. האפליקציה תיכנס לתור ותותקן אחריה.");
         if (!AppMessageDialog.Confirm(this, (update ? "לעדכן את " : "להתקין את ") + app.Name + "?", string.Join("\n", lines), update ? "עדכן" : "התקן", "ביטול")) return;
+        storeQueue.Enqueue(card);
+        StorePage.SetJob(app.Package, "ממתין בתור");
+        await InstallQueuedAsync();
+    }
+
+    /// <summary>One app after the other; each app's own button and the strip under the list show how far it is.</summary>
+    private async Task InstallQueuedAsync()
+    {
+        while (!storeBusy && storeQueue.TryDequeue(out var card)) await InstallFromStoreAsync(card);
+    }
+
+    private async Task InstallFromStoreAsync(StoreCard card)
+    {
+        var app = card.App;
+        var update = card.Action == StoreAction.Update;
         storeBusy = true;
-        string? file = null;
+        // The last report can arrive after the download ended: it must not undo the next step's text.
+        var downloading = true;
+        string? file = null, message = null;
+        (string Text, string Detail)? failure = null;
+        using var download = storeDownload = new CancellationTokenSource();
+        void Show(double part)
+        {
+            if (!storeBusy || download.IsCancellationRequested) return;
+            var waiting = storeQueue.Count switch { 0 => "", 1 => " (עוד אחת ממתינה בתור)", var n => $" (עוד {n} ממתינות בתור)" };
+            StorePage.ShowProgress($"מוריד את {app.Name}… {part:P0} מתוך {FormatHelper.FormatBytes(app.Bytes)}{waiting}", part, canCancel: true);
+            StorePage.SetJob(app.Package, $"מוריד… {part:P0}");
+        }
         try
         {
-            StorePage.ShowProgress($"מוריד את {app.Name}…", 0);
-            file = await Store.DownloadAsync(app, new Progress<double>(part => { if (storeBusy) StorePage.ShowProgress($"מוריד את {app.Name}… {part:P0}", part); }));
+            Show(0);
+            file = await Store.DownloadAsync(app, new Progress<double>(part => { if (downloading) Show(part); }), download.Token);
+            downloading = false;
             StorePage.ShowProgress($"בודק ומתקין את {app.Name}…", 1);
+            StorePage.SetJob(app.Package, "מתקין…");
             var added = await library.ImportAsync(file, EngineKind.AndroDos, card.Installed?.DisplayName ?? app.Name);
-            storeBusy = false;
-            RefreshAll();
-            StorePage.EndProgress($"{added.DisplayName} {(update ? "עודכנה" : "הותקנה")}. היא נמצאת במסך \"אפליקציות\".");
+            message = $"{added.DisplayName} {(update ? "עודכנה" : "הותקנה")}. היא נמצאת במסך \"אפליקציות\".";
         }
+        catch (OperationCanceledException) when (download.IsCancellationRequested) { message = $"ההורדה של {app.Name} בוטלה."; }
         catch (Exception e) when (IsStoreFailure(e) || e is InvalidOperationException)
         {
-            storeBusy = false;
-            StorePage.EndProgress();
-            AppMessageDialog.ShowError(this, update ? "העדכון לא הותקן" : "האפליקציה לא הותקנה", e switch
+            failure = (e switch
             {
                 InvalidOperationException => "מנוע ההרצה עוד לא מוגדר. אפשר להגדיר אותו בהגדרות.",
                 InvalidDataException => "הקובץ לא עבר את הבדיקה, ולכן לא הותקן.",
@@ -95,10 +125,19 @@ public partial class MainWindow
         }
         finally
         {
-            storeBusy = false;
+            storeDownload = null;
+            downloading = false;
+            storeBusy = failure is not null;
             if (file is not null) try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            StorePage.SetJob(app.Package, null);
+            RefreshAll();
+            StorePage.EndProgress(message);
             StorePage.Bind(storeCatalog, library.Apps, compatList);
+            if (message is not null) StatusText.Text = message;
         }
+        // Still busy while the message is open: the next app starts after it.
+        if (failure is { } f) AppMessageDialog.ShowError(this, $"{app.Name}: {(update ? "העדכון לא הותקן" : "האפליקציה לא הותקנה")}", f.Text, f.Detail);
+        storeBusy = false;
     }
 
     private async Task LoadStoreIconsAsync(IReadOnlyList<StoreCard> cards)

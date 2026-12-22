@@ -14,6 +14,7 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 require, wait = base.require, base.wait
 PACKAGE, DRAWN = 'app.olauncher', 'org.fossify.clock'
+LARGE, QUEUED = 'io.anuke.mindustry', 'org.fossify.notes'
 PICTURE = r'''
 param([int]$Process, [string]$Path)
 Add-Type -AssemblyName System.Drawing
@@ -94,6 +95,22 @@ def main():
         require(len(installed) == 1 and (root / 'apks' / (installed[0]['Sha256'] + '.apk')).is_file(), 'library %r' % installed)
         # An app whose icon is only drawn in its code (adaptive, vector): the library shows it, not a letter.
         install(DRAWN, 'fossify clock')
+        # A second app chosen while a large one (75 MB) downloads waits for its turn, says so, and is installed after it.
+        def choose(package, words):
+            require(ui('set:' + words, 'StoreSearchBox'), 'the search box')
+            time.sleep(1.5)
+            require(ui('press', 'Store-' + package) and ui('press', 'PrimaryActionButton'), 'could not choose ' + package)
+
+        choose(LARGE, 'mindustry')
+        choose(QUEUED, 'fossify notes')
+        said = ui('text', 'Store-' + QUEUED)
+        during = LARGE not in apps.read_text(encoding='utf-8')
+        picture('store-queue.png')
+        require(not during or 'ממתין בתור' in (said or ''), 'the waiting app does not say so: %r' % said)
+        for package in (LARGE, QUEUED):
+            require(wait(lambda: package in apps.read_text(encoding='utf-8'), 400, 2), 'the app was not installed: ' + package)
+        result['queue'] = {'said': said, 'chosen_during_download': during}
+        time.sleep(2)
         require(ui('press', 'LibraryNav'), 'the library page')
         time.sleep(3)
         picture('library-icons.png')

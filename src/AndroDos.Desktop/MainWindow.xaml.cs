@@ -811,6 +811,8 @@ public partial class MainWindow : Window
             ShowSettingsPage();
             await Task.Delay(150);
             Capture(smokeOutput + ".settings.png");
+            var wheelMouse = await WheelAsync(SettingsPage, -120, 1);
+            var wheelTouchpad = await WheelAsync(SettingsPage, -12, 10);
             var compatSwitchRendered = SettingsPage.CompatListSwitchRendered;
             SettingsPage.BringCompatListIntoView();
             await Task.Delay(150);
@@ -835,6 +837,18 @@ public partial class MainWindow : Window
             await Task.Delay(200);
             Capture(smokeOutput + ".store.png");
             var storeCards = StorePage.RenderedCards;
+            // A download is in sight wherever the list is scrolled, and on the app's own button.
+            StorePage.ShowProgress("מוריד את אפליקציה לדוגמה 3… 24% מתוך 14 MB", 0.24, canCancel: true);
+            StorePage.SetJob(samples[2].Package, "מוריד… 24%");
+            await Task.Delay(200);
+            var storeProgressInSight = StorePage.StatusInSight;
+            Capture(smokeOutput + ".store-download.png");
+            StorePage.ScrollTo(1);
+            await Task.Delay(100);
+            storeProgressInSight &= StorePage.StatusInSight;
+            StorePage.ScrollTo(0);
+            StorePage.SetJob(samples[2].Package, null);
+            StorePage.EndProgress();
             var storeContrast = ButtonTextContrast();
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
             await Task.Delay(150);
@@ -962,6 +976,9 @@ public partial class MainWindow : Window
                 LowestToolTipContrast = Math.Round(tipContrast, 2),
                 StoreWelcomeRendered = storeWelcome,
                 StoreCards = storeCards,
+                StoreProgressInSight = storeProgressInSight,
+                WheelMouse = Math.Round(wheelMouse, 2),
+                WheelTouchpad = Math.Round(wheelTouchpad, 2),
                 Version = VersionText.Text,
                 MarkedAppCount = library.Apps.Count(x => x.Mark is not null),
                 MarkedCard = markedCard,
@@ -973,6 +990,21 @@ public partial class MainWindow : Window
             File.WriteAllText(smokeOutput + ".error.txt", e.ToString());
             Application.Current.Shutdown(1);
         }
+    }
+
+    /// <summary>How far a page moves for some wheel messages of one size (then back to its top).</summary>
+    private async Task<double> WheelAsync(System.Windows.Controls.UserControl page, int delta, int times)
+    {
+        var viewer = Within<System.Windows.Controls.ScrollViewer>(page).First();
+        for (var i = 0; i < times; i++)
+        {
+            viewer.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, delta) { RoutedEvent = UIElement.MouseWheelEvent });
+            await Task.Delay(30);
+        }
+        var moved = viewer.VerticalOffset;
+        viewer.ScrollToTop();
+        await Task.Delay(50);
+        return moved;
     }
 
     private async Task<double> ToolTipContrastAsync(string path)

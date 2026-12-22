@@ -17,6 +17,7 @@ public enum StoreAction { Install, Update, Open }
 public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? tested, bool testedThisVersion) : INotifyPropertyChanged
 {
     private ImageSource? icon;
+    private string? job;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public StoreApp App => app;
@@ -39,7 +40,19 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     public StoreAction Action => installed is null ? StoreAction.Install : app.VersionCode > installed.Identity.VersionCode && app.Signer == installed.Identity.Signers ? StoreAction.Update : StoreAction.Open;
     public bool IsInstalled => installed is not null;
     public string InstalledText => Action == StoreAction.Update ? "עדכון זמין" : "מותקן";
-    public string ActionText => Action switch { StoreAction.Install => "התקנה", StoreAction.Update => "עדכון", _ => "פתח" };
+    /// <summary>What is being done with this app now ("ממתין בתור", "מוריד… 24%"), or null: its button does something.</summary>
+    public string? Job
+    {
+        get => job;
+        set
+        {
+            if (job == value) return;
+            job = value;
+            foreach (var name in new[] { nameof(Job), nameof(IsIdle), nameof(ActionText), nameof(ActionName) }) PropertyChanged?.Invoke(this, new(name));
+        }
+    }
+    public bool IsIdle => job is null;
+    public string ActionText => job ?? Action switch { StoreAction.Install => "התקנה", StoreAction.Update => "עדכון", _ => "פתח" };
     public string ActionName => $"{ActionText}: {app.Name}";
     public string ActionId => "Store-" + app.Package;
 
@@ -65,6 +78,7 @@ public partial class StoreView : UserControl
     private StoreCatalog? catalog;
     private IReadOnlyList<ManagedApp> library = [];
     private CompatList? tested;
+    private readonly Dictionary<string, string> jobs = new(StringComparer.Ordinal);
     private int shown = PageSize;
 
     public StoreView()
@@ -77,6 +91,7 @@ public partial class StoreView : UserControl
     public event Action? RefreshRequested;
     public event Action<StoreCard>? ActionRequested;
     public event Action<IReadOnlyList<StoreCard>>? IconsWanted;
+    public event Action? CancelRequested;
     public int RenderedCards => Cards.Items.Count;
     public bool WelcomeRendered => WelcomePanel.IsVisible && StartStoreButton.IsVisible;
 
@@ -88,25 +103,41 @@ public partial class StoreView : UserControl
         if (next is not null) Render();
     }
 
-    public void ShowProgress(string text, double part)
+    public void ShowProgress(string text, double part, bool canCancel = false)
     {
         ProgressPanel.Visibility = Visibility.Visible;
         Progress.Value = part;
+        CancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
         ShowStatus(text);
         StartStoreButton.IsEnabled = RefreshButton.IsEnabled = false;
     }
 
     public void EndProgress(string? text = null)
     {
-        ProgressPanel.Visibility = Visibility.Collapsed;
+        ProgressPanel.Visibility = CancelButton.Visibility = Visibility.Collapsed;
         StartStoreButton.IsEnabled = RefreshButton.IsEnabled = true;
         ShowStatus(text);
     }
 
+    /// <summary>What an app's own button says while it waits, downloads and is installed (null: nothing).</summary>
+    public void SetJob(string package, string? text)
+    {
+        if (text is null) jobs.Remove(package); else jobs[package] = text;
+        foreach (var card in Cards.Items.OfType<StoreCard>().Where(x => x.Package == package)) card.Job = text;
+    }
+
+    public string? JobOf(string package) => jobs.GetValueOrDefault(package);
+
+    /// <summary>The status strip is inside the page's visible area, wherever the list is scrolled.</summary>
+    public bool StatusInSight => StatusStrip.IsVisible && StatusStrip.ActualHeight > 0
+        && StatusStrip.TransformToAncestor(this).TransformBounds(new Rect(StatusStrip.RenderSize)) is var area && area.Top >= 0 && area.Bottom <= ActualHeight + 0.5;
+
+    public void ScrollTo(double part) => Scroller.ScrollToVerticalOffset(Scroller.ScrollableHeight * part);
+
     private void ShowStatus(string? text)
     {
         StatusText.Text = text ?? "";
-        StatusText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        StatusStrip.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Render()
@@ -129,7 +160,7 @@ public partial class StoreView : UserControl
             .ThenByDescending(x => x.Exact is not null).ThenByDescending(x => x.App.Updated, StringComparer.Ordinal).ThenBy(x => x.App.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         var cards = found.Take(shown).Select(x => new StoreCard(x.App, installed.GetValueOrDefault(x.App.Package),
-            x.Exact ?? known.GetValueOrDefault((x.App.Package, x.App.Signer)), x.Exact is not null)).ToList();
+            x.Exact ?? known.GetValueOrDefault((x.App.Package, x.App.Signer)), x.Exact is not null) { Job = JobOf(x.App.Package) }).ToList();
         Cards.ItemsSource = cards;
         ResultsTitle.Text = found.Count == 0 ? "" : words.Length == 0 && group is null && onlyTested ? $"מומלצות ({found.Count})" : $"{found.Count:N0} אפליקציות";
         EmptyText.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -166,5 +197,6 @@ public partial class StoreView : UserControl
     private void Tested_Changed(object sender, RoutedEventArgs e) { if (IsInitialized) { shown = PageSize; Render(); } }
     private void More_Click(object sender, RoutedEventArgs e) { shown += PageSize; Render(); }
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
+    private void Cancel_Click(object sender, RoutedEventArgs e) => CancelRequested?.Invoke();
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: StoreCard card }) ActionRequested?.Invoke(card); }
 }
