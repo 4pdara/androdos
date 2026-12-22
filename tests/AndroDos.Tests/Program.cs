@@ -976,6 +976,37 @@ Test("launch outcome: crash by exit code, no window without the first-frame line
     Assert(LaunchOutcomes.Read(paths, "c", 0) == LaunchOutcome.Unknown && LaunchOutcomes.Read(paths, "missing", 0) == LaunchOutcome.Unknown);
     return Task.CompletedTask;
 });
+Test("crash summary: the exception and its cause, or the engine's crash line", () =>
+{
+    Assert(CrashSummary.Find("ANDRODOS_FIRST_FRAME uptime_ms=1\nI/App: java.io.IOException: handled\n") is null);
+    Assert(CrashSummary.Find("E/AndroidRuntime: FATAL EXCEPTION: main\r\nE/AndroidRuntime: Process: a.b, PID: 1\r\n"
+        + "E/AndroidRuntime: java.lang.RuntimeException: Unable to start\r\nE/AndroidRuntime: \tat a.b.C.d(C.java:1)\r\n"
+        + "E/AndroidRuntime: Caused by: java.lang.UnsatisfiedLinkError: No implementation found for int a.b.c()\r\n")
+        == "java.lang.RuntimeException: Unable to start\nCaused by: java.lang.UnsatisfiedLinkError: No implementation found for int a.b.c()");
+    Assert(CrashSummary.Find("x\n12:ANDRODOS_ENGINE_CRASH pc=1 module=a.dll\ny") == "ANDRODOS_ENGINE_CRASH pc=1 module=a.dll");
+    Assert(CrashSummary.Find("FATAL EXCEPTION: main\njava.lang.Error: " + new string('x', 900))!.Length == 301);
+    return Task.CompletedTask;
+});
+Test("app files: copies go to the app's Download folder, nothing is replaced, a linked folder is refused", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "app-files"));
+    var app = new ManagedApp(Guid.NewGuid().ToString("N"), Facts(), EngineKind.AndroDos, new string('b', 64), "VLC", DateTimeOffset.UtcNow);
+    var file = Path.Combine(temporary, "סרט שלי.mp4");
+    File.WriteAllText(file, "one");
+    var first = AppFiles.CopyIn(paths, app, [file]).Single();
+    File.WriteAllText(file, "two");
+    var second = AppFiles.CopyIn(paths, app, [file]).Single();
+    Assert(first == Path.Combine(paths.Data(app), "first", "media", "0", "Download", "סרט שלי.mp4") && File.ReadAllText(first) == "one");
+    Assert(Path.GetFileName(second) == "סרט שלי (1).mp4" && File.ReadAllText(second) == "two");
+    if (!OperatingSystem.IsWindows())  // a link needs no special right there
+    {
+        var folder = Path.GetDirectoryName(first)!;
+        Directory.Delete(folder, true);
+        Directory.CreateSymbolicLink(folder, temporary);
+        try { AppFiles.CopyIn(paths, app, [file]); throw new Exception("a linked folder was accepted"); } catch (IOException) { }
+    }
+    await Task.CompletedTask;
+});
 Test("engine version for reports: installer version, bundle, or not configured", () =>
 {
     Assert(EngineBundle.VersionOf("") == "not configured" && EngineBundle.VersionOf(Bundle(temporary)) == "bundle");

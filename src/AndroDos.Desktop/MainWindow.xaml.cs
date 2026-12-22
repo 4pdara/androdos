@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -130,6 +131,9 @@ public partial class MainWindow : Window
         AppsPage.LaunchRequested += async app => await LaunchAppAsync(app);
         AppsPage.DetailsRequested += ShowDetailsPage;
         AppsPage.ReportRequested += OpenReportDialog;
+        AppsPage.CrashReportRequested += app => OpenReportDialog(app, crashNotes.GetValueOrDefault(app.Id));
+        AppsPage.CopyFilesRequested += async app => await CopyFilesToAppAsync(app);
+        AppsPage.OpenFilesRequested += OpenAppFiles;
         AppsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         AppsPage.PinToggled += OnPinToggled;
         AppsPage.ConfigureEngineRequested += ShowSettingsPage;
@@ -154,6 +158,8 @@ public partial class MainWindow : Window
         DetailsPage.LaunchRequested += async app => await LaunchAppAsync(app);
         DetailsPage.PinToggled += OnPinToggled;
         DetailsPage.ReportRequested += OpenReportDialog;
+        DetailsPage.CopyFilesRequested += async app => await CopyFilesToAppAsync(app);
+        DetailsPage.OpenFilesRequested += OpenAppFiles;
         DetailsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         DetailsPage.ClearDataRequested += async app => await ClearAppDataAsync(app);
         DetailsPage.GraphicsOverrideChanged += SetAppGraphicsOverride;
@@ -404,6 +410,8 @@ public partial class MainWindow : Window
         var exitCode = await launch.Completion;
         // From the exit code and the engine's run log: a crash, or a clean exit without a first frame.
         var outcome = await Task.Run(() => LaunchOutcomes.Read(library.Paths, launch.Log, exitCode));
+        var cause = outcome is LaunchOutcome.Crashed or LaunchOutcome.NoWindow
+            ? await Task.Run(() => CrashSummary.Read(library.Paths, launch.Log)) : null;
         await Dispatcher.InvokeAsync(() =>
         {
             runningAppIds.Remove(app.Id);
@@ -411,6 +419,11 @@ public partial class MainWindow : Window
             // A suggestion only: the user's mark changes only if they press "לסמן 'לא עובד'".
             var current = library.Apps.FirstOrDefault(x => x.Id == app.Id);
             var suggestBroken = current is not null && current.Mark != AppMark.Broken;
+            // The report the crash banner offers opens with this written in it.
+            if (outcome is LaunchOutcome.Crashed or LaunchOutcome.NoWindow)
+                crashNotes[app.Id] = (outcome == LaunchOutcome.Crashed
+                    ? $"האפליקציה נסגרה באופן לא צפוי (קוד יציאה {exitCode})." : "האפליקציה נסגרה בלי שנפתח לה חלון.")
+                    + (cause is null ? "" : "\nמה שזוהה ביומן:\n" + cause);
             if (outcome == LaunchOutcome.Crashed)
             {
                 AppsPage.ShowCrashBanner(current ?? app, exitCode, noWindow: false, suggestBroken);
@@ -554,10 +567,49 @@ public partial class MainWindow : Window
         RefreshAll();
     }
 
-    private void OpenReportDialog(ManagedApp? app)
+    private readonly Dictionary<string, string> crashNotes = [];
+
+    private void OpenReportDialog(ManagedApp? app) => OpenReportDialog(app, null);
+
+    private void OpenReportDialog(ManagedApp? app, string? note)
     {
-        var dialog = new ReportProblemDialog(library, app) { Owner = this };
+        var dialog = new ReportProblemDialog(library, app, note) { Owner = this };
         dialog.ShowDialog();
+    }
+
+    /// <summary>Copies files the user chooses into the Download folder of the app's own storage, where the
+    /// app's file lists and media lists show them. Nothing is replaced: a taken name gets a number.</summary>
+    private async Task CopyFilesToAppAsync(ManagedApp app)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = $"בחירת קבצים להעתקה אל \"{app.DisplayName}\"",
+            Filter = "כל הקבצים (*.*)|*.*",
+            Multiselect = true
+        };
+        if (picker.ShowDialog(this) != true) return;
+        var files = picker.FileNames;
+        await WorkAsync(async () =>
+        {
+            StatusText.Text = files.Length == 1 ? "מעתיק את הקובץ…" : $"מעתיק {files.Length} קבצים…";
+            await Task.Run(() => AppFiles.CopyIn(library.Paths, app, files));
+            StatusText.Text = files.Length == 1
+                ? $"הקובץ הועתק. \"{app.DisplayName}\" תמצא אותו באחסון הפנימי, בתיקייה Download."
+                : $"{files.Length} קבצים הועתקו. \"{app.DisplayName}\" תמצא אותם באחסון הפנימי, בתיקייה Download.";
+        }, "לא ניתן להעתיק את הקבצים");
+    }
+
+    private void OpenAppFiles(ManagedApp app)
+    {
+        try
+        {
+            var folder = AppFiles.Folder(library.Paths, app);
+            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { folder }, UseShellExecute = false });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            AppMessageDialog.ShowError(this, "לא ניתן לפתוח את התיקייה", "תיקיית הקבצים של האפליקציה לא נפתחה.", error.Message);
+        }
     }
 
     private void OnPinToggled(ManagedApp app, bool isPinned)

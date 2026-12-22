@@ -26,6 +26,8 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp, bool>? PinToggled;
     public event Action<ManagedApp>? ReportRequested;
     public event Action<ManagedApp>? RemoveRequested;
+    public event Action<ManagedApp>? CopyFilesRequested;
+    public event Action<ManagedApp>? OpenFilesRequested;
     public event Action<ManagedApp>? ClearDataRequested;
     public event Action<ManagedApp, AppGraphicsOverride>? GraphicsOverrideChanged;
     public event Action<string>? StatusMessage;
@@ -297,6 +299,16 @@ public partial class AppDetailsView : UserControl
         {
             StatusMessage?.Invoke("לא ניתן לפתוח את תיקיית הנתונים: " + error.Message);
         }
+    }
+
+    private void CopyFiles_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is not null) CopyFilesRequested?.Invoke(currentApp);
+    }
+
+    private void OpenFiles_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is not null) OpenFilesRequested?.Invoke(currentApp);
     }
 
     private void ClearAppData_Click(object sender, RoutedEventArgs e)

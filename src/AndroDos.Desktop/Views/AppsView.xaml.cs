@@ -40,6 +40,10 @@ public partial class AppsView : UserControl
     public event Action<ManagedApp>? DetailsRequested;
     public event Action<ManagedApp>? ReportRequested;
     public event Action<ManagedApp>? RemoveRequested;
+    /// <summary>Copy files of this computer into the app's storage, or show that folder in Explorer.</summary>
+    public event Action<ManagedApp>? CopyFilesRequested;
+    public event Action<ManagedApp>? OpenFilesRequested;
+    public event Action<ManagedApp>? CrashReportRequested;
     public event Action<ManagedApp, bool>? PinToggled;
     public event Action? ConfigureEngineRequested;
     public event Action? OpenFirstRunGuideRequested;
@@ -301,6 +305,16 @@ public partial class AppsView : UserControl
         if (GetContextApp(sender) is ManagedApp app) DetailsRequested?.Invoke(app);
     }
 
+    private void MoreCopyFilesMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) CopyFilesRequested?.Invoke(app);
+    }
+
+    private void MoreOpenFilesMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) OpenFilesRequested?.Invoke(app);
+    }
+
     private void MoreRemoveMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (GetContextApp(sender) is ManagedApp app) RemoveRequested?.Invoke(app);
@@ -317,7 +331,7 @@ public partial class AppsView : UserControl
 
     private void CrashReportButton_Click(object sender, RoutedEventArgs e)
     {
-        if (crashedApp is not null) ReportRequested?.Invoke(crashedApp);
+        if (crashedApp is not null) CrashReportRequested?.Invoke(crashedApp);
     }
 
     private void CrashRetrySoftwareButton_Click(object sender, RoutedEventArgs e)

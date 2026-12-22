@@ -483,7 +483,23 @@
           <Border Style="{StaticResource CodeWellBorderStyle}" Margin="0,0,0,10">
             <TextBlock x:Name="DataFolderPathText" Style="{StaticResource MonoTextStyle}" />
           </Border>
+          <TextBlock Text="קבצים שמעתיקים לאפליקציה מופיעים אצלה באחסון הפנימי, בתיקייה Download. כך מנגנים, למשל, סרטים מהמחשב בנגן וידאו. גם מה שהאפליקציה שומרת שם נמצא בתיקיית הקבצים שלה."
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,10" />
           <WrapPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <Button Content="העתקת קבצים מהמחשב…"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Margin="0,0,8,6"
+                    Click="CopyFiles_Click"
+                    AutomationProperties.AutomationId="DetailsCopyFiles"
+                    AutomationProperties.Name="העתקת קבצים מהמחשב לאפליקציה" />
+            <Button Content="פתיחת תיקיית הקבצים"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Margin="0,0,8,6"
+                    Click="OpenFiles_Click"
+                    AutomationProperties.AutomationId="DetailsOpenFiles"
+                    AutomationProperties.Name="פתיחת תיקיית הקבצים של האפליקציה בסייר הקבצים" />
             <Button Content="פתח תיקיית נתונים"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,6"

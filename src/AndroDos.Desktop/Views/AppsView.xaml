@@ -641,13 +641,19 @@
                     <Button Style="{StaticResource CardActionButtonStyle}"
                             Tag="{Binding App}"
                             Click="MoreButton_Click"
-                            ToolTip="פעולות נוספות (פרטים, הסרה)"
+                            ToolTip="פעולות נוספות (פרטים, קבצים, הסרה)"
                             AutomationProperties.Name="{Binding MoreAutomationName}">
                       <Button.ContextMenu>
                         <ContextMenu Style="{StaticResource AppContextMenuStyle}" Tag="{Binding App}">
                           <MenuItem Header="פרטי אפליקציה"
                                     Style="{StaticResource AppMenuItemStyle}"
                                     Click="MoreDetailsMenuItem_Click" />
+                          <MenuItem Header="העתקת קבצים מהמחשב לאפליקציה…"
+                                    Style="{StaticResource AppMenuItemStyle}"
+                                    Click="MoreCopyFilesMenuItem_Click" />
+                          <MenuItem Header="פתיחת תיקיית הקבצים של האפליקציה"
+                                    Style="{StaticResource AppMenuItemStyle}"
+                                    Click="MoreOpenFilesMenuItem_Click" />
                           <MenuItem Header="הסר מהספרייה"
                                     Style="{StaticResource DangerMenuItemStyle}"
                                     Click="MoreRemoveMenuItem_Click" />

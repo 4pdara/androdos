@@ -18,7 +18,7 @@ public partial class ReportProblemDialog : Window
     private string? lastSavedPath;
     private bool syncing;
 
-    public ReportProblemDialog(LibraryService library, ManagedApp? initialApp = null)
+    public ReportProblemDialog(LibraryService library, ManagedApp? initialApp = null, string? note = null)
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
@@ -43,7 +43,10 @@ public partial class ReportProblemDialog : Window
         AppSelectorPanel.Visibility = initialApp is null && apps.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         syncing = false;
 
+        // After a crash everything is filled in: one press on "שלח דוח תקלה" sends it.
+        if (note is not null) NoteBox.Text = note;
         LoadDraftForApp(initial);
+        if (note is not null) Loaded += (_, _) => SendReportButton.Focus();
     }
 
     private void LoadDraftForApp(ManagedApp app)

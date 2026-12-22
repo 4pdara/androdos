@@ -113,6 +113,9 @@ public sealed class AppPaths
         if (!Guid.TryParseExact(app.Id, "N", out _)) throw new InvalidDataException("Invalid application ID.");
         return Path.Combine(DataRoot, app.Id);
     }
+    /// <summary>The app's shared storage (its /storage/emulated/0): files the user puts here are the app's
+    /// "internal storage", and what the app saves there is here. Only this app sees it.</summary>
+    public string SharedStorage(ManagedApp app) => Path.Combine(Data(app), "first", "media", "0");
     /// <summary>The window size and position the user last gave the app's window, kept by the engine
     /// (DATA_ROOT\{app id}\window-placement.txt, written outside the app's AppContainer; see engine/src/sandbox.cpp).
     /// Deleting it returns the app to its mode's size.</summary>

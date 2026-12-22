@@ -284,6 +284,42 @@ public sealed record WorksReport(string AppLabel, string AppPackage, string Vers
 /// the engine prints ANDRODOS_FIRST_FRAME when the app's window drew its first frame.</summary>
 public enum LaunchOutcome { Ran, Crashed, NoWindow, Unknown }
 
+/// <summary>What went wrong in a run, in one or two lines from its run log, for the report the user is
+/// offered after a crash: the app's Java exception (with its root cause) or the engine's crash line.</summary>
+public static class CrashSummary
+{
+    const int MaxBytes = 2 * 1024 * 1024, MaxLine = 300;
+    static readonly Regex Thrown = new(@"(?:Caused by: )?(?:[a-z_][\w$]*\.)+(?:[A-Z][\w$]*)?(?:Exception|Error|Throwable)\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);
+
+    public static string? Read(AppPaths paths, string log)
+    {
+        try
+        {
+            using var stream = new FileStream(Path.Combine(paths.Logs, log + ".stderr.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            stream.Seek(Math.Max(0, stream.Length - MaxBytes), SeekOrigin.Begin);
+            using var reader = new StreamReader(stream);
+            return Find(reader.ReadToEnd());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public static string? Find(string text)
+    {
+        var lines = text.Split('\n');
+        var fatal = Array.FindLastIndex(lines, x => x.Contains("FATAL EXCEPTION", StringComparison.Ordinal));
+        if (fatal >= 0)
+        {
+            var thrown = lines.Skip(fatal).Take(400).Select(x => Thrown.Match(x)).Where(x => x.Success).Select(x => x.Value).ToList();
+            var cause = thrown.LastOrDefault(x => x.StartsWith("Caused by: ", StringComparison.Ordinal));
+            if (thrown.Count > 0) return cause is null ? Short(thrown[0]) : Short(thrown[0]) + "\n" + Short(cause);
+        }
+        var engine = lines.LastOrDefault(x => x.Contains("ANDRODOS_ENGINE_CRASH", StringComparison.Ordinal)
+            || x.Contains("ANDRODOS_ART_CRASH", StringComparison.Ordinal) || x.Contains("ANDRODOS_ENGINE_FAULT", StringComparison.Ordinal));
+        return engine is null ? null : Short(engine[Math.Max(0, engine.IndexOf("ANDRODOS_", StringComparison.Ordinal))..]);
+        static string Short(string line) => (line = line.Trim()).Length > MaxLine ? line[..MaxLine] + "…" : line;
+    }
+}
+
 public static class LaunchOutcomes
 {
     public const string FirstFrameLine = "ANDRODOS_FIRST_FRAME";
