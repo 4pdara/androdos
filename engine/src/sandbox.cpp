@@ -1136,6 +1136,16 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         stage_palette_component(source / L"boot/androdos-host.jar", runtime / L"boot/androdos-host.jar", "AndroDos host services", 16 * 1024 * 1024);
         set_acl(runtime / L"boot/androdos-host.jar", user, {app}, false, false);
     }
+    // org.apache.http.legacy (scripts/apache-http-build.py): a shared library
+    // of apps for API 27 and older and of those that name it, not a boot jar.
+    if (framework_probe && fs::is_regular_file(source / L"boot/org.apache.http.legacy.jar")) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/framework"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        stage_palette_component(source / L"boot/org.apache.http.legacy.jar", runtime / L"system/framework/org.apache.http.legacy.jar",
+            "Apache HTTP library", 4 * 1024 * 1024);
+        set_acl(runtime / L"system/framework/org.apache.http.legacy.jar", user, {app}, false, false);
+    }
     const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
     if (resource_probe) {
         const auto destination = runtime / L"AndroDosFrameworkResources.dll";

@@ -174,9 +174,14 @@ and the same app for API 30 (refused by the manager). Not run on Windows yet
 (22 December 2026).
 
 Apps for API 27 or older get the `org.apache.http.legacy` library (Apache
-HttpClient) from Android without asking. The engine does not have it, so an app
-that uses those classes without its own copy fails with `NoClassDefFoundError`;
-the fixture records it as `apache_http`.
+HttpClient) from Android without asking, others when their manifest names it
+with `<uses-library>`. The engine does the same (`HostSharedLibraries`): AOSP's
+`external/apache-http`, pinned by `apache-http-inputs.lock.json` and built
+unchanged by `scripts/apache-http-build.py` (192 KB), staged at
+`/system/framework/org.apache.http.legacy.jar`. The original `LoadedApk` gives it
+a class loader of its own, before the app's code; it is not a boot jar, so an
+app that brings its own copy keeps it. The fixture reads a page with
+`DefaultHttpClient` and records it as `apache_http`.
 
 ## Limits
 

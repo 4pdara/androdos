@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "purpose": "Android's org.apache.http.legacy (external/apache-http, tag android-16.0.0_r1): the Apache HttpClient library Android adds to apps for API 27 and older, and to apps whose manifest names it. Built by scripts/apache-http-build.py. A source snapshot is not runtime proof.",
+ "archives": [
+  {
+   "project": "platform/external/apache-http",
+   "commit": "4c955170a0e8eafbb61bfe440c365a7539e84e4c",
+   "subdirectory": "",
+   "url": "https://android.googlesource.com/platform/external/apache-http/+archive/4c955170a0e8eafbb61bfe440c365a7539e84e4c.tar.gz",
+   "tree_sha256": "e439404637bcf70ef95cdeb36c64b5da241f5b14d85f9004345543b3d2204e50",
+   "destination": "external/apache-http",
+   "archive": "apache-http.tar.gz",
+   "observed_archive_sha256": "4798fcc514c916f693ac45e427aed7dab1e93a53b57c23cc674668757fa51ca9",
+   "max_archive_bytes": 4194304
+  }
+ ]
+}

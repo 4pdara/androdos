@@ -38,6 +38,9 @@ def main():
     android = sdk / 'platforms/android-35/android.jar'
     if not android.is_file():
         raise ValueError('Official Android 35 compile-time API required')
+    apache = sdk / 'platforms/android-35/optional/org.apache.http.legacy.jar'  # compile time only: Android has the library itself
+    if not apache.is_file():
+        raise ValueError('The compile-time API of org.apache.http.legacy required')
     source = ROOT / 'samples/art-old'
     work = out / 'work'
     work.mkdir()
@@ -57,10 +60,10 @@ def main():
                                                                      ('apksigner', [tools / 'apksigner', 'version']), ('javac', ['javac', '-version'])]}
     classes = work / 'classes'
     classes.mkdir()
-    run(['javac', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-classpath', android, '-d', classes, *sorted(source.glob('*.java'))], 'javac')
+    run(['javac', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-classpath', '%s:%s' % (android, apache), '-d', classes, *sorted(source.glob('*.java'))], 'javac')
     dex = work / 'dex'
     dex.mkdir()
-    run([tools / 'd8', '--min-api', MIN_SDK, '--lib', android, '--output', dex, *sorted(classes.rglob('*.class'))], 'd8')
+    run([tools / 'd8', '--min-api', MIN_SDK, '--lib', android, '--lib', apache, '--output', dex, *sorted(classes.rglob('*.class'))], 'd8')
     key = work / 'temporary-key.p12'
     run(['keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-alias', 'fixture', '-storepass', PASSWORD, '-keypass', PASSWORD,
          '-keyalg', 'RSA', '-keysize', '2048', '-validity', '3650', '-dname', 'CN=AndroDos Old App Fixture'], 'keytool')

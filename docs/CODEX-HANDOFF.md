@@ -99,8 +99,14 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   `python3 scripts/third-party-notices.py --pin --cache DIR` and `--build --cache DIR`;
   windows.yml fails while a lock file names a source that the text does not cover.
   A copy of the GPL, LGPL and FDK-AAC sources beside the releases is recommended.
-- Open: org.apache.http.legacy is absent (apps for API 27 or older that rely on it
-  fail with NoClassDefFoundError; needs a pinned AOSP input).
+- org.apache.http.legacy: added for apps for API 27 or older and apps that name it
+  (SPLIT-APK.md); checked under wine only, the old app gate must confirm it.
+- First full gate of beta 7 (51034296975): the build, location, MediaPlayer, microG
+  and the reported apps passed; WebView, app patterns, camera, microphone, old app
+  and native activity failed. One engine fault (an intent for a screen that an alias
+  started made a second screen: a clicked notification); the rest were in the gates
+  (fixtures not uploaded or with CRLF, one request code used twice, a variable).
+  Camera, old app and native activity have therefore not run on Windows yet.
   The privacy text for beta 7 is in PRIVACY-POLICY.he.md and LegalTexts.cs.
 - main must get beta 6's pin commits only, on top of 7bdcc1e, not this branch.
 

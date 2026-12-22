@@ -2427,14 +2427,20 @@
    "products": [
     "engine"
    ],
-   "where": "framework/framework.jar",
+   "where": "framework/framework.jar, runtime/boot/org.apache.http.legacy.jar",
    "files": [
-    "framework/framework.jar"
+    "framework/framework.jar",
+    "runtime/boot/org.apache.http.legacy.jar"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/apache-http/+/4c955170a0e8eafbb61bfe440c365a7539e84e4c"
    ],
-   "covers": [],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/apache-http",
+     "revision": "4c955170a0e8eafbb61bfe440c365a7539e84e4c"
+    }
+   ],
    "copyright": [
     "Copyright The Apache Software Foundation"
    ],

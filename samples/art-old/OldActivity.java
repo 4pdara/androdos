@@ -13,10 +13,24 @@ import android.os.Environment;
 import android.view.Gravity;
 import android.widget.TextView;
 
+import org.apache.http.HttpResponse;
+import org.apache.http.client.methods.HttpGet;
+import org.apache.http.conn.scheme.Scheme;
+import org.apache.http.conn.scheme.SocketFactory;
+import org.apache.http.impl.client.DefaultHttpClient;
+import org.apache.http.params.HttpParams;
+import org.apache.http.util.EntityUtils;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.security.MessageDigest;
 
 /**
@@ -35,6 +49,55 @@ public class OldActivity extends Activity {
     private void holds(String name, boolean expected) {
         boolean held = checkCallingOrSelfPermission("android.permission." + name) == PackageManager.PERMISSION_GRANTED;
         line(name, held == expected ? "ok" : "held=" + held);
+    }
+
+    /**
+     * The library Android adds for target API 27 and older: a page read with
+     * it, over a connection whose other end is this app (no network needed).
+     */
+    private static String apacheClient() {
+        try {
+            final ByteArrayOutputStream sent = new ByteArrayOutputStream();
+            final byte[] answer = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Length: 8\r\n\r\nold page".getBytes("UTF-8");
+            final InputStream received = new ByteArrayInputStream(answer);
+            SocketFactory factory = new SocketFactory() {
+                @Override public Socket createSocket() {
+                    return new Socket() {
+                        @Override public InputStream getInputStream() {
+                            return received;
+                        }
+
+                        @Override public OutputStream getOutputStream() {
+                            return sent;
+                        }
+
+                        // The options the client sets: there is no socket of the system behind this one.
+                        @Override public void setTcpNoDelay(boolean on) {}
+
+                        @Override public void setSoTimeout(int milliseconds) {}
+
+                        @Override public void setSoLinger(boolean on, int seconds) {}
+                    };
+                }
+
+                @Override public Socket connectSocket(Socket socket, String host, int port, InetAddress local, int localPort, HttpParams params) {
+                    return socket;
+                }
+
+                @Override public boolean isSecure(Socket socket) {
+                    return false;
+                }
+            };
+            DefaultHttpClient client = new DefaultHttpClient();
+            client.getConnectionManager().getSchemeRegistry().register(new Scheme("http", factory, 80));
+            HttpResponse response = client.execute(new HttpGet("http://127.0.0.1/page"));
+            String page = EntityUtils.toString(response.getEntity());
+            String request = sent.toString("UTF-8");
+            return response.getStatusLine().getStatusCode() == 200 && page.equals("old page") && request.startsWith("GET /page HTTP/1.1\r\n")
+                    && request.contains("Host: 127.0.0.1\r\n") ? "ok" : response.getStatusLine() + " " + page + " " + request;
+        } catch (IOException | LinkageError | RuntimeException e) {
+            return e.toString();
+        }
     }
 
     @Override
@@ -79,20 +142,17 @@ public class OldActivity extends Activity {
         } catch (IOException e) {
             line("storage", e);
         }
-        String client;
-        try {
-            client = Class.forName("org.apache.http.impl.client.DefaultHttpClient").getName();
-        } catch (ClassNotFoundException | LinkageError e) {
-            client = "absent";  // the library Android adds for target API 27 and older
-        }
-        line("apache_http", client);
         final Context context = this;
         new AsyncTask<Void, Void, String>() {
+            private String client;
+
             @Override protected String doInBackground(Void... nothing) {
+                client = apacheClient();
                 return Thread.currentThread().getName();
             }
 
             @Override protected void onPostExecute(String thread) {
+                line("apache_http", client);
                 line("async_task", thread.startsWith("AsyncTask") ? "ok" : thread);
                 line("end", 1);
                 try {

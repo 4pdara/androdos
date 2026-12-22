@@ -543,6 +543,17 @@ jobs:
         run: |
           python3 scripts/framework-host-build.py --framework artifacts/windows-framework --java-build artifacts/windows-vm-java --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --output artifacts/windows-framework-host
           cp artifacts/windows-framework-host/runtime/androdos-host.jar artifacts/windows-java-native/runtime/boot/
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        with:
+          path: artifacts/framework-apache-http-cache
+          key: framework-apache-http-originals-${{ hashFiles('art/framework/apache-http-inputs.lock.json') }}
+      - name: Build Android's original org.apache.http.legacy library (apps for API 27 and older)
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: |
+          python3 scripts/framework-native-sources.py --profile apachehttp --cache artifacts/framework-apache-http-cache --output artifacts/windows-framework-apache-http-sources
+          python3 scripts/apache-http-build.py --sources artifacts/windows-framework-apache-http-sources --framework artifacts/windows-framework --java-build artifacts/windows-vm-java --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --output artifacts/windows-framework-apache-http
+          cp artifacts/windows-framework-apache-http/runtime/org.apache.http.legacy.jar artifacts/windows-java-native/runtime/boot/
       - name: Build the WebView provider package com.androdos.webview (A7 WebView)
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: python3 scripts/webview-provider-build.py --framework artifacts/windows-framework --java-build artifacts/windows-vm-java --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --output artifacts/windows-webview-provider
@@ -701,6 +712,8 @@ jobs:
             artifacts/windows-framework-host/report.json
             artifacts/windows-framework-host/*.log
             artifacts/windows-framework-host/runtime/androdos-host.jar
+            artifacts/windows-framework-apache-http/report.json
+            artifacts/windows-framework-apache-http/*.log
             artifacts/windows-webview-provider/report.json
             artifacts/windows-webview-provider/*.log
             artifacts/windows-webview-provider/runtime/system/app/AndroDosWebView/AndroDosWebView.apk

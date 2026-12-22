@@ -89,7 +89,7 @@ def run(name, engine, runtime, install, framework, out, ui, dialogs, certificate
             wait(lambda: pick.read_report(report).get('end') == '1' or proc.poll() is not None, 180)
             said = record['report'] = pick.read_report(report)
             need(said.get('end') == '1', name + ': the app did not finish')
-            for key in HELD + NOT_HELD + ['storage', 'async_task']:
+            for key in HELD + NOT_HELD + ['storage', 'apache_http', 'async_task']:
                 need(said.get(key) == 'ok', '%s: %s: %r' % (name, key, said.get(key)))
             need(said.get('target_sdk') == '22', '%s: target %r' % (name, said.get('target_sdk')))
             need(said.get('splits') == ('1' if install.is_dir() else '0'), '%s: splits %r' % (name, said.get('splits')))

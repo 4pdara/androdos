@@ -290,6 +290,7 @@ public final class HostActivityLauncher {
             // An absolute guest path (/data/...), as on a device: the class
             // loader's library search joins relative directories to itself.
             app.nativeLibraryDir = guestDataPath(dataDirectory) + "/lib";
+            HostSharedLibraries.add(parsed, app);
             if (app.processName == null) {
                 app.processName = app.packageName;
             }

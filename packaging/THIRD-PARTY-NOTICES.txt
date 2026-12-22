@@ -1822,7 +1822,7 @@ Name:      Apache HttpClient
 Version:   android-16.0.0_r1
 Licence:   Apache-2.0 (SPDX)
 Part of:   AndroDos Engine
-Where:     framework/framework.jar
+Where:     framework/framework.jar, runtime/boot/org.apache.http.legacy.jar
 Source:    https://android.googlesource.com/platform/external/apache-http/+/4c955170a0e8eafbb61bfe440c365a7539e84e4c
 
 Copyright lines:
