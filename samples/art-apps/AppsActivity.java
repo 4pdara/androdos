@@ -514,6 +514,45 @@ public class AppsActivity extends Activity {
                 return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED && icons.size() == 2 ? null : state + " " + icons.size();
             }
         });
+        check("telephony", new Check() {
+            @Override public String run() {
+                // A PC without a phone: nothing there, and nothing fails (Telegram asks after the number was typed).
+                android.telephony.TelephonyManager phone = getSystemService(android.telephony.TelephonyManager.class);
+                int sim = phone.getSimState();
+                phone.getSimState(0);
+                String said = phone.getPhoneType() + "|" + phone.getNetworkOperatorName() + "|" + phone.getNetworkOperator() + "|"
+                        + phone.getSimOperator() + "|" + phone.getSimCountryIso() + "|" + phone.getNetworkCountryIso() + "|" + phone.isNetworkRoaming()
+                        + "|" + phone.getCallState();
+                android.telephony.PhoneNumberUtils.formatNumber("0501234567", "IL");
+                android.telephony.SubscriptionManager.getDefaultSubscriptionId();
+                return sim == android.telephony.TelephonyManager.SIM_STATE_READY || !said.startsWith("0||||||") ? sim + " " + said : null;
+            }
+        });
+        check("system_services", new Check() {
+            @Override public String run() throws Exception {
+                StringBuilder failed = new StringBuilder();
+                for (java.lang.reflect.Field field : Context.class.getFields()) {
+                    // Hidden services of the system itself, which no app can use.
+                    boolean hidden = Arrays.asList("COLOR_DISPLAY_SERVICE", "DEVICE_STATE_SERVICE", "PERMISSION_CONTROLLER_SERVICE",
+                            "TEST_NETWORK_SERVICE").contains(field.getName());
+                    if (hidden || field.getType() != String.class || !field.getName().endsWith("_SERVICE")) {
+                        continue;
+                    }
+                    try {
+                        getSystemService((String) field.get(null));
+                    } catch (RuntimeException | LinkageError e) {
+                        failed.append(field.getName()).append(' ').append(e).append("; ");
+                    }
+                }
+                android.bluetooth.BluetoothManager bluetooth = getSystemService(android.bluetooth.BluetoothManager.class);
+                if (bluetooth != null && bluetooth.getAdapter() != null) {
+                    bluetooth.getAdapter().isEnabled();
+                }
+                android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+                android.nfc.NfcAdapter.getDefaultAdapter(AppsActivity.this);
+                return failed.length() == 0 ? null : failed.toString();
+            }
+        });
         check("features", new Check() {
             @Override public String run() {
                 int gl = getSystemService(ActivityManager.class).getDeviceConfigurationInfo().reqGlEsVersion;
@@ -547,6 +586,32 @@ public class AppsActivity extends Activity {
                 }
                 int deleted = getContentResolver().delete(uri, null, null);
                 return "מסמך.txt 4 Download/Fixture/".equals(found) && deleted == 1 ? null : found + " " + deleted;
+            }
+        });
+        // Two files for the user, one through MediaStore and one by its path: the
+        // engine copies both to the user's Downloads (scripts/apps-windows-tests.py
+        // reads them there). The app's own data and an unfinished download stay.
+        check("saved_files", new Check() {
+            @Override public String run() throws Exception {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, "ספר מהאפליקציה.pdf");
+                values.put(MediaStore.Downloads.MIME_TYPE, "application/pdf");
+                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write("%PDF של האפליקציה\n".getBytes(StandardCharsets.UTF_8));
+                }
+                File pictures = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES);
+                File downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                File hidden = new File(downloads, "data");
+                pictures.mkdirs();
+                hidden.mkdirs();
+                new File(hidden, ".nomedia").createNewFile();
+                for (File file : new File[] {new File(pictures, "saved picture.png"), new File(hidden, "own data.txt"), new File(downloads, "movie.mp4.part")}) {
+                    try (FileOutputStream out = new FileOutputStream(file)) {
+                        out.write("by its path\n".getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                return uri == null ? "no entry" : null;
             }
         });
         check("bitmap_bytes", new Check() {

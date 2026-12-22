@@ -705,8 +705,9 @@ Test("bundle split choice: x86_64, nearest density, he/en/fr, every feature with
     var monitorDpi = DisplayDensity.PrimaryMonitorDpi();
     Assert(monitorDpi >= 96 && DisplayDensity.EngineAndroidDpi() == BundleOptions.AndroidDpi(monitorDpi), "monitor " + monitorDpi);
     Console.WriteLine("primary monitor: " + monitorDpi + " DPI, density " + DisplayDensity.EngineAndroidDpi());
-    var x86 = AppBundles.ChooseSplits(["config.x86", "config.armeabi_v7a"], new());
-    Assert(x86.Single() == ("config.x86", "abi"));
+    // 32-bit x86 code does not run in the 64-bit engine (Angry Birds: armeabi-v7a and x86 only).
+    try { AppBundles.ChooseSplits(["config.x86", "config.armeabi_v7a"], new()); throw new Exception("32-bit accepted"); }
+    catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.NoX86Code && error.Message.Contains("armeabi-v7a, x86"), error.Message); }
     try { AppBundles.ChooseSplits(["config.arm64_v8a", "config.armeabi_v7a", "config.mdpi"], new()); throw new Exception("ARM-only accepted"); }
     catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.NoX86Code && error.Message.Contains("arm64-v8a"), error.Message); }
     return Task.CompletedTask;
@@ -781,6 +782,12 @@ Test("bundle refusals: not a ZIP, encrypted, no base, two bases, duplicate split
     Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)),
         ("split_config.arm64_v8a.apk", SignedPart("config.arm64_v8a", rsa, "arm64-v8a")))) == InstallRefusal.NoX86Code);
     Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa, "armeabi-v7a")))) == InstallRefusal.NoX86Code);
+    foreach (var (abis, refused) in new[] { ("", false), ("x86_64", false), ("arm64-v8a,x86_64", false), ("armeabi-v7a,x86", true), ("arm64-v8a", true) })
+    {
+        InvalidDataException? error = null;
+        try { InstallRefusals.RequireX64Code(abis); } catch (InvalidDataException e) { error = e; }
+        Assert(InstallRefusals.Of(error) == (refused ? InstallRefusal.NoX86Code : null), abis);
+    }
     Assert(await Refusal(BundleFile(".xapk", ("lab.androdos.bundle.apk", SignedPart(null, rsa)),
         ("Android/obb/lab.androdos.bundle/main.5.lab.androdos.bundle.obb", [1, 2, 3]))) == InstallRefusal.ExpansionFiles);
     Assert(await Refusal(BundleFile(".xapk", ("manifest.json", "{\"expansions\":[{\"file\":\"x.obb\"}]}"u8.ToArray()),

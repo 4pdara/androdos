@@ -30,6 +30,10 @@ int main() {
     const std::wstring longest = suggested_name(std::wstring(300, L'a') + L".json");
     expect(longest.size() == 120 && longest.substr(115) == L".json", "long name");
     expect(androdos::shown_name(L"My\r\nApp \u202Eppa\u2028") == L"MyApp ppa" && androdos::shown_name(std::wstring(90, L'x')).size() == 81, "shown name");
+    for (const wchar_t* good : {L"\u05E1\u05E4\u05E8.pdf", L"a.apk", L"a.exe.txt", L"photo.JPG", L"name", L"items-ms.txt"})
+        expect(androdos::quiet_name(good), "saved without a question");
+    for (const wchar_t* bad : {L"a.EXE", L"a.pdf.lnk", L"Desktop.ini", L"x.library-ms", L"x.searchConnector-ms", L"a.url", L"a.scf", L"b.Js"})
+        expect(!androdos::quiet_name(bad), "asked about");
     using androdos::DeviceDecision;
     androdos::DeviceDecisions decisions{};
     expect(androdos::parse_decisions("", decisions) && decisions == androdos::DeviceDecisions{}, "nobody was asked");

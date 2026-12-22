@@ -107,6 +107,7 @@ public partial class InstallApkView : UserControl
                 {
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
+                InstallRefusals.RequireX64Code(verified.Abis);
                 var stated = ApkPresentation.Read(filePath);
                 return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (string?)null);
             });
@@ -144,18 +145,6 @@ public partial class InstallApkView : UserControl
 
             SignatureStatusPill.CustomText = $"חתימה תקינה (Scheme v{identity.Scheme})";
             SignerFingerprintText.Text = FormatHelper.FormatSha256(identity.Signers);
-
-            if (FormatHelper.IsArmOnlyAbi(abis))
-            {
-                ArmOnlyWarningText.Text =
-                    $"האפליקציה כוללת קוד למעבדי ARM בלבד ({abis}). " +
-                    "AndroDos מריץ כרגע אפליקציות Java/Kotlin או קבצי x86_64 על מחשבי Windows x64, ועדיין אינו כולל תרגום ARM.";
-                ArmOnlyWarningCard.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                ArmOnlyWarningCard.Visibility = Visibility.Collapsed;
-            }
 
             if (identity.Internet)
             {

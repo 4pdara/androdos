@@ -139,6 +139,14 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('view-graphics-patch-check.log' if mode else 'view-graphics-patch.log')).write_text(proc.stdout+proc.stderr)
             for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['view_graphics_requested']=True
+            # Bitmap, Region and Gainmap in a Parcel (MediaSession's artwork, Bundles): the original's Linux-only code, over the Java Parcel.
+            patch=ROOT/'art/framework/windows-parcel-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
+            require(members==['Bitmap.cpp','Gainmap.cpp','Region.cpp','ScopedParcel.h'],'Unexpected Parcel patch members')
+            changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('parcel-patch-check.log' if mode else 'parcel-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             # Color (HSV), Camera (3D transforms), PathIterator, BitmapRegionDecoder, animated images and PdfDocument: apps use them, no View does.
             patch=ROOT/'art/framework/windows-more-graphics-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
             require(members==MORE_GRAPHICS,'Unexpected graphics patch members')

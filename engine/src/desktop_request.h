@@ -22,7 +22,9 @@ namespace androdos {
 // One run-app process's requests: short lines of text on one inherited pipe,
 // answered one at a time on another. Nothing happens without the user: a link
 // opens after the user confirmed its address, a file is written where the
-// user chose in Windows' own Save dialog.
+// user chose in Windows' own Save dialog. The one thing that is not asked: a
+// copy of what the app saved, in Downloads\AndroDos\<the app>, a folder that is
+// the app's own there.
 class DesktopRequests {
 public:
     // home: DATA_ROOT\APP_ID, which the app cannot write to; the files the
@@ -48,6 +50,10 @@ private:
     std::string link(const std::string& url);
     std::string save(const std::string& name);
     std::string open(const std::string& arguments);
+    std::string keep(const std::string& inside);
+    std::string kept(const std::string& number, bool whole);
+    std::filesystem::path app_folder();
+    void close_file(unsigned number);
     std::string device(const std::string& arguments);
     std::string notifications(const std::string& arguments);
     std::string clipboard(const std::string& arguments);
@@ -62,9 +68,14 @@ private:
     std::atomic<bool> finished_{false};
     // The files the user chose; the app names them by number only. One opened
     // in this run is held open, so that its name stays the user's choice.
-    struct File { std::wstring path; HANDLE handle = nullptr; };
+    // One with a source is a copy in the making (keep): path is its passing
+    // name, and it is not one the app may open in a later run.
+    struct File { std::wstring path; HANDLE handle = nullptr; std::string source; };
     std::map<unsigned, File> files_;
     unsigned next_file_ = 0;
+    // The copies made in this run: the app's own file -> the copy and its last change.
+    std::map<std::string, std::pair<std::wstring, uint64_t>> copies_;
+    unsigned kept_files_ = 0;
     std::unique_ptr<NotificationBroker> notifications_;
     std::unique_ptr<ClipboardBroker> clipboard_;
 };

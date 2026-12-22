@@ -56,9 +56,10 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
 CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
+          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
           'fonts', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
+KEPT = {'ספר מהאפליקציה.pdf': '%PDF של האפליקציה\n'.encode('utf-8'), 'saved picture.png': b'by its path\n'}
 SAVED_TEXT = 'נשמר דרך Windows\n'.encode('utf-8')
 IDYES, IDNO, VK_ESCAPE, BM_CLICK = 6, 7, 0x1B, 0x00F5
 DEVICE_CHECKS = ['unasked', 'dismissed', 'denied', 'denied_kept', 'allowed', 'taken_back', 'devices_end']
@@ -69,6 +70,16 @@ DEVICE_WORDS = {'microphone': ('microphone', 'במיקרופון'), 'camera': ('
 NOTICE_CHECKS = ['notices_unasked', 'notices_closed', 'notices_allowed', 'notices_posted', 'notices_updated', 'notices_clicked', 'notices_dismissed',
                  'notices_end', 'notices_off']
 SW_MINIMIZE = 6
+
+
+def downloads_folder():
+    """The user's Downloads, as Windows knows it."""
+    import ctypes
+    from ctypes import wintypes
+    text = ctypes.c_wchar_p()
+    guid = (ctypes.c_ubyte * 16)(*__import__('uuid').UUID('374de290-123f-4565-9164-39c4925e467b').bytes_le)
+    require(ctypes.windll.shell32.SHGetKnownFolderPath(guid, 0, wintypes.HANDLE(), ctypes.byref(text)) == 0, 'no Downloads folder')
+    return Path(text.value)
 
 
 def app_windows(dialogs):
@@ -484,6 +495,7 @@ def main():
         return pick.read_report(files / 'apps.txt').get(key)
     ui, dialogs = tests.ProductRunUser(), pick.Dialogs()
     proc = None
+    shutil.rmtree(downloads_folder() / 'AndroDos' / APP_ID, ignore_errors=True)  # of an earlier run of this script
     shutil.rmtree(root, ignore_errors=True)
     tests.delete_app_profile(profile)
     try:
@@ -551,6 +563,16 @@ def main():
             need(report.get(check) == 'ok', '%s: %r' % (check, report.get(check)))
         result['saved_files'] = [f.read_text(encoding='utf-8') for f in root.rglob('saved-files.txt')]  # the engine's own list
         need(target.is_file() and target.read_bytes() == SAVED_TEXT, 'the saved file: %r' % (target.read_bytes()[:80] if target.is_file() else None))
+        # What the app saved for its user, by itself: Downloads\\AndroDos\\<the app>, no dialog, marked as downloaded.
+        own = downloads_folder() / 'AndroDos' / (root / APP_ID / 'downloads-folder.txt').read_text(encoding='utf-8').strip()
+        wait(lambda: all((own / name).is_file() for name in KEPT), 30)
+        time.sleep(4)  # what must not come would have come
+        result['kept_folder'], result['kept_files'] = own.name, sorted(p.name for p in own.iterdir()) if own.is_dir() else []
+        need(result['kept_files'] == sorted(KEPT), 'the files in the app\'s folder in Downloads: %r' % result['kept_files'])
+        for name, text in KEPT.items():
+            if (own / name).is_file():
+                need((own / name).read_bytes() == text, 'the kept file %s has other bytes' % name)
+                need('ZoneId=3' in Path(str(own / name) + ':Zone.Identifier').read_text(), 'the kept file %s is not marked as downloaded' % name)
         mark = Path(str(target) + ':Zone.Identifier')
         try:
             result['mark'] = mark.read_text()

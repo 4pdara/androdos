@@ -13,11 +13,11 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 
 import java.io.FileDescriptor;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -205,7 +205,7 @@ final class HostDesktop {
             if (id == null) {
                 return false;
             }
-            try (OutputStream out = new FileOutputStream(open(id, "wt"))) {
+            try (OutputStream out = output(id, "wt")) {
                 in.transferTo(out);
             }
             HostToast.show(text("saved"));
@@ -231,6 +231,32 @@ final class HostDesktop {
         return parts[1] + "/" + parts[2];
     }
 
+    /**
+     * A new file in the app's folder in the user's Downloads, for a copy of
+     * {@code inside} (the app's own file, below its storage); null when the
+     * user does not want it. Until {@link #kept} it has a passing name.
+     */
+    static String keep(String inside) throws IOException {
+        String answer = ask("keep " + inside);
+        if (answer.equals("ask")) {  // a kind of file Windows would run: the user decides, in the Save dialog
+            return choose(inside.substring(inside.lastIndexOf('/') + 1));
+        }
+        String[] parts = answer.split(" ", 3);
+        if (parts.length != 3 || !parts[0].equals("chosen")) {
+            throw new IOException("The file could not be created");
+        }
+        return parts[1] + "/" + parts[2];
+    }
+
+    /** The copy is whole (or is not wanted any more): where the user finds it. */
+    static String kept(String id, boolean whole) throws IOException {
+        String answer = ask((whole ? "kept " : "drop ") + id.substring(0, id.indexOf('/')));
+        if (whole && !answer.startsWith("kept ")) {
+            throw new IOException("The file could not be named");
+        }
+        return whole ? answer.substring(5) : "";
+    }
+
     /** Opens it ({@code mode} as ContentResolver's). */
     static FileDescriptor open(String id, String mode) throws FileNotFoundException {
         String number = id.substring(0, Math.max(0, id.indexOf('/')));
@@ -253,11 +279,18 @@ final class HostDesktop {
         return result;
     }
 
+    /** A stream that closes the file with it (one of a bare descriptor does not). */
+    static OutputStream output(String id, String mode) throws FileNotFoundException {
+        return new ParcelFileDescriptor.AutoCloseOutputStream(new ParcelFileDescriptor(open(id, mode)));
+    }
+
     static String text(String key) {
         String language = Locale.getDefault().getLanguage();
         boolean hebrew = "iw".equals(language) || "he".equals(language);
         switch (key) {
             case "saved": return hebrew ? "הקובץ נשמר" : "File saved";
+            case "kept": return hebrew ? "הקובץ נשמר בהורדות של המחשב, בתיקייה:" : "Saved in this PC's Downloads, in the folder:";
+            case "not-kept": return hebrew ? "הקובץ נשמר באפליקציה, אבל ההעתקה להורדות של המחשב נכשלה" : "Saved in the app, but it could not be copied to this PC's Downloads";
             case "copied": return hebrew ? "הטקסט הועתק" : "Text copied";
             case "no-link": return hebrew ? "לא ניתן לפתוח את הקישור" : "The link cannot be opened";
             case "nothing": return hebrew ? "אין אפליקציה שיכולה לבצע את הפעולה" : "No app can do this";

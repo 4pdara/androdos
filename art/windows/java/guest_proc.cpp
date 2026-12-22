@@ -71,7 +71,7 @@ Threads threads() {
     if(Thread32First(snapshot,&entry))do{if(entry.th32OwnerProcessID==GetCurrentProcessId())++count;}while(Thread32Next(snapshot,&entry));
     CloseHandle(snapshot);if(count)result.count=count;return result;
 }
-struct Usage {uint64_t resident=0,peak=0,private_bytes=0;uint64_t user=0,kernel=0;};  // bytes; 10 ms ticks
+struct Usage {uint64_t resident=0,peak=0,private_bytes=0;uint64_t user=0,kernel=0,started=0;};  // bytes; 10 ms ticks (started: since boot)
 Usage usage() {
     Usage u;PROCESS_MEMORY_COUNTERS_EX memory{};memory.cb=sizeof memory;
     if(K32GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),sizeof memory)) {
@@ -81,6 +81,9 @@ Usage usage() {
     if(GetProcessTimes(GetCurrentProcess(),&created,&exited,&kernel,&user)) {
         const auto ticks=[](const FILETIME& t){return ((static_cast<uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime)/100000;};
         u.user=ticks(user);u.kernel=ticks(kernel);
+        FILETIME now{};GetSystemTimeAsFileTime(&now);
+        const uint64_t up=GetTickCount64()/10,age=ticks(now)>ticks(created)?ticks(now)-ticks(created):0;
+        u.started=up>age?up-age:0;
     }
     return u;
 }
@@ -104,8 +107,8 @@ void status(std::string& out) {
 }
 void stat(std::string& out) {  // proc(5): 52 fields; those Windows does not count are 0
     const DWORD pid=GetCurrentProcessId();const Usage u=usage();
-    add(out,"%lu (%s) R 1 0 0 0 -1 0 0 0 0 0 %" PRIu64 " %" PRIu64 " 0 0 20 0 %u 0 0 %" PRIu64 " %" PRIu64 " 18446744073709551615",
-        pid,command().c_str(),u.user,u.kernel,threads().count,u.private_bytes,u.resident/kPage);
+    add(out,"%lu (%s) R 1 0 0 0 -1 0 0 0 0 0 %" PRIu64 " %" PRIu64 " 0 0 20 0 %u 0 %" PRIu64 " %" PRIu64 " %" PRIu64 " 18446744073709551615",
+        pid,command().c_str(),u.user,u.kernel,threads().count,u.started,u.private_bytes,u.resident/kPage);
     for(int field=26;field<=52;++field)out+=" 0";
     out+='\n';
 }

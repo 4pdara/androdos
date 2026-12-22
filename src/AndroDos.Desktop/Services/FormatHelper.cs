@@ -101,13 +101,12 @@ public static class FormatHelper
     public static string FormatHebrewDate(DateTimeOffset date) =>
         date.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
-    public static bool IsArmOnlyAbi(string? abis)
+    public static bool HasNoX64Code(string? abis)
     {
         if (string.IsNullOrWhiteSpace(abis)) return false;
         var list = abis.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (list.Length == 0) return false;
-        return !list.Any(abi => abi.Equals("x86_64", StringComparison.OrdinalIgnoreCase) ||
-                                abi.Equals("x86", StringComparison.OrdinalIgnoreCase));
+        return !list.Any(abi => abi.Equals("x86_64", StringComparison.OrdinalIgnoreCase));
     }
 
     public static string DescribeAbis(string? abis)

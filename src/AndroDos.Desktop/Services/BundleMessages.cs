@@ -32,8 +32,8 @@ public static class BundleMessages
             InstallRefusal.OtherSigner => ("חתימות שונות בתוך החבילה",
                 "אחד מחלקי החבילה חתום במפתח אחר מזה של קובץ הבסיס. מטעמי אבטחה, AndroDos מתקין רק חבילה שכל חלקיה חתומים באותו מפתח."),
             InstallRefusal.OtherVersion => ("גרסאות שונות בתוך החבילה", "חלקי החבילה שייכים לגרסאות שונות של האפליקציה."),
-            InstallRefusal.NoX86Code => ("ארכיטקטורה שאינה נתמכת (ARM בלבד)",
-                "לאפליקציה יש קוד מקורי למעבדי ARM בלבד. AndroDos מריץ קוד x86_64 (או x86) במחשבי Windows x64 ועדיין אינו מתרגם קוד ARM."),
+            InstallRefusal.NoX86Code => ("האפליקציה לא מתאימה למחשב הזה",
+                "הקובץ הזה נבנה למעבדי ARM או לגרסת 32 ביט בלבד, ו־AndroDos מריץ קוד של 64 ביט למחשבי Windows (x86_64). האפליקציה לא הייתה נפתחת, ולכן היא לא הותקנה. אם יש לה קובץ x86_64 או universal, אפשר להתקין אותו."),
             InstallRefusal.ExpansionFiles => ("קובצי הרחבה (OBB) אינם נתמכים עדיין",
                 "החבילה כוללת קובצי הרחבה (OBB) בתיקייה Android/obb. AndroDos עדיין אינו תומך בקובצי הרחבה, ולכן האפליקציה לא הותקנה."),
             InstallRefusal.TooManyParts => ("האפליקציה גדולה מדי", "האפליקציה דורשת יותר מ־64 קובצי APK, יותר ממה שמנוע AndroDos מקבל."),
@@ -55,7 +55,7 @@ public static class BundleMessages
         string Count(int n, string one, string many) => n == 1 ? one : $"{n} {many}";
         var details = new List<string> { "קובץ הבסיס" };
         var abi = intake.Splits.FirstOrDefault(x => x.Role == "abi");
-        if (abi is not null) details.Add("קוד " + (abi.Split.EndsWith("x86_64", StringComparison.Ordinal) ? "x86_64" : "x86"));
+        if (abi is not null) details.Add("קוד x86_64");
         if (intake.Splits.Any(x => x.Role == "density")) details.Add("צפיפות המסך");
         var languages = intake.Splits.Count(x => x.Role == "language");
         if (languages > 0) details.Add(Count(languages, "שפה אחת", "שפות"));

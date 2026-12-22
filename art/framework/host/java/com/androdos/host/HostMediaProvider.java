@@ -318,6 +318,7 @@ public final class HostMediaProvider extends ContentProvider {
         row.put("date_added", System.currentTimeMillis() / 1000);
         Integer pending = values.getAsInteger(MediaColumns.IS_PENDING);
         row.put("is_pending", pending == null ? 0 : pending);
+        HostPublicFiles.pending(path, pending != null && pending != 0);
         row.put("owner_package_name", HostActivityLauncher.applicationInfo().packageName);
         index().delete("files", "_data=?", new String[] {path});
         long id = index().insert("files", null, row);
@@ -348,6 +349,7 @@ public final class HostMediaProvider extends ContentProvider {
         int count = 0;
         for (String[] row : chosen(uri, selection, selectionArgs)) {
             new File(row[1]).delete();
+            HostPublicFiles.pending(row[1], false);
             count += index().delete("files", "_id=?", new String[] {row[0]});
         }
         return count;
@@ -371,6 +373,7 @@ public final class HostMediaProvider extends ContentProvider {
             Integer pending = values.getAsInteger(MediaColumns.IS_PENDING);
             if (pending != null) {
                 changed.put("is_pending", pending);
+                HostPublicFiles.pending(path, pending != 0);
             }
             count += index().update("files", changed, "_id=?", new String[] {row[0]});
         }

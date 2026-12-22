@@ -1,0 +1,289 @@
+--- a/Bitmap.cpp
++++ b/Bitmap.cpp
+@@ -739,7 +739,6 @@
+ }
+ 
+ static jobject Bitmap_createFromParcel(JNIEnv* env, jobject, jobject parcel) {
+-#ifdef __linux__ // Only Linux support parcel
+     if (parcel == NULL) {
+         jniThrowNullPointerException(env, "parcel cannot be null");
+         return NULL;
+@@ -767,6 +766,9 @@
+     const int32_t rowBytes = p.readInt32();
+     const int32_t density = p.readInt32();
+     const int64_t sourceId = p.readInt64();
++#ifndef __linux__
++    if (env->ExceptionCheck()) return NULL;
++#endif
+ 
+     if (kN32_SkColorType != colorType &&
+             kRGBA_F16_SkColorType != colorType &&
+@@ -791,6 +793,7 @@
+         return NULL;
+     }
+     sk_sp<Bitmap> nativeBitmap;
++#ifdef __linux__ // Only Linux support parcel
+     binder_status_t error = readBlob(
+             p.get(),
+             // In place callback
+@@ -835,16 +838,23 @@
+         return nullptr;
+     }
+     if (error == STATUS_NO_MEMORY || !nativeBitmap) {
++#else
++    const auto pixels = p.readBlob();
++    if (env->ExceptionCheck()) return NULL;
++    if (!pixels || allocationSize > pixels->size()) {
++        jniThrowExceptionFmt(env, BadParcelableException, "Failed to read from Parcel, error=%d", -EINVAL);
++        return nullptr;
++    }
++    nativeBitmap = Bitmap::allocateHeapBitmap(allocationSize, imageInfo, rowBytes);
++    if (nativeBitmap) memcpy(nativeBitmap->pixels(), pixels->data(), allocationSize);
++    if (!nativeBitmap) {
++#endif
+         jniThrowRuntimeException(env, "Could not allocate bitmap data.");
+         return nullptr;
+     }
+ 
+     return createBitmap(env, nativeBitmap.release(), getPremulBitmapCreateFlags(isMutable), nullptr,
+                         nullptr, density, sourceId);
+-#else
+-    jniThrowRuntimeException(env, "Cannot use parcels outside of Linux");
+-    return NULL;
+-#endif
+ }
+ 
+ #ifdef __linux__  // Only Linux support parcel
+@@ -868,7 +878,6 @@
+ 
+ static jboolean Bitmap_writeToParcel(JNIEnv* env, jobject, jlong bitmapHandle, jint density,
+                                      jobject parcel) {
+-#ifdef __linux__ // Only Linux support parcel
+     if (parcel == NULL) {
+         ALOGD("------- writeToParcel null parcel\n");
+         return JNI_FALSE;
+@@ -880,7 +889,11 @@
+     auto bitmapWrapper = reinterpret_cast<BitmapWrapper*>(bitmapHandle);
+     bitmapWrapper->getSkBitmap(&bitmap);
+ 
++#ifdef __linux__ // Only Linux support parcel
+     p.writeInt32(shouldParcelAsMutable(bitmap, p.get()));
++#else
++    p.writeInt32(!bitmap.isImmutable());
++#endif
+     p.writeInt32(bitmap.colorType());
+     p.writeInt32(bitmap.alphaType());
+     SkColorSpace* colorSpace = bitmap.colorSpace();
+@@ -894,6 +907,7 @@
+     p.writeInt32(bitmap.rowBytes());
+     p.writeInt32(density);
+ 
++#ifdef __linux__ // Only Linux support parcel
+     // Transfer the underlying ashmem region if we have one and it's immutable.
+     binder_status_t status;
+     int fd = bitmapWrapper->bitmap().getAshmemFd();
+@@ -926,8 +940,13 @@
+     }
+     return JNI_TRUE;
+ #else
+-    doThrowRE(env, "Cannot use parcels outside of Linux");
+-    return JNI_FALSE;
++    p.writeInt64(Bitmap::UNDEFINED_BITMAP_ID);
++    if (!bitmap.getPixels() || !bitmap.computeByteSize() ||
++        !p.writeBlob(bitmap.getPixels(), bitmap.computeByteSize())) {
++        if (!env->ExceptionCheck()) doThrowRE(env, "Could not copy bitmap to parcel blob.");
++        return JNI_FALSE;
++    }
++    return JNI_TRUE;
+ #endif
+ }
+ 
+--- a/Gainmap.cpp
++++ b/Gainmap.cpp
+@@ -229,7 +229,7 @@
+ // ----------------------------------------------------------------------------
+ 
+ static void Gainmap_writeToParcel(JNIEnv* env, jobject, jlong nativeObject, jobject parcel) {
+-#ifdef __ANDROID__  // Layoutlib does not support parcel
++#if defined(__ANDROID__) || defined(_WIN32)  // Layoutlib does not support parcel
+     if (parcel == NULL) {
+         ALOGD("write null parcel\n");
+         return;
+@@ -269,7 +269,7 @@
+ }
+ 
+ static void Gainmap_readFromParcel(JNIEnv* env, jobject, jlong nativeObject, jobject parcel) {
+-#ifdef __ANDROID__  // Layoutlib does not support parcel
++#if defined(__ANDROID__) || defined(_WIN32)  // Layoutlib does not support parcel
+     if (parcel == NULL) {
+         jniThrowNullPointerException(env, "parcel cannot be null");
+         return;
+--- a/Region.cpp
++++ b/Region.cpp
+@@ -17,6 +17,9 @@
+ #include "SkRegion.h"
+ #include "SkPath.h"
+ #include "GraphicsJNI.h"
++#ifdef _WIN32
++#include "ScopedParcel.h"
++#endif
+ 
+ #ifdef __linux__ // Only Linux support parcel
+ #include <android/binder_parcel.h>
+@@ -202,16 +205,25 @@
+ 
+ static jlong Region_createFromParcel(JNIEnv* env, jobject clazz, jobject parcel)
+ {
+-#ifdef __linux__ // Only Linux support parcel
++#if defined(__linux__) || defined(_WIN32) // Only Linux support parcel
+     if (parcel == nullptr) {
+         return 0;
+     }
+ 
+     std::vector<int32_t> rects;
+ 
++#ifdef _WIN32
++    ScopedParcel p(env, parcel);
++    if (const auto bytes = p.readBlob()) {
++        rects.resize(bytes->size() / sizeof(int32_t));
++        memcpy(rects.data(), bytes->data(), rects.size() * sizeof(int32_t));
++    }
++    if (env->ExceptionCheck()) return 0;
++#else
+     AParcel* p = AParcel_fromJavaParcel(env, parcel);
+     ndk::AParcel_readVector(p, &rects);
+     AParcel_delete(p);
++#endif
+ 
+     if ((rects.size() % 4) != 0) {
+         return 0;
+@@ -230,7 +242,7 @@
+ 
+ static jboolean Region_writeToParcel(JNIEnv* env, jobject clazz, jlong regionHandle, jobject parcel)
+ {
+-#ifdef __linux__ // Only Linux support parcel
++#if defined(__linux__) || defined(_WIN32) // Only Linux support parcel
+     const SkRegion* region = reinterpret_cast<SkRegion*>(regionHandle);
+     if (parcel == nullptr) {
+         return JNI_FALSE;
+@@ -247,9 +259,14 @@
+         it.next();
+     }
+ 
++#ifdef _WIN32
++    ScopedParcel p(env, parcel);
++    if (!p.writeBlob(rects.empty() ? static_cast<const void*>("") : rects.data(), rects.size() * sizeof(int32_t))) return JNI_FALSE;
++#else
+     AParcel* p = AParcel_fromJavaParcel(env, parcel);
+     ndk::AParcel_writeVector(p, rects);
+     AParcel_delete(p);
++#endif
+ 
+     return JNI_TRUE;
+ #else
+--- a/ScopedParcel.h
++++ b/ScopedParcel.h
+@@ -64,4 +64,103 @@
+     ASHMEM,
+ };
+ 
++#else  // AndroDos on Windows: the same calls over the Java Parcel
++
++#include <jni.h>
++
++#include <cstdint>
++#include <optional>
++#include <vector>
++
++// Every Parcel of the app stays in its process, and the content of a bitmap
++// travels in the Parcel itself (Parcel.writeBlob): there is no ashmem. After
++// a Java exception the remaining calls do nothing.
++class ScopedParcel {
++public:
++    explicit ScopedParcel(JNIEnv* env, jobject parcel) : mEnv(env), mParcel(parcel) {
++        jclass type = env->GetObjectClass(parcel);
++        mClass = type;
++    }
++    ~ScopedParcel() { mEnv->DeleteLocalRef(mClass); }
++    ScopedParcel(const ScopedParcel&) = delete;
++    ScopedParcel& operator=(const ScopedParcel&) = delete;
++
++    int32_t readInt32() {
++        jmethodID m = method("readInt", "()I");
++        return m ? mEnv->CallIntMethod(mParcel, m) : 0;
++    }
++    uint32_t readUint32() { return static_cast<uint32_t>(readInt32()); }
++    int64_t readInt64() {
++        jmethodID m = method("readLong", "()J");
++        return m ? mEnv->CallLongMethod(mParcel, m) : 0;
++    }
++    float readFloat() {
++        jmethodID m = method("readFloat", "()F");
++        return m ? mEnv->CallFloatMethod(mParcel, m) : 0;
++    }
++    void writeInt32(int32_t value) {
++        if (jmethodID m = method("writeInt", "(I)V")) mEnv->CallVoidMethod(mParcel, m, value);
++    }
++    void writeUint32(uint32_t value) { writeInt32(static_cast<int32_t>(value)); }
++    void writeInt64(int64_t value) {
++        if (jmethodID m = method("writeLong", "(J)V")) mEnv->CallVoidMethod(mParcel, m, static_cast<jlong>(value));
++    }
++    void writeFloat(float value) {
++        if (jmethodID m = method("writeFloat", "(F)V")) mEnv->CallVoidMethod(mParcel, m, static_cast<jdouble>(value));
++    }
++
++    // A byte array, as AParcel's; none is a null array.
++    std::optional<sk_sp<SkData>> readData() {
++        jbyteArray array = readArray("createByteArray");
++        if (!array) return std::nullopt;
++        const jsize size = mEnv->GetArrayLength(array);
++        sk_sp<SkData> data = SkData::MakeUninitialized(static_cast<size_t>(size));
++        mEnv->GetByteArrayRegion(array, 0, size, static_cast<jbyte*>(data->writable_data()));
++        mEnv->DeleteLocalRef(array);
++        return data;
++    }
++    void writeData(const std::optional<sk_sp<SkData>>& optData) {
++        if (optData) writeArray("writeByteArray", (*optData)->data(), (*optData)->size());
++        else writeArray("writeByteArray", nullptr, 0);
++    }
++
++    // The bytes of a bitmap or a region. False with a Java exception.
++    bool writeBlob(const void* data, size_t size) { return writeArray("writeBlob", data, size); }
++    std::optional<std::vector<int8_t>> readBlob() {
++        jbyteArray array = readArray("readBlob");
++        if (!array) return std::nullopt;
++        std::vector<int8_t> bytes(static_cast<size_t>(mEnv->GetArrayLength(array)));
++        mEnv->GetByteArrayRegion(array, 0, static_cast<jsize>(bytes.size()), bytes.data());
++        mEnv->DeleteLocalRef(array);
++        return bytes;
++    }
++
++private:
++    jmethodID method(const char* name, const char* signature) {
++        return mEnv->ExceptionCheck() ? nullptr : mEnv->GetMethodID(mClass, name, signature);
++    }
++    jbyteArray readArray(const char* name) {
++        jmethodID m = method(name, "()[B");
++        jobject array = m ? mEnv->CallObjectMethod(mParcel, m) : nullptr;
++        return mEnv->ExceptionCheck() ? nullptr : static_cast<jbyteArray>(array);
++    }
++    bool writeArray(const char* name, const void* data, size_t size) {
++        jmethodID m = method(name, "([B)V");
++        if (!m || size > static_cast<size_t>(INT32_MAX)) return false;
++        jbyteArray array = nullptr;
++        if (data) {
++            array = mEnv->NewByteArray(static_cast<jsize>(size));
++            if (!array) return false;
++            mEnv->SetByteArrayRegion(array, 0, static_cast<jsize>(size), static_cast<const jbyte*>(data));
++        }
++        mEnv->CallVoidMethod(mParcel, m, array);
++        if (array) mEnv->DeleteLocalRef(array);
++        return !mEnv->ExceptionCheck();
++    }
++
++    JNIEnv* mEnv;
++    jobject mParcel;
++    jclass mClass = nullptr;
++};
++
+ #endif  // __linux__ // Only Linux support parcel

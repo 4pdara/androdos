@@ -300,7 +300,29 @@ struct View {
     std::vector<RECT> cover;  // the app's own windows over the page, in the activity's window
     bool modal = false, covered = false;
     bool intercept_all = false, ask_navigation = false;
-    bool own_navigation_pending = false;
+    // The app's own loads whose NavigationStarting has not come yet, oldest
+    // first: they never go to shouldOverrideUrlLoading. One for each load: an
+    // app may load twice before the first starts (AntennaPod's show notes).
+    // Empty text: a load without an address of its own (history, a string).
+    std::vector<std::wstring> own_navigations;
+    static std::wstring plain(std::wstring uri) {
+        while (!uri.empty() && uri.back() == L'/') uri.pop_back();
+        return uri;
+    }
+    void expect_navigation(const wchar_t* uri) {
+        if (own_navigations.size() >= 16) own_navigations.erase(own_navigations.begin());
+        own_navigations.push_back(uri ? plain(uri) : std::wstring());
+    }
+    bool take_own_navigation(const std::wstring& uri, bool user) {
+        const std::wstring wanted = plain(uri);
+        // A load that another one replaced may never start: the older ones go too.
+        for (size_t i = 0; i < own_navigations.size(); ++i)
+            if (own_navigations[i] == wanted) { own_navigations.erase(own_navigations.begin(), own_navigations.begin() + static_cast<ptrdiff_t>(i) + 1); return true; }
+        // The browser may write an address otherwise than the app did.
+        if (own_navigations.empty() || (user && !own_navigations.front().empty())) return false;
+        own_navigations.erase(own_navigations.begin());
+        return true;
+    }
     std::set<UINT64> cancelled;
     std::map<int64_t, std::wstring> scripts;  // provider id -> WebView2 script id
     std::vector<int64_t> scripts_waiting_removal;
@@ -634,8 +656,7 @@ void hook(View& view) {
             args->get_IsUserInitiated(&user);
             UINT64 navigation = 0;
             args->get_NavigationId(&navigation);
-            const bool own = v->own_navigation_pending && !redirected;
-            if (own) v->own_navigation_pending = false;
+            const bool own = !redirected && v->take_own_navigation(uri, user != FALSE);
             if (v->ask_navigation && !own) {
                 // The app decides (shouldOverrideUrlLoading on its thread):
                 // this navigation stops here and the provider starts it again
@@ -1275,7 +1296,7 @@ void run(const AdwMessage& m) {
     ICoreWebView2* webview = view->webview.get();
     switch (m.kind) {
     case ADW_OP_NAVIGATE: {
-        view->own_navigation_pending = true;
+        view->expect_navigation(m.s1 ? m.s1 : L"about:blank");
         const std::wstring method = m.s3 ? m.s3 : L"GET";
         if ((m.s2 && *m.s2) || m.byte_count || method != L"GET") {
             Com<ICoreWebView2_2> webview2;
@@ -1295,7 +1316,7 @@ void run(const AdwMessage& m) {
         return;
     }
     case ADW_OP_NAVIGATE_STRING:
-        view->own_navigation_pending = true;
+        view->expect_navigation(nullptr);
         webview->NavigateToString(m.s1 ? m.s1 : L"");
         return;
     case ADW_OP_SCRIPT: {
@@ -1353,7 +1374,7 @@ void run(const AdwMessage& m) {
     case ADW_OP_HISTORY: {
         const int action = m.int_count > 0 ? m.ints[0] : 0;
         // The app's own history navigations: never put to shouldOverrideUrlLoading.
-        if (action >= 1 && action <= 3) view->own_navigation_pending = true;
+        if (action >= 1 && action <= 3) view->expect_navigation(nullptr);
         if (action == 1) webview->GoBack();
         else if (action == 2) webview->GoForward();
         else if (action == 3) webview->Reload();

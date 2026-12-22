@@ -263,13 +263,12 @@ public final class HostActivityLauncher {
             if (!"new".equals(state)) {
                 throw new IllegalStateException("AndroDos activity host already prepared");
             }
-            // The media service wrappers (MediaSessionManager, MediaCommunicationManager)
-            // need the media module's service manager, which ActivityThread.main sets in
-            // initializeMainlineModules on a device before the process attaches; the host
-            // drives ActivityThread itself, so it sets these two (Auxio and Transistor got a
-            // null MediaServiceManager, matrix run 49181225572).
-            android.media.MediaFrameworkPlatformInitializer.setMediaServiceManager(new android.media.MediaServiceManager());
-            android.media.MediaFrameworkInitializer.setMediaServiceManager(new android.media.MediaServiceManager());
+            // The modules' service managers (telephony, media, Bluetooth, NFC and so on), which
+            // ActivityThread.main sets before the process attaches; the host drives
+            // ActivityThread itself. Without them their classes end in a
+            // NullPointerException instead of finding no service (Telegram asking for the
+            // SIM's state; Auxio and Transistor for media sessions).
+            ActivityThread.initializeMainlineModules();
             // The original PackageParser consults permissionmgr while it reads the manifest.
             HostServiceManager.register("permissionmgr", new HostPermissionManager().asBinder());
             // The installer's part (art/framework/SPLIT-APK.md): one APK, or
@@ -378,6 +377,7 @@ public final class HostActivityLauncher {
                     new HostShortcutService(app.packageName, new android.content.ComponentName(app.packageName, launcher.name)).asBinder());
             HostServiceManager.register(HostClipboard.SERVICE, new HostClipboard(app.packageName).asBinder());
             HostServiceManager.register(HostTextServices.SERVICE, new HostTextServices().asBinder());
+            HostServiceManager.register(HostSearchManager.SERVICE, new HostSearchManager().asBinder());
             HostServiceManager.register(HostJobScheduler.SERVICE, new HostJobScheduler(app.packageName).asBinder());
             HostServiceManager.register(HostPowerManager.SERVICE, new HostPowerManager().asBinder());
             // PowerManager exists only when thermalservice is published too (SystemServiceRegistry).
@@ -620,6 +620,7 @@ public final class HostActivityLauncher {
         if (interactive()) {
             // Product run: the app's task (back stack, results, close) drives it.
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            HostPublicFiles.start();
             HostTask.start(activity, intent);
             return;
         }

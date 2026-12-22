@@ -400,50 +400,6 @@
           </StackPanel>
         </Border>
 
-        <!-- Conditional Unsupported ARM-Only Architecture Warning (Error Pattern #3 from 08-errors.html) -->
-        <Border x:Name="ArmOnlyWarningCard"
-                Visibility="Collapsed"
-                Style="{StaticResource CardBorderStyle}"
-                BorderBrush="{DynamicResource StatusPartialBorderBrush}"
-                Margin="0,0,0,14">
-          <StackPanel>
-            <Grid Margin="0,0,0,10">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock Text="ארכיטקטורה שאינה נתמכת (קובץ ARM בלבד)" Style="{StaticResource TitleSectionTextStyle}" />
-              <controls:StatusPill Grid.Column="1" Kind="Broken" CustomText="ARM בלבד" />
-            </Grid>
-            <Border Background="{DynamicResource StatusPartialBgBrush}"
-                    BorderBrush="{DynamicResource StatusPartialBorderBrush}"
-                    BorderThickness="{DynamicResource CardBorderThickness}"
-                    CornerRadius="12"
-                    Padding="14,12">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Viewbox Width="18" Height="18" Margin="0,2,10,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
-                  <Path Data="{StaticResource IconStatusPartial}"
-                        Width="24"
-                        Height="24"
-                        Stroke="{DynamicResource StatusPartialFgBrush}"
-                        StrokeThickness="2"
-                        StrokeStartLineCap="Round"
-                        StrokeEndLineCap="Round"
-                        StrokeLineJoin="Round" />
-                </Viewbox>
-                <TextBlock x:Name="ArmOnlyWarningText"
-                           Grid.Column="1"
-                           Foreground="{DynamicResource StatusPartialFgBrush}"
-                           FontSize="13.5" />
-              </Grid>
-            </Border>
-          </StackPanel>
-        </Border>
-
         <!-- Mandatory Pre-Install Signature Verification Card -->
         <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
           <StackPanel>

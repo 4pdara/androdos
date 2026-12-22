@@ -71,7 +71,43 @@ def main():
              '                          bool low_4gb) {\n#ifdef _WIN32\n  if (low_4gb) flags |= ANDRODOS_MAP_LOW4G;\n#endif\n#ifdef __LP64__', 1)])
         patch('art/libartbase/base/memory_region.h', [
             ('return IsAligned<kRuntimePointerSize>(address);', 'return IsAligned<static_cast<size_t>(kRuntimePointerSize)>(address);', 1)])
-        patch('art/libartbase/base/time_utils.cc', [('#include "time_utils.h"', '#include <limits>\n#include "time_utils.h"', 1)])
+        # ThreadCpuNanoTime (Debug.threadCpuTimeNanos, SystemClock.currentThreadTimeMillis):
+        # GetThreadTimes; the original reports it as not implemented at every call.
+        patch('art/libartbase/base/time_utils.cc', [('#include "time_utils.h"', '#include <limits>\n#include "time_utils.h"', 1),
+            ('#include "logging.h"\n', '#include "logging.h"\n\n#if defined(_WIN32)\n#include <windows.h>\n#undef ERROR\n#endif\n', 1),
+            ('''  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+  return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+#else
+''', '''  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+  return static_cast<uint64_t>(now.tv_sec) * UINT64_C(1000000000) + now.tv_nsec;
+#elif defined(_WIN32)
+  FILETIME created, exited, kernel, user;
+  if (!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user)) return 0;
+  auto ticks = [](const FILETIME& t) {
+    return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime;  // 100 ns
+  };
+  return (ticks(kernel) + ticks(user)) * 100;
+#else
+''', 1)])
+        # A thread that winpthreads did not start has no name there (ESRCH, and a
+        # warning at every rename: OkHttp renames its threads for every request).
+        # The current thread's name is given to Windows itself.
+        patch('art/libartbase/base/utils.cc', [('''  errno = pthread_setname_np(thr, buf);
+  if (errno != 0) {
+''', '''#if defined(_WIN32)
+  if (pthread_equal(thr, pthread_self())) {
+    using Describe = HRESULT(WINAPI*)(HANDLE, PCWSTR);
+    static const auto describe = reinterpret_cast<Describe>(reinterpret_cast<void*>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription")));
+    wchar_t wide[sizeof(buf)] = {};
+    MultiByteToWideChar(CP_UTF8, 0, buf, -1, wide, static_cast<int>(sizeof(buf)));
+    if (describe != nullptr) describe(GetCurrentThread(), wide);
+    return;
+  }
+#endif
+  errno = pthread_setname_np(thr, buf);
+  if (errno != 0) {
+''', 1)])
         patch('system/libbase/properties.cpp', [
             ('const prop_info& rhs) {', 'const prop_info& rhs) const {', 2),
             ('std::string_view rhs) {', 'std::string_view rhs) const {', 1)])

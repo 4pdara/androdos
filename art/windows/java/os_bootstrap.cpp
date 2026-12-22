@@ -13,6 +13,7 @@
 #include <vector>
 #include "windows_path.hpp"
 #include "guest_environment.hpp"
+#include "linux_sysconf.h"
 #include <nativehelper/ScopedPrimitiveArray.h>
 #include "ScopedBytes.h"
 #include <algorithm>
@@ -31,17 +32,9 @@ void unsupported(JNIEnv* env,const char* operation) {
     adr_java::errno_exception(env,operation,kENOTSUP);
 }
 jlong Linux_sysconf(JNIEnv* env,jobject,jint name) {
-    SYSTEM_INFO info{};GetNativeSystemInfo(&info);
-    if(name==k_SC_PAGESIZE || name==k_SC_PAGE_SIZE)return info.dwPageSize;
-    if(name==k_SC_NPROCESSORS_CONF)return GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
-    if(name==k_SC_NPROCESSORS_ONLN) {
-        DWORD_PTR process=0,system=0;
-        if(!GetProcessAffinityMask(GetCurrentProcess(),&process,&system)) {
-            adr_java::errno_exception(env,"sysconf",adr_java::error(GetLastError()));return -1;
-        }
-        return __builtin_popcountll(process);
-    }
-    adr_java::errno_exception(env,"sysconf",kEINVAL);return -1;
+    long long value=-1;
+    if(!adr_sysconf::query(name,&value))adr_java::errno_exception(env,"sysconf",kEINVAL);
+    return value;
 }
 jlong epoch(FILETIME time) {
     ULARGE_INTEGER ticks{};ticks.LowPart=time.dwLowDateTime;ticks.HighPart=time.dwHighDateTime;

@@ -43,6 +43,7 @@
 #include "app_native.h"
 #include "guest_proc.h"
 #include "guest_environment.hpp"
+#include "linux_sysconf.h"
 #include "guest_system_mount.hpp"
 #include "bionic_runtime.hpp"
 #include "elf_rewrite.hpp"
@@ -539,9 +540,7 @@ SYSV void app_cxa_finalize(void*){}
 SYSV int app_getpid(){return static_cast<int>(GetCurrentProcessId());}
 SYSV int app_gettid(){return static_cast<int>(GetCurrentThreadId());}
 SYSV long app_sysconf(int name) {
-    switch(name){case 39:case 40:return 4096;  // _SC_PAGESIZE, _SC_PAGE_SIZE
-    case 83:case 84:{SYSTEM_INFO s{};GetSystemInfo(&s);return static_cast<long>(s.dwNumberOfProcessors);}  // _SC_NPROCESSORS_*
-    default:return fail_errno(kEINVAL,-1L);}
+    long long value=-1;return adr_sysconf::query(name,&value)?static_cast<long>(value):fail_errno(kEINVAL,-1L);
 }
 struct LinuxTimespec {long tv_sec;long tv_nsec;};
 SYSV int app_clock_gettime(int clock,LinuxTimespec* ts) {

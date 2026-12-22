@@ -76,7 +76,7 @@ chosen splits with their role, skipped splits) without importing.
 | Not a ZIP, or encrypted entries | Newer APKMirror `.apkm` files are encrypted for APKMirror's own installer. The message says to open the file with the APKMirror Installer, or to download the app as a plain APK or an unencrypted bundle. |
 | No base / two bases / a split twice | Not a complete split set. |
 | Other package, other signer, other versionCode | Every part must come from the same app build and key. |
-| ARM-only native code | AndroDos runs x86_64 (or x86) code and does not translate ARM. |
+| No x86_64 native code (ARM or 32-bit x86 only) | AndroDos runs x86_64 code, does not run 32-bit code and does not translate ARM. Single APKs too. |
 | OBB expansion files (`Android/obb/...` or `expansions` in `manifest.json`) | Expansion files are not supported yet. |
 | A chosen part that does not verify | Same rule as a single APK. |
 | Structure (unsafe or duplicate names, no manifest) / size | As for a single APK. |

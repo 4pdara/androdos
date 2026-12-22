@@ -1770,11 +1770,14 @@ std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
             LayerState* l=*it;
             if(l->state_flags&kHidden)hidden=true;
             ox+=l->x*sx;oy+=l->y*sy;
+            // A layer's crop is in its own space, so its own scale applies to
+            // it too (SurfaceFlinger). A SurfaceView with a buffer of another
+            // size than the view crops to the buffer and scales the layer.
+            sx*=l->matrix[0];sy*=l->matrix[3];c.alpha*=l->alpha;
             if(l->crop.set) {
                 c.clip_left=std::max(c.clip_left,ox+l->crop.left*sx);c.clip_top=std::max(c.clip_top,oy+l->crop.top*sy);
                 c.clip_right=std::min(c.clip_right,ox+l->crop.right*sx);c.clip_bottom=std::min(c.clip_bottom,oy+l->crop.bottom*sy);
             }
-            sx*=l->matrix[0];sy*=l->matrix[3];c.alpha*=l->alpha;
             if(!z_set && l->relative_set && l->relative.lock()==root){c.z=l->z;z_set=true;}
             c.z_path.push_back(l->z);
         }

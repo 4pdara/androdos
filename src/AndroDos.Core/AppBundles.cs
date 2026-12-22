@@ -22,6 +22,16 @@ public static class InstallRefusals
         error.Data[Key] = reason;
         return error;
     }
+    public static InvalidDataException NoX64Code(IEnumerable<string> abis) => Create(InstallRefusal.NoX86Code,
+        "The app's native code is only for " + string.Join(", ", abis.Distinct().Order(StringComparer.Ordinal)) +
+        ". AndroDos runs x86_64 code; it does not run 32-bit x86 code and does not translate ARM code yet.");
+    /// <summary>Refuses an app with native code of which none is x86_64 (<see cref="ApkIdentity.Abis"/>): the engine is a 64-bit
+    /// process, so 32-bit x86 code does not run in it either.</summary>
+    public static void RequireX64Code(string abis)
+    {
+        var all = abis.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (all.Length > 0 && !all.Contains("x86_64")) throw NoX64Code(all);
+    }
     /// <summary>The refusal an exception (or one it wraps) carries, if any.</summary>
     public static InstallRefusal? Of(Exception? error)
     {
@@ -79,7 +89,7 @@ public sealed class BundleIntake(string kind, string displayName, BundlePart @ba
 /// opened as a ZIP (size, entry-count and name checks as for an APK; nothing is executed), every
 /// APK in it is extracted under a numbered name, the base APK is the one whose manifest has no
 /// split name, and the splits this PC needs are chosen as Play would deliver them to the engine's
-/// device: the x86_64 ABI split (else x86; ARM-only code is refused), the density nearest the
+/// device: the x86_64 ABI split (32-bit or ARM-only code is refused), the density nearest the
 /// screen, the languages he, en and fr, and every feature split with its own configuration splits.
 /// Every chosen APK is verified with AndroDos's own verifier and must have the base's package,
 /// signer and versionCode; the engine then installs the set as PackageManager does
@@ -106,7 +116,7 @@ public static class AppBundles
     /// <summary>
     /// Chooses the splits for this PC from the bundle's split names (the base is not among them).
     /// Returns each chosen split with its role; throws a NoX86Code refusal (<see cref="InstallRefusals"/>) when a
-    /// module's ABI splits hold no x86_64 or x86 code.
+    /// module's ABI splits hold no x86_64 code.
     /// </summary>
     public static IReadOnlyList<(string Split, string Role)> ChooseSplits(IEnumerable<string> splitNames, BundleOptions options)
     {
@@ -123,10 +133,8 @@ public static class AppBundles
             var abis = configs.Where(x => Abis.Contains(x.Qualifier)).ToList();
             if (abis.Count > 0)
             {
-                var abi = abis.FirstOrDefault(x => x.Qualifier == "x86_64") ?? abis.FirstOrDefault(x => x.Qualifier == "x86")
-                    ?? throw InstallRefusals.Create(InstallRefusal.NoX86Code,
-                        "The app's native code is only for " + string.Join(", ", abis.Select(x => x.Qualifier.Replace('_', '-')).Order()) +
-                        ". AndroDos runs x86_64 (or x86) code and does not translate ARM code yet.");
+                var abi = abis.FirstOrDefault(x => x.Qualifier == "x86_64")
+                    ?? throw InstallRefusals.NoX64Code(abis.Select(x => x.Qualifier.Replace('_', '-')));
                 chosen.Add((abi.Name, "abi"));
             }
             var densities = configs.Where(x => Densities.ContainsKey(x.Qualifier)).ToList();
@@ -288,12 +296,8 @@ public static class AppBundles
                         ", the base APK " + basePart.Identity.VersionCode + ".");
                 chosenParts.Add(part);
             }
-            // Native code in the chosen set (base and splits) must include x86_64 or x86.
-            var codeAbis = new[] { basePart }.Concat(chosenParts).SelectMany(x => x.Identity.Abis.Split(',', StringSplitOptions.RemoveEmptyEntries))
-                .Distinct().Order(StringComparer.Ordinal).ToList();
-            if (codeAbis.Count > 0 && !codeAbis.Contains("x86_64") && !codeAbis.Contains("x86"))
-                throw InstallRefusals.Create(InstallRefusal.NoX86Code, "The app's native code is only for " + string.Join(", ", codeAbis) +
-                    ". AndroDos runs x86_64 (or x86) code and does not translate ARM code yet.");
+            // Native code in the chosen set (base and splits) must include x86_64.
+            InstallRefusals.RequireX64Code(string.Join(',', new[] { basePart }.Concat(chosenParts).Select(x => x.Identity.Abis)));
             var keep = chosenParts.Select(x => x.File).Append(basePart.File).ToHashSet(StringComparer.Ordinal);
             foreach (var part in parts.Where(x => !keep.Contains(x.File))) File.Delete(part.File);
             var skipped = splits.Select(x => x.Facts.Split).Except(chosen.Select(x => x.Split)).Order(StringComparer.Ordinal).ToList();

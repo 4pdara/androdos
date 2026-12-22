@@ -34,6 +34,12 @@ import android.view.DisplayInfo;
  * replaces the mode's size.
  */
 final class HostDisplayManager extends IDisplayManager.Default {
+    /** No wireless display; MediaRouter's constructor reads the state without a null check. */
+    @Override
+    public android.hardware.display.WifiDisplayStatus getWifiDisplayStatus() {
+        return new android.hardware.display.WifiDisplayStatus();
+    }
+
     static final String DESCRIPTOR = "android.hardware.display.IDisplayManager";
     /** The display's size at 100% (96 DPI). */
     static final int BASE_WIDTH = 1280;

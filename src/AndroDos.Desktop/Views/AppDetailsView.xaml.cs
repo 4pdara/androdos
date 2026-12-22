@@ -111,8 +111,8 @@ public partial class AppDetailsView : UserControl
                     $"לפי רשימת התאימות של AndroDos (עודכנה {compatibility.Entry?.Updated}): \"{CompatibilityText.Label(compatibility)}\", לפי דיווחים של משתמשים על אותה אפליקציה ואותו חותם.",
                 _ => "לאפליקציה זו אין עדיין נתוני תאימות מאומתים ב־AndroDos ולכן היא מסומנת כ״לא נבדק עדיין״. אחרי שתנסו אותה, אפשר לסמן כאן איך היא עובדת. אם נתקלתם בבעיה, אפשר ליצור דוח תקלה."
             };
-            CompatibilityExplanationText.Text = FormatHelper.IsArmOnlyAbi(info.Abis)
-                ? explanation + $" שימו לב: קובץ ה־APK כולל קוד ARM בלבד ({info.Abis}), שאינו נתמך עדיין במנוע x64."
+            CompatibilityExplanationText.Text = FormatHelper.HasNoX64Code(info.Abis)
+                ? explanation + $" שימו לב: קובץ ה־APK נבנה ל־ARM או ל־32 ביט בלבד ({info.Abis}), ולכן האפליקציה לא תיפתח ב־AndroDos."
                 : explanation;
 
             if (info.Internet)

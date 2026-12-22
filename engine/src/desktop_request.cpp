@@ -7,6 +7,9 @@
 //   link <url>          -> opened | declined | failed
 //   save <name>         -> chosen <n> <name> | cancelled | failed
 //   open <n> r|w|rw [t] -> handle <value> | failed
+//   keep <file>         -> chosen <n> <name> | ask | failed   (a copy in Downloads\AndroDos\<app>)
+//   kept <n>            -> kept <folder> | failed             (it is whole: it gets its name)
+//   drop <n>            -> kept | failed                      (it is not: it goes)
 //   device <name> check -> allowed | denied | unasked | failed
 //   device <name> ask   -> allowed | denied | failed   (device_access.cpp)
 //   notifications open <target SDK> -> handles <requests> <answers> <events> | failed
@@ -19,6 +22,10 @@
 // user: it gets a handle to the file the user chose, with no more access than
 // reading and writing its contents, and refers to it by number. What it saves
 // carries the mark of a file from the internet, as a browser's downloads do.
+// keep asks nothing: the folder is chosen here, the file never replaces one the
+// app did not make in this run and that stayed as it was, and a kind that
+// Windows runs, or acts on when its folder is looked at, goes to the Save
+// dialog instead (quiet_name).
 #include "desktop_request.h"
 #include "desktop_text.h"
 #include "device_access.h"
@@ -37,6 +44,7 @@ namespace {
 
 constexpr size_t kLongestLine = 8192;
 constexpr size_t kMostFiles = 200;  // the last ones
+constexpr unsigned kMostKept = 500;  // copies in one run
 
 std::string to_utf8(const std::wstring& text) {
     const int size = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
@@ -50,6 +58,20 @@ std::wstring from_utf8(const std::string& text) {
     std::wstring out(size > 0 ? static_cast<size_t>(size) : 0, L'\0');
     if (size > 0) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), out.data(), size);
     return out;
+}
+
+uint64_t last_change(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return 0;
+    return static_cast<uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32 | data.ftLastWriteTime.dwLowDateTime;
+}
+
+std::wstring first_line(const std::filesystem::path& file) {
+    std::string line;
+    std::ifstream in(file, std::ios::binary);
+    std::getline(in, line);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    return line.size() > 1024 ? std::wstring() : from_utf8(line);
 }
 
 BOOL CALLBACK close_window(HWND window, LPARAM) {
@@ -104,8 +126,16 @@ DesktopRequests::~DesktopRequests() {
     if (clipboard_ && !clipboard_->finish()) static_cast<void>(clipboard_.release());
     for (HANDLE h : {requests_, answers_, child_requests_, child_answers_, app_})
         if (h) CloseHandle(h);
-    for (const auto& file : files_)
-        if (file.second.handle) CloseHandle(file.second.handle);
+    while (!files_.empty()) close_file(files_.begin()->first);
+}
+
+// Forgets the file; a copy that did not become whole goes.
+void DesktopRequests::close_file(unsigned number) {
+    const auto file = files_.find(number);
+    if (file == files_.end()) return;
+    if (file->second.handle) CloseHandle(file->second.handle);
+    if (!file->second.source.empty()) DeleteFileW(file->second.path.c_str());
+    files_.erase(file);
 }
 
 std::vector<std::wstring> DesktopRequests::environment() const {
@@ -167,9 +197,10 @@ std::string DesktopRequests::answer(const std::string& line) {
     if (verb == "notifications") return notifications(rest);
     if (verb == "clipboard") return clipboard(rest);
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
-    const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest) : "failed";
+    const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest)
+        : verb == "keep" ? keep(rest) : verb == "kept" || verb == "drop" ? kept(rest, verb == "kept") : "failed";
     // Never the address or the name: they can be personal.
-    std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP request=" << (verb == "link" || verb == "save" || verb == "open" ? verb : "unknown")
+    std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP request=" << (verb == "link" || verb == "save" || verb == "open" || verb == "keep" || verb == "kept" || verb == "drop" ? verb : "unknown")
               << " answer=" << reply.substr(0, reply.find(' ')) << "\n";
     return reply;
 }
@@ -222,10 +253,12 @@ std::string DesktopRequests::save(const std::string& name) {
     dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT | FOS_NOREADONLYRETURN | FOS_NOCHANGEDIR |
                        FOS_DONTADDTORECENT);
     dialog->SetFileName(suggested_name(from_utf8(name)).c_str());
-    IShellItem* downloads = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderItem(FOLDERID_Downloads, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(&downloads)))) {
-        dialog->SetDefaultFolder(downloads);  // where the user saved last time, when there is such a place
-        downloads->Release();
+    // The dialog starts in the app's own folder in Downloads.
+    const std::filesystem::path own = app_folder();
+    IShellItem* folder = nullptr;
+    if (!own.empty() && SUCCEEDED(SHCreateItemFromParsingName(own.c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
+        dialog->SetFolder(folder);
+        folder->Release();
     }
     const HRESULT shown = dialog->Show(nullptr);
     std::wstring path;
@@ -239,6 +272,10 @@ std::string DesktopRequests::save(const std::string& name) {
         item->Release();
     }
     dialog->Release();
+    if (!own.empty()) {  // made for the dialog and not used: only an empty folder goes
+        const auto parent = own.parent_path();
+        if (path.compare(0, own.wstring().size(), own.wstring()) != 0 && RemoveDirectoryW(own.c_str())) RemoveDirectoryW(parent.c_str());
+    }
     if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return "cancelled";
     if (path.empty()) return "failed";
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS,
@@ -248,13 +285,102 @@ std::string DesktopRequests::save(const std::string& name) {
         return "failed";
     }
     mark_downloaded(path);
-    files_[++next_file_] = {path, file};
-    while (files_.size() > kMostFiles && files_.begin()->first != next_file_) {
-        if (files_.begin()->second.handle) CloseHandle(files_.begin()->second.handle);
-        files_.erase(files_.begin());
-    }
+    files_[++next_file_] = {path, file, {}};
+    while (files_.size() > kMostFiles && files_.begin()->first != next_file_) close_file(files_.begin()->first);
     remember();
     return "chosen " + std::to_string(next_file_) + " " + to_utf8(path.substr(path.find_last_of(L'\\') + 1));
+}
+
+// Downloads\AndroDos\<the app's name>, made when it is not there; empty when
+// that fails. The folder keeps its name when the app's changes, and two apps of
+// one name have two folders.
+std::filesystem::path DesktopRequests::app_folder() {
+    PWSTR text = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_Downloads, KF_FLAG_CREATE, nullptr, &text))) return {};
+    const std::filesystem::path all = std::filesystem::path(text) / L"AndroDos";
+    CoTaskMemFree(text);
+    constexpr wchar_t kName[] = L"downloads-folder.txt";
+    std::wstring name = first_line(home_ / kName);
+    std::error_code error;
+    if (name.empty() || suggested_name(name) != name) {
+        name = first_line(home_ / L"app-name.txt");
+        name = suggested_name(name.empty() ? home_.filename().wstring() : name);
+        const auto taken = [&](const std::wstring& candidate) {
+            for (std::filesystem::directory_iterator at(home_.parent_path(), error), end; !error && at != end; at.increment(error))
+                if (at->path() != home_ && _wcsicmp(first_line(at->path() / kName).c_str(), candidate.c_str()) == 0) return true;
+            return false;
+        };
+        const std::wstring plain = name;
+        for (int i = 2; i < 100 && taken(name); ++i) name = plain + L" (" + std::to_wstring(i) + L")";
+        std::ofstream(home_ / kName, std::ios::binary | std::ios::trunc) << to_utf8(name) << '\n';
+    }
+    const std::filesystem::path folder = all / name;
+    std::filesystem::create_directories(folder, error);
+    return std::filesystem::is_directory(folder, error) ? folder : std::filesystem::path();
+}
+
+std::string DesktopRequests::keep(const std::string& inside) {
+    const std::wstring name = suggested_name(from_utf8(inside));
+    if (!quiet_name(name)) return "ask";
+    if (inside.empty() || kept_files_ >= kMostKept) return "failed";
+    ++kept_files_;
+    const std::filesystem::path folder = app_folder();
+    if (folder.empty()) return "failed";
+    const std::wstring path = (folder / (L"~" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(next_file_ + 1) + L".androdos-part")).wstring();
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_NEW,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP keep error=" << GetLastError() << "\n";
+        return "failed";
+    }
+    files_[++next_file_] = {path, file, inside};
+    return "chosen " + std::to_string(next_file_) + " " + to_utf8(name);
+}
+
+std::string DesktopRequests::kept(const std::string& number, bool whole) {
+    if (number.empty() || number.size() > 6 || number.find_first_not_of("0123456789") != std::string::npos) return "failed";
+    const unsigned id = static_cast<unsigned>(std::stoul(number));
+    const auto file = files_.find(id);
+    if (file == files_.end()) return "failed";
+    const std::string source = file->second.source;
+    const std::wstring part = file->second.path;
+    if (source.empty()) return whole ? "kept " + to_utf8(std::filesystem::path(part).parent_path().filename().wstring()) : "kept";  // the user chose its place
+    if (!whole) {
+        close_file(id);
+        return "kept";
+    }
+    mark_downloaded(part);
+    CloseHandle(file->second.handle);
+    file->second.handle = nullptr;
+    const std::filesystem::path folder = std::filesystem::path(part).parent_path(), name = suggested_name(from_utf8(source));
+    const auto move = [&](const std::wstring& to, DWORD flags) {
+        for (int attempt = 0;; ++attempt) {  // a virus scanner may still hold the file
+            if (MoveFileExW(part.c_str(), to.c_str(), flags)) return true;
+            const DWORD error = GetLastError();
+            if (attempt >= 20 || (error != ERROR_SHARING_VIOLATION && (error != ERROR_ACCESS_DENIED || GetFileAttributesW(to.c_str()) != INVALID_FILE_ATTRIBUTES)))
+                return false;
+            Sleep(100);
+        }
+    };
+    // The app changed its file: the copy follows, unless the user changed that.
+    std::wstring target;
+    const auto before = copies_.find(source);
+    if (before != copies_.end() && last_change(before->second.first) == before->second.second && move(before->second.first, MOVEFILE_REPLACE_EXISTING))
+        target = before->second.first;
+    for (int i = 0; i < 10000 && target.empty(); ++i) {
+        const std::wstring candidate = (folder / (i == 0 ? name.wstring() : name.stem().wstring() + L" (" + std::to_wstring(i) + L")" + name.extension().wstring())).wstring();
+        if (GetFileAttributesW(candidate.c_str()) != INVALID_FILE_ATTRIBUTES) continue;
+        if (move(candidate, 0)) target = candidate;
+        else if (GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES) break;
+    }
+    if (target.empty()) {
+        std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP kept error=" << GetLastError() << "\n";
+        close_file(id);
+        return "failed";
+    }
+    files_.erase(id);
+    copies_[source] = {target, last_change(target)};
+    return "kept AndroDos\\" + to_utf8(folder.filename().wstring());
 }
 
 // One line per file: its number, a space and its path (UTF-8).
@@ -275,7 +401,8 @@ void DesktopRequests::remember() {
     const std::filesystem::path temporary = home_ / L"saved-files.new", target = home_ / L"saved-files.txt";
     {
         std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        for (const auto& file : files_) out << file.first << ' ' << to_utf8(file.second.path) << '\n';
+        for (const auto& file : files_)
+            if (file.second.source.empty()) out << file.first << ' ' << to_utf8(file.second.path) << '\n';
         if (!out.flush()) return;
     }
     MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING);

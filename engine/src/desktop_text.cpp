@@ -61,6 +61,23 @@ std::wstring suggested_name(const std::wstring& name) {
     return result.empty() ? L"document" : result;
 }
 
+bool quiet_name(const std::wstring& name) {
+    std::wstring lower;
+    for (const wchar_t c : name) lower += static_cast<wchar_t>(towlower(c));
+    if (lower == L"desktop.ini" || lower == L"autorun.inf") return false;
+    const size_t dot = lower.find_last_of(L'.');
+    if (dot == std::wstring::npos) return true;
+    const std::wstring end = lower.substr(dot + 1);
+    if (end.size() > 3 && end.compare(end.size() - 3, 3, L"-ms") == 0) return false;  // library-ms, search-ms and their like
+    for (const wchar_t* e : {L"exe", L"com", L"scr", L"pif", L"bat", L"cmd", L"ps1", L"psm1", L"psd1", L"ps1xml", L"psc1", L"vbs", L"vbe", L"js", L"jse",
+                             L"ws", L"wsf", L"wsc", L"wsh", L"sct", L"hta", L"msi", L"msp", L"mst", L"msix", L"appx", L"msixbundle", L"appxbundle", L"appinstaller",
+                             L"application", L"appref", L"dll", L"ocx", L"cpl", L"sys", L"drv", L"jar", L"reg", L"inf", L"ini", L"lnk", L"url", L"website", L"scf",
+                             L"shb", L"shs", L"chm", L"hlp", L"gadget", L"msc", L"theme", L"themepack", L"deskthemepack", L"diagcab", L"settingcontent", L"xll",
+                             L"wll", L"xbap", L"iqy", L"slk", L"rdp", L"vhd", L"vhdx", L"iso", L"img", L"one", L"py", L"pyw", L"library", L"vsix"})
+        if (end == e) return false;
+    return true;
+}
+
 std::wstring shown_name(const std::wstring& name) {
     std::wstring result;
     for (const wchar_t c : name)
