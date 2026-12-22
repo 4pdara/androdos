@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import urllib.request
 import zipfile
 
@@ -36,6 +37,8 @@ out.mkdir(parents=True, exist_ok=True)
 root = out / "test-profile with spaces שלום"
 cli = [str(Path(args.cli).resolve()), "--root", str(root)]
 summary = {}
+# The open source licences are beside the program, unchanged, and cover every library in it.
+subprocess.run([sys.executable, str(Path(__file__).with_name("third-party-notices.py")), "--published", str(Path(args.desktop).resolve().parent)], check=True)
 
 
 def command(*items, success=True):
@@ -69,6 +72,10 @@ def screenshot_ui(name):
     assert metadata["WheelMouse"] >= 16 and abs(metadata["WheelTouchpad"] - metadata["WheelMouse"]) < 2, metadata
     # microG: its switch is shown, off, and nothing of it is on the disk.
     assert metadata.get("MicroGOffByDefault") is True and not (root / "microg").exists(), metadata
+    # The open source licences: the file beside the program, and the button on the terms (only there) that opens it.
+    shown = metadata["Licences"]
+    assert shown["ButtonOnTerms"] and not shown["ButtonOnPrivacy"] and shown["Components"] > 90, shown
+    assert shown["ListFocused"] and shown["FdkAac"] and shown["LongestShown"] and shown["LightRendered"] and shown["DarkRendered"], shown
     # WCAG 1.4.3 (IS 5568, level AA): text on every button, in light and dark.
     assert 4.5 <= metadata["LowestButtonTextContrast"] < 21.1, metadata["LowestButtonTextContrast"]
     assert metadata["LowestToolTipContrast"] >= 4.5, metadata["LowestToolTipContrast"]
