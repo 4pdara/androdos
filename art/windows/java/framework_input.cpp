@@ -14,7 +14,8 @@
 // pollOnce and the original InputEventReceiver.dispatchInputEvent runs, as
 // NativeInputEventReceiver does from its Looper fd callback. finishInputEvent
 // reports each sequence number and whether it was handled back to the server.
-// Events are delivered as they arrive (no vsync batching of moves yet).
+// Events are delivered as they arrive; moves the app has not taken yet are
+// batched into one with history (queue_motion).
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -154,12 +155,13 @@ void receiver_ready(JNIEnv* env,void* context) {
             continue;
         }
         // KeyEvents from the virtual keyboard device (-1), source KEYBOARD.
+        const bool move=message.motion && (message.motion->action==androdos::input::kActionMove || message.motion->action==androdos::input::kActionHoverMove);
         auto event=!target?nullptr:message.key_event
             ?env->CallStaticObjectMethod(key_class,key_obtain,androdos::input::next_event_id(),static_cast<jlong>(message.key.down_time),
                 static_cast<jlong>(message.key.event_time),message.key.action,message.key.key_code,message.key.repeat,message.key.meta,
                 -1,message.key.scan_code,message.key.flags,0x101,0,static_cast<jbyteArray>(nullptr),static_cast<jstring>(nullptr))
             :androdos::input::obtain_java_event(env,std::move(message.motion));
-        std::fprintf(stderr,"ANDRODOS_INPUT=dispatch channel=%s seq=%u receiver=%d event=%d\n",connection->name.c_str(),message.seq,target?1:0,event?1:0);std::fflush(stderr);
+        if(!move || !target || !event)std::fprintf(stderr,"ANDRODOS_INPUT=dispatch channel=%s seq=%u receiver=%d event=%d\n",connection->name.c_str(),message.seq,target?1:0,event?1:0);if(!move)std::fflush(stderr);
         if(target && event && !env->ExceptionCheck())env->CallVoidMethod(target,dispatch_input_event,static_cast<jint>(message.seq),event);
         else {std::lock_guard<std::mutex> hold(connection->lock);++connection->finished;}  // dropped: no receiver
         if(event)env->DeleteLocalRef(event);
@@ -242,6 +244,29 @@ template<size_t N> bool bind(JNIEnv* env,const char* name,JNINativeMethod (&meth
 }
 }
 
+namespace {
+// Queues a motion event; the connection's lock is held. A move that the app
+// has not taken yet gets the new one's sample, with the earlier ones as its
+// history, as InputConsumer batches moves: an app that takes longer over a
+// move than the mouse takes to send the next one (a map) is at most one event
+// behind, not a queue of them.
+bool queue_motion(Connection& connection,std::unique_ptr<MotionEvent> event) {
+    using namespace androdos::input;
+    if((event->action==kActionMove || event->action==kActionHoverMove) && !connection.to_client.empty()) {
+        auto* last=connection.to_client.back().motion.get();
+        if(last && last->action==event->action && last->source==event->source && last->device_id==event->device_id && last->down_time==event->down_time &&
+           last->button_state==event->button_state && last->meta_state==event->meta_state && last->pointer_count()==event->pointer_count() && last->history_size()<256) {
+            last->sample_times.push_back(event->sample_times.back());
+            last->samples.insert(last->samples.end(),event->samples.end()-static_cast<ptrdiff_t>(event->pointer_count()),event->samples.end());
+            return true;
+        }
+    }
+    Message message;message.seq=connection.next_seq++;message.motion=std::move(event);
+    connection.to_client.push_back(std::move(message));++connection.sent;
+    return SetEvent(connection.client_event)!=FALSE;
+}
+}
+
 // The server end as an input target for the engine's window thread.
 struct AndroDosInputTarget{std::shared_ptr<Connection> connection;};
 AndroDosInputTarget* AndroDosInputTargetFromChannel(JNIEnv* env,jobject server_channel) {
@@ -258,10 +283,7 @@ bool AndroDosInputSendPointer(AndroDosInputTarget* target,uint32_t source,int32_
         action==androdos::input::kActionUp || action==androdos::input::kActionHoverMove?0.f:1.f);
     if(!event)return false;
     std::lock_guard<std::mutex> hold(target->connection->lock);
-    Message message;message.seq=target->connection->next_seq++;message.motion=std::move(event);
-    target->connection->to_client.push_back(std::move(message));
-    ++target->connection->sent;
-    return SetEvent(target->connection->client_event)!=FALSE;
+    return queue_motion(*target->connection,std::move(event));
 }
 // Queues a mouse event (MOUSE source, mouse tool): hover enter/move/exit and
 // wheel scrolls (AXIS_VSCROLL/AXIS_HSCROLL in detents, positive up/right).
@@ -273,10 +295,7 @@ bool AndroDosInputSendMouse(AndroDosInputTarget* target,int32_t action,int32_t b
     if(!event)return false;
     event->samples[0].set(9,vscroll);event->samples[0].set(10,hscroll);  // AXIS_VSCROLL, AXIS_HSCROLL
     std::lock_guard<std::mutex> hold(target->connection->lock);
-    Message message;message.seq=target->connection->next_seq++;message.motion=std::move(event);
-    target->connection->to_client.push_back(std::move(message));
-    ++target->connection->sent;
-    return SetEvent(target->connection->client_event)!=FALSE;
+    return queue_motion(*target->connection,std::move(event));
 }
 // Queues a key event (KEYBOARD source, virtual keyboard device).
 bool AndroDosInputSendKey(AndroDosInputTarget* target,int32_t action,int32_t key_code,int32_t scan_code,int32_t meta,int32_t repeat,

@@ -375,10 +375,12 @@ JNINativeMethod methods[]={
 jobject AndroDosStatFileHandle(JNIEnv* env,HANDLE handle) {return file_metadata(env,handle);}
 void AndroDosRegisterOwnedFiles(JNIEnv*);
 void AndroDosRegisterOwnedSockets(JNIEnv*);
+void AndroDosRegisterMoreLinux(JNIEnv*);
 void register_libcore_io_Linux(JNIEnv* env) {
     jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));
     AndroDosRegisterOwnedFiles(env);
     AndroDosRegisterOwnedSockets(env);
+    if(!env->ExceptionCheck())AndroDosRegisterMoreLinux(env);
 }
 
 void register_android_system_OsConstants(JNIEnv* env) {

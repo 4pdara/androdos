@@ -43,6 +43,7 @@
 #include <list>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <vector>
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -470,9 +471,21 @@ DWORD WINAPI presenter_main(void*) {
     }
     return 0;
 }
+// A window's present that the presenter has not started yet is replaced by the
+// window's next one, which shows what is newer: a slow presenter must not
+// collect copies of full windows (Organic Maps with a large sheet over the map
+// ran out of its memory here). The replaced one counts as presented.
 void queue(Task&& task) {
     auto& p=presenter();
-    {std::lock_guard<std::mutex> hold(p.lock);p.tasks.push_back(std::move(task));}
+    {
+        std::lock_guard<std::mutex> hold(p.lock);
+        const auto shows=[](const Task& t){return t.kind==Task::Present || t.kind==Task::Repaint;};
+        if(shows(task) && !p.tasks.empty() && shows(p.tasks.back()) && p.tasks.back().window==task.window) {
+            task.window->presented.fetch_add(1);
+            if(task.kind==Task::Present)p.tasks.back()=std::move(task);
+        }
+        else p.tasks.push_back(std::move(task));
+    }
     p.wake.notify_one();
 }
 // Waits for a queued task, handling messages sent to this thread meanwhile
@@ -508,7 +521,7 @@ extern "C" __declspec(dllexport) AndroDosGpuWindow* AndroDosGpuWindowCreate(HWND
 // pixels copied) on a white canvas of canvas_width x canvas_height. A6
 // frame stages: frame_start_ns is the frame's start (frame_clock.h) for its
 // first present, 0 for a repaint of it.
-extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentLayers(AndroDosGpuWindow* w,const AndroDosGpuLayer* layers,int count,int canvas_width,int canvas_height,int64_t frame_start_ns) {
+extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentLayers(AndroDosGpuWindow* w,const AndroDosGpuLayer* layers,int count,int canvas_width,int canvas_height,int64_t frame_start_ns) try {
     if(!w || !layers || count<=0 || count>64 || canvas_width<=0 || canvas_height<=0 || canvas_width>16384 || canvas_height>16384)return 0;
     Task task;task.kind=Task::Present;task.window=w;task.width=canvas_width;task.height=canvas_height;
     task.frame_start_ns=frame_start_ns;task.queued_ns=androdos_frame::now_ns();
@@ -526,8 +539,10 @@ extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentLayers(AndroDosGpuW
     }
     queue(std::move(task));return 1;
 }
+// No memory for the copy: the caller paints the window itself (GDI).
+catch(const std::bad_alloc&) {return 0;}
 // Window thread: queues a copy of a top-down 32-bit BGRA frame for the window.
-extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentFrame(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride,int64_t frame_start_ns) {
+extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentFrame(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride,int64_t frame_start_ns) try {
     if(!w || !pixels || width<=0 || height<=0 || stride<width*4 || width>16384 || height>16384)return 0;
     Task task;task.kind=Task::Present;task.window=w;task.width=width;task.height=height;
     task.frame_start_ns=frame_start_ns;task.queued_ns=androdos_frame::now_ns();
@@ -536,6 +551,7 @@ extern "C" __declspec(dllexport) int AndroDosGpuWindowPresentFrame(AndroDosGpuWi
     task.layers.push_back(std::move(layer));
     queue(std::move(task));return 1;
 }
+catch(const std::bad_alloc&) {return 0;}
 // The same, untimed.
 extern "C" __declspec(dllexport) int AndroDosGpuWindowPresent(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride) {
     return AndroDosGpuWindowPresentFrame(w,pixels,width,height,stride,0);

@@ -78,6 +78,10 @@
         "file": "art/windows/java/owned_sockets.cpp"
       },
       {
+        "root": "repository",
+        "file": "art/windows/java/os_more.cpp"
+      },
+      {
         "root": "private",
         "file": "libcore/luni/src/main/native/libcore_math_NativeBN.cpp"
       },
