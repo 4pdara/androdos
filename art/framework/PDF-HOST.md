@@ -60,7 +60,9 @@ PDFium is security critical: when AOSP updates `external/pdfium`, move the pin
 `libpdfclient.so` ships with `PDFIUM-NOTICE.txt`, which the build writes:
 PDFium (BSD-3-Clause and Apache-2.0), Anti-Grain Geometry 2.3 (its permissive
 notice), Little CMS 2.15 (MIT), OpenJPEG 2.5.0 (BSD-2-Clause), Abseil
-(Apache-2.0), fast_float 6.1.4 (MIT).
+(Apache-2.0), fast_float 6.1.4 (MIT). The product's own list
+(`packaging/third-party-notices.lock.json`) has the same components: when a pin
+moves, move it there too and run `scripts/third-party-notices.py --fetch --pin`.
 
 ## Checks
 

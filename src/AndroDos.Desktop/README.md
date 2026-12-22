@@ -19,6 +19,7 @@ WPF desktop frontend (`net10.0-windows`) implementing the approved UI specificat
 | Report a Problem dialog (per-item checkboxes, live cleaned preview from Core's `ProblemReport`, privacy policy link, local ZIP save; never uploads) | `Dialogs/ReportProblemDialog.xaml`, `Dialogs/ReportProblemDialog.xaml.cs`, `Services/ProblemReportPreviewBuilder.cs` |
 | Error / Confirmation dialogs (collapsible technical details, destructive confirmations) | `Dialogs/AppMessageDialog.xaml`, `Dialogs/AppMessageDialog.xaml.cs` |
 | Accessibility Statement, Privacy Policy & Terms drafts (marked draft for legal review) | `Dialogs/LegalDocumentDialog.xaml`, `Dialogs/LegalDocumentDialog.xaml.cs`, `Services/LegalTexts.cs` |
+| Open source licences (button on the terms; `THIRD-PARTY-NOTICES.txt` beside the program, from `packaging/`) | `Dialogs/OpenSourceLicencesDialog.xaml`, `Dialogs/OpenSourceLicencesDialog.xaml.cs`, `MainWindow.Licences.cs` (smoke capture) |
 | Desktop preferences, APK icon extraction with letter-tile fallback, formatting | `Models/UiModels.cs`, `Services/DesktopPreferencesStore.cs`, `Services/ApkIconLoader.cs`, `Services/FormatHelper.cs` |
 
 ## Keyboard Shortcuts

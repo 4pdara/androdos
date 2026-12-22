@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import urllib.request
 import zipfile
 
@@ -36,6 +37,8 @@ out.mkdir(parents=True, exist_ok=True)
 root = out / "test-profile with spaces שלום"
 cli = [str(Path(args.cli).resolve()), "--root", str(root)]
 summary = {}
+# The open source licences are beside the program, unchanged, and cover every library in it.
+subprocess.run([sys.executable, str(Path(__file__).with_name("third-party-notices.py")), "--published", str(Path(args.desktop).resolve().parent)], check=True)
 
 
 def command(*items, success=True):
@@ -69,6 +72,10 @@ def screenshot_ui(name):
     assert metadata["WheelMouse"] >= 16 and abs(metadata["WheelTouchpad"] - metadata["WheelMouse"]) < 2, metadata
     # microG: its switch is shown, off, and nothing of it is on the disk.
     assert metadata.get("MicroGOffByDefault") is True and not (root / "microg").exists(), metadata
+    # The open source licences: the file beside the program, and the button on the terms (only there) that opens it.
+    shown = metadata["Licences"]
+    assert shown["ButtonOnTerms"] and not shown["ButtonOnPrivacy"] and shown["Components"] > 90, shown
+    assert shown["ListFocused"] and shown["FdkAac"] and shown["LongestShown"] and shown["LightRendered"] and shown["DarkRendered"], shown
     # WCAG 1.4.3 (IS 5568, level AA): text on every button, in light and dark.
     assert 4.5 <= metadata["LowestButtonTextContrast"] < 21.1, metadata["LowestButtonTextContrast"]
     assert metadata["LowestToolTipContrast"] >= 4.5, metadata["LowestToolTipContrast"]
@@ -95,13 +102,20 @@ def require_marked_ui(name, metadata, app):
     # The window mode card: five choices, phone checked, reset enabled (a kept size exists).
     assert card["WindowModeChoicesRendered"] and card["WindowModeChecked"] == "Phone" and card["WindowResetEnabled"], card
     assert card["WindowModeCardLightRendered"] and card["WindowModeCardDarkRendered"], card
+    # The microphone, location and camera: this app requests none, so nothing can be chosen; with made-up
+    # requests and decisions each row shows its choice.
+    assert card["DevicesUnrequested"] == "" and card["DevicesCardRendered"], card
+    assert card["Devices"] == "microphone=allowed location=denied camera=ask", card
+    # Notifications: an app for API 32 may show them until its user says no; one for API 33 asks.
+    assert card["Notifications"] == "allowed/denied=allowed" and card["NotificationsAsked"] == "ask/allowed/denied=ask", card
     text = card["WorksDialogPayload"]
     assert app["Id"] not in text and app["Sha256"] not in text and str(root) not in text, "an identifier is in the works report"
     # Whole windows are large PNGs; a card crop is small (about 240 x 170 pixels, 8-10 KB).
     for suffix, min_width, min_height, min_bytes in ((".card.light.png", 200, 120, 3_000), (".card.dark.png", 200, 120, 3_000),
                                                     (".details.png", 800, 600, 10_000), (".works-dialog.light.png", 480, 450, 10_000),
                                                     (".works-dialog.dark.png", 480, 450, 10_000), (".details-window.png", 800, 600, 10_000),
-                                                    (".window-mode.light.png", 400, 150, 3_000), (".window-mode.dark.png", 400, 150, 3_000)):
+                                                    (".window-mode.light.png", 400, 150, 3_000), (".window-mode.dark.png", 400, 150, 3_000),
+                                                    (".devices.light.png", 400, 300, 3_000), (".devices.dark.png", 400, 300, 3_000)):
         shot = out / (name + ".png" + suffix)
         assert shot.exists(), shot
         data = shot.read_bytes()
@@ -181,6 +195,25 @@ try:
     placement.write_text("androdos-window-placement 1 mode=phone x=40 y=30 width=500 height=640 dpi=96\n", encoding="utf-8")
     summary["marked_ui"] = screenshot_ui("androdos-marked")
     summary["marked_ui_checked"] = require_marked_ui("androdos-marked", summary["marked_ui"], app)
+    # The user's decisions about the PC's devices, in the file the engine reads (engine/src/device_access.cpp).
+    decided = root / "data" / app["Id"] / "device-access.txt"
+    assert json.loads(command("device", app["Id"]).stdout) == {"microphone": "unasked", "location": "unasked", "camera": "unasked"} and not decided.exists()
+    command("device", app["Id"], "camera", "denied")
+    assert json.loads(command("device", app["Id"], "microphone", "allowed").stdout) == {"microphone": "allowed", "location": "unasked", "camera": "denied"}
+    assert decided.read_bytes() == b"microphone=allowed\ncamera=denied\n"
+    command("device", app["Id"], "screen", "allowed", success=False)
+    command("device", app["Id"], "camera", "ask")
+    command("device", app["Id"], "microphone", "ask")
+    assert decided.read_bytes() == b""
+    summary["device_decisions_round_trip"] = True
+    # Notifications, in the file the engine reads (engine/src/notifications.cpp).
+    decided = root / "data" / app["Id"] / "notifications.txt"
+    assert json.loads(command("notifications", app["Id"]).stdout) == {"notifications": "allowed"} and not decided.exists()
+    assert json.loads(command("notifications", app["Id"], "denied").stdout) == {"notifications": "denied"}
+    assert decided.read_bytes() == b"notifications=denied\n"
+    command("notifications", app["Id"], "maybe", success=False)
+    assert json.loads(command("notifications", app["Id"], "ask").stdout) == {"notifications": "allowed"} and not decided.exists()
+    summary["notification_decision_round_trip"] = True
     reset = json.loads(command("window", app["Id"], "reset").stdout)
     assert reset == {"Id": app["Id"], "Window": "Phone", "PlacementReset": True} and not placement.exists(), reset
     assert json.loads(command("window", app["Id"], "reset").stdout)["PlacementReset"] is False

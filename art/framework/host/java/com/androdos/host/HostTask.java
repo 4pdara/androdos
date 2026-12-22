@@ -10,6 +10,7 @@ import android.app.servertransaction.ActivityResultItem;
 import android.app.servertransaction.ClientTransactionItem;
 import android.app.servertransaction.DestroyActivityItem;
 import android.app.servertransaction.LaunchActivityItem;
+import android.app.servertransaction.NewIntentItem;
 import android.app.servertransaction.PauseActivityItem;
 import android.app.servertransaction.ResumeActivityItem;
 import android.app.servertransaction.StopActivityItem;
@@ -25,6 +26,8 @@ import android.os.Binder;
 import android.os.IBinder;
 import android.util.MergedConfiguration;
 import android.window.ActivityWindowInfo;
+
+import com.android.internal.content.ReferrerIntent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +53,7 @@ final class HostTask {
     private static final Object LOCK = new Object();
     private static final List<Record> stack = new ArrayList<>();
     private static final List<Record> pending = new ArrayList<>();
+    private static Intent root;  // what started the task, also when that activity is gone
     private static int idents;
     private static boolean closing;
     private static boolean ended;
@@ -65,6 +69,7 @@ final class HostTask {
         final int requestCode;
         final boolean translucent;
         final List<ResultInfo> results = new ArrayList<>();
+        final List<ReferrerIntent> newIntents = new ArrayList<>();
         State state = State.LAUNCHING;
         boolean finishing;
         boolean launched;
@@ -106,6 +111,7 @@ final class HostTask {
     /** The launcher activity, after bindApplication. */
     static void start(ActivityInfo launcher, Intent intent) {
         synchronized (LOCK) {
+            root = intent;
             pending.add(new Record(launcher, intent, null, null, -1));
         }
         post();
@@ -161,7 +167,9 @@ final class HostTask {
                 // check; there is no such setting here, and the user is told.
                 HostLog.record("task.settings " + action);
                 answered(resultTo, resultWho, requestCode, HostDesktop.RESULT, null);
-                HostToast.show(HostDesktop.text("settings"));
+                // An app sends the user to its own page to allow what was denied.
+                HostToast.show(HostDesktop.text(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(action)
+                        ? "app-settings" : "settings"));
                 return ActivityManager.START_SUCCESS;
             }
             HostLog.record("task.startActivity unresolved " + intent);
@@ -182,6 +190,13 @@ final class HostTask {
             HostDesktop.answer(new Intent(intent));
             return ActivityManager.START_SUCCESS;
         }
+        if (HostPermissionRequest.is(info)) {
+            final List<String> devices = HostPermissionRequest.toAsk(intent);
+            if (!devices.isEmpty()) {
+                ask(devices, new Intent(intent), resultTo, resultWho, requestCode);
+                return ActivityManager.START_SUCCESS;
+            }
+        }
         Intent launch = new Intent(intent);
         launch.setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
         synchronized (LOCK) {
@@ -200,10 +215,26 @@ final class HostTask {
                 post();
                 return ActivityManager.START_SUCCESS;
             }
+            Record there = requestCode < 0 && pending.isEmpty() ? reused(info, launch) : null;
+            if (there != null) {
+                boolean front = there == top();
+                for (int i = stack.indexOf(there) + 1; i < stack.size(); i++) {
+                    stack.get(i).finishing = true;
+                }
+                HostLog.record("task.newIntent " + there.name() + (front ? " front" : ""));
+                there.newIntents.add(new ReferrerIntent(launch, HostActivityLauncher.packageName()));
+                post();
+                return front ? ActivityManager.START_DELIVERED_TO_TOP : ActivityManager.START_TASK_TO_FRONT;
+            }
+            if (requestCode < 0 && isLaunch(launch)) {
+                HostLog.record("task.front");
+                return ActivityManager.START_TASK_TO_FRONT;
+            }
             Record caller = resultTo != null ? find(resultTo) : null;
             Record record = new Record(info, launch, requestCode >= 0 ? caller : null, resultWho, requestCode);
             int flags = intent.getFlags();
             if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0 && (flags & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) {
+                root = launch;
                 for (Record r : stack) {
                     r.finishing = true;
                 }
@@ -223,6 +254,59 @@ final class HostTask {
         }
         post();
         return ActivityManager.START_SUCCESS;
+    }
+
+    /**
+     * The running activity that gets this intent (onNewIntent) instead of a new
+     * one being created, as ActivityStarter decides by launch mode and flags:
+     * how an app's notification reaches the screen it was made for.
+     */
+    private static Record reused(ActivityInfo info, Intent intent) {
+        int flags = intent.getFlags();
+        if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0) {
+            return null;
+        }
+        boolean one = info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
+                || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK;
+        boolean top = one || info.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP || (flags & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0;
+        boolean anywhere = one || top && (flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0;
+        for (int i = stack.size() - 1; top && i >= 0 && (anywhere || i == stack.size() - 1); i--) {
+            if (!stack.get(i).finishing && stack.get(i).info.name.equals(info.name)) {
+                return stack.get(i);
+            }
+        }
+        return null;
+    }
+
+    /** The intent that started the app, again (getLaunchIntentForPackage): a phone only brings the app to the front. */
+    private static boolean isLaunch(Intent intent) {
+        if (root == null || top() == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) == 0
+                || (intent.getFlags() & (Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)) != 0) {
+            return false;
+        }
+        for (Record r : stack) {
+            if (!r.finishing) {
+                return new Intent(intent).setPackage(null).filterEquals(new Intent(root).setPackage(null));
+            }
+        }
+        return false;
+    }
+
+    /** A permission request the user decides (HostDeviceAccess): one question per device, then the result. */
+    private static void ask(final List<String> devices, final Intent intent, final IBinder resultTo, final String resultWho,
+            final int requestCode) {
+        Thread thread = new Thread(new Runnable() {
+            @Override public void run() {
+                for (String device : devices) {
+                    HostPermissionRequest.ask(device);
+                }
+                Object[] answer = HostPermissionRequest.answer(intent);
+                HostLog.record("task.answered " + intent.getAction() + " request=" + requestCode);
+                answered(resultTo, resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]);
+            }
+        }, "AndroDos permission");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /** The result of a request the host answered itself, for the activity that made it. */
@@ -385,12 +469,17 @@ final class HostTask {
                     items.add(new ActivityResultItem(top.token, new ArrayList<>(top.results)));
                     top.results.clear();
                 }
+                newIntents(top, items);
                 items.add(new ResumeActivityItem(top.token, false, false));
-            } else if (top != null && !top.results.isEmpty()) {
-                // A result for the resumed top (a request the host answered):
-                // ActivityThread pauses it, delivers and resumes it, as on a device.
-                items.add(new ActivityResultItem(top.token, new ArrayList<>(top.results)));
-                top.results.clear();
+            } else if (top != null && !(top.results.isEmpty() && top.newIntents.isEmpty())) {
+                // A result for the resumed top (a request the host answered) or
+                // a new intent for it: ActivityThread pauses it, delivers and
+                // resumes it, as on a device.
+                if (!top.results.isEmpty()) {
+                    items.add(new ActivityResultItem(top.token, new ArrayList<>(top.results)));
+                    top.results.clear();
+                }
+                newIntents(top, items);
                 again = true;
             } else if (top != null) {
                 // The top is resumed: below it, finished activities are
@@ -424,6 +513,13 @@ final class HostTask {
         HostActivityLauncher.scheduleItems(items.toArray(new ClientTransactionItem[0]));
         if (again) {
             post();
+        }
+    }
+
+    private static void newIntents(Record r, List<ClientTransactionItem> items) {
+        if (!r.newIntents.isEmpty()) {
+            items.add(new NewIntentItem(r.token, new ArrayList<>(r.newIntents), true));
+            r.newIntents.clear();
         }
     }
 

@@ -59,6 +59,7 @@ Type: filesandordirs; Name: "{app}\docs"
 Type: files; Name: "{app}\owner-run-apk.ps1"
 Type: files; Name: "{app}\install-manifest.json"
 Type: files; Name: "{app}\LICENSE.txt"
+Type: files; Name: "{app}\THIRD-PARTY-NOTICES.txt"
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
@@ -108,6 +109,19 @@ begin
             Log('AndroDos data: could not remove AppContainer profile ' + Moniker);
 end;
 
+// What Windows keeps about the apps' notifications: the name they had (left
+// only by an engine that was stopped) and the user's switch in Windows' settings.
+procedure RemoveNotificationNames(Parent: String);
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  if RegGetSubkeyNames(HKCU, Parent, Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Pos('androdos.app.', Lowercase(Names[I])) = 1 then
+        RegDeleteKeyIncludingSubkeys(HKCU, Parent + '\' + Names[I]);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
@@ -129,6 +143,8 @@ begin
     if DeleteData then
     begin
       RemoveAppProfiles();
+      RemoveNotificationNames('Software\Classes\AppUserModelId');
+      RemoveNotificationNames('Software\Microsoft\Windows\CurrentVersion\Notifications\Settings');
       if DirExists(DataRoot()) then DelTree(DataRoot(), True, True, True);
       if DirExists(DataRoot()) then
         Exec(ExpandConstant('{cmd}'), '/C rmdir /S /Q "' + DataRoot() + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);

@@ -62,17 +62,46 @@ only the Windows jobs of the branch on that run's build artifacts, and
 The MediaPlayer step is `continue-on-error`: it is green even when its gate
 failed, so read its log or report.json, not the step's result.
 
-Next, each only with the owner's permission: merge this branch to main;
-installer-windows.yml on main with bundle_run=50987100665, stability_minutes=40
-and version 0.2.0.5; windows.yml on main with that engine pinned; the release
-pins and the identity check with screenshots (AGENTS.md); the stability line of
-RELEASE-NOTES-0.2.md, which still holds beta 5's measurement. The owner publishes;
-then scripts/owner/publish-update.py --tag v0.2.0-beta.6 on the owner's PC.
+**Beta 6 is ready to publish** (22 December 2026), on main; only the owner's word is
+missing. Engine installer run 51021857422 (after the installer test learned to tell
+Windows' own packages from ours), stability in run 51009497177, desktop run
+51027161574 with the open source licences (packaging/THIRD-PARTY-NOTICES.txt), green
+on both hosts; identity checked there in the reports and screenshots. Publish with
+"Publish the beta pre-release (manual)", then the update signing on the owner's PC.
+The terms screen still says "approved by a lawyer, 21 December 2026"; one sentence
+of it, on the licences, changed after that approval.
 
-Merged to main (7bdcc1e) on 22 December 2026 with the owner's permission;
-installer run 51009497177 there. Its installer job failed on windows-2025 because
-Windows registered two Microsoft packages of its own while the test watched;
-re-run the failed job (the test now tells them apart, on the branch).
+**Beta 7 on the branch, 22 December 2026, none of it run on Windows yet**
+(written by separate agents; one full gate and windows.yml after all are merged):
+- Merged: the user's decision per app and device (art/framework/DEVICE-ACCESS.md),
+  old apps (v1 signature, permissions held from installation, StrictJarFile;
+  scripts/old-app-windows-tests.py), location (art/framework/LOCATION-HOST.md),
+  app notifications as Windows toasts, the clipboard both ways
+  (art/framework/ACTIVITY-HOST.md) and web page dialogs (WEBVIEW-HOST.md). On a
+  hosted runner read `windows_took_them` in the report: a green run alone does not
+  prove that Windows showed a toast.
+- Merged too: the microphone (MEDIA-HOST.md, "The microphone"): AudioRecord,
+  MediaRecorder (AAC only, no AMR) and OpenSL ES; test source
+  ANDRODOS_MICROPHONE_TEST=1. OpenSL ES recording and the question for apps for
+  API 22 or older have no gate.
+- Merged too: the camera (art/framework/CAMERA-HOST.md): Camera1, Camera2 and
+  ImageReader from the PC's webcam, shown as a back and a front camera; pictures
+  only, no video recording. Test source ANDRODOS_CAMERA_TEST=1.
+- Being written: LocalSocket, NativeActivity and PdfRenderer.
+- Licences: packaging/THIRD-PARTY-NOTICES.txt (105 components) is on the branch, in
+  both installers and behind a button on the terms screen; the published betas have
+  no such list. After changing a dependency: edit
+  packaging/third-party-notices.lock.json, then
+  `python3 scripts/third-party-notices.py --pin --cache DIR` and `--build --cache DIR`;
+  windows.yml fails while a lock file names a source that the text does not cover.
+  The manager part alone waits for the owner's word to enter beta 6 (a new
+  windows.yml run and release pins). For the lawyer: whether links are enough for
+  the GPL, LGPL and FDK-AAC sources, the licence of our patches to GPL files
+  (LICENSE says all rights reserved), and AAC and H.264 patents.
+- Open: org.apache.http.legacy is absent (apps for API 27 or older that rely on it
+  fail with NoClassDefFoundError; needs a pinned AOSP input). The privacy text
+  (docs/legal/PRIVACY-DEVICES-DRAFT.he.md) needs a lawyer before publishing.
+- main must get beta 6's pin commits only, on top of 7bdcc1e, not this branch.
 
 **For beta 7** (the owner asked for them on 22 December 2026): old signatures,
 microphone, location, then camera. Old (v1, JAR) signatures: written on the

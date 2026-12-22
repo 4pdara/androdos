@@ -254,10 +254,11 @@
       </Border>
 
       <!-- Permissions & Engine Capabilities Card -->
-      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+      <Border x:Name="PermissionsCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>
           <TextBlock Text="הרשאות האפליקציה ובידוד" Style="{StaticResource TitleSectionTextStyle}" />
-          <TextBlock Text="הרשאות הרשת נקבעות ישירות לפי המניפסט המאומת של ה־APK ונאכפות על ידי Windows AppContainer."
+          <TextBlock Text="הרשאות הרשת נקבעות ישירות לפי המניפסט המאומת של ה־APK ונאכפות על ידי Windows AppContainer. על ההתראות, המיקרופון, המיקום והמצלמה מחליטים אתם, לכל אפליקציה בנפרד."
+                     TextWrapping="Wrap"
                      Style="{StaticResource CaptionTextStyle}"
                      Margin="0,4,0,14" />
 
@@ -303,33 +304,66 @@
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
 
-          <!-- Camera -->
+          <!-- Notifications: the user's decision for this app (AppNotifications in Core) -->
           <Grid Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
               <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
-                <Path Data="{StaticResource IconCamera}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Path Data="{StaticResource IconBell}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="מצלמה" FontWeight="SemiBold" />
-              <TextBlock Text="גישה למצלמת המחשב אינה מוענקת בגרסה זו." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+              <TextBlock x:Name="NotificationAccessLabel" Text="התראות" FontWeight="SemiBold" />
+              <TextBlock x:Name="NotificationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel x:Name="NotificationAccessChoices"
+                         Orientation="Horizontal"
+                         Margin="0,8,0,0"
+                         AutomationProperties.Name="התראות האפליקציה"
+                         AutomationProperties.LabeledBy="{Binding ElementName=NotificationAccessLabel}">
+                <RadioButton x:Name="NotificationsAskRadio"
+                             GroupName="AppNotificationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="NotificationRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsNotificationsAsk"
+                             AutomationProperties.Name="התראות: לשאול"
+                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש להציג התראות">
+                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="NotificationsAllowedRadio"
+                             GroupName="AppNotificationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="NotificationRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsNotificationsAllowed"
+                             AutomationProperties.Name="התראות: מותר"
+                             AutomationProperties.HelpText="האפליקציה יכולה להציג התראות ב־Windows כשהיא פועלת">
+                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="NotificationsDeniedRadio"
+                             GroupName="AppNotificationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="NotificationRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsNotificationsDenied"
+                             AutomationProperties.Name="התראות: חסום"
+                             AutomationProperties.HelpText="האפליקציה לא תציג התראות ולא תישאל שוב">
+                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+              </WrapPanel>
             </StackPanel>
-            <controls:StatusPill Grid.Column="2" Kind="NotTested" CustomText="כבוי" VerticalAlignment="Center" Margin="10,0,0,0" />
           </Grid>
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
 
-          <!-- Microphone -->
-          <Grid>
+          <!-- Microphone: the user's decision for this app (DeviceAccess in Core; the engine asks on first use) -->
+          <Grid Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
               <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
@@ -337,10 +371,155 @@
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="מיקרופון" FontWeight="SemiBold" />
-              <TextBlock Text="גישה למיקרופון המחשב אינה מוענקת בגרסה זו." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+              <TextBlock x:Name="MicrophoneAccessLabel" Text="מיקרופון" FontWeight="SemiBold" />
+              <TextBlock x:Name="MicrophoneAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel x:Name="MicrophoneAccessChoices"
+                         Orientation="Horizontal"
+                         Margin="0,8,0,0"
+                         AutomationProperties.Name="גישת האפליקציה: מיקרופון"
+                         AutomationProperties.LabeledBy="{Binding ElementName=MicrophoneAccessLabel}">
+                <RadioButton x:Name="MicrophoneAskRadio"
+                             GroupName="AppMicrophoneAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsMicrophoneAsk"
+                             AutomationProperties.Name="מיקרופון: לשאול"
+                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש">
+                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="MicrophoneAllowedRadio"
+                             GroupName="AppMicrophoneAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsMicrophoneAllowed"
+                             AutomationProperties.Name="מיקרופון: מותר"
+                             AutomationProperties.HelpText="האפליקציה יכולה להשתמש בזה כשהיא פועלת">
+                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="MicrophoneDeniedRadio"
+                             GroupName="AppMicrophoneAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsMicrophoneDenied"
+                             AutomationProperties.Name="מיקרופון: חסום"
+                             AutomationProperties.HelpText="האפליקציה לא תקבל גישה ולא תישאל שוב">
+                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+              </WrapPanel>
             </StackPanel>
-            <controls:StatusPill Grid.Column="2" Kind="NotTested" CustomText="כבוי" VerticalAlignment="Center" Margin="10,0,0,0" />
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Location: the user's decision for this app (DeviceAccess in Core; the engine asks on first use) -->
+          <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconLocation}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="LocationAccessLabel" Text="מיקום" FontWeight="SemiBold" />
+              <TextBlock x:Name="LocationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel x:Name="LocationAccessChoices"
+                         Orientation="Horizontal"
+                         Margin="0,8,0,0"
+                         AutomationProperties.Name="גישת האפליקציה: מיקום"
+                         AutomationProperties.LabeledBy="{Binding ElementName=LocationAccessLabel}">
+                <RadioButton x:Name="LocationAskRadio"
+                             GroupName="AppLocationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsLocationAsk"
+                             AutomationProperties.Name="מיקום: לשאול"
+                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש">
+                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="LocationAllowedRadio"
+                             GroupName="AppLocationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsLocationAllowed"
+                             AutomationProperties.Name="מיקום: מותר"
+                             AutomationProperties.HelpText="האפליקציה יכולה להשתמש בזה כשהיא פועלת">
+                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="LocationDeniedRadio"
+                             GroupName="AppLocationAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsLocationDenied"
+                             AutomationProperties.Name="מיקום: חסום"
+                             AutomationProperties.HelpText="האפליקציה לא תקבל גישה ולא תישאל שוב">
+                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+              </WrapPanel>
+            </StackPanel>
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Camera: the user's decision for this app (DeviceAccess in Core; the engine asks on first use) -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconCamera}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="CameraAccessLabel" Text="מצלמה" FontWeight="SemiBold" />
+              <TextBlock x:Name="CameraAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <WrapPanel x:Name="CameraAccessChoices"
+                         Orientation="Horizontal"
+                         Margin="0,8,0,0"
+                         AutomationProperties.Name="גישת האפליקציה: מצלמה"
+                         AutomationProperties.LabeledBy="{Binding ElementName=CameraAccessLabel}">
+                <RadioButton x:Name="CameraAskRadio"
+                             GroupName="AppCameraAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsCameraAsk"
+                             AutomationProperties.Name="מצלמה: לשאול"
+                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש">
+                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="CameraAllowedRadio"
+                             GroupName="AppCameraAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsCameraAllowed"
+                             AutomationProperties.Name="מצלמה: מותר"
+                             AutomationProperties.HelpText="האפליקציה יכולה להשתמש בזה כשהיא פועלת">
+                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="CameraDeniedRadio"
+                             GroupName="AppCameraAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsCameraDenied"
+                             AutomationProperties.Name="מצלמה: חסום"
+                             AutomationProperties.HelpText="האפליקציה לא תקבל גישה ולא תישאל שוב">
+                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+              </WrapPanel>
+            </StackPanel>
           </Grid>
         </StackPanel>
       </Border>

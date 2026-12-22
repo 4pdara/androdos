@@ -177,6 +177,26 @@ Test("Ed25519 verifies RFC 8032 vectors and refuses changes", () =>
     }
     return Task.CompletedTask;
 });
+Test("open source licences: every component has its texts, and an incomplete file is refused", async () =>
+{
+    var notices = OpenSourceNotices.Load(Path.Combine(AppContext.BaseDirectory, OpenSourceNotices.FileName));
+    Assert(notices.Components.Count > 90 && notices.Texts.Count > 150, "components or texts are missing");
+    Assert(notices.Components.Select(x => x.Id).Distinct().Count() == notices.Components.Count, "a component is there twice");
+    Assert(notices.Components.All(x => x.Details.Contains("\nSource:    https://") && (x.TextIds.Count > 0 || x.Id is "ca-certificates" or "tzdata")), "a component has no source or no licence");
+    Assert(notices.Components.SelectMany(x => x.TextIds).ToHashSet().SetEquals(notices.Texts.Keys), "a licence text belongs to no component");
+    // The Fraunhofer licence in full, and where its complete source is.
+    var aac = notices.Components.Single(x => x.Id == "fdk-aac");
+    var read = notices.Read(aac);
+    Assert(aac.Licence == "FDK-AAC" && read.Contains("https://android.googlesource.com/platform/external/aac/+archive/") && read.Contains("3.    NO PATENT LICENSE") && read.Contains("Am Wolfsmantel 33"), "the FDK AAC licence is not complete");
+    Assert(notices.Read(notices.Components.Single(x => x.Id == "openjdk")).Contains("\"CLASSPATH\" EXCEPTION TO THE GPL"));
+    Assert(notices.Components.Any(x => x.Id == "dotnet-runtime") && notices.Components.Any(x => x.Id == "dotnet-desktop"));
+
+    const string one = "=== COMPONENT a | A ===\n\nLicence:   MIT (SPDX)\n\nLicence texts:\n  T001  A LICENSE\n\n";
+    var small = OpenSourceNotices.Parse((one + "=== LICENCE TEXT T001 ===\n\nThe text\n").Replace("\n", "\r\n"));
+    Assert(small.Components.Single() is { Name: "A", Licence: "MIT" } && small.Read(small.Components[0]).EndsWith("\n\nThe text\n"));
+    foreach (var broken in new[] { "", "text", one, "=== COMPONENT a | A ===\n\nLicence:   MIT (SPDX)\n" })
+        await Reject(() => { OpenSourceNotices.Parse(broken); return Task.CompletedTask; });
+});
 Test("product versions are ordered, a release after its betas", () =>
 {
     string[] ordered = ["0.1.9", "0.2.0-beta.4", "0.2.0-beta.5", "0.2.0-beta.10", "0.2.0", "0.2.1-beta.1", "0.10.0"];
@@ -1069,6 +1089,67 @@ Test("engine version for reports: installer version, bundle, or not configured",
         "{\"product\":\"AndroDos Engine\",\"version\":\"0.2.0.3\",\"files\":[{\"file\":\"framework/framework-1.jar\",\"sha256\":\"" + new string('d', 64) + "\"}]}");
     Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
     return Task.CompletedTask;
+});
+Test("microphone, location, camera: asked by default, kept in the engine's file, only the devices the manifest requests", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "devices"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat\u202e");
+    var file = paths.DeviceAccess(app);
+    Assert(file == Path.Combine(paths.DataRoot, app.Id, "device-access.txt"));
+    string Shown() => string.Join(' ', DeviceAccess.Read(paths, app).OrderBy(x => x.Key).Select(x => x.Value));
+    Assert(!File.Exists(file) && Shown() == "Unasked Unasked Unasked");
+    DeviceAccess.Set(paths, app, AppDevice.Camera, DeviceDecision.Denied);
+    DeviceAccess.Set(paths, app, AppDevice.Microphone, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "microphone=allowed\ncamera=denied\n" && Shown() == "Allowed Unasked Denied");
+    DeviceAccess.Set(paths, app, AppDevice.Microphone, DeviceDecision.Unasked);
+    DeviceAccess.Set(paths, app, AppDevice.Location, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "location=allowed\ncamera=denied\n" && Shown() == "Unasked Allowed Denied");
+    // A file that is not as written decides nothing, as in the engine; the next decision replaces it.
+    foreach (var broken in new[] { "microphone=allowed", "microphone=allowed\r\n", "microphone=yes\n", "\n", "camera=denied\ncamera=allowed\n",
+                                   "microphone=allowed\nfiles=allowed\n", "location=allowed=x\n", new string('x', 300) + "\n" })
+    {
+        File.WriteAllText(file, broken);
+        Assert(Shown() == "Unasked Unasked Unasked", broken);
+    }
+    DeviceAccess.Set(paths, app, AppDevice.Camera, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "camera=allowed\n");
+    // Another process has the file open for a moment (the engine writing an answer): waited for.
+    var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    var release = Task.Run(async () => { await Task.Delay(100); held.Dispose(); });
+    Assert(Shown() == "Unasked Unasked Allowed");
+    await release;
+    Assert(DeviceAccess.Requested(["android.permission.CAMERA", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.INTERNET"])
+        .Order().SequenceEqual([AppDevice.Location, AppDevice.Camera]) && DeviceAccess.Requested(["RECORD_AUDIO"]).Count == 0);
+    Assert(DeviceAccess.All.All(x => DeviceAccess.Parse(DeviceAccess.EngineName(x)) == x));
+    DeviceAccess.WriteName(paths, app with { DisplayName = "Two\nlines" });
+    Assert(File.ReadAllText(paths.EngineAppName(app)) == "Twolines\n" + app.Identity.Package + "\n");
+    // Forgotten with the app.
+    Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
+});
+Test("notifications: shown until refused for API 32, asked first for API 33, in the engine's file", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "notifications"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat");
+    var older = app with { Identity = app.Identity with { TargetSdk = 32 } };
+    var newer = app with { Identity = app.Identity with { TargetSdk = 33 } };
+    var file = Path.Combine(paths.DataRoot, app.Id, "notifications.txt");
+    Assert(!File.Exists(file) && AppNotifications.Read(paths, older) == DeviceDecision.Allowed && AppNotifications.Read(paths, newer) == DeviceDecision.Unasked);
+    AppNotifications.Set(paths, older, DeviceDecision.Denied);
+    Assert(File.ReadAllText(file) == "notifications=denied\n" && AppNotifications.Read(paths, older) == DeviceDecision.Denied);
+    AppNotifications.Set(paths, newer, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "notifications=allowed\n" && AppNotifications.Read(paths, newer) == DeviceDecision.Allowed && !File.Exists(file + ".new"));
+    foreach (var broken in new[] { "", "\n", "notifications=allowed", "notifications=allowed\r\n", "notifications=allowed\n\n", "notifications=alloweD\n", "x" })
+    {
+        File.WriteAllText(file, broken);
+        Assert(AppNotifications.Read(paths, older) == DeviceDecision.Denied, broken);
+    }
+    AppNotifications.Set(paths, newer, DeviceDecision.Unasked);
+    AppNotifications.Set(paths, newer, DeviceDecision.Unasked);
+    Assert(!File.Exists(file) && AppNotifications.Read(paths, newer) == DeviceDecision.Unasked);
+    AppNotifications.Set(paths, newer, DeviceDecision.Denied);
+    Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
 });
 Test("window mode: automatic by default, stored by name, passed to the engine, kept by updates; a new mode or reset deletes the kept size", async () =>
 {

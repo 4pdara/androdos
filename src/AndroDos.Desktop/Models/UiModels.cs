@@ -72,8 +72,6 @@ public sealed class DesktopPreferences
     public bool FirstRunCompleted { get; set; }
     public bool DefaultStoragePermission { get; set; } = true;
     public bool DefaultNetworkPermission { get; set; } = true;
-    public bool DefaultCameraPermission { get; set; }
-    public bool DefaultMicrophonePermission { get; set; }
     public List<string> PinnedAppIds { get; set; } = [];
     /// <summary>Download the compatibility list (at most once a day). Off: no request is made and the
     /// downloaded list is deleted.</summary>

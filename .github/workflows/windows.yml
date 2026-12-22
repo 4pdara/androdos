@@ -16,23 +16,23 @@ env:
   # windows-2025) from the owner bundle of the full gate GATE_RUN
   # (art-dex-windows.yml, green on both hosts), whose commit is in main's
   # history. A new engine is a deliberate change of these pins.
-  ENGINE_RUN: '50928769062'
-  ENGINE_COMMIT: 68e2e0d26effd7c238fc8eeec047131fe60fb03d
-  GATE_RUN: '50911238620'
-  GATE_COMMIT: e75ce1940be5cec6245b6b3b9553a6914828cacf
-  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.4-x64.exe
-  ENGINE_VERSION: 0.2.0.4
-  ENGINE_SETUP_SHA256: 5b513d5cc80423bb076b92fbcd149b34e5f8fb573a2ed0cab5c273c0f0bc3e55
+  ENGINE_RUN: '51021857422'
+  ENGINE_COMMIT: 2982b83005a8aa074cb386972540483c2f391673
+  GATE_RUN: '50987100665'
+  GATE_COMMIT: d68594c285728f382b904c26748f063a901389e8
+  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.5-x64.exe
+  ENGINE_VERSION: 0.2.0.5
+  ENGINE_SETUP_SHA256: fd9af7fac44703b306f0c76ab97751b1d03aafe0a238f1acb925ffca4e665870
   # The gate's signed resource fixture (tests only, never shipped).
-  FIXTURE_SHA256: 7cdaf607ab2e3dd4493ede8ea0aba08d95ae0ee654bc21a5c40a54e7b1b3d676
+  FIXTURE_SHA256: 29fd125a0c69f51642862594e6d73edc926d3e3050586e300eab171c98d37cce
   # The gate's split APK fixture (samples/art-split, in GATE_RUN's
   # androdos-owner-test-bundle; tests only, never shipped): zipped into an
   # .apks bundle by the Single Setup test (docs/BUNDLES.md).
-  SPLIT_BASE_SHA256: 4d5c4dad7a0dcb09ddd5def4116bc562690ac8753f8eca38c139a7579eae73e0
-  SPLIT_IW_SHA256: c89db6b8dcc049a1ac99f7083627f8e0b7cda28bec99d7dae73c28f146abc47e
-  SPLIT_MDPI_SHA256: c6773ab34e18c25b27cf89f21123b363f3b603a697b50187e5cca53b622bd962
-  SPLIT_X86_64_SHA256: 23372ef47be277c2afb55f826f04c951cc3497381a03b925e48ef53a9e305af2
-  SPLIT_FEATURE_SHA256: 6e30a252d1adb5091d3a5f452a80d615964521f97044f0515cf1f5b0ad38fbd8
+  SPLIT_BASE_SHA256: 25befbc737ba3118303b437fd64aae420fd3c567acdfc1f3ff0f8b928e57a114
+  SPLIT_IW_SHA256: 2a06ee5e22a955808c1611d1d46369b464c605fe3bffaeea654e0a530022855b
+  SPLIT_MDPI_SHA256: c36444f0c7c3f21c29f97e397e870c0e52044dd3d4295903f9ad473dc814cb6b
+  SPLIT_X86_64_SHA256: 171465290f3c2b856f61ac6b19479ed22f0a182778de9b66f03ea42363e5a435
+  SPLIT_FEATURE_SHA256: ad81ea3780e058bb0bbe18a87340702cc2a3b5638f96830133723dd734df17fd
   VERSION_NAME: 0.2.0-beta.6
 jobs:
   windows:
@@ -57,6 +57,8 @@ jobs:
           node --test services/report-relay/test/relay.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/version-identity-check.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/third-party-notices-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/compat-from-matrix-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

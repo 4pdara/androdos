@@ -32,6 +32,9 @@
 #include <vector>
 #include "sha256.h"
 #include "video_output.h"
+#include "player/recorder_writer.h"
+#include "../../../../engine/src/microphone_protocol.h"
+#include <cmath>
 #include <fcntl.h>
 #include <unistd.h>
 #include <media/stagefright/MediaMuxer.h>
@@ -41,6 +44,7 @@
 #include <media/mediaplayer.h>
 #include <media/AudioSystem.h>
 #include <media/MediaPlayerInterface.h>
+#include <media/IMediaRecorder.h>
 #include <atomic>
 #include <time.h>
 #include "host_surface.h"
@@ -703,6 +707,8 @@ sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) 
     gSink = new ReferenceSink(session);
     return gSink;
 }
+// MediaRecorder needs a microphone (jni/media_recorder.cpp): none here.
+sp<IMediaRecorder> AndroDosCreateMediaRecorder(const content::AttributionSourceState&) { return nullptr; }
 }  // namespace android
 
 namespace {
@@ -814,6 +820,63 @@ int play(const char* path) {
 }  // namespace
 #endif  // ANDRODOS_REFERENCE_PLAYER
 
+// --record-tone DIRECTORY: three seconds of the microphone's test tone
+// (engine/src/microphone_protocol.h) through what MediaRecorder writes with
+// (player/recorder_writer.cpp), one file per kind.
+int record_tone(const std::string& directory) {
+    using Writer = RecorderWriter;
+    const struct { const char* name; Writer::Config config; } files[] = {
+        {"tone-lc-44100-mono.m4a", {Writer::MPEG_4, Writer::LC, 44100, 1, 64000}},
+        {"tone-lc-48000-stereo.m4a", {Writer::MPEG_4, Writer::LC, 48000, 2, 128000}},
+        {"tone-lc-16000-mono.3gp", {Writer::THREE_GPP, Writer::LC, 16000, 1, 24000}},
+        {"tone-lc-8000-mono.3gp", {Writer::THREE_GPP, Writer::LC, 8000, 1, 12200}},
+        {"tone-he-44100-mono.m4a", {Writer::MPEG_4, Writer::HE, 44100, 1, 32000}},
+        {"tone-lc-44100-mono.aac", {Writer::ADTS, Writer::LC, 44100, 1, 64000}},
+    };
+    int failures = 0;
+    for (const auto& file : files) {
+        const std::string path = directory + "/" + file.name;
+#ifdef _WIN32
+        const int fd = _open(path.c_str(), _O_CREAT | _O_TRUNC | _O_RDWR | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+        const int fd = open(path.c_str(), O_CREAT | O_TRUNC | O_RDWR, 0600);
+#endif
+        std::unique_ptr<Writer> writer = fd < 0 ? nullptr : Writer::Create(fd, file.config);
+        if (fd >= 0) close(fd);
+        status_t result = writer != nullptr ? static_cast<status_t>(OK) : static_cast<status_t>(BAD_VALUE);
+        const int rate = file.config.rate, channels = file.config.channels;
+        // Blocks of the microphone's size, not the encoder's.
+        std::vector<int16_t> block(static_cast<size_t>(rate / 100 * channels));
+        for (int64_t at = 0; result == OK && at < 3 * rate; at += rate / 100) {
+            for (int i = 0; i < rate / 100; ++i)
+                for (int c = 0; c < channels; ++c)
+                    block[static_cast<size_t>(i * channels + c)] = static_cast<int16_t>(
+                        std::lrint(androdos::microphone::tone(static_cast<uint64_t>(at + i), static_cast<uint32_t>(rate), static_cast<uint32_t>(c)) * 32768));
+            result = writer->write(block.data(), static_cast<size_t>(rate / 100));
+        }
+        if (result == OK) result = writer->stop();
+        std::printf("recorded %s result=%d bytes=%lld\n", file.name, result, static_cast<long long>(writer != nullptr ? writer->bytes() : 0));
+        failures += result != OK;
+    }
+    // Nothing recorded is an error, as MediaRecorder.stop() right after start() is.
+    {
+        const std::string path = directory + "/empty.m4a.tmp";
+#ifdef _WIN32
+        const int fd = _open(path.c_str(), _O_CREAT | _O_TRUNC | _O_RDWR | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+        const int fd = open(path.c_str(), O_CREAT | O_TRUNC | O_RDWR, 0600);
+#endif
+        std::unique_ptr<Writer> writer = Writer::Create(fd, {Writer::MPEG_4, Writer::LC, 44100, 1, 64000});
+        if (fd >= 0) close(fd);
+        const bool refused = writer != nullptr && writer->stop() != OK;
+        writer.reset();
+        std::remove(path.c_str());
+        std::printf("recorded nothing refused=%d\n", refused ? 1 : 0);
+        failures += !refused;
+    }
+    return failures;
+}
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     SetUnhandledExceptionFilter(ReportFault);
@@ -828,6 +891,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) { dump = argv[++i]; continue; }
         if (!std::strcmp(argv[i], "--remux") && i + 2 < argc) { failures += remux(argv[i + 1], argv[i + 2]); i += 2; continue; }
+        if (!std::strcmp(argv[i], "--record-tone") && i + 1 < argc) { failures += record_tone(argv[++i]); std::fflush(stdout); continue; }
 #ifdef ANDRODOS_REFERENCE_PLAYER
         if (!std::strcmp(argv[i], "--play") && i + 1 < argc) { failures += play(argv[++i]); continue; }
 #endif

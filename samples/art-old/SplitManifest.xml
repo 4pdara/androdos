@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A split of the old app without code, so that the engine's installer verifies
+     a whole set of JAR signatures (HostPackageInstaller). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.oldfixture" split="extra">
+  <application android:hasCode="false" />
+</manifest>

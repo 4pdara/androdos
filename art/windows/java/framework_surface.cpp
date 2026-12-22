@@ -627,6 +627,10 @@ struct TextureSink {
     std::mutex lock;std::shared_ptr<Frame> frame;int64_t time_ns=0;jobject weak=nullptr;
     ~TextureSink(){delete_global(weak);}
 };
+// The consumer of an ImageReader's queue (art/framework/CAMERA-HOST.md): the
+// resource module's image_reader.cpp takes the pixels of every frame.
+struct ImageConsumer{AndroDosImageSink sink;void* context;~ImageConsumer(){sink.release(context);}};
+std::atomic<uint64_t> next_queue_id{1};
 jclass texture_class=nullptr;jmethodID texture_post_event=nullptr;jfieldID texture_producer=nullptr;
 // BLASTBufferQueue: the app-side queue that turns each posted buffer into a
 // transaction on its layer. One back buffer is kept between frames, so a
@@ -635,6 +639,8 @@ struct Queue {
     std::mutex lock;std::string name;bool update_destination=false;
     std::shared_ptr<LayerState> layer;jint width=0,height=0,format=0;
     std::shared_ptr<TextureSink> texture;  // a SurfaceTexture's queue: its layer is no window's, frames go here
+    std::shared_ptr<ImageConsumer> image;  // an ImageReader's queue: likewise
+    const uint64_t id=next_queue_id.fetch_add(1);
     std::vector<uint32_t> back;/* R, G, B, A in memory: what the Canvas draws in */jint back_width=0,back_height=0;bool locked=false;bool abandoned=false;
     LARGE_INTEGER locked_at{};  // Surface.lockCanvas, for the frame's render time
     uint64_t next_frame=1,last_acquired=0;
@@ -869,18 +875,26 @@ void deliver_frame(JNIEnv* env,Transaction* transaction,jobject sync) {
     }
     commit(env,*transaction);delete transaction;
 }
-// A SurfaceTexture's queue: the frame is numbered (queue.lock held) and, outside
-// the lock, kept as the newest one and announced (onFrameAvailable), as
-// SurfaceTexture's JNISurfaceTextureContext does on the producer's thread.
-std::shared_ptr<TextureSink> number_texture_frame(Queue& queue,Frame& frame) {
-    if(!queue.texture)return nullptr;
-    frame.number=queue.next_frame++;queue.last_acquired=frame.number;return queue.texture;
+// A SurfaceTexture's or an ImageReader's queue: the frame is numbered
+// (queue.lock held) and, outside the lock, handed to the consumer.
+struct Consumer{std::shared_ptr<TextureSink> texture;std::shared_ptr<ImageConsumer> image;explicit operator bool() const {return texture || image;}};
+Consumer number_consumer_frame(Queue& queue,Frame& frame) {
+    if(!queue.texture && !queue.image)return {};
+    frame.number=queue.next_frame++;queue.last_acquired=frame.number;return {queue.texture,queue.image};
 }
+// Kept as the newest one and announced (onFrameAvailable), as SurfaceTexture's
+// JNISurfaceTextureContext does on the producer's thread.
 void deliver_texture_frame(JNIEnv* env,TextureSink& sink,std::shared_ptr<Frame> frame) {
     {std::lock_guard<std::mutex> hold(sink.lock);sink.frame=std::move(frame);sink.time_ns=androdos_frame::now_ns();}
     producer_frames.fetch_add(1);
     env->CallStaticVoidMethod(texture_class,texture_post_event,sink.weak);
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+}
+int deliver_consumer_frame(JNIEnv* env,const Consumer& consumer,const std::shared_ptr<Frame>& frame) {
+    if(consumer.texture){deliver_texture_frame(env,*consumer.texture,frame);return 1;}
+    producer_frames.fetch_add(1);
+    if(!cpu_pixels(*frame,AndroDosReadCompose) || frame->pixels.empty())return 0;
+    return consumer.image->sink.picture(consumer.image->context,env,frame->pixels.data(),frame->width,frame->height,androdos_frame::now_ns());
 }
 // Post: detach the Canvas and queue a copy of the back buffer to the layer.
 void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
@@ -896,7 +910,7 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
     {std::lock_guard<std::mutex> hold(queue.lock);stages.start=queue.locked?androdos_frame::qpc_ns(queue.locked_at.QuadPart):0;}
     posting_start_ns=stages.start;
     auto frame=std::make_shared<Frame>();
-    Transaction* transaction=nullptr;jobject sync=nullptr;int64_t render_us=-1;std::shared_ptr<TextureSink> texture;
+    Transaction* transaction=nullptr;jobject sync=nullptr;int64_t render_us=-1;Consumer consumer;
     {
         std::lock_guard<std::mutex> hold(queue.lock);queue.locked=false;render_us=microseconds_since(queue.locked_at);
         if(queue.abandoned || !queue.layer)return;
@@ -905,13 +919,13 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
         try{frame->pixels.resize(queue.back.size());}catch(const std::bad_alloc&){throw_new(env,"java/lang/OutOfMemoryError","Frame");return;}
         {const uint32_t* from=queue.back.data();uint32_t* to=frame->pixels.data();const size_t count=queue.back.size();
             for(size_t i=0;i<count;++i){const uint32_t c=from[i];to[i]=(c&0xFF00FF00u)|((c&0xFF)<<16)|((c>>16)&0xFF);}}
-        texture=number_texture_frame(queue,*frame);
-        if(!texture) {
+        consumer=number_consumer_frame(queue,*frame);
+        if(!consumer) {
             if(!number_frame(env,queue,frame,transaction,sync))return;
             std::lock_guard<std::mutex> count(software_layers_lock);software_layers[queue.layer->name]+=1;
         }
     }
-    if(texture){deliver_texture_frame(env,*texture,frame);return;}
+    if(consumer){deliver_consumer_frame(env,consumer,frame);return;}
     software_frames.fetch_add(1);record_frame_time(software_frame_us,render_us);
     deliver_frame(env,transaction,sync);
     stages.posted=true;
@@ -1029,14 +1043,14 @@ int native_window_post(void* value,const uint32_t* pixels,int width,int height,i
     const bool producer=render_us==-2;
     auto frame=std::make_shared<Frame>();frame->width=width;frame->height=height;frame->hwui=!producer;
     try{frame->pixels.assign(pixels,pixels+static_cast<size_t>(width)*height);}catch(const std::bad_alloc&){return 0;}
-    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;std::shared_ptr<TextureSink> texture;
+    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;Consumer consumer;
     {
         std::lock_guard<std::mutex> hold(queue.lock);
         if(queue.abandoned || !queue.layer)return 0;
-        texture=number_texture_frame(queue,*frame);
-        if(!texture && !number_frame(env,queue,frame,transaction,sync)){env->ExceptionClear();return 0;}
+        consumer=number_consumer_frame(queue,*frame);
+        if(!consumer && !number_frame(env,queue,frame,transaction,sync)){env->ExceptionClear();return 0;}
     }
-    if(texture){deliver_texture_frame(env,*texture,frame);return 1;}
+    if(consumer)return deliver_consumer_frame(env,consumer,frame);
     if(producer)producer_frames.fetch_add(1);
     else{hwui_frames.fetch_add(1);record_frame_time(hwui_frame_us,render_us);}
     deliver_frame(env,transaction,sync);
@@ -1059,17 +1073,17 @@ int native_window_post_gpu(void* value,AndroDosGpuFrame* gpu,int width,int heigh
     if(!ref || !env || !gpu || width<=0 || height<=0 || width>16384 || height>16384)return 0;
     const int64_t posted_at=androdos_frame::now_ns();
     frame->width=width;frame->height=height;frame->hwui=true;
-    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;std::shared_ptr<TextureSink> texture;
+    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;Consumer consumer;
     {
         std::lock_guard<std::mutex> hold(queue.lock);
         if(queue.abandoned || !queue.layer)return 0;
-        texture=number_texture_frame(queue,*frame);
-        if(!texture) {
+        consumer=number_consumer_frame(queue,*frame);
+        if(!consumer) {
             posting_start_ns=start_ns;const bool numbered=number_frame(env,queue,frame,transaction,sync);posting_start_ns=0;
             if(!numbered){env->ExceptionClear();return 0;}
         }
     }
-    if(texture){deliver_texture_frame(env,*texture,frame);return 1;}
+    if(consumer)return deliver_consumer_frame(env,consumer,frame);
     hwui_frames.fetch_add(1);record_frame_time(hwui_frame_us,render_us);
     deliver_frame(env,transaction,sync);
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();return 0;}
@@ -1126,9 +1140,37 @@ void* texture_frame(void* value,uint64_t after,uint64_t* number,const uint32_t**
 }
 void texture_frame_release(void* frame){delete static_cast<std::shared_ptr<Frame>*>(frame);}
 int native_window_same(void* a,void* b){return a && b && static_cast<NativeWindowRef*>(a)->queue==static_cast<NativeWindowRef*>(b)->queue;}
+// ImageReader's queue, for its natives in the resource module (image_reader.cpp).
+void* image_create(const AndroDosImageSink* sink,void* context,int width,int height,int format) {
+    if(!sink || width<=0 || height<=0 || width>16384 || height>16384)return nullptr;
+    auto* ref=new(std::nothrow) NativeWindowRef;if(!ref)return nullptr;
+    ref->queue=std::make_shared<Queue>();ref->queue->name="ImageReader";
+    ref->queue->layer=std::make_shared<LayerState>();ref->queue->layer->name="ImageReader";
+    ref->queue->width=width;ref->queue->height=height;ref->queue->format=format;
+    ref->queue->image.reset(new ImageConsumer{*sink,context});
+    return ref;
+}
+jobject window_surface(JNIEnv* env,void* value) {
+    auto* ref=static_cast<NativeWindowRef*>(value);if(!env || !ref || !surface_class)return nullptr;
+    auto* surface=new(std::nothrow) SurfaceHandle{kSurface,ref->queue};
+    if(!surface){throw_new(env,"java/lang/OutOfMemoryError","Surface");return nullptr;}
+    auto object=env->NewObject(surface_class,surface_ctor,handle(surface));
+    if(!object){surface->magic=0;delete surface;}
+    return object;
+}
+void* image_context(void* value) {
+    auto* ref=static_cast<NativeWindowRef*>(value);return ref && ref->queue->image?ref->queue->image->context:nullptr;
+}
+int window_facts(void* value,int* format,int* kind,uint64_t* id) {
+    auto* ref=static_cast<NativeWindowRef*>(value);if(!ref)return 0;
+    std::lock_guard<std::mutex> hold(ref->queue->lock);
+    *format=ref->queue->format;*kind=ref->queue->image?2:ref->queue->texture?1:0;*id=ref->queue->id;
+    return ref->queue->abandoned?0:1;
+}
 const AndroDosNativeWindowBridge native_window_bridge{native_window_acquire,native_window_release,native_window_size,
     native_window_next_frame,native_window_post,native_window_post_frame,record_stage,native_window_post_gpu,
-    native_window_retain,texture_create,texture_size,texture_abandon,texture_abandoned,texture_frame,texture_frame_release,native_window_same};
+    native_window_retain,texture_create,texture_size,texture_abandon,texture_abandoned,texture_frame,texture_frame_release,
+    native_window_same,image_create,window_surface,image_context,window_facts};
 // Window-gate evidence (ANDRODOS_ACTIVITY_HOST=2): the first two captured
 // frames in full (32-bit BGRA, zlib, base64), to compare a GPU run's frames
 // with the CPU run's pixel by pixel.

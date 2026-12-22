@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Original audio client sources for the Windows media host (AudioTrack JNI over the host audio server); a source snapshot is not build or runtime proof.",
+  "purpose": "Original audio client sources for the Windows media host (AudioTrack and AudioRecord JNI over the host audio server); a source snapshot is not build or runtime proof.",
   "archives": [
     {
       "project": "platform/system/media",
@@ -30,6 +30,14 @@
       "destination": "frameworks/base/core/jni/android_media_AudioTrack.h",
       "bytes": 1005,
       "sha256": "4a9d3181bd1f1a3b69c2f9f2211969df937d8733607be72232c1c1be2516a843"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioRecord.cpp",
+      "destination": "frameworks/base/core/jni/android_media_AudioRecord.cpp",
+      "bytes": 38646,
+      "sha256": "ec2163942ec11cfbd3b972e883fb97173b37b9acddd5273e6e98649ba16c6182"
     },
     {
       "project": "platform/frameworks/base",

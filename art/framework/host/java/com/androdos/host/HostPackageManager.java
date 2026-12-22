@@ -45,8 +45,9 @@ import java.util.List;
  * {@code initForUser} would point at {@code /data/user/0}. Results are copies,
  * because in-process Binder hands objects to the caller without parceling.
  *
- * <p>Permission checks follow {@link HostPermissions}. Signing
- * certificates are not reported yet (the package is verified before it runs).
+ * <p>Permission checks follow {@link HostPermissions}. The app's signing
+ * certificates are read from its APK when somebody first asks for them, not
+ * verified again: the manager verified the APK before it was installed.
  */
 final class HostPackageManager extends IPackageManager.Default {
     static final String DESCRIPTOR = "android.content.pm.IPackageManager";
@@ -57,6 +58,7 @@ final class HostPackageManager extends IPackageManager.Default {
     private final PackageParser.Package parsed;
     private final ApplicationInfo placed;
     private final HostWebViewProvider webview;
+    private boolean certified;
 
     /**
      * {@code placed} is the launcher's ApplicationInfo with the engine's paths
@@ -78,7 +80,10 @@ final class HostPackageManager extends IPackageManager.Default {
      * what the system configuration declares: a pointer that is delivered as
      * touch (the configuration says TOUCHSCREEN_FINGER; without the feature apps
      * such as VLC take the PC for a television), both orientations, a sound
-     * output, and Wi-Fi, turned off ({@link HostWifiManager}).
+     * output, and Wi-Fi, turned off ({@link HostWifiManager}). Location when
+     * the engine offers the PC's ({@link HostLocationManager}), but no GPS
+     * receiver. A microphone while Windows has one ({@link HostMicrophone}).
+     * A webcam is asked about only when an app asks ({@link HostCamera}).
      */
     private static final java.util.Set<String> FEATURES = new java.util.TreeSet<>(java.util.Arrays.asList(
             PackageManager.FEATURE_TOUCHSCREEN, PackageManager.FEATURE_FAKETOUCH,
@@ -91,13 +96,20 @@ final class HostPackageManager extends IPackageManager.Default {
         if (webview != null) {
             names.add(PackageManager.FEATURE_WEBVIEW);
         }
+        if (HostMicrophone.present()) {
+            names.add(PackageManager.FEATURE_MICROPHONE);
+        }
+        if (HostLocationSource.available()) {
+            names.add(PackageManager.FEATURE_LOCATION);
+            names.add(PackageManager.FEATURE_LOCATION_NETWORK);
+        }
         names.addAll(HostSystemApps.features());
         return names;
     }
 
     @Override
     public boolean hasSystemFeature(String name, int version) {
-        boolean has = name != null && features().contains(name);
+        boolean has = name != null && (features().contains(name) || HostCamera.isFeature(name));
         HostLog.record("package.hasSystemFeature " + name + " -> " + has);
         return has;
     }
@@ -109,7 +121,9 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ParceledListSlice getSystemAvailableFeatures() {
         List<android.content.pm.FeatureInfo> list = new ArrayList<>();
-        for (String name : features()) {
+        java.util.Set<String> names = features();
+        names.addAll(HostCamera.features());
+        for (String name : names) {
             android.content.pm.FeatureInfo feature = new android.content.pm.FeatureInfo();
             feature.name = name;
             list.add(feature);
@@ -278,6 +292,22 @@ final class HostPackageManager extends IPackageManager.Default {
         return ours(packageName) ? applicationInfo(flags) : null;
     }
 
+    /** The app's signers (APK Signature Scheme v3, v2 or JAR), once; an app often checks its own. */
+    private void certificates() {
+        synchronized (parsed) {
+            if (certified || parsed.mSigningDetails != PackageParser.SigningDetails.UNKNOWN) {
+                return;
+            }
+            certified = true;
+            try {
+                PackageParser.collectCertificates(parsed, true);
+                HostLog.record("package.certificates scheme=" + parsed.mSigningDetails.signatureSchemeVersion);
+            } catch (PackageParser.PackageParserException | RuntimeException e) {
+                HostLog.record("package.certificates " + e);
+            }
+        }
+    }
+
     @Override
     public PackageInfo getPackageInfo(String packageName, long flags, int userId) {
         HostLog.record("package.getPackageInfo " + packageName + " flags=0x" + Long.toHexString(flags));
@@ -291,8 +321,11 @@ final class HostPackageManager extends IPackageManager.Default {
         if (!ours(packageName)) {
             return null;
         }
+        if ((flags & (PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES)) != 0) {
+            certificates();
+        }
         PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | MATCH_BOTH), 0L, 0L,
-                Collections.<String>emptySet(), states, 0);
+                HostPermissions.held(), states, 0);
         if (info == null) {
             return null;
         }

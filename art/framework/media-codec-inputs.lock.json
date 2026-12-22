@@ -1376,6 +1376,14 @@
     {
       "project": "platform/frameworks/av",
       "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmedia/mediarecorder.cpp",
+      "destination": "frameworks/av/media/libmedia/mediarecorder.cpp",
+      "bytes": 27714,
+      "sha256": "c61703313de5c57f0ce65fc7e2df7e75677fb429af52aba878fe2d7269c080b6"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
       "file": "media/libmedia/BufferingSettings.cpp",
       "destination": "frameworks/av/media/libmedia/BufferingSettings.cpp",
       "bytes": 1124,
@@ -1388,6 +1396,22 @@
       "destination": "frameworks/base/media/jni/android_media_MediaPlayer.cpp",
       "bytes": 56892,
       "sha256": "45afe4a40c91c11824fb76cd460407c3187bcdae548396f6062881c468b72bce"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/android_media_MediaRecorder.cpp",
+      "destination": "frameworks/base/media/jni/android_media_MediaRecorder.cpp",
+      "bytes": 33363,
+      "sha256": "60ea5005e8905e8cd7148e0d1129ca50356f0811b2dfe2ac87cdd78fe033b947"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_media_AudioErrors.h",
+      "destination": "frameworks/base/core/jni/android_media_AudioErrors.h",
+      "bytes": 1915,
+      "sha256": "1ed0ee27aed6e036586734d566128c6d1887601c2f48aedb60f6094422932fbe"
     },
     {
       "project": "platform/frameworks/base",

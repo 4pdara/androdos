@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The camera fixture (scripts/camera-windows-tests.py): what a photo app and
+     a barcode scanner do with a camera and an ImageReader. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.camerafixture">
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+  <application android:label="AndroDos camera" android:debuggable="true" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.camerafixture.CameraActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

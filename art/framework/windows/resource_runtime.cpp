@@ -53,6 +53,7 @@ int AndroDosAdoptAssetDescriptor(int descriptor) {
 }
 }  // namespace android
 bool AndroDosInstallResourceDiagnostics();
+bool AndroDosRegisterStrictJar(JNIEnv*);
 #if defined(ANDRODOS_CPU_GRAPHICS)
 bool AndroDosCheckCpuRaster();
 bool AndroDosRegisterGeometry(JNIEnv*);
@@ -80,6 +81,9 @@ bool AndroDosRegisterSqlite(JNIEnv*);
 #if defined(ANDRODOS_MEDIA)
 bool AndroDosRegisterAudio(JNIEnv*);
 bool AndroDosRegisterCamera(JNIEnv*);
+bool AndroDosRegisterCameraHost(JNIEnv*);
+bool AndroDosRegisterCameraMetadata(JNIEnv*);
+bool AndroDosRegisterImageReader(JNIEnv*);
 #endif
 #if defined(ANDRODOS_APP_GL)
 bool AndroDosRegisterAppGl(JNIEnv*);
@@ -114,6 +118,8 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     if(android::register_android_content_res_ApkAssets(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_AssetManager(env)!=JNI_OK || env->ExceptionCheck())return 1;
     if(android::register_android_content_XmlBlock(env)!=JNI_OK || env->ExceptionCheck())return 1;
+    // Old apps' JAR (v1) signatures (strict_jar.cpp).
+    if(!AndroDosRegisterStrictJar(env))return 1;
 #if defined(ANDRODOS_SQLITE)
     // A3: original SQLite JNI (sqlite_runtime.cpp).
     if(!AndroDosRegisterSqlite(env))return 1;
@@ -121,8 +127,8 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
 #if defined(ANDRODOS_MEDIA)
     // Media host: the original AudioTrack JNI over the host audio server (audio_runtime.cpp).
     if(!AndroDosRegisterAudio(env))return 1;
-    // android.hardware.Camera on a device with no camera (camera_runtime.cpp).
-    if(!AndroDosRegisterCamera(env))return 1;
+    // The PC's camera (CAMERA-HOST.md): android.hardware.Camera, the engine's pictures, camera2's metadata and ImageReader.
+    if(!AndroDosRegisterCamera(env) || !AndroDosRegisterCameraHost(env) || !AndroDosRegisterCameraMetadata(env) || !AndroDosRegisterImageReader(env))return 1;
 #endif
 #if defined(ANDRODOS_APP_GL)
     // EGL and OpenGL ES for apps: the original GL JNI over the app GL layer (app_gl.cpp).

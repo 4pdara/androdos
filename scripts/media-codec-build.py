@@ -30,7 +30,7 @@ the same extractors and components and prints the SHA-256 of the PCM: the
 bit-exactness reference for the Windows product runs. A build is not runtime
 proof.
 """
-import argparse, concurrent.futures, glob, hashlib, importlib.util, json, os, re, shutil, subprocess, sys
+import argparse, concurrent.futures, glob, hashlib, importlib.util, json, math, os, re, shutil, struct, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,14 +167,13 @@ def units(src, target='windows'):
         return [f for f in flags if f.startswith(('-D', '-U', '-f', '-O', '-m')) and not f.startswith(('-fPIC', '-fvisibility', '-fexceptions'))]
     av = src / AV
 
-    # libFraunhoferAAC: the decoder half of its sources (the encoders are not built).
-    aac = src / 'external/aac'; m = bp(src, 'external/aac/Android.bp', 'libFraunhoferAAC')
-    decoders = [p for p in m['srcs'] if not p.startswith(('libAACenc/', 'libSBRenc/', 'libSACenc/', 'libMpegTPEnc/'))]
+    # libFraunhoferAAC: its decoder, and its encoder for MediaRecorder (player/recorder_writer.cpp).
+    aac = src / 'external/aac'; m = m_aac = bp(src, 'external/aac/Android.bp', 'libFraunhoferAAC')
     # On LLP64 Windows the FDK must take its 64-bit data-model branch (LONG as
     # INT), the branch Android x86_64 and the Linux reference take; MinGW does
     # not predefine __LP64__, so the FDK units get it (no other header of
     # theirs depends on it).
-    add('aac', aac, expand(aac, decoders), 'c++', defines(m['cflags']) + (['-D__LP64__'] if target == 'windows' else []),
+    add('aac', aac, expand(aac, m['srcs']), 'c++', defines(m['cflags']) + (['-D__LP64__'] if target == 'windows' else []),
         [aac / d for d in m['export_include_dirs']])
     # libstagefright_mp3dec
     mp3 = av / 'module/codecs/mp3dec'; m = bp(src, AV + '/module/codecs/mp3dec/Android.bp', 'libstagefright_mp3dec')
@@ -339,6 +338,9 @@ def units(src, target='windows'):
     add('ndk', av / 'libmedia', ['NdkMediaErrorPriv.cpp', 'NdkMediaFormatPriv.cpp'], 'c++', ['-DEXPORT='])
     # Host code standing in for services, HALs and kernel interfaces (see the header).
     add('host', HOST, ['media_modules.cpp', 'dmabuf_heap.cpp', 'binder_media.cpp', 'media_host.cpp', 'c2_graphic.cpp', 'video_output.cpp'], 'c++', ['-D__ANDROID__'])
+    # MediaRecorder's encoder and file (the JNI's MediaCodec.h stand-in first, as for the muxer).
+    add('host', HOST / 'player', ['recorder_writer.cpp'], 'c++', ['-D__ANDROID__'],
+        [HOST / 'jni', stagefright, stagefright / 'include'] + [aac / d for d in m_aac['export_include_dirs']])
     if target == 'windows':
         add('host', HOST / 'win32', ['posix_compat.cpp', 'mman.cpp'], 'c++', [])
         add('host', HOST / 'jni', ['guest_fd.cpp'], 'c++', [])
@@ -424,6 +426,47 @@ def ffmpeg_pictures(ffmpeg, path):
                           capture_output=True, timeout=300)
     require(proc.returncode == 0, 'FFmpeg could not decode %s: %s' % (path, proc.stderr[-2000:]))
     return len(proc.stdout), hashlib.sha256(proc.stdout).hexdigest()
+
+
+def tone(samples, rate, channels, channel, hertz):
+    """The level (0 to 1, full scale) of one frequency in 16-bit PCM."""
+    pcm = struct.unpack('<%dh' % (len(samples) // 2), samples)[channel::channels]
+    # The middle second: whole periods, away from the encoder's start and end.
+    middle = pcm[len(pcm) // 2 - rate // 2:len(pcm) // 2 - rate // 2 + rate]
+    sine = sum(v * math.sin(2 * math.pi * hertz * i / rate) for i, v in enumerate(middle))
+    cosine = sum(v * math.cos(2 * math.pi * hertz * i / rate) for i, v in enumerate(middle))
+    return math.hypot(sine, cosine) * 2 / len(middle) / 32768
+
+
+def recorded_tone(tool, out):
+    """What MediaRecorder writes with (player/recorder_writer.cpp), checked by
+    decoding it: three seconds of the microphone's test tone (1000 Hz, a
+    quarter of full scale in the first channel, an eighth in the second)."""
+    folder = out / 'recorded'
+    if folder.exists(): shutil.rmtree(folder)
+    folder.mkdir()
+    proc = subprocess.run([str(tool), '--record-tone', str(folder)], capture_output=True, text=True, timeout=300)
+    (out / 'recorded.log').write_text(proc.stdout + proc.stderr)
+    require(proc.returncode == 0, 'The recorder writer failed: ' + proc.stdout[-2000:])
+    files = sorted(f for f in folder.iterdir())
+    pcm = folder / 'pcm'; pcm.mkdir()
+    proc = subprocess.run([str(tool), '--dump', str(pcm), *map(str, files)], capture_output=True, text=True, timeout=300)
+    (out / 'recorded-decode.log').write_text(proc.stdout + proc.stderr)
+    require(proc.returncode == 0, 'The recorded files do not decode: ' + proc.stdout[-2000:])
+    rows = parse_reference(proc.stdout)
+    require(sorted(rows) == [f.name for f in files] and len(files) == 6, 'The recorded files do not all decode')
+    for file in files:
+        row = rows[file.name]; data = (pcm / (file.name + '.pcm')).read_bytes()
+        row['seconds'] = round(len(data) / 2 / row['channels'] / row['rate'], 3)
+        row['levels'] = [round(tone(data, row['rate'], row['channels'], c, 1000), 4) for c in range(row['channels'])]
+        # All of the sound, and at most four access units more (the encoder's delay and the last unit's rest).
+        unit = (2048 if '-he-' in file.name else 1024) / row['rate']
+        require(3 <= row['seconds'] <= 3 + 4 * unit, '%s: %s seconds' % (file.name, row['seconds']))
+        mono = '-mono' in file.name  # SBR streams may decode as two equal channels
+        for channel, level in enumerate(row['levels']):
+            expected = 0.25 if channel == 0 or mono else 0.125
+            require(abs(level - expected) < expected * 0.1, '%s: the tone at %s in channel %d' % (file.name, level, channel))
+    return rows
 
 
 def main():
@@ -530,10 +573,12 @@ def main():
             report['jni_patch'] = {'patch_sha256': sha(patch), 'files': changes}
             # Milestone 3: MediaMuxer's JNI, its table through MAKE_JNI_NATIVE_METHOD
             # (windows-media-muxer-jni.patch, made by jni-table-convert.py; nothing else changes).
-            # ... and MediaPlayer's (windows-media-player-jni.patch, the same tool).
+            # ... and MediaPlayer's and MediaRecorder's (windows-media-player-jni.patch,
+            # windows-media-recorder-jni.patch, the same tool).
             milestone3_members = []
             for key, file_name, expected in [('jni_muxer_patch', 'windows-media-muxer-jni.patch', ['android_media_MediaMuxer.cpp']),
-                                              ('jni_player_patch', 'windows-media-player-jni.patch', ['android_media_MediaPlayer.cpp'])]:
+                                              ('jni_player_patch', 'windows-media-player-jni.patch', ['android_media_MediaPlayer.cpp']),
+                                              ('jni_recorder_patch', 'windows-media-recorder-jni.patch', ['android_media_MediaRecorder.cpp'])]:
                 extra_patch = ROOT / 'art/framework' / file_name
                 extra_members = re.findall(r'^--- a/(.+)$', extra_patch.read_text(), re.M)
                 require(extra_members == expected, 'Unexpected JNI patch members: ' + file_name)
@@ -549,7 +594,7 @@ def main():
             jni_dirs = [HOST / 'jni', jni, ROOT / 'art/framework/windows', ROOT / 'art/windows/java', src / 'external/piex', src / 'frameworks/base/core/jni/include']
             for name in ['android_media_MediaCodec.cpp', 'android_media_MediaExtractor.cpp', 'android_media_MediaCodecList.cpp',
                          'android_media_Streams.cpp', 'android_media_MediaDataSource.cpp', 'android_media_MediaMuxer.cpp',
-                         'android_media_MediaPlayer.cpp', 'android_media_SyncParams.cpp']:
+                         'android_media_MediaPlayer.cpp', 'android_media_MediaRecorder.cpp', 'android_media_SyncParams.cpp']:
                 flags = ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI']
                 # Its access check of the app's descriptor (jni/guest_fd.cpp).
                 if name == 'android_media_MediaMuxer.cpp': flags.append('-Dfcntl=AndroDosMediaGuestFcntl')
@@ -557,7 +602,11 @@ def main():
                 # called by the host's (jni/media_jni.cpp).
                 if name == 'android_media_MediaPlayer.cpp': flags.append('-DJNI_OnLoad=AndroDosMediaPlayerJniOnLoad')
                 selected.append({'name': 'media-jni/' + name, 'path': jni / name, 'lang': 'c++', 'flags': flags,
-                                 'includes': jni_dirs + [src / AV / 'libmediaplayerservice/include']})
+                                 'includes': jni_dirs + [src / AV / 'libmediaplayerservice/include', src / 'frameworks/base/core/jni']})
+            # libmedia's MediaRecorder client, over the host recorder
+            # (jni/media_recorder.cpp). It looks at the app's descriptor (jni/guest_fd.cpp).
+            selected.append({'name': 'media-jni-lib/mediarecorder.cpp', 'path': src / AV / 'libmedia/mediarecorder.cpp', 'lang': 'c++',
+                             'flags': ['-D__ANDROID__', '-Dfcntl=AndroDosMediaGuestFcntl'], 'includes': jni_dirs})
             # libmedia's codec information (MediaCodecInfo and the native
             # capabilities) and libstagefright's list writer, as the platform
             # libraries they are (not APEX).
@@ -605,9 +654,9 @@ def main():
                                  'includes': [soundpool] + jni_dirs})
             selected.append({'name': 'media-jni-lib/roundup.c', 'path': src / 'system/media/audio_utils/roundup.c', 'lang': 'c',
                              'flags': [], 'includes': []})
-            for name in ['media_codec.cpp', 'media_codec_list.cpp', 'media_jni.cpp', 'parcel_forms.cpp', 'audio_output.cpp']:
+            for name in ['media_codec.cpp', 'media_codec_list.cpp', 'media_jni.cpp', 'parcel_forms.cpp', 'audio_output.cpp', 'media_recorder.cpp']:
                 selected.append({'name': 'media-jni-host/' + name, 'path': HOST / 'jni' / name, 'lang': 'c++',
-                                 'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI'], 'includes': jni_dirs})
+                                 'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI'], 'includes': [HOST / 'player'] + jni_dirs})
             selected.append({'name': 'media-jni-host/ndk_host.cpp', 'path': HOST / 'jni/ndk_host.cpp', 'lang': 'c++',
                              'flags': ['-D__ANDROID__'] + ndk_flags, 'includes': jni_dirs + [src / AV / 'ndk']})
         else:
@@ -731,6 +780,7 @@ def main():
         require(proc.returncode == 0, 'Reference link failed: ' + proc.stderr[-6000:])
         report['linked'] = True
         report['reference'] = {'file': tool.name, 'bytes': tool.stat().st_size, 'sha256': sha(tool)}
+        if a.target == 'linux': report['recorded'] = recorded_tone(tool, out)
         if a.reference_media:
             # The bit-exactness reference: the PCM the original decoders give
             # on Linux for each test sound (MEDIA-HOST.md).

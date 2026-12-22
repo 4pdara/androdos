@@ -24,7 +24,7 @@ try
         arguments.RemoveRange(dpiIndex, 2);
     }
     if (arguments.Count == 0) throw new ArgumentException(
-        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
+        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | notifications ID [allowed|denied|ask] | device ID [microphone|location|camera allowed|denied|ask] | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
         "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
         "window sets the app's window mode (auto: phone, on its side for landscape-locked apps, regular for tablet-only apps; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
@@ -83,6 +83,28 @@ try
                 var changed = await library.SetWindowModeAsync(windowed.Id, AppWindowModes.Parse(Arg(2)));
                 Print(new { changed.Id, Window = changed.WindowMode.ToString(), Engine = AppWindowModes.EngineName(changed.WindowMode) });
             }
+            break;
+        case "device":
+            // The user's decisions about the PC's microphone, location and camera for an app (docs: DEVICE-ACCESS.md).
+            var owner = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");
+            if (arguments.Count > 2)
+                DeviceAccess.Set(library.Paths, owner, DeviceAccess.Parse(Arg(2)), Arg(3).ToLowerInvariant() switch
+                {
+                    "allowed" => DeviceDecision.Allowed, "denied" => DeviceDecision.Denied, "ask" => DeviceDecision.Unasked,
+                    _ => throw new ArgumentException("device takes allowed, denied or ask.")
+                });
+            Print(DeviceAccess.Read(library.Paths, owner).ToDictionary(x => DeviceAccess.EngineName(x.Key), x => x.Value.ToString().ToLowerInvariant()));
+            break;
+        case "notifications":
+            // notifications ID [allowed|denied|ask]: whether an app may show notifications in Windows.
+            var notifier = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");
+            if (arguments.Count > 2)
+                AppNotifications.Set(library.Paths, notifier, Arg(2).ToLowerInvariant() switch
+                {
+                    "allowed" => DeviceDecision.Allowed, "denied" => DeviceDecision.Denied, "ask" => DeviceDecision.Unasked,
+                    _ => throw new ArgumentException("notifications takes allowed, denied or ask.")
+                });
+            Print(new { notifications = AppNotifications.Read(library.Paths, notifier).ToString().ToLowerInvariant() });
             break;
         case "report":
             // report <app-id> <target.zip> [note]: explicit problem report for one app, to send to the developers.

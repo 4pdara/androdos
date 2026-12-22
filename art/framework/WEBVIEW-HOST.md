@@ -561,9 +561,30 @@ How it works:
   A page's Content-Security-Policy governs these requests, which it does not
   on Android: a page that allows only its own address (Tauri, Cordova and
   others write `connect-src 'self'`) is called at its own address instead
-  (`/__androdos_bridge__/`, answered by the provider, never sent). Not
-  covered: a policy that allows not even that (`connect-src 'none'`), and
-  such a page under a service worker.
+  (`/__androdos_bridge__/`, answered by the provider, never sent). Where the
+  policy allows not even that (`connect-src 'none'`), or a service worker
+  would get the request, the call goes as a `prompt()` whose message starts
+  with a random key of the view: the provider answers it itself on the
+  JavaBridge thread and nobody sees it ("Script dialogs"). It opens nothing
+  new: every frame has the object anyway, and a page that learns the key can
+  make only the same calls. Not covered: a frame that may not show dialogs
+  either (a sandbox without `allow-modals`; Chromium also lets no frame of
+  another site than its page show one).
+- **Script dialogs** (22 December 2026): `alert`, `confirm`, `prompt` and the
+  question before a page is left (WebView2's `ScriptDialogOpening`; its own
+  dialogs are off) go to the app's `WebChromeClient` (`onJsAlert`,
+  `onJsConfirm`, `onJsPrompt`, `onJsBeforeUnload`) on the `WebView`'s thread
+  while the page waits. When the client returns false, Android's own dialog
+  shows (`JsDialogHelper`); without a client, or outside an activity, the
+  answer is cancel, as on a phone.
+  Gate: `assets/dialogs.html` of the fixture, with pixels of the page under
+  Android's dialog. Not run on Windows yet; the page and the interface's
+  script ran in Chrome 158 on Linux, with DevTools answering the dialogs.
+- **The app's dialogs and popups over the page:** they are drawn in the
+  activity's window, so the page's child window gets holes where they are
+  (`SetWindowRgn`), and takes no mouse while one of them takes every touch.
+  The view looks when its window loses or gets the focus and ten times a
+  second while something is over it.
 - **Input:** a click or a touch the window's input path gives the
   `WebView` (the engine's Android `MotionEvent`s) reaches the page as
   trusted mouse input through the DevTools protocol
@@ -840,8 +861,10 @@ renders the pages.
 Honest limits of the provider as gated; none is hidden by a check.
 
 - **Drawing order.** The page is a Win32 child window over the activity's
-  window: Android views drawn over a WebView (a floating button, a snackbar,
-  a dialog's dim layer) are under the page, not over it. View transforms
+  window: Android views drawn over a WebView (a floating button, a snackbar)
+  and a dialog's dim layer are under the page, not over it; dialogs and
+  popups are over it, but one that never takes the focus only once something
+  else redraws the activity. View transforms
   (`setTranslationX`, scale, rotation), `setAlpha` and clipping by a
   scrolling parent are not applied to the page; the child follows the view's
   position, size and visibility only.

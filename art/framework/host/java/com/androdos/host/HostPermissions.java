@@ -4,9 +4,13 @@ package com.androdos.host;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
+import android.content.pm.PermissionInfo;
 import android.net.Uri;
+import android.os.Build;
 
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -19,11 +23,22 @@ import java.util.Set;
  * requests. Its "external
  * storage" is a directory inside its own AppContainer data
  * ({@link HostStorageManager}): no other app's or the user's files are behind
- * it, so all-files access reaches only what the app owns. Every other
+ * it, so all-files access reaches only what the app owns. RECORD_AUDIO, the two
+ * location permissions and CAMERA, when requested in the manifest, are the
+ * Windows user's decision for this app ({@link HostDeviceAccess}). There is one
+ * decision for location: an app that requests only the coarse permission holds
+ * only that one. POST_NOTIFICATIONS is the user's decision too
+ * ({@link HostNotifications}). Every other
  * permission is denied until the host implements what it guards; the Windows
  * AppContainer stays the real boundary either way. URI permissions hold
  * for the app's own providers and for the shared-storage documents it picked
  * ({@link HostUriGrants}).
+ *
+ * <p>An app for API 22 or older ({@link #beforeRuntimePermissions}) was given
+ * at installation everything it requests that is normal or dangerous, and
+ * neither checks nor asks later, so it holds those here too. That opens
+ * nothing: what the host does not implement stays absent, and a device is
+ * asked about when the app first uses it ({@link HostDeviceAccess#use}).
  *
  * <p>With system apps ({@link HostSystemApps}, art/framework/SYSTEM-APPS.md):
  * the app also gets the normal permissions they define that it requests (as
@@ -43,9 +58,13 @@ final class HostPermissions {
     }
     private static final Object LOCK = new Object();
     private static final Set<String> granted = new HashSet<>();
+    /** What the manifest requests of the devices the user decides about. */
+    private static final Set<String> devices = new HashSet<>();
     private static final Set<String> authorities = new HashSet<>();
     private static int uid = -1;
     private static String packageName;
+    private static boolean old;
+    private static boolean notifications;
 
     private HostPermissions() {}
 
@@ -53,10 +72,18 @@ final class HostPermissions {
         synchronized (LOCK) {
             uid = appUid;
             packageName = parsed.packageName;
+            old = parsed.applicationInfo.targetSdkVersion < Build.VERSION_CODES.M;
+            // An app made before Android 13 has it without requesting it.
+            notifications = parsed.requestedPermissions.contains(HostNotifications.PERMISSION)
+                    || parsed.applicationInfo.targetSdkVersion < Build.VERSION_CODES.TIRAMISU;
             granted.clear();
+            devices.clear();
             authorities.clear();
+            Map<String, Integer> levels = old ? HostSystemApps.platformLevels() : Collections.<String, Integer>emptyMap();
             for (String permission : parsed.requestedPermissions) {
-                if (POLICY.contains(permission) || HostSystemApps.grantsClient(permission)) {
+                if (HostDeviceAccess.device(permission) != null) {
+                    devices.add(permission);
+                } else if (POLICY.contains(permission) || HostSystemApps.grantsClient(permission) || installed(levels.get(permission))) {
                     granted.add(permission);
                 }
             }
@@ -68,6 +95,62 @@ final class HostPermissions {
                 }
             }
         }
+        for (String permission : parsed.requestedPermissions) {
+            String device = HostDeviceAccess.device(permission);
+            if (device != null) {
+                HostDeviceAccess.check(device);  // known before the app's first question occupies the engine
+            }
+        }
+    }
+
+    /** Whether the platform gave an app before runtime permissions this one at installation. */
+    private static boolean installed(Integer level) {
+        if (level == null) {
+            return false;
+        }
+        int base = level & PermissionInfo.PROTECTION_MASK_BASE;
+        return base == PermissionInfo.PROTECTION_NORMAL || base == PermissionInfo.PROTECTION_DANGEROUS
+                || (level & PermissionInfo.PROTECTION_FLAG_PRE23) != 0;
+    }
+
+    /** An app for API 22 or older: it holds what it requests and never asks. */
+    static boolean beforeRuntimePermissions() {
+        synchronized (LOCK) {
+            return old;
+        }
+    }
+
+    /** The device behind a permission the app's manifest requests, or null. */
+    static String device(String permission, int callerUid) {
+        synchronized (LOCK) {
+            return permission != null && callerUid == uid && devices.contains(permission) ? HostDeviceAccess.device(permission) : null;
+        }
+    }
+
+    /** Whether this is the app's permission to show notifications, which the user decides about. */
+    static boolean notifications(String permission, int callerUid) {
+        synchronized (LOCK) {
+            return notifications && callerUid == uid && HostNotifications.PERMISSION.equals(permission);
+        }
+    }
+
+    /** The requested permissions the app holds now (PackageInfo's REQUESTED_PERMISSION_GRANTED). */
+    static Set<String> held() {
+        Set<String> result;
+        Set<String> decided;
+        int own;
+        synchronized (LOCK) {
+            result = new HashSet<>(granted);
+            decided = new HashSet<>(devices);
+            own = uid;
+        }
+        decided.add(HostNotifications.PERMISSION);
+        for (String permission : decided) {
+            if (holds(permission, own)) {
+                result.add(permission);
+            }
+        }
+        return result;
     }
 
     static boolean holds(String permission, int callerUid) {
@@ -75,6 +158,13 @@ final class HostPermissions {
             if (permission != null && callerUid == uid && granted.contains(permission)) {
                 return true;
             }
+        }
+        if (notifications(permission, callerUid)) {
+            return HostNotifications.enabled();
+        }
+        String device = device(permission, callerUid);
+        if (device != null) {
+            return beforeRuntimePermissions() || HostDeviceAccess.ALLOWED.equals(HostDeviceAccess.check(device));
         }
         return permission != null && HostSystemApps.holds(callerUid, permission);
     }
@@ -98,6 +188,13 @@ final class HostPermissions {
         synchronized (LOCK) {
             return uri != null && callerUid == uid && (authorities.contains(uri.getAuthority()) || HostUriGrants.holds(uri))
                     ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+        }
+    }
+
+    /** The app's package name. */
+    static String packageName() {
+        synchronized (LOCK) {
+            return packageName;
         }
     }
 

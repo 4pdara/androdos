@@ -184,6 +184,8 @@ public sealed class LibraryService(AppPaths paths,
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
         Directory.CreateDirectory(paths.Data(app));
+        try { DeviceAccess.WriteName(paths, app); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
         var process = start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
@@ -242,6 +244,7 @@ public sealed class LibraryService(AppPaths paths,
             JsonFiles.Save(paths.CatalogFile, apps);
             var used = apps.SelectMany(Files).ToHashSet(StringComparer.Ordinal);
             var unused = Files(app).Where(x => !used.Contains(x)).ToList();
+            AppNotifications.Forget(app);
             return await Task.Run(() => unused.Aggregate(FileTree.Delete(paths.Data(app)), (all, digest) => FileTree.Delete(paths.Apk(digest)) && all), CancellationToken.None);
 
             static IEnumerable<string> Files(ManagedApp x) => (x.Splits ?? []).Prepend(x.Sha256);

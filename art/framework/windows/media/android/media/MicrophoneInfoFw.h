@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
 // The android.media.MicrophoneInfoFw parcelable (AIDL-generated on Android,
-// av-types-aidl). libmedia's mediarecorder.h names it for
-// MediaRecorder::getActiveMicrophones, which this engine does not serve
-// (no audio capture); MediaMuxer's writers include that header for its
-// output formats and recorder events only (milestone 3).
+// av-types-aidl). AudioRecord's and MediaRecorder's getActiveMicrophones name
+// it; the host does not describe the microphone this way and fills none
+// (audio_record.cpp).
 #pragma once
 #include <cstdint>
 #include <string>

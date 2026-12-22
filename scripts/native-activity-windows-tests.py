@@ -52,7 +52,7 @@ def play(mode, engine, runtime, apk, framework, root, out, ui):
         return pick.read_report(files / 'game.txt').get(key)
     shutil.rmtree(root, ignore_errors=True)
     started = time.time()
-    proc, output, readers = apps.start(engine, runtime, apk, framework, root, None if mode == 'cpu' else mode, APP_ID)
+    proc, output, readers = apps.start(engine, runtime, apk, framework, root, None if mode == 'cpu' else mode, app=APP_ID)
     alive = lambda: proc.poll() is None
     try:
         shown = ui.window(420)

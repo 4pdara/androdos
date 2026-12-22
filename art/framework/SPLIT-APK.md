@@ -155,6 +155,29 @@ splits but not the ABI split (refused, reported).
   `Os.mmap` for owned files (v2/v3 digests) were missing; the sample's
   sources keep LF on Windows checkouts (their hashes are checked).
 
+## JAR signatures
+
+An app for API 29 or older may have a JAR (v1) signature alone, as every app had
+before Android 7. The manager verifies it (`src/AndroDos.Core/JarSignature.cs`)
+and refuses one for API 30 or newer, as Android does.
+
+In the engine the original `ApkSignatureVerifier` reads such an APK through
+`StrictJarFile`, whose five natives AndroDosFrameworkResources.dll registers
+(`art/framework/windows/strict_jar.cpp`, over the pinned libziparchive). It is
+used for a set, and when an app reads signing certificates from
+`PackageManager`, which many old apps do to check their own.
+
+Test: `scripts/old-app-windows-tests.py`, fixture `samples/art-old` built by
+`scripts/old-app-fixture.py`: target API 22, signed by the SDK's apksigner with
+SHA-1 digests, as one APK and as a set, a set changed after signing (refused),
+and the same app for API 30 (refused by the manager). Not run on Windows yet
+(22 December 2026).
+
+Apps for API 27 or older get the `org.apache.http.legacy` library (Apache
+HttpClient) from Android without asking. The engine does not have it, so an app
+that uses those classes without its own copy fails with `NoClassDefFoundError`;
+the fixture records it as `apache_http`.
+
 ## Limits
 
 - One APK alone is not checked against `isSplitRequired` (a phone refuses

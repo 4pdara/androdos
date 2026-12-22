@@ -168,6 +168,10 @@ public partial class MainWindow : Window
         DetailsPage.WorksReportRequested += OpenWorksReportDialog;
         DetailsPage.WindowModeRequested += async (app, mode) => await SetWindowModeAsync(app, mode);
         DetailsPage.WindowResetRequested += ResetWindowPlacement;
+        DetailsPage.DeviceDecisionRequested += SetDeviceDecision;
+        DetailsPage.NotificationDecisionRequested += SetNotificationDecision;
+        // The engine's question may have been answered while the manager was behind the app's window.
+        Activated += (_, _) => { if (!smokeRun && DetailsPage.IsVisible) DetailsPage.RefreshDevices(); };
 
         // Settings page events
         SettingsPage.EngineFolderSelected += OnEngineFolderSelected;
@@ -514,6 +518,48 @@ public partial class MainWindow : Window
         RefreshAll();
     }
 
+    // The decision about a device is the engine's file (Core.DeviceAccess); a running app sees it at its next use.
+    private void SetDeviceDecision(ManagedApp app, AppDevice device, DeviceDecision decision)
+    {
+        var name = device switch { AppDevice.Microphone => "המיקרופון", AppDevice.Location => "המיקום", _ => "המצלמה" };
+        try
+        {
+            DeviceAccess.Set(library.Paths, app, device, decision);
+            StatusText.Text = decision switch
+            {
+                DeviceDecision.Allowed => $"{name}: מותר ל\"{app.DisplayName}\".",
+                DeviceDecision.Denied => $"{name}: חסום ל\"{app.DisplayName}\".",
+                _ => $"{name}: \"{app.DisplayName}\" תישאל בפעם הבאה שתבקש."
+            };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "הפעולה לא הושלמה";
+            AppMessageDialog.ShowError(this, "לא ניתן לשמור את ההחלטה", error.Message);
+            DetailsPage.RefreshDevices();
+        }
+    }
+
+    private void SetNotificationDecision(ManagedApp app, DeviceDecision decision)
+    {
+        try
+        {
+            AppNotifications.Set(library.Paths, app, decision);
+            StatusText.Text = decision switch
+            {
+                DeviceDecision.Allowed => $"התראות: מותרות ל\"{app.DisplayName}\".",
+                DeviceDecision.Denied => $"התראות: חסומות ל\"{app.DisplayName}\".",
+                _ => $"התראות: \"{app.DisplayName}\" תישאל בפעם הבאה שתבקש."
+            };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "הפעולה לא הושלמה";
+            AppMessageDialog.ShowError(this, "לא ניתן לשמור את ההחלטה", error.Message);
+            DetailsPage.RefreshDevices();
+        }
+    }
+
     private void ResetWindowPlacement(ManagedApp app)
     {
         try
@@ -705,12 +751,10 @@ public partial class MainWindow : Window
         prefsStore.Save(prefs);
     }
 
-    private void OnDefaultPermissionsChanged(bool storage, bool network, bool camera, bool mic)
+    private void OnDefaultPermissionsChanged(bool storage, bool network)
     {
         prefs.DefaultStoragePermission = storage;
         prefs.DefaultNetworkPermission = network;
-        prefs.DefaultCameraPermission = camera;
-        prefs.DefaultMicrophonePermission = mic;
         prefsStore.Save(prefs);
     }
 
@@ -738,11 +782,11 @@ public partial class MainWindow : Window
 
     private void OpenAccessibilityDialog() => ShowLegalDialog(LegalTexts.AccessibilityTitle, LegalTexts.AccessibilityBody);
     private void OpenPrivacyDialog() => ShowLegalDialog(LegalTexts.PrivacyTitle, LegalTexts.PrivacyBody);
-    private void OpenTermsDialog() => ShowLegalDialog(LegalTexts.TermsTitle, LegalTexts.TermsBody);
+    private void OpenTermsDialog() => ShowLegalDialog(LegalTexts.TermsTitle, LegalTexts.TermsBody, licences: true);
 
-    private void ShowLegalDialog(string title, string body)
+    private void ShowLegalDialog(string title, string body, bool licences = false)
     {
-        var dialog = new LegalDocumentDialog(title, body) { Owner = this };
+        var dialog = new LegalDocumentDialog(title, body, licences) { Owner = this };
         dialog.ShowDialog();
     }
 
@@ -952,6 +996,11 @@ public partial class MainWindow : Window
                 WindowResetEnabled = false,
                 WindowModeCardLightRendered = false,
                 WindowModeCardDarkRendered = false,
+                DevicesUnrequested = "",
+                Notifications = "",
+                NotificationsAsked = "",
+                Devices = "",
+                DevicesCardRendered = false,
             };
 
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
@@ -977,9 +1026,22 @@ public partial class MainWindow : Window
                 var windowChecked = DetailsPage.CheckedWindowModeText;
                 var windowReset = DetailsPage.WindowResetEnabled;
                 var windowLight = CaptureElement(DetailsPage.WindowModeCardElement, smokeOutput + ".window-mode.light.png");
+                // The devices the user decides about (made-up decisions: nothing is saved).
+                DetailsPage.BringPermissionsIntoView();
+                var devicesUnrequested = DetailsPage.DeviceChoicesText;
+                var notifications = DetailsPage.NotificationChoicesText;
+                DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
+                DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), new Dictionary<AppDevice, DeviceDecision>
+                    { [AppDevice.Microphone] = DeviceDecision.Allowed, [AppDevice.Location] = DeviceDecision.Denied, [AppDevice.Camera] = DeviceDecision.Unasked });
+                await Task.Delay(150);
+                var devices = DetailsPage.DeviceChoicesText;
+                var notificationsAsked = DetailsPage.NotificationChoicesText;
+                var devicesLight = CaptureElement(DetailsPage.PermissionsCardElement, smokeOutput + ".devices.light.png");
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Dark);
                 await Task.Delay(200);
                 var windowDark = CaptureElement(DetailsPage.WindowModeCardElement, smokeOutput + ".window-mode.dark.png") && App.Theme.IsEffectiveDark;
+                var devicesDark = CaptureElement(DetailsPage.PermissionsCardElement, smokeOutput + ".devices.dark.png");
+                DetailsPage.RefreshDevices();
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
                 await Task.Delay(150);
 
@@ -1010,12 +1072,19 @@ public partial class MainWindow : Window
                     WindowResetEnabled = windowReset,
                     WindowModeCardLightRendered = windowLight,
                     WindowModeCardDarkRendered = windowDark,
+                    DevicesUnrequested = devicesUnrequested,
+                    Notifications = notifications,
+                    NotificationsAsked = notificationsAsked,
+                    Devices = devices,
+                    DevicesCardRendered = devicesLight && devicesDark,
                 };
             }
 
+            var licences = await CaptureLicencesAsync(smokeOutput);
             JsonFiles.Save(smokeOutput + ".json", new
             {
                 WindowRendered = true,
+                Licences = licences,
                 LibraryCount = AppsPage.DisplayedAppCount,
                 SettingsRendered = true,
                 LightThemeRendered = !App.Theme.IsEffectiveDark,

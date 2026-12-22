@@ -27,6 +27,13 @@ inline std::string toString(const DeviceIdVector& deviceIds) {
 
 class AudioSystem {
 public:
+    // What starts a recording (AudioRecord.start(MediaSyncEvent)).
+    enum sync_event_t {
+        SYNC_EVENT_SAME = -1,
+        SYNC_EVENT_NONE = 0,
+        SYNC_EVENT_PRESENTATION_COMPLETE,
+        SYNC_EVENT_CNT,
+    };
     class AudioDeviceCallback : public virtual RefBase {
     public:
         AudioDeviceCallback() {}
@@ -48,6 +55,9 @@ public:
     static void releaseAudioSessionId(audio_session_t, pid_t) {}
     // True while a track of the stream type is playing (AudioSystem.isStreamActive).
     static status_t isStreamActive(audio_stream_type_t stream, bool* state, uint32_t inPastMs);
+    // The bytes the input delivers at a time (20 ms, audio_record.cpp);
+    // BAD_VALUE for what it does not record, and without a microphone.
+    static status_t getInputBufferSize(uint32_t sampleRate, audio_format_t format, audio_channel_mask_t channelMask, size_t* buffSize);
     // Offloaded (DSP) playback of compressed audio, which libstagefright's
     // Utils asks about: the host server has no offload or direct outputs.
     static audio_offload_mode_t getOffloadSupport(const audio_offload_info_t&) { return AUDIO_OFFLOAD_NOT_SUPPORTED; }

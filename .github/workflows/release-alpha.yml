@@ -20,26 +20,26 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: 4pdara/androdos
-      TAG: v0.2.0-beta.5
-      TITLE: AndroDos 0.2.0 beta 5 (גרסת בדיקה)
+      TAG: v0.2.0-beta.6
+      TITLE: AndroDos 0.2.0 beta 6 (גרסת בדיקה)
       NOTES: docs/RELEASE-NOTES-0.2.md
       # Desktop manager: "Desktop manager on Windows (manual)", windows.yml. Its
       # Setup carries the engine installer below (same pin) and passed the
       # single-Setup job on windows-2022 and windows-2025.
-      DESKTOP_RUN: '50939629724'
-      DESKTOP_COMMIT: 0163c07161813000bd3f8a220a4f69b63ed6158b
-      DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.5-windows-x64
-      DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.5-x64.exe
-      DESKTOP_SETUP_SHA256: 87cab0f8e6181d311309659f8904b2e8d89a43cfb1f5d5e02e3589eefa5e54f2
-      DESKTOP_ZIP: AndroDos-0.2.0-beta.5-win-x64.zip
-      DESKTOP_ZIP_SHA256: adeda5c9a8a1765795af81ffffec2b49aa641b5282e4fd68a526a5fe01d3545d
+      DESKTOP_RUN: '51027161574'
+      DESKTOP_COMMIT: dbd3d8229ea3ef76a2a9ca7c9e638582f89c9471
+      DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.6-windows-x64
+      DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.6-x64.exe
+      DESKTOP_SETUP_SHA256: 30cb01fb1e71f55c64a3fc9e4acf4a5dececb227a7bdd5195e6607ca2141983b
+      DESKTOP_ZIP: AndroDos-0.2.0-beta.6-win-x64.zip
+      DESKTOP_ZIP_SHA256: 4cddbcd65458f3aeaa349f3682c72122255116532b3ac27b8b697db14ee4663d
       # Engine: installer-windows.yml on main, built from the owner bundle of
-      # the full gate 50911238620 (green on both hosts) and tested on both hosts.
-      ENGINE_RUN: '50928769062'
-      ENGINE_COMMIT: 68e2e0d26effd7c238fc8eeec047131fe60fb03d
+      # the full gate 50987100665 (green on both hosts) and tested on both hosts.
+      ENGINE_RUN: '51021857422'
+      ENGINE_COMMIT: 2982b83005a8aa074cb386972540483c2f391673
       ENGINE_ARTIFACT: androdos-engine-installer
-      ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.4-x64.exe
-      ENGINE_SETUP_SHA256: 5b513d5cc80423bb076b92fbcd149b34e5f8fb573a2ed0cab5c273c0f0bc3e55
+      ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.5-x64.exe
+      ENGINE_SETUP_SHA256: fd9af7fac44703b306f0c76ab97751b1d03aafe0a238f1acb925ffca4e665870
       # The tag goes on the commit this workflow runs from ($GITHUB_SHA, the
       # tip of main). The Actions token may not create a tag that would add or
       # change workflow files (HTTP 403, run 50761545576), so that commit's own

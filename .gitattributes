@@ -7,6 +7,7 @@ samples/art-webview/** text eol=lf
 samples/art-media-player/** text eol=lf
 samples/art-picker/** text eol=lf
 samples/art-apps/** text eol=lf
+samples/art-location/** text eol=lf
 samples/art-microg/** text eol=lf
 samples/art-split/** text eol=lf
 samples/art-system/** text eol=lf
@@ -14,5 +15,8 @@ art/windows/java/managed/** text eol=lf
 # Lockfile digests must be identical in Linux builders and Windows validators.
 art/framework/*.lock.json text eol=lf
 art/framework/system/*.xml text eol=lf
+# The licence texts are compared by SHA-256, and are shipped as they are.
+packaging/THIRD-PARTY-NOTICES.txt text eol=lf
+packaging/third-party-notices.lock.json text eol=lf
 # The media fixture's test sounds are binary (media-fixture.lock.json pins their bytes).
 samples/art-resource/assets/media/** -text

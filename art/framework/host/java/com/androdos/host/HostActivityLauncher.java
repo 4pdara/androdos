@@ -368,6 +368,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostAuthService.SERVICE, new HostAuthService().asBinder());
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
             HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
+            HostNotifications.install(app.targetSdkVersion);
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());
             // M3 app matrix (docs/APP-COMPATIBILITY.md): services real apps ask
             // for at start whose manager is null without them (each measured in
@@ -400,8 +401,10 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostDevicePolicyManager.SERVICE, new HostDevicePolicyManager().asBinder());
             // MediaSession (Auxio's and Transistor's playback services, matrix run 49278704350).
             HostServiceManager.register(HostMediaSessionService.SERVICE, new HostMediaSessionService().asBinder());
-            // LocationManager (Organic Maps' application, matrix run 49305481314): no location source.
+            // LocationManager (Organic Maps' application, matrix run 49305481314): the PC's location, through the engine.
             HostServiceManager.register(HostLocationManager.SERVICE, new HostLocationManager().asBinder());
+            // CameraManager: the PC's webcam, through the engine (art/framework/CAMERA-HOST.md).
+            HostServiceManager.register(HostCameraService.SERVICE, new HostCameraService().asBinder());
             // WifiManager (ConnectBot's terminal service, matrix run 49369399500): Wi-Fi turned off.
             HostServiceManager.register(HostWifiManager.SERVICE, new HostWifiManager().asBinder());
             // Apps see the volume where Android has it; the guest mount
@@ -494,6 +497,10 @@ public final class HostActivityLauncher {
     /** Runs on the activity's main thread. */
     static void post(Runnable task) {
         main.post(task);
+    }
+
+    static void postDelayed(Runnable task, long milliseconds) {
+        main.postDelayed(task, milliseconds);
     }
 
     static Configuration currentConfiguration() {

@@ -10,6 +10,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Process;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The permission and role requests an app starts (PermissionController's
  * GrantPermissionsActivity and RequestRoleActivity on a device):
@@ -20,8 +23,12 @@ import android.os.Process;
  * startActivity failed with ActivityNotFoundException (matrix run
  * 49181225572: Fossify Gallery, Etar, Fossify Launcher).
  *
- * <p>There is no prompt yet: the request is answered with the host's own
- * policy ({@link HostPermissions}), as the controller answers for a
+ * <p>For the microphone, location and camera the Windows user is asked, once
+ * per app and device, in the engine's own dialog ({@link HostDeviceAccess}),
+ * and in the same way for notifications ({@link HostNotifications});
+ * the answer reaches the app when the user gave it. Every other request is
+ * answered at once with the host's own policy ({@link HostPermissions}), as
+ * the controller answers for a
  * permission whose state is already decided. Each requested permission gets
  * the result {@link HostPermissions#check} gives the app (granted for the
  * policy's permissions it requested, denied for every other); a role request
@@ -66,6 +73,35 @@ final class HostPermissionRequest {
         resolved.activityInfo = info;
         resolved.match = 0x00108000;
         return resolved;
+    }
+
+    /**
+     * The devices the request is about that the user has not decided on yet,
+     * and the notifications; empty when {@link #answer} needs no question.
+     */
+    static List<String> toAsk(Intent intent) {
+        List<String> devices = new ArrayList<>();
+        String[] names = PackageManager.ACTION_REQUEST_PERMISSIONS.equals(intent.getAction())
+                ? intent.getStringArrayExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES) : null;
+        for (String name : names == null ? new String[0] : names) {
+            String device = HostPermissions.device(name, Process.myUid());
+            if (device != null && !devices.contains(device) && HostDeviceAccess.UNASKED.equals(HostDeviceAccess.check(device))) {
+                devices.add(device);
+            }
+            if (HostPermissions.notifications(name, Process.myUid()) && HostNotifications.unasked()) {
+                devices.add(HostNotifications.NAME);
+            }
+        }
+        return devices;
+    }
+
+    /** Asks the user about one of them, and waits. */
+    static void ask(String device) {
+        if (HostNotifications.NAME.equals(device)) {
+            HostNotifications.ask();
+        } else {
+            HostDeviceAccess.ask(device);
+        }
     }
 
     /** The result code and data of the request. */

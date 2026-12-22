@@ -5,7 +5,8 @@ key generated for this run, verifies the signatures and writes a manifest of
 every shipped file with its SHA-256.
 
 The payload is the bundle's engine (without its test programs), runtime and
-Framework, the run script (scripts/owner/owner-run-apk.ps1) and the license.
+Framework, the run script (scripts/owner/owner-run-apk.ps1), the license and
+the open source licences (packaging/THIRD-PARTY-NOTICES.txt).
 The WebView provider ships in the engine's own package format
 (AndroDosWebView.adpkg, which pins the provider's SHA-256; the engine checks
 it before it stages the provider for an app) with its WebView2 bridge, never
@@ -110,6 +111,7 @@ def payload_from_bundle(bundle,out,with_docs):
     require((out/'engine/AndroDos.Engine.exe').is_file() and (out/'runtime/AndroDosArtVm.dll').is_file() and list((out/'framework').glob('*.jar')),'The bundle has no engine, runtime or Framework')
     shutil.copy2(ROOT/'scripts/owner/owner-run-apk.ps1',out/'owner-run-apk.ps1')
     shutil.copy2(ROOT/'LICENSE',out/'LICENSE.txt')
+    shutil.copy2(ROOT/'packaging/THIRD-PARTY-NOTICES.txt',out/'THIRD-PARTY-NOTICES.txt')
     if with_docs:(out/'docs').mkdir();shutil.copy2(ROOT/'docs/INSTALLER.md',out/'docs/INSTALLER.md')
     return excluded
 
@@ -207,6 +209,9 @@ def main():
             entries=[{'file':f.relative_to(payload).as_posix(),'bytes':f.stat().st_size,'sha256':sha(f),'signed':f in signed} for f in files]
             manifest={'product':'AndroDos Engine','version':version,'signer_thumbprint':thumbprint,'files':entries}
             (payload/'install-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
+            # Every file that is not AndroDos' own is in the open source licences it ships with.
+            proc=subprocess.run([sys.executable,str(ROOT/'scripts/third-party-notices.py'),'--install-manifest',str(payload/'install-manifest.json')],capture_output=True,text=True,encoding='utf-8',timeout=300)
+            require(proc.returncode==0,'The open source licences do not cover the payload: %s'%(proc.stdout+proc.stderr)[-3000:])
             base='AndroDos-Engine-Setup-%s-x64'%version
             command='$q%s$q sign /fd SHA256 /sha1 %s /s My /d $qAndroDos Engine$q $f'%(signtool,thumbprint)
             started=time.time()

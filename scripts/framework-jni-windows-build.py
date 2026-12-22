@@ -205,9 +205,9 @@ def main():
         media=None;media_jni=None
         require(not a.media or (a.sqlite and graphics),'The audio JNI requires the SQLite profile (its Parcel bridge) and the graphics link (COM)')
         if a.media:
-            # Media host (art/framework/MEDIA-HOST.md): the original AudioTrack and
-            # AudioAttributes JNI (core/jni android_media_*) over the host
-            # AudioTrack and audio server (art/framework/windows/audio_*.cpp).
+            # Media host (art/framework/MEDIA-HOST.md): the original AudioTrack,
+            # AudioRecord and AudioAttributes JNI (core/jni android_media_*) over the
+            # host's classes, audio server and microphone (art/framework/windows/audio_*.cpp).
             media=Path(a.media).resolve();g=read(media/'report.json')
             require(g['verified'] and g['lock_sha256']==sha(ROOT/'art/framework/media-inputs.lock.json'),'Changed original audio sources')
             for row in read(media/'source-manifest.json'):
@@ -215,7 +215,7 @@ def main():
             media_jni=out/'media-jni';shutil.copytree(media/'source/frameworks/base/core/jni',media_jni)
             for header in sorted((media/'source/frameworks/base/media/jni').iterdir()):shutil.copyfile(header,media_jni/header.name)
             patch=ROOT/'art/framework/windows-audio-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
-            require(members==['android_media_AudioTrack.cpp','android_media_AudioAttributes.h'],'Unexpected audio patch members')
+            require(members==['android_media_AudioTrack.cpp','android_media_AudioAttributes.h','android_media_AudioRecord.cpp'],'Unexpected audio patch members')
             changes=[{'file':name,'original_sha256':sha(media_jni/name)} for name in members]
             for mode in [['--dry-run'],[]]:
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=media_jni,capture_output=True,text=True,check=True);(out/('audio-patch-check.log' if mode else 'audio-patch.log')).write_text(proc.stdout+proc.stderr)
@@ -340,12 +340,12 @@ def main():
                         '-I',str(media/'source/system/media/audio/include')]
             flags+=['-DANDRODOS_MEDIA']
             media_flags=flags[:3]+media_dirs+flags[3:]
-            for name in ['android_media_AudioTrack.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp','AudioParameter.cpp']:
+            for name in ['android_media_AudioTrack.cpp','android_media_AudioRecord.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp','AudioParameter.cpp']:
                 entry_flags['media-jni/'+name]=media_flags
-            for name in ['audio_track.cpp','audio_runtime.cpp']:entry_flags['windows/'+name]=media_flags
+            for name in ['audio_track.cpp','audio_record.cpp','audio_runtime.cpp']:entry_flags['windows/'+name]=media_flags
             entry_flags['windows/audio_flinger.cpp']=media_flags+['-UNOGDI','-UNOUSER']  # COM and WASAPI headers
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
-        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp']]
+        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp','strict_jar.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         # libandroid.so's NDK asset API for apps' ELF libraries: the original
         # native/android/asset_manager.cpp beside the AssetManager JNI it reads,
@@ -422,9 +422,9 @@ def main():
             entries += [('sqlite-jni/'+name.replace('/','_'),sqlite_jni/name) for name in ['android_database_CursorWindow.cpp','android_database_SQLiteCommon.cpp','android_database_SQLiteConnection.cpp','android_database_SQLiteDebug.cpp','android_database_SQLiteGlobal.cpp','android_database_SQLiteRawStatement.cpp','androidfw/CursorWindow.cpp']]
             entries.append(('windows/sqlite_runtime.cpp',ROOT/'art/framework/windows/sqlite_runtime.cpp'))
         if a.media:
-            entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
+            entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioRecord.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
             entries.append(('media-jni/AudioParameter.cpp',media/'source/frameworks/av/media/libmediahelper/AudioParameter.cpp'))
-            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_flinger.cpp','audio_runtime.cpp','camera_runtime.cpp']]
+            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_record.cpp','microphone_client.cpp','audio_flinger.cpp','audio_runtime.cpp','camera_runtime.cpp','camera_host.cpp','camera_metadata.cpp','image_reader.cpp']]
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

@@ -20,5 +20,5 @@ target_link_options(AndroDosWebView2 PRIVATE /guard:cf /DYNAMICBASE /NXCOMPAT /H
 target_include_directories(AndroDosWebView2 PRIVATE "${WEBVIEW2_SDK}/build/native/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(AndroDosWebView2 PRIVATE
   "${WEBVIEW2_SDK}/build/native/x64/WebView2LoaderStatic.lib"
-  user32 ole32 oleaut32 shlwapi advapi32 version shell32)
+  user32 gdi32 ole32 oleaut32 shlwapi advapi32 version shell32)
 set_property(TARGET AndroDosWebView2 PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")

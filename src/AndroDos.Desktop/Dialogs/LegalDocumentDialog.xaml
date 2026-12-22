@@ -90,12 +90,22 @@
             BorderThickness="0,1,0,0"
             Padding="22,14">
       <StackPanel>
-      <Button Content="סגור"
-              Style="{StaticResource PrimarySmallButtonStyle}"
-              HorizontalAlignment="Left"
-              IsCancel="True"
-              Click="Close_Click"
-              AutomationProperties.Name="סגור מסמך" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+        <Button Content="סגור"
+                Style="{StaticResource PrimarySmallButtonStyle}"
+                IsCancel="True"
+                Click="Close_Click"
+                AutomationProperties.Name="סגור מסמך" />
+        <!-- Only on the terms of use -->
+        <Button x:Name="LicencesButton"
+                Content="רישיונות קוד פתוח"
+                Style="{StaticResource SecondarySmallButtonStyle}"
+                Margin="10,0,0,0"
+                Visibility="Collapsed"
+                Click="Licences_Click"
+                AutomationProperties.Name="רישיונות קוד פתוח"
+                AutomationProperties.HelpText="פותח חלון עם הרכיבים והרישיונות שלהם" />
+      </StackPanel>
           <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
       </StackPanel>
     </Border>

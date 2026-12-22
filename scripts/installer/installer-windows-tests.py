@@ -178,6 +178,9 @@ def main():
         changed=[f['file'] for f in inst['files'] if sha(program/f['file'])!=f['sha256']]
         require(not changed,'%s: installed files changed: %r'%(name,changed))
         require(json.loads((program/'install-manifest.json').read_text())['files']==inst['files'],'%s: install-manifest.json is not the build manifest'%name)
+        # The open source licences, with the FDK AAC licence in full (its terms ask for that).
+        notices=(program/'THIRD-PARTY-NOTICES.txt').read_bytes() if (program/'THIRD-PARTY-NOTICES.txt').is_file() else b''
+        require(b'Software License for The Fraunhofer FDK AAC Codec Library for Android' in notices and b'Am Wolfsmantel 33' in notices,'%s: the open source licences are not installed'%name)
         signed=[program/f['file'] for f in inst['files'] if f['signed']]+[program/'unins000.exe']
         st=signatures(signed);bad={k:v['status'] for k,v in st.items() if v['status']!='Valid' or v['thumbprint']!=thumbprint}
         require(len(st)==len(signed) and not bad,'%s: signature check failed: %r'%(name,bad))

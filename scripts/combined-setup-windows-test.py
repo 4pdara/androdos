@@ -126,6 +126,8 @@ def main():
         require(proc.returncode == 0, 'Setup exit %d' % proc.returncode)
         manager_exe = manager_dir / 'AndroDos.exe'
         require(manager_exe.is_file(), 'The manager is not installed')
+        notices = 'THIRD-PARTY-NOTICES.txt'
+        require((manager_dir / notices).is_file() and (manager_dir / notices).read_bytes() == (Path(__file__).resolve().parents[1] / 'packaging' / notices).read_bytes(), 'The open source licences are not beside the manager')
         require(entry(MANAGER_ID, 'InstallLocation') and Path(entry(MANAGER_ID, 'InstallLocation')).resolve() == manager_dir.resolve(), 'Manager uninstall entry')
         require(entry(ENGINE_ID, 'DisplayVersion') == a.engine_version, 'Engine uninstall entry: %r' % entry(ENGINE_ID, 'DisplayVersion'))
         manifest = json.loads((engine_dir / 'install-manifest.json').read_text(encoding='utf-8-sig'))
