@@ -1161,7 +1161,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # real apps keep the hand-written subset, app-windows-run.py).
             # The fixture's checks expect a Hebrew Windows (its he-IL strings, right-to-left):
             # the Windows display languages are stated for the run (HostLocaleManager).
-            env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_JIT_CODE_DUMP='1',ANDRODOS_BIONIC_LIBC='original',ANDRODOS_UI_LANGUAGES='he-IL;en-US')
+            env=dict(os.environ,ANDRODOS_CHECK_JNI='1',ANDRODOS_APP_DESTROY_VM='1',ANDRODOS_JIT_CODE_DUMP='1',ANDRODOS_BIONIC_LIBC='original',ANDRODOS_UI_LANGUAGES='he-IL;en-US')
             for name in ('ANDRODOS_GPU','ANDRODOS_GPU_TEST'):env.pop(name,None)
             if variant=='self-check-fail':env['ANDRODOS_GPU_TEST']='self-check-fail'
             if variant=='device-lost':env.update(ANDRODOS_GPU='warp',ANDRODOS_GPU_TEST='device-lost')
@@ -1629,13 +1629,13 @@ def main():
             result['angle']={'commit':angle_report['angle']['commit'],'build_report_sha256':sha(angle/'report.json'),'libEGL.dll':outputs['libEGL.dll'],'libGLESv2.dll':outputs['libGLESv2.dll']};save()
         else:require(not (native/'runtime/libEGL.dll').exists() and not (native/'runtime/libGLESv2.dll').exists(),'Unverified ANGLE in runtime bundle')
         class Stats(ctypes.Structure):
-            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left','renderer_threads']]
+            _fields_=[(n,ctypes.c_uint64) for n in ['version','appcontainer','vm_created','activity_class_resolved','apk_class_resolved','activity_constructed','lifecycle_called','ui_verified','vm_destroyed','failure_line','threads_left','renderer_threads','process_ended']]
         library=ctypes.WinDLL(str(native/'runtime/AndroDosArtVm.dll'),winmode=0x100|0x800)
         entry=library.AndroDosArtVmFrameworkProbe;entry.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];entry.restype=ctypes.c_int
-        stats=Stats();stats.version=3;status=entry(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=4;status=entry(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==stats.activity_constructed==0,'Ordinary-token Framework entry admitted a VM')
         product=library.AndroDosArtVmRunApp;product.argtypes=[ctypes.c_char_p,ctypes.c_char_p,ctypes.POINTER(Stats)];product.restype=ctypes.c_int
-        stats=Stats();stats.version=3;status=product(b'unused',b'unused',ctypes.byref(stats))
+        stats=Stats();stats.version=4;status=product(b'unused',b'unused',ctypes.byref(stats))
         require(status!=0 and stats.appcontainer==stats.vm_created==0,'Ordinary-token product run entry admitted a VM')
         result['cases'].append({'case':'ordinary-token-dll-rejected','passed':True});save()
         args=[str(engine),'art-activity-probe',str(native/'runtime'),str(apk),sha(apk),str(f),sha(f)]

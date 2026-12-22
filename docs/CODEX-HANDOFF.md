@@ -38,11 +38,12 @@ found, all fixed since and waiting for the next full gate:
 - the WebView test on windows-2025: the desktop's picture of a 1280x800 window
   lacks what a 1024x768 screen does not show. The test reads the window's own
   picture; it passed so in 50985233497.
-Open: in 50985233497 the framework probe's window run on windows-2025 faulted
-once inside DestroyJavaVM, after every check of it had passed
-(art::GenericJniMethodEnd: a thread that is still in native code when the VM is
-freed). An app whose threads all ended goes the same way (framework_probe.cpp),
-so a user could see it as a crash right after closing; not seen in any app run.
+- In 50985233497 the framework probe's window run on windows-2025 faulted once
+  at DestroyJavaVM, after every check of it had passed
+  (art::GenericJniMethodEnd, by the backtrace: a thread that is in native code
+  when the VM is freed). Apps whose threads all ended closed the same way. An
+  app's process now ends without destroying the VM (`process_ended`). The
+  fixture's runs still destroy it, so this fault can return there, rarely.
 MediaPlayer, CPU pass, windows-2025: skew 54 and 66 ms in two runs (limit 50).
 A diagnose run is no release evidence: input `diagnose_build` (a run id) runs
 only the Windows jobs of the branch on that run's build artifacts, and

@@ -499,10 +499,10 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
             std::to_string(report.art_vm.failure_line) + ", VM created=" + std::to_string(report.art_vm.vm_created) +
             ", Java executed=" + std::to_string(report.art_vm.java_executed));
         }
-        // run-app over an app that left threads running: the VM is still up
+        // run-app: the VM is still up (the app closed, or left threads running)
         // and the process ends right after the report (as Android kills a
         // finished app's process), so its ICU data stays mapped until then.
-        if (report.framework.threads_left == 0 && report.framework.renderer_threads == 0) {
+        if (report.framework.threads_left == 0 && report.framework.renderer_threads == 0 && report.framework.process_ended == 0) {
             cleanup_icu();
             require(UnmapViewOfFile(icu_data) != FALSE, "Release ICU data after VM shutdown");
         } else {
@@ -674,6 +674,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         // value 1 from the controller is forwarded; product runs omit it.
         wchar_t check[2]{};
         if (GetEnvironmentVariableW(L"ANDRODOS_CHECK_JNI", check, 2) == 1 && check[0] == L'1') entries.push_back(L"ANDRODOS_CHECK_JNI=1");
+        if (GetEnvironmentVariableW(L"ANDRODOS_APP_DESTROY_VM", check, 2) == 1 && check[0] == L'1') entries.push_back(L"ANDRODOS_APP_DESTROY_VM=1");
         // A6 M-c test mode (the CI code gate): the app writes its JIT code bodies
         // into its own data directory. Only the exact value 1, only for run-app.
         wchar_t jit_dump[2]{};
@@ -1881,7 +1882,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     const auto& f = report.framework;
     const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.secret_environment_exposed == 0 &&
         report.result.host_read == -ERROR_ACCESS_DENIED && f.version == ADR_FRAMEWORK_PROBE_VERSION && f.appcontainer == 1 &&
-        f.vm_created == 1 && f.lifecycle_called == 1 && (f.vm_destroyed == 1 || f.threads_left > 0) && f.failure_line == 0;
+        f.vm_created == 1 && f.lifecycle_called == 1 && (f.vm_destroyed == 1 || f.threads_left > 0 || f.process_ended == 1) && f.failure_line == 0;
     std::cout << "{\"passed\":" << (passed ? "true" : "false") << ",\"product_run\":true,\"app_id\":\"" << narrow(app_id)
         << "\",\"profile\":\"" << narrow(profile.name) << "\",\"profile_sid\":\"" << narrow(sid)
         << "\",\"profile_created\":" << (profile.created ? "true" : "false")
@@ -1890,6 +1891,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         << ",\"app_ran_and_closed\":" << (f.lifecycle_called ? "true" : "false")
         << ",\"vm_destroyed\":" << (f.vm_destroyed ? "true" : "false")
         << ",\"threads_left\":" << f.threads_left
+        << ",\"process_ended\":" << (f.process_ended ? "true" : "false")
         << ",\"renderer_threads\":" << f.renderer_threads
         << ",\"internet_capability\":" << (internet ? "true" : "false")
         << ",\"window_mode\":\"" << (window_mode.empty() ? std::string("none") : narrow(window_mode)) << "\""

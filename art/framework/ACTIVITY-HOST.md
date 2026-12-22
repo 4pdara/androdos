@@ -426,8 +426,10 @@ those runs this section read "implemented, not yet qualified on Windows".
   the user. Details, limits and the test: `KEYSTORE-HOST.md`.
 - **Process end.** Android kills a finished app's process; run-app does the
   same when non-daemon threads are still running after the app closed
-  (`threads_left` in the proof). The fixture's runs require none left and
-  the VM destroyed.
+  (`threads_left` in the proof), and when none is (`process_ended`): a
+  daemon thread in native code would return into a destroyed VM. The
+  fixture's runs require no thread left and, with
+  `ANDRODOS_APP_DESTROY_VM=1`, the VM destroyed.
 
 ## Files of the Windows user (21 December 2026)
 

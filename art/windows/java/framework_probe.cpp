@@ -417,6 +417,16 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
             std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=threads-left %d\n",static_cast<int>(left));std::fflush(stderr);
             return 0;
         }
+        // No thread left: the process ends here as well. Destroying the VM under
+        // a daemon thread that is in native code faults when that thread returns
+        // (GenericJniMethodEnd reads the freed ArtMethod, run 50985233497).
+        char destroy[2]{};
+        if(!(GetEnvironmentVariableA("ANDRODOS_APP_DESTROY_VM",destroy,2)==1 && destroy[0]=='1')) {
+            stats->process_ended=1;
+            if(AndroDosHardwareRendererInstalled())stats->renderer_threads=1;
+            std::fputs("ANDRODOS_APP_PROCESS_END=closed\n",stderr);std::fflush(stderr);
+            return 0;
+        }
     }
     REQUIRE_APP(vm->DestroyJavaVM()==JNI_OK);stats->vm_destroyed=1;
     clear_resources();
