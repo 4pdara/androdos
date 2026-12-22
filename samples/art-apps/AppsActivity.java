@@ -114,6 +114,10 @@ public class AppsActivity extends Activity {
             Notices.start(this);
             return;
         }
+        if (new File(getFilesDir(), "clips").exists()) {  // the fifth run
+            Clips.start(this);
+            return;
+        }
         TextView view = new TextView(this);
         view.setText("App patterns");
         view.setTextColor(Color.WHITE);

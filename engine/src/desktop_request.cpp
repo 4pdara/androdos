@@ -11,6 +11,7 @@
 //   device <name> ask   -> allowed | denied | failed   (device_access.cpp)
 //   notifications open <target SDK> -> handles <requests> <answers> <events> | failed
 //   notifications ask   -> allowed | denied | unasked  (notifications.cpp)
+//   clipboard open      -> handles <requests> <answers> | failed  (clipboard.cpp)
 // Every byte of a request comes from the app and is not trusted: a line is
 // UTF-8 of at most 8 KiB, a link must pass web_link and the user must confirm
 // the address it shows, a name is only a suggestion (suggested_name) for
@@ -99,6 +100,7 @@ DesktopRequests::~DesktopRequests() {
     if (thread_.joinable()) return;  // a thread that would not stop still uses the handles
     // One that did not stop goes on with what it uses until this process ends.
     if (notifications_ && !notifications_->finish()) static_cast<void>(notifications_.release());
+    if (clipboard_ && !clipboard_->finish()) static_cast<void>(clipboard_.release());
     for (HANDLE h : {requests_, answers_, child_requests_, child_answers_, app_})
         if (h) CloseHandle(h);
     for (const auto& file : files_)
@@ -162,6 +164,7 @@ std::string DesktopRequests::answer(const std::string& line) {
     const size_t space = line.find(' ');
     const std::string verb = line.substr(0, space), rest = space == std::string::npos ? std::string() : line.substr(space + 1);
     if (verb == "notifications") return notifications(rest);
+    if (verb == "clipboard") return clipboard(rest);
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest) : "failed";
     // Never the address or the name: they can be personal.
@@ -186,6 +189,12 @@ std::string DesktopRequests::notifications(const std::string& arguments) {
     if (arguments.compare(0, 5, "open ") != 0 || arguments.size() < 6 || arguments.size() > 10 || arguments.find_first_not_of("0123456789", 5) != std::string::npos)
         return "failed";
     return notifications_->open(app_, std::stoi(arguments.substr(5)));
+}
+
+std::string DesktopRequests::clipboard(const std::string& arguments) {
+    if (arguments != "open") return "failed";
+    if (!clipboard_) clipboard_ = std::make_unique<ClipboardBroker>(app_process_);
+    return clipboard_->open(app_);
 }
 
 std::string DesktopRequests::link(const std::string& url) {

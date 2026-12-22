@@ -28,7 +28,11 @@ From outside:
   "Notifications"): none before the user's Yes; what the engine gave Windows is
   read from the folder ANDRODOS_NOTIFICATIONS_TEST names, where a file also
   does what the user's click and dismissal do. Whether this Windows showed them
-  is recorded, not required.
+  is recorded, not required;
+- a fifth run copies and pastes with this script as the other program
+  ("The clipboard" there): text both ways, a sensitive text with Windows'
+  formats that keep it out of the history, a text of another program marked so,
+  nothing read or written while another window is in front, no log of a text.
 """
 import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
@@ -304,6 +308,139 @@ def notices_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, 
         shutil.rmtree(given, ignore_errors=True)
 
 
+class Clipboard:
+    """Windows' clipboard, as another program uses it."""
+    TEXT = 13
+    PRIVATE = ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard']
+
+    def __init__(self):
+        from ctypes import wintypes as w
+        self.user, self.kernel = ctypes.WinDLL('user32', use_last_error=True), ctypes.WinDLL('kernel32', use_last_error=True)
+        self.user.OpenClipboard.argtypes = [w.HWND]
+        self.user.GetClipboardData.restype = ctypes.c_void_p
+        self.user.SetClipboardData.argtypes, self.user.SetClipboardData.restype = [w.UINT, ctypes.c_void_p], ctypes.c_void_p
+        self.user.RegisterClipboardFormatW.argtypes = [w.LPCWSTR]
+        self.user.GetForegroundWindow.restype = w.HWND
+        self.user.SetForegroundWindow.argtypes = [w.HWND]
+        self.user.DestroyWindow.argtypes = [w.HWND]
+        self.user.CreateWindowExW.restype = w.HWND
+        self.user.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [ctypes.c_int] * 4 + [w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+        self.kernel.GlobalAlloc.argtypes, self.kernel.GlobalAlloc.restype = [w.UINT, ctypes.c_size_t], ctypes.c_void_p
+        for name in ('GlobalLock', 'GlobalUnlock', 'GlobalSize'):
+            getattr(self.kernel, name).argtypes = [ctypes.c_void_p]
+        self.kernel.GlobalLock.restype, self.kernel.GlobalSize.restype = ctypes.c_void_p, ctypes.c_size_t
+        # Another program's window: what is in front while the app is not.
+        self.window = self.user.CreateWindowExW(0, 'STATIC', 'Another program', 0x10CF0000, 20, 20, 300, 200, None, None, None, None)
+        require(self.window, 'no window of another program')
+
+    def front(self, h):
+        """The window in front, as after a click on it. A key press lets this process choose."""
+        for _ in range(20):
+            if self.user.GetForegroundWindow() == h:
+                return True
+            self.user.keybd_event(0x12, 0, 0, 0)
+            self.user.SetForegroundWindow(h)
+            self.user.keybd_event(0x12, 0, 2, 0)
+            time.sleep(0.25)
+        return self.user.GetForegroundWindow() == h
+
+    def _open(self):
+        require(wait(lambda: self.user.OpenClipboard(self.window), 10), 'the clipboard is held by another program')
+
+    def write(self, text, private=False, other=False):
+        self._open()
+        try:
+            require(self.user.EmptyClipboard(), 'EmptyClipboard')
+            data = [(self.user.RegisterClipboardFormatW('AndroDos test'), b'not text')] if other else [(self.TEXT, (text + '\0').encode('utf-16-le'))]
+            data += [(self.user.RegisterClipboardFormatW(name), bytes(4)) for name in self.PRIVATE[1:]] if private else []
+            for number, value in data:
+                memory = self.kernel.GlobalAlloc(2, len(value))
+                ctypes.memmove(self.kernel.GlobalLock(memory), value, len(value))
+                self.kernel.GlobalUnlock(memory)
+                require(self.user.SetClipboardData(number, memory), 'SetClipboardData')
+        finally:
+            self.user.CloseClipboard()
+
+    def _bytes(self, number):
+        memory = self.user.GetClipboardData(number) if self.user.IsClipboardFormatAvailable(number) else None
+        if not memory:
+            return None
+        value = ctypes.string_at(self.kernel.GlobalLock(memory), self.kernel.GlobalSize(memory))
+        self.kernel.GlobalUnlock(memory)
+        return value
+
+    def read(self):
+        """The text (or None), and the first number in each format that keeps it private (or None)."""
+        self._open()
+        try:
+            text = self._bytes(self.TEXT)
+            marks = [self._bytes(self.user.RegisterClipboardFormatW(name)) for name in self.PRIVATE]
+        finally:
+            self.user.CloseClipboard()
+        return text and text.decode('utf-16-le').split('\0')[0], [value and int.from_bytes(value[:4], 'little') for value in marks]
+
+    def close(self):
+        self._open()
+        self.user.EmptyClipboard()
+        self.user.CloseClipboard()
+        self.user.DestroyWindow(self.window)
+
+
+def clips_run(engine, runtime, apk, framework, root, files, ui, out, result, need):
+    """The fifth run: copy and paste between the app and another program (this script)."""
+    record = result['clipboard'] = {}
+    (files / 'notices').unlink(missing_ok=True)
+    (files / 'clips').write_text('')
+    plain, none = [None] * 3, (None, [None] * 3)
+    clipboard = Clipboard()
+    clipboard.write('windows ראשון\r\nשורה שנייה')
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def step(name, window, want):
+        """One step of the app with this window in front, and Windows' clipboard after it."""
+        need(clipboard.front(window), '%s: the window did not come to the front' % name)
+        (files / ('clip-' + name)).write_text('')
+        need(wait(lambda: said('clip_' + name) or not alive(), 30) and said('clip_' + name) == 'ok', 'clipboard %s: %r' % (name, said('clip_' + name)))
+        time.sleep(0.5)
+        found = record[name] = clipboard.read()
+        need(tuple(found) == want, 'Windows\' clipboard after %s: %r' % (name, found))
+
+    try:
+        window = ui.window(420)
+        require(window, 'no app window for the clipboard')
+        time.sleep(2)
+        step('read', window, ('app שלום\r\nline two', plain))
+        step('own', window, ('app secret סוד', [0, 0, 0]))
+        clipboard.write('windows password', private=True)
+        step('sensitive', window, ('windows password', [None, 0, 0]))
+        clipboard.write('', other=True)
+        step('other', window, none)
+        clipboard.write('windows not for the background')
+        step('background', clipboard.window, ('windows not for the background', plain))
+        clipboard.write('x' * 1000001)
+        step('large', window, none)
+        record['report'] = pick.read_report(files / 'apps.txt')
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the clipboard run ended with %r' % proc.returncode)
+        stderr = output.get('stderr', '')
+        need(not any(text in stderr for text in ('שורה שנייה', 'line two', 'app secret', 'windows password', 'from the background', 'not for the background', 'xxxxxxxx')),
+             'a copied text is in the engine\'s log')
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'clipboard.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        clipboard.close()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'angle', 'output']:
@@ -463,6 +600,7 @@ def main():
         need(result['reopened'] and second.returncode == 0, 'run again at once: opened %r exit %r' % (result['reopened'], second.returncode))
         devices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         notices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
+        clips_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}

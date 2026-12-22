@@ -573,3 +573,38 @@ An app's notifications are Windows notifications.
   report says whether Windows took them (`windows_took_them`) and what its own
   list had (`windows_list`). That a popup is seen, its look, and a real click
   need a PC. Not run on Windows yet (22 December 2026).
+
+## The clipboard (22 December 2026)
+
+Plain text goes both ways between an app's clipboard and Windows'.
+
+- **Who touches Windows' clipboard**: the engine, outside the AppContainer
+  (`engine/src/clipboard.cpp`), not the app's process. An AppContainer process
+  with a window can open the clipboard itself while it has the focus, but then
+  the app's own native code would decide what is read and how it is marked. The
+  app's process asks on pipes of its own (`clipboard open` on the desktop pipe,
+  `app_channel.cpp`), so the rules hold whatever the app does.
+- **Windows to app**: only when the app asks (`ClipboardManager`) and the window
+  in front is the app's; never in the background, and the app's change
+  listeners do not hear of it. If nothing was copied in Windows since the app's
+  own clip, the app gets its own clip with all it had. If something without text
+  was copied there, there is no clip. Windows' text is not kept by the host.
+- **App to Windows**: when the app sets a clip with text while its window is in
+  front, or in place of what this app itself put there. In the background, and
+  for a picture, a file or an intent, the clip stays the app's own.
+  `clearPrimaryClip` clears Windows' clipboard only if the text there is the
+  app's.
+- **Sensitive text.** `EXTRA_IS_SENSITIVE` becomes the formats
+  `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory`
+  (0) and `CanUploadToCloudClipboard` (0), set before the text; if one cannot be
+  set, the text is not. A text of another program with one of them (a password
+  manager's) reaches the app the user pastes it into with `EXTRA_IS_SENSITIVE`.
+- **Limits.** A million UTF-16 units each way; a longer text is not exchanged.
+  LF in the app, CRLF in Windows. HTML and styles are left out: another
+  program's HTML can be large and carries addresses the user did not see.
+  Texts are never logged.
+- **Test**: the fifth run of `scripts/apps-windows-tests.py`
+  (`samples/art-apps/Clips.java`), with the script as the other program, reads
+  Windows' clipboard and its formats after each step. That the history (Win+V)
+  leaves a marked text out is Windows' part and is not tested. Not run on Windows
+  yet (22 December 2026).
