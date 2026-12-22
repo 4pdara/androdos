@@ -28,7 +28,7 @@ constexpr size_t kSlotBytes = static_cast<size_t>(kMostWidth) * kMostHeight * 3 
 constexpr size_t kHeaderBytes = 4096;
 constexpr size_t kRingBytes = kHeaderBytes + kSlots * kSlotBytes;
 
-enum State : uint32_t { kClosed = 0, kStreaming = 1, kLost = 2 };
+enum State : uint32_t { kClosed = 0, kStreaming = 1, kLost = 2, kWithdrawn = 3 };
 
 struct Slot {
     std::atomic<uint64_t> number;  // the picture in the slot; 0 while it is written

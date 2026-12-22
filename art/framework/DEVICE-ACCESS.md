@@ -16,8 +16,9 @@ app uses it, and closes with the app.
 `DATA_ROOT\APP_ID\device-access.txt`, which the app cannot write, one
 `<device>=allowed|denied` line each; no line means the user was not asked. Each
 device's broker calls `allowed()` before it opens the device and again whenever
-the app starts using it, so a decision taken back in the manager holds from the
-next use. The manager shows and changes the same file.
+the app starts using it, and while it is open (the microphone and the camera once a
+second, the location before every position), so a decision taken back in the manager
+closes the device within about a second. The manager shows and changes the same file.
 
 **The app's side.** One request line on the desktop pipe (`desktop_request.cpp`):
 `device <microphone|location|camera> check|ask` -> `allowed | denied | unasked |
