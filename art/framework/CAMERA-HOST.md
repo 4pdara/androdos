@@ -75,7 +75,7 @@ would close the first one instead.
 
 When the user takes the permission back while a camera is open, the app hears that
 the camera was taken from it: Camera1's `onError` with `CAMERA_ERROR_EVICTED`,
-Camera2's `onDisconnected`. After that it cannot open one ("Fail to connect to camera
+Camera2's `onError` with `ERROR_CAMERA_DISABLED`, as Android 16. After that it cannot open one ("Fail to connect to camera
 service", `SecurityException`). The same is told when the decision changed between
 opening the camera and its first picture; Camera1's `startPreview` then throws.
 

@@ -278,8 +278,8 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
                 drop();
                 working = false;
                 idle();
-                final int code = why == HostCamera.LOST || why == HostCamera.DENIED ? ICameraDeviceCallbacks.ERROR_CAMERA_DISCONNECTED
-                        : why == HostCamera.BLOCKED ? ICameraDeviceCallbacks.ERROR_CAMERA_DISABLED
+                final int code = why == HostCamera.LOST ? ICameraDeviceCallbacks.ERROR_CAMERA_DISCONNECTED
+                        : why == HostCamera.DENIED || why == HostCamera.BLOCKED ? ICameraDeviceCallbacks.ERROR_CAMERA_DISABLED
                         : ICameraDeviceCallbacks.ERROR_CAMERA_DEVICE;
                 tell(new Told() {
                     @Override public void to(ICameraDeviceCallbacks to) throws RemoteException {

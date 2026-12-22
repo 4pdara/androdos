@@ -190,7 +190,7 @@ final class Modern {
                     image(reader).close();
                     String wrong = activity.seen("take2");
                     Object event = opened.events.poll(10, TimeUnit.SECONDS);
-                    if (wrong != null || !"disconnected".equals(event)) {
+                    if (wrong != null || !("error " + CameraDevice.StateCallback.ERROR_CAMERA_DISABLED).equals(event)) {
                         return wrong + " event " + event;
                     }
                 }
