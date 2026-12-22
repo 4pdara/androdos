@@ -332,6 +332,8 @@ int64_t protect_own_code(const CodeImage& image,uintptr_t from,uintptr_t to,int 
         for(uintptr_t at=from;at<to;at+=kPage)g_own_pages.erase(at);
         FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(from),to-from);
     }
+    // Neither: a write there is the library's own fault again, and code there is rewritten before it runs.
+    if(!execute)for(uintptr_t at=from;at<to;at+=kPage)if(auto it=g_own_pages.find(at);it!=g_own_pages.end())it->second.page=OwnPage::written;
     return set_pages(from,to,protection(prot))?0:-kENOMEM;
 }
 // An access that the state of such a page does not allow yet.
@@ -357,7 +359,8 @@ LONG own_code_fault(EXCEPTION_POINTERS* info) {
         FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(from),to-from);
         return EXCEPTION_CONTINUE_EXECUTION;
     }
-    if(state.page==OwnPage::waiting || state.page==OwnPage::both || state.page==OwnPage::written)
+    if(state.page==OwnPage::written)return EXCEPTION_CONTINUE_SEARCH;
+    if(state.page==OwnPage::waiting || state.page==OwnPage::both)
         return set_pages(page,page+kPage,state.page==OwnPage::both?PAGE_EXECUTE_READWRITE:PAGE_READWRITE)?EXCEPTION_CONTINUE_EXECUTION:EXCEPTION_CONTINUE_SEARCH;
     const uintptr_t pc=info->ContextRecord->Rip;
     if((pc>=page-15 && pc<page+kPage) || ++state.turns>=kMaxTurns) {
