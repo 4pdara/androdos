@@ -16,6 +16,7 @@ import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.media.MediaRecorder;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.Surface;
@@ -33,6 +34,7 @@ final class Encoders {
     private static final int RATE = 48000;
     private static final int WIDTH = 320;  // of buffers()
     private static final int HEIGHT = 240;
+    private static final int LEFT_OUT = 45;  // the picture from which kept.mp4 misses ten
     private final RecorderActivity activity;
     private String encoder;  // for H.264
 
@@ -90,7 +92,12 @@ final class Encoders {
     void run() {
         activity.check("drawn", new RecorderActivity.Check() {
             @Override public String run() throws Exception {
-                return drawn();
+                return drawn("drawn.mp4", false);
+            }
+        });
+        activity.check("kept", new RecorderActivity.Check() {
+            @Override public String run() throws Exception {
+                return drawn("kept.mp4", true);
             }
         });
         activity.check("buffers", new RecorderActivity.Check() {
@@ -188,11 +195,18 @@ final class Encoders {
         return codec;
     }
 
-    /** The camera's pictures drawn with OpenGL ES to the encoder's Surface, and the microphone. */
-    private String drawn() throws Exception {
-        Movie movie = new Movie(activity.movie("drawn.mp4").getPath(), 2);
+    /**
+     * The camera's pictures drawn with OpenGL ES to the encoder's Surface, and
+     * the microphone. kept: to a Surface of the app's own that the encoder is
+     * given, with a moment in which the encoder takes no picture, as CameraX.
+     */
+    private String drawn(String file, boolean kept) throws Exception {
+        Movie movie = new Movie(activity.movie(file).getPath(), 2);
         MediaCodec codec = pictureEncoder(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface, 640, 480);
-        Surface input = codec.createInputSurface();
+        Surface input = kept ? MediaCodec.createPersistentInputSurface() : codec.createInputSurface();
+        if (kept) {
+            codec.setInputSurface(input);
+        }
         codec.start();
         Sound sound = new Sound(movie);
         HandlerThread frames = new HandlerThread("frames");
@@ -215,6 +229,12 @@ final class Encoders {
                     if (!arrived.tryAcquire(20, TimeUnit.SECONDS)) {
                         return "no picture after " + drawn;
                     }
+                    if (kept && (drawn == LEFT_OUT || drawn == LEFT_OUT + 10)) {
+                        Bundle change = new Bundle();
+                        change.putInt(MediaCodec.PARAMETER_KEY_SUSPEND, drawn == LEFT_OUT ? 1 : 0);
+                        change.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+                        codec.setParameters(change);
+                    }
                     drawn += painter.draw() ? 1 : 0;
                     output.take(false);
                 }
@@ -233,7 +253,8 @@ final class Encoders {
         if (sound.wrong != null) {
             throw new IllegalStateException(sound.wrong);
         }
-        return ended && output.samples >= drawn - 2 ? null : "ended " + ended + ", drawn " + drawn + ", encoded " + output.samples;
+        int expected = kept ? drawn - 10 : drawn;
+        return ended && Math.abs(output.samples - expected) <= 2 ? null : "ended " + ended + ", drawn " + drawn + ", encoded " + output.samples;
     }
 
     /** AudioRecord through the AAC encoder, timed by the recorder's own timestamps. */

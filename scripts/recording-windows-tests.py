@@ -14,6 +14,9 @@ Runs, each of the same installed app:
   with a persistent Surface, with a limit and as a time lapse; MediaCodec's
   encoders with a MediaMuxer, fed by OpenGL ES (as CameraX does) and by buffers.
   Without a GPU and on the GPU path (ANDRODOS_GPU=0 and warp).
+- withdrawn: both decisions are taken back while the app records with the camera
+  and the microphone. The recording goes on black and silent, and no other one
+  can start.
 
 Every file is read here by a reader of its own (scripts/recording-check.py:
 container, sizes, turn, times, number of pictures) and kept in the results: they
@@ -40,13 +43,16 @@ pick, tests, app_run = camera.pick, camera.tests, camera.app_run
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.recorderfixture'
-ALLOWED = 'camera=allowed\nmicrophone=allowed\n'  # device-access.txt as the manager writes it
-RECORDS = ['painted', 'legacy', 'own', 'modern', 'persistent', 'limit', 'lapse', 'drawn', 'buffers']
+ALLOWED, DENIED = 'camera=allowed\nmicrophone=allowed\n', 'camera=denied\nmicrophone=denied\n'  # device-access.txt as the manager writes it
+RECORDS = ['painted', 'legacy', 'own', 'modern', 'persistent', 'limit', 'lapse', 'drawn', 'kept', 'buffers']
 RUNS = {
     'undecided': {'decision': None, 'gpu': '0', 'expected': ['listed', 'painted', 'camera_refused', 'microphone_refused'], 'movies': check.WITHOUT_DEVICES},
     'cpu': {'decision': ALLOWED, 'gpu': '0', 'expected': ['listed', *RECORDS], 'movies': list(check.MOVIES)},
     'gpu': {'decision': ALLOWED, 'gpu': 'warp', 'expected': ['listed', *RECORDS], 'movies': list(check.MOVIES)},
+    'withdrawn': {'decision': ALLOWED, 'gpu': '0', 'expected': ['listed', 'painted', 'legacy'], 'movies': ['legacy.mp4']},
 }
+# How Android says no: MediaRecorder's sources, and camera2.
+REFUSED = ('java.lang.RuntimeException: setVideoSource failed', 'java.lang.RuntimeException: setAudioSource failed', 'java.lang.SecurityException: ')
 
 
 def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures):
@@ -78,6 +84,10 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
     try:
         h = ui.window(420)
         require(h, name + ': no app window')
+        if name == 'withdrawn':
+            require(wait(lambda: (files / 'legacy.mp4').exists() or proc.poll() is not None, 240), 'the app did not start to record')
+            time.sleep(1.2)
+            require(wait(lambda: camera.decide(home, DENIED), 10), 'device-access.txt cannot be written')
         need(wait(lambda: said('end') == '1' or proc.poll() is not None, 420) and said('end') == '1', 'the app did not finish its list')
         record['seconds'] = round(time.time() - started, 1)
         shown = ui.window(5)
@@ -109,6 +119,9 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
         return record
     for key in plan['expected']:
         need(report.get(key) == 'ok', '%s: %r' % (key, report.get(key)))
+    if name == 'withdrawn':
+        for key in RECORDS[2:]:
+            need(report.get(key, '').startswith(REFUSED), '%s without a decision: %r' % (key, report.get(key)))
     for movie in plan['movies']:
         if not (files / movie).is_file():
             need(False, 'no ' + movie)
@@ -136,9 +149,11 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
     ended = sum(' stop stream=' in l for l in record['microphone_lines'])
     if plan['decision'] is None:
         need(opened == 0 and heard == 0, 'opened without a decision: %r' % (record['camera_lines'] + record['microphone_lines']))
+    elif name == 'withdrawn':
+        need(opened == closed == 1 and heard == ended == 1, 'opened %d and %d times, closed %d and %d' % (opened, heard, closed, ended))
     else:
-        need(opened >= 7 and opened == closed, 'the camera was opened %d times, closed %d' % (opened, closed))
-        need(heard >= 4 and heard == ended, 'the microphone was opened %d times, closed %d' % (heard, ended))
+        need(opened >= 8 and opened == closed, 'the camera was opened %d times, closed %d' % (opened, closed))
+        need(heard >= 5 and heard == ended, 'the microphone was opened %d times, closed %d' % (heard, ended))
     need(not any('failed=' in l for l in record['encoder_lines']), 'the encoder: %r' % record['encoder_lines'])
     faults = [l[:200] for l in lines if pick.FAULTS.search(l)][:5]
     need(not faults, 'faults in the log: %r' % faults)

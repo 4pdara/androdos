@@ -13,6 +13,8 @@ says so.
 | Camera1 (`android.hardware.Camera`), old scanners | `SurfaceHolder` or `SurfaceTexture` | `PreviewCallback`, NV21 | `takePicture`, JPEG |
 | Camera2, CameraX | `SurfaceView` or `TextureView` surface | `ImageReader` YUV_420_888 | `ImageReader` JPEG |
 
+Videos came later: "Recording video" below.
+
 Already there: `SurfaceTexture` and the compositor's queues
 (`surface_texture.cpp`, `texture_queue.h`, `framework_surface.cpp`), which take
 whole pictures from a producer through the native window bridge, as the video
@@ -123,9 +125,8 @@ app all holds is reported as a lost buffer; a repeating request whose surface is
 is stopped. The metadata natives (`camera_metadata.cpp`) keep a table of tag and
 bytes; the tags come from the platform's own list (`camera_metadata_tags.inc`).
 
-`CamcorderProfile` answers that there is no profile, since no video can be recorded;
-`SCALER_MANDATORY_STREAM_COMBINATIONS`, which the framework derives from it, is
-therefore null. Extensions (`CameraExtensionSession`) and `DngCreator` are not here.
+`SCALER_MANDATORY_STREAM_COMBINATIONS` is derived by the framework from
+`CamcorderProfile` ("Recording video"), and null where there is no profile. Extensions (`CameraExtensionSession`) and `DngCreator` are not here.
 
 ## The test source
 
@@ -134,14 +135,70 @@ instead of a webcam (`test_picture` in `camera_frame.h`): red and green above bl
 and white, and a black square that moves 8 pixels with every picture. The user's
 decision is needed all the same. The app's process never sees the variable.
 
-## Not here: recording video
+`ANDRODOS_CAMERA_TEST=2` is the same with a beat: the quarters are grey for the
+first fifth of every second of the performance counter, while the microphone's test
+tone (`ANDRODOS_MICROPHONE_TEST=2`) is silent. A recording's pictures and sound are
+compared by it.
 
-Recording needs an encoder that takes a camera's surface, which nothing in AndroDos
-has: `MediaRecorder` records sound only (MEDIA-HOST.md, "The microphone"). It would
-need `MediaCodec.createInputSurface` or `MediaRecorder`'s video source over Media
-Foundation's H.264 encoder, and an MP4 file of picture and sound. `ImageReader`'s
-producer side is what the encoder's surface could
-be built on.
+## Recording video
+
+Pictures come from a producer (Camera1, Camera2, OpenGL ES, a Canvas, a decoder)
+into the input of an encoder, `encoder/video_input.h` in
+`art/framework/windows/mediacodec`: a queue of the compositor whose pictures are
+taken by the encoder, as `ImageReader`'s are by its reader. Each is made NV12
+(limited range; BT.601 up to 720x576, BT.709 above) in the encoder's size and
+carries its time: a camera's picture the time it came, a GL picture its
+`eglPresentationTimeANDROID`, any other the time it was posted. A camera never waits
+for the encoder, a drawing producer does. A picture that goes back in time is
+dropped, as Android drops it.
+
+The encoder is **Windows' own H.264 encoder** (`encoder/mf_video_encoder.cpp`), as
+a Media Foundation transform in the app's process: first the graphics card's, after
+a trial of four pictures in the size asked for, then Windows' software encoder.
+Nothing is bundled. A Windows without Media Foundation (the N editions without the
+Media Feature Pack, Windows Server without the feature) has none: `MediaCodecList`
+then lists no H.264 encoder, `CamcorderProfile` no profile, and
+`MediaRecorder.setVideoSource` fails, as on a device without a video encoder.
+
+What uses it:
+
+- **MediaRecorder** (`jni/media_recorder.cpp`): the sources `CAMERA` (the app's
+  camera of `setCamera`, or one of the recorder's own) and `SURFACE` (`getSurface`,
+  or a persistent Surface), H.264 in MP4 and 3GP, with AAC sound or without;
+  orientation hint, location, limits of time and size, pause, time lapse
+  (`setCaptureRate`). A photo can be taken while Camera1 records.
+- **MediaCodec**: `c2.androdos.avc.encoder` with `createInputSurface`,
+  `createPersistentInputSurface` and `setInputSurface`, or with input buffers
+  (`COLOR_FormatYUV420Flexible`, semi-planar and planar), and `c2.android.aac.encoder`
+  (MEDIA-HOST.md). Key pictures on request, bit rate changes, suspending.
+- **CamcorderProfile**: 1080p, 720p, 480p, CIF, QVGA and QCIF, their time lapse
+  forms, `HIGH` and `LOW`; only for a camera that is there.
+
+Pictures and sound are timed on one clock. In `MediaRecorder` the sound's time is
+that of its first frame at the microphone, and a pause is cut out of both at the
+sound's first frame after it. The front camera's video is not mirrored, as on
+Android.
+
+**The user's decision** counts as for every use of the devices: `setVideoSource`
+with the camera and `setAudioSource` fail without it, and the encoder's Surface gets
+no picture that the camera did not give. If the decision is taken back while an app
+records, the rest of the recording is black and silent. What an app draws itself
+needs no decision.
+
+Not here: other video encoders (HEVC, VP8, VP9, AV1, MPEG-4, H.263), constant
+quality, B pictures, more than 1920 a side, high speed recording, WebM and MPEG-2 TS
+files, `setNextOutputFile`, and an encoder's hardware buffers (every picture is
+copied by the CPU). A decoder that draws straight into an encoder's Surface gives the
+time of drawing, not the clip's own; through OpenGL ES, as editors do it, the time is
+the app's.
+
+Checks: `scripts/recording-windows-tests.py` (recording gate; samples/art-recorder)
+records with every one of these ways on the CPU and the GPU path and reads the files'
+containers; the job `recordings` decodes them with FFmpeg on Linux
+(`scripts/recording-check.py`): the test picture's colours, the place of its square
+against the time in the file, the tone, and the beat of both together. The runners
+get the Windows feature `Server-Media-Foundation` for it; without the encoder the
+gate fails.
 
 ## Stages
 
@@ -151,3 +208,4 @@ be built on.
 | 2. ImageReader | written; compiled and linked into the resource module; its checks run in the camera gate |
 | 3. Camera1 | written; compiled, linked and its method tables compared with the classes; its checks run in the camera gate |
 | 4. Camera2 | written; compiled, linked and its method tables compared with the classes; sessions, requests and results of the original framework classes run on a desktop JVM against stand-ins for the webcam and the surfaces; its checks run in the camera gate |
+| 5. Recording video | written; run off Windows on Wine, on the CPU path, with a stand-in for Windows' encoder (one that works by calls, one by events): every file passed `recording-check.py`. Windows' own encoder, a graphics card's, and the GPU path have not run |

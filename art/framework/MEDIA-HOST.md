@@ -368,7 +368,8 @@ Only the service and Binder surface, and what Windows lacks:
   SoundPool's decoder use) are the slots made so far, as CCodec gives its
   flexible output buffers as an array; a slot or buffer the client's array
   lacks is announced with `INFO_OUTPUT_BUFFERS_CHANGED`. Refused (as
-  unsupported): encoders, surfaces, crypto,
+  unsupported): surfaces, crypto (encoders and their input
+  surfaces came later: CAMERA-HOST.md, "Recording video"),
   the block model, tunnelling.
 - **MediaCodecList** (`jni/media_codec_list.cpp`): built from the component
   store with the original `MediaCodecListWriter` and `MediaCodecInfo`;
@@ -376,7 +377,8 @@ Only the service and Binder surface, and what Windows lacks:
   channel counts, bit rates, AAC profiles via `Codec2Mapper`), written as
   the string details media_codecs.xml would give (the SDK reads them with
   `getString`), bounds past `INT32_MAX` as `INT32_MAX`. It reports exactly
-  the six decoders, software only, no encoders.
+  the six decoders, software only, and the encoders of "The microphone" and
+  CAMERA-HOST.md, "Recording video".
 - **Linear buffers**: the original `C2DmaBufAllocator` over a host
   `BufferAllocator` (`dmabuf_heap.cpp`): per buffer zeroed, page-aligned
   memory of the process (the codecs and their client run in it) under a
@@ -535,8 +537,7 @@ linked with it here.
   before those paths are enabled.
 
 - Audio decoders only: no AMR-NB/WB, G.711, MPEG-H, AC-3/E-AC-3 (not in AOSP's
-  software set), no encoders; `MediaCodec.createEncoderByType` fails as on a
-  device without encoders.
+  software set). Encoders came later: AAC, and Windows' H.264 encoder.
 - Extractors mp4, ogg, mp3, wav, flac, aac; not mkv, amr, midi, mpeg2 ts/ps.
 - The host MediaCodec: byte-buffer mode only (no `Surface`, no block model,
   no crypto/descrambler, no tunnelling, no `setParameters` beyond the
@@ -907,8 +908,8 @@ libwebm's PATENTS) are in `packaging/THIRD-PARTY-NOTICES.txt` too.
   zero-copy path (YUV textures, a D3D11 video processor) yet.
   `TextureView` and `SurfaceTexture` take a decoder's pictures through the
   same queue (GPU-HOST.md); `ImageReader` on a codec is not served.
-- Decoders: no HEVC, MPEG-4/H.263; no encoders through `MediaCodec`
-  (`MediaRecorder` records sound: "The microphone"). Extractors: no MPEG-2 TS/PS.
+- Decoders: no HEVC, MPEG-4/H.263. Encoders: AAC and H.264 only
+  (CAMERA-HOST.md, "Recording video"). Extractors: no MPEG-2 TS/PS.
 - MediaPlayer: files and descriptors (and `MediaDataSource`) only; http(s),
   HLS and RTSP fail `prepare`; timed text events carry no data across the
   in-process service; `MediaSync`, `MediaMetadataRetriever` and
@@ -970,14 +971,16 @@ MicrophoneBroker (engine/src/microphone.cpp)      the engine's process
 - **Audio service.** The microphone's mute, the app's own active recordings and
   their callbacks, the microphone as an input device (`TYPE_BUILTIN_MIC`, without
   the hardware's name).
-- **MediaRecorder** (sound only): the original JNI and client over an in-process
+- **MediaRecorder** (its pictures: CAMERA-HOST.md, "Recording video"): the original JNI and client over an in-process
   recorder (`mediacodec/jni/media_recorder.cpp`): AAC-LC, HE-AAC and AAC-ELD in
   MP4 and 3GP, and AAC-LC and HE-AAC in ADTS, with pause, limits, amplitude and location. The encoder
   is the FDK AAC encoder of the external/aac snapshot already pinned for the
   decoder; the files are MediaMuxer's. **Missing:** AMR-NB and AMR-WB (their encoders are
-  not in the snapshot; `prepare()` fails), Opus and Vorbis, the next output file,
-  video, and encoders through `MediaCodec`. `AudioEncoder.DEFAULT` is AAC (AMR-NB
-  on Android).
+  not in the snapshot; `prepare()` fails), Opus and Vorbis, the next output file.
+  `AudioEncoder.DEFAULT` is AAC (AMR-NB on Android).
+- **MediaCodec's AAC encoder**, `c2.android.aac.encoder` (alias
+  `OMX.google.aac.encoder`): the same encoder, 8 to 48 kHz, one or two channels,
+  16-bit input; no ADTS output.
 - **OpenSL ES:** an audio recorder into a simple buffer queue (NDK-HOST.md).
   AAudio is not served. WebView pages stay denied the microphone.
 - **Log.** `ANDRODOS_MICROPHONE start|stop|lost ...` of the engine: stream, rate, channels, answer,
@@ -985,7 +988,8 @@ MicrophoneBroker (engine/src/microphone.cpp)      the engine's process
 - **Test tone.** `ANDRODOS_MICROPHONE_TEST=1` in the engine's environment replaces
   the device: a 1000 Hz sine from the recording's first frame, a quarter of full
   scale in the first channel (8192 of 32768), half of that in the second. The user's
-  decision is still required.
+  decision is still required. `=2` is the same with a rest in every second
+  (CAMERA-HOST.md, "The test source").
 
 Checks: `androdos-microphone-tests` (CTest `microphone-protocol`);
 `media-codec-build.py --target linux` records the tone through the encoder and the

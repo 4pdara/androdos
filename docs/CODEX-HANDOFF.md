@@ -87,8 +87,13 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   ANDRODOS_MICROPHONE_TEST=1. OpenSL ES recording and the question for apps for
   API 22 or older have no gate.
 - Merged too: the camera (art/framework/CAMERA-HOST.md): Camera1, Camera2 and
-  ImageReader from the PC's webcam, shown as a back and a front camera; pictures
-  only, no video recording. Test source ANDRODOS_CAMERA_TEST=1.
+  ImageReader from the PC's webcam, shown as a back and a front camera. Test
+  source ANDRODOS_CAMERA_TEST=1.
+- Video recording (CAMERA-HOST.md, "Recording video"): MediaRecorder and
+  MediaCodec over Windows' own H.264 encoder, and AAC through MediaCodec; no
+  codec is bundled. Written and run on Wine with a stand-in encoder only: Windows'
+  encoder is proven by the recording gate and its job `recordings`, which have not
+  run yet. Test sources ANDRODOS_CAMERA_TEST=2 and ANDRODOS_MICROPHONE_TEST=2.
 - Merged too: LocalSocket and AF_UNIX sockets inside the app, Activity.recreate(),
   NativeActivity (its gate runs in CPU and GPU modes) and PdfRenderer over PDFium
   (6.6 MB; security critical: move its pin when AOSP updates it).

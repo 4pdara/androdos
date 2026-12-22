@@ -36,6 +36,12 @@ engine process only, never offered by the manager) gives a known tone, position
 or picture, since hosted runners have no such hardware; it does not skip the
 decision.
 
+**Recording.** `MediaRecorder` and the encoders (CAMERA-HOST.md, "Recording
+video") are in the app's process and open no device: the camera's pictures and the
+microphone's sound reach them only through the two brokers, by the decisions above.
+`setVideoSource` for the camera and `setAudioSource` ask for them first. The
+file is the app's own, where the app writes it.
+
 | Part | Engine | Windows API |
 | --- | --- | --- |
 | Decision, question, manager's switches | `device_access.cpp` | dialog as in `desktop_request.cpp` |

@@ -30,6 +30,7 @@ MOVIES = {
     'limit.mp4': {'size': (320, 240), 'seconds': (1.7, 2.2), 'sound': True, 'camera': (320, 240)},
     'lapse.mp4': {'size': (720, 480), 'seconds': (0.9, 2.5), 'sound': False, 'camera': (720, 480), 'speed': 3},
     'drawn.mp4': {'size': (640, 480), 'seconds': (3.4, 7), 'sound': True, 'camera': (640, 480)},
+    'kept.mp4': {'size': (640, 480), 'seconds': (3.4, 7), 'sound': True, 'camera': (640, 480)},
     'buffers.mp4': {'size': (320, 240), 'seconds': (1.8, 5), 'sound': False, 'camera': (320, 240)},
 }
 WITHOUT_DEVICES = ['painted.mp4']
@@ -266,6 +267,24 @@ def decoded(name, path):
     return record, faults
 
 
+def withdrawn(name, path):
+    """A recording during which the user took both decisions back: right, then black and silent to its end."""
+    width, height = MOVIES[name]['size']
+    pictures, faults = frames(path, width, height), []
+    black = [all(max(c) < 40 for c in colours) for _, colours, _ in pictures]
+    first = black.index(True) if True in black else len(black)
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', str(path), '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-f', 's16le', '-'],
+                         capture_output=True, check=True, timeout=300).stdout
+    samples = array.array('h', raw[:len(raw) // 2 * 2])
+    levels = [max(map(abs, samples[at:at + 12000])) for at in range(0, len(samples) - 12000, 12000)]  # quarters of a second, longer than a rest
+    record = {'pictures': len(pictures), 'black_from': first, 'levels': levels, 'last': max(map(abs, samples[-12000:]))}
+    if first < 5 or len(pictures) - first < 5 or not all(black[first:]):
+        faults.append('%d pictures, black from %d, %d black' % (len(pictures), first, sum(black)))
+    if levels[0] < TONE_LEVEL / 2 or record['last'] > 100:
+        faults.append('the sound: %r' % record)
+    return record, faults
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--recordings', required=True, help='the gate\'s output folder: a folder of files for every run')
@@ -279,7 +298,7 @@ def main():
             key = run['run'] + '/' + name
             try:
                 path = folder / run['run'] / name
-                row, faults = decoded(name, path)
+                row, faults = (withdrawn if run['run'] == 'withdrawn' else decoded)(name, path)
                 faults = container_faults(name, container(path)) + faults
             except Exception as error:
                 row, faults = {}, ['%s: %s' % (type(error).__name__, error)]
