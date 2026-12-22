@@ -16,9 +16,28 @@ public final class HostLog {
     private HostLog() {}
 
     static void record(String call) {
+        String kept = withoutPosition(call);
         synchronized (CALLS) {
-            CALLS.add(call);
+            CALLS.add(kept);
         }
+    }
+
+    /**
+     * {@code text} without any position: apps put the one they got into geo:
+     * links, map addresses and notifications, and this record can reach the
+     * log of a run and a problem report.
+     */
+    static String withoutPosition(String text) {
+        if (text == null || text.indexOf('.') < 0 || text.indexOf(',') < 0 && text.indexOf('%') < 0 && text.indexOf(':') < 0) {
+            return text;
+        }
+        return Positions.PAIR.matcher(text).replaceAll("(position)");
+    }
+
+    /** Two numbers with a fraction side by side, as they are or percent-encoded. */
+    private static final class Positions {
+        static final java.util.regex.Pattern PAIR = java.util.regex.Pattern.compile(
+                "[-+]?\\d{1,3}\\.\\d+\\s*(?:,|;|%2[Cc]|%3[Bb]|[-+](?=\\d))(?:\\s|%20|\\+)*[-+]?\\d{1,3}\\.\\d+");
     }
 
     public static List<String> calls() {

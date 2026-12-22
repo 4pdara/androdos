@@ -45,6 +45,9 @@ import java.util.TreeMap;
  * host data ({@code .androdos/android_id} under its data directory), so apps
  * cannot link their IDs to each other. Unlike a device, clearing the app's
  * data also clears it (Librera hashes it in Application.onCreate).</li>
+ * <li>{@code location_mode}: high accuracy (3) while the PC's location is
+ * on, else off (0) ({@link HostLocationManager#mode}); older apps read it
+ * instead of LocationManager.isLocationEnabled.</li>
  * </ul>
  */
 final class HostSettingsProvider extends ContentProvider {
@@ -84,6 +87,9 @@ final class HostSettingsProvider extends ContentProvider {
         String value = table == null ? null : table.get(name);
         if (value == null && table == secure && "android_id".equals(name)) {
             value = androidId();
+        }
+        if (value == null && table == secure && "location_mode".equals(name)) {
+            value = HostLocationManager.mode();
         }
         result.putString("value", value);
         return result;
