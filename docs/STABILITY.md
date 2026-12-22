@@ -36,7 +36,10 @@ engine 0.2.0.5 (Setup `80089091…`, gate 50987100665), 40 minutes. All
 thresholds met on both hosts. The response is slower than beta 5's (by 5 to 15 ms)
 and well inside the threshold; one run on a hosted machine does not tell
 whether the engine or the machine made the difference. The two-hour
-measurement has not been run.
+measurement has not been run. The Setup that beta 6 ships is a later build of the
+same gate's bundle (run 51021857422, `fd9af7fa…`, after a fix to the installer
+test alone): the same 241 files, of which only the 21 that every build signs anew
+differ.
 
 | | windows-2022 | windows-2025 | Threshold |
 |---|---|---|---|
