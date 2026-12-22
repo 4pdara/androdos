@@ -6,56 +6,56 @@
  },
  "sources": [
   {
-   "project": "azahar-emu/dynarmic",
+   "repository": "https://github.com/azahar-emu/dynarmic",
    "commit": "a46601580d5512d324104f985b5f0209dc980ddc",
    "destination": "dynarmic",
    "tree_sha256": "8074256bd7ac655f573c6c9ee33c8d5690a11cb995717577a82e7d31d8cbab16",
    "max_bytes": 8388608
   },
   {
-   "project": "fmtlib/fmt",
+   "repository": "https://github.com/fmtlib/fmt",
    "commit": "7b273fbb541c7c9058800bc613f4291274b2d26e",
    "destination": "dynarmic/externals/fmt",
    "tree_sha256": "9c2d56fda7253adf303407a2288952b61ee06983ed025cae078e2370cb2a471e",
    "max_bytes": 16777216
   },
   {
-   "project": "azahar-emu/mcl",
+   "repository": "https://github.com/azahar-emu/mcl",
    "commit": "5fc4beaf331037649b10625736b41365defb4f50",
    "destination": "dynarmic/externals/mcl",
    "tree_sha256": "7fb14f5b696c733100012c50e37cf7d3da840442585d89e0ff1a1bf6a663554a",
    "max_bytes": 16777216
   },
   {
-   "project": "Tessil/robin-map",
+   "repository": "https://github.com/Tessil/robin-map",
    "commit": "054ec5ad67440fcd65e0497e5a27ef31f53fcc7f",
    "destination": "dynarmic/externals/robin-map",
    "tree_sha256": "15f62d13c21f0adfffb23f7e3f95720521759b81262e62da56f4e30b0c8c0115",
    "max_bytes": 16777216
   },
   {
-   "project": "herumi/xbyak",
+   "repository": "https://github.com/herumi/xbyak",
    "commit": "8c0098b69f95d02dea47efcdd42ab5aa2d03c72d",
    "destination": "dynarmic/externals/xbyak",
    "tree_sha256": "91380e9eb30613af6d9c2c4581a0ca45e968e7ded931607e24a0ee004f49942e",
    "max_bytes": 16777216
   },
   {
-   "project": "zyantific/zycore-c",
+   "repository": "https://github.com/zyantific/zycore-c",
    "commit": "0b2432ced0884fd152b471d97ecf0258ff4d859f",
    "destination": "dynarmic/externals/zycore",
    "tree_sha256": "5488ad09e43a321df40cefb3040fa47b990617d0d5f717ab58caa458b134772e",
    "max_bytes": 16777216
   },
   {
-   "project": "zyantific/zydis",
+   "repository": "https://github.com/zyantific/zydis",
    "commit": "bffbb610cfea643b98e87658b9058382f7522807",
    "destination": "dynarmic/externals/zydis",
    "tree_sha256": "8bf3549af8b1a0a6b2ce45457740195383edc7b9e1705cb9799b78bc235dc9d0",
    "max_bytes": 16777216
   },
   {
-   "project": "boostorg/assert",
+   "repository": "https://github.com/boostorg/assert",
    "commit": "02256c84fd0cd58a139d9dc1b25b5019ca976ada",
    "destination": "boost",
    "only": [
@@ -65,7 +65,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/bind",
+   "repository": "https://github.com/boostorg/bind",
    "commit": "55d037093bc715d3cf5682f6f84c3dc3456a3b97",
    "destination": "boost",
    "only": [
@@ -75,7 +75,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/concept_check",
+   "repository": "https://github.com/boostorg/concept_check",
    "commit": "37c9bddf0bdefaaae0ca5852c1a153d9fc43f278",
    "destination": "boost",
    "only": [
@@ -85,7 +85,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/config",
+   "repository": "https://github.com/boostorg/config",
    "commit": "a1cf5d531405e62927b0257b5cbecc66a545b508",
    "destination": "boost",
    "only": [
@@ -95,7 +95,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/container_hash",
+   "repository": "https://github.com/boostorg/container_hash",
    "commit": "226eb066e949adbf37b220e993d64ecefeeaae99",
    "destination": "boost",
    "only": [
@@ -105,7 +105,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/core",
+   "repository": "https://github.com/boostorg/core",
    "commit": "c7134904e27237dbbb81ba28f0f23fc365b079dd",
    "destination": "boost",
    "only": [
@@ -115,7 +115,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/describe",
+   "repository": "https://github.com/boostorg/describe",
    "commit": "a0eafb08100eb15a57b6dae6d270c0012a56aa21",
    "destination": "boost",
    "only": [
@@ -125,7 +125,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/detail",
+   "repository": "https://github.com/boostorg/detail",
    "commit": "b75c261492862448cdc5e1c0d5900203497122d6",
    "destination": "boost",
    "only": [
@@ -135,7 +135,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/exception",
+   "repository": "https://github.com/boostorg/exception",
    "commit": "11f102a9872f2d12f4a75bca8c5daafaded2eb97",
    "destination": "boost",
    "only": [
@@ -146,7 +146,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/function",
+   "repository": "https://github.com/boostorg/function",
    "commit": "4d3b477d71fff41bac83d21b5d52ad62ee1a3c5b",
    "destination": "boost",
    "only": [
@@ -156,7 +156,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/functional",
+   "repository": "https://github.com/boostorg/functional",
    "commit": "6a573e4b8333ee63ee62ce95558c3667348db233",
    "destination": "boost",
    "only": [
@@ -166,7 +166,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/icl",
+   "repository": "https://github.com/boostorg/icl",
    "commit": "e6c06ddee1e2320f11c4ec5cd2661c4abe9bca53",
    "destination": "boost",
    "only": [
@@ -176,7 +176,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/integer",
+   "repository": "https://github.com/boostorg/integer",
    "commit": "28ba36fd3ab9e02736508398670995fe286a05fe",
    "destination": "boost",
    "only": [
@@ -186,7 +186,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/iterator",
+   "repository": "https://github.com/boostorg/iterator",
    "commit": "80bb1ac9e401d0d679718e29bef2f2aaf0123fcb",
    "destination": "boost",
    "only": [
@@ -196,7 +196,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/move",
+   "repository": "https://github.com/boostorg/move",
    "commit": "f1fbb45134065deebe95249c616a967d4b66c809",
    "destination": "boost",
    "only": [
@@ -206,7 +206,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/mp11",
+   "repository": "https://github.com/boostorg/mp11",
    "commit": "ef7608b463298b881bc82eae4f45a4385ed74fca",
    "destination": "boost",
    "only": [
@@ -216,7 +216,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/mpl",
+   "repository": "https://github.com/boostorg/mpl",
    "commit": "b440c45c2810acbddc917db057f2e5194da1a199",
    "destination": "boost",
    "only": [
@@ -226,7 +226,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/preprocessor",
+   "repository": "https://github.com/boostorg/preprocessor",
    "commit": "667e87b3392db338a919cbe0213979713aca52e3",
    "destination": "boost",
    "only": [
@@ -236,7 +236,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/range",
+   "repository": "https://github.com/boostorg/range",
    "commit": "88c6199aedf8bbb5a6a8966e534f9de99943cde2",
    "destination": "boost",
    "only": [
@@ -246,7 +246,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/static_assert",
+   "repository": "https://github.com/boostorg/static_assert",
    "commit": "ba72d3340f3dc6e773868107f35902292f84b07e",
    "destination": "boost",
    "only": [
@@ -256,7 +256,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/throw_exception",
+   "repository": "https://github.com/boostorg/throw_exception",
    "commit": "23dd41e920ecd91237500ac6428f7d392a7a875c",
    "destination": "boost",
    "only": [
@@ -266,7 +266,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/type_index",
+   "repository": "https://github.com/boostorg/type_index",
    "commit": "7bde4f36af001dd8533e2a4f580d279f0c8468df",
    "destination": "boost",
    "only": [
@@ -276,7 +276,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/type_traits",
+   "repository": "https://github.com/boostorg/type_traits",
    "commit": "89f5011b4a79d91e42735670e39f72cb25c86c72",
    "destination": "boost",
    "only": [
@@ -286,7 +286,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/utility",
+   "repository": "https://github.com/boostorg/utility",
    "commit": "eb721609af5ba8eea53e405ae6d901718866605f",
    "destination": "boost",
    "only": [
@@ -296,7 +296,7 @@
    "max_bytes": 8388608
   },
   {
-   "project": "boostorg/variant",
+   "repository": "https://github.com/boostorg/variant",
    "commit": "d48711fb84717708ad97c4e92955cd740e95884f",
    "destination": "boost",
    "only": [

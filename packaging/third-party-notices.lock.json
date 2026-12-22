@@ -915,13 +915,17 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libdl.so, runtime/system/lib64/libm.so, runtime/system/lib64/libstdc++.so, runtime/AndroDosArtVm.dll",
+   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libdl.so, runtime/system/lib64/libm.so, runtime/system/lib64/libstdc++.so, runtime/AndroDosArtVm.dll, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
     "runtime/system/lib64/libc.so",
     "runtime/system/lib64/libdl.so",
     "runtime/system/lib64/libm.so",
     "runtime/system/lib64/libstdc++.so",
-    "runtime/AndroDosArtVm.dll"
+    "runtime/AndroDosArtVm.dll",
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm64/libdl.so",
+    "runtime/system/lib64/arm64/libm.so",
+    "runtime/system/lib64/arm64/libstdc++.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb"
@@ -949,10 +953,12 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libm.so",
+   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libm.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/libm.so"
+    "runtime/system/lib64/libm.so",
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm64/libm.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/arm-optimized-routines/+/43049f685bc5dae7182a8800e673cab6471f3ac1"
@@ -968,6 +974,328 @@
    ]
   },
   {
+   "id": "dynarmic",
+   "name": "dynarmic, the translator of ARM code",
+   "version": "azahar-emu/dynarmic a46601580d55",
+   "spdx": "0BSD",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArm.dll",
+   "files": [
+    "runtime/AndroDosArm.dll"
+   ],
+   "source": [
+    "https://github.com/azahar-emu/dynarmic/tree/a46601580d5512d324104f985b5f0209dc980ddc"
+   ],
+   "covers": [
+    {
+     "source": "github.com/azahar-emu/dynarmic",
+     "revision": "a46601580d5512d324104f985b5f0209dc980ddc"
+    }
+   ],
+   "notes": [
+    "Built from the source with the changes in art/windows/arm/dynarmic.patch."
+   ],
+   "texts": [
+    "dynarmic:LICENSE.txt"
+   ]
+  },
+  {
+   "id": "mcl",
+   "name": "mcl",
+   "version": "azahar-emu/mcl 5fc4beaf3310",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArm.dll",
+   "files": [
+    "runtime/AndroDosArm.dll"
+   ],
+   "source": [
+    "https://github.com/azahar-emu/mcl/tree/5fc4beaf331037649b10625736b41365defb4f50"
+   ],
+   "covers": [
+    {
+     "source": "github.com/azahar-emu/mcl",
+     "revision": "5fc4beaf331037649b10625736b41365defb4f50"
+    }
+   ],
+   "notes": [
+    "Linked into the translator of ARM code."
+   ],
+   "texts": [
+    "mcl:LICENSE"
+   ]
+  },
+  {
+   "id": "fmt",
+   "name": "{fmt}",
+   "version": "fmtlib/fmt 7b273fbb541c",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArm.dll",
+   "files": [
+    "runtime/AndroDosArm.dll"
+   ],
+   "source": [
+    "https://github.com/fmtlib/fmt/tree/7b273fbb541c7c9058800bc613f4291274b2d26e"
+   ],
+   "covers": [
+    {
+     "source": "github.com/fmtlib/fmt",
+     "revision": "7b273fbb541c7c9058800bc613f4291274b2d26e"
+    }
+   ],
+   "notes": [
+    "Linked into the translator of ARM code."
+   ],
+   "texts": [
+    "fmt:LICENSE"
+   ]
+  },
+  {
+   "id": "robin-map",
+   "name": "robin-map",
+   "version": "Tessil/robin-map 054ec5ad6744",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArm.dll",
+   "files": [
+    "runtime/AndroDosArm.dll"
+   ],
+   "source": [
+    "https://github.com/Tessil/robin-map/tree/054ec5ad67440fcd65e0497e5a27ef31f53fcc7f"
+   ],
+   "covers": [
+    {
+     "source": "github.com/Tessil/robin-map",
+     "revision": "054ec5ad67440fcd65e0497e5a27ef31f53fcc7f"
+    }
+   ],
+   "notes": [
+    "Linked into the translator of ARM code."
+   ],
+   "texts": [
+    "robin-map:LICENSE"
+   ]
+  },
+  {
+   "id": "xbyak",
+   "name": "Xbyak",
+   "version": "herumi/xbyak 8c0098b69f95",
+   "spdx": "BSD-3-Clause",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArm.dll",
+   "files": [
+    "runtime/AndroDosArm.dll"
+   ],
+   "source": [
+    "https://github.com/herumi/xbyak/tree/8c0098b69f95d02dea47efcdd42ab5aa2d03c72d"
+   ],
+   "covers": [
+    {
+     "source": "github.com/herumi/xbyak",
+     "revision": "8c0098b69f95d02dea47efcdd42ab5aa2d03c72d"
+    }
+   ],
+   "notes": [
+    "Linked into the translator of ARM code. Changed by art/windows/arm/dynarmic.patch: the code it makes is written through a second view of its memory."
+   ],
+   "texts": [
+    "xbyak:COPYRIGHT"
+   ]
+  },
+  {
+   "id": "zydis",
+   "name": "Zydis and Zycore",
+   "version": "zyantific/zydis bffbb610cfea, zyantific/zycore-c 0b2432ced088",
+   "spdx": "MIT",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArm.dll",
+   "files": [
+    "runtime/AndroDosArm.dll"
+   ],
+   "source": [
+    "https://github.com/zyantific/zydis/tree/bffbb610cfea643b98e87658b9058382f7522807",
+    "https://github.com/zyantific/zycore-c/tree/0b2432ced0884fd152b471d97ecf0258ff4d859f"
+   ],
+   "covers": [
+    {
+     "source": "github.com/zyantific/zydis",
+     "revision": "bffbb610cfea643b98e87658b9058382f7522807"
+    },
+    {
+     "source": "github.com/zyantific/zycore-c",
+     "revision": "0b2432ced0884fd152b471d97ecf0258ff4d859f"
+    }
+   ],
+   "notes": [
+    "Linked into the translator of ARM code."
+   ],
+   "texts": [
+    "zydis:LICENSE",
+    "zycore:LICENSE"
+   ]
+  },
+  {
+   "id": "boost",
+   "name": "Boost C++ Libraries (headers)",
+   "version": "1.83.0",
+   "spdx": "BSL-1.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArm.dll",
+   "files": [
+    "runtime/AndroDosArm.dll"
+   ],
+   "source": [
+    "https://github.com/boostorg/assert/tree/02256c84fd0cd58a139d9dc1b25b5019ca976ada",
+    "https://github.com/boostorg/bind/tree/55d037093bc715d3cf5682f6f84c3dc3456a3b97",
+    "https://github.com/boostorg/concept_check/tree/37c9bddf0bdefaaae0ca5852c1a153d9fc43f278",
+    "https://github.com/boostorg/config/tree/a1cf5d531405e62927b0257b5cbecc66a545b508",
+    "https://github.com/boostorg/container_hash/tree/226eb066e949adbf37b220e993d64ecefeeaae99",
+    "https://github.com/boostorg/core/tree/c7134904e27237dbbb81ba28f0f23fc365b079dd",
+    "https://github.com/boostorg/describe/tree/a0eafb08100eb15a57b6dae6d270c0012a56aa21",
+    "https://github.com/boostorg/detail/tree/b75c261492862448cdc5e1c0d5900203497122d6",
+    "https://github.com/boostorg/exception/tree/11f102a9872f2d12f4a75bca8c5daafaded2eb97",
+    "https://github.com/boostorg/function/tree/4d3b477d71fff41bac83d21b5d52ad62ee1a3c5b",
+    "https://github.com/boostorg/functional/tree/6a573e4b8333ee63ee62ce95558c3667348db233",
+    "https://github.com/boostorg/icl/tree/e6c06ddee1e2320f11c4ec5cd2661c4abe9bca53",
+    "https://github.com/boostorg/integer/tree/28ba36fd3ab9e02736508398670995fe286a05fe",
+    "https://github.com/boostorg/iterator/tree/80bb1ac9e401d0d679718e29bef2f2aaf0123fcb",
+    "https://github.com/boostorg/move/tree/f1fbb45134065deebe95249c616a967d4b66c809",
+    "https://github.com/boostorg/mp11/tree/ef7608b463298b881bc82eae4f45a4385ed74fca",
+    "https://github.com/boostorg/mpl/tree/b440c45c2810acbddc917db057f2e5194da1a199",
+    "https://github.com/boostorg/preprocessor/tree/667e87b3392db338a919cbe0213979713aca52e3",
+    "https://github.com/boostorg/range/tree/88c6199aedf8bbb5a6a8966e534f9de99943cde2",
+    "https://github.com/boostorg/static_assert/tree/ba72d3340f3dc6e773868107f35902292f84b07e",
+    "https://github.com/boostorg/throw_exception/tree/23dd41e920ecd91237500ac6428f7d392a7a875c",
+    "https://github.com/boostorg/type_index/tree/7bde4f36af001dd8533e2a4f580d279f0c8468df",
+    "https://github.com/boostorg/type_traits/tree/89f5011b4a79d91e42735670e39f72cb25c86c72",
+    "https://github.com/boostorg/utility/tree/eb721609af5ba8eea53e405ae6d901718866605f",
+    "https://github.com/boostorg/variant/tree/d48711fb84717708ad97c4e92955cd740e95884f"
+   ],
+   "covers": [
+    {
+     "source": "github.com/boostorg/assert",
+     "revision": "02256c84fd0cd58a139d9dc1b25b5019ca976ada"
+    },
+    {
+     "source": "github.com/boostorg/bind",
+     "revision": "55d037093bc715d3cf5682f6f84c3dc3456a3b97"
+    },
+    {
+     "source": "github.com/boostorg/concept_check",
+     "revision": "37c9bddf0bdefaaae0ca5852c1a153d9fc43f278"
+    },
+    {
+     "source": "github.com/boostorg/config",
+     "revision": "a1cf5d531405e62927b0257b5cbecc66a545b508"
+    },
+    {
+     "source": "github.com/boostorg/container_hash",
+     "revision": "226eb066e949adbf37b220e993d64ecefeeaae99"
+    },
+    {
+     "source": "github.com/boostorg/core",
+     "revision": "c7134904e27237dbbb81ba28f0f23fc365b079dd"
+    },
+    {
+     "source": "github.com/boostorg/describe",
+     "revision": "a0eafb08100eb15a57b6dae6d270c0012a56aa21"
+    },
+    {
+     "source": "github.com/boostorg/detail",
+     "revision": "b75c261492862448cdc5e1c0d5900203497122d6"
+    },
+    {
+     "source": "github.com/boostorg/exception",
+     "revision": "11f102a9872f2d12f4a75bca8c5daafaded2eb97"
+    },
+    {
+     "source": "github.com/boostorg/function",
+     "revision": "4d3b477d71fff41bac83d21b5d52ad62ee1a3c5b"
+    },
+    {
+     "source": "github.com/boostorg/functional",
+     "revision": "6a573e4b8333ee63ee62ce95558c3667348db233"
+    },
+    {
+     "source": "github.com/boostorg/icl",
+     "revision": "e6c06ddee1e2320f11c4ec5cd2661c4abe9bca53"
+    },
+    {
+     "source": "github.com/boostorg/integer",
+     "revision": "28ba36fd3ab9e02736508398670995fe286a05fe"
+    },
+    {
+     "source": "github.com/boostorg/iterator",
+     "revision": "80bb1ac9e401d0d679718e29bef2f2aaf0123fcb"
+    },
+    {
+     "source": "github.com/boostorg/move",
+     "revision": "f1fbb45134065deebe95249c616a967d4b66c809"
+    },
+    {
+     "source": "github.com/boostorg/mp11",
+     "revision": "ef7608b463298b881bc82eae4f45a4385ed74fca"
+    },
+    {
+     "source": "github.com/boostorg/mpl",
+     "revision": "b440c45c2810acbddc917db057f2e5194da1a199"
+    },
+    {
+     "source": "github.com/boostorg/preprocessor",
+     "revision": "667e87b3392db338a919cbe0213979713aca52e3"
+    },
+    {
+     "source": "github.com/boostorg/range",
+     "revision": "88c6199aedf8bbb5a6a8966e534f9de99943cde2"
+    },
+    {
+     "source": "github.com/boostorg/static_assert",
+     "revision": "ba72d3340f3dc6e773868107f35902292f84b07e"
+    },
+    {
+     "source": "github.com/boostorg/throw_exception",
+     "revision": "23dd41e920ecd91237500ac6428f7d392a7a875c"
+    },
+    {
+     "source": "github.com/boostorg/type_index",
+     "revision": "7bde4f36af001dd8533e2a4f580d279f0c8468df"
+    },
+    {
+     "source": "github.com/boostorg/type_traits",
+     "revision": "89f5011b4a79d91e42735670e39f72cb25c86c72"
+    },
+    {
+     "source": "github.com/boostorg/utility",
+     "revision": "eb721609af5ba8eea53e405ae6d901718866605f"
+    },
+    {
+     "source": "github.com/boostorg/variant",
+     "revision": "d48711fb84717708ad97c4e92955cd740e95884f"
+    }
+   ],
+   "notes": [
+    "Only headers (Boost.ICL, Boost.Variant and what they use), compiled into the translator of ARM code."
+   ],
+   "texts": [
+    "boost:LICENSE_1_0.txt"
+   ]
+  },
+  {
    "id": "scudo",
    "name": "LLVM Scudo allocator",
    "version": "android-16.0.0_r1",
@@ -975,9 +1303,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libc.so"
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/arm64/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/scudo/+/e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544"
@@ -1000,9 +1329,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libc.so"
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/arm64/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/gwp_asan/+/72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b"
@@ -1025,9 +1355,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libc.so"
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/arm64/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/llvm-libc/+/549bb629f8325dc9f5221bb16a3de908a753c304"
@@ -1071,9 +1402,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libc.so"
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/arm64/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6"
@@ -1111,9 +1443,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libc.so"
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/arm64/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates"
@@ -1137,9 +1470,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libc.so"
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/arm64/libc.so"
    ],
    "source": [
     "https://github.com/rust-lang/rust/tree/1.83.0/library"
@@ -1165,9 +1499,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libc.so"
+    "runtime/system/lib64/libc.so",
+    "runtime/system/lib64/arm64/libc.so"
    ],
    "source": [
     "https://crates.io/crates/addr2line/0.22.0",
@@ -1594,9 +1929,10 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libz.so",
+   "where": "runtime/system/lib64/libz.so, and the same for ARM apps in runtime/system/lib64/arm64",
    "files": [
-    "runtime/system/lib64/libz.so"
+    "runtime/system/lib64/libz.so",
+    "runtime/system/lib64/arm64/libz.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/zlib/+/c1f2595cae6ef4703003a8c9ea53239a10d7a1dd"
@@ -3059,7 +3395,8 @@
     "runtime/libicu_jni.so",
     "runtime/libjavacrypto.so",
     "runtime/libsoundpool.so",
-    "runtime/libpdfclient.so"
+    "runtime/libpdfclient.so",
+    "runtime/AndroDosArm.dll"
    ],
    "source": [
     "https://github.com/mingw-w64/mingw-w64/tree/v11.0.1"
@@ -3230,6 +3567,14 @@
   {
    "glob": "runtime/system/app/AndroDosWebView/AndroDosWebView.adpkg",
    "what": "AndroDos WebView provider"
+  },
+  {
+   "glob": "runtime/system/lib64/arm64/ld-android.so",
+   "what": "AndroDos code (scripts/bionic-libc-build.py)"
+  },
+  {
+   "glob": "runtime/system/lib64/arm64/liblog.so",
+   "what": "AndroDos code (art/windows/bionic/arm64_log.c)"
   }
  ],
  "not_shipped": [
@@ -3330,6 +3675,10 @@
   {
    "file": "art/framework/media-video-fixture.lock.json",
    "reason": "Test videos"
+  },
+  {
+   "file": "art/framework/app-arm64.lock.json",
+   "reason": "Apps that only CI installs"
   }
  ],
  "texts": [
@@ -5174,6 +5523,62 @@
    "url": "https://raw.githubusercontent.com/fastfloat/fast_float/d7417618f93d2c47e9bbde561510f9fc8bafe003/LICENSE-MIT",
    "sha256": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6",
    "text_sha256": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6"
+  },
+  {
+   "id": "dynarmic:LICENSE.txt",
+   "title": "dynarmic LICENSE.txt",
+   "url": "https://raw.githubusercontent.com/azahar-emu/dynarmic/a46601580d5512d324104f985b5f0209dc980ddc/LICENSE.txt",
+   "sha256": "14ef8e5ce8e564bbbe28bc7a306de80c786124de34955b2b4e868cb64bbe9faa",
+   "text_sha256": "14ef8e5ce8e564bbbe28bc7a306de80c786124de34955b2b4e868cb64bbe9faa"
+  },
+  {
+   "id": "mcl:LICENSE",
+   "title": "mcl LICENSE",
+   "url": "https://raw.githubusercontent.com/azahar-emu/mcl/5fc4beaf331037649b10625736b41365defb4f50/LICENSE",
+   "sha256": "63343a4ec1a8ae9a0183dafe2663c1ea5a95eb583c1447ec2e93c9c9f02817ee",
+   "text_sha256": "63343a4ec1a8ae9a0183dafe2663c1ea5a95eb583c1447ec2e93c9c9f02817ee"
+  },
+  {
+   "id": "fmt:LICENSE",
+   "title": "fmt LICENSE",
+   "url": "https://raw.githubusercontent.com/fmtlib/fmt/7b273fbb541c7c9058800bc613f4291274b2d26e/LICENSE",
+   "sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8",
+   "text_sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8"
+  },
+  {
+   "id": "robin-map:LICENSE",
+   "title": "robin-map LICENSE",
+   "url": "https://raw.githubusercontent.com/Tessil/robin-map/054ec5ad67440fcd65e0497e5a27ef31f53fcc7f/LICENSE",
+   "sha256": "11f2c685ba565a31aef1219f63a7a8845602c97bff70016b9e3278dfe51a2ec5",
+   "text_sha256": "11f2c685ba565a31aef1219f63a7a8845602c97bff70016b9e3278dfe51a2ec5"
+  },
+  {
+   "id": "xbyak:COPYRIGHT",
+   "title": "xbyak COPYRIGHT",
+   "url": "https://raw.githubusercontent.com/herumi/xbyak/8c0098b69f95d02dea47efcdd42ab5aa2d03c72d/COPYRIGHT",
+   "sha256": "7e411d5c5d38501a504843f58afb6824439c828872b35d2ff1e892e73fd1a30d",
+   "text_sha256": "d1627e1e8ddec41c429e333b5c4c5e117bee9043770003c8cf05dde87cb8ba09"
+  },
+  {
+   "id": "zydis:LICENSE",
+   "title": "zydis LICENSE",
+   "url": "https://raw.githubusercontent.com/zyantific/zydis/bffbb610cfea643b98e87658b9058382f7522807/LICENSE",
+   "sha256": "e5e99718209e94baaf3e9cbf6f64aa3329c9e73c63b1ab47e10f29d81974e6f3",
+   "text_sha256": "9ebf4d4b6c38893a637fc119ac5db14bdbc50db8762ffe5dad91ccf654d3e2d7"
+  },
+  {
+   "id": "zycore:LICENSE",
+   "title": "zycore LICENSE",
+   "url": "https://raw.githubusercontent.com/zyantific/zycore-c/0b2432ced0884fd152b471d97ecf0258ff4d859f/LICENSE",
+   "sha256": "7991ec4481a82c51d196f7440fda34c578aab51f8b9c7023935c6e03b57638bd",
+   "text_sha256": "d9cf6e97ca1b68d10a52ae6df83843c00fd8f7cd901e671088ecd3505b902f20"
+  },
+  {
+   "id": "boost:LICENSE_1_0.txt",
+   "title": "boost LICENSE_1_0.txt",
+   "url": "https://raw.githubusercontent.com/boostorg/exception/11f102a9872f2d12f4a75bca8c5daafaded2eb97/LICENSE_1_0.txt",
+   "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+   "text_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
   }
  ]
 }

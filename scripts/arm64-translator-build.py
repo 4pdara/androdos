@@ -37,8 +37,9 @@ def read_archive(raw):
             elif m.issym() or m.islnk():links[name]=m.linkname  # none is needed by the build
     return members
 def fetch(row,cache):
-    file=cache/('%s-%s.tar.gz'%(row['project'].replace('/','-'),row['commit'][:12]))
-    url='https://codeload.github.com/%s/tar.gz/%s'%(row['project'],row['commit'])
+    project=row['repository'].removeprefix('https://github.com/')
+    file=cache/('%s-%s.tar.gz'%(project.replace('/','-'),row['commit'][:12]))
+    url='https://codeload.github.com/%s/tar.gz/%s'%(project,row['commit'])
     if not file.exists():
         for attempt in range(4):
             try:
@@ -46,19 +47,19 @@ def fetch(row,cache):
                 break
             except OSError:
                 if attempt==3:raise
-        require(len(raw)<=row['max_bytes'],row['project']+': larger than expected')
+        require(len(raw)<=row['max_bytes'],row['repository']+': larger than expected')
         part=file.with_suffix('.part');part.write_bytes(raw);part.replace(file)
     return read_archive(file.read_bytes())
 def place(row,cache,work):
     members=fetch(row,cache);actual=tree_hash(members)
-    require(actual==row['tree_sha256'],'%s: contents %s are not the pinned %s'%(row['project'],actual,row['tree_sha256']))
+    require(actual==row['tree_sha256'],'%s: contents %s are not the pinned %s'%(row['repository'],actual,row['tree_sha256']))
     root=work/row['destination'];only=row.get('only')
     for name,(mode,data) in members.items():
         if only and not name.startswith(tuple(only)):continue
         path=root/name;path.parent.mkdir(parents=True,exist_ok=True)
         require(not path.exists() or path.read_bytes()==data,'Two archives have '+str(path));path.write_bytes(data)
         if mode&0o100:path.chmod(0o755)
-    return {'project':row['project'],'commit':row['commit'],'tree_sha256':actual}
+    return {'repository':row['repository'],'commit':row['commit'],'tree_sha256':actual}
 def run(argv,log,**k):
     r=subprocess.run([str(a) for a in argv],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',**k)
     with open(log,'a') as f:f.write('$ '+' '.join(map(str,argv))+'\n'+r.stdout)
@@ -72,7 +73,7 @@ def main():
     a=p.parse_args();cache=Path(a.cache).resolve();cache.mkdir(parents=True,exist_ok=True)
     lock=json.loads(LOCK.read_text())
     if a.print_tree_hashes:
-        for row in lock['sources']:print(row['project'],tree_hash(fetch(row,cache)))
+        for row in lock['sources']:print(row['repository'],tree_hash(fetch(row,cache)))
         return
     work=Path(a.work).resolve();require(not work.exists(),'Work directory exists: '+str(work));work.mkdir(parents=True)
     out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=True);log=out/('build-linux.log' if a.linux else 'build.log');log.write_text('')
