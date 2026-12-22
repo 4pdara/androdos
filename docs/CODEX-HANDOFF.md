@@ -90,12 +90,17 @@ re-run the failed job (the test now tells them apart, on the branch).
 - Merged too: the camera (art/framework/CAMERA-HOST.md): Camera1, Camera2 and
   ImageReader from the PC's webcam, shown as a back and a front camera; pictures
   only, no video recording. Test source ANDRODOS_CAMERA_TEST=1.
-- Being written: LocalSocket, NativeActivity and PdfRenderer; the open source
-  licences.
-- Licences: the installers, the published betas included, carry no full list of
-  open source licences (the terms screen says it will come before the launch),
-  and FDK-AAC (decoder, now also encoder) asks for its full text and source and
-  grants no patent rights. Owner and lawyer: see LAUNCH-CHECKLIST.md.
+- Being written: LocalSocket, NativeActivity and PdfRenderer.
+- Licences: packaging/THIRD-PARTY-NOTICES.txt (105 components) is on the branch, in
+  both installers and behind a button on the terms screen; the published betas have
+  no such list. After changing a dependency: edit
+  packaging/third-party-notices.lock.json, then
+  `python3 scripts/third-party-notices.py --pin --cache DIR` and `--build --cache DIR`;
+  windows.yml fails while a lock file names a source that the text does not cover.
+  The manager part alone waits for the owner's word to enter beta 6 (a new
+  windows.yml run and release pins). For the lawyer: whether links are enough for
+  the GPL, LGPL and FDK-AAC sources, the licence of our patches to GPL files
+  (LICENSE says all rights reserved), and AAC and H.264 patents.
 - Open: org.apache.http.legacy is absent (apps for API 27 or older that rely on it
   fail with NoClassDefFoundError; needs a pinned AOSP input). The privacy text
   (docs/legal/PRIVACY-DEVICES-DRAFT.he.md) needs a lawyer before publishing.
