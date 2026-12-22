@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The app patterns fixture (scripts/apps-windows-tests.py): what real apps
      do that no other fixture did, each found by an app that failed in beta 5.
-     Its launcher icon is an alias, beside a disabled one that comes first. -->
+     Its launcher icon is an alias, beside a disabled one that comes first (both
+     after their activity, as the platform requires). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.appsfixture">
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <application android:label="AndroDos app patterns" android:debuggable="true" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.appsfixture.AppsActivity" android:exported="true" />
     <activity-alias android:name="com.androdos.appsfixture.IconOther" android:targetActivity="com.androdos.appsfixture.AppsActivity" android:enabled="false" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity-alias>
-    <activity android:name="com.androdos.appsfixture.AppsActivity" android:exported="true" />
     <activity-alias android:name="com.androdos.appsfixture.IconDefault" android:targetActivity="com.androdos.appsfixture.AppsActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

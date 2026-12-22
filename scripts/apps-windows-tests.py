@@ -260,6 +260,8 @@ def main():
             (out / 'stdout.log').write_text(output.get('stdout', ''), encoding='utf-8')
             if files.joinpath('apps.txt').is_file() and not (out / 'apps.txt').exists():
                 shutil.copy(files / 'apps.txt', out / 'apps.txt')
+        for name in ['libEGL.dll', 'libGLESv2.dll']:  # the next gates run without them
+            (native / 'runtime' / name).unlink(missing_ok=True)
         tests.delete_app_profile(profile)
         shutil.rmtree(root, ignore_errors=True)
         shutil.rmtree(system, ignore_errors=True)
