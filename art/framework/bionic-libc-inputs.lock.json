@@ -561,7 +561,7 @@
       "max_archive_bytes": 1048576
     }
   ],
-  "outputs_arm64": {"ld-android.so": {"sha256": "e6f2b156020811ea6cec472cfebbd95926a635ab5472dce86f70b029ff72d2f4", "bytes": 19424}, "libc.so": {"sha256": "ab8de0b46c39edd00fc2a0b0158ff639699a8d49b1715ff5fc7d3f520e72fc7f", "bytes": 1580680}, "libdl.so": {"sha256": "15f924d0b6799f92db8fed61b459d04bf3c751b66d87ffe8da8ca4093a12d438", "bytes": 17712}, "liblog.so": {"sha256": "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", "bytes": 13984}, "libstdc++.so": {"sha256": "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", "bytes": 22344}},
+  "outputs_arm64": {"ld-android.so": {"sha256": "0c108d930a48f0c9f4af1439844c3143d0f73826bc464a5d534088aa2700798d", "bytes": 19424}, "libc.so": {"sha256": "ab8de0b46c39edd00fc2a0b0158ff639699a8d49b1715ff5fc7d3f520e72fc7f", "bytes": 1580680}, "libdl.so": {"sha256": "15f924d0b6799f92db8fed61b459d04bf3c751b66d87ffe8da8ca4093a12d438", "bytes": 17712}, "liblog.so": {"sha256": "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", "bytes": 13984}, "libstdc++.so": {"sha256": "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", "bytes": 22344}},
   "files": [
     {
       "project": "platform/bionic",
