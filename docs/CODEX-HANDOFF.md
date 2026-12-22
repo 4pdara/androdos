@@ -662,8 +662,8 @@ folders, then ARM-to-x64 translation.
   publishes the engine installer from gate 50685401668 and the manager from the
   pinned desktop run, only on success on main and matching pinned SHA-256s, and
   refuses an engine manifest that lists Android packages. This session's token
-  may not create releases ("not permitted for this session type"); the owner
-  starts the workflow from the Actions tab. Notes: docs/RELEASE-NOTES-0.2.md.
+  may not create releases ("not permitted for this session type"), a
+  workflow run may: the agent starts it, after the owner approved that version. Notes: docs/RELEASE-NOTES-0.2.md.
   The first owner run (50761545576) passed every check and got HTTP 403
   creating the tag: the Actions token may not tag a commit that changes
   workflow files. The tag now goes on the tip of main, which must be a commit

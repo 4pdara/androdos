@@ -75,7 +75,7 @@ AndroDos מריץ אפליקציות Android (קובצי APK) ישירות ב־W
 - מטריצת האפליקציות ([`app-matrix-windows.yml`](.github/workflows/app-matrix-windows.yml)) מריצה 50 אפליקציות מ־F-Droid, נעולות לפי SHA-256 ולפי החותם, ב־CPU וב־GPU.
 - [`installer-windows.yml`](.github/workflows/installer-windows.yml) בונה וחותם את מתקין המנוע ובודק התקנה נקייה, שדרוג, חזרה לאחור והסרה.
 - [`windows.yml`](.github/workflows/windows.yml) בונה את המנהל ואת קובץ ההתקנה האחד, ובודק על שרת נקי: התקנה, מציאת המנוע, הרצת אפליקציה ובאנדל דרך המנהל, והסרה.
-- [`release-alpha.yml`](.github/workflows/release-alpha.yml) מפרסם גרסת בדיקה רק מקבצים שעברו את כל אלה ותואמים ל־SHA-256 נעול. הבעלים מפעיל אותו בלחיצה.
+- [`release-alpha.yml`](.github/workflows/release-alpha.yml) מפרסם גרסת בדיקה רק מקבצים שעברו את כל אלה ותואמים ל־SHA-256 נעול.
 - כל שלב שעבר נרשם ב־[`docs/validation`](docs/validation) עם מספר ההרצה, ה־commit והתוצאה בכל שרת.
 
 ## מבנה הריפו
