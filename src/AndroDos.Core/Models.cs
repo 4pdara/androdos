@@ -26,6 +26,8 @@ public sealed record ApkIdentity(string Package, long VersionCode, string Versio
 /// <param name="MarkedAt">When the user set <paramref name="Mark"/>.</param>
 /// <param name="Window">The app's window mode (<see cref="AppWindowMode"/>); null is
 /// <see cref="AppWindowMode.Automatic"/> (and catalogs written before window modes).</param>
+/// <param name="FirstImportedAt">When the app was first added, once an update replaced <paramref name="ImportedAt"/>;
+/// null for an app that was never updated (and in catalogs written before it was kept).</param>
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
     string Sha256, string DisplayName, DateTimeOffset ImportedAt, string[]? Splits = null, string[]? SplitNames = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -33,8 +35,13 @@ public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DateTimeOffset? MarkedAt = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AppWindowMode? Window = null)
+    AppWindowMode? Window = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? FirstImportedAt = null)
 {
+    /// <summary>When the user installed the app; updates do not change it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset InstalledAt => FirstImportedAt ?? ImportedAt;
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsBundle => Splits is { Length: > 0 };
     /// <summary>The window mode the app opens in (null in the catalog: automatic).</summary>

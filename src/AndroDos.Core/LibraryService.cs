@@ -125,7 +125,7 @@ public sealed class LibraryService(AppPaths paths,
             // The window mode is the user's choice for the app: kept by updates.
             var app = new ManagedApp(existing?.Id ?? Guid.NewGuid().ToString("N"), identity, engine, digest, name,
                 DateTimeOffset.UtcNow, splits, splitNames, keepMark ? existing!.Mark : null, keepMark ? existing!.MarkedAt : null,
-                existing?.Window);
+                existing?.Window, existing?.InstalledAt);
             Directory.CreateDirectory(paths.Data(app));
             // The engine has no install step: run-app stages the verified APK (and splits) for each run.
             // This record is what a problem report shows about the import.
