@@ -478,6 +478,8 @@ def webview_checks(record, number, runtime_version, failures):
     check(first(files, 'detached_ready') == '20 attached=false' and first(files, 'detached_result') == '42',
           'a WebView outside any window did not run its page: %r %r' % (first(files, 'detached_ready'), first(files, 'detached_result')))
     check(first(files, 'detached_attached') == '"true 20" attached=true', 'the same page after its view was attached: %r' % first(files, 'detached_attached'))
+    # The policy blocked the provider's own address (once), and the calls went through at the page's.
+    check(first(files, 'policy_page') == 'שלום 2 connect-src', 'a JavaScript interface under a Content-Security-Policy: %r' % first(files, 'policy_page'))
     check('hidden_called' not in files, 'a method without @JavascriptInterface was callable')
     check(record.get('pixels_composed_ok') or record.get('pixels_screen_ok'), 'page pixels not in the window: %r %r' % (record.get('pixels_composed'), record.get('pixels_screen')))
 

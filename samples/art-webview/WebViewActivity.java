@@ -210,16 +210,34 @@ public final class WebViewActivity extends Activity {
                             decoder.evaluateJavascript("(innerWidth>0)+' '+steps", new ValueCallback<String>() {
                                 @Override public void onReceiveValue(String value) {
                                     record("detached_attached", value + " attached=" + decoder.isAttachedToWindow());
-                                    root.removeView(decoder);
-                                    decoder.destroy();
-                                    detachedDone = true;
-                                    if (finishWaiting) {
-                                        finishRun();
-                                    }
+                                    // A page whose policy allows requests to its own address only.
+                                    decoder.loadDataWithBaseURL("http://policy.localhost/", "<!doctype html><meta charset=utf-8>"
+                                            + "<meta http-equiv=\"Content-Security-Policy\" content=\"connect-src 'self'\"><script>"
+                                            + "var a=[];addEventListener('securitypolicyviolation',function(e){a.push(e.effectiveDirective)});"
+                                            + "var t;try{t=Decoder.echo('\u05e9\u05dc\u05d5\u05dd')+Decoder.echo(' 2')}catch(e){t=e.name}"
+                                            + "setTimeout(function(){Decoder.policy(t+' '+a.join())},500)</script>", "text/html", "utf-8", null);
                                 }
                             });
                         }
                     }, 1000);
+                }
+            });
+        }
+
+        @JavascriptInterface public String echo(String value) {
+            return value;
+        }
+
+        @JavascriptInterface public void policy(String value) {
+            record("policy_page", value);
+            main.post(new Runnable() {
+                @Override public void run() {
+                    root.removeView(decoder);
+                    decoder.destroy();
+                    detachedDone = true;
+                    if (finishWaiting) {
+                        finishRun();
+                    }
                 }
             });
         }

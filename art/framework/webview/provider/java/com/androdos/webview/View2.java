@@ -99,7 +99,8 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     private static final String ASSETS = Engine.ORIGIN + "android_asset/";
     private static final String RESOURCES = Engine.ORIGIN + "android_res/";
     private static final String FILES = Engine.ORIGIN + "file/";
-    private static final String BRIDGE = Engine.ORIGIN + "__androdos_bridge__/";
+    private static final String BRIDGE_PATH = "__androdos_bridge__/";
+    private static final String BRIDGE = Engine.ORIGIN + BRIDGE_PATH;
     private static final long DOM_STORAGE_SCRIPT = -1;
     /** Without DOM storage, Android's window.localStorage and sessionStorage are null. */
     private static final String NO_DOM_STORAGE = "(function(){try{Object.defineProperty(window,'localStorage',{value:null,configurable:true});"
@@ -589,13 +590,24 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         }
         // Visible from the next page load, in every frame, as on Android; each
         // call waits synchronously for the Java method's result.
-        String script = "(function(){var B=" + JSONObject.quote(BRIDGE) + ",N=" + JSONObject.quote(name) + ",M="
-                + new JSONArray(methods).toString() + ";var o={};"
-                + "M.forEach(function(m){o[m]=function(){var x=new XMLHttpRequest();"
-                + "x.open('POST',B+encodeURIComponent(N)+'/'+encodeURIComponent(m),false);"
+        // A page's Content-Security-Policy governs its requests (on Android it
+        // does not reach these calls): where it blocks the provider's address,
+        // which happens before anything is sent, the call goes to the same path
+        // under the page's own address, unless a service worker would get it.
+        String script = "(function(){var B=" + JSONObject.quote(BRIDGE) + ",P=" + JSONObject.quote("/" + BRIDGE_PATH)
+                + ",N=" + JSONObject.quote(name) + ",M=" + new JSONArray(methods).toString()
+                + ",X=window.XMLHttpRequest,U=null,o={};"
+                + "function call(u,m,a){var x=new X();"
+                + "x.open('POST',u+encodeURIComponent(N)+'/'+encodeURIComponent(m),false);"
                 + "x.setRequestHeader('Content-Type','text/plain;charset=UTF-8');"
-                + "x.send(JSON.stringify(Array.prototype.slice.call(arguments)));"
-                + "var r=JSON.parse(x.responseText);if(r.e!==undefined)throw new Error(r.e);return r.u?undefined:r.v;};});"
+                + "x.send(a);return x.responseText;}"
+                + "function own(){try{var s=navigator.serviceWorker;return /^https?:$/.test(location.protocol)"
+                + "&&!(s&&s.controller)?location.protocol+'//'+location.host+P:null;}catch(e){return null;}}"
+                + "M.forEach(function(m){o[m]=function(){"
+                + "var a=JSON.stringify(Array.prototype.slice.call(arguments)),t;"
+                + "if(U)t=call(U,m,a);else try{t=call(B,m,a);U=B;}"
+                + "catch(e){var O=own();if(!O||O===B)throw e;t=call(O,m,a);U=O;}"
+                + "var r=JSON.parse(t);if(r.e!==undefined)throw new Error(r.e);return r.u?undefined:r.v;};});"
                 + "try{Object.defineProperty(window,N,{value:o,configurable:true,writable:true});}catch(e){window[N]=o;}})();";
         send(WebView2Native.OP_DOCUMENT_SCRIPT, scriptId, script, null, null, null, null);
     }
@@ -671,8 +683,21 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         return out.toString();
     }
 
+    /** Where the called name starts in a JavaScript interface call's address (BRIDGE, or that path at a page's own address); -1 for another request. */
+    static int bridgeAt(String target) {
+        if (target == null) {
+            return -1;
+        }
+        if (target.startsWith(BRIDGE)) {
+            return BRIDGE.length();
+        }
+        int host = target.startsWith("http://") ? 7 : target.startsWith("https://") ? 8 : -1;
+        int path = host < 0 ? -1 : target.indexOf('/', host);
+        return path >= 0 && target.startsWith(BRIDGE_PATH, path + 1) ? path + 1 + BRIDGE_PATH.length() : -1;
+    }
+
     private void bridgeCall(long requestId, String target, byte[] body) {
-        String rest = target.substring(BRIDGE.length());
+        String rest = target.substring(bridgeAt(target));
         int slash = rest.indexOf('/');
         String result;
         try {
@@ -791,7 +816,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
 
     private void request(final long requestId, final String target, final String method, final String headerLines,
             final int[] ints, final byte[] body) {
-        if (target != null && target.startsWith(BRIDGE)) {
+        if (bridgeAt(target) >= 0) {
             Handler bridge = Engine.bridgeThread();
             if (bridge == null) {
                 proceed(requestId);

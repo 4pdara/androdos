@@ -558,6 +558,12 @@ How it works:
   method on the JavaBridge thread (arguments converted to the parameter
   types, results as JavaScript values, a Java exception becomes a
   JavaScript `Error`). `removeJavascriptInterface` takes the script away.
+  A page's Content-Security-Policy governs these requests, which it does not
+  on Android: a page that allows only its own address (Tauri, Cordova and
+  others write `connect-src 'self'`) is called at its own address instead
+  (`/__androdos_bridge__/`, answered by the provider, never sent). Not
+  covered: a policy that allows not even that (`connect-src 'none'`), and
+  such a page under a service worker.
 - **Input:** a click or a touch the window's input path gives the
   `WebView` (the engine's Android `MotionEvent`s) reaches the page as
   trusted mouse input through the DevTools protocol

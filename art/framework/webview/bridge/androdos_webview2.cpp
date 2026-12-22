@@ -396,6 +396,14 @@ void each_header(const std::wstring& text, const std::function<void(const std::w
     }
 }
 
+// A JavaScript interface call at a page's own address (View2.BRIDGE_PATH), for
+// pages whose Content-Security-Policy allows no other: never a network request.
+bool interface_call(const std::wstring& uri) {
+    const size_t host = starts_with(uri, L"http://") ? 7 : starts_with(uri, L"https://") ? 8 : 0;
+    const size_t path = host ? uri.find(L'/', host) : std::wstring::npos;
+    return path != std::wstring::npos && starts_with(uri.substr(path), L"/__androdos_bridge__/");
+}
+
 HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args) {
     Com<ICoreWebView2WebResourceRequest> request;
     if (FAILED(args->get_Request(request.out()))) return S_OK;
@@ -404,7 +412,7 @@ HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args)
     const std::wstring uri = take(raw);
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
     args->get_ResourceContext(&context);
-    const bool ours = starts_with(uri, kOrigin) || starts_with(uri, L"content:");
+    const bool ours = starts_with(uri, kOrigin) || starts_with(uri, L"content:") || interface_call(uri);
     const bool document = context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
     Com<ICoreWebView2HttpRequestHeaders> headers;
     request->get_Headers(headers.out());
