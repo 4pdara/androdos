@@ -206,9 +206,9 @@ public sealed class LibraryService(AppPaths paths,
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
-        var engine = CommandRunner.StartInfo(command);
-        if (DrawsWithCpu(app)) engine.Environment["ANDRODOS_GPU"] = "0";
-        var process = start(engine) ?? throw new IOException("Could not start the AndroDos engine.");
+        var started = CommandRunner.StartInfo(command);
+        if (DrawsWithCpu(app)) started.Environment["ANDRODOS_GPU"] = "0";
+        var process = start(started) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
         var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
         Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular

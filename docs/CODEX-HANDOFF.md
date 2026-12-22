@@ -198,6 +198,12 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   video with camera and sound (CAMERA-HOST.md "Recording video") joined them, checked under
   Wine with a stand-in encoder only. One full gate runs for all of it; run 51173420515 was
   cancelled when recording joined.
+  Run 51175150876 (b581362) is that gate. After it started, the Google part joined:
+  system apps with manifest version 2 run in processes of their own through a hub
+  (SYSTEM-APPS.md); the manager imports Google's packages against
+  `art/google/gms-inputs.lock.json` and shows nothing while that list is empty; what to do
+  on the day the files arrive is in GOOGLE-SERVICES.md. Proven under Wine with our own
+  fixtures only. A shorter gate (no real apps) checks it on Windows.
 
   | Finding | Cause and fix |
   | --- | --- |
