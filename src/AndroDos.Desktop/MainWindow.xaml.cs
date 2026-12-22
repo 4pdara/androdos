@@ -455,7 +455,7 @@ public partial class MainWindow : Window
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
             $"הסרת \"{app.DisplayName}\"",
-            $"להסיר את \"{app.DisplayName}\" ולמחוק את כל הנתונים שלה מהמחשב?\n\nיימחקו גם קבצים שהאפליקציה הורידה או שמרה באחסון שלה, ועותק ההתקנה ש־AndroDos שמר. קובץ APK שהורדת בעצמך נשאר במקומו. אי אפשר לבטל את המחיקה.",
+            $"להסיר את \"{app.DisplayName}\" ולמחוק את כל הנתונים שלה מהמחשב?\n\nיימחקו גם קבצים שהאפליקציה הורידה או שמרה באחסון שלה, ועותק ההתקנה ש־AndroDos שמר. קובץ APK שהורדת בעצמך, ועותקים של קבצים שנשמרו בתיקיית ההורדות של Windows, נשארים במקומם. אי אפשר לבטל את המחיקה.",
             "כן, הסר ומחק");
         if (!confirmed) return;
 

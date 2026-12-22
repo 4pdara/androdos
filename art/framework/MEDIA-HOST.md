@@ -945,3 +945,15 @@ downloads, indexed in memory from the files there; inserting (for example
 never sees the user's Windows folders. The manager's "העתקת קבצים מהמחשב
 לאפליקציה…" copies files into the app's Download folder, where VLC and others
 find them.
+
+## Media sessions and routes (after the owner's beta 7 test, 22 December 2026)
+
+`HostMediaSessionService` keeps the whole session: the queue
+(`MediaSession.setQueue` sends it through a binder of its own, which was null
+and ended the app), its title, extras, events, every transport control, media
+buttons and the volume. `HostMediaRouterService` (`media_router`) has one route,
+the PC's own sound, always selected: apps that can cast open with MediaRouter or
+MediaRouter2 and failed without the service. No other device is ever found.
+`HostVpnManager` (`vpn_management`) never prepares an app: the question of
+`VpnService.prepare` is answered as a user who refused.
+Checks `bitmap_parcel` and `media_router` of `samples/art-apps`.

@@ -526,6 +526,14 @@ saving reached only the app's own storage (AntiSplit-M).
   `HostDocumentsProvider`); Cancel leaves the app's own storage to choose.
   `android.settings.*` screens do not exist: a toast says so and the app goes
   on.
+- **Files an app saves** (the owner's decision after beta 7's test, 22 December
+  2026): whatever an app writes to Android's shared Download, Documents,
+  Pictures, Movies, Music and similar folders, or through MediaStore, is also
+  copied to `Downloads\AndroDos\<app name>\` of the Windows user, without a
+  dialog (`HostPublicFiles`; request `keep <file>`, a copy the engine makes and
+  marks as a file from the internet). The engine keeps `saved-files.txt` in the
+  app's folder so that a file is not copied twice. The app cannot read that
+  folder. Removing the app leaves the copies.
 - **Toasts** (`HostToast`): text and custom toasts are drawn over the app's
   window for their time and never take its focus.
 - **One desktop window**: a dialog shown before its activity's window, a popup
@@ -627,5 +635,9 @@ Plain text goes both ways between an app's clipboard and Windows'.
 - **Test**: the fifth run of `scripts/apps-windows-tests.py`
   (`samples/art-apps/Clips.java`), with the script as the other program, reads
   Windows' clipboard and its formats after each step. That the history (Win+V)
-  leaves a marked text out is Windows' part and is not tested. Not run on Windows
-  yet (22 December 2026).
+  leaves a marked text out is Windows' part and is not tested.
+- **The right mouse button** reaches the app as a mouse's secondary button
+  (`framework_surface.cpp`, `send_secondary`), so a text field opens its own
+  context menu with Cut, Copy and Paste. The step "menu" of the same run
+  presses it on a selected text, copies from the menu and reads Windows'
+  clipboard. (Locally under Wine: passed, 22 December 2026.)

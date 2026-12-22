@@ -145,6 +145,28 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   (ReleaseHistory.cs); WithCulture="false" there is needed, or ".he" makes .NET put
   them into a satellite assembly. Manager only: the engine and its pins stay. If it
   goes into beta 7, windows.yml runs again on main and release-alpha.yml gets new pins.
+- **The owner's test of beta 7 on their PC (22 December 2026) and the fixes, on the
+  branch only.** The full gate of all of it is run 51130709336 (6ab3241) and the
+  desktop run 51130714573; nothing here is proven on Windows before they are green.
+
+  | Finding | Cause and fix |
+  | --- | --- |
+  | Saved files are not in Windows' Downloads | copied to Downloads\\AndroDos\\<app name> without a dialog (ACTIVITY-HOST.md) |
+  | YouTube ends at its start | sysconf and Android's own constants (NDK-HOST.md); more may follow |
+  | Telegram ends after the number | telephony answers; services missing |
+  | AntennaPod: playing ends the app; a link question for 127.0.0.1; no pictures in search | MediaSession's queue and pictures in a parcel; the WebView's own loads; pictures: perhaps the closed sockets, not reproduced |
+  | Camera: a strip; blocking it freezes the app | picture scale; black pictures while blocked, and it comes back |
+  | No copying with the mouse | right mouse button (ACTIVITY-HOST.md) |
+  | Every crash is "exit code 1" | LaunchFailure.cs: kinds of failure in Hebrew with a short code |
+  | Report too large, sending failed | LogDigest.cs (at most 256 KB of a log, the failing run and the last one); the reason of a failed sending is shown. Which reason the owner's had is not known |
+  | Angry Birds | the file has 32-bit libraries only: refused at installation, with the reason |
+  | VLC in its TV view | remembered from beta 5: clear its data |
+  | Block Blast | its protection library ends it (scudo: corrupted chunk header) before the first picture. Not understood; the next log names the place |
+
+  Also found: no app could accept an incoming connection (NDK-HOST.md).
+  Next: gate green, engine 0.2.0.7, installer on main, pins, windows.yml, stability,
+  identity check, then the owner's test and their approval to publish. The privacy text
+  does not mention the copies in Downloads yet (a lawyer's matter, as every change there).
 - Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
   say beta 7 since 22 December. They describe the new parts as working: the second
   full gate (51050820886, 9ff6fdc) must confirm each before main gets them, and the

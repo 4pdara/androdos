@@ -1548,3 +1548,20 @@ works).
 - `getifaddrs` (`NetworkInterface`), the mapped buffers' natives, `pipe2` and
   the rest of libcore's calls found by comparing the natives the pinned Java
   sources declare with those the engine registers.
+
+## After the owner's beta 7 test (22 December 2026)
+
+- **Numbers of the C library**: `android.system.OsConstants` had glibc's numbers
+  for 109 names (every `_SC_*`, `AI_*`, `EAI_*`, `NI_*`, `SIGRTMIN`), made on the
+  Linux build machine. `art/windows/java/os-constants-bionic.inc` has Android's,
+  from the same program built with the NDK. `sysconf` answers every name as
+  bionic does (`linux_sysconf.h`); before, YouTube ended at one it asked for.
+- **Incoming connections**: `ServerSocket.accept` always failed, because libcore
+  asks the accepted socket for `SO_DOMAIN`; now answered, and `SO_PROTOCOL`.
+  Without IPv6 in Windows a socket is an IPv4 one.
+- **A socket closed while another thread reads it** ends that read first and gives
+  its number back to Windows only then (`release_unreferenced`).
+- **Where a native library failed**: before a fatal signal ends the process the
+  log has `ANDRODOS_BIONIC_CALLER <library>+0x<offset>` for the callers, and the
+  engine's crash lines name the app's library (`library=`).
+Checks `sysconf` and `socket_close` of `samples/art-apps`.

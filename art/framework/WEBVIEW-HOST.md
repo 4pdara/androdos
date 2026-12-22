@@ -877,6 +877,10 @@ Honest limits of the provider as gated; none is hidden by a check.
   D3D swap chain are composed by DWM), but it is not proven on a GPU.
 - **Dialogs.** A WebView in a dialog is placed by the dialog's offset in its
   activity's window; a dialog outside that window's area clips it.
+- **The app's own loads** are counted one by one (`own_navigations` in the
+  bridge): two `loadDataWithBaseURL` in a row (AntennaPod's show notes) are both
+  the app's, and only what the page starts reaches `shouldOverrideUrlLoading`
+  (`own_loads` and `own_link` of the fixture).
 - **`shouldOverrideUrlLoading`** is asked for main-frame navigations only;
   iframe navigations are not offered to the app (Android offers them).
 - **Not implemented:** `clearHistory`, `findAllAsync`, printing

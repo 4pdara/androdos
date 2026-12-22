@@ -173,6 +173,7 @@ messages and sends them through the server end:
 - mouse and touch (`WM_POINTER*`, `WM_MOUSE*`) → `MotionEvent`
   (ACTION_DOWN/MOVE/UP, hover, scroll), in window coordinates scaled by the
   display density;
+- the right mouse button → a mouse's `BUTTON_SECONDARY` (press, move, release);
 - keys (`WM_KEYDOWN/UP`, `WM_SYSKEY*`) → `KeyEvent` with Android key codes and
   meta state;
 - text and IME (`WM_IME_*`, TSF later) → committed text through the app's
