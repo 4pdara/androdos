@@ -63,6 +63,20 @@ during our install and the test counts every new entry; neither is ours. The
 test was not changed; the failed job was run again on the same installer and
 passed (attempt 2). Pinned in windows.yml with gate 50911238620.
 
+**Beta 5 is ready, not published** (22 December 2026): manager run 50939629724
+on main at 0163c07 is green on both hosts (Setup, identity, .apks bundle,
+update from the manager's window, store with a real F-Droid install). Pinned in
+release-alpha.yml, TAG v0.2.0-beta.5. The owner's steps: run "Publish the beta
+pre-release (manual)" on main; then on the PC, in an up-to-date main,
+`python scripts/owner/publish-update.py --tag v0.2.0-beta.5`. Beta 4 has no
+updater, so beta 5 is installed by hand once.
+Not verified: beta 5 on the owner's PC and on Windows 10/11, the taskbar icon by
+eye, YouTube, BookLibrary and AntiSplit-M themselves, two hours of stability.
+Open: lawyer for the store and microG texts, a manual keyboard and screen
+reader pass, an offline copy of the update signing key.
+**After beta 5**: v1-only (JAR) signatures and saving to the user's Windows
+folders, then ARM-to-x64 translation.
+
 ## 21 December 2026 (night): Windows' Open dialog for apps; AntiSplit-M
 
 - **Owner reports** (screenshots): BookLibrary's "בחירת קובץ ספר" opened
