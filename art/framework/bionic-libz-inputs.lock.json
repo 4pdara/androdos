@@ -21,6 +21,7 @@
       "max_archive_bytes": 4194304
     }
   ],
+  "output_arm64": {"file": "libz.so", "sha256": "ebc04b3f427f56f2163bafed3328d8ef20edffba337b1e836b1b25a8c3e118b4", "bytes": 112464},
   "files": [
     {
       "project": "platform/bionic",
@@ -96,6 +97,15 @@
       "destination": "build/soong/cc/afdo.go",
       "bytes": 7953,
       "sha256": "92b0b4893ecf9a48919f2b7449e0bd6b05589db2d6068184ded1ba203c50cdcd"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/arm64_device.go",
+      "destination": "build/soong/cc/config/arm64_device.go",
+      "bytes": 6664,
+      "sha256": "b7db32ae97b471de637256cd17b6b58bb83952af4f0ce221486a3391a0a9cda4",
+      "why": "the arm64 flag table (--arch arm64)"
     }
   ]
 }

@@ -548,8 +548,20 @@
       "archive": "android-crates-io-crates-synstructure.tar.gz",
       "observed_archive_sha256": "0b0df4f76658de7759bea96f55559ffdc133c00fc3e86386b548c925c0d0660f",
       "max_archive_bytes": 1048576
+    },
+    {
+      "project": "platform/external/arm-optimized-routines",
+      "commit": "43049f685bc5dae7182a8800e673cab6471f3ac1",
+      "subdirectory": "string",
+      "url": "https://android.googlesource.com/platform/external/arm-optimized-routines/+archive/43049f685bc5dae7182a8800e673cab6471f3ac1/string.tar.gz",
+      "tree_sha256": "5b3423b53ab8e6e95e43766cdfb3e276b5d8e416216f67d15d284e991af8fd50",
+      "destination": "external/arm-optimized-routines/string",
+      "archive": "arm-optimized-routines-string.tar.gz",
+      "observed_archive_sha256": "b7ead0c2159ead74f9b73e9ccd08fca66270382bd542e231ffb7a2ab1470f7f1",
+      "max_archive_bytes": 1048576
     }
   ],
+  "outputs_arm64": {"ld-android.so": {"sha256": "e6f2b156020811ea6cec472cfebbd95926a635ab5472dce86f70b029ff72d2f4", "bytes": 19424}, "libc.so": {"sha256": "ab8de0b46c39edd00fc2a0b0158ff639699a8d49b1715ff5fc7d3f520e72fc7f", "bytes": 1580680}, "libdl.so": {"sha256": "15f924d0b6799f92db8fed61b459d04bf3c751b66d87ffe8da8ca4093a12d438", "bytes": 17712}, "liblog.so": {"sha256": "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", "bytes": 13984}, "libstdc++.so": {"sha256": "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", "bytes": 22344}},
   "files": [
     {
       "project": "platform/bionic",
@@ -716,6 +728,24 @@
       "destination": "build/soong/rust/config/x86_64_device.go",
       "bytes": 3553,
       "sha256": "20c9a2008b5189919bcad6ad6980948c52cb833af971574b5b650c25b5c7f3cc"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/arm64_device.go",
+      "destination": "build/soong/cc/config/arm64_device.go",
+      "bytes": 6664,
+      "sha256": "b7db32ae97b471de637256cd17b6b58bb83952af4f0ce221486a3391a0a9cda4",
+      "why": "the arm64 flag table (--arch arm64)"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "rust/config/arm64_device.go",
+      "destination": "build/soong/rust/config/arm64_device.go",
+      "bytes": 3548,
+      "sha256": "ff6d3f2862884e598129d063bb67a51c3615c8c3438452138a9c06dc5339f5d5",
+      "why": "the arm64 Rust flag table (--arch arm64)"
     }
   ]
 }

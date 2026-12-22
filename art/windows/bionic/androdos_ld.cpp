@@ -21,6 +21,10 @@
 // that runs ELF code without having been created by libc's pthread_create
 // (Java threads, the loading thread) its TCB, bionic_tls and
 // pthread_internal_t, as __libc_init_main_thread_* and __init_tcb do.
+//
+// Built for arm64 too (docs/ARM-TRANSLATION.md): then it is guest code of an app whose libraries
+// are arm64-v8a only, the host's functions are guest entry stubs, and libc.so's own TLS block is a
+// static TLS module of the layout (on x86_64 it is a TEB slot of the host).
 #define STATIC_TLS_LAYOUT_TEST 1  // fill StaticTlsLayout's fields as its methods would
 #include <dlfcn.h>
 #include <elf.h>
@@ -74,12 +78,28 @@ extern "C" __attribute__((visibility("hidden"))) void* memcpy(void* d, const voi
 namespace {
 libc_shared_globals g_globals;  // constant-initialized (constexpr constructors)
 const AndroDosBionicHost* g_host;
+size_t g_module_capacity;  // of the TLS module table (androdos_bionic_register_tls)
+constexpr int kThreadPointerSlot = 0;  // TLS_SLOT_SELF on x86_64; every architecture's thread pointer is &tls_slot(0)
 ElfW(auxv_t) g_auxv[20];
 uint8_t g_random[16];
 uintptr_t g_stack_guard;
 int g_target_sdk;
 bool g_main_attached;
+#if defined(__aarch64__)
+char g_platform[] = "aarch64";
+// What the translator implements in full: FP ASIMD AES PMULL SHA1 SHA2 CRC32 (no LSE atomics, no
+// half-precision arithmetic, no pointer authentication: an app that asks takes its ARMv8.0 path).
+constexpr unsigned long kHwcap = 0xfb;
+// libc.so's PT_TLS: its place in every thread's static TLS, and the module table until an app
+// library registers a dynamic module.
+size_t g_libc_tls_offset;
+const void* g_libc_tls_init;
+size_t g_libc_tls_init_size;
+TlsModule g_first_modules[1];
+#else
 char g_platform[] = "x86_64";
+constexpr unsigned long kHwcap = 0;
+#endif
 char g_execfn[] = "/system/bin/app_process64";
 
 __attribute__((noreturn)) void fatal(const char* message) {
@@ -113,7 +133,7 @@ EXPORT int androdos_bionic_init(const AndroDosBionicHost* host) {
     add(AT_UID, host->uid); add(AT_EUID, host->uid); add(AT_GID, host->gid); add(AT_EGID, host->gid);
     add(AT_SECURE, 0);
     add(AT_RANDOM, reinterpret_cast<uintptr_t>(g_random));
-    add(AT_HWCAP, 0); add(AT_HWCAP2, 0);
+    add(AT_HWCAP, kHwcap); add(AT_HWCAP2, 0);
     add(AT_PLATFORM, reinterpret_cast<uintptr_t>(g_platform));
     add(AT_EXECFN, reinterpret_cast<uintptr_t>(g_execfn));
     add(AT_MINSIGSTKSZ, 2048);
@@ -143,7 +163,7 @@ EXPORT void* androdos_bionic_attach_thread(uintptr_t stack_low, uintptr_t stack_
     auto* tcb = reinterpret_cast<bionic_tcb*>(block + layout.offset_bionic_tcb());
     auto* tls = reinterpret_cast<bionic_tls*>(block + layout.offset_bionic_tls());
     auto* thread = reinterpret_cast<pthread_internal_t*>(block + thread_offset);
-    tcb->tls_slot(TLS_SLOT_SELF) = &tcb->tls_slot(TLS_SLOT_SELF);
+    tcb->tls_slot(kThreadPointerSlot) = &tcb->tls_slot(kThreadPointerSlot);
     tcb->tls_slot(TLS_SLOT_THREAD_ID) = thread;
     static const TlsDtv zero_dtv = {};
     __set_tcb_dtv(tcb, const_cast<TlsDtv*>(&zero_dtv));
@@ -151,6 +171,10 @@ EXPORT void* androdos_bionic_attach_thread(uintptr_t stack_low, uintptr_t stack_
     thread->bionic_tcb = tcb;
     thread->bionic_tls = tls;
     tcb->tls_slot(TLS_SLOT_BIONIC_TLS) = tls;
+#if defined(__aarch64__)
+    // As __init_static_tls: the static modules' initialization images.
+    if (g_libc_tls_offset) memcpy(block + g_libc_tls_offset, g_libc_tls_init, g_libc_tls_init_size);
+#endif
     thread->tid = g_host->gettid();
     thread->set_cached_pid(g_host->getpid());
     // pthread_attr_init's defaults with the thread's actual stack; the main thread is
@@ -165,20 +189,76 @@ EXPORT void* androdos_bionic_attach_thread(uintptr_t stack_low, uintptr_t stack_
     thread->attr.sched_priority = 0;
     atomic_store_explicit(&thread->join_state, main ? THREAD_NOT_JOINED : THREAD_DETACHED, memory_order_relaxed);
     thread->stack_top = stack_high;
-    g_host->set_thread_pointer(&tcb->tls_slot(TLS_SLOT_SELF));
-    return &tcb->tls_slot(TLS_SLOT_SELF);
+    g_host->set_thread_pointer(&tcb->tls_slot(kThreadPointerSlot));
+    return &tcb->tls_slot(kThreadPointerSlot);
 }
 
 EXPORT uintptr_t androdos_bionic_stack_guard() { return g_stack_guard; }
+
+#if defined(__aarch64__)
+// libc.so's PT_TLS (initial-exec), before any thread is attached: a static TLS module after
+// bionic_tls, as bionic's linker places the libraries loaded at start-up (linker_tls.cpp,
+// StaticTlsLayout::reserve_solib_segment); libc's pthread_create sizes and initializes its own
+// threads from the same layout and table. Returns its offset from the thread pointer.
+EXPORT intptr_t androdos_bionic_static_tls(const void* init_ptr, size_t init_size, size_t size, size_t align) {
+    if (g_main_attached || g_libc_tls_offset) fatal("libc.so's TLS block must be placed before the first thread");
+    StaticTlsLayout& layout = g_globals.static_tls_layout;
+    if (align > layout.align_) layout.align_ = align;
+    layout.cursor_ = align_up(layout.cursor_, align ? align : 1);
+    g_libc_tls_offset = layout.cursor_;
+    g_libc_tls_init = init_ptr;
+    g_libc_tls_init_size = init_size;
+    layout.cursor_ = align_up(layout.cursor_ + size, layout.align_);
+    TlsModule& module = g_first_modules[0];
+    module.segment.aligned_size.size = size;
+    module.segment.aligned_size.align.value = align ? align : 1;
+    module.segment.aligned_size.align.skew = 0;
+    module.segment.init_ptr = init_size ? init_ptr : "";
+    module.segment.init_size = init_size;
+    module.static_offset = g_libc_tls_offset;
+    module.soinfo_ptr = nullptr;
+    TlsModules& modules = g_globals.tls_modules;
+    module.first_generation = ++modules.generation;
+    modules.module_table = g_first_modules;
+    g_module_capacity = 1;
+    modules.module_count = modules.static_module_count = 1;
+    return static_cast<intptr_t>(g_libc_tls_offset - layout.offset_bionic_tcb()) + MIN_TLS_SLOT * static_cast<intptr_t>(sizeof(void*));
+}
+// TLS descriptors (R_AARCH64_TLSDESC) of app libraries' dynamic modules. The descriptor's argument
+// points to a TlsIndex; the resolver returns the variable's offset from the thread pointer and
+// keeps every register but x0, as the ABI asks (bionic: linker/arch/arm64/tlsdesc_resolver.S).
+extern "C" __attribute__((visibility("hidden"))) void* (*androdos_tls_get_addr)(const TlsIndex*);
+void* (*androdos_tls_get_addr)(const TlsIndex*);
+EXPORT void androdos_bionic_set_tls_get_addr(void* (*function)(const TlsIndex*)) { androdos_tls_get_addr = function; }
+EXPORT __attribute__((naked)) void androdos_bionic_tlsdesc() {
+    __asm__(
+        "stp x29, x30, [sp, #-176]!\n mov x29, sp\n"
+        "stp x1, x2, [sp, #16]\n stp x3, x4, [sp, #32]\n stp x5, x6, [sp, #48]\n stp x7, x8, [sp, #64]\n"
+        "stp x9, x10, [sp, #80]\n stp x11, x12, [sp, #96]\n stp x13, x14, [sp, #112]\n stp x15, x16, [sp, #128]\n"
+        "stp x17, x18, [sp, #144]\n mrs x1, nzcv\n str x1, [sp, #160]\n"
+        "sub sp, sp, #512\n"
+        "stp q0, q1, [sp, #0]\n stp q2, q3, [sp, #32]\n stp q4, q5, [sp, #64]\n stp q6, q7, [sp, #96]\n"
+        "stp q8, q9, [sp, #128]\n stp q10, q11, [sp, #160]\n stp q12, q13, [sp, #192]\n stp q14, q15, [sp, #224]\n"
+        "stp q16, q17, [sp, #256]\n stp q18, q19, [sp, #288]\n stp q20, q21, [sp, #320]\n stp q22, q23, [sp, #352]\n"
+        "stp q24, q25, [sp, #384]\n stp q26, q27, [sp, #416]\n stp q28, q29, [sp, #448]\n stp q30, q31, [sp, #480]\n"
+        "ldr x0, [x0, #8]\n adrp x8, androdos_tls_get_addr\n ldr x8, [x8, :lo12:androdos_tls_get_addr]\n blr x8\n"
+        "mrs x1, tpidr_el0\n sub x0, x0, x1\n"
+        "ldp q0, q1, [sp, #0]\n ldp q2, q3, [sp, #32]\n ldp q4, q5, [sp, #64]\n ldp q6, q7, [sp, #96]\n"
+        "ldp q8, q9, [sp, #128]\n ldp q10, q11, [sp, #160]\n ldp q12, q13, [sp, #192]\n ldp q14, q15, [sp, #224]\n"
+        "ldp q16, q17, [sp, #256]\n ldp q18, q19, [sp, #288]\n ldp q20, q21, [sp, #320]\n ldp q22, q23, [sp, #352]\n"
+        "ldp q24, q25, [sp, #384]\n ldp q26, q27, [sp, #416]\n ldp q28, q29, [sp, #448]\n ldp q30, q31, [sp, #480]\n"
+        "add sp, sp, #512\n ldr x1, [sp, #160]\n msr nzcv, x1\n"
+        "ldp x1, x2, [sp, #16]\n ldp x3, x4, [sp, #32]\n ldp x5, x6, [sp, #48]\n ldp x7, x8, [sp, #64]\n"
+        "ldp x9, x10, [sp, #80]\n ldp x11, x12, [sp, #96]\n ldp x13, x14, [sp, #112]\n ldp x15, x16, [sp, #128]\n"
+        "ldp x17, x18, [sp, #144]\n ldp x29, x30, [sp], #176\n ret\n");
+}
+#endif
 
 // An app library with a PT_TLS segment (ELF TLS, native-gaps item 5): registered as a dynamic
 // TLS module the way bionic's linker registers a dlopened library (linker_tls.cpp,
 // register_tls_module with static_offset SIZE_MAX), so libc's own __tls_get_addr allocates and
 // initializes each thread's block on first use and frees it at thread exit. The table lock is
 // libc's pthread_rwlock (the loader passes libc.so's functions). Returns the module ID.
-namespace {
-size_t g_module_capacity;
-}
 EXPORT size_t androdos_bionic_register_tls(const void* init_ptr, size_t init_size, size_t size, size_t align,
                                            int (*wrlock)(pthread_rwlock_t*), int (*unlock)(pthread_rwlock_t*)) {
     TlsModules& modules = g_globals.tls_modules;
