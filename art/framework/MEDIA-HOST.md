@@ -1018,3 +1018,7 @@ MediaRouter2 and failed without the service. No other device is ever found.
 `HostVpnManager` (`vpn_management`) never prepares an app: the question of
 `VpnService.prepare` is answered as a user who refused.
 Checks `bitmap_parcel` and `media_router` of `samples/art-apps`.
+
+## Text to speech
+
+In a file of its own: [SPEECH-HOST.md](SPEECH-HOST.md).

@@ -255,7 +255,10 @@ final class Speech {
                     tts.synthesizeToFile(SENTENCE, new Bundle(), file, "file");
                     boolean told = await("error file", 30);
                     seen += events();
-                    return told && !seen.contains("start") && !seen.contains("done") && !tts.isSpeaking() ? null : seen;
+                    for (int i = 0; i < 100 && tts.isSpeaking(); i++) {  // until the service put it away
+                        Thread.sleep(20);
+                    }
+                    return told && !seen.contains("start") && !seen.contains("done") && !tts.isSpeaking() ? null : seen + " speaking " + tts.isSpeaking();
                 }
             });
         } else {
@@ -434,7 +437,7 @@ final class Speech {
                 double[] fast = file("fast", 2, 1);
                 double[] high = file("high", 1, 1.5f);
                 AppsActivity.record(activity, "speech_seconds", String.format(Locale.ROOT, "%.2f %.2f %.2f level %.0f of %.0f Hz", plain[0], fast[0], high[0], plain[1], plain[2]));
-                if (test && (plain[0] != 2.5 || fast[0] != 1.25 || Math.abs(plain[1] - 5793) > 60 || Math.abs(plain[3] - 440) > 15 || Math.abs(high[3] - 660) > 15)) {
+                if (test && (plain[0] != 2.5 || fast[0] != 1.25 || Math.abs(plain[1] - 5793) > 60 || Math.abs(plain[3] - 440) > 10 || Math.abs(high[3] - 660) > 10)) {
                     return "the test source: " + plain[0] + " " + fast[0] + " " + plain[1] + " " + plain[3] + " " + high[3];
                 }
                 return plain[0] > 1.5 && plain[0] < 10 && fast[0] < plain[0] * 0.8 && plain[1] > 200 && fast[1] > 200 ? null : "seconds or level";
@@ -486,7 +489,7 @@ final class Speech {
             for (int i = 0; i < window; i++) {
                 short value = wave.getShort(44 + 2 * channels * (start + i));
                 sum += (double) value * value;
-                zero += last < 0 && value >= 0 ? 1 : 0;
+                zero += last < 0 && value > 0 ? 1 : 0;
                 last = value != 0 ? value : last;
             }
             if (Math.sqrt(sum / window) > level) {

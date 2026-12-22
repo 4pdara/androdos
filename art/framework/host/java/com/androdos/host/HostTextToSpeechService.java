@@ -129,7 +129,7 @@ public final class HostTextToSpeechService extends TextToSpeechService {
         }
         if (!callback.hasStarted()
                 && callback.start(sound.rate, AudioFormat.ENCODING_PCM_16BIT, sound.channels) != TextToSpeech.SUCCESS) {
-            fail(callback, TextToSpeech.ERROR_OUTPUT);
+            callback.done();
             return -1;
         }
         int frame = 2 * sound.channels;
@@ -139,14 +139,16 @@ public final class HostTextToSpeechService extends TextToSpeechService {
         int most = callback.getMaxBufferSize() / frame * frame;
         for (int at = sound.offset; at < sound.bytes.length; at += most) {
             if (callback.audioAvailable(sound.bytes, at, Math.min(most, sound.bytes.length - at)) != TextToSpeech.SUCCESS) {
-                fail(callback, TextToSpeech.ERROR_OUTPUT);
+                // Stopped, or its own error (a full disk), which done() tells.
+                // An error() here would turn a stop into an error.
+                callback.done();
                 return -1;
             }
         }
         return frames + (sound.bytes.length - sound.offset) / frame;
     }
 
-    /** The listener hears of an error from done(); after a stop both do nothing. */
+    /** The listener hears of an error from done(). */
     private static void fail(SynthesisCallback callback, int code) {
         callback.error(code);
         callback.done();
