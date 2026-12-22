@@ -1354,3 +1354,8 @@ smoke checks. What the screenshots show beyond the first run:
 | Match 3 | level 1 opens, a tile is selected by a click; no match was played |
 | Webmini | its WebView opens gemini.google.com; the job has no network, so the page itself was not seen |
 | Open Grind | starts and shows its own page "Unexpected error"; not usable yet |
+
+Run 50987100665 (full gate of `d68594c`, 22 December 2026): all seven pass on
+both hosts, CPU and GPU. Open Grind now opens its own welcome page with "Get
+started" (its Content-Security-Policy had blocked the provider's JavaScript
+interface calls); signing in and anything after it were not tried.

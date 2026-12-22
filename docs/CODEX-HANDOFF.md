@@ -31,7 +31,7 @@ gate ran to its end for the first time and found that no descriptor could be
 duplicated (Os.dup, ParcelFileDescriptor.dup; fixed since).
 Runs 50975080864, 50977593554 and 50980332368 (full gates of 968a586, e7d8dae,
 752a2f8) and diagnose run 50985233497 (12e4cfd on the build of 752a2f8) then
-found, all fixed since and waiting for the next full gate:
+found, all fixed since:
 - Os.write to a pipe gave EBADF (owned_files.cpp only wrote files);
 - Open Grind's own error page: its Content-Security-Policy blocked our
   JavaScript interface calls (WEBVIEW-HOST.md, "JavaScript");
@@ -44,6 +44,10 @@ found, all fixed since and waiting for the next full gate:
   when the VM is freed). Apps whose threads all ended closed the same way. An
   app's process now ends without destroying the VM (`process_ended`). The
   fixture's runs still destroy it, so this fault can return there, rarely.
+**Full gate 50987100665 (d68594c): build, both Windows jobs and app-reported
+passed on both hosts**, MediaPlayer included (its log read: no failure in the
+CPU and GPU passes). Desktop run 50987105031 (same commit) green on both hosts,
+with beta 5's engine.
 MediaPlayer, since the clock starts with the sound (2cbae59): 3 of 32 passes
 over the limits, all on windows-2025 with CPU drawing (skew 54, 66 and 91 ms of
 50; late pictures 0, 1 and 4 of 30). Before beta 6 it was 2 of 44. In the two
