@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 #include <map>
 #include <mutex>
 #include <shared_mutex>
@@ -222,6 +223,7 @@ Thread& entered(){adr_bionic::ensure_thread();return thread();}
 }  // namespace
 
 bool active(){return g_api.load(std::memory_order_acquire)!=nullptr;}
+bool requested(){static const bool value=[]{wchar_t v[12]{};return GetEnvironmentVariableW(L"ANDRODOS_APP_ABI",v,12)==9 && !std::wcscmp(v,L"arm64-v8a");}();return value;}
 void set_kernel(const Kernel& kernel){g_kernel=kernel;}
 State& state(){return thread().s;}
 void thread_stack(uintptr_t& low,uintptr_t& high) {

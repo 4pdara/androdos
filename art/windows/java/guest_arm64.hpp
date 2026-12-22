@@ -26,6 +26,8 @@
 namespace adr_arm64 {
 // Whether this process's app code is arm64. Set once, before the first arm64 library is mapped.
 bool active();
+// ANDRODOS_APP_ABI=arm64-v8a (tests, forwarded by the engine): the app runs its arm64 code although it has x86_64 code.
+bool requested();
 // Loads AndroDosArm.dll and starts it. False with the reason.
 bool start(std::string& error);
 

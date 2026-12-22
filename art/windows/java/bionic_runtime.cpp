@@ -1997,7 +1997,7 @@ const PropertyArea& property_area() {
     static const PropertyArea& area=*[]{
         PropertyAreaBuilder b;
         b.data.resize(property_area_layout::kNode+property_area_layout::kValueMax,0);  // the root node, the dirty-backup area
-        for(const auto& property:androdos::kSystemProperties)b.add(property.name,property.value);
+        for(const auto& property:androdos::kSystemProperties)b.add(property.name,androdos::system_property_value(property,adr_arm64::active()));
         auto* a=new PropertyArea;
         a->bytes.assign(property_area_layout::kHeader,0);
         a->bytes.insert(a->bytes.end(),b.data.begin(),b.data.end());

@@ -728,6 +728,10 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         const std::wstring libc_value = libc_length > 0 && libc_length < 10 ? std::wstring(libc_choice, libc_length) : std::wstring();
         if (resources && (libc_value == L"original" || libc_value == L"subset"))
             entries.push_back(L"ANDRODOS_BIONIC_LIBC=" + libc_value);
+        // Tests: an app with x86_64 and arm64-v8a code runs the second, translated (docs/ARM-TRANSLATION.md).
+        wchar_t app_abi[12]{};
+        if (app && GetEnvironmentVariableW(L"ANDRODOS_APP_ABI", app_abi, 12) == 9 && std::wcscmp(app_abi, L"arm64-v8a") == 0)
+            entries.push_back(L"ANDRODOS_APP_ABI=arm64-v8a");
         // The system languages (art/framework/HostLocaleManager): the app
         // process reads the Windows user's display languages itself. A test
         // controller may state the list for a run instead (Windows language

@@ -101,13 +101,8 @@ public static class FormatHelper
     public static string FormatHebrewDate(DateTimeOffset date) =>
         date.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 
-    public static bool HasNoX64Code(string? abis)
-    {
-        if (string.IsNullOrWhiteSpace(abis)) return false;
-        var list = abis.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (list.Length == 0) return false;
-        return !list.Any(abi => abi.Equals("x86_64", StringComparison.OrdinalIgnoreCase));
-    }
+    /// <summary>What to say about an app built for ARM only, which runs translated.</summary>
+    public const string TranslatedNote = "ניסיוני: האפליקציה בנויה למעבדי ARM בלבד. AndroDos מתרגם אותה בזמן הריצה, ולכן היא עלולה לפעול לאט יותר, וחלק מהאפליקציות האלה עוד לא נפתחות.";
 
     public static string DescribeAbis(string? abis)
     {

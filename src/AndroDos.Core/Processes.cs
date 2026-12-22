@@ -148,6 +148,9 @@ public static class EngineCapabilities
     /// <summary>The engine applies microG's rules (no attestation; the certificate apps look for): MICROG-HOST.md.</summary>
     public static bool MicroG(EngineBundle bundle) => Has(bundle, "\"microg\":true");
 
+    /// <summary>The engine translates apps whose native code is arm64-v8a only (docs/ARM-TRANSLATION.md).</summary>
+    public static bool Arm64(EngineBundle bundle) => Has(bundle, "\"arm64_apps\":true");
+
     private static bool Has(EngineBundle bundle, string fact)
     {
         string key;

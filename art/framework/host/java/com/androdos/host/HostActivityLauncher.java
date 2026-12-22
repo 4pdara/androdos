@@ -126,8 +126,7 @@ public final class HostActivityLauncher {
      * Plain file names only; existing copies are replaced.
      */
     private static void extractNativeLibraries(List<String> apkPaths, String directory) throws java.io.IOException {
-        String[] abis = android.os.Build.SUPPORTED_ABIS != null && android.os.Build.SUPPORTED_ABIS.length > 0
-                ? android.os.Build.SUPPORTED_ABIS : new String[] {"x86_64"};
+        String[] abis = HostAppAbi.wanted();
         List<java.util.zip.ZipFile> zips = new ArrayList<>();
         try {
             for (String apkPath : apkPaths) {
@@ -171,6 +170,7 @@ public final class HostActivityLauncher {
                     }
                 }
                 HostLog.record("installer.nativeLibraries " + abi + " " + found.size());
+                HostAppAbi.chosen(abi);
                 return;
             }
         } finally {
