@@ -304,22 +304,34 @@ struct View {
     // first: they never go to shouldOverrideUrlLoading. One for each load: an
     // app may load twice before the first starts (AntennaPod's show notes).
     // Empty text: a load without an address of its own (history, a string).
-    std::vector<std::wstring> own_navigations;
+    struct OwnNavigation { std::wstring uri; uint64_t number; };
+    std::vector<OwnNavigation> own_navigations;
+    uint64_t own_loads = 0;  // the number of the newest one
+    // A navigation that started, and the newest load of the app at that time. When its page is
+    // there, the loads up to that one that never started never will: they were replaced.
+    std::map<UINT64, uint64_t> started;
+    void navigation_completed(UINT64 navigation, bool replaced) {
+        const auto found = started.find(navigation);
+        if (found == started.end()) return;
+        const uint64_t newest = found->second;
+        started.erase(found);
+        if (!replaced) std::erase_if(own_navigations, [newest](const OwnNavigation& each) { return each.number <= newest; });
+    }
     static std::wstring plain(std::wstring uri) {
         while (!uri.empty() && uri.back() == L'/') uri.pop_back();
         return uri;
     }
     void expect_navigation(const wchar_t* uri) {
         if (own_navigations.size() >= 16) own_navigations.erase(own_navigations.begin());
-        own_navigations.push_back(uri ? plain(uri) : std::wstring());
+        own_navigations.push_back({uri ? plain(uri) : std::wstring(), ++own_loads});
     }
     bool take_own_navigation(const std::wstring& uri, bool user) {
         const std::wstring wanted = plain(uri);
         // A load that another one replaced may never start: the older ones go too.
         for (size_t i = 0; i < own_navigations.size(); ++i)
-            if (own_navigations[i] == wanted) { own_navigations.erase(own_navigations.begin(), own_navigations.begin() + static_cast<ptrdiff_t>(i) + 1); return true; }
+            if (own_navigations[i].uri == wanted) { own_navigations.erase(own_navigations.begin(), own_navigations.begin() + static_cast<ptrdiff_t>(i) + 1); return true; }
         // The browser may write an address otherwise than the app did.
-        if (own_navigations.empty() || (user && !own_navigations.front().empty())) return false;
+        if (own_navigations.empty() || (user && !own_navigations.front().uri.empty())) return false;
         own_navigations.erase(own_navigations.begin());
         return true;
     }
@@ -657,6 +669,7 @@ void hook(View& view) {
             UINT64 navigation = 0;
             args->get_NavigationId(&navigation);
             const bool own = !redirected && v->take_own_navigation(uri, user != FALSE);
+            v->started[navigation] = v->own_loads;
             if (v->ask_navigation && !own) {
                 // The app decides (shouldOverrideUrlLoading on its thread):
                 // this navigation stops here and the provider starts it again
@@ -696,11 +709,13 @@ void hook(View& view) {
             if (!v) return S_OK;
             UINT64 navigation = 0;
             args->get_NavigationId(&navigation);
-            if (v->cancelled.erase(navigation)) return S_OK;  // stopped for the app's decision
+            const bool asked = v->cancelled.erase(navigation) != 0;  // stopped for the app's decision
             BOOL success = FALSE;
             args->get_IsSuccess(&success);
             COREWEBVIEW2_WEB_ERROR_STATUS status{};
             args->get_WebErrorStatus(&status);
+            v->navigation_completed(navigation, asked || (!success && status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED));
+            if (asked) return S_OK;
             int http = 0;
             Com<ICoreWebView2NavigationCompletedEventArgs2> args2;
             if (SUCCEEDED(args->QueryInterface(IID_ICoreWebView2NavigationCompletedEventArgs2, args2.out_void()))) args2->get_HttpStatusCode(&http);

@@ -132,7 +132,6 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     private final List<Object[]> queued = new ArrayList<>();
     private boolean created, destroyed, domScriptAdded, observing;
     private volatile boolean unavailable;
-    private int forcedIntercept;
     private boolean interceptAll, askNavigation;
     private int[] geometry;
     private float scale = 1f;
@@ -245,9 +244,50 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         synchronized (this) {
             interceptAll = intercept;
             askNavigation = ask;
-            forced = forcedIntercept;
+            forced = foreignDocuments();
         }
         send(WebView2Native.OP_CLIENT, 0, null, null, null, new int[] {intercept || forced > 0 ? 1 : 0, ask ? 1 : 0}, null);
+    }
+
+    /** How many documents wait at addresses that are not this provider's own (call with the lock held). */
+    private int foreignDocuments() {
+        int count = 0;
+        for (String at : documents.keySet()) {
+            if (!at.startsWith(Engine.ORIGIN) && !at.startsWith("content:")) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * An address as the browser writes it in its requests: "https://127.0.0.1" is asked for as
+     * "https://127.0.0.1/" (AntennaPod's notes), scheme and host in small letters, no fragment,
+     * and spaces and other letters than ASCII escaped.
+     */
+    static String canonical(String web) {
+        int fragment = web.indexOf('#');
+        String text = fragment < 0 ? web : web.substring(0, fragment);
+        int host = text.indexOf("://");
+        if (host > 0) {
+            int end = host + 3;
+            while (end < text.length() && "/?".indexOf(text.charAt(end)) < 0) {
+                end++;
+            }
+            String rest = text.substring(end);
+            text = text.substring(0, end).toLowerCase(java.util.Locale.ROOT) + (rest.startsWith("/") ? "" : "/") + rest;
+        }
+        StringBuilder out = new StringBuilder();
+        for (byte b : text.getBytes(StandardCharsets.UTF_8)) {
+            int c = b & 0xff;
+            if (c > 0x20 && c < 0x7f && c != '"' && c != '<' && c != '>') {
+                out.append((char) c);
+            } else {
+                out.append('%').append(Character.toUpperCase(Character.forDigit(c >> 4, 16)))
+                        .append(Character.toUpperCase(Character.forDigit(c & 15, 16)));
+            }
+        }
+        return out.toString();
     }
 
     private static boolean overrides(Object object, String name, Class<?>... parameters) {
@@ -505,6 +545,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                 headers.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
             }
         }
+        forget(toWeb(url), false);
         send(WebView2Native.OP_NAVIGATE, 0, toWeb(url), headers.length() > 0 ? headers.toString() : null, "GET", null, null);
     }
 
@@ -558,16 +599,13 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         }
         // The document gets the base URL's origin: its request is answered
         // with the data.
-        String web = toWeb(baseUrl);
+        String web = canonical(toWeb(baseUrl));
         byte[] body = "base64".equalsIgnoreCase(encoding) ? Base64.decode(data == null ? "" : data, Base64.DEFAULT)
                 : (data == null ? "" : data).getBytes(StandardCharsets.UTF_8);
         String mime = mimeType == null || mimeType.isEmpty() ? "text/html" : mimeType;
         boolean ours = web.startsWith(Engine.ORIGIN) || web.startsWith("content:");
         synchronized (this) {
-            documents.put(web, new Object[] {body, mime, "base64".equalsIgnoreCase(encoding) ? null : "utf-8"});
-            if (!ours) {
-                forcedIntercept++;
-            }
+            documents.put(web, new Object[] {body, mime, "base64".equalsIgnoreCase(encoding) ? null : "utf-8", false});
         }
         if (!ours) {
             clientChanged();
@@ -1028,20 +1066,34 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         });
     }
 
-    private void serve(long requestId, String target, String method, String headerLines, boolean document) throws IOException {
-        Object[] doc = null;
-        boolean restore = false;
+    /** The page of this address is there, or the app loads the address itself: its document is not given again. */
+    private void forget(String web, boolean servedOnly) {
+        boolean changed = false;
         synchronized (this) {
-            if (document && target != null) {
-                doc = documents.remove(target);
-                if (doc != null && !(target.startsWith(Engine.ORIGIN) || target.startsWith("content:"))) {
-                    forcedIntercept--;
-                    restore = true;
-                }
+            String at = web == null ? null : canonical(web);
+            Object[] doc = at == null ? null : documents.get(at);
+            if (doc != null && (!servedOnly || (Boolean) doc[3])) {
+                int before = foreignDocuments();
+                documents.remove(at);
+                changed = foreignDocuments() != before;
             }
         }
-        if (restore) {
+        if (changed) {
             clientChanged();
+        }
+    }
+
+    private void serve(long requestId, String target, String method, String headerLines, boolean document) throws IOException {
+        // The document stays until its page is there (forget): of two loads of one address the
+        // first may ask for it and be replaced, and the second asks again.
+        Object[] doc = null;
+        synchronized (this) {
+            if (document && target != null) {
+                doc = documents.get(canonical(target));
+                if (doc != null) {
+                    doc[3] = true;
+                }
+            }
         }
         if (doc != null) {
             respond(requestId, 200, "OK", "Content-Type: " + doc[1] + (doc[2] != null ? "; charset=" + doc[2] : "") + "\n", (byte[]) doc[0]);
@@ -1306,6 +1358,9 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                 boolean success = ints != null && ints.length > 0 && ints[0] != 0;
                 int status = ints != null && ints.length > 1 ? ints[1] : 0;
                 int http = ints != null && ints.length > 2 ? ints[2] : 0;
+                if (status != 14) {  // not one that another load replaced
+                    forget(s1, true);
+                }
                 Request request = new Request(page, true, false, false, "GET", null);
                 if (http >= 400) {
                     client.onReceivedHttpError(webView, request, new WebResourceResponse("text/html", "utf-8", http,

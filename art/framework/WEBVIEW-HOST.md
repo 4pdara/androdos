@@ -881,6 +881,11 @@ Honest limits of the provider as gated; none is hidden by a check.
   bridge): two `loadDataWithBaseURL` in a row (AntennaPod's show notes) are both
   the app's, and only what the page starts reaches `shouldOverrideUrlLoading`
   (`own_loads` and `own_link` of the fixture).
+- **`loadDataWithBaseURL`**: the data waits under the address as the browser
+  writes it (`View2.canonical`: "https://127.0.0.1" is requested as
+  "https://127.0.0.1/"; before, such a page came from the network and stayed
+  empty), and stays until its page is there, so that a second load of the same
+  address gets its data too.
 - **`shouldOverrideUrlLoading`** is asked for main-frame navigations only;
   iframe navigations are not offered to the app (Android offers them).
 - **Not implemented:** `clearHistory`, `findAllAsync`, printing
