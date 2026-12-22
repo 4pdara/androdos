@@ -170,7 +170,7 @@ public partial class MainWindow : Window
         DetailsPage.WindowResetRequested += ResetWindowPlacement;
         DetailsPage.DeviceDecisionRequested += SetDeviceDecision;
         // The engine's question may have been answered while the manager was behind the app's window.
-        Activated += (_, _) => { if (smokeOutput is null && DetailsPage.IsVisible) DetailsPage.RefreshDevices(); };
+        Activated += (_, _) => { if (!smokeRun && DetailsPage.IsVisible) DetailsPage.RefreshDevices(); };
 
         // Settings page events
         SettingsPage.EngineFolderSelected += OnEngineFolderSelected;
