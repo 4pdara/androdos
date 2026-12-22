@@ -272,6 +272,17 @@ jlong Linux_lseek(JNIEnv* env,jobject,jobject fd,jlong offset,jint whence) {
     if(!SetFilePointerEx(entry->handle,move,&result,static_cast<DWORD>(whence))){io_error(env,"lseek",GetLastError());return -1;}
     return result.QuadPart;
 }
+// Os.read and Os.write (and so the file streams, ParcelFileDescriptor.createPipe's too) on a
+// number that is not a file: a socket or the end of a pipe (owned_sockets.cpp), or EBADF.
+bool stream_number(JNIEnv* env,jobject fd,jint* id) {
+    auto field=descriptor_field(env,fd);if(!field)return false;
+    *id=env->GetIntField(fd,field);
+    std::lock_guard<std::mutex> guard(table_lock);return table.find(*id)==table.end();
+}
+jint stream_result(JNIEnv* env,const char* operation,long long n) {
+    if(n<0){adr_java::errno_exception(env,operation,static_cast<int>(-n));return -1;}
+    return static_cast<jint>(n);
+}
 jint read_file(JNIEnv* env,jobject fd,jobject data,jint offset,jint count,bool positioned,jlong position) {
     if(!data){jniThrowNullPointerException(env,"read buffer");return -1;}
     if(positioned && position<0){adr_java::errno_exception(env,"pread",kEINVAL);return -1;}
@@ -287,6 +298,13 @@ jint read_file(JNIEnv* env,jobject fd,jobject data,jint offset,jint count,bool p
     if(capacity<0 || offset<0 || count<0 || static_cast<jlong>(offset)+count>capacity) {
         jniThrowException(env,"java/lang/ArrayIndexOutOfBoundsException","Invalid owned read buffer range");return -1;
     }
+    jint stream=-1;
+    if(!positioned && stream_number(env,fd,&stream)) {
+        if(count==0)return 0;
+        ScopedBytesRW bytes(env,data);if(!bytes.get())return -1;
+        return stream_result(env,"read",AndroDosSocketTransfer(stream,reinterpret_cast<char*>(bytes.get())+offset,count,false));
+    }
+    if(env->ExceptionCheck())return -1;
     auto entry=lookup(env,fd,positioned?"pread":"read");if(!entry)return -1;
     if(count==0)return 0;
     ScopedBytesRW bytes(env,data);if(!bytes.get())return -1;
@@ -319,6 +337,13 @@ jint write_file(JNIEnv* env,jobject fd,jobject data,jint offset,jint count,bool 
     if(capacity<0 || offset<0 || count<0 || static_cast<jlong>(offset)+count>capacity) {
         jniThrowException(env,"java/lang/ArrayIndexOutOfBoundsException","Invalid owned write buffer range");return -1;
     }
+    jint stream=-1;
+    if(!positioned && stream_number(env,fd,&stream)) {
+        if(count==0)return 0;
+        ScopedBytesRO bytes(env,data);if(!bytes.get())return -1;
+        return stream_result(env,"write",AndroDosSocketTransfer(stream,const_cast<char*>(reinterpret_cast<const char*>(bytes.get()))+offset,count,true));
+    }
+    if(env->ExceptionCheck())return -1;
     auto entry=lookup(env,fd,positioned?"pwrite":"write");if(!entry)return -1;
     if(!entry->writable){adr_java::errno_exception(env,"write",kEBADF);return -1;}
     if(count==0)return 0;

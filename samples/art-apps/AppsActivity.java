@@ -388,6 +388,31 @@ public class AppsActivity extends Activity {
                 return n == 3 && end == 0 ? null : n + " " + end;
             }
         });
+        check("pipe_streams", new Check() {
+            @Override public String run() throws Exception {
+                // As ContentProvider.openPipeHelper: one side written on its own thread.
+                final android.os.ParcelFileDescriptor[] ends = android.os.ParcelFileDescriptor.createPipe();
+                final byte[] sent = new byte[300000];  // more than a pipe holds
+                for (int i = 0; i < sent.length; i++) sent[i] = (byte) (i * 31);
+                Thread writer = new Thread(new Runnable() {
+                    @Override public void run() {
+                        try (java.io.OutputStream out = new android.os.ParcelFileDescriptor.AutoCloseOutputStream(ends[1])) {
+                            out.write(sent);
+                        } catch (java.io.IOException e) {
+                            android.util.Log.e("AndroDosApps", "pipe writer", e);
+                        }
+                    }
+                });
+                writer.start();
+                java.io.ByteArrayOutputStream got = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(ends[0])) {
+                    byte[] part = new byte[8192];
+                    for (int n; (n = in.read(part)) >= 0;) got.write(part, 0, n);
+                }
+                writer.join(10000);
+                return java.util.Arrays.equals(sent, got.toByteArray()) ? null : "got " + got.size();
+            }
+        });
         check("file_dup", new Check() {
             @Override public String run() throws Exception {
                 java.io.File file = new java.io.File(getFilesDir(), "dup.txt");

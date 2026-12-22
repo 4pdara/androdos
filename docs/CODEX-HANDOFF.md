@@ -28,7 +28,22 @@ with beta 5's engine. Diagnose run 50975031156 (968a586 on the build of
 50968890400), both hosts: framework probe, MediaPlayer, split APK, file pick,
 microG, system apps, window identity and window modes passed; the app patterns
 gate ran to its end for the first time and found that no descriptor could be
-duplicated (Os.dup, ParcelFileDescriptor.dup; fixed since, not yet run).
+duplicated (Os.dup, ParcelFileDescriptor.dup; fixed since).
+Runs 50975080864, 50977593554 and 50980332368 (full gates of 968a586, e7d8dae,
+752a2f8) and diagnose run 50985233497 (12e4cfd on the build of 752a2f8) then
+found, all fixed since and waiting for the next full gate:
+- Os.write to a pipe gave EBADF (owned_files.cpp only wrote files);
+- Open Grind's own error page: its Content-Security-Policy blocked our
+  JavaScript interface calls (WEBVIEW-HOST.md, "JavaScript");
+- the WebView test on windows-2025: the desktop's picture of a 1280x800 window
+  lacks what a 1024x768 screen does not show. The test reads the window's own
+  picture; it passed so in 50985233497.
+Open: in 50985233497 the framework probe's window run on windows-2025 faulted
+once inside DestroyJavaVM, after every check of it had passed
+(art::GenericJniMethodEnd: a thread that is still in native code when the VM is
+freed). An app whose threads all ended goes the same way (framework_probe.cpp),
+so a user could see it as a crash right after closing; not seen in any app run.
+MediaPlayer, CPU pass, windows-2025: skew 54 and 66 ms in two runs (limit 50).
 A diagnose run is no release evidence: input `diagnose_build` (a run id) runs
 only the Windows jobs of the branch on that run's build artifacts, and
 `diagnose_fixture` builds the test APKs again from the branch.

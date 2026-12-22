@@ -380,7 +380,9 @@ those runs this section read "implemented, not yet qualified on Windows".
 - **Duplicated descriptors.** `fcntl(F_DUPFD, F_DUPFD_CLOEXEC)`, and so
   `Os.dup` and `ParcelFileDescriptor.dup`, give a file, a socket or the end of
   a pipe another number. A file's numbers share one position; a socket closes
-  with the last of its numbers.
+  with the last of its numbers. `Os.read` and `Os.write`, and so the file
+  streams of `ParcelFileDescriptor.createPipe`, read and write sockets and
+  pipes too.
 - **Other services real apps needed:** `FileObserver` (ReadDirectoryChangesW),
   `trust` and `notification` (no Android lock screen; notifications not shown
   yet), the PathParser and AnimatedVectorDrawable JNI, BinderInternal
