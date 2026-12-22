@@ -355,11 +355,17 @@ final class Microphone {
             }
         });
         AppsActivity.record(activity, "microphone_end", "ok");
-        // An app that goes on recording until it is closed.
+        // An app that goes on recording until it is closed. The user takes the permission back meanwhile: silence.
         short[] sound = new short[4410];
+        boolean silenced = false;
         while (open.read(sound, 0, sound.length) > 0) {
-            if (open.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                break;
+            boolean silent = true;
+            for (short sample : sound) {
+                silent &= sample == 0;
+            }
+            if (silent && !silenced) {
+                silenced = true;
+                AppsActivity.record(activity, "silenced", "ok");
             }
         }
     }

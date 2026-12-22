@@ -294,11 +294,25 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
         }
         SetEvent(stream.opened);
         // The tone, and silence without a device, keep the pace of the clock from here.
-        int64_t origin = ticks_now(), heard = origin, tried = origin;
+        int64_t origin = ticks_now(), heard = origin, tried = origin, asked = origin;
+        bool allowed = true;
         uint64_t paced = 0;
         std::vector<uint8_t> block;
         const HANDLE waits[2] = {stream.stop, capture.ready()};
         while (SUCCEEDED(result)) {
+            // The user may take the permission back while the app records: silence
+            // from then on, and the device closed, as Android silences such a recording.
+            if (const int64_t now = ticks_now(); now - asked > second) {
+                asked = now;
+                const bool was = allowed;
+                allowed = device_allowed(home_, Device::Microphone);
+                if (was != allowed) std::cerr << "ANDRODOS_MICROPHONE stream=" << index << (allowed ? " allowed=again\n" : " allowed=withdrawn\n");
+                if (!allowed && capture.sound()) {
+                    capture.close();
+                    origin = tried = now;
+                    paced = 0;
+                }
+            }
             const bool device = capture.sound() != nullptr;
             const DWORD woke = WaitForMultipleObjects(device ? 2 : 1, waits, FALSE, device ? 100 : kPeriod);
             if (woke == WAIT_OBJECT_0 || woke == WAIT_FAILED) break;
@@ -329,7 +343,7 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
             } else {
                 const uint64_t due = static_cast<uint64_t>(static_cast<double>(last - origin) * request.rate / static_cast<double>(second));
                 const uint64_t count = std::min<uint64_t>(due > paced ? due - paced : 0, request.rate);
-                if (test_) {
+                if (test_ && allowed) {
                     block.resize(static_cast<size_t>(count) * frame);
                     for (uint64_t i = 0; i < count; ++i) {
                         for (uint32_t c = 0; c < request.channels; ++c) {
@@ -346,7 +360,7 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
                 }
                 frames += count;
                 paced = due;
-                if (!test_ && last - tried > static_cast<int64_t>(kReopen) * second / 1000) {
+                if (!test_ && allowed && last - tried > static_cast<int64_t>(kReopen) * second / 1000) {
                     tried = last;
                     if (SUCCEEDED(capture.open(request))) heard = last;
                 }

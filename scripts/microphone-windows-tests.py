@@ -10,8 +10,9 @@ Runs:
   recording. The app asks, this script answers Yes, and then AudioRecord must
   give the tone exactly (16-bit, float, bytes; blocking and not), with its
   positions, timestamp and routed device, and MediaRecorder an AAC file (MP4
-  and 3GP) that decodes to the tone. The app is closed while it records: the
-  engine must stop that recording, and every other one.
+  and 3GP) that decodes to the tone. The permission is taken back while the
+  app records: silence. The app is closed while it records: the engine must
+  stop that recording, and every other one.
 - real: allowed before, without the tone: the PC's own microphone, or none (a
   CI runner). The feature, the input devices and AudioRecord must agree.
 No sound may be in the logs, and none is kept in the results.
@@ -27,7 +28,7 @@ pick, tests = apps.pick, apps.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
 APP_ID = apps.APP_ID
 CHECKS = {'tone': ['listed', 'refused_record', 'refused_recorder', 'answer', 'tone_short', 'tone_float', 'not_blocking', 'callbacks',
-                   'recorder_mp4', 'recorder_pause', 'recorder_limit', 'recorder_amr', 'left_open', 'microphone_end'],
+                   'recorder_mp4', 'recorder_pause', 'recorder_limit', 'recorder_amr', 'left_open', 'microphone_end', 'silenced'],
           'real': ['real', 'microphone_end']}
 
 
@@ -69,6 +70,10 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, failures):
                 dialogs.user.PostMessageW(dialogs.user.GetDlgItem(box, apps.IDYES), apps.BM_CLICK, 0, 0)
                 need(dialogs.gone(box, 30), 'the question stayed open')
         need(wait(lambda: said('microphone_end') or not alive(), 240) and said('microphone_end'), 'the app did not finish its list')
+        if name == 'tone' and alive():
+            need(said('silenced') is None, 'silence before the permission was taken back')
+            (home / 'device-access.txt').write_bytes(b'microphone=denied\n')  # as the manager writes it
+            need(wait(lambda: said('silenced') or not alive(), 30) and said('silenced'), 'the recording went on after the permission was taken back')
         time.sleep(1)
         shown = ui.window(5)
         if alive():
@@ -100,6 +105,7 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, failures):
     need(not any(word in l for l in lines for word in ('unavailable', 'invalid', 'late')), 'the broker: %r' % lines)
     need(len(starts) == len(stops), 'recordings started %d, stopped %d' % (len(starts), len(stops)))
     if name == 'tone':
+        need(any(l.endswith('allowed=withdrawn') for l in lines), 'no line about the permission taken back')
         need(len(starts) >= 8 and all('source=tone' in l for l in starts), 'the recordings: %r' % starts)
         asked = [i for i, l in enumerate(stderr.splitlines()) if 'ANDRODOS_DEVICE_ACCESS device=microphone question=allowed' in l]
         first = [i for i, l in enumerate(stderr.splitlines()) if 'ANDRODOS_MICROPHONE start ' in l and 'answer=ok' in l]
