@@ -90,6 +90,8 @@
       "signer_sha256": [
         "dda210d3e58b8940556dd9bae763f5c2b167d543443a8e128fd68f5c60cc4aea"
       ],
+      "settle_seconds": 30,
+      "steps": [{"name": "play", "click": [640, 461], "wait": 8}, {"name": "tile", "click": [640, 400], "wait": 4}],
       "min_sdk": 24,
       "target_sdk": 36,
       "abis": [

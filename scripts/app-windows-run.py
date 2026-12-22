@@ -108,7 +108,8 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
             record['window_seconds']=round(time.time()-started,1);record['window_size']=list(ui.size(h))
             # The first frame can be a splash or the theme background: keep
             # capturing until the content settles (two equal captures).
-            frames=[];end=time.time()+180
+            # A screen that never stands still has a shorter limit in its spec.
+            frames=[];end=time.time()+spec.get('settle_seconds',180)
             while time.time()<end and proc.poll() is None:
                 # An activity can finish and start another (its own desktop
                 # window): capture the app's current top window each time.

@@ -189,7 +189,7 @@ def webview_sane(proof):
     return False, json.dumps(w)[:400]
 
 
-def smoke_verdict(app_record, run, stderr, limits, image_expected):
+def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=len(SMOKE)):
     """The smoke checks of one pass, from run_once's record and the log."""
     proof = run.get('proof') or {}
     clocks = log_value(stderr, 'ANDRODOS_CLOCKS', 'uptime_ms')
@@ -202,7 +202,7 @@ def smoke_verdict(app_record, run, stderr, limits, image_expected):
         'window': bool(run.get('window_seconds')) and run['window_seconds'] <= limits['window_seconds'],
         'first_frame': first_frame_ms is not None and first_frame_ms <= limits['first_frame_ms'],
         'drawn': (run.get('colors') or 0) > 2,
-        'steps_ok': len(steps) == len(SMOKE) and not any(s.get('error') for s in steps),
+        'steps_ok': len(steps) == step_count and not any(s.get('error') for s in steps),
         # A click is a down and an up; the key a down and an up.
         'input_ok': dispatched >= 3,
         'exit': run.get('exit') == 0,
@@ -239,6 +239,7 @@ def compress_captures(out, prefix):
 def run_app(app, args, ctx, out):
     """Every pass of one app; returns its matrix row."""
     row = {k: app.get(k) for k in ('id', 'name', 'area', 'version_name', 'version_code', 'abis', 'abi_class', 'sha256')}
+    row['steps'] = app.get('steps', [])  # after the smoke steps (1280x800 window)
     row['passes'] = {}
     apk = out / app['file']
     try:
@@ -256,7 +257,7 @@ def run_app(app, args, ctx, out):
                                    **classifier.classify({'infrastructure': str(error)}, '', app.get('abis', []))}
         return row
     spec = {'id': app['id'], 'file': app['file'], 'urls': [], 'bytes': apk.stat().st_size, 'sha256': sha(apk), 'version_code': app['version_code'],
-            'runs': [{'scenario': SMOKE}], 'required': False, 'native_expect': [], 'expect_files': {}}
+            'runs': [{'scenario': SMOKE + app.get('steps', []), 'settle_seconds': app.get('settle_seconds', 180)}], 'required': False, 'native_expect': [], 'expect_files': {}}
     try:
         for mode in ctx['modes']:
             started = time.time()
@@ -270,7 +271,7 @@ def run_app(app, args, ctx, out):
             name = '%s-%srun1' % (app['id'], 'gpu-' if mode == 'gpu' else '')
             log = out / (name + '.stderr.log')
             stderr = log.read_text(encoding='utf-8', errors='replace') if log.is_file() else ''
-            verdict = smoke_verdict(record, run, stderr, ctx['limits'], ctx['image_expected'])
+            verdict = smoke_verdict(record, run, stderr, ctx['limits'], ctx['image_expected'], len(spec['runs'][0]['scenario']))
             verdict['run'] = run
             verdict.update(classifier.classify(verdict, stderr, app.get('abis', []), ctx['limits']))
             verdict.pop('run')
