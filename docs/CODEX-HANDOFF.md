@@ -132,8 +132,13 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   installer is 0.2.0.6 (previous version for the upgrade test: 0.2.0.5); on the branch
   (51087870112) install, upgrade, rollback and uninstall passed on both hosts.
   Not tested: a real camera, a real microphone, real Windows location.
-  Next: installer on main, pins (windows.yml, then release-alpha.yml), identity check,
-  the owner's test on their PC, their approval to publish.
+- Beta 7 is built and pinned, not published. Engine installer run 51097986831 and
+  desktop run 51099811198, both on main and green on both hosts (single Setup, store,
+  update, install and removal); stability met (docs/STABILITY.md). Icons, names,
+  versions and screens were checked in the files themselves.
+  Next: the owner's test of the Setup on their PC (real microphone, camera, location,
+  notifications), then their approval to publish: release-alpha.yml from main, the
+  Setup to the relay and the update signed on the owner's PC, as for beta 6.
 - Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
   say beta 7 since 22 December. They describe the new parts as working: the second
   full gate (51050820886, 9ff6fdc) must confirm each before main gets them, and the
