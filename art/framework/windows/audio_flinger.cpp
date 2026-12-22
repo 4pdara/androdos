@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include "audio_host.h"
+#include "timer_resolution.h"
 
 namespace androdos::audio {
 
@@ -331,17 +332,21 @@ void pull(TrackShared& t,float* mix,uint8_t* carried,size_t n) {
 const char* sinkName(const Renderer& r){return r.wasapi?"wasapi":"capture";}
 
 DWORD WINAPI mixerMain(void*) {
+    const int64_t opening=monotonicNanos();
     const HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     Renderer renderer;renderer.open();
-    std::fprintf(stderr,"ANDRODOS_AUDIO_OUTPUT sink=%s rate=%u channels=%u period=%zu buffer=%u com=0x%08lx activate=0x%08lx enumerator=0x%08lx endpoint=0x%08lx initialize=0x%08lx service=0x%08lx\n",
+    std::fprintf(stderr,"ANDRODOS_AUDIO_OUTPUT sink=%s rate=%u channels=%u period=%zu buffer=%u com=0x%08lx activate=0x%08lx enumerator=0x%08lx endpoint=0x%08lx initialize=0x%08lx service=0x%08lx open_us=%lld at_us=%lld\n",
         sinkName(renderer),kOutputRate,kOutputChannels,kOutputPeriodFrames,renderer.bufferFrames,static_cast<unsigned long>(com),
         static_cast<unsigned long>(renderer.activate),static_cast<unsigned long>(renderer.enumerator),static_cast<unsigned long>(renderer.endpoint),
-        static_cast<unsigned long>(renderer.initialize),static_cast<unsigned long>(renderer.service));
+        static_cast<unsigned long>(renderer.initialize),static_cast<unsigned long>(renderer.service),
+        static_cast<long long>((monotonicNanos()-opening)/1000),static_cast<long long>(monotonicNanos()/1000));
     std::fflush(stderr);
     // One "burst" runs from the first active track to the moment none is
     // active: what the renderer received in it is reported then.
     Sha256 burstHash;uint64_t burstFrames=0,burstCarried=0;bool burst=false;
     std::vector<float> mix;std::vector<uint8_t> carried;std::vector<int16_t> out;
+    androdos::media::TimerResolution ticks;   // 1 ms while sound plays
+    ticks.set(true);ticks.set(false);          // loads winmm.dll now, not with the first sound
     auto& s=server();
     for(;;){
         std::vector<std::shared_ptr<TrackShared>> tracks;
@@ -359,12 +364,12 @@ DWORD WINAPI mixerMain(void*) {
                     static_cast<unsigned long long>(burstFrames),static_cast<unsigned long long>(burstCarried),burstHash.hex().c_str());
                 std::fflush(stderr);burst=false;burstFrames=burstCarried=0;
             }
-            renderer.stop();
+            renderer.stop();ticks.set(false);
             std::unique_lock<std::mutex> w(s.wakeLock);
             s.wake.wait_for(w,std::chrono::milliseconds(100),[&]{return s.wakes!=seen;});
             continue;
         }
-        burst=true;renderer.start();
+        burst=true;ticks.set(true);renderer.start();
         size_t frames=renderer.writable();
         if(frames<kOutputPeriodFrames){Sleep(2);continue;}
         frames-=frames%kOutputPeriodFrames;
@@ -387,7 +392,19 @@ DWORD WINAPI mixerMain(void*) {
         for(size_t i=0;i<frames;++i)if(carried[i]){burstHash.update(&out[2*i],2*sizeof(int16_t));++burstCarried;}
     }
 }
+// The mixer thread, once (with the server's lock held).
+void startMixer(Server& s) {
+    if(s.running)return;
+    HANDLE thread=CreateThread(nullptr,0,mixerMain,nullptr,0,nullptr);
+    if(thread){SetThreadPriority(thread,THREAD_PRIORITY_TIME_CRITICAL);CloseHandle(thread);s.running=true;}
+}
 }  // namespace
+
+void openOutput() {
+    auto& s=server();
+    std::lock_guard<std::mutex> l(s.lock);
+    startMixer(s);
+}
 
 std::shared_ptr<TrackShared> createTrack(audio_stream_type_t stream,audio_format_t format,uint32_t channels,
                                          uint32_t sampleRate,size_t frameCount,void* staticData) {
@@ -401,10 +418,7 @@ std::shared_ptr<TrackShared> createTrack(audio_stream_type_t stream,audio_format
     std::lock_guard<std::mutex> l(s.lock);
     t->id=s.nextId++;
     s.tracks.push_back(t);
-    if(!s.running){
-        HANDLE thread=CreateThread(nullptr,0,mixerMain,nullptr,0,nullptr);
-        if(thread){SetThreadPriority(thread,THREAD_PRIORITY_TIME_CRITICAL);CloseHandle(thread);s.running=true;}
-    }
+    startMixer(s);
     return t;
 }
 

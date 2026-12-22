@@ -48,14 +48,15 @@ found, all fixed since:
 7), app-regression (32 of 32) and the engine installer passed on both hosts, MediaPlayer included (its log read: no failure in the
 CPU and GPU passes). Desktop run 50987105031 (same commit) green on both hosts,
 with beta 5's engine.
-MediaPlayer, since the clock starts with the sound (2cbae59): 3 of 32 passes
-over the limits, all on windows-2025 with CPU drawing (skew 54, 66 and 91 ms of
-50; late pictures 0, 1 and 4 of 30). Before beta 6 it was 2 of 44. In the two
-with late pictures the player's own thread woke 50 and 160 ms late right after
-the first picture and then caught up. The sink holds only 100 ms of sound at
-that moment, so a delay over about 50 ms can also interrupt the sound once
-(`underruns=1` in 2 of the 32, one of them within the limits). Not fixed: a
-larger first write would delay the second picture in every playback.
+MediaPlayer, since the clock starts with the sound (2cbae59): 6 of 64 passes
+over the limits (both hosts, CPU and GPU). Changed on 22 December 2026, not yet
+run on Windows: the decoders' input and sound buffers were temporary files,
+one each (now memory; both decoders stood still for 60-500 ms in 4 of the 6);
+the sink's start limit could end without the sound's anchor; the audio output
+opened only with the first sound; NuPlayer's thread priorities were dropped
+and its timed waits rounded to 15.6 ms. `art/framework/MEDIA-HOST.md`,
+"Pictures late at the start", has the evidence, how sure each cause is, and
+the diagnostic lines to read if it fails again.
 A diagnose run is no release evidence: input `diagnose_build` (a run id) runs
 only the Windows jobs of the branch on that run's build artifacts, and
 `diagnose_fixture` builds the test APKs again from the branch.

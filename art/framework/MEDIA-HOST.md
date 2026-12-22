@@ -168,9 +168,9 @@ a device.
 ## Proof lines (stderr)
 
 - `ANDRODOS_AUDIO_OUTPUT sink=wasapi|capture rate=48000 channels=2 period=480
-  buffer=… com=… activate=… enumerator=… endpoint=… initialize=… service=…`:
-  the renderer chosen and the HRESULT of every activation step (`0x00000001` =
-  not tried).
+  buffer=… com=… activate=… enumerator=… endpoint=… initialize=… service=…
+  open_us=… at_us=…`: the renderer chosen, the HRESULT of every activation step
+  (`0x00000001` = not tried), how long opening took and when it was done.
 - `ANDRODOS_AUDIO_TRACK id=… rate=… channels=… format=… mode=stream|static
   frames=N sha256=… underruns=…`: when a track is released, the number of
   frames the server consumed from it and the SHA-256 of those bytes in order.
@@ -378,14 +378,16 @@ Only the service and Binder surface, and what Windows lacks:
   `getString`), bounds past `INT32_MAX` as `INT32_MAX`. It reports exactly
   the six decoders, software only, no encoders.
 - **Linear buffers**: the original `C2DmaBufAllocator` over a host
-  `BufferAllocator` (`dmabuf_heap.cpp`): per buffer a temporary file of the
-  process's TEMP directory (the app's own in the AppContainer), marked
-  temporary and deleted when its last handle closes, as a C runtime
-  descriptor, mapped by a host `mmap` (`win32/mman.cpp`, a section over the
-  file per view); Linux uses a memfd. A pagefile section cannot be a C
-  runtime descriptor on Windows (`_open_osfhandle` refuses it; Wine accepts
-  it, which hid this until run 48121057079). Graphic allocators (gralloc,
-  AHardwareBuffer, BufferQueue) fail cleanly (`c2_graphic.cpp`).
+  `BufferAllocator` (`dmabuf_heap.cpp`): per buffer zeroed, page-aligned
+  memory of the process (the codecs and their client run in it) under a
+  descriptor of the heap's own, which the host `mmap` (`win32/mman.cpp`) and
+  libcutils' `native_handle.cpp` (its `close` and `dup`, renamed for that
+  unit) know; it lives until its last descriptor is closed and its last view
+  unmapped. Linux uses a memfd. Until 22 December 2026 each buffer was a
+  temporary file, since the C runtime refuses to own a pagefile section
+  (`_open_osfhandle`, run 48121057079): see "Pictures late at the start"
+  below. A file MediaMuxer maps is still a view of a section over it.
+  Graphic allocators (gralloc, AHardwareBuffer, BufferQueue) fail cleanly (`c2_graphic.cpp`).
 - **Binder**: in-process `IInterface`/`BnInterface` stand-ins without
   transactions (`binder_media.cpp`, `art/framework/windows/media/binder`),
   shared with milestone 1; MediaMetrics items are kept, not sent.
@@ -807,6 +809,61 @@ rejected ("reject anchor time since it is negative"), its next is at least
 run of sound until 25 ms of it have played (`startAllowance`,
 `mediacodec/jni/audio_output.cpp`); NuPlayer returns after half of what is
 pending and anchors then. NuPlayer's sources stay unchanged.
+
+**Pictures late at the start: the decoders' temporary files (22 December
+2026).** The step still failed now and then. Read again: the logs of 16 runs
+since 2cbae59 (both hosts, CPU and GPU: 64 passes). 6 were over a limit, not
+only windows-2025 with CPU drawing: 50968890400 (2025 CPU, skew 54 ms),
+50971654518 (2025 GPU, 28 pictures), 50973254494 (2022 CPU, 28 pictures; 2025
+GPU, skew 79), 50975080864 (2025 CPU, skew 66, 1 late) and 50980332368 (2025
+CPU, skew 91, 4 late). Three causes:
+
+1. *Both decoders stand still* (4 of the 6), for 60-500 ms within the first
+   tenths of a second. In 50980332368 pictures 1-4 were rendered
+   (`render=1`), though released 80-167 ms late: the player's renderer, which
+   drops what is over 40 ms late when it decides, had decided in time, and the
+   video decoder's looper passed them on only at 228 ms; no sound was
+   decoded meanwhile either. (So it was not the player's renderer thread, as
+   first thought.) What the two decoder chains share, and no thread that went
+   on uses, is the linear block of each access unit and each decoded sound
+   buffer: a temporary file, created, extended, mapped and deleted through
+   the file system and its filters, over 100 of them in the first 60 ms. Sound
+   buffers also came 3-3.5 ms apart, though decoding one takes about 0.1 ms.
+   The stall's place is certain; that the files caused it is inferred (no
+   run timed them), and a decoder thread without a processor is not excluded.
+   The heap is memory now (above).
+2. *No anchor on the sound for 250 ms* (skew 79, and part of the dropped
+   pictures). NuPlayer tries to anchor its clock only when it begins to write
+   a decoded buffer, at most every 20 ms. A try at 28 ms came too early (the
+   encoder delay), and the sink's limit ended with the next write after 25 ms
+   of sound, 19 ms later: the other 400 ms were taken without a try. The
+   limit now ends with the try itself, and until then is 100 ms ahead of what
+   has played (`startAllowance`).
+3. *The sound starts after the pictures* (skew 54). The first picture starts
+   the clock, the sound corrects it. The audio output was opened only with
+   the first track: in 9 of 68 passes the server took the first frame 5-45 ms
+   after it was written (median: at once), and of those 9 five had a skew of
+   35 ms or more, two over the limit. The output now opens when the player
+   gets its data source (`androdos::audio::openOutput`), so a player's first
+   sound does not wait for Windows' audio endpoint either.
+
+Two differences from a device made each of these worse and are gone too:
+libutils' `Threads.cpp` drops a thread's priority on Windows, so NuPlayer's
+loopers (`ANDROID_PRIORITY_AUDIO`) and the components' (`_VIDEO`) competed
+with the drawing as equals (`windows-threads.patch` applies raised
+priorities, with `media_host.cpp`'s levels; the Surface renderer has
+SurfaceFlinger's), and timed waits ended at Windows' 15.6 ms tick (1 ms ticks
+while a player plays or the mixer has sound: `timer_resolution.h`).
+NuPlayer's sources, the limits and the checks are unchanged.
+
+For the next failure, should one come: `ANDRODOS_VIDEO_FRAME` has the
+processors' idle time and the process's own (`idle_us`, `cpu_us`; over a
+gap, idle grows if the threads waited and does not if they had no
+processor), `ANDRODOS_MEDIA_CODEC_STATS` the time spent making input blocks
+(`block_us`, `block_max_us`) and the longest work (`work_max_us`, which for
+video includes the wait for display order), `ANDRODOS_AUDIO_OUTPUT` the
+output's opening (`open_us`), `ANDRODOS_PLAYER_AUDIO_CLOCK event=anchored`
+the accepted try. The first and third are in report.json as `timing_lines`.
 
 ### Fixtures
 

@@ -66,6 +66,8 @@
 
 extern "C" void AndroDosMediaHostInit();
 extern "C" void AndroDosMediaWaitUntil(int64_t monotonicNs);   // media_host.cpp
+extern "C" int androidSetThreadPriority(pid_t tid, int priority);   // media_host.cpp
+extern "C" void AndroDosMediaCpuTimes(int64_t* idleUs, int64_t* processUs);   // media_host.cpp
 
 namespace android {
 
@@ -132,13 +134,20 @@ public:
     // The client's decision for each picture (NuPlayer's renderer renders a
     // picture with its presentation time or drops it as too late), the
     // first 64 of the codec: when, and for a rendered one how far ahead of
-    // its presentation time (negative: late). For the media tests.
+    // its presentation time (negative: late). For the media tests, with the
+    // processors' idle time and this process's processor time so far: over a
+    // gap between two pictures they tell threads that waited for something
+    // (idle grows by the gap on every processor) from threads that had no
+    // processor (it does not).
     void note(int64_t ptsUs, bool rendered, int64_t presentNs) {
         if (mNotes.fetch_add(1) >= 64) return;
         const int64_t nowNs = systemTime(SYSTEM_TIME_MONOTONIC);
-        std::fprintf(stderr, "ANDRODOS_VIDEO_FRAME codec=%s pts_us=%lld render=%d at_us=%lld ahead_us=%lld\n", mCodec.c_str(),
+        int64_t idleUs = -1, processUs = -1;
+        AndroDosMediaCpuTimes(&idleUs, &processUs);
+        std::fprintf(stderr, "ANDRODOS_VIDEO_FRAME codec=%s pts_us=%lld render=%d at_us=%lld ahead_us=%lld idle_us=%lld cpu_us=%lld\n", mCodec.c_str(),
                      static_cast<long long>(ptsUs), rendered ? 1 : 0, static_cast<long long>(nowNs / 1000),
-                     rendered && presentNs > 0 ? static_cast<long long>((presentNs - nowNs) / 1000) : 0LL);
+                     rendered && presentNs > 0 ? static_cast<long long>((presentNs - nowNs) / 1000) : 0LL,
+                     static_cast<long long>(idleUs), static_cast<long long>(processUs));
         std::fflush(stderr);
     }
 
@@ -153,6 +162,8 @@ private:
         JNIEnv* env = nullptr;
         JavaVMAttachArgs args{JNI_VERSION_1_4, const_cast<char*>("media-render"), nullptr};
         const bool attached = vm && vm->AttachCurrentThreadAsDaemon(&env, &args) == JNI_OK;
+        // SurfaceFlinger's main thread, whose part this is, runs so.
+        androidSetThreadPriority(0, ANDROID_PRIORITY_URGENT_DISPLAY);
         for (;;) {
             Job job;
             {
@@ -310,7 +321,9 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     sp<HostSurfaceProducer> surface;
     bool imageLogged = false;
     // What went through the codec (one line at release, for the media tests).
-    struct Stats { uint64_t inputs = 0, inputEos = 0, outputs = 0, outputEos = 0, rendered = 0, released = 0; } stats;
+    struct Stats { uint64_t inputs = 0, inputEos = 0, outputs = 0, outputEos = 0, rendered = 0, released = 0;
+                   int64_t blockMaxUs = 0, blockUs = 0, workMaxUs = 0; } stats;   // input blocks made; a work from queue to done
+    std::map<uint64_t, std::chrono::steady_clock::time_point> queuedAt;
     std::shared_ptr<SurfaceRenderer> renderer;
 
     // C2Component::Listener (component threads).
@@ -523,6 +536,10 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
 
     void handleWork(C2Work& work, std::vector<sp<AMessage>>* notifications) {
         const uint64_t index = work.input.ordinal.frameIndex.peeku();
+        if (auto queued = queuedAt.find(index); queued != queuedAt.end()) {
+            stats.workMaxUs = std::max(stats.workMaxUs, elapsed(queued->second));
+            queuedAt.erase(queued);
+        }
         auto found = inFlight.find(index);
         if (found != inFlight.end()) {
             if (found->second >= 0) releaseInput(static_cast<size_t>(found->second), notifications);
@@ -615,6 +632,7 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         work->input.ordinal.timestamp = static_cast<uint64_t>(timeUs);
         work->input.ordinal.frameIndex = frameIndex;
         work->input.ordinal.customOrdinal = static_cast<uint64_t>(timeUs);
+        const auto begun = std::chrono::steady_clock::now();
         if (size) {
             std::shared_ptr<C2LinearBlock> block;
             c2_status_t err = pool->fetchLinearBlock(static_cast<uint32_t>(size), {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE}, &block);
@@ -624,14 +642,19 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
             std::memcpy(view.data(), data, size);
             work->input.buffers.push_back(C2Buffer::CreateLinearBuffer(block->share(0, static_cast<uint32_t>(size), C2Fence())));
         }
+        const int64_t blockUs = elapsed(begun);
+        stats.blockUs += blockUs;
+        stats.blockMaxUs = std::max(stats.blockMaxUs, blockUs);
         work->worklets.emplace_back(new C2Worklet);
         inFlight[frameIndex] = slot;
+        queuedAt[frameIndex] = std::chrono::steady_clock::now();
         ++frameIndex;
         std::list<std::unique_ptr<C2Work>> items;
         items.push_back(std::move(work));
         const c2_status_t err = component->queue_nb(&items);
         if (err != C2_OK) {
             inFlight.erase(frameIndex - 1);
+            queuedAt.erase(frameIndex - 1);
             return err == C2_BAD_STATE ? INVALID_OPERATION : UNKNOWN_ERROR;
         }
         if (flags & BUFFER_FLAG_EOS) inputEnded = true;
@@ -852,6 +875,7 @@ status_t MediaCodec::stop() {
     if (started) host.component->stop();
     guard.lock();
     host.inFlight.clear();
+    host.queuedAt.clear();
     host.ready.clear();
     host.freeInputs.clear();
     host.changed.notify_all();
@@ -882,10 +906,12 @@ status_t MediaCodec::release() {
     host.component->release();
     host.renderer.reset();   // renders what was queued, then reports
     guard.lock();
-    std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_STATS codec=%s inputs=%llu input_eos=%llu outputs=%llu output_eos=%llu rendered=%llu released=%llu\n",
+    std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_STATS codec=%s inputs=%llu input_eos=%llu outputs=%llu output_eos=%llu rendered=%llu released=%llu "
+                 "block_us=%lld block_max_us=%lld work_max_us=%lld\n",
                  host.name.c_str(), (unsigned long long)host.stats.inputs, (unsigned long long)host.stats.inputEos,
                  (unsigned long long)host.stats.outputs, (unsigned long long)host.stats.outputEos, (unsigned long long)host.stats.rendered,
-                 (unsigned long long)host.stats.released);
+                 (unsigned long long)host.stats.released, (long long)host.stats.blockUs, (long long)host.stats.blockMaxUs,
+                 (long long)host.stats.workMaxUs);
     std::fflush(stderr);
     host.changed.notify_all();
     return OK;
@@ -907,6 +933,7 @@ status_t MediaCodec::flush() {
     host.component->flush_sm(C2Component::FLUSH_COMPONENT, &flushed);
     guard.lock();
     host.inFlight.clear();
+    host.queuedAt.clear();
     host.ready.clear();
     for (auto& output : host.outputs) output = Host::Output();
     host.freeInputs.clear();

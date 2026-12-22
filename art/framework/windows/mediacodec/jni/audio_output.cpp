@@ -28,6 +28,8 @@
 #include <cstdio>
 #include "../sha256.h"
 
+namespace androdos::audio { void openOutput(); }   // audio_host.h (audio_flinger.cpp)
+
 namespace android {
 
 namespace {
@@ -66,7 +68,22 @@ public:
     // started from stopped or flushed, before its first presented frame)
     // means none; otherwise (no timestamp issued yet, or a stopping track)
     // its position, taken as played half the track's latency from now.
+    // NuPlayer asks for it when it anchors its clock on the sound (at the
+    // start of a decoded buffer, at most every 20 ms): once more than the
+    // stream's encoder delay has played (AAC: 1024 frames, 21 ms at 48 kHz;
+    // 2048 of some encoders), the anchor is accepted, and the run of sound
+    // has started (startAllowance).
     int64_t getPlayedOutDurationUs(int64_t nowUs) const override {
+        const int64_t playedUs = playedOutDurationUs(nowUs);
+        if (!mStarted && playedUs >= kStartedUs) {
+            mStarted = true;
+            event("anchored", static_cast<uint32_t>(playedUs * mSampleRate / 1000000));
+        }
+        return playedUs;
+    }
+
+private:
+    int64_t playedOutDurationUs(int64_t nowUs) const {
         if (mTrack == nullptr || !mSampleRate) return 0;
         uint32_t numFramesPlayed = 0;
         int64_t numFramesPlayedAtUs = nowUs;
@@ -83,6 +100,8 @@ public:
         if (durationUs < 0) durationUs = 0;
         return durationUs;
     }
+
+public:
     status_t getFramesWritten(uint32_t* written) const override {
         if (mTrack == nullptr) return NO_INIT;
         *written = static_cast<uint32_t>(mFramesWritten);
@@ -177,7 +196,7 @@ public:
                 std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK written=%llu position=%u timestamp=%d ts_position=%u ts_age_us=%lld played_us=%lld at_us=%lld\n",
                              static_cast<unsigned long long>(mFramesWritten), position, tsResult, tsResult == OK ? ts.mPosition : 0,
                              tsResult == OK ? static_cast<long long>(nowUs - atUs) : -1LL,
-                             static_cast<long long>(getPlayedOutDurationUs(nowUs)), static_cast<long long>(nowUs));
+                             static_cast<long long>(playedOutDurationUs(nowUs)), static_cast<long long>(nowUs));
                 std::fflush(stderr);
             }
             mSegmentDigest.update(buffer, static_cast<size_t>(written));
@@ -187,6 +206,7 @@ public:
     }
     void stop() override {
         event("stop");
+        if (mFramesWritten) mStarted = true;   // what follows without a flush is not a new run
         if (mTrack != nullptr) mTrack->stop();
     }
     void flush() override {
@@ -221,26 +241,31 @@ public:
     status_t enableAudioDeviceCallback(bool) override { return OK; }
 
 private:
-    // Sink calls and start-up points with their time (CLOCK_MONOTONIC us),
-    // the first 40 (for the media tests).
+    static constexpr int64_t kStartedUs = 50000;
     // How much of a write a run of sound that has just started takes. NuPlayer
     // anchors its clock on a played position past the stream's encoder delay
-    // (AAC: 21 ms) and only while it writes. A decoder that fills the whole
-    // buffer (500 ms) before that leaves the clock without an anchor until half
-    // of it has played: the picture stood still for 250 ms and six pictures
-    // were dropped. So at most 100 ms are taken until 25 ms have played;
-    // NuPlayer comes back after half of what is pending.
+    // (AAC: 21 ms), and tries to only when it begins to write a decoded
+    // buffer, at most every 20 ms. A decoder that fills the whole buffer
+    // (500 ms) before an accepted try leaves the clock without the sound's
+    // anchor until half of it has played: the pictures then run for 250 ms on
+    // the clock the first picture started, up to 80 ms from the sound, and
+    // are shown out of step or dropped. So until NuPlayer has made that try
+    // (getPlayedOutDurationUs), at most 100 ms are taken ahead of what has
+    // played, and NuPlayer, which comes back after half of what is pending,
+    // begins a buffer every 50 ms or sooner. (The limit used to end with the
+    // first write after 25 ms had played, whether or not that write began a
+    // buffer and the 20 ms were over: one windows-2025 run wrote the other
+    // 400 ms 19 ms after a try that came too early. MEDIA-HOST.md.)
     size_t startAllowance(size_t size) const {
         if (mStarted || !mSampleRate) return size;
         uint32_t position = 0;
-        if (mTrack->getPosition(&position) == OK && position >= mSampleRate / 40) {
-            mStarted = true;
-            return size;
-        }
-        const uint64_t limit = mSampleRate / 10;
+        if (mTrack->getPosition(&position) != OK) position = 0;
+        const uint64_t limit = static_cast<uint64_t>(position) + mSampleRate / 10;
         const uint64_t room = mFramesWritten < limit ? limit - mFramesWritten : 0;
         return static_cast<size_t>(std::min<uint64_t>(size, room * static_cast<uint64_t>(frameSize())));
     }
+    // Sink calls and start-up points with their time (CLOCK_MONOTONIC us),
+    // the first 40 (for the media tests).
     void event(const char* what, uint32_t position = 0, int64_t serverStartUs = 0, ssize_t startThreshold = 0) const {
         if (mEventLines.fetch_add(1) >= 40) return;
         std::fprintf(stderr, "ANDRODOS_PLAYER_AUDIO_CLOCK event=%s written=%llu ts_position=%u server_start_us=%lld start_threshold=%lld at_us=%lld\n",
@@ -270,12 +295,18 @@ private:
     int mClockLines = 0;
     mutable std::atomic<int> mEventLines{0};
     mutable bool mTimestampSeen = false;
-    mutable bool mStarted = false;  // 25 ms of this run have played
+    mutable bool mStarted = false;  // NuPlayer anchored its clock on this run
     uint64_t mFramesWritten = 0;
     float mLeft = 1.0f, mRight = 1.0f;
 };
 }  // namespace
 
-sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) { return new HostAudioOutput(session); }
+// At the player's setDataSource: the output opens now, while the player
+// prepares, so that the sound starts with its first write, not after the
+// pictures (which run ahead of it on the first one's clock until then).
+sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) {
+    androdos::audio::openOutput();
+    return new HostAudioOutput(session);
+}
 
 }  // namespace android

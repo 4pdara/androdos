@@ -28,7 +28,9 @@ def main():
         report['core_build_report_sha256']=sha(core/'report.json');report['native_source_report_sha256']=sha(sources/'report.json')
         roots=sources/'source';androidfw=private/'androidfw';incfs=private/'incfs'
         shutil.copytree(roots/'frameworks/base/libs/androidfw',androidfw);shutil.copytree(roots/'system/incremental_delivery/incfs/util',incfs)
-        for folder,patch_name in [(androidfw,'windows-resources.patch'),(incfs,'windows-incfs.patch')]:
+        # libutils' Threads.cpp drops a thread's priority on Windows; its patch applies it (NuPlayer's loopers).
+        utils=snapshot/'source/system/core/libutils';threads=private/'libutils';threads.mkdir();shutil.copyfile(utils/'Threads.cpp',threads/'Threads.cpp')
+        for folder,patch_name in [(androidfw,'windows-resources.patch'),(incfs,'windows-incfs.patch'),(threads,'windows-threads.patch')]:
             patch=ROOT/'art/framework'/patch_name
             members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M);require(members and len(set(members))==len(members),'Invalid native patch members')
             changes=[]
@@ -40,7 +42,6 @@ def main():
             for change in changes:change['compiled_sha256']=sha(folder/change['file'])
             report['patches'].append({'patch':patch_name,'sha256':sha(patch),'files':changes})
         png=roots/'external/libpng';shutil.copyfile(png/'scripts/pnglibconf.h.prebuilt',generated/'pnglibconf.h')
-        utils=snapshot/'source/system/core/libutils'
         dirs=[androidfw/'include',androidfw/'include_pathutils',incfs/'include',roots/'frameworks/native/include',png,generated,utils/'binder/include',utils/'include']
         flags=build['compiler_flags']+['-std=gnu++2b','-DSTATIC_ANDROIDFW_FOR_TOOLS']
         for directory in dirs:flags+=['-I',str(directory)]
@@ -50,7 +51,7 @@ def main():
         entries=[('androidfw/'+name,androidfw/name,flags) for name in names]
         utils_names=['Errors.cpp','RefBase.cpp','SharedBuffer.cpp','String16.cpp','String8.cpp','StrongPointer.cpp','Unicode.cpp','VectorImpl.cpp']
         entries += [('utils/'+n,utils/'binder'/n,flags) for n in utils_names]
-        entries += [('utils/'+n,utils/n,flags) for n in ['FileMap.cpp','JenkinsHash.cpp','Threads.cpp','misc.cpp']]
+        entries += [('utils/'+n,(threads if n=='Threads.cpp' else utils)/n,flags) for n in ['FileMap.cpp','JenkinsHash.cpp','Threads.cpp','misc.cpp']]
         entries.append(('incfs/map_ptr.cpp',incfs/'map_ptr.cpp',flags))
         c_flags=[f for f in flags if not f.startswith('-std=') and f!='-fsized-deallocation']+['-x','c','-std=gnu89','-DPNG_ARM_NEON_OPT=0','-DPNG_INTEL_SSE_OPT=0','-DPNG_POWERPC_VSX_OPT=0']
         png_names=sorted(f.name for f in png.glob('*.c') if f.name not in ['example.c','pngtest.c']);require(len(png_names)==15,'Original PNG source selection changed')

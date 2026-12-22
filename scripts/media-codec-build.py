@@ -374,7 +374,10 @@ def platform_units(snapshot, target, complete):
             rows.append({'name': group + '/' + name, 'path': root / name, 'lang': lang, 'flags': list(flags), 'includes': []})
     cutils = s / 'system/core/libcutils'
     utils = s / 'system/core/libutils'
-    add('cutils', cutils, ['native_handle.cpp', 'properties.cpp'])
+    # A native handle's descriptors may be the host dma-buf heap's (dmabuf_heap.cpp).
+    add('cutils', cutils, ['native_handle.cpp'],
+        flags=['-Dclose=AndroDosMediaClose', '-Ddup=AndroDosMediaDup'] if target == 'windows' else [])
+    add('cutils', cutils, ['properties.cpp'])
     add('utils', utils, ['SystemClock.cpp', 'Timers.cpp', 'NativeHandle.cpp'])
     if complete:
         add('cutils', cutils, ['trace-host.cpp'])

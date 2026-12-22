@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// mmap/munmap (win32/sys/mman.h) for descriptors of the host dma-buf heap
-// (dmabuf_heap.cpp), and of the files MediaMuxer's WebM writer maps (milestone 3): views of a section over the file a descriptor owns (the
-// view keeps the section alive after its handle is closed). A view starts at
+// mmap/munmap (win32/sys/mman.h): the descriptors of the host dma-buf heap
+// are the heap's own (dmabuf_heap.cpp); those of the files MediaMuxer's WebM
+// writer maps (milestone 3) give views of a section over the file (the view
+// keeps the section alive after its handle is closed). Such a view starts at
 // the allocation granularity, so an offset inside a granule is mapped from
 // the granule's start and the address returned points at the offset; munmap
 // takes that address and unmaps the whole view, as one mmap call made it.
@@ -13,6 +14,10 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+
+// The heap's part (dmabuf_heap.cpp).
+bool AndroDosMediaHeapMap(int fd, size_t length, long long offset, void** address);
+bool AndroDosMediaHeapUnmap(void* address);
 
 namespace {
 std::mutex views_lock;
@@ -33,6 +38,8 @@ void* map_view(void* address, size_t length, int protection, int flags, int fd, 
         errno = EINVAL;
         return MAP_FAILED;
     }
+    void* shared = nullptr;
+    if (AndroDosMediaHeapMap(fd, length, offset, &shared)) return shared ? shared : MAP_FAILED;
     const intptr_t handle = _get_osfhandle(fd);
     if (handle == -1) {
         errno = EBADF;
@@ -79,6 +86,7 @@ extern "C" int msync(void* address, size_t length, int flags) {
 }
 
 extern "C" int munmap(void* address, size_t) {
+    if (AndroDosMediaHeapUnmap(address)) return 0;
     void* view = nullptr;
     {
         std::lock_guard<std::mutex> guard(views_lock);
