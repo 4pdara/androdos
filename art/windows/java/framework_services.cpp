@@ -484,6 +484,13 @@ static bool AndroDosRegisterFrameworkMemory(JNIEnv* env) {
     auto bind_memory=javacore?reinterpret_cast<Register>(reinterpret_cast<void*>(GetProcAddress(javacore,"AndroDosGuestRegisterFrameworkMemory"))):nullptr;
     return bind_memory && bind_memory(env);
 }
+// LocalSocket's natives live with the sockets (owned_sockets.cpp), in the same module.
+static bool AndroDosRegisterFrameworkLocalSocket(JNIEnv* env) {
+    using Register=bool (*)(JNIEnv*);
+    HMODULE javacore=GetModuleHandleW(L"libjavacore.so");
+    auto bind_sockets=javacore?reinterpret_cast<Register>(reinterpret_cast<void*>(GetProcAddress(javacore,"AndroDosGuestRegisterLocalSocket"))):nullptr;
+    return bind_sockets && bind_sockets(env);
+}
 bool AndroDosRegisterFrameworkDisplay(JNIEnv*);
 bool AndroDosRegisterFrameworkSurface(JNIEnv*);
 bool AndroDosRegisterFrameworkParcel(JNIEnv*);
@@ -508,6 +515,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            bind(env,"android/graphics/Movie",movie_methods) &&
            bind(env,"android/app/Activity",activity_methods) &&
            AndroDosRegisterFrameworkMemory(env) &&
+           AndroDosRegisterFrameworkLocalSocket(env) &&
            bind(env,"com/android/internal/os/ClassLoaderFactory",classloader_methods) &&
            bind(env,"android/os/incremental/IncrementalManager",incremental_methods) &&
            AndroDosRegisterFrameworkTrace(env) &&

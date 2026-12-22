@@ -15,7 +15,8 @@ full page heap when asked) and requires the suite's result to equal
 FIXTURE_LIBC (what Google's libc.so gives, scripts/bionic-libc-compare.py),
 the same result from a second Windows thread, every %fs access and syscall of
 libc.so rewritten and no FS base restore; then the native-gaps suite, whose
-result must equal FIXTURE_SYS (Google's libc.so under Linux).
+result must equal FIXTURE_SYS (Google's libc.so under Linux), and the AF_UNIX
+sockets as Java's socket table uses them (elf-libc-probe unix-sockets).
 """
 import argparse,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile
 from pathlib import Path
@@ -28,6 +29,10 @@ def expected(name='FIXTURE_LIBC'):
     m=re.search(r"^"+name+r"=\((.*?)\)\n",(ROOT/'scripts/framework-windows-tests.py').read_text(),re.M|re.S)
     return ''.join(re.findall(r"'([^']*)'",m.group(1)))
 
+def math_wrap():
+    """The linker's --wrap options for the libm functions app_native.cpp wraps (art-vm-windows-java-build.py)."""
+    names=re.search(r"^BIONIC_MATH=\[(.*?)\]",(ROOT/'scripts/art-vm-windows-java-build.py').read_text(),re.M|re.S).group(1)
+    return ['-Wl,--wrap='+n for n in re.findall(r"'(\w+)'",names)]
 def build(a):
     out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);libc=Path(a.libc_build).resolve()
     report=json.loads((libc/'report.json').read_text());require(report.get('built') and report.get('output_pinned'),'Unpinned libc build')
@@ -42,13 +47,13 @@ def build(a):
     lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD is required (as for the ART runtime build)')
     sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'art/windows/java/guest_environment.cpp',ROOT/'art/windows/java/guest_proc.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
     command=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O2','-femulated-tls','-Wall','-Wextra','-I',jni,'-I',ROOT/'art/windows/java',*sources,
-             '-fuse-ld='+lld,'-static','-municode','-pthread','-lsynchronization','-lws2_32','-o',out/'elf-libc-probe.exe']
+             '-fuse-ld='+lld,'-static','-municode','-pthread','-lsynchronization','-lws2_32',*math_wrap(),'-o',out/'elf-libc-probe.exe']
     r=subprocess.run([str(c) for c in command],capture_output=True,text=True);(out/'probe-build.log').write_text(r.stdout+r.stderr)
     require(r.returncode==0,'Probe build failed: '+r.stderr[-4000:])
     for n in LIBS:shutil.copyfile(libc/n,out/n)
     # AddressSanitizer with the same toolchain: tried, recorded (see NDK-HOST.md).
     asan=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O1','-g','-fsanitize=address','-femulated-tls','-I',jni,'-I',ROOT/'art/windows/java',*sources,
-          '-fuse-ld='+lld,'-municode','-pthread','-lsynchronization','-lws2_32','-o',out/'elf-libc-probe-asan.exe']
+          '-fuse-ld='+lld,'-municode','-pthread','-lsynchronization','-lws2_32',*math_wrap(),'-o',out/'elf-libc-probe-asan.exe']
     r=subprocess.run([str(c) for c in asan],capture_output=True,text=True)
     info={'built':True,'compiler':subprocess.run([a.cxx,'--version'],capture_output=True,text=True).stdout.splitlines()[0],'command':[str(c) for c in command],
           'libraries':{n:sha(out/n) for n in LIBS},'fixture_sha256':sha(out/'libfixturelibc.so'),'expected':expected(),
@@ -95,6 +100,8 @@ def run(a):
                 # (sockets, channels and locks open): the exit must be clean.
                 rx=subprocess.run([str(root/'elf-libc-probe.exe'),str(data/'libfixturesys.so'),directory,'exit-midway:fixture_sys_text'],cwd=runtime,env=env,
                                   stdin=subprocess.DEVNULL,capture_output=True,timeout=300)
+                # The AF_UNIX sockets as libcore's table (Java's LocalSocket) uses them.
+                ru=subprocess.run([str(root/'elf-libc-probe.exe'),'unix-sockets',directory],cwd=runtime,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=120)
             finally:
                 if heap:page_heap('elf-libc-probe.exe',False)
             sys_stdout=rs.stdout.decode('utf-8',errors='replace');sys_stderr=rs.stderr.decode('utf-8',errors='replace')
@@ -122,6 +129,7 @@ def run(a):
                  'tls_loaded':[l for l in rt.stderr.decode('utf-8',errors='replace').splitlines() if l.startswith('ANDRODOS_APP_NATIVE loaded libfixturetls.so ')],
                  'tls_second_thread_identical':'PROBE second thread result identical' in rt.stderr.decode('utf-8',errors='replace'),
                  'tls_stderr_tail':rt.stderr.decode('utf-8',errors='replace')[-3000:],
+                 'unix_exit':ru.returncode,'unix':ru.stderr.decode('utf-8',errors='replace').splitlines()[-60:],
                  'exit_midway':{'exit':rx.returncode,'reached':'PROBE exit midway' in rx.stderr.decode('utf-8',errors='replace'),'stderr_tail':rx.stderr.decode('utf-8',errors='replace')[-1500:]}}
             row['passed']=bool(r.returncode==0 and row['result_equal'] and row['second_thread_identical'] and len(libc)==1 and ' fs_unrewritten=0 ' in libc[0]
                            and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and not row['fs_restores']
@@ -129,13 +137,13 @@ def run(a):
                            and rs.returncode==0 and row['sys_result_equal'] and row['sys_second_thread_identical'] and not row['sys_fs_restores']
                            and row['sys_loaded'] and all(' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in row['sys_loaded'])
                            and rt.returncode==0 and row['tls_result']=='RESULT '+info['tls_expected'] and row['tls_second_thread_identical'] and row['tls_loaded']
-                           and rx.returncode==0 and row['exit_midway']['reached'])
+                           and ru.returncode==0 and rx.returncode==0 and row['exit_midway']['reached'])
             report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
             # A failed normal run is repeated with every system call traced (diagnostics only).
             if label=='normal' and not row['passed']:runs.append(('trace',False,True,'/data/files'))
         report['asan']=info['asan']
         report['passed']=all(r['passed'] for r in report['runs'])
-        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail','tls_exit','tls_result','tls_stderr_tail','exit_midway')} for r in report['runs'] if not r['passed']])[:8000])
+        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail','tls_exit','tls_result','tls_stderr_tail','unix_exit','unix','exit_midway')} for r in report['runs'] if not r['passed']])[:8000])
     finally:(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps([{k:r[k] for k in ('run','passed','result','sys_result','tls_result')} for r in report['runs']]))
 

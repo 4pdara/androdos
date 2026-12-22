@@ -805,12 +805,15 @@ void FileDispatcherImpl_preClose0(JNIEnv* env,jclass,jobject fd) {
     if(auto entry=owned_entry(id)){entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);return;}
     AndroDosSocketPreClose(id);
 }
-void FileDispatcherImpl_closeIntFD(JNIEnv* env,jclass,jint id) {
-    if(id==-1)return;
+// A number of either table; false when it is neither's.
+bool close_number(jint id) {
     std::shared_ptr<Entry> entry;
     {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end()){entry=found->second;table.erase(found);}}
-    if(entry){entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);return;}
-    if(!AndroDosCloseSocket(id))dispatch_error(env,"Close failed",kEBADF);
+    if(entry){entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);return true;}
+    return AndroDosCloseSocket(id);
+}
+void FileDispatcherImpl_closeIntFD(JNIEnv* env,jclass,jint id) {
+    if(id!=-1 && !close_number(id))dispatch_error(env,"Close failed",kEBADF);
 }
 // FileChannelImpl.position0: the file's position (offset -1) or a new one.
 jlong FileChannelImpl_position0(JNIEnv* env,jobject,jobject fd,jlong offset) {
@@ -948,6 +951,8 @@ bool AndroDosFileFcntl(jint id,jint command,jint* result,int* error) {
     if(table.size()>=maximum_files || next_descriptor>static_cast<uint64_t>(std::numeric_limits<jint>::max())){*error=kEMFILE;return true;}
     *result=static_cast<jint>(next_descriptor++);table.emplace(*result,std::move(copy));return true;
 }
+// A descriptor a LocalSocket carried that nobody received (owned_sockets.cpp).
+void AndroDosCloseDescriptor(jint id){close_number(id);}
 // Writes and syncs on owned descriptors for the standard-stream and
 // FileDescriptor natives registered elsewhere.
 jint AndroDosOwnedWriteBytes(JNIEnv* env,jobject fd,jobject data,jint offset,jint count){return write_file(env,fd,data,offset,count,false,0);}

@@ -378,10 +378,10 @@ reported on standard error with its number and name):
 | 42 | connect | implemented | blocking and non-blocking (EINPROGRESS, then the outcome, EALREADY, EISCONN as Linux); AF_UNIX to in-process names and /dev/socket/dnsproxyd (the netd DNS proxy) |
 | 44 | sendto | implemented | with or without an address; MSG_DONTWAIT, MSG_NOSIGNAL (else SIGPIPE on EPIPE) |
 | 45 | recvfrom | implemented | sender address; MSG_PEEK, MSG_WAITALL, MSG_DONTWAIT; datagram truncation |
-| 46 | sendmsg | implemented | iovec gather; control messages -EINVAL (logged) |
-| 47 | recvmsg | implemented | iovec scatter; MSG_TRUNC in msg_flags; no control messages |
+| 46 | sendmsg | implemented | iovec gather; on AF_UNIX SCM_RIGHTS and SCM_CREDENTIALS; other control messages -EINVAL (logged) |
+| 47 | recvmsg | implemented | iovec scatter; MSG_TRUNC in msg_flags; on AF_UNIX SCM_RIGHTS (MSG_CTRUNC, MSG_CMSG_CLOEXEC) and, with SO_PASSCRED, SCM_CREDENTIALS |
 | 48 | shutdown | implemented | SHUT_RD/WR/RDWR |
-| 49 | bind | implemented | ports below 1024 -EACCES (an unprivileged app); AF_UNIX abstract names and paths in process (no socket file) |
+| 49 | bind | implemented | ports below 1024 -EACCES (an unprivileged app); AF_UNIX abstract names and paths in process (a path leaves a socket file in the app's data) |
 | 50 | listen | implemented | an unbound TCP socket gets an ephemeral port, as Linux |
 | 51 | getsockname | implemented | unbound: the wildcard address, as Linux |
 | 52 | getpeername | implemented |  |
@@ -763,18 +763,34 @@ devices (1:3, 1:5, 1:9) and anonymous inodes as Linux does.
 - AF_UNIX lives in the process (Windows' AF_UNIX has other semantics and no
   path namespace inside an app's AppContainer): socketpair (stream,
   seqpacket and datagram with message boundaries), and bind/listen/connect/
-  accept over names registered in the process (abstract names and paths; no
-  socket file is created), SO_PEERCRED. Connecting to a missing path gives
+  accept over names registered in the process, SO_PEERCRED. A path leaves a
+  small marker file where Linux leaves the socket: stat reports S_IFSOCK,
+  open ENXIO, a second bind EADDRINUSE until unlink, and a connect after the
+  listener closed ECONNREFUSED; the name is the file's identity, so a rename
+  or another spelling reaches the same socket. Names of different types are
+  apart, as on Linux. A connect waits while the backlog is full (EAGAIN when
+  non-blocking or after SO_SNDTIMEO); SO_RCVTIMEO bounds reads and accept.
+  Connecting to a missing path gives
   ENOENT, to a missing abstract name ECONNREFUSED; libc's async-safe log
   (`/dev/socket/logdw`) therefore falls back to standard error as before,
-  without the former `socket` -ENOSYS line.
+  without the former `socket` -ENOSYS line. No name reaches outside the
+  process: another app, or a daemon of Android's in /dev/socket, is not there.
+- Descriptors (SCM_RIGHTS) and credentials (SCM_CREDENTIALS, this process's
+  only) travel with AF_UNIX data as the kernel moves them: a stream's read
+  ends with the piece descriptors came with, a plain read closes them, and
+  those nobody received close with the socket.
+- Java has the same sockets (`unix_sockets.h`, exported by the VM's module as
+  `AndroDosArtVmUnixSockets`): libcore's `Os.socket(AF_UNIX)` and `socketpair`,
+  and `LocalSocket`/`LocalServerSocket` (LocalSocketImpl's natives,
+  `owned_sockets.cpp`), so Java and native code of one app can connect to each
+  other. The two sides keep separate descriptor tables: a descriptor sent
+  from Java to native code or back is closed, with MSG_CTRUNC and a log line.
 - Network access is the AppContainer's: without the internetClient
   capability Windows refuses the connections and the queries, as for the
   Java path (`owned_sockets.cpp`). Loopback inside the app's own process
   works with and without the capability (the product run's three runs).
 - Not yet: other families (AF_NETLINK, which bionic's `getifaddrs` uses,
-  AF_PACKET: EAFNOSUPPORT, logged), raw and ICMP sockets, control messages
-  (SCM_RIGHTS: EINVAL, logged), AF_UNIX datagrams to an address,
+  AF_PACKET: EAFNOSUPPORT, logged), raw and ICMP sockets, AF_UNIX datagrams to an address,
   IP_PKTINFO-style ancillary data, edge-triggered epoll on Winsock sockets
   only re-arms after the app has seen EAGAIN.
 
@@ -921,7 +937,8 @@ The fixture gains two libraries, built with the NDK at API 35:
   non-blocking connect, accept4, 256 KiB from a second thread, MSG_PEEK and
   MSG_WAITALL, half-close and POLLRDHUP), UDP datagrams (sender address,
   truncation, a connected socket), a refused connection, numeric
-  getaddrinfo, AF_UNIX pairs and an abstract-name server; pipes, eventfd,
+  getaddrinfo, AF_UNIX pairs, abstract names and socket files (backlog,
+  timeouts, shutdown), SCM_RIGHTS and SCM_CREDENTIALS; pipes, eventfd,
   poll/ppoll/select timeouts, epoll level/edge/one-shot and a native event
   loop over an eventfd, a pipe and an AF_UNIX socket fed by another thread,
   then a TCP listener, a TCP connection and a pipe in one epoll; POSIX and OFD

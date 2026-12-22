@@ -377,6 +377,13 @@ those runs this section read "implemented, not yet qualified on Windows".
   `run-app --internet` gives its AppContainer the `internetClient`
   capability. PlainSocketImpl closes a socket by `dup2`-ing a shut-down
   `socketpair` end over it: both are in-process. Qualified in run 47689106264.
+- **Local sockets.** `LocalSocket` and `LocalServerSocket` between parts of
+  one app: abstract names and files in the app's data, peer credentials (the
+  app itself), timeouts, shutdown, a close that ends a waiting `accept`, and
+  file descriptors sent along. They are the native code's AF_UNIX sockets
+  (`art/windows/NDK-HOST.md`), wholly inside the app's process. Datagram
+  sockets work only as pairs. Fixture: `samples/art-apps/LocalSockets.java`
+  (`local_socket` in `scripts/apps-windows-tests.py`).
 - **Duplicated descriptors.** `fcntl(F_DUPFD, F_DUPFD_CLOEXEC)`, and so
   `Os.dup` and `ParcelFileDescriptor.dup`, give a file, a socket or the end of
   a pipe another number. A file's numbers share one position; a socket closes

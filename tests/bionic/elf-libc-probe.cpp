@@ -9,17 +9,79 @@
 // Windows 2022 and 2025, under full page heap and, built with AddressSanitizer,
 // once more (.github/workflows/bionic-libc-windows.yml).
 // Usage: elf-libc-probe LIBRARY GUEST_DIRECTORY [SYMBOL] (default fixture_libc_text;
-// fixture_sys_text runs the native-gaps suite of libfixturesys.so)
+// fixture_sys_text runs the native-gaps suite of libfixturesys.so);
+// elf-libc-probe unix-sockets GUEST_DIRECTORY checks the AF_UNIX sockets libcore's table uses
+// (unix_sockets.h), without any ELF library.
 #include <windows.h>
+#include <atomic>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
+#include <vector>
+#include <jni.h>
+#include "unix_sockets.h"
 
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept;
 extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept;
 extern "C" void AndroDosAppElfEnterThread() noexcept;
 extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t size) noexcept;
+
+// What the loader and the runtime use of the rest of the VM's module: no Java message queues, no
+// frames and no engine to report to here.
+uint64_t AndroDosQueueAddSource(jlong,HANDLE,void (*)(JNIEnv*,void*),void*){return 0;}
+jlong AndroDosQueueForCurrentThread(){return 0;}
+void AndroDosPrintFrameStatsAtExit(){}
+void AndroDosAppProcessExit(int){}
+
+// Java's view of the process's AF_UNIX sockets: names, blocking calls that a close ends, and
+// descriptor numbers that travel with data and are closed when nobody takes them.
+extern "C" const AdrUnixSockets* AndroDosArtVmUnixSockets() noexcept;
+static std::atomic<int> closed_numbers{0};
+static int unix_sockets_check(const std::string& directory) {
+    const AdrUnixSockets* u=AndroDosArtVmUnixSockets();
+    if(!u || u->version!=ADR_UNIX_SOCKETS_VERSION)return 1;
+    const auto address=[](const std::string& name,uint32_t& length){  // "@name": abstract
+        std::vector<char> a(110);const uint16_t family=1;std::memcpy(a.data(),&family,2);std::memcpy(a.data()+2,name.data(),name.size());
+        if(name[0]=='@'){a[2]=0;length=static_cast<uint32_t>(2+name.size());}else length=static_cast<uint32_t>(3+name.size());
+        return a;};
+    int failed=0;
+    const auto check=[&](const char* what,long long got,long long want){
+        std::fprintf(stderr,"PROBE unix %s=%lld%s\n",what,got,got==want?"":" WRONG");if(got!=want)++failed;};
+    const auto close_number=[](int fd){closed_numbers+=fd;};
+    for(const std::string& name:{std::string("@androdos-probe"),directory+"/probe.sock"}) {
+        uint32_t length;const auto a=address(name,length);
+        void* server=u->create(1);void* client=u->create(1);void* accepted=nullptr;
+        check("connect-nobody",u->connect(client,a.data(),length),name[0]=='@'?-111:-2);
+        check("bind",u->bind(server,a.data(),length),0);check("connect-unheard",u->connect(client,a.data(),length),-111);
+        check("listen",u->listen(server,4),0);
+        std::thread waiting([&]{check("accept",u->accept(server,&accepted),0);});
+        Sleep(50);check("connect",u->connect(client,a.data(),length),0);waiting.join();
+        if(!accepted)return 1;
+        uint8_t got[110];uint32_t size=sizeof got;check("peer-name",u->name(client,1,got,&size),0);check("peer-same",size==length && !std::memcmp(got,a.data(),length),1);
+        const int numbers[2]={100,20};char data[8]{};int fds[4]{},count=0,flags=0;
+        check("send",u->send(accepted,"abc",3,0,numbers,2,close_number),3);
+        check("events",u->events(client)&0x5,0x5);check("available",u->available(client),3);
+        check("receive",u->receive(client,data,sizeof data,0,fds,1,&count,&flags),3);
+        check("numbers",count==1 && fds[0]==100 && (flags&8),1);check("closed",closed_numbers.exchange(0),20);
+        check("send-lost",u->send(client,"x",1,0,numbers,1,close_number),1);
+        std::thread reading([&]{char b[4];check("read-closed",u->receive(accepted,b,1,0,nullptr,0,nullptr,nullptr),1);
+            check("read-ended",u->receive(accepted,b,1,0,nullptr,0,nullptr,nullptr),0);});
+        Sleep(50);u->hang_up(accepted);reading.join();
+        check("send-to-closed",u->send(client,"y",1,0,numbers,1,close_number),-32);check("closed-again",closed_numbers.exchange(0),200);
+        std::thread listening([&]{void* none=nullptr;check("accept-closed",u->accept(server,&none),-22);});
+        Sleep(50);u->hang_up(server);listening.join();
+        for(void* s:{server,client,accepted})u->release(s);
+    }
+    void* pair[2]{};check("pair",u->pair(5,pair),0);check("send-one",u->send(pair[0],"one",3,0,nullptr,0,nullptr),3);
+    check("send-two",u->send(pair[0],"four",4,0,nullptr,0,nullptr),4);char b[16];
+    check("message-one",u->receive(pair[1],b,sizeof b,0,nullptr,0,nullptr,nullptr),3);check("message-two",u->receive(pair[1],b,2,0,nullptr,0,nullptr,nullptr),2);
+    u->set_nonblocking(pair[1],1);check("empty",u->receive(pair[1],b,1,0,nullptr,0,nullptr,nullptr),-11);
+    for(void* s:pair)u->release(s);
+    std::printf("RESULT %s\n",failed?"failed":"passed");return failed?3:0;
+}
 
 // A fault report (the probe has no engine around it): where, in which ELF library.
 static LONG CALLBACK report_fault(EXCEPTION_POINTERS* e) {
@@ -44,6 +106,10 @@ static LONG CALLBACK report_fault(EXCEPTION_POINTERS* e) {
 int wmain(int argc,wchar_t** argv) {
     if(argc!=3 && argc!=4){std::fprintf(stderr,"usage: elf-libc-probe LIBRARY GUEST_DIRECTORY [SYMBOL]\n");return 2;}
     AddVectoredExceptionHandler(0,&report_fault);
+    if(!std::wcscmp(argv[1],L"unix-sockets")) {
+        char directory[1024];
+        return WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr)?unix_sockets_check(directory):1;
+    }
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);
     if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}

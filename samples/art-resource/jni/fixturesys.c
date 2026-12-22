@@ -231,14 +231,92 @@ static void unix_sockets(struct text* t) {
     add(t,"notsock=%s",en(-(int)R(listen(0,1))));
     add(t,"socketpair-inet=%s",en(-(int)R(socketpair(AF_INET,SOCK_STREAM,0,sv))));
 }
+// AF_UNIX names and ancillary data: a name bound but not listening, the backlog, a path's socket
+// file, the client's own name, timeouts, a listener shut down; descriptors (SCM_RIGHTS), what a
+// small buffer or a plain read loses, and the sender's credentials.
+static socklen_t unix_name(struct sockaddr_un* a,const char* name) {  // "@name": abstract
+    memset(a,0,sizeof *a);a->sun_family=AF_UNIX;strncpy(a->sun_path,name,sizeof a->sun_path-1);
+    if(name[0]!='@')return (socklen_t)sizeof *a;
+    a->sun_path[0]=0;return (socklen_t)(offsetof(struct sockaddr_un,sun_path)+strlen(name));
+}
+static long send_fds(int s,const char* data,const int* fds,int count,int type) {
+    char control[256];memset(control,0,sizeof control);struct iovec v={(void*)data,strlen(data)};
+    struct msghdr m={0};m.msg_iov=&v;m.msg_iovlen=1;m.msg_control=control;m.msg_controllen=CMSG_SPACE(sizeof(int)*(size_t)count);
+    struct cmsghdr* c=CMSG_FIRSTHDR(&m);c->cmsg_level=SOL_SOCKET;c->cmsg_type=type;c->cmsg_len=CMSG_LEN(sizeof(int)*(size_t)count);
+    memcpy(CMSG_DATA(c),fds,sizeof(int)*(size_t)count);return R(sendmsg(s,&m,MSG_NOSIGNAL));
+}
+// Receives up to size-1 bytes and the descriptors; what else came is in kinds.
+static long receive_fds(int s,char* data,size_t size,size_t room,int* fds,int* count,int flags,char* kinds) {
+    char control[256];memset(control,0,sizeof control);memset(data,0,size);struct iovec v={data,size-1};
+    struct msghdr m={0};m.msg_iov=&v;m.msg_iovlen=1;m.msg_control=control;m.msg_controllen=room;*count=0;kinds[0]=0;
+    const long n=R(recvmsg(s,&m,flags));if(n<0)return n;
+    for(struct cmsghdr* c=CMSG_FIRSTHDR(&m);c;c=CMSG_NXTHDR(&m,c)) {
+        if(c->cmsg_type==SCM_RIGHTS){*count=(int)((c->cmsg_len-CMSG_LEN(0))/sizeof(int));memcpy(fds,CMSG_DATA(c),sizeof(int)*(size_t)*count);strcat(kinds,"rights ");}
+        else if(c->cmsg_type==SCM_CREDENTIALS){struct ucred u;memcpy(&u,CMSG_DATA(c),sizeof u);strcat(kinds,u.pid==getpid() && u.uid==getuid()?"own-credentials ":"credentials ");}
+    }
+    if(m.msg_flags&MSG_CTRUNC)strcat(kinds,"truncated ");
+    return n;
+}
+static void unix_names(struct text* t,const char* dir) {
+    struct sockaddr_un a,p;socklen_t al=unix_name(&a,"@androdos-fixture-names");
+    int s=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0),c=socket(AF_UNIX,SOCK_STREAM,0),d=socket(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK,0);
+    {long b=R(bind(s,(struct sockaddr*)&a,al));long r=R(connect(c,(struct sockaddr*)&a,al));long again=R(bind(d,(struct sockaddr*)&a,al));
+     add(t,"names bind=%ld connect-before-listen=%s bind-again=%s",b,en((int)-r),en((int)-again));}
+    add(t,"names listen-unbound=%s",en(-(int)R(listen(d,1))));
+    {long l=R(listen(s,0));long r=R(connect(d,(struct sockaddr*)&a,al));int e=socket(AF_UNIX,SOCK_STREAM|SOCK_NONBLOCK,0);long full=R(connect(e,(struct sockaddr*)&a,al));close(e);
+     add(t,"names listen=%ld connect=%ld backlog-full=%s",l,r,en((int)-full));}
+    {int q=socket(AF_UNIX,SOCK_SEQPACKET,0);add(t,"names other-type=%s",en(-(int)R(connect(q,(struct sockaddr*)&a,al))));close(q);}
+    {int conn=accept(s,NULL,NULL);struct timeval tv={0,60000};setsockopt(s,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof tv);setsockopt(conn,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof tv);
+     char b[4];int64_t from=now_ms();long r=R(recv(conn,b,1,0));long r2=R(accept(s,NULL,NULL));int64_t took=now_ms()-from;
+     add(t,"names timeouts recv=%s accept=%s waited=%d",en((int)-r),en((int)-r2),took>=110 && took<5000);
+     tv.tv_usec=0;setsockopt(s,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof tv);tv.tv_usec=20000;setsockopt(conn,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof tv);
+     static char block[65536];long w=0;for(int i=0;i<64 && w>=0;++i)w=R(send(conn,block,sizeof block,MSG_NOSIGNAL));
+     add(t,"names send-timeout=%s",en((int)-w));close(conn);}
+    {struct sockaddr_un mine;socklen_t ml=unix_name(&mine,"@androdos-fixture-client");long b=R(bind(c,(struct sockaddr*)&mine,ml));long r=R(connect(c,(struct sockaddr*)&a,al));
+     struct sockaddr_un from;socklen_t fl=sizeof from;int conn=accept(s,(struct sockaddr*)&from,&fl);
+     add(t,"names client-name bind=%ld connect=%ld accept=%d same=%d",b,r,conn>=0,fl==ml && memcmp(&from,&mine,fl)==0);
+     struct sockaddr_un got;socklen_t gl=sizeof got;getsockname(conn,(struct sockaddr*)&got,&gl);add(t,"names server-name same=%d",gl==al && memcmp(&got,&a,gl)==0);close(conn);}
+    add(t,"names shutdown-listener=%ld accept=%s",R(shutdown(s,SHUT_RDWR)),en(-(int)R(accept(s,NULL,NULL))));
+    close(s);close(c);close(d);
+    {int u=socket(AF_UNIX,SOCK_STREAM,0);add(t,"names shutdown-unconnected=%ld",R(shutdown(u,SHUT_RDWR)));close(u);}
+    // A path: a socket file.
+    char path[600];snprintf(path,sizeof path,"%s/sock",dir);unlink(path);unix_name(&p,path);const socklen_t pl=(socklen_t)sizeof p;
+    s=socket(AF_UNIX,SOCK_STREAM,0);c=socket(AF_UNIX,SOCK_STREAM,0);
+    {long b=R(bind(s,(struct sockaddr*)&p,pl));struct stat st;memset(&st,0,sizeof st);long g=R(stat(path,&st));long o=R(open(path,O_RDONLY));long again=R(bind(c,(struct sockaddr*)&p,pl));
+     add(t,"path bind=%ld stat=%ld socket=%d size=%ld open=%s bind-again=%s",b,g,S_ISSOCK(st.st_mode),(long)st.st_size,en((int)-o),en((int)-again));}
+    listen(s,4);
+    {long r=R(connect(c,(struct sockaddr*)&p,pl));int conn=accept(s,NULL,NULL);struct sockaddr_un peer;socklen_t n=sizeof peer;getpeername(c,(struct sockaddr*)&peer,&n);
+     add(t,"path connect=%ld accept=%d peer=%d",r,conn>=0,strcmp(peer.sun_path,path)==0);close(conn);close(c);}
+    close(s);c=socket(AF_UNIX,SOCK_STREAM,0);s=socket(AF_UNIX,SOCK_STREAM,0);
+    {long r=R(connect(c,(struct sockaddr*)&p,pl));long again=R(bind(s,(struct sockaddr*)&p,pl));long u=R(unlink(path));long gone=R(connect(c,(struct sockaddr*)&p,pl));long b=R(bind(s,(struct sockaddr*)&p,pl));
+     add(t,"path after-close connect=%s bind=%s unlink=%ld connect=%s bind=%ld",en((int)-r),en((int)-again),u,en((int)-gone),b);}
+    close(s);close(c);unlink(path);
+    {int f=open(path,O_CREAT|O_WRONLY,0600);close(f);c=socket(AF_UNIX,SOCK_STREAM,0);add(t,"path not-a-socket=%s",en(-(int)R(connect(c,(struct sockaddr*)&p,pl))));close(c);unlink(path);}
+    // Descriptors.
+    int sv[2],pe[2],fds[8],count;char b[32],kinds[64];socketpair(AF_UNIX,SOCK_STREAM,0,sv);pipe(pe);
+    {long w=R(send(sv[0],"ab",2,0));long x=send_fds(sv[0],"cd",&pe[1],1,SCM_RIGHTS);long y=R(send(sv[0],"ef",2,0));close(pe[1]);
+     long n=receive_fds(sv[1],b,sizeof b,sizeof fds,fds,&count,MSG_CMSG_CLOEXEC,kinds);
+     add(t,"rights send=%ld,%ld,%ld receive=%ld [%s] count=%d kinds=[%s]",w,x,y,n,b,count,kinds);
+     if(count==1){long z=R(write(fds[0],"through",7));int cloexec=fcntl(fds[0],F_GETFD);close(fds[0]);char g[16]={0};long m=R(read(pe[0],g,sizeof g));long e=R(read(pe[0],g+8,4));add(t,"rights write=%ld cloexec=%d read=%ld [%s] end=%ld",z,cloexec,m,g,e);}
+     n=receive_fds(sv[1],b,sizeof b,sizeof fds,fds,&count,0,kinds);add(t,"rights then=%ld [%s] count=%d kinds=[%s]",n,b,count,kinds);}
+    close(pe[0]);pipe(pe);
+    {int two[2]={pe[1],pe[1]};long x=send_fds(sv[0],"two",two,2,SCM_RIGHTS);long n=receive_fds(sv[1],b,sizeof b,CMSG_LEN(sizeof(int)),fds,&count,0,kinds);
+     add(t,"rights small-buffer send=%ld receive=%ld count=%d kinds=[%s]",x,n,count,kinds);for(int i=0;i<count;++i)close(fds[i]);
+     x=send_fds(sv[0],"lost",&pe[1],1,SCM_RIGHTS);close(pe[1]);memset(b,0,sizeof b);n=R(read(sv[1],b,sizeof b));char g;long e=R(read(pe[0],&g,1));add(t,"rights plain-read send=%ld read=%ld [%s] pipe-end=%ld",x,n,b,e);}
+    close(pe[0]);
+    {int bad=9999;long x=send_fds(sv[0],"x",&bad,1,SCM_RIGHTS);long y=send_fds(sv[0],"x",&sv[0],1,99);add(t,"rights bad-descriptor=%s bad-type=%s",en((int)-x),en((int)-y));}
+    {int on=1;long o=R(setsockopt(sv[1],SOL_SOCKET,SO_PASSCRED,&on,sizeof on));long x=R(send(sv[0],"who",3,0));long n=receive_fds(sv[1],b,sizeof b,sizeof fds,fds,&count,0,kinds);
+     add(t,"credentials set=%ld send=%ld receive=%ld kinds=[%s]",o,x,n,kinds);}
+    close(sv[0]);close(sv[1]);
+}
 static void section_net(struct text* t,const char* dir) {
-    (void)dir;
     tcp_round_trip(t,AF_INET);
     tcp_round_trip(t,AF_INET6);
     udp_datagrams(t);
     refused(t);
     numeric(t);
     unix_sockets(t);
+    unix_names(t,dir);
 }
 
 // ---------------------------------------------------------------- readiness

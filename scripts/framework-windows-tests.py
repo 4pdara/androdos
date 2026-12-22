@@ -733,7 +733,7 @@ FIXTURE_LIBC=('printf=0d367c3ec41a9e27 strings=41ad36064dc241ce locale=1040b3b63
 # record locks with SQLite in WAL mode, signal handlers) over the original libc.so: what Google's
 # libc.so gives on Android 16 x86_64 under the Linux kernel (its own linker64; the source-built
 # libc.so gives the same there, scripts/bionic-libc-compare.py, which checks this value every run).
-FIXTURE_SYS=('net=50719af03cf0a65a poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16')
+FIXTURE_SYS=('net=bd41069901dc4fa4 poll=c116cd443fbb8264 locks=692a4a89ef2b620b sqlite=4559458018d81ce9 signals=da01850aae8aac16')
 
 # The fixture's ELF TLS library (samples/art-resource/jni/fixturetls.c: general- and
 # local-dynamic thread-local variables through libc's __tls_get_addr, four threads): its exact

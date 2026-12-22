@@ -413,6 +413,11 @@ public class AppsActivity extends Activity {
                 return java.util.Arrays.equals(sent, got.toByteArray()) ? null : "got " + got.size();
             }
         });
+        check("local_socket", new Check() {
+            @Override public String run() throws Exception {
+                return LocalSockets.run(AppsActivity.this);
+            }
+        });
         check("file_dup", new Check() {
             @Override public String run() throws Exception {
                 java.io.File file = new java.io.File(getFilesDir(), "dup.txt");
