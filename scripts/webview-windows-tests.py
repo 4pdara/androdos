@@ -254,10 +254,11 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
         h = ui.window(300)
         require(h, name + ': no app window')
         record['window_seconds'] = round(time.time() - started, 1)
+        geometry = files / 'geometry.txt'
         if interact:
-            require(wait_for(lambda: (files / 'geometry.txt').is_file() and first(read_files(files), 'loaded') is not None, 240),
+            require(wait_for(lambda: geometry.is_file() and first(read_files(files), 'loaded') is not None, 240),
                     name + ': the page did not report its load: %r' % read_files(files))
-            gx, gy, gw, gh = map(int, (files / 'geometry.txt').read_text().split())
+            gx, gy, gw, gh = map(int, geometry.read_text().split())
             record['geometry'] = [gx, gy, gw, gh]
             time.sleep(3)
             # The page as the window shows it: as the desktop composed the
@@ -298,7 +299,6 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
             record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 200)
         else:
             record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 180)
-            geometry = files / 'geometry.txt'
             if geometry.is_file():
                 gx, gy, gw, gh = map(int, geometry.read_text().split())
                 record['geometry'] = [gx, gy, gw, gh]

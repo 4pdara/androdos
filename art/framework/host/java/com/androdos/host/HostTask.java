@@ -86,6 +86,12 @@ final class HostTask {
         String name() {
             return info.name.substring(info.name.lastIndexOf('.') + 1);
         }
+
+        /** Whether it runs this activity, also when it was started by an alias of it (ActivityRecord.mActivityComponent). */
+        boolean runs(ActivityInfo other) {
+            return (info.targetActivity != null ? info.targetActivity : info.name).equals(
+                    other.targetActivity != null ? other.targetActivity : other.name);
+        }
     }
 
     private HostTask() {}
@@ -240,7 +246,7 @@ final class HostTask {
                 }
             } else if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0) {
                 for (int i = 0; i < stack.size(); i++) {
-                    if (stack.get(i).info.name.equals(info.name)) {
+                    if (stack.get(i).runs(info)) {
                         for (int j = i; j < stack.size(); j++) {
                             stack.get(j).finishing = true;
                         }
@@ -271,7 +277,7 @@ final class HostTask {
         boolean top = one || info.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP || (flags & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0;
         boolean anywhere = one || top && (flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0;
         for (int i = stack.size() - 1; top && i >= 0 && (anywhere || i == stack.size() - 1); i--) {
-            if (!stack.get(i).finishing && stack.get(i).info.name.equals(info.name)) {
+            if (!stack.get(i).finishing && stack.get(i).runs(info)) {
                 return stack.get(i);
             }
         }

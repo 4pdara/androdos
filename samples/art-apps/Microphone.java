@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * answers the question and closes the app while it records.
  */
 final class Microphone {
-    static final int REQUEST = 31;
+    static final int REQUEST = 41;
     private static final int RATE = 44100;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static AudioRecord open;  // recording when the app is closed

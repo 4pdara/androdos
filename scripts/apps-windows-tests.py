@@ -260,7 +260,8 @@ def notices_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, 
         record['shown'] = {key: [line[:60] for line in lines] for key, lines in now.items()}
         need(sorted(lines[0][:13] for lines in now.values()) == ['MARK <b>one</', 'MARK long xxx', 'MARK transfer'], 'shown: %r' % record['shown'])
         chat, long_one = number('MARK <b>one</b>'), number('MARK long')
-        need(again and chat and now[chat] == ['MARK <b>one</b> & "two" again', 'שלום שני\u202e\nand a second line'], 'the text as Windows gets it: %r' % now.get(chat))
+        # The override that turns text around (U+202E) and the bell are left out (notification_text.cpp).
+        need(again and chat and now[chat] == ['MARK <b>one</b> & "two" again', 'שלום שני\nand a second line'], 'the text as Windows gets it: %r' % now.get(chat))
         need(long_one and len(now[long_one][0]) <= 201 and len(now[long_one][1]) <= 1001, 'a long text was not cut')
         # The click brings the window back and reaches the app; the dismissal too.
         window = ui.window(5)
