@@ -1581,11 +1581,11 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     // IFUNC resolvers (libc.so's memset) run once the code is rewritten and executable.
     for(const auto& f:raw->ifuncs)*f.where=reinterpret_cast<uint64_t>(reinterpret_cast<void* (SYSV*)()>(f.resolver)())+f.addend;
     std::string stubs;for(const auto& n:raw->stubbed)if(stubs.size()<1500)stubs+=" "+n;
+    if(counts.data)adr_bionic::log_line("ANDRODOS_APP_NATIVE_DATA %s holds data between its code: %zu places that look like system calls or thread accesses left alone",name.c_str(),counts.data);
     if(original_mode())
         adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d tls_module=%zu stubbed=%zu%s",
             name.c_str(),raw->symbols,raw->needed.size(),counts.tp,counts.canary,counts.tls,counts.unrewritten,counts.stubs,counts.traps,raw->ifuncs.size(),
             counts.instructions,counts.eh_frame?1:0,raw->tls_module,raw->stubbed.size(),stubs.c_str());
-    if(counts.data)adr_bionic::log_line("ANDRODOS_APP_NATIVE_DATA %s holds data between its code: %zu places that look like system calls or thread accesses left alone",name.c_str(),counts.data);
     // Java's Math copy of libm.so is the runtime's, not the app's: its own line, so the app's
     // native list (and the tests over it) holds only what the app itself loaded.
     else if(math_subset_load)adr_bionic::log_line("ANDRODOS_APP_MATH_LIBM loaded libm.so libc=subset symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",
