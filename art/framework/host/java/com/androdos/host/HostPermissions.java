@@ -101,6 +101,13 @@ final class HostPermissions {
         }
     }
 
+    /** The app's package name. */
+    static String packageName() {
+        synchronized (LOCK) {
+            return packageName;
+        }
+    }
+
     static boolean ownUid(int callerUid) {
         synchronized (LOCK) {
             return callerUid == uid;

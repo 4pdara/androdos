@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
 // AndroDos (Windows): registration of the original audio JNI
-// (frameworks/base core/jni android_media_AudioTrack.cpp and
-// android_media_AudioAttributes.cpp, windows-audio-jni.patch) and the host
+// (frameworks/base core/jni android_media_AudioTrack.cpp,
+// android_media_AudioRecord.cpp and android_media_AudioAttributes.cpp,
+// windows-audio-jni.patch) and the host
 // subset of android.media.AudioSystem natives that apps reach through
 // AudioManager without the audio service: its framework capabilities
 // (static initializer), the output's rate, period and
@@ -10,9 +11,8 @@
 // session ids, master volume/mute and the AudioFlinger check. Answers come
 // from the host audio server (audio_flinger.cpp). AudioProductStrategy's list
 // and AudioPortEventHandler's callback answer as without an audio policy
-// service (below), and so do its device port and patch lists. AudioRecord
-// answers as on a device without a microphone (below). The other
-// AudioSystem natives (policy, effects, recording) are not registered:
+// service (below). The device port list holds the PC's microphone while there
+// is one. The other AudioSystem natives (policy, effects) are not registered:
 // calling one fails loudly with UnsatisfiedLinkError. See
 // art/framework/MEDIA-HOST.md.
 #include <windows.h>
@@ -20,12 +20,16 @@
 #include <nativehelper/jni_macros.h>
 #include <atomic>
 #include <cstdio>
+#include <initializer_list>
 #include <media/AudioSystem.h>
+#include "android_media_AudioFormat.h"
 #include "audio_host.h"
+#include "microphone_client.h"
 
 // Defined at global scope by the original JNI sources (as AndroidRuntime.cpp declares them).
 int register_android_media_AudioAttributes(JNIEnv* env);
 int register_android_media_AudioTrack(JNIEnv* env);
+int register_android_media_AudioRecord(JNIEnv* env);
 
 namespace {
 std::atomic<JavaVM*> audio_vm{nullptr};
@@ -50,7 +54,12 @@ jint new_audio_session_id(JNIEnv*,jclass) {
 }
 jfloat master_volume(JNIEnv*,jclass){return 1.0f;}   // Windows' own volume governs the device
 jboolean master_mute(JNIEnv*,jclass){return JNI_FALSE;}
-jboolean microphone_muted(JNIEnv*,jclass){return JNI_FALSE;}
+// A muted microphone records silence, as AudioFlinger's setMicMute makes it.
+jint mute_microphone(JNIEnv*,jclass,jboolean on){androdos::microphone::set_muted(on);return 0;}
+jboolean microphone_muted(JNIEnv*,jclass){return androdos::microphone::muted()?JNI_TRUE:JNI_FALSE;}
+// AudioManager.getMicrophones: Windows does not describe a microphone as
+// Android does; AudioManager then makes the answer from the device list.
+jint microphones(JNIEnv*,jclass,jobject){return -3;}  // AudioManager.ERROR_INVALID_OPERATION
 jint check_audio_flinger(JNIEnv*,jclass){return 0;}  // AudioSystem.AUDIO_STATUS_OK: the host server is in process
 jint direct_playback_support(JNIEnv*,jclass,jobject,jobject){return 0;}  // DIRECT_NOT_SUPPORTED
 
@@ -73,7 +82,9 @@ JNINativeMethod audio_system_methods[]={
     MAKE_JNI_NATIVE_METHOD("newAudioSessionId","()I",new_audio_session_id),
     MAKE_JNI_NATIVE_METHOD("getMasterVolume","()F",master_volume),
     MAKE_JNI_NATIVE_METHOD("getMasterMute","()Z",master_mute),
+    MAKE_JNI_NATIVE_METHOD("muteMicrophone","(Z)I",mute_microphone),
     MAKE_JNI_NATIVE_METHOD("isMicrophoneMuted","()Z",microphone_muted),
+    MAKE_JNI_NATIVE_METHOD("getMicrophones","(Ljava/util/ArrayList;)I",microphones),
     MAKE_JNI_NATIVE_METHOD("checkAudioFlinger","()I",check_audio_flinger),
     MAKE_JNI_NATIVE_METHOD("getDirectPlaybackSupport","(Landroid/media/AudioFormat;Landroid/media/AudioAttributes;)I",direct_playback_support),
 };
@@ -96,28 +107,59 @@ jint list_audio_product_strategies(JNIEnv* env,jclass,jobject strategies) {
     return kAudioJavaNoInit;
 }
 // android_media_AudioSystem.cpp listAudioPorts and listAudioPatches: the same
-// argument checks, then the status of AudioSystem::listAudioPorts (or
-// listAudioPatches) without a policy service (NO_INIT), with generation 0
-// written back as the original's exit path writes it. AudioManager's port
-// cache then logs the failure and keeps no device ports (an app's
-// AudioDeviceCallback sees none; Luanti registers one through SDL, matrix run
-// 49369399500).
-jint list_without_policy(JNIEnv* env,jobject list,jintArray generation,const char* what) {
-    constexpr jint kAudioJavaBadValue=-2,kAudioJavaError=-1,kAudioJavaNoInit=-5;
+// argument checks. With a microphone the ports are that one input: a
+// built-in microphone without a name, because which one it is stays with
+// Windows (its default device, which may change while an app records).
+// Without one the answer is the status of AudioSystem::listAudioPorts without
+// a policy service (NO_INIT): AudioManager's port cache logs the failure and
+// keeps no device ports (an app's AudioDeviceCallback sees none; Luanti
+// registers one through SDL, matrix run 49369399500). The output is not
+// listed yet. The generation stays 0, AudioManager's AUDIOPORT_GENERATION_INIT:
+// it lists again every time and so sees a microphone come and go.
+constexpr jint kDeviceInBuiltinMic=static_cast<jint>(0x80000004);  // AudioSystem.DEVICE_IN_BUILTIN_MIC
+bool add_microphone(JNIEnv* env,jobject list) {
+    env->PushLocalFrame(16);
+    const auto ints=[&](std::initializer_list<jint> values){
+        jintArray array=env->NewIntArray(static_cast<jsize>(values.size()));
+        if(array)env->SetIntArrayRegion(array,0,static_cast<jsize>(values.size()),values.begin());
+        return array;
+    };
+    bool added=false;
+    jclass handle_type=env->FindClass("android/media/AudioHandle"),port_type=handle_type?env->FindClass("android/media/AudioDevicePort"):nullptr;
+    jclass gain_type=port_type?env->FindClass("android/media/AudioGain"):nullptr,list_type=gain_type?env->FindClass("java/util/ArrayList"):nullptr;
+    if(list_type){
+        jmethodID make_handle=env->GetMethodID(handle_type,"<init>","(I)V");
+        jmethodID make_port=make_handle?env->GetMethodID(port_type,"<init>",
+            "(Landroid/media/AudioHandle;Ljava/lang/String;[I[I[I[I[Landroid/media/AudioGain;ILjava/lang/String;[I[I)V"):nullptr;
+        jmethodID add=make_port?env->GetMethodID(list_type,"add","(Ljava/lang/Object;)Z"):nullptr;
+        jobject handle=add?env->NewObject(handle_type,make_handle,static_cast<jint>(androdos::microphone::kDeviceId)):nullptr;
+        // AudioFormat.CHANNEL_IN_MONO and CHANNEL_IN_STEREO, ENCODING_PCM_16BIT and ENCODING_PCM_FLOAT.
+        jobject port=handle?env->NewObject(port_type,make_port,handle,env->NewStringUTF(""),ints({8000,16000,22050,24000,32000,44100,48000}),
+                                           ints({16,12}),ints({}),ints({2,4}),env->NewObjectArray(0,gain_type,nullptr),kDeviceInBuiltinMic,
+                                           env->NewStringUTF(""),ints({}),ints({})):nullptr;
+        added=port && !env->ExceptionCheck() && env->CallBooleanMethod(list,add,port);
+    }
+    env->PopLocalFrame(nullptr);
+    return added && !env->ExceptionCheck();
+}
+jint list_ports(JNIEnv* env,jobject list,jintArray generation,bool ports) {
+    constexpr jint kAudioJavaSuccess=0,kAudioJavaBadValue=-2,kAudioJavaError=-1,kAudioJavaNoInit=-5;
     if(!list)return kAudioJavaBadValue;
     jclass type=env->FindClass("java/util/ArrayList");if(!type)return kAudioJavaBadValue;
     const bool is_list=env->IsInstanceOf(list,type);env->DeleteLocalRef(type);
     if(!is_list)return kAudioJavaBadValue;
     if(!generation || env->GetArrayLength(generation)!=1)return kAudioJavaBadValue;
-    static std::atomic<bool> logged{false};
-    if(!logged.exchange(true)){std::fprintf(stderr,"ANDRODOS_AUDIO_POLICY %s=no-init (no audio policy service)\n",what);std::fflush(stderr);}
-    jint* value=env->GetIntArrayElements(generation,nullptr);
-    if(!value)return kAudioJavaError;
-    value[0]=0;env->ReleaseIntArrayElements(generation,value,0);
-    return kAudioJavaNoInit;
+    const bool present=androdos::microphone::present();
+    static std::atomic<int> logged{-1};
+    if(logged.exchange(present?1:0)!=(present?1:0)){
+        std::fprintf(stderr,"ANDRODOS_AUDIO_POLICY listAudioPorts=%s\n",present?"microphone":"no-init (no audio policy service)");std::fflush(stderr);
+    }
+    const jint first=0;env->SetIntArrayRegion(generation,0,1,&first);
+    if(!present)return kAudioJavaNoInit;
+    return !ports || add_microphone(env,list) ? kAudioJavaSuccess : kAudioJavaError;
 }
-jint list_audio_ports(JNIEnv* env,jclass,jobject ports,jintArray generation){return list_without_policy(env,ports,generation,"listAudioPorts");}
-jint list_audio_patches(JNIEnv* env,jclass,jobject patches,jintArray generation){return list_without_policy(env,patches,generation,"listAudioPatches");}
+jint list_audio_ports(JNIEnv* env,jclass,jobject ports,jintArray generation){return list_ports(env,ports,generation,true);}
+jint list_audio_patches(JNIEnv* env,jclass,jobject patches,jintArray generation){return list_ports(env,patches,generation,false);}
 JNINativeMethod audio_system_policy_methods[]={
     MAKE_JNI_NATIVE_METHOD("listAudioPorts","(Ljava/util/ArrayList;[I)I",list_audio_ports),
     MAKE_JNI_NATIVE_METHOD("listAudioPatches","(Ljava/util/ArrayList;[I)I",list_audio_patches),
@@ -168,68 +210,41 @@ JNINativeMethod audio_effect_methods[]={
     MAKE_JNI_NATIVE_METHOD("native_query_effects","()[Ljava/lang/Object;",effect_query_effects),
     MAKE_JNI_NATIVE_METHOD("native_query_pre_processing","(I)[Ljava/lang/Object;",effect_query_pre_processing),
 };
-// android.media.AudioRecord on a device without a microphone: no buffer size
-// supports the recording parameters (getMinBufferSize answers
-// ERROR_BAD_VALUE, as Android does when no input takes them), an AudioRecord
-// is made uninitialized (STATE_UNINITIALIZED, "Error code -20 when
-// initializing native AudioRecord object") and the operations of one find no
-// recorder, with android_media_AudioRecord.cpp's own answers. Telegram asks
-// for the size when it starts.
-constexpr jint kRecordNativeInitFailed=-20,kRecordInvalidOperation=-3,kRecordNoInit=-19;
-void no_recorder(JNIEnv* env) {
-    if(jclass type=env->FindClass("java/lang/IllegalStateException"))env->ThrowNew(type,"Unable to retrieve AudioRecord pointer");
+// com.androdos.host.HostMicrophone: what the app may do and what it is told
+// about its recordings. Absent in probes that load no host jar.
+struct HostMicrophone {jclass type=nullptr;jmethodID allowed=nullptr,recording=nullptr;} host_microphone;
+jboolean microphone_present(JNIEnv*,jclass){return androdos::microphone::present()?JNI_TRUE:JNI_FALSE;}
+JNINativeMethod host_microphone_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativePresent","()Z",microphone_present),
+};
+bool register_host_microphone(JNIEnv* env) {
+    androdos::microphone::prepare();
+    jclass type=env->FindClass("com/androdos/host/HostMicrophone");
+    if(!type){env->ExceptionClear();return true;}
+    if(env->RegisterNatives(type,host_microphone_methods,1)!=JNI_OK)return false;
+    host_microphone.allowed=env->GetStaticMethodID(type,"allowed","()Z");
+    host_microphone.recording=host_microphone.allowed?env->GetStaticMethodID(type,"recording","(IIIIIIZ)V"):nullptr;
+    if(host_microphone.recording)host_microphone.type=static_cast<jclass>(env->NewGlobalRef(type));
+    env->DeleteLocalRef(type);
+    return host_microphone.type && !env->ExceptionCheck();
 }
-jint record_min_buffer_size(JNIEnv*,jclass,jint,jint,jint){return 0;}
-jint record_setup(JNIEnv*,jobject,jobject,jobject,jintArray,jint,jint,jint,jint,jintArray,jobject,jlong,jint,jint) {
-    static std::atomic<bool> logged{false};
-    if(!logged.exchange(true)){std::fprintf(stderr,"ANDRODOS_AUDIO_RECORD setup=init-failed (no microphone)\n");std::fflush(stderr);}
-    return kRecordNativeInitFailed;
-}
-jint record_start(JNIEnv* env,jobject,jint,jint){no_recorder(env);return -1;}
-void record_void(JNIEnv* env,jobject){no_recorder(env);}
-void record_release(JNIEnv*,jobject){}
-jint record_int(JNIEnv* env,jobject){no_recorder(env);return kRecordNoInit;}
-jint record_set_int(JNIEnv* env,jobject,jint){no_recorder(env);return kRecordNoInit;}
-jint record_set_float(JNIEnv* env,jobject,jfloat){no_recorder(env);return kRecordNoInit;}
-jint record_read_bytes(JNIEnv*,jobject,jbyteArray,jint,jint,jboolean){return kRecordInvalidOperation;}
-jint record_read_shorts(JNIEnv*,jobject,jshortArray,jint,jint,jboolean){return kRecordInvalidOperation;}
-jint record_read_floats(JNIEnv*,jobject,jfloatArray,jint,jint,jboolean){return kRecordInvalidOperation;}
-jint record_read_buffer(JNIEnv*,jobject,jobject,jint,jboolean){return kRecordInvalidOperation;}
-jobject record_metrics(JNIEnv* env,jobject){no_recorder(env);return nullptr;}
-jboolean record_set_device(JNIEnv*,jobject,jint){return JNI_FALSE;}
-jintArray record_routed_devices(JNIEnv*,jobject){return nullptr;}
-jint record_timestamp(JNIEnv* env,jobject,jobject,jint){no_recorder(env);return kRecordNoInit;}
-jint record_microphones(JNIEnv* env,jobject,jobject){no_recorder(env);return kRecordNoInit;}
-void record_log_session(JNIEnv* env,jobject,jstring){no_recorder(env);}
-jint record_share_history(JNIEnv* env,jobject,jstring,jlong){no_recorder(env);return kRecordNoInit;}
-JNINativeMethod audio_record_methods[]={
-    MAKE_JNI_NATIVE_METHOD("native_start","(II)I",record_start),
-    MAKE_JNI_NATIVE_METHOD("native_stop","()V",record_void),
-    MAKE_JNI_NATIVE_METHOD("native_setup","(Ljava/lang/Object;Ljava/lang/Object;[IIIII[ILandroid/os/Parcel;JII)I",record_setup),
-    MAKE_JNI_NATIVE_METHOD("native_finalize","()V",record_release),
-    MAKE_JNI_NATIVE_METHOD("native_release","()V",record_release),
-    MAKE_JNI_NATIVE_METHOD("native_read_in_byte_array","([BIIZ)I",record_read_bytes),
-    MAKE_JNI_NATIVE_METHOD("native_read_in_short_array","([SIIZ)I",record_read_shorts),
-    MAKE_JNI_NATIVE_METHOD("native_read_in_float_array","([FIIZ)I",record_read_floats),
-    MAKE_JNI_NATIVE_METHOD("native_read_in_direct_buffer","(Ljava/lang/Object;IZ)I",record_read_buffer),
-    MAKE_JNI_NATIVE_METHOD("native_get_buffer_size_in_frames","()I",record_int),
-    MAKE_JNI_NATIVE_METHOD("native_set_marker_pos","(I)I",record_set_int),
-    MAKE_JNI_NATIVE_METHOD("native_get_marker_pos","()I",record_int),
-    MAKE_JNI_NATIVE_METHOD("native_set_pos_update_period","(I)I",record_set_int),
-    MAKE_JNI_NATIVE_METHOD("native_get_pos_update_period","()I",record_int),
-    MAKE_JNI_NATIVE_METHOD("native_get_min_buff_size","(III)I",record_min_buffer_size),
-    MAKE_JNI_NATIVE_METHOD("native_getMetrics","()Landroid/os/PersistableBundle;",record_metrics),
-    MAKE_JNI_NATIVE_METHOD("native_setInputDevice","(I)Z",record_set_device),
-    MAKE_JNI_NATIVE_METHOD("native_getRoutedDeviceIds","()[I",record_routed_devices),
-    MAKE_JNI_NATIVE_METHOD("native_enableDeviceCallback","()V",record_release),
-    MAKE_JNI_NATIVE_METHOD("native_disableDeviceCallback","()V",record_release),
-    MAKE_JNI_NATIVE_METHOD("native_get_timestamp","(Landroid/media/AudioTimestamp;I)I",record_timestamp),
-    MAKE_JNI_NATIVE_METHOD("native_get_active_microphones","(Ljava/util/ArrayList;)I",record_microphones),
-    MAKE_JNI_NATIVE_METHOD("native_getPortId","()I",record_int),
-    MAKE_JNI_NATIVE_METHOD("native_set_preferred_microphone_direction","(I)I",record_set_int),
-    MAKE_JNI_NATIVE_METHOD("native_set_preferred_microphone_field_dimension","(F)I",record_set_float),
-    MAKE_JNI_NATIVE_METHOD("native_setLogSessionId","(Ljava/lang/String;)V",record_log_session),
-    MAKE_JNI_NATIVE_METHOD("native_shareAudioHistory","(Ljava/lang/String;J)I",record_share_history),
+// The calling thread's JNIEnv; a native thread of the app is attached for the call.
+class Attached {
+public:
+    Attached() {
+        vm=audio_vm.load(std::memory_order_acquire);
+        if(!vm || vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK)return;
+        JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AudioRecord"),nullptr};
+        attached=vm->AttachCurrentThreadAsDaemon(&env,&args)==JNI_OK;
+        if(!attached)env=nullptr;
+    }
+    ~Attached(){if(attached)vm->DetachCurrentThread();}
+    Attached(const Attached&)=delete;
+    Attached& operator=(const Attached&)=delete;
+    JNIEnv* env=nullptr;
+private:
+    JavaVM* vm=nullptr;
+    bool attached=false;
 };
 bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,jint count) {
     jclass type=env->FindClass(name);if(!type)return false;
@@ -241,6 +256,25 @@ bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,
 
 // For the host AudioTrack's callback thread (it may call Java).
 JavaVM* AndroDosAudioJavaVm(){return audio_vm.load(std::memory_order_acquire);}
+
+// For the host AudioRecord (audio_record.cpp): the app's permission and the
+// user's decision (HostMicrophone.allowed), and a recording that starts or stops.
+bool AndroDosMicrophoneAllowed() {
+    Attached thread;
+    if(!thread.env || !host_microphone.type || thread.env->ExceptionCheck())return false;
+    const bool allowed=thread.env->CallStaticBooleanMethod(host_microphone.type,host_microphone.allowed);
+    if(!thread.env->ExceptionCheck())return allowed;
+    thread.env->ExceptionDescribe();thread.env->ExceptionClear();
+    return false;
+}
+void AndroDosRecordingChanged(int port,int session,int source,int rate,int channels,int format,bool active) {
+    Attached thread;
+    if(!thread.env || !host_microphone.type || thread.env->ExceptionCheck())return;
+    thread.env->CallStaticVoidMethod(host_microphone.type,host_microphone.recording,static_cast<jint>(port),static_cast<jint>(session),
+                                     static_cast<jint>(source),static_cast<jint>(rate),static_cast<jint>(channels),audioFormatFromNative(static_cast<audio_format_t>(format)),
+                                     static_cast<jint>(active));
+    if(thread.env->ExceptionCheck()){thread.env->ExceptionDescribe();thread.env->ExceptionClear();}
+}
 
 bool AndroDosRegisterAudio(JNIEnv* env) {
     JavaVM* vm=nullptr;if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
@@ -256,9 +290,9 @@ bool AndroDosRegisterAudio(JNIEnv* env) {
                        sizeof(audio_product_strategy_methods)/sizeof(audio_product_strategy_methods[0])) ||
        !register_class(env,"android/media/AudioPortEventHandler",audio_port_event_handler_methods,
                        sizeof(audio_port_event_handler_methods)/sizeof(audio_port_event_handler_methods[0])) ||
-       !register_class(env,"android/media/AudioRecord",audio_record_methods,
-                       sizeof(audio_record_methods)/sizeof(audio_record_methods[0])))return false;
+       !register_host_microphone(env))return false;
     if(register_android_media_AudioAttributes(env)<0 || env->ExceptionCheck())return false;
+    if(register_android_media_AudioRecord(env)<0 || env->ExceptionCheck())return false;
     return register_android_media_AudioTrack(env)>=0 && !env->ExceptionCheck();
 }
 
