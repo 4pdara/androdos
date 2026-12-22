@@ -16,23 +16,23 @@ env:
   # windows-2025) from the owner bundle of the full gate GATE_RUN
   # (art-dex-windows.yml, green on both hosts), whose commit is in main's
   # history. A new engine is a deliberate change of these pins.
-  ENGINE_RUN: '51021857422'
-  ENGINE_COMMIT: 2982b83005a8aa074cb386972540483c2f391673
-  GATE_RUN: '50987100665'
-  GATE_COMMIT: d68594c285728f382b904c26748f063a901389e8
-  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.5-x64.exe
-  ENGINE_VERSION: 0.2.0.5
-  ENGINE_SETUP_SHA256: fd9af7fac44703b306f0c76ab97751b1d03aafe0a238f1acb925ffca4e665870
+  ENGINE_RUN: '51097986831'
+  ENGINE_COMMIT: 9d2356f530bdf6a06d8beda9bdcfe69d34adb0e8
+  GATE_RUN: '51071867158'
+  GATE_COMMIT: 1f7e072178b7f16693aa1906245af74f80b86624
+  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.6-x64.exe
+  ENGINE_VERSION: 0.2.0.6
+  ENGINE_SETUP_SHA256: 8fef195bbe46829b036c5d5a8cd984ef1d82bb102284f44c34470a55dacae8cc
   # The gate's signed resource fixture (tests only, never shipped).
-  FIXTURE_SHA256: 29fd125a0c69f51642862594e6d73edc926d3e3050586e300eab171c98d37cce
+  FIXTURE_SHA256: 9b0457e42dcfbab362b839662d4665f5a713157522f9111aff0cbdeecbbe4a4f
   # The gate's split APK fixture (samples/art-split, in GATE_RUN's
   # androdos-owner-test-bundle; tests only, never shipped): zipped into an
   # .apks bundle by the Single Setup test (docs/BUNDLES.md).
-  SPLIT_BASE_SHA256: 25befbc737ba3118303b437fd64aae420fd3c567acdfc1f3ff0f8b928e57a114
-  SPLIT_IW_SHA256: 2a06ee5e22a955808c1611d1d46369b464c605fe3bffaeea654e0a530022855b
-  SPLIT_MDPI_SHA256: c36444f0c7c3f21c29f97e397e870c0e52044dd3d4295903f9ad473dc814cb6b
-  SPLIT_X86_64_SHA256: 171465290f3c2b856f61ac6b19479ed22f0a182778de9b66f03ea42363e5a435
-  SPLIT_FEATURE_SHA256: ad81ea3780e058bb0bbe18a87340702cc2a3b5638f96830133723dd734df17fd
+  SPLIT_BASE_SHA256: f062513300402a0fa844c1026536452d285b4b862f0ecbce0adc6ccc5aaf85e9
+  SPLIT_IW_SHA256: 5f9b7fe86f03dbbe17fd20a3b1f1700cec2f97eb64768a90dbe8e9a576854279
+  SPLIT_MDPI_SHA256: 8da49ec3228889d9e447b91beb5430f8a159e1a45ae61daa27e9cc41b5e9cffa
+  SPLIT_X86_64_SHA256: 1b10f5b2795902356f0aec0c69e3e29cb6217759db43fc54c35ffa4d086a5501
+  SPLIT_FEATURE_SHA256: 3378949ed4e8c5c9769cb75f686469367b358fee9e579214ae19918a255a7aee
   VERSION_NAME: 0.2.0-beta.7
 jobs:
   windows:
