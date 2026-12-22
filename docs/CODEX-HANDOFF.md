@@ -44,8 +44,8 @@ found, all fixed since:
   when the VM is freed). Apps whose threads all ended closed the same way. An
   app's process now ends without destroying the VM (`process_ended`). The
   fixture's runs still destroy it, so this fault can return there, rarely.
-**Full gate 50987100665 (d68594c): build, both Windows jobs and app-reported
-passed on both hosts**, MediaPlayer included (its log read: no failure in the
+**Full gate 50987100665 (d68594c): green.** Both Windows jobs, app-reported (7 of
+7), app-regression (32 of 32) and the engine installer passed on both hosts, MediaPlayer included (its log read: no failure in the
 CPU and GPU passes). Desktop run 50987105031 (same commit) green on both hosts,
 with beta 5's engine.
 MediaPlayer, since the clock starts with the sound (2cbae59): 3 of 32 passes
@@ -61,6 +61,13 @@ only the Windows jobs of the branch on that run's build artifacts, and
 `diagnose_fixture` builds the test APKs again from the branch.
 The MediaPlayer step is `continue-on-error`: it is green even when its gate
 failed, so read its log or report.json, not the step's result.
+
+Next, each only with the owner's permission: merge this branch to main;
+installer-windows.yml on main with bundle_run=50987100665, stability_minutes=40
+and version 0.2.0.5; windows.yml on main with that engine pinned; the release
+pins and the identity check with screenshots (AGENTS.md); the stability line of
+RELEASE-NOTES-0.2.md, which still holds beta 5's measurement. The owner publishes;
+then scripts/owner/publish-update.py --tag v0.2.0-beta.6 on the owner's PC.
 
 Not in beta 6: v1-only (JAR) signatures, location, microphone, camera, ARM
 translation, a full CJK font, PdfRenderer, NativeActivity, ImageReader,
