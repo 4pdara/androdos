@@ -293,17 +293,25 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
             if geometry.is_file():
                 gx, gy, gw, gh = map(int, geometry.read_text().split())
                 record['geometry'] = [gx, gy, gw, gh]
-                shot = ui.capture(h, True)
-                for _ in range(20):  # the window opens with an animation: the picture is taken when it stands still
+                # The window (1280x800) is larger than the hosts' screen
+                # (1024x768), and the desktop's picture of a window can lack
+                # what lies outside the screen. No web page is shown here, so
+                # the whole window is read as it paints itself (GDI); the
+                # desktop's picture is checked where the screen reaches.
+                shot = ui.capture(h)
+                composed = ui.capture(h, True)
+                for _ in range(20):  # the window opens with an animation: the pictures are taken when it stands still
                     time.sleep(0.5)
-                    before, shot = shot, ui.capture(h, True)
+                    before, shot, composed = shot, ui.capture(h), ui.capture(h, True)
                     if shot == before:
                         break
                 (out / (name + '-placeholder.bmp')).write_bytes(shot)
+                (out / (name + '-placeholder-composed.bmp')).write_bytes(composed)
                 # The placeholder: the view's light grey, with text drawn on it.
                 inside = [bmp_pixel(shot, gx + x, gy + y) for x in range(10, max(11, gw - 10), 5) for y in range(10, 70, 2)]
                 record['placeholder_grey'] = bmp_pixel(shot, gx + gw // 2, gy + gh - 20)
                 record['placeholder_text_pixels'] = sum(1 for p in inside if p and max(p) < 128)
+                record['placeholder_composed_grey'] = bmp_pixel(composed, gx + 100, gy + 300)
         h = ui.window(5) or h
         if proc.poll() is None:
             ui.close(h)
@@ -359,6 +367,8 @@ def unavailable_checks(record, reason, failures, version=None):
     check(not any(l.startswith('ANDRODOS_WEBVIEW_JOB widened') for l in record['lines']), 'job widened without a runtime')
     unavailable = first(record['files'], 'unavailable') or ''
     check(('AndroDos WebView unavailable: ' + reason) in unavailable, 'the app was not told through onReceivedError: %r' % unavailable)
+    check(record.get('placeholder_composed_grey') and close_to(tuple(record['placeholder_composed_grey']), (244, 244, 244), 6),
+          'the desktop did not show the placeholder: %r' % (record.get('placeholder_composed_grey'),))
     check(record.get('placeholder_text_pixels', 0) > 20 and record.get('placeholder_grey') and close_to(tuple(record['placeholder_grey']), (244, 244, 244), 6),
           'the WebView did not show the install message: %r %r' % (record.get('placeholder_grey'), record.get('placeholder_text_pixels')))
 
