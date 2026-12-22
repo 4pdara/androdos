@@ -12,6 +12,7 @@ public partial class AppDetailsView : UserControl
 {
     private ManagedApp? currentApp;
     private string currentDataPath = string.Empty;
+    private AppPaths? currentPaths;
     private bool syncing;
 
     public AppDetailsView()
@@ -38,6 +39,8 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp, AppWindowMode>? WindowModeRequested;
     /// <summary>The user asked to forget the window size and position kept from earlier runs.</summary>
     public event Action<ManagedApp>? WindowResetRequested;
+    /// <summary>The user decided about the microphone, location or camera for the app.</summary>
+    public event Action<ManagedApp, AppDevice, DeviceDecision>? DeviceDecisionRequested;
 
     public void BindApp(
         ManagedApp app,
@@ -56,6 +59,7 @@ public partial class AppDetailsView : UserControl
             var info = app.Identity;
             var apkPath = paths.Apk(app.Sha256);
             currentDataPath = paths.Data(app);
+            currentPaths = paths;
 
             AppNameTitle.Text = app.DisplayName;
             var status = CompatibilityText.StatusOf(compatibility);
@@ -123,6 +127,7 @@ public partial class AppDetailsView : UserControl
             }
 
             BindWindowMode(app.WindowMode, windowPlacementSaved);
+            RefreshDevices();
 
             GraphicsOverrideCombo.SelectedIndex = graphicsOverride switch
             {
@@ -148,6 +153,75 @@ public partial class AppDetailsView : UserControl
             syncing = false;
         }
     }
+
+    /// <summary>Reads the decisions again: the engine's question may have been answered meanwhile.</summary>
+    public void RefreshDevices()
+    {
+        if (currentApp is not { } app || currentPaths is not { } paths) return;
+        try { BindDevices(DeviceAccess.Requested(ApkFiles.ReadManifest(paths.Apk(app.Sha256)).Permissions), DeviceAccess.Read(paths, app)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { BindDevices(null, null); }
+    }
+
+    /// <summary>The three devices: what the app asks for and what the user decided. Without the facts (a file that
+    /// cannot be read) nothing can be chosen.</summary>
+    public void BindDevices(IReadOnlySet<AppDevice>? requested, IReadOnlyDictionary<AppDevice, DeviceDecision>? decisions)
+    {
+        var before = syncing;
+        syncing = true;
+        try
+        {
+            foreach (var device in DeviceAccess.All)
+            {
+                var row = DeviceRow(device);
+                var known = requested is not null && decisions is not null;
+                var wanted = known && requested!.Contains(device);
+                var decision = known ? decisions![device] : DeviceDecision.Unasked;
+                row.Ask.IsChecked = wanted && decision == DeviceDecision.Unasked;
+                row.Allowed.IsChecked = wanted && decision == DeviceDecision.Allowed;
+                row.Denied.IsChecked = wanted && decision == DeviceDecision.Denied;
+                row.Choices.Visibility = wanted ? Visibility.Visible : Visibility.Collapsed;
+                row.Caption.Text = !known ? "לא ניתן לקרוא את ההחלטה השמורה."
+                    : !wanted ? "האפליקציה הזו לא מבקשת גישה, ולכן היא חסומה."
+                    : DeviceExplanation(decision);
+            }
+        }
+        finally { syncing = before; }
+    }
+
+    private static string DeviceExplanation(DeviceDecision decision) => decision switch
+    {
+        DeviceDecision.Allowed => "מותר כשהאפליקציה פועלת. אפשר לבטל בכל רגע, והביטול חל מהשימוש הבא.",
+        DeviceDecision.Denied => "חסום, והאפליקציה לא תישאל שוב.",
+        _ => "חסום עד שתחליטו: AndroDos ישאל בפעם הראשונה שהאפליקציה תבקש."
+    };
+
+    private (RadioButton Ask, RadioButton Allowed, RadioButton Denied, WrapPanel Choices, TextBlock Caption) DeviceRow(AppDevice device) => device switch
+    {
+        AppDevice.Microphone => (MicrophoneAskRadio, MicrophoneAllowedRadio, MicrophoneDeniedRadio, MicrophoneAccessChoices, MicrophoneAccessCaption),
+        AppDevice.Location => (LocationAskRadio, LocationAllowedRadio, LocationDeniedRadio, LocationAccessChoices, LocationAccessCaption),
+        _ => (CameraAskRadio, CameraAllowedRadio, CameraDeniedRadio, CameraAccessChoices, CameraAccessCaption)
+    };
+
+    private void DeviceRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (syncing || currentApp is null) return;
+        foreach (var device in DeviceAccess.All)
+        {
+            var row = DeviceRow(device);
+            var decision = sender == row.Ask ? DeviceDecision.Unasked : sender == row.Allowed ? DeviceDecision.Allowed
+                : sender == row.Denied ? DeviceDecision.Denied : (DeviceDecision?)null;
+            if (decision is null) continue;
+            row.Caption.Text = DeviceExplanation(decision.Value);
+            DeviceDecisionRequested?.Invoke(currentApp, device, decision.Value);
+        }
+    }
+
+    /// <summary>For the smoke run: the chosen decision of each device whose choices are on screen.</summary>
+    public string DeviceChoicesText => string.Join(' ', DeviceAccess.All.Select(x => (Device: x, Row: DeviceRow(x))).Where(x => x.Row.Choices.IsVisible)
+        .Select(x => DeviceAccess.EngineName(x.Device) + "=" + (x.Row.Allowed.IsChecked == true ? "allowed" : x.Row.Denied.IsChecked == true ? "denied"
+            : x.Row.Ask.IsChecked == true ? "ask" : "none")));
+    public FrameworkElement PermissionsCardElement => PermissionsCard;
+    public void BringPermissionsIntoView() => PermissionsCard.BringIntoView();
 
     private void BindWindowMode(AppWindowMode mode, bool placementSaved)
     {

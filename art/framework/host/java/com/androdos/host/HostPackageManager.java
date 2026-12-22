@@ -45,8 +45,9 @@ import java.util.List;
  * {@code initForUser} would point at {@code /data/user/0}. Results are copies,
  * because in-process Binder hands objects to the caller without parceling.
  *
- * <p>Permission checks follow {@link HostPermissions}. Signing
- * certificates are not reported yet (the package is verified before it runs).
+ * <p>Permission checks follow {@link HostPermissions}. The app's signing
+ * certificates are read from its APK when somebody first asks for them, not
+ * verified again: the manager verified the APK before it was installed.
  */
 final class HostPackageManager extends IPackageManager.Default {
     static final String DESCRIPTOR = "android.content.pm.IPackageManager";
@@ -57,6 +58,7 @@ final class HostPackageManager extends IPackageManager.Default {
     private final PackageParser.Package parsed;
     private final ApplicationInfo placed;
     private final HostWebViewProvider webview;
+    private boolean certified;
 
     /**
      * {@code placed} is the launcher's ApplicationInfo with the engine's paths
@@ -284,6 +286,22 @@ final class HostPackageManager extends IPackageManager.Default {
         return ours(packageName) ? applicationInfo(flags) : null;
     }
 
+    /** The app's signers (APK Signature Scheme v3, v2 or JAR), once; an app often checks its own. */
+    private void certificates() {
+        synchronized (parsed) {
+            if (certified || parsed.mSigningDetails != PackageParser.SigningDetails.UNKNOWN) {
+                return;
+            }
+            certified = true;
+            try {
+                PackageParser.collectCertificates(parsed, true);
+                HostLog.record("package.certificates scheme=" + parsed.mSigningDetails.signatureSchemeVersion);
+            } catch (PackageParser.PackageParserException | RuntimeException e) {
+                HostLog.record("package.certificates " + e);
+            }
+        }
+    }
+
     @Override
     public PackageInfo getPackageInfo(String packageName, long flags, int userId) {
         HostLog.record("package.getPackageInfo " + packageName + " flags=0x" + Long.toHexString(flags));
@@ -297,8 +315,11 @@ final class HostPackageManager extends IPackageManager.Default {
         if (!ours(packageName)) {
             return null;
         }
+        if ((flags & (PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES)) != 0) {
+            certificates();
+        }
         PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | MATCH_BOTH), 0L, 0L,
-                Collections.<String>emptySet(), states, 0);
+                HostPermissions.held(), states, 0);
         if (info == null) {
             return null;
         }

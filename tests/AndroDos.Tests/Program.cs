@@ -1070,6 +1070,43 @@ Test("engine version for reports: installer version, bundle, or not configured",
     Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
     return Task.CompletedTask;
 });
+Test("microphone, location, camera: asked by default, kept in the engine's file, only the devices the manifest requests", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "devices"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat\u202e");
+    var file = paths.DeviceAccess(app);
+    Assert(file == Path.Combine(paths.DataRoot, app.Id, "device-access.txt"));
+    string Shown() => string.Join(' ', DeviceAccess.Read(paths, app).OrderBy(x => x.Key).Select(x => x.Value));
+    Assert(!File.Exists(file) && Shown() == "Unasked Unasked Unasked");
+    DeviceAccess.Set(paths, app, AppDevice.Camera, DeviceDecision.Denied);
+    DeviceAccess.Set(paths, app, AppDevice.Microphone, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "microphone=allowed\ncamera=denied\n" && Shown() == "Allowed Unasked Denied");
+    DeviceAccess.Set(paths, app, AppDevice.Microphone, DeviceDecision.Unasked);
+    DeviceAccess.Set(paths, app, AppDevice.Location, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "location=allowed\ncamera=denied\n" && Shown() == "Unasked Allowed Denied");
+    // A file that is not as written decides nothing, as in the engine; the next decision replaces it.
+    foreach (var broken in new[] { "microphone=allowed", "microphone=allowed\r\n", "microphone=yes\n", "\n", "camera=denied\ncamera=allowed\n",
+                                   "microphone=allowed\nfiles=allowed\n", "location=allowed=x\n", new string('x', 300) + "\n" })
+    {
+        File.WriteAllText(file, broken);
+        Assert(Shown() == "Unasked Unasked Unasked", broken);
+    }
+    DeviceAccess.Set(paths, app, AppDevice.Camera, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "camera=allowed\n");
+    // Another process has the file open for a moment (the engine writing an answer): waited for.
+    var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    var release = Task.Run(async () => { await Task.Delay(100); held.Dispose(); });
+    Assert(Shown() == "Unasked Unasked Allowed");
+    await release;
+    Assert(DeviceAccess.Requested(["android.permission.CAMERA", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.INTERNET"])
+        .Order().SequenceEqual([AppDevice.Location, AppDevice.Camera]) && DeviceAccess.Requested(["RECORD_AUDIO"]).Count == 0);
+    Assert(DeviceAccess.All.All(x => DeviceAccess.Parse(DeviceAccess.EngineName(x)) == x));
+    DeviceAccess.WriteName(paths, app with { DisplayName = "Two\nlines" });
+    Assert(File.ReadAllText(paths.EngineAppName(app)) == "Twolines\n" + app.Identity.Package + "\n");
+    // Forgotten with the app.
+    Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
+});
 Test("window mode: automatic by default, stored by name, passed to the engine, kept by updates; a new mode or reset deletes the kept size", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "window modes"));

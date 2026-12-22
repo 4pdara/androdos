@@ -18,7 +18,7 @@ add_executable(androdos-tls-tests tests/tls_tests.cpp)
 target_link_libraries(androdos-tls-tests PRIVATE androdos_elf Threads::Threads)
 enable_testing()
 add_executable(androdos-system-path-tests ../tests/guest_system_path_test.cpp)
-add_executable(androdos-desktop-tests tests/desktop_tests.cpp src/desktop_text.cpp)
+add_executable(androdos-desktop-tests tests/desktop_tests.cpp src/desktop_text.cpp src/device_decisions.cpp)
 add_test(NAME desktop-requests COMMAND androdos-desktop-tests)
 add_test(NAME guest-system-path COMMAND androdos-system-path-tests)
 add_test(NAME elf-format COMMAND androdos-format-tests)
@@ -61,7 +61,7 @@ if(WIN32)
   # The icon and the name Task Manager shows for a running app (src/engine.rc).
   enable_language(RC)
   add_subdirectory(../art/windows/palette "${CMAKE_CURRENT_BINARY_DIR}/art-palette")
-  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp src/palette.cpp src/art_memmap.cpp src/art_dex.cpp src/webview_job.cpp src/file_pick.cpp src/desktop_request.cpp src/desktop_text.cpp src/gpu_diagnose.cpp src/engine.rc)
+  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp src/palette.cpp src/art_memmap.cpp src/art_dex.cpp src/webview_job.cpp src/file_pick.cpp src/desktop_request.cpp src/desktop_text.cpp src/device_access.cpp src/device_decisions.cpp src/gpu_diagnose.cpp src/engine.rc)
   add_dependencies(AndroDos.Engine androdos_art_palette_bridge)
   add_custom_command(TARGET AndroDos.Engine POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:androdos_art_palette_bridge> $<TARGET_FILE_DIR:AndroDos.Engine>
