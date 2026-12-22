@@ -411,6 +411,8 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostCameraService.SERVICE, new HostCameraService().asBinder());
             // WifiManager (ConnectBot's terminal service, matrix run 49369399500): Wi-Fi turned off.
             HostServiceManager.register(HostWifiManager.SERVICE, new HostWifiManager().asBinder());
+            // NsdManager (Meshtastic, once its arm64 library runs): nothing is found on the local network.
+            HostServiceManager.register(HostNsdManager.SERVICE, new HostNsdManager().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());
