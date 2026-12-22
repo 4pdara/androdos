@@ -262,6 +262,7 @@ final class HostDesktop {
             case "no-link": return hebrew ? "לא ניתן לפתוח את הקישור" : "The link cannot be opened";
             case "nothing": return hebrew ? "אין אפליקציה שיכולה לבצע את הפעולה" : "No app can do this";
             case "failed": return hebrew ? "הפעולה נכשלה" : "This did not work";
+            case "app-settings": return hebrew ? "את ההרשאות משנים ב‑AndroDos, בפרטי האפליקציה" : "Change permissions in AndroDos, in the app's details";
             case "settings": return hebrew ? "ההגדרה הזו לא קיימת ב‑AndroDos" : "AndroDos does not have this setting";
             default: return key;
         }

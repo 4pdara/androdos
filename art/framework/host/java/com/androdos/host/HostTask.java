@@ -161,7 +161,9 @@ final class HostTask {
                 // check; there is no such setting here, and the user is told.
                 HostLog.record("task.settings " + action);
                 answered(resultTo, resultWho, requestCode, HostDesktop.RESULT, null);
-                HostToast.show(HostDesktop.text("settings"));
+                // An app sends the user to its own page to allow what was denied.
+                HostToast.show(HostDesktop.text(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(action)
+                        ? "app-settings" : "settings"));
                 return ActivityManager.START_SUCCESS;
             }
             HostLog.record("task.startActivity unresolved " + intent);
