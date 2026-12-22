@@ -47,6 +47,7 @@ public final class WebViewActivity extends Activity {
     private int run;
     private boolean phase2, finished, detachedDone, finishWaiting, dialogsDone;
     private WebView decoder;
+    private final java.util.List<String> overridden = new java.util.ArrayList<>();
     private LinearLayout root;
 
     synchronized void record(String key, String value) {
@@ -236,10 +237,38 @@ public final class WebViewActivity extends Activity {
             record("policy_page", value);
             main.post(new Runnable() {
                 @Override public void run() {
-                    detachedDone = true;
-                    if (finishWaiting) {
-                        finishRun();
+                    // Two of the app's own loads at once, as a podcast's notes are shown: neither is a link the user followed.
+                    decoder.setWebViewClient(new WebViewClient() {
+                        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                            overridden.add(String.valueOf(request.getUrl()));
+                            return true;
+                        }
+                    });
+                    for (String text : new String[] {"one", "two"}) {
+                        decoder.loadDataWithBaseURL("https://127.0.0.1", "<!doctype html><title>" + text + "</title><script>"
+                                + "setTimeout(function(){Decoder.notes(document.title)},1500)</script>", "text/html", "utf-8", "about:blank");
                     }
+                }
+            });
+        }
+
+        /** The second load's page is there; now it follows a link of its own. */
+        @JavascriptInterface public void notes(final String title) {
+            main.post(new Runnable() {
+                @Override public void run() {
+                    record("own_loads", title + " overridden=" + overridden);
+                    overridden.clear();
+                    decoder.evaluateJavascript("location.href='https://127.0.0.1/link'", null);
+                    main.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            record("own_link", "overridden=" + overridden);
+                            decoder.setWebViewClient(new WebViewClient());
+                            detachedDone = true;
+                            if (finishWaiting) {
+                                finishRun();
+                            }
+                        }
+                    }, 1500);
                 }
             });
         }

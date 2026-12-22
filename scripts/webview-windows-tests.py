@@ -505,6 +505,9 @@ def webview_checks(record, number, runtime_version, failures):
     check(first(files, 'detached_attached') == '"true 20" attached=true', 'the same page after its view was attached: %r' % first(files, 'detached_attached'))
     # The policy blocked the provider's own address (once), and the calls went through at the page's.
     check(first(files, 'policy_page') == 'שלום 2 connect-src', 'a JavaScript interface under a Content-Security-Policy: %r' % first(files, 'policy_page'))
+    # The app's own loads never reach shouldOverrideUrlLoading, a link in the page does.
+    check(first(files, 'own_loads') == 'two overridden=[]' and first(files, 'own_link') == 'overridden=[https://127.0.0.1/link]',
+          'two loads of the app at once, then a link: %r %r' % (first(files, 'own_loads'), first(files, 'own_link')))
     # Under a policy that lets nothing through they went as prompts, which nobody saw.
     check(first(files, 'closed_page') == 'שלום 2 true connect-src', 'a JavaScript interface under connect-src none: %r' % first(files, 'closed_page'))
     page = 'file:///android_asset/dialogs.html'
