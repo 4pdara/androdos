@@ -292,7 +292,7 @@ final class HostPackageManager extends IPackageManager.Default {
             return null;
         }
         PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | MATCH_BOTH), 0L, 0L,
-                Collections.<String>emptySet(), states, 0);
+                HostPermissions.held(), states, 0);
         if (info == null) {
             return null;
         }

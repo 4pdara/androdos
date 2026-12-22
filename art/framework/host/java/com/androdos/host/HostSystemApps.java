@@ -294,8 +294,8 @@ final class HostSystemApps {
                 + " allow_in_power_save=" + new TreeSet<>(read.getAllowInPowerSave()));
     }
 
-    /** The platform's permissions (framework-res's manifest), then those the system apps define. */
-    private static void readPermissionDefinitions() {
+    /** The protection level of each permission in framework-res's manifest; empty when it cannot be read. */
+    static Map<String, Integer> platformLevels() {
         Map<String, Integer> platform = new HashMap<>();
         try {
             ApkAssets assets = ApkAssets.loadFromPath(FRAMEWORK);
@@ -324,6 +324,12 @@ final class HostSystemApps {
         } catch (Throwable e) {
             report("ANDRODOS_PLATFORM_PERMISSIONS unreadable " + e);
         }
+        return platform;
+    }
+
+    /** The platform's permissions, then those the system apps define. */
+    private static void readPermissionDefinitions() {
+        Map<String, Integer> platform = platformLevels();
         synchronized (LOCK) {
             levels.putAll(platform);
             for (SystemApp app : apps) {

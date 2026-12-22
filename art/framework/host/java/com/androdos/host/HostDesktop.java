@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * The Windows user's desktop for the app (art/framework/ACTIVITY-HOST.md,
@@ -47,9 +48,34 @@ final class HostDesktop {
     /** A descriptor for a file handle the engine gave this process, or -1. */
     private static native int adopt(long handle, boolean writable, boolean append);
 
-    private static String ask(String line) {
+    /** One request at a time: the engine answers in turn, some only after the user did. */
+    private static final ReentrantLock TURN = new ReentrantLock();
+
+    private static String send(String line) {
         byte[] answer = request(line.replace('\n', ' ').replace('\r', ' ').getBytes(StandardCharsets.UTF_8));
-        String text = answer == null ? "failed" : new String(answer, StandardCharsets.UTF_8);
+        return answer == null ? "failed" : new String(answer, StandardCharsets.UTF_8);
+    }
+
+    /** The answer to a request that needs no user; null when another one is being answered. */
+    static String askNow(String line) {
+        if (!TURN.tryLock()) {
+            return null;
+        }
+        try {
+            return send(line);
+        } finally {
+            TURN.unlock();
+        }
+    }
+
+    static String ask(String line) {
+        String text;
+        TURN.lock();
+        try {
+            text = send(line);
+        } finally {
+            TURN.unlock();
+        }
         int space = line.indexOf(' ');
         int end = text.indexOf(' ');
         HostLog.record("desktop." + (space < 0 ? line : line.substring(0, space)) + " " + (end < 0 ? text : text.substring(0, end)));
