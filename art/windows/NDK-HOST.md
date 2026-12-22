@@ -1185,9 +1185,13 @@ through the media host's AudioTrack (TRANSFER_SYNC writes on a thread of its
 own, as wilhelm's player feeds libaudioclient's AudioTrack); each consumed
 buffer is reported to the queue's callback, which runs the app's System V
 code after entering ELF code (`AndroDosArtVmEnterElfThread`); a pause, stop
-or flush keeps the unplayed rest of the buffer. Not given (an error result,
+or flush keeps the unplayed rest of the buffer. Audio recorders (beta 7) take
+the default microphone into a simple buffer queue of PCM (SLRecordItf,
+SLAndroidSimpleBufferQueueItf, SLAndroidConfigurationItf with the recording
+preset) through the host AudioRecord (art/framework/MEDIA-HOST.md, "The
+microphone"); without the user's decision Realize fails, as wilhelm's does. Not given (an error result,
 logged once as `ANDRODOS_OPENSLES unsupported=...`): other data sources and
-formats, audio recorders (Luanti's capture), MIDI, LED, vibra, 3D and effect
+formats, MIDI, LED, vibra, 3D and effect
 objects, stereo position, play-event markers.
 
 ### libstdc++.so

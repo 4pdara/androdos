@@ -224,3 +224,91 @@
  
  #include <system/audio.h>
  
+--- a/android_media_AudioRecord.cpp
++++ b/android_media_AudioRecord.cpp
+@@ -23,6 +23,7 @@
+ #include <android_os_Parcel.h>
+ #include <inttypes.h>
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <media/AudioRecord.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <nativehelper/ScopedUtfChars.h>
+@@ -829,50 +830,33 @@
+ // ----------------------------------------------------------------------------
+ static const JNINativeMethod gMethods[] = {
+         // name,               signature,  funcPtr
+-        {"native_start", "(II)I", (void *)android_media_AudioRecord_start},
+-        {"native_stop", "()V", (void *)android_media_AudioRecord_stop},
+-        {"native_setup", "(Ljava/lang/Object;Ljava/lang/Object;[IIIII[ILandroid/os/Parcel;JII)I",
+-         (void *)android_media_AudioRecord_setup},
+-        {"native_finalize", "()V", (void *)android_media_AudioRecord_finalize},
+-        {"native_release", "()V", (void *)android_media_AudioRecord_release},
+-        {"native_read_in_byte_array", "([BIIZ)I",
+-         (void *)android_media_AudioRecord_readInArray<jbyteArray>},
+-        {"native_read_in_short_array", "([SIIZ)I",
+-         (void *)android_media_AudioRecord_readInArray<jshortArray>},
+-        {"native_read_in_float_array", "([FIIZ)I",
+-         (void *)android_media_AudioRecord_readInArray<jfloatArray>},
+-        {"native_read_in_direct_buffer", "(Ljava/lang/Object;IZ)I",
+-         (void *)android_media_AudioRecord_readInDirectBuffer},
+-        {"native_get_buffer_size_in_frames", "()I",
+-         (void *)android_media_AudioRecord_get_buffer_size_in_frames},
+-        {"native_set_marker_pos", "(I)I", (void *)android_media_AudioRecord_set_marker_pos},
+-        {"native_get_marker_pos", "()I", (void *)android_media_AudioRecord_get_marker_pos},
+-        {"native_set_pos_update_period", "(I)I",
+-         (void *)android_media_AudioRecord_set_pos_update_period},
+-        {"native_get_pos_update_period", "()I",
+-         (void *)android_media_AudioRecord_get_pos_update_period},
+-        {"native_get_min_buff_size", "(III)I", (void *)android_media_AudioRecord_get_min_buff_size},
+-        {"native_getMetrics", "()Landroid/os/PersistableBundle;",
+-         (void *)android_media_AudioRecord_native_getMetrics},
+-        {"native_setInputDevice", "(I)Z", (void *)android_media_AudioRecord_setInputDevice},
+-        {"native_getRoutedDeviceIds", "()[I", (void *)android_media_AudioRecord_getRoutedDeviceIds},
+-        {"native_enableDeviceCallback", "()V",
+-         (void *)android_media_AudioRecord_enableDeviceCallback},
+-        {"native_disableDeviceCallback", "()V",
+-         (void *)android_media_AudioRecord_disableDeviceCallback},
+-        {"native_get_timestamp", "(Landroid/media/AudioTimestamp;I)I",
+-         (void *)android_media_AudioRecord_get_timestamp},
+-        {"native_get_active_microphones", "(Ljava/util/ArrayList;)I",
+-         (void *)android_media_AudioRecord_get_active_microphones},
+-        {"native_getPortId", "()I", (void *)android_media_AudioRecord_get_port_id},
+-        {"native_set_preferred_microphone_direction", "(I)I",
+-         (void *)android_media_AudioRecord_set_preferred_microphone_direction},
+-        {"native_set_preferred_microphone_field_dimension", "(F)I",
+-         (void *)android_media_AudioRecord_set_preferred_microphone_field_dimension},
+-        {"native_setLogSessionId", "(Ljava/lang/String;)V",
+-         (void *)android_media_AudioRecord_setLogSessionId},
+-        {"native_shareAudioHistory", "(Ljava/lang/String;J)I",
+-         (void *)android_media_AudioRecord_shareAudioHistory},
++        MAKE_JNI_NATIVE_METHOD("native_start", "(II)I", android_media_AudioRecord_start),
++        MAKE_JNI_NATIVE_METHOD("native_stop", "()V", android_media_AudioRecord_stop),
++        MAKE_JNI_NATIVE_METHOD("native_setup", "(Ljava/lang/Object;Ljava/lang/Object;[IIIII[ILandroid/os/Parcel;JII)I", android_media_AudioRecord_setup),
++        MAKE_JNI_NATIVE_METHOD("native_finalize", "()V", android_media_AudioRecord_finalize),
++        MAKE_JNI_NATIVE_METHOD("native_release", "()V", android_media_AudioRecord_release),
++        MAKE_JNI_NATIVE_METHOD("native_read_in_byte_array", "([BIIZ)I", android_media_AudioRecord_readInArray<jbyteArray>),
++        MAKE_JNI_NATIVE_METHOD("native_read_in_short_array", "([SIIZ)I", android_media_AudioRecord_readInArray<jshortArray>),
++        MAKE_JNI_NATIVE_METHOD("native_read_in_float_array", "([FIIZ)I", android_media_AudioRecord_readInArray<jfloatArray>),
++        MAKE_JNI_NATIVE_METHOD("native_read_in_direct_buffer", "(Ljava/lang/Object;IZ)I", android_media_AudioRecord_readInDirectBuffer),
++        MAKE_JNI_NATIVE_METHOD("native_get_buffer_size_in_frames", "()I", android_media_AudioRecord_get_buffer_size_in_frames),
++        MAKE_JNI_NATIVE_METHOD("native_set_marker_pos", "(I)I", android_media_AudioRecord_set_marker_pos),
++        MAKE_JNI_NATIVE_METHOD("native_get_marker_pos", "()I", android_media_AudioRecord_get_marker_pos),
++        MAKE_JNI_NATIVE_METHOD("native_set_pos_update_period", "(I)I", android_media_AudioRecord_set_pos_update_period),
++        MAKE_JNI_NATIVE_METHOD("native_get_pos_update_period", "()I", android_media_AudioRecord_get_pos_update_period),
++        MAKE_JNI_NATIVE_METHOD("native_get_min_buff_size", "(III)I", android_media_AudioRecord_get_min_buff_size),
++        MAKE_JNI_NATIVE_METHOD("native_getMetrics", "()Landroid/os/PersistableBundle;", android_media_AudioRecord_native_getMetrics),
++        MAKE_JNI_NATIVE_METHOD("native_setInputDevice", "(I)Z", android_media_AudioRecord_setInputDevice),
++        MAKE_JNI_NATIVE_METHOD("native_getRoutedDeviceIds", "()[I", android_media_AudioRecord_getRoutedDeviceIds),
++        MAKE_JNI_NATIVE_METHOD("native_enableDeviceCallback", "()V", android_media_AudioRecord_enableDeviceCallback),
++        MAKE_JNI_NATIVE_METHOD("native_disableDeviceCallback", "()V", android_media_AudioRecord_disableDeviceCallback),
++        MAKE_JNI_NATIVE_METHOD("native_get_timestamp", "(Landroid/media/AudioTimestamp;I)I", android_media_AudioRecord_get_timestamp),
++        MAKE_JNI_NATIVE_METHOD("native_get_active_microphones", "(Ljava/util/ArrayList;)I", android_media_AudioRecord_get_active_microphones),
++        MAKE_JNI_NATIVE_METHOD("native_getPortId", "()I", android_media_AudioRecord_get_port_id),
++        MAKE_JNI_NATIVE_METHOD("native_set_preferred_microphone_direction", "(I)I", android_media_AudioRecord_set_preferred_microphone_direction),
++        MAKE_JNI_NATIVE_METHOD("native_set_preferred_microphone_field_dimension", "(F)I", android_media_AudioRecord_set_preferred_microphone_field_dimension),
++        MAKE_JNI_NATIVE_METHOD("native_setLogSessionId", "(Ljava/lang/String;)V", android_media_AudioRecord_setLogSessionId),
++        MAKE_JNI_NATIVE_METHOD("native_shareAudioHistory", "(Ljava/lang/String;J)I", android_media_AudioRecord_shareAudioHistory),
+ };
+ 
+ // field names found in android/media/AudioRecord.java

@@ -55,6 +55,8 @@ namespace android {
 // The player's AudioSink (audio_output.cpp in the engine; the reference tool
 // gives its own).
 sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session);
+// The recorder (jni/media_recorder.cpp in the engine; none in the reference tool).
+sp<IMediaRecorder> AndroDosCreateMediaRecorder(const content::AttributionSourceState& client);
 
 // The Binder sides of the player interfaces: calls are direct here, no
 // transaction ever arrives (binder/IInterface.h).
@@ -405,7 +407,9 @@ private:
 
 class HostMediaPlayerService : public BnMediaPlayerService {
 public:
-    sp<IMediaRecorder> createMediaRecorder(const content::AttributionSourceState&) override { return nullptr; }
+    sp<IMediaRecorder> createMediaRecorder(const content::AttributionSourceState& client) override {
+        return AndroDosCreateMediaRecorder(client);
+    }
     sp<IMediaMetadataRetriever> createMetadataRetriever() override { return nullptr; }
     sp<IMediaPlayer> create(const sp<IMediaPlayerClient>& client, audio_session_t audioSessionId,
                             const content::AttributionSourceState&) override {

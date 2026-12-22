@@ -19,6 +19,7 @@ administrator is needed and nothing is written for other users.
 | Program (engine, runtime, Framework, run script, license, `install-manifest.json`) | `%LOCALAPPDATA%\Programs\AndroDos Engine` |
 | Apps' data (one folder per app, `run-app`'s data root) | `%LOCALAPPDATA%\AndroDos Engine\Apps` |
 | Apps' AppContainer profiles (`AndroDos.App.<id>`, made by the engine on an app's first run) | Windows: the user's registry (AppContainer mappings) and `%LOCALAPPDATA%\Packages\androdos.app.<id>` |
+| While an app that shows notifications runs: its name for Windows; and the user's own switch for it in Windows' settings | `HKCU\Software\Classes\AppUserModelId\AndroDos.App.<id>`, `HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\AndroDos.App.<id>` |
 | Start menu | `AndroDos Engine\Run an Android app (APK)` and `Uninstall AndroDos Engine` |
 | Uninstall entry | `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6153C2DA-76DB-4B7D-B624-629A6AA2D247}_is1` |
 
@@ -80,7 +81,8 @@ other run (gates, app matrix, WebView tests) stages the provider the same way.
 - **Uninstall** (Settings > Apps, or the Start menu entry) asks whether to
   delete the apps' data too (default **No**, keep). Kept data is found again by
   a later install. Deleting removes the data folder and every
-  `AndroDos.App.*` AppContainer profile (`DeleteAppContainerProfile`). Silent
+  `AndroDos.App.*` AppContainer profile (`DeleteAppContainerProfile`) and
+  notification key. Silent
   uninstall keeps the data unless `/DELETEDATA` is given (`/KEEPDATA` says
   it explicitly):
   `unins000.exe /VERYSILENT /DELETEDATA`. The uninstall log states the

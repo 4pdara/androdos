@@ -1008,6 +1008,14 @@ jobs:
       - name: Preview, read and photograph the test camera from an app (camera gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
         run: python scripts/camera-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-camera-results
+      # Microphone gate (art/framework/MEDIA-HOST.md, "The microphone"): the same
+      # fixture; refused before the user allowed it, then the engine's test
+      # tone through AudioRecord and MediaRecorder (AAC), closed while it
+      # records; and the runner's own microphone, or none. Runs even if an
+      # earlier gate failed.
+      - name: Record the engine's test tone in an app the user allowed (microphone gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        run: python scripts/microphone-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microphone-results
       # Location gate (art/framework/LOCATION-HOST.md): the location fixture gets
       # the engine's test position only after Yes, an approximate one with the
       # approximate permission alone, none after No or with location turned
@@ -1100,6 +1108,7 @@ jobs:
             artifacts/windows-media-player-results
             artifacts/windows-split-apk-results
             artifacts/windows-file-pick-results
+            artifacts/windows-microphone-results
             artifacts/windows-apps-results
             artifacts/windows-camera-results
             artifacts/windows-location-results

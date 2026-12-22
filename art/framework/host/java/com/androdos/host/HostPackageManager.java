@@ -82,7 +82,8 @@ final class HostPackageManager extends IPackageManager.Default {
      * such as VLC take the PC for a television), both orientations, a sound
      * output, and Wi-Fi, turned off ({@link HostWifiManager}). Location when
      * the engine offers the PC's ({@link HostLocationManager}), but no GPS
-     * receiver. A webcam is asked about only when an app asks ({@link HostCamera}).
+     * receiver. A microphone while Windows has one ({@link HostMicrophone}).
+     * A webcam is asked about only when an app asks ({@link HostCamera}).
      */
     private static final java.util.Set<String> FEATURES = new java.util.TreeSet<>(java.util.Arrays.asList(
             PackageManager.FEATURE_TOUCHSCREEN, PackageManager.FEATURE_FAKETOUCH,
@@ -94,6 +95,9 @@ final class HostPackageManager extends IPackageManager.Default {
         // android.software.webview: a WebView provider is installed.
         if (webview != null) {
             names.add(PackageManager.FEATURE_WEBVIEW);
+        }
+        if (HostMicrophone.present()) {
+            names.add(PackageManager.FEATURE_MICROPHONE);
         }
         if (HostLocationSource.available()) {
             names.add(PackageManager.FEATURE_LOCATION);

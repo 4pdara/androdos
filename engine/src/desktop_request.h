@@ -5,10 +5,13 @@
 // saving a file where the user chooses. The engine's part outside the
 // AppContainer. See desktop_request.cpp.
 #pragma once
+#include "clipboard.h"
+#include "notifications.h"
 #include <windows.h>
 #include <atomic>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -46,6 +49,8 @@ private:
     std::string save(const std::string& name);
     std::string open(const std::string& arguments);
     std::string device(const std::string& arguments);
+    std::string notifications(const std::string& arguments);
+    std::string clipboard(const std::string& arguments);
     void recall();
     void remember();
     std::filesystem::path home_;
@@ -60,6 +65,8 @@ private:
     struct File { std::wstring path; HANDLE handle = nullptr; };
     std::map<unsigned, File> files_;
     unsigned next_file_ = 0;
+    std::unique_ptr<NotificationBroker> notifications_;
+    std::unique_ptr<ClipboardBroker> clipboard_;
 };
 
 }  // namespace androdos

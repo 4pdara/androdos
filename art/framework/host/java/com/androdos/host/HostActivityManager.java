@@ -194,7 +194,7 @@ public final class HostActivityManager extends IActivityManager.Default {
     @Override
     public void setServiceForeground(android.content.ComponentName className, IBinder token, int id,
             android.app.Notification notification, int flags, int foregroundServiceType) {
-        HostServiceRecords.foreground(token, id);
+        HostServiceRecords.foreground(token, id, notification, flags);
     }
 
     @Override

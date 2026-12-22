@@ -355,6 +355,8 @@ final class Engine {
         } else if (kind == WebView2Native.EVENT_REQUEST) {
             // A request of a view that is gone: let it continue.
             WebView2Native.command(view, WebView2Native.OP_RESPOND, id, null, null, null, new int[] {0}, null, 0);
+        } else if (kind == WebView2Native.EVENT_DIALOG) {
+            WebView2Native.command(view, WebView2Native.OP_DIALOG, id, null, null, null, new int[] {0}, null, 0);
         }
     }
 }

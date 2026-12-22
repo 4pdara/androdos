@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'">
+</head>
+<body style="margin:0;background:#00c000">
+<script>
+// The app's object under a policy that lets no request through, then every
+// script dialog (WebChromeClient.onJs*), as WebViewActivity.Dialogs answers them.
+var blocked = [], text, big = new Array(30001).join('ש');
+addEventListener('securitypolicyviolation', function (e) { blocked.push(e.effectiveDirective); });
+try { text = Decoder.echo('שלום') + Decoder.echo(' 2') + ' ' + (Decoder.echo(big) === big); } catch (e) { text = e.name; }
+setTimeout(function () {
+  Decoder.closedPage(text + ' ' + blocked.join());
+  var answers = [alert('alert שלום') === undefined, confirm('sure?'), prompt('name?', 'דנה'), prompt('none?', 'x'), confirm('ask the user')];
+  addEventListener('beforeunload', function (e) { e.preventDefault(); e.returnValue = 'stay'; });
+  Decoder.dialogs(JSON.stringify(answers));
+}, 500);
+</script>
+</body>
+</html>

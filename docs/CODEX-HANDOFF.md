@@ -78,9 +78,20 @@ re-run the failed job (the test now tells them apart, on the branch).
 (written by separate agents; one full gate and windows.yml after all are merged):
 - Merged: the user's decision per app and device (art/framework/DEVICE-ACCESS.md),
   old apps (v1 signature, permissions held from installation, StrictJarFile;
-  scripts/old-app-windows-tests.py) and location (art/framework/LOCATION-HOST.md).
-- Being written: microphone; camera (beta 8); notifications, clipboard and WebView
-  dialogs; LocalSocket, NativeActivity and PdfRenderer.
+  scripts/old-app-windows-tests.py), location (art/framework/LOCATION-HOST.md),
+  app notifications as Windows toasts, the clipboard both ways
+  (art/framework/ACTIVITY-HOST.md) and web page dialogs (WEBVIEW-HOST.md). On a
+  hosted runner read `windows_took_them` in the report: a green run alone does not
+  prove that Windows showed a toast.
+- Merged too: the microphone (MEDIA-HOST.md, "The microphone"): AudioRecord,
+  MediaRecorder (AAC only, no AMR) and OpenSL ES; test source
+  ANDRODOS_MICROPHONE_TEST=1. OpenSL ES recording and the question for apps for
+  API 22 or older have no gate.
+- Being written: camera (beta 8); LocalSocket, NativeActivity and PdfRenderer.
+- Licences: the installers, the published betas included, carry no full list of
+  open source licences (the terms screen says it will come before the launch),
+  and FDK-AAC (decoder, now also encoder) asks for its full text and source and
+  grants no patent rights. Owner and lawyer: see LAUNCH-CHECKLIST.md.
 - Open: org.apache.http.legacy is absent (apps for API 27 or older that rely on it
   fail with NoClassDefFoundError; needs a pinned AOSP input). The privacy text
   (docs/legal/PRIVACY-DEVICES-DRAFT.he.md) needs a lawyer before publishing.

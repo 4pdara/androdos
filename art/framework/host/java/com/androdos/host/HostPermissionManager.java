@@ -59,6 +59,9 @@ final class HostPermissionManager extends IPermissionManager.Default {
     /** True once the user closed the question without deciding; a kept No is final, as on Android. */
     @Override
     public boolean shouldShowRequestPermissionRationale(String packageName, String permissionName, int deviceId, int userId) {
+        if (HostPermissions.notifications(permissionName, android.os.Process.myUid())) {
+            return HostNotifications.undecided();
+        }
         String device = HostPermissions.device(permissionName, android.os.Process.myUid());
         return device != null && !HostPermissions.beforeRuntimePermissions() && HostDeviceAccess.undecided(device);
     }
@@ -67,6 +70,9 @@ final class HostPermissionManager extends IPermissionManager.Default {
     public int getPermissionRequestState(String packageName, String permissionName, int deviceId) {
         if (HostPermissions.checkPackage(packageName, permissionName) == PackageManager.PERMISSION_GRANTED) {
             return Context.PERMISSION_REQUEST_STATE_GRANTED;
+        }
+        if (HostPermissions.notifications(permissionName, android.os.Process.myUid()) && HostNotifications.unasked()) {
+            return Context.PERMISSION_REQUEST_STATE_REQUESTABLE;
         }
         String device = HostPermissions.device(permissionName, android.os.Process.myUid());
         return device != null && HostDeviceAccess.UNASKED.equals(HostDeviceAccess.check(device))

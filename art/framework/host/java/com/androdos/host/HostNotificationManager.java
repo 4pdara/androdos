@@ -2,10 +2,13 @@
 package com.androdos.host;
 
 import android.app.INotificationManager;
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationChannelGroup;
+import android.app.NotificationManager;
 import android.content.pm.ParceledListSlice;
 import android.os.Binder;
+import android.os.Build;
 import android.os.IBinder;
 
 import java.util.ArrayList;
@@ -15,9 +18,10 @@ import java.util.Map;
 
 /**
  * Host side of {@code INotificationManager} ({@code notification}).
- * AndroDos does not show Android notifications yet (Windows notifications
- * are later work), so notifications are reported disabled for the app and
- * what it posts is recorded and dropped. The app's notification channels and
+ * What the app posts is shown as Windows notifications ({@link
+ * HostNotifications}); whether it may is the user's decision, and the app is
+ * told so. As on Android, a notification without its channel, or in a channel
+ * without importance, is not posted. The app's notification channels and
  * channel groups are kept as NotificationManagerService keeps them (created,
  * listed, looked up and deleted by id), so the lists are never null (the
  * default's null made Conversations' service fail at start); other calls keep
@@ -25,10 +29,16 @@ import java.util.Map;
  */
 final class HostNotificationManager extends INotificationManager.Default {
     static final String DESCRIPTOR = "android.app.INotificationManager";
+    private static HostNotificationManager installed;
     private final Binder binder = new Binder(DESCRIPTOR);
 
     HostNotificationManager() {
         binder.attachInterface(this, DESCRIPTOR);
+        installed = this;
+    }
+
+    static HostNotificationManager get() {
+        return installed;
     }
 
     @Override
@@ -38,13 +48,84 @@ final class HostNotificationManager extends INotificationManager.Default {
 
     @Override
     public boolean areNotificationsEnabled(String pkg) {
-        HostLog.record("notification.areNotificationsEnabled " + pkg);
-        return false;
+        boolean enabled = HostNotifications.enabled();
+        HostLog.record("notification.areNotificationsEnabled " + pkg + " " + enabled);
+        return enabled;
     }
 
     @Override
     public boolean areNotificationsEnabledForPackage(String pkg, int uid) {
-        return false;
+        return HostPermissions.ownUid(uid) && HostNotifications.enabled();
+    }
+
+    @Override
+    public int getPackageImportance(String pkg) {
+        return HostNotifications.enabled() ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_NONE;
+    }
+
+    @Override
+    public boolean canNotifyAsPackage(String callingPkg, String targetPkg, int userId) {
+        return callingPkg != null && callingPkg.equals(targetPkg);
+    }
+
+    // ---- Posting.
+
+    @Override
+    public void enqueueNotificationWithTag(String pkg, String opPkg, String tag, int id, Notification notification, int userId) {
+        post(pkg, opPkg, tag, id, notification, false);
+    }
+
+    /** The notification of a service that runs in the foreground (IActivityManager.setServiceForeground). */
+    void postForeground(int id, Notification notification) {
+        String own = HostActivityLauncher.packageName();
+        post(own, own, null, id, notification, true);
+    }
+
+    private void post(String pkg, String opPkg, String tag, int id, Notification notification, boolean service) {
+        if (pkg == null || notification == null) {
+            throw new IllegalArgumentException("null not allowed: pkg=" + pkg + " id=" + id + " notification=" + notification);
+        }
+        int importance;
+        boolean audible;
+        if (HostActivityLauncher.applicationInfo().targetSdkVersion >= Build.VERSION_CODES.O) {
+            NotificationChannel channel;
+            synchronized (this) {
+                channel = notification.getChannelId() == null ? null : channels.get(notification.getChannelId());
+            }
+            if (channel == null) {
+                HostLog.record("notification.noChannel");
+                return;
+            }
+            importance = channel.getImportance();
+            audible = channel.getSound() != null;
+        } else {
+            // Before channels: the notification's own priority and sound.
+            importance = notification.priority >= Notification.PRIORITY_HIGH ? NotificationManager.IMPORTANCE_HIGH
+                    : notification.priority == Notification.PRIORITY_DEFAULT ? NotificationManager.IMPORTANCE_DEFAULT
+                    : notification.priority == Notification.PRIORITY_LOW ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_MIN;
+            audible = (notification.defaults & Notification.DEFAULT_SOUND) != 0 || notification.sound != null;
+        }
+        if (importance == NotificationManager.IMPORTANCE_NONE) {
+            HostLog.record("notification.channelBlocked");
+            return;
+        }
+        HostNotifications.post(pkg, opPkg, tag, id, notification, importance, audible, service);
+    }
+
+    @Override
+    public void cancelNotificationWithTag(String pkg, String opPkg, String tag, int id, int userId) {
+        HostNotifications.cancel(tag, id, false);
+    }
+
+    @Override
+    public void cancelAllNotifications(String pkg, int userId) {
+        HostNotifications.cancelAll();
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public ParceledListSlice getAppActiveNotifications(String callingPkg, int userId) {
+        return new ParceledListSlice(HostNotifications.active());
     }
 
     private static long duration(int duration) {
@@ -161,6 +242,7 @@ final class HostNotificationManager extends INotificationManager.Default {
     @Override
     public synchronized void deleteNotificationChannel(String pkg, String channelId) {
         channels.remove(channelId);
+        HostNotifications.cancelChannel(channelId);
     }
 
     @Override

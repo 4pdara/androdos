@@ -115,9 +115,10 @@ decision is needed all the same. The app's process never sees the variable.
 ## Not here: recording video
 
 Recording needs an encoder that takes a camera's surface, which nothing in AndroDos
-has: `MediaRecorder`'s natives (or `MediaCodec.createInputSurface` over Media
-Foundation's H.264 encoder), an AAC encoder and an MP4 muxer, and the microphone of
-DEVICE-ACCESS.md. `ImageReader`'s producer side is what the encoder's surface could
+has: `MediaRecorder` records sound only (MEDIA-HOST.md, "The microphone"). It would
+need `MediaCodec.createInputSurface` or `MediaRecorder`'s video source over Media
+Foundation's H.264 encoder, and an MP4 file of picture and sound. `ImageReader`'s
+producer side is what the encoder's surface could
 be built on.
 
 ## Stages

@@ -3,9 +3,11 @@ package com.androdos.host;
 
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.AudioRecordingConfiguration;
 import android.media.AudioSystem;
 import android.media.IAudioFocusDispatcher;
 import android.media.IAudioService;
+import android.media.IRecordingConfigDispatcher;
 import android.media.PlayerBase;
 import android.media.audiopolicy.IAudioPolicyCallback;
 import android.os.Binder;
@@ -30,7 +32,9 @@ import java.util.List;
  * gain dispatched to the original AudioManager focus dispatcher as
  * MediaFocusControl does; there is no other Android app to share it with;</li>
  * <li>ringer mode normal, audio mode normal, music activity from the host
- * audio server (AudioSystem.isStreamActive).</li>
+ * audio server (AudioSystem.isStreamActive);</li>
+ * <li>the microphone's mute, and the app's own recordings with their
+ * callbacks ({@link HostMicrophone}).</li>
  * </ul>
  * UI sound effects stay off (the Settings default the original AudioManager
  * checks before playing one); a sound effect requested anyway is recorded and
@@ -264,6 +268,63 @@ final class HostAudioService extends IAudioService.Default {
     @Override
     public int getMode() {
         return AudioSystem.MODE_NORMAL;
+    }
+
+    // ------------------------------------------------------------- recording
+
+    /** The app's callbacks (AudioManager registers one for all of its own). */
+    private static final List<IRecordingConfigDispatcher> recordingCallbacks = new ArrayList<>();
+
+    @Override
+    public void setMicrophoneMute(boolean on, String callingPackage, int userId, String attributionTag) {
+        AudioSystem.muteMicrophone(on);
+        HostLog.record("audio.setMicrophoneMute " + on);
+    }
+
+    @Override
+    public boolean isMicrophoneMuted() {
+        return AudioSystem.isMicrophoneMuted();
+    }
+
+    @Override
+    public List<AudioRecordingConfiguration> getActiveRecordingConfigurations() {
+        return HostMicrophone.recordings();
+    }
+
+    @Override
+    public void registerRecordingCallback(IRecordingConfigDispatcher callback) {
+        synchronized (recordingCallbacks) {
+            unregisterRecordingCallback(callback);
+            if (callback != null) {
+                recordingCallbacks.add(callback);
+            }
+        }
+    }
+
+    @Override
+    public void unregisterRecordingCallback(IRecordingConfigDispatcher callback) {
+        synchronized (recordingCallbacks) {
+            for (int i = recordingCallbacks.size() - 1; i >= 0; i--) {
+                if (callback != null && recordingCallbacks.get(i).asBinder() == callback.asBinder()) {
+                    recordingCallbacks.remove(i);
+                }
+            }
+        }
+    }
+
+    /** A recording of the app started or stopped. */
+    static void recordingChanged(List<AudioRecordingConfiguration> now) {
+        List<IRecordingConfigDispatcher> callbacks;
+        synchronized (recordingCallbacks) {
+            callbacks = new ArrayList<>(recordingCallbacks);
+        }
+        for (IRecordingConfigDispatcher callback : callbacks) {
+            try {
+                callback.dispatchRecordingConfigChange(now);
+            } catch (RemoteException e) {
+                // In process: not reached.
+            }
+        }
     }
 
     // ------------------------------------------------------------- focus
