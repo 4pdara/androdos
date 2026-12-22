@@ -478,7 +478,8 @@ final class HostLegacyCamera extends HostCameraLoop {
         int[] larger = shown[0] * shown[1] >= taken[0] * taken[1] ? shown : taken;
         int rate = Math.max(1, number(parameters.get("preview-fps-range").split(",")[1]) / 1000);
         if (recordedSize != null) {
-            larger = recordedSize[0] * recordedSize[1] > larger[0] * larger[1] ? recordedSize : larger;
+            // A recorder's own camera has nobody else to see it.
+            larger = camera == null || recordedSize[0] * recordedSize[1] > larger[0] * larger[1] ? recordedSize : larger;
             rate = Math.max(rate, recordedSize[2]);
         }
         return new int[] {larger[0], larger[1], rate};

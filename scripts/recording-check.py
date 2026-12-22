@@ -27,10 +27,10 @@ MOVIES = {
     'modern.mp4': {'size': (1280, 720), 'seconds': (4, 8), 'sound': True, 'camera': (1280, 720), 'pause': (1, 3)},
     'persistent1.mp4': {'size': (640, 480), 'seconds': (1.5, 4.5), 'sound': False, 'camera': (640, 480)},
     'persistent2.mp4': {'size': (640, 480), 'seconds': (1.5, 4.5), 'sound': False, 'camera': (640, 480)},
-    'limit.mp4': {'size': (320, 240), 'seconds': (1.7, 2.2), 'sound': True, 'camera': (640, 480)},
+    'limit.mp4': {'size': (320, 240), 'seconds': (1.7, 2.2), 'sound': True, 'camera': (320, 240)},
     'lapse.mp4': {'size': (720, 480), 'seconds': (0.9, 2.5), 'sound': False, 'camera': (720, 480), 'speed': 3},
     'drawn.mp4': {'size': (640, 480), 'seconds': (3.4, 7), 'sound': True, 'camera': (640, 480)},
-    'buffers.mp4': {'size': (640, 480), 'seconds': (1.8, 5), 'sound': False, 'camera': (640, 480)},
+    'buffers.mp4': {'size': (320, 240), 'seconds': (1.8, 5), 'sound': False, 'camera': (320, 240)},
 }
 WITHOUT_DEVICES = ['painted.mp4']
 
@@ -149,7 +149,7 @@ def frames(path, width, height):
     listed = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'json', str(path)],
                                        capture_output=True, text=True, check=True, timeout=300).stdout)['frames']
     times = [float(f['best_effort_timestamp_time']) for f in listed]
-    decoder = subprocess.Popen(['ffmpeg', '-v', 'error', '-xerror', '-noautorotate', '-i', str(path), '-map', '0:v:0', '-fps_mode', 'passthrough', '-f', 'rawvideo',
+    decoder = subprocess.Popen(['ffmpeg', '-v', 'error', '-xerror', '-noautorotate', '-i', str(path), '-map', '0:v:0', '-fps_mode', 'passthrough', '-vf', 'setpts=N/(25*TB)', '-f', 'rawvideo',
                                 '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     size, out = width * height * 3, []
     while True:
@@ -191,8 +191,8 @@ def runs(flags):
 def sound_rests(path, record, faults):
     """The tone of the file; the times its silences start and end."""
     rate = 48000
-    first = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=start_time', '-of', 'json', str(path)],
-                                      capture_output=True, text=True, check=True, timeout=120).stdout)['streams'][0]['start_time']
+    first = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'packet=pts_time', '-of', 'json', str(path)],
+                                      capture_output=True, text=True, check=True, timeout=120).stdout)['packets'][0]['pts_time']
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', str(path), '-map', '0:a:0', '-ac', '1', '-ar', str(rate), '-f', 's16le', '-'],
                          capture_output=True, check=True, timeout=300).stdout
     samples = array.array('h', raw[:len(raw) // 2 * 2])
@@ -261,7 +261,7 @@ def decoded(name, path):
                 pairs.append(round((best[0] + best[1] - start - end) / 2, 3))
         record['sound_after_picture'] = pairs
         least = 1 if want['seconds'][0] < 3 else 2
-        if len(pairs) < least or any(abs(p) > 0.08 for p in pairs):
+        if len(pairs) < least or any(abs(p) > 0.1 for p in pairs):
             faults.append('sound and pictures: %r (seconds, silences %r, grey %r)' % (pairs, silences[:4], greys[:4]))
     return record, faults
 

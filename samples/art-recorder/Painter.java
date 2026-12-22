@@ -30,6 +30,7 @@ final class Painter implements AutoCloseable {
     private final int program;
     private final FloatBuffer corners = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer();
     private final float[] turn = new float[16];
+    private long newest = Long.MIN_VALUE;
 
     Painter(Surface surface) {
         int[] version = new int[2];
@@ -73,7 +74,8 @@ final class Painter implements AutoCloseable {
         return texture;
     }
 
-    void draw() {
+    /** False when the picture was drawn before: the encoder takes no time twice. */
+    boolean draw() {
         texture.updateTexImage();
         texture.getTransformMatrix(turn);
         GLES20.glViewport(0, 0, 640, 480);
@@ -83,10 +85,14 @@ final class Painter implements AutoCloseable {
         GLES20.glVertexAttribPointer(place, 2, GLES20.GL_FLOAT, false, 0, corners);
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "turn"), 1, false, turn, 0);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
-        EGLExt.eglPresentationTimeANDROID(display, window, texture.getTimestamp());
+        long time = texture.getTimestamp();
+        EGLExt.eglPresentationTimeANDROID(display, window, time);
         if (!EGL14.eglSwapBuffers(display, window)) {
             throw new IllegalStateException("eglSwapBuffers " + EGL14.eglGetError());
         }
+        boolean another = time > newest;
+        newest = time;
+        return another;
     }
 
     @Override

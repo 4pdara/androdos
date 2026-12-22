@@ -31,6 +31,8 @@ final class Encoders {
     private static final String AVC = MediaFormat.MIMETYPE_VIDEO_AVC;
     private static final String AAC = MediaFormat.MIMETYPE_AUDIO_AAC;
     private static final int RATE = 48000;
+    private static final int WIDTH = 320;  // of buffers()
+    private static final int HEIGHT = 240;
     private final RecorderActivity activity;
     private String encoder;  // for H.264
 
@@ -175,8 +177,8 @@ final class Encoders {
         }
     }
 
-    private MediaCodec pictureEncoder(int color) throws Exception {
-        MediaFormat format = MediaFormat.createVideoFormat(AVC, 640, 480);
+    private MediaCodec pictureEncoder(int color, int width, int height) throws Exception {
+        MediaFormat format = MediaFormat.createVideoFormat(AVC, width, height);
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, color);
         format.setInteger(MediaFormat.KEY_BIT_RATE, 2000000);
         format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
@@ -189,7 +191,7 @@ final class Encoders {
     /** The camera's pictures drawn with OpenGL ES to the encoder's Surface, and the microphone. */
     private String drawn() throws Exception {
         Movie movie = new Movie(activity.movie("drawn.mp4").getPath(), 2);
-        MediaCodec codec = pictureEncoder(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        MediaCodec codec = pictureEncoder(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface, 640, 480);
         Surface input = codec.createInputSurface();
         codec.start();
         Sound sound = new Sound(movie);
@@ -213,8 +215,7 @@ final class Encoders {
                     if (!arrived.tryAcquire(20, TimeUnit.SECONDS)) {
                         return "no picture after " + drawn;
                     }
-                    painter.draw();
-                    drawn++;
+                    drawn += painter.draw() ? 1 : 0;
                     output.take(false);
                 }
             }
@@ -267,6 +268,7 @@ final class Encoders {
             record.startRecording();
             AudioTimestamp time = new AudioTimestamp();
             long frames = 0;
+            boolean ended = false;
             for (boolean last = false; !last;) {
                 int index = codec.dequeueInputBuffer(10000);
                 if (index >= 0) {
@@ -280,11 +282,11 @@ final class Encoders {
                     codec.queueInputBuffer(index, 0, bytes, at / 1000, last ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
                     frames += bytes / 2;
                 }
-                output.take(false);
+                ended = output.take(false);
             }
             record.stop();
             record.release();
-            if (!output.take(true)) {
+            if (!ended && !output.take(true)) {
                 throw new IllegalStateException("the AAC encoder did not end");
             }
             codec.release();
@@ -294,11 +296,11 @@ final class Encoders {
     /** Pictures of an ImageReader copied to the encoder's own input images. */
     private String buffers() throws Exception {
         Movie movie = new Movie(activity.movie("buffers.mp4").getPath(), 1);
-        MediaCodec codec = pictureEncoder(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+        MediaCodec codec = pictureEncoder(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible, WIDTH, HEIGHT);
         codec.start();
         Output output = new Output(codec, movie);
         int given = 0;
-        try (ImageReader reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 4); Eye eye = new Eye(activity, reader.getSurface())) {
+        try (ImageReader reader = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.YUV_420_888, 4); Eye eye = new Eye(activity, reader.getSurface())) {
             for (long end = System.nanoTime() + 2500000000L; System.nanoTime() < end;) {
                 output.take(false);
                 Image image = reader.acquireNextImage();
@@ -312,7 +314,7 @@ final class Encoders {
                     continue;
                 }
                 copy(image, codec.getInputImage(index));
-                codec.queueInputBuffer(index, 0, 640 * 480 * 3 / 2, image.getTimestamp() / 1000, 0);
+                codec.queueInputBuffer(index, 0, WIDTH * HEIGHT * 3 / 2, image.getTimestamp() / 1000, 0);
                 image.close();
                 given++;
             }
@@ -330,8 +332,8 @@ final class Encoders {
         for (int p = 0; p < 3; p++) {
             Image.Plane source = from.getPlanes()[p];
             Image.Plane target = to.getPlanes()[p];
-            int width = p == 0 ? 640 : 320;
-            int height = p == 0 ? 480 : 240;
+            int width = p == 0 ? WIDTH : WIDTH / 2;
+            int height = p == 0 ? HEIGHT : HEIGHT / 2;
             byte[] row = new byte[width * source.getPixelStride()];
             byte[] line = new byte[width * target.getPixelStride()];
             ByteBuffer in = source.getBuffer();

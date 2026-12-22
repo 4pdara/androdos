@@ -147,6 +147,11 @@ final class Recorders {
                 final Camera camera = Camera.open(0);
                 SurfaceTexture nowhere = new SurfaceTexture(0);
                 try {
+                    Camera.Parameters parameters = camera.getParameters();
+                    parameters.setPreviewSize(720, 480);
+                    parameters.setPictureSize(720, 480);
+                    parameters.setRecordingHint(true);
+                    camera.setParameters(parameters);
                     camera.setPreviewTexture(nowhere);
                     camera.startPreview();
                     camera.unlock();
