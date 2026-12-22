@@ -62,12 +62,14 @@ only the Windows jobs of the branch on that run's build artifacts, and
 The MediaPlayer step is `continue-on-error`: it is green even when its gate
 failed, so read its log or report.json, not the step's result.
 
-Next, each only with the owner's permission: merge this branch to main;
-installer-windows.yml on main with bundle_run=50987100665, stability_minutes=40
-and version 0.2.0.5; windows.yml on main with that engine pinned; the release
-pins and the identity check with screenshots (AGENTS.md); the stability line of
-RELEASE-NOTES-0.2.md, which still holds beta 5's measurement. The owner publishes;
-then scripts/owner/publish-update.py --tag v0.2.0-beta.6 on the owner's PC.
+**Beta 6 is ready to publish** (22 December 2026), on main; only the owner's word is
+missing. Engine installer run 51021857422 (after the installer test learned to tell
+Windows' own packages from ours), stability in run 51009497177, desktop run
+51027161574 with the open source licences (packaging/THIRD-PARTY-NOTICES.txt), green
+on both hosts; identity checked there in the reports and screenshots. Publish with
+"Publish the beta pre-release (manual)", then the update signing on the owner's PC.
+The terms screen still says "approved by a lawyer, 21 December 2026"; one sentence
+of it, on the licences, changed after that approval.
 
 Not in beta 6: v1-only (JAR) signatures, location, microphone, camera, ARM
 translation, a full CJK font, PdfRenderer, NativeActivity, ImageReader,
