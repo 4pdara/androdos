@@ -27,6 +27,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <ctime>
 #include <cerrno>
 #include <cmath>
 #include <condition_variable>
@@ -299,6 +300,16 @@ std::string files(const std::string& directory) {
     NEED(pread(fd, &back, 4, 4) == 4 && back == 99);
     close(fd);
     NEED(unlink(path.c_str()) == 0 && access(path.c_str(), F_OK) == -1 && errno == ENOENT);
+    char cwd[256];
+    const int root = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    NEED(getcwd(cwd, sizeof cwd) && std::string(cwd) == "/" && root >= 0);
+    NEED(mkdir((directory + "/inner").c_str(), 0700) == 0 && chdir((directory + "/inner/../inner").c_str()) == 0);
+    const int inside = open("here", O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
+    NEED(getcwd(cwd, sizeof cwd) && directory + "/inner" == cwd && inside >= 0 && access((directory + "/inner/here").c_str(), F_OK) == 0);
+    close(inside);
+    NEED(chdir("here") == -1 && errno == ENOTDIR && chdir("nowhere") == -1 && errno == ENOENT && unlink("here") == 0);
+    NEED(fchdir(root) == 0 && getcwd(cwd, sizeof cwd) && std::string(cwd) == "/" && rmdir((directory + "/inner").c_str()) == 0);
+    close(root);
     struct utsname name {};
     NEED(uname(&name) == 0 && std::string(name.machine) == "aarch64");
     return kOk;
@@ -379,6 +390,19 @@ std::string signals() {
     NEED(load(reinterpret_cast<uint64_t>(none) + 8) == 1234 && g_signals == 1 && g_fault == reinterpret_cast<uintptr_t>(none) + 8);
     munmap(none, 4096);
     NEED(sigaction(SIGSEGV, &old, nullptr) == 0);
+    // A POSIX timer: bionic's own thread waits for its signal and calls back.
+    static std::atomic<int> ticks;
+    ticks = 0;
+    sigevent event{};
+    event.sigev_notify = SIGEV_THREAD;
+    event.sigev_value.sival_int = 5;
+    event.sigev_notify_function = [](sigval value) { ticks += value.sival_int; };
+    timer_t timer{};
+    NEED(timer_create(CLOCK_MONOTONIC, &event, &timer) == 0);
+    itimerspec every{{0, 5000000}, {0, 5000000}}, left{};
+    NEED(timer_settime(timer, 0, &every, nullptr) == 0);
+    for (int i = 0; i < 400 && ticks < 15; ++i) usleep(5000);
+    NEED(ticks >= 15 && timer_gettime(timer, &left) == 0 && left.it_interval.tv_nsec == 5000000 && timer_delete(timer) == 0);
     return kOk;
 }
 std::string code() {
