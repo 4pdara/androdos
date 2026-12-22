@@ -1326,3 +1326,21 @@ Match 3, Easter Eggs, Organic Maps, 2048 Open Fun Game and Mindustry. The
 gate's `app_reported` input smoke-runs them with the matrix's scripts (CPU
 and GPU passes, both hosts), as a report and not a gate; it never runs the
 50 apps of the matrix. An app that still fails waits for the next report.
+
+First run, 22 December 2026 (run 50963639760, the engine of `3f197e1` on the
+build of `c374be5`; diagnostics, not release evidence):
+
+| App | Windows Server 2022 | Windows Server 2025 | What the screenshots show |
+| --- | --- | --- | --- |
+| 2048 Open Fun Game | passed (CPU, GPU) | passed (CPU, GPU) | the board; a key moved it |
+| Match 3 | passed | passed | the menu with its emoji; the click fell between buttons, so no game was played |
+| Mindustry | passed | passed | the main menu; no level was played |
+| Easter Eggs | passed | passed | the welcome dialog over the list |
+| Organic Maps | passed | passed | the first download screen, in Hebrew; no map (no network in the run) |
+| Webmini | ran, not usable | ran, not usable | its own "WebView is not supported" dialog |
+| Open Grind | ended (callback got a Java null) | its own error page; CPU pass blank | no page |
+
+The 2022 host has a WebView2 Runtime below the engine's minimum. Webmini and
+Open Grind both ask AndroidX for DOCUMENT_START_SCRIPT, which the provider
+lacked; it has it since `33b6e1c`, and since then the job updates the host's
+runtime first and plays Match 3.
