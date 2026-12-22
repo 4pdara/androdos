@@ -28,6 +28,7 @@
 #include <tuple>
 #include <vector>
 #include "webview_job.h"
+#include "camera.h"
 #include "desktop_request.h"
 #include "location.h"
 #include "file_pick.h"
@@ -857,6 +858,12 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         try { desktop = std::make_unique<DesktopRequests>(own.parent_path().parent_path()); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_DESKTOP unavailable reason=\"" << error.what() << "\"\n"; }
     }
+    // run-app: the webcam, for an app the user allowed the camera (camera.cpp).
+    std::unique_ptr<CameraBroker> camera;
+    if (app && profile) {
+        try { camera = std::make_unique<CameraBroker>(own.parent_path().parent_path()); }
+        catch (const std::exception& error) { std::cerr << "ANDRODOS_CAMERA unavailable reason=\"" << error.what() << "\"\n"; }
+    }
     // run-app: the PC's microphone, once the user allowed it (microphone.cpp).
     std::unique_ptr<MicrophoneBroker> microphone;
     if (app && profile) {
@@ -881,6 +888,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (webview) { inherited.push_back(webview->request_for_child()); inherited.push_back(webview->granted_for_child()); }
     if (picker) { inherited.push_back(picker->request_for_child()); inherited.push_back(picker->done_for_child()); }
     if (desktop) { inherited.push_back(desktop->requests_for_child()); inherited.push_back(desktop->answers_for_child()); }
+    if (camera) { inherited.push_back(camera->requests_for_child()); inherited.push_back(camera->answers_for_child()); }
     if (microphone) for (HANDLE handle : microphone->handles_for_child()) inherited.push_back(handle);
     if (location) { inherited.push_back(location->commands_for_child()); inherited.push_back(location->records_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
@@ -906,6 +914,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     std::vector<std::wstring> extra = webview ? webview->environment() : std::vector<std::wstring>{};
     if (picker) { const auto entries = picker->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (desktop) { const auto entries = desktop->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
+    if (camera) { const auto entries = camera->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (microphone) { const auto entries = microphone->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (location) { const auto entries = location->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, extra);
@@ -927,6 +936,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (webview) webview->start(info.dwProcessId);
         if (picker) picker->start();
         if (desktop) desktop->start(process.get());
+        if (camera) camera->start(process.get());
         if (microphone) microphone->start();
         if (location) location->start();
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
@@ -941,6 +951,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (webview) { webview->finish(); last_webview = webview->report_json(); }
         if (picker) picker->finish();
         if (desktop) desktop->finish();
+        if (camera) camera->finish();
         if (microphone) microphone->finish();
         if (location) location->finish();
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");

@@ -403,6 +403,8 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostMediaSessionService.SERVICE, new HostMediaSessionService().asBinder());
             // LocationManager (Organic Maps' application, matrix run 49305481314): the PC's location, through the engine.
             HostServiceManager.register(HostLocationManager.SERVICE, new HostLocationManager().asBinder());
+            // CameraManager: the PC's webcam, through the engine (art/framework/CAMERA-HOST.md).
+            HostServiceManager.register(HostCameraService.SERVICE, new HostCameraService().asBinder());
             // WifiManager (ConnectBot's terminal service, matrix run 49369399500): Wi-Fi turned off.
             HostServiceManager.register(HostWifiManager.SERVICE, new HostWifiManager().asBinder());
             // Apps see the volume where Android has it; the guest mount

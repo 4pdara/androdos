@@ -131,6 +131,7 @@ jobs:
         run: |
           python3 scripts/picker-fixture.py --output artifacts/windows-resource-apk/picker
           python3 scripts/apps-fixture.py --output artifacts/windows-resource-apk/apps
+          python3 scripts/camera-fixture.py --output artifacts/windows-resource-apk/camera
       - name: Build and officially sign the location fixture (precise and approximate location)
         run: python3 scripts/location-fixture.py --output artifacts/windows-resource-apk/location
       - name: Build the old app fixture and sign it with a JAR (v1) signature alone (target API 22, and API 30 to be refused)
@@ -1000,6 +1001,13 @@ jobs:
       - name: Run what real apps do, driven from outside (app patterns gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
         run: python scripts/apps-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-apps-results
+      # Camera gate (art/framework/CAMERA-HOST.md): an app without the user's
+      # decision gets no camera; with it, the right pictures of the engine's
+      # test source (the runners have no webcam), closed with the app. Runs
+      # even if an earlier gate failed.
+      - name: Preview, read and photograph the test camera from an app (camera gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        run: python scripts/camera-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-camera-results
       # Microphone gate (art/framework/MEDIA-HOST.md, "The microphone"): the same
       # fixture; refused before the user allowed it, then the engine's test
       # tone through AudioRecord and MediaRecorder (AAC), closed while it
@@ -1102,6 +1110,7 @@ jobs:
             artifacts/windows-file-pick-results
             artifacts/windows-microphone-results
             artifacts/windows-apps-results
+            artifacts/windows-camera-results
             artifacts/windows-location-results
             artifacts/windows-old-app-results
             artifacts/windows-microg-results

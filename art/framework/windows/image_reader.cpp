@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// android.media.ImageReader (art/framework/CAMERA-HOST.md): the natives of
+// android_media_ImageReader.cpp over a queue of the compositor
+// (framework_surface.cpp) whose frames come here instead of to a window. The
+// app draws into the reader's Surface as into any other (Canvas, OpenGL ES, a
+// video decoder), or the camera puts its pictures in (image_reader.h).
+//
+// Planes are as Android_getLockedImageInfo gives them for the buffers most
+// phones have: YUV_420_888 is one Y plane and V, U in turn (pixel stride 2,
+// row stride the width), YV12 three planes, RGBA one, JPEG one plane of
+// exactly the file's bytes. A PRIVATE image has no planes.
+//
+// A reader keeps no more than its maxImages and one more. A camera's picture
+// that does not fit is refused (the camera drops it, as one that finds no free
+// buffer); another producer does not wait here, its oldest unread frame goes.
+// There is no HardwareBuffer behind an image: getHardwareBuffer answers null.
+#include "image_reader.h"
+#include "../../windows/java/framework_gpu.h"
+#include "../../../engine/src/camera_frame.h"
+#include <nativehelper/jni_macros.h>
+#include <system/graphics.h>
+#include <ui/PublicFormat.h>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <vector>
+
+namespace {
+constexpr jint kSuccess=0,kNoBuffers=1,kMaxImages=2;  // ACQUIRE_*
+
+struct Picture {
+    int width=0,height=0;int64_t time_ns=0;
+    std::vector<uint8_t> bytes;  // empty for a PRIVATE image
+    bool detached=false;
+};
+struct Reader {
+    std::mutex lock;
+    AndroDosImageFormat format{};
+    int most=1,held=0;bool closed=false;
+    std::deque<std::unique_ptr<Picture>> waiting;
+    std::vector<std::unique_ptr<Picture>> spare;  // their memory is used again
+    jobject weak=nullptr;                         // WeakReference<ImageReader>
+    void* queue=nullptr;                          // the reader's reference to its queue, until it closes
+};
+using ReaderRef=std::shared_ptr<Reader>;
+
+jfieldID reader_context=nullptr,image_buffer=nullptr,image_time=nullptr,image_dataspace=nullptr,image_transform=nullptr,image_scaling=nullptr;
+jmethodID reader_post=nullptr,plane_ctor=nullptr;
+jclass reader_class=nullptr,plane_class=nullptr;
+
+void throw_new(JNIEnv* env,const char* type,const char* message) {
+    if(jclass c=env->FindClass(type)){env->ThrowNew(c,message);env->DeleteLocalRef(c);}
+}
+const AndroDosNativeWindowBridge* window_bridge() {
+    static const AndroDosNativeWindowBridge* bridge=[]()->const AndroDosNativeWindowBridge* {
+        HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+        using Get=const AndroDosNativeWindowBridge* (*)();
+        auto get=vm?reinterpret_cast<Get>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmNativeWindowBridge"))):nullptr;
+        return get?get():nullptr;
+    }();
+    return bridge;
+}
+bool yuv(int format){return format==HAL_PIXEL_FORMAT_YCbCr_420_888 || format==HAL_PIXEL_FORMAT_YCrCb_420_SP;}
+bool opaque(int format){return format==HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED;}
+int bytes_per_pixel(int format) {
+    switch(format) {
+        case HAL_PIXEL_FORMAT_RGBA_8888: case HAL_PIXEL_FORMAT_RGBX_8888: return 4;
+        case HAL_PIXEL_FORMAT_RGB_888: return 3;
+        case HAL_PIXEL_FORMAT_RGB_565: return 2;
+        default: return 0;
+    }
+}
+
+// ---- Producers.
+
+// Where the next picture goes; null if there is no room. make fills it.
+template<typename Make> int post(JNIEnv* env,Reader& reader,int width,int height,int64_t time_ns,bool drop_oldest,Make make) {
+    std::unique_ptr<Picture> picture;
+    const auto full=[&]{return reader.held+static_cast<int>(reader.waiting.size())>reader.most;};
+    {
+        std::lock_guard<std::mutex> hold(reader.lock);
+        if(reader.closed || (full() && !drop_oldest))return 0;
+        if(!reader.spare.empty()){picture=std::move(reader.spare.back());reader.spare.pop_back();}
+    }
+    try {
+        if(!picture)picture=std::make_unique<Picture>();
+        picture->width=width;picture->height=height;picture->time_ns=time_ns;picture->detached=false;
+        make(picture->bytes);
+    } catch(const std::bad_alloc&){return 0;}
+    jobject target=nullptr;
+    {
+        std::lock_guard<std::mutex> hold(reader.lock);
+        if(reader.closed)return 0;
+        while(full() && !reader.waiting.empty())reader.waiting.pop_front();
+        if(full())return 0;  // the app holds every image
+        reader.waiting.push_back(std::move(picture));
+        target=env->NewLocalRef(reader.weak);
+    }
+    env->CallStaticVoidMethod(reader_class,reader_post,target);
+    if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+    env->DeleteLocalRef(target);
+    return 1;
+}
+size_t yv12_stride(int width){return (static_cast<size_t>(width)+15)&~size_t{15};}
+size_t yv12_chroma(int width){return (yv12_stride(width)/2+15)&~size_t{15};}
+// 32-bit pixels, blue first in memory, as the reader's one plane.
+void to_packed(const uint32_t* bgra,size_t count,int format,std::vector<uint8_t>& out) {
+    out.resize(count*bytes_per_pixel(format));uint8_t* to=out.data();
+    for(size_t i=0;i<count;++i) {
+        const uint32_t p=bgra[i],r=(p>>16)&255,g=(p>>8)&255,b=p&255;
+        if(format==HAL_PIXEL_FORMAT_RGB_565){const uint32_t c=((r>>3)<<11)|((g>>2)<<5)|(b>>3);*to++=static_cast<uint8_t>(c);*to++=static_cast<uint8_t>(c>>8);continue;}
+        *to++=static_cast<uint8_t>(r);*to++=static_cast<uint8_t>(g);*to++=static_cast<uint8_t>(b);
+        if(format!=HAL_PIXEL_FORMAT_RGB_888)*to++=format==HAL_PIXEL_FORMAT_RGBX_8888?255:static_cast<uint8_t>(p>>24);
+    }
+}
+// The compositor's side: a frame something drew into the reader's Surface.
+int sink_picture(void* context,JNIEnv* env,const uint32_t* bgra,int width,int height,int64_t time_ns) {
+    Reader& reader=**static_cast<ReaderRef*>(context);const int format=reader.format.hal_format;
+    const bool even=width%2==0 && height%2==0 && width>=2 && height>=2,planar=yuv(format) || format==HAL_PIXEL_FORMAT_YV12;
+    if(!opaque(format) && !bytes_per_pixel(format) && !(planar && even))return 0;
+    return post(env,reader,width,height,time_ns,true,[&](std::vector<uint8_t>& out) {
+        if(opaque(format)){out.clear();return;}
+        if(!planar){to_packed(bgra,static_cast<size_t>(width)*height,format,out);return;}
+        std::vector<uint8_t> converted;std::vector<uint8_t>& nv21=yuv(format)?out:converted;
+        nv21.resize(androdos::camera::nv21_bytes(width,height));
+        androdos::camera::bgrx_to_nv21(reinterpret_cast<const uint8_t*>(bgra),static_cast<ptrdiff_t>(width)*4,width,height,nv21.data(),width,height);
+        if(!yuv(format))AndroDosNv21ToYv12(nv21.data(),width,height,out);
+    });
+}
+void sink_release(void* context){delete static_cast<ReaderRef*>(context);}
+const AndroDosImageSink sink{sink_picture,sink_release};
+
+// ---- android.media.ImageReader.
+
+Reader* native_of(JNIEnv* env,jobject self) {
+    auto* ref=reader_context?reinterpret_cast<ReaderRef*>(env->GetLongField(self,reader_context)):nullptr;return ref?ref->get():nullptr;
+}
+Picture* picture_of(JNIEnv* env,jobject image) {
+    return image && image_buffer?reinterpret_cast<Picture*>(env->GetLongField(image,image_buffer)):nullptr;
+}
+void class_init(JNIEnv* env,jclass type) {
+    reader_context=env->GetFieldID(type,"mNativeContext","J");
+    if(reader_context)reader_post=env->GetStaticMethodID(type,"postEventFromNative","(Ljava/lang/Object;)V");
+    jclass image=reader_post?env->FindClass("android/media/ImageReader$SurfaceImage"):nullptr;if(!image)return;
+    image_buffer=env->GetFieldID(image,"mNativeBuffer","J");
+    if(image_buffer)image_time=env->GetFieldID(image,"mTimestamp","J");
+    if(image_time)image_dataspace=env->GetFieldID(image,"mDataSpace","I");
+    if(image_dataspace)image_transform=env->GetFieldID(image,"mTransform","I");
+    if(image_transform)image_scaling=env->GetFieldID(image,"mScalingMode","I");
+    env->DeleteLocalRef(image);
+    jclass plane=image_scaling?env->FindClass("android/media/ImageReader$SurfaceImage$SurfacePlane"):nullptr;if(!plane)return;
+    plane_ctor=env->GetMethodID(plane,"<init>","(Landroid/media/ImageReader$SurfaceImage;IILjava/nio/ByteBuffer;)V");
+    if(plane_ctor){plane_class=static_cast<jclass>(env->NewGlobalRef(plane));reader_class=static_cast<jclass>(env->NewGlobalRef(type));}
+    env->DeleteLocalRef(plane);
+}
+void init(JNIEnv* env,jobject self,jobject weak,jint width,jint height,jint most,jlong usage,jint format,jint dataspace) {
+    const auto* bridge=window_bridge();
+    if(!bridge || !reader_class){throw_new(env,"java/lang/RuntimeException","Failed to allocate native buffer consumer");return;}
+    if(!opaque(format) && !yuv(format) && !bytes_per_pixel(format) && format!=HAL_PIXEL_FORMAT_YV12 && format!=HAL_PIXEL_FORMAT_BLOB) {
+        throw_new(env,"java/lang/UnsupportedOperationException","This image format is not available on this device");return;
+    }
+    auto reader=std::make_shared<Reader>();
+    reader->format={width,height,format,dataspace,static_cast<uint64_t>(usage)};reader->most=most;
+    auto theirs=std::make_unique<ReaderRef>(reader),ours=std::make_unique<ReaderRef>(reader);
+    reader->weak=env->NewGlobalRef(weak);
+    reader->queue=reader->weak?bridge->image_create(&sink,theirs.get(),width,height,format):nullptr;
+    if(!reader->queue) {
+        if(reader->weak)env->DeleteGlobalRef(reader->weak);
+        throw_new(env,"java/lang/IllegalStateException","Failed to set buffer consumer default size");return;
+    }
+    theirs.release();
+    env->SetLongField(self,reader_context,reinterpret_cast<jlong>(ours.release()));
+}
+void close(JNIEnv* env,jobject self) {
+    auto* ref=reader_context?reinterpret_cast<ReaderRef*>(env->GetLongField(self,reader_context)):nullptr;if(!ref)return;
+    env->SetLongField(self,reader_context,0);
+    const ReaderRef reader=*ref;delete ref;
+    void* queue=nullptr;jobject weak=nullptr;
+    {
+        std::lock_guard<std::mutex> hold(reader->lock);
+        reader->closed=true;reader->waiting.clear();reader->spare.clear();
+        std::swap(queue,reader->queue);std::swap(weak,reader->weak);
+    }
+    if(weak)env->DeleteGlobalRef(weak);
+    window_bridge()->texture_abandon(queue);window_bridge()->release(queue);
+}
+jobject get_surface(JNIEnv* env,jobject self) {
+    Reader* reader=native_of(env,self);
+    if(!reader){throw_new(env,"java/lang/RuntimeException","ImageReader is uninitialized");return nullptr;}
+    return window_bridge()->queue_surface(env,reader->queue);
+}
+jint image_setup(JNIEnv* env,jobject self,jobject image) {
+    Reader* reader=native_of(env,self);
+    if(!reader){throw_new(env,"java/lang/IllegalStateException","ImageReader is not initialized or was already closed");return -1;}
+    std::unique_ptr<Picture> picture;
+    {
+        std::lock_guard<std::mutex> hold(reader->lock);
+        if(reader->held>=reader->most)return kMaxImages;
+        if(reader->waiting.empty())return kNoBuffers;
+        picture=std::move(reader->waiting.front());reader->waiting.pop_front();++reader->held;
+    }
+    env->SetLongField(image,image_time,picture->time_ns);
+    env->SetIntField(image,image_dataspace,reader->format.dataspace);
+    env->SetIntField(image,image_transform,0);
+    env->SetIntField(image,image_scaling,0);  // NATIVE_WINDOW_SCALING_MODE_FREEZE, a queue's default
+    env->SetLongField(image,image_buffer,reinterpret_cast<jlong>(picture.release()));
+    return kSuccess;
+}
+void release_image(JNIEnv* env,jobject self,jobject image) {
+    std::unique_ptr<Picture> picture(picture_of(env,image));if(!picture)return;
+    env->SetLongField(image,image_buffer,0);
+    Reader* reader=native_of(env,self);if(!reader)return;
+    std::lock_guard<std::mutex> hold(reader->lock);
+    if(picture->detached)return;
+    --reader->held;
+    if(!reader->closed && reader->spare.size()<2)reader->spare.push_back(std::move(picture));
+}
+jint detach_image(JNIEnv* env,jobject self,jobject image,jboolean) {
+    Reader* reader=native_of(env,self);Picture* picture=picture_of(env,image);
+    if(!reader || !picture) {
+        throw_new(env,"java/lang/IllegalStateException",reader?"Image detach from ImageReader failed: buffer was already released":"ImageReader was already closed");
+        return -1;
+    }
+    std::lock_guard<std::mutex> hold(reader->lock);
+    if(!picture->detached){picture->detached=true;--reader->held;}
+    return 0;
+}
+void discard_free_buffers(JNIEnv* env,jobject self) {
+    if(Reader* reader=native_of(env,self)){std::lock_guard<std::mutex> hold(reader->lock);reader->spare.clear();}
+}
+// Planes of a GraphicBuffer: only the camera extensions ask, which no camera here has.
+jobjectArray graphic_buffer_planes(JNIEnv* env,jclass,jint,jobject,jint,jint,jint,jint,jint,jint) {
+    throw_new(env,"java/lang/UnsupportedOperationException","GraphicBuffer images are not available on this device");return nullptr;
+}
+void unlock_graphic_buffer(JNIEnv*,jclass,jobject) {}
+
+// ---- android.media.ImageReader$SurfaceImage.
+
+Picture* picture_or_throw(JNIEnv* env,jobject image) {
+    Picture* picture=picture_of(env,image);
+    if(!picture)throw_new(env,"java/lang/IllegalStateException","Image is not initialized");
+    return picture;
+}
+jobjectArray create_planes(JNIEnv* env,jobject image,jint count,jint format,jlong) {
+    Picture* picture=picture_or_throw(env,image);if(!picture)return nullptr;
+    if(opaque(format) && count>0){throw_new(env,"java/lang/IllegalArgumentException","The image format is opaque: the number of planes must be 0");return nullptr;}
+    jobjectArray planes=env->NewObjectArray(count,plane_class,nullptr);if(!planes || opaque(format))return planes;
+    const size_t width=static_cast<size_t>(picture->width),height=static_cast<size_t>(picture->height);
+    for(jint i=0;i<count;++i) {
+        size_t start=0,size=picture->bytes.size(),row=0;jint pixel=0;
+        if(yuv(format)) {  // Y, then U (Cb) and V (Cr): V comes first in memory
+            row=width;pixel=i==0?1:2;start=i==0?0:width*height+(i==1?1:0);size=i==0?width*height:width*(height/2)-1;
+        } else if(format==HAL_PIXEL_FORMAT_YV12) {
+            const size_t luma=yv12_stride(picture->width),chroma=yv12_chroma(picture->width);
+            row=i==0?luma:chroma;pixel=1;size=i==0?luma*height:chroma*(height/2);start=i==0?0:luma*height+(i==1?size:0);
+        } else if(bytes_per_pixel(format)){pixel=bytes_per_pixel(format);row=width*pixel;}
+        if(start+size>picture->bytes.size()){throw_new(env,"java/lang/IllegalStateException","The image has no such plane");return nullptr;}
+        jobject buffer=env->NewDirectByteBuffer(picture->bytes.data()+start,static_cast<jlong>(size));if(!buffer)return nullptr;
+        jobject plane=env->NewObject(plane_class,plane_ctor,image,static_cast<jint>(row),pixel,buffer);if(!plane)return nullptr;
+        env->SetObjectArrayElement(planes,i,plane);env->DeleteLocalRef(plane);env->DeleteLocalRef(buffer);
+    }
+    return planes;
+}
+jint image_width(JNIEnv* env,jobject image){const Picture* p=picture_or_throw(env,image);return p?p->width:0;}
+jint image_height(JNIEnv* env,jobject image){const Picture* p=picture_or_throw(env,image);return p?p->height:0;}
+jint image_format(JNIEnv* env,jobject image,jint reader_format){return picture_or_throw(env,image)?reader_format:-1;}
+jint image_fence(JNIEnv*,jobject){return -1;}
+jobject image_hardware_buffer(JNIEnv*,jobject){return nullptr;}
+
+// ---- android.media.PublicFormatUtils, as android_media_PublicFormatUtils.cpp.
+
+jint hal_format(JNIEnv*,jclass,jint format){return android::mapPublicFormatToHalFormat(static_cast<android::PublicFormat>(format));}
+jint hal_dataspace(JNIEnv*,jclass,jint format){return static_cast<jint>(android::mapPublicFormatToHalDataspace(static_cast<android::PublicFormat>(format)));}
+jint public_format(JNIEnv*,jclass,jint format,jint dataspace) {
+    return static_cast<jint>(android::mapHalFormatDataspaceToPublicFormat(format,static_cast<android_dataspace>(dataspace)));
+}
+
+const JNINativeMethod reader_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeClassInit","()V",class_init),
+    MAKE_JNI_NATIVE_METHOD("nativeInit","(Ljava/lang/Object;IIIJII)V",init),
+    MAKE_JNI_NATIVE_METHOD("nativeClose","()V",close),
+    MAKE_JNI_NATIVE_METHOD("nativeReleaseImage","(Landroid/media/Image;)V",release_image),
+    MAKE_JNI_NATIVE_METHOD("nativeImageSetup","(Landroid/media/Image;)I",image_setup),
+    MAKE_JNI_NATIVE_METHOD("nativeGetSurface","()Landroid/view/Surface;",get_surface),
+    MAKE_JNI_NATIVE_METHOD("nativeDetachImage","(Landroid/media/Image;Z)I",detach_image),
+    MAKE_JNI_NATIVE_METHOD("nativeDiscardFreeBuffers","()V",discard_free_buffers),
+    MAKE_JNI_NATIVE_METHOD("nativeCreateImagePlanes","(ILandroid/graphics/GraphicBuffer;IIIIII)[Landroid/media/ImageReader$ImagePlane;",graphic_buffer_planes),
+    MAKE_JNI_NATIVE_METHOD("nativeUnlockGraphicBuffer","(Landroid/graphics/GraphicBuffer;)V",unlock_graphic_buffer),
+};
+const JNINativeMethod image_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeCreatePlanes","(IIJ)[Landroid/media/ImageReader$SurfaceImage$SurfacePlane;",create_planes),
+    MAKE_JNI_NATIVE_METHOD("nativeGetWidth","()I",image_width),
+    MAKE_JNI_NATIVE_METHOD("nativeGetHeight","()I",image_height),
+    MAKE_JNI_NATIVE_METHOD("nativeGetFormat","(I)I",image_format),
+    MAKE_JNI_NATIVE_METHOD("nativeGetFenceFd","()I",image_fence),
+    MAKE_JNI_NATIVE_METHOD("nativeGetHardwareBuffer","()Landroid/hardware/HardwareBuffer;",image_hardware_buffer),
+};
+const JNINativeMethod format_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeGetHalFormat","(I)I",hal_format),
+    MAKE_JNI_NATIVE_METHOD("nativeGetHalDataspace","(I)I",hal_dataspace),
+    MAKE_JNI_NATIVE_METHOD("nativeGetPublicFormat","(II)I",public_format),
+};
+template<size_t N> bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
+    jclass type=env->FindClass(name);if(!type)return false;
+    const bool bound=env->RegisterNatives(type,methods,static_cast<jint>(N))==JNI_OK;
+    env->DeleteLocalRef(type);return bound && !env->ExceptionCheck();
+}
+}  // namespace
+
+void AndroDosNv21ToYv12(const uint8_t* nv21,int width,int height,std::vector<uint8_t>& out) {
+    const size_t row=yv12_stride(width),half=yv12_chroma(width);
+    out.assign(row*height+half*height,0);
+    for(int y=0;y<height;++y)std::memcpy(&out[y*row],nv21+static_cast<size_t>(y)*width,width);
+    const uint8_t* vu=nv21+static_cast<size_t>(width)*height;uint8_t *v=&out[row*height],*u=v+half*(height/2);
+    for(int y=0;y<height/2;++y,vu+=width)for(int x=0;x<width/2;++x){v[y*half+x]=vu[2*x];u[y*half+x]=vu[2*x+1];}
+}
+void AndroDosImageFormatOf(void* context,AndroDosImageFormat* format){*format=(*static_cast<ReaderRef*>(context))->format;}
+int AndroDosImagePostNv21(JNIEnv* env,void* context,const uint8_t* nv21,int width,int height,int64_t time_ns) {
+    Reader& reader=**static_cast<ReaderRef*>(context);const int format=reader.format.hal_format;
+    if(!androdos::camera::valid_size(width,height) || (!opaque(format) && !yuv(format) && format!=HAL_PIXEL_FORMAT_YV12))return 0;
+    return post(env,reader,width,height,time_ns,false,[&](std::vector<uint8_t>& out) {
+        if(opaque(format))out.clear();
+        else if(yuv(format))out.assign(nv21,nv21+androdos::camera::nv21_bytes(width,height));
+        else AndroDosNv21ToYv12(nv21,width,height,out);
+    });
+}
+int AndroDosImagePostJpeg(JNIEnv* env,void* context,const uint8_t* file,size_t size,int64_t time_ns) {
+    Reader& reader=**static_cast<ReaderRef*>(context);
+    if(reader.format.hal_format!=HAL_PIXEL_FORMAT_BLOB || !size)return 0;
+    return post(env,reader,reader.format.width,reader.format.height,time_ns,false,[&](std::vector<uint8_t>& out){out.assign(file,file+size);});
+}
+// Before the class is initialized: its static block loads libmedia_jni, whose
+// own table has no ImageReader, and calls nativeClassInit.
+bool AndroDosRegisterImageReader(JNIEnv* env) {
+    return bind(env,"android/media/ImageReader",reader_methods) && bind(env,"android/media/ImageReader$SurfaceImage",image_methods) &&
+        bind(env,"android/media/PublicFormatUtils",format_methods);
+}
