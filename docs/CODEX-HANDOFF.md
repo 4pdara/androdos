@@ -87,7 +87,11 @@ re-run the failed job (the test now tells them apart, on the branch).
   MediaRecorder (AAC only, no AMR) and OpenSL ES; test source
   ANDRODOS_MICROPHONE_TEST=1. OpenSL ES recording and the question for apps for
   API 22 or older have no gate.
-- Being written: camera (beta 8); LocalSocket, NativeActivity and PdfRenderer.
+- Merged too: the camera (art/framework/CAMERA-HOST.md): Camera1, Camera2 and
+  ImageReader from the PC's webcam, shown as a back and a front camera; pictures
+  only, no video recording. Test source ANDRODOS_CAMERA_TEST=1.
+- Being written: LocalSocket, NativeActivity and PdfRenderer; the open source
+  licences.
 - Licences: the installers, the published betas included, carry no full list of
   open source licences (the terms screen says it will come before the launch),
   and FDK-AAC (decoder, now also encoder) asks for its full text and source and
