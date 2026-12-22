@@ -786,6 +786,22 @@ public:
 // process, CPU time, and how long it ran. Recorded by run-app's proof.
 struct ChildUsage { uint64_t peak_memory = 0, peak_working_set = 0, cpu_user_ms = 0, cpu_kernel_ms = 0, wall_ms = 0; };
 static ChildUsage last_usage;
+
+// The most memory one Android app may commit: half of the PC's RAM, at least
+// 2 GiB and at most 8 GiB. A fixed 2 GiB ended real games on a large screen
+// (Mindustry at 2880x1755: the graphics driver's textures count here too),
+// while the PC had most of its RAM free.
+constexpr uint64_t kGiB = 1024ull * 1024 * 1024;
+constexpr uint64_t app_memory_limit(uint64_t physical) {
+    const uint64_t half = physical / 2;
+    return half < 2 * kGiB ? 2 * kGiB : (half > 8 * kGiB ? 8 * kGiB : half);
+}
+static_assert(app_memory_limit(0) == 2 * kGiB && app_memory_limit(4 * kGiB) == 2 * kGiB);
+static_assert(app_memory_limit(12 * kGiB) == 6 * kGiB && app_memory_limit(64 * kGiB) == 8 * kGiB);
+static uint64_t app_memory_limit_here() {
+    MEMORYSTATUSEX memory{}; memory.dwLength = sizeof(memory);
+    return app_memory_limit(GlobalMemoryStatusEx(&memory) ? memory.ullTotalPhys : 0);
+}
 // The last run-app child's WebView job (webview_job.cpp), as JSON for the proof.
 static std::string last_webview = "null";
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
@@ -817,7 +833,8 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
     const bool framework_probe = java && fs::is_regular_file(guest_file.parent_path() / L"boot/framework.jar");
     const bool resources = framework_probe && fs::is_regular_file(guest_file.parent_path() / L"AndroDosFrameworkResources.dll");
-    limits.ProcessMemoryLimit = static_cast<SIZE_T>(app ? 2048 : (framework_probe ? 512 : 256)) * 1024 * 1024;
+    limits.ProcessMemoryLimit = app ? static_cast<SIZE_T>(app_memory_limit_here())
+                                    : static_cast<SIZE_T>(framework_probe ? 512 : 256) * 1024 * 1024;
     require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
     // run-app: one process until the app asks for WebView; then only the
     // verified WebView2 runtime may join its job (art/framework/WEBVIEW-HOST.md).
@@ -915,6 +932,11 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         }
         drain->finish();
         if (stream) stream->finish();
+        // In the app's log, so a report of an app that ran out of memory shows it.
+        if (app)
+            std::cerr << "ANDRODOS_APP_MEMORY limit_mb=" << limits.ProcessMemoryLimit / (1024 * 1024)
+                      << " peak_mb=" << last_usage.peak_memory / (1024 * 1024)
+                      << " peak_working_set_mb=" << last_usage.peak_working_set / (1024 * 1024) << "\n";
         if (diagnostics) {
             diagnostics->finish();
             std::cerr.write(diagnostics->bytes.data(), diagnostics->received);

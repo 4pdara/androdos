@@ -168,8 +168,8 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
 - **Runtime.** The ART runtime, `framework.jar`, the host services and the APK
   (`app.apk`) are staged read-only for the run and removed after it. The
   Framework is checked against its audited SHA-256.
-- **Process.** The child runs in the profile with a job object (2 GB, one
-  process, killed with the controller). It has no time limit. Diagnostics
+- **Process.** The child runs in the profile with a job object (memory
+  limit: half of the PC's RAM, 2 to 8 GB; one process, killed with the controller). It has no time limit. Diagnostics
   stream to the controller's stderr.
 - **Inside.** `AndroDosArtVmRunApp` prepares the process the way the zygote
   prepares an app: Framework natives, main Looper, Binder, host services,
