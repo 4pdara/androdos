@@ -40,6 +40,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "guest_proc.h"
 #include "bionic_runtime.hpp"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
@@ -360,7 +361,7 @@ struct File {
     SOCKET sock=INVALID_SOCKET;int family=0,type=0,protocol=0;bool bound=false,shut_wr=false,connect_pending=false;
     int64_t rcv_timeout_ns=0,snd_timeout_ns=0;int reuseaddr=0,reuseport=0;
     std::string unix_name,peer_name;std::shared_ptr<UnixListener> listener;
-    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;uint64_t device_offset=0;std::shared_ptr<Timer> timer;
+    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;uint64_t device_offset=0;std::string text;std::shared_ptr<Timer> timer;  // text: a /proc file's
     // Record locks: the file's identity, and this open file description's OFD locks.
     std::string lock_id;std::unique_ptr<LockOwner> ofd;
     ~File();
@@ -1891,17 +1892,32 @@ void fill_property_area_stat(LinuxStat* out) {  // a regular file of root's, 044
 
 // ------------------------------------------------------------------ devices
 // /dev/null, /dev/zero, /dev/urandom and /dev/random (the getrandom source);
-// /dev/__properties__ (above).
-constexpr int kPropertyDevice=4;
+// /dev/__properties__ (above); the /proc files of the app process (guest_proc.cpp),
+// whose text is made when they are opened.
+constexpr int kPropertyDevice=4,kProcDevice=5;
 int device_of(const char* path) {
     if(!path)return 0;
     if(!std::strcmp(path,"/dev/null"))return 1;
     if(!std::strcmp(path,"/dev/zero"))return 2;
     if(!std::strcmp(path,"/dev/urandom") || !std::strcmp(path,"/dev/random"))return 3;
     if(!std::strcmp(path,"/dev/__properties__"))return kPropertyDevice;
+    if(!std::strncmp(path,"/proc/",6) && adr_proc::text(path,nullptr))return kProcDevice;
     return 0;
 }
+void fill_proc_stat(LinuxStat* out) {  // a regular file of no size, 0444, as procfs reports it
+    std::memset(out,0,sizeof *out);out->mode=0100444;out->uid=kAppUid;out->gid=kAppUid;out->nlink=1;out->blksize=1024;out->dev=0x5;out->ino=3;
+    out->atime=out->mtime=out->ctime=realtime();
+}
 int64_t device_rw(File& f,void* buffer,size_t count,bool write,const int64_t* offset) {
+    if(f.device==kProcDevice) {
+        if(write)return -kEBADF;  // opened read-only
+        std::lock_guard<std::mutex> guard(f.position);
+        const uint64_t at=offset?static_cast<uint64_t>(*offset):f.device_offset;
+        const size_t n=at>=f.text.size()?0:std::min<size_t>(count,f.text.size()-static_cast<size_t>(at));
+        if(n)std::memcpy(buffer,f.text.data()+at,n);
+        if(!offset)f.device_offset=at+n;
+        return static_cast<int64_t>(n);
+    }
     if(f.device==kPropertyDevice) {
         if(write)return -kEBADF;  // opened read-only
         const auto& area=property_area();std::lock_guard<std::mutex> guard(f.position);
@@ -2481,7 +2497,12 @@ int64_t do_openat(int64_t dirfd,const char* path,int64_t flags,int64_t mode) {
             if(flags&kO_DIRECTORY)return -kENOTDIR;
             if(!property_area().section)return -kENOMEM;
         }
-        auto file=std::make_shared<File>();file->kind=Kind::device;file->device=device;file->status=static_cast<int>(flags&(kO_ACCMODE|kO_APPEND|kO_NONBLOCK));
+        if(device==kProcDevice) {
+            if((flags&kO_ACCMODE)!=0 || (flags&kO_TRUNC))return -kEACCES;
+            if(flags&kO_DIRECTORY)return -kENOTDIR;
+        }
+        auto file=std::make_shared<File>();if(device==kProcDevice)adr_proc::text(path,&file->text);
+        file->kind=Kind::device;file->device=device;file->status=static_cast<int>(flags&(kO_ACCMODE|kO_APPEND|kO_NONBLOCK));
         file->guest=path;return install(std::move(file),flags&kO_CLOEXEC);
     }
     std::wstring host;std::string guest;if(int64_t r=resolve(dirfd,path,host,&guest))return r;
@@ -2549,6 +2570,7 @@ int64_t do_stat_path(int64_t dirfd,const char* path,LinuxStat* out,int64_t flags
             std::memset(out,0,sizeof *out);out->uid=kAppUid;out->gid=kAppUid;out->nlink=1;out->blksize=4096;
             out->ino=reinterpret_cast<uintptr_t>(s.file.get())>>4;const LinuxTimespec now=realtime();out->atime=out->mtime=out->ctime=now;
             if(s.file->kind==Kind::device && s.file->device==kPropertyDevice){fill_property_area_stat(out);return 0;}
+            if(s.file->kind==Kind::device && s.file->device==kProcDevice){fill_proc_stat(out);return 0;}
             switch(s.file->kind) {
             case Kind::channel:out->mode=010000|0600;out->dev=0xd;break;                               // S_IFIFO (pipefs)
             case Kind::socket:case Kind::unix_socket:out->mode=0140000|0777;out->dev=0x8;break;          // S_IFSOCK (sockfs)
@@ -2560,7 +2582,8 @@ int64_t do_stat_path(int64_t dirfd,const char* path,LinuxStat* out,int64_t flags
         BY_HANDLE_FILE_INFORMATION info;if(!GetFileInformationByHandle(s.file->handle,&info))return -linux_error(GetLastError());
         fill_stat(info,out);return 0;
     }
-    if(device_of(path)==kPropertyDevice){fill_property_area_stat(out);return 0;}
+    if(const int device=device_of(path);device==kPropertyDevice){fill_property_area_stat(out);return 0;}
+    else if(device==kProcDevice){fill_proc_stat(out);return 0;}
     std::wstring host;if(int64_t r=resolve(dirfd,path,host))return r;
     HANDLE h=open_host(host,FILE_READ_ATTRIBUTES,OPEN_EXISTING);
     if(h==INVALID_HANDLE_VALUE)return -linux_error(GetLastError());
@@ -2887,6 +2910,12 @@ int64_t dispatch(SyscallFrame* f) {
             if(base<0 || base+a2<0)return -kEINVAL;
             s.file->device_offset=static_cast<uint64_t>(base+a2);return base+a2;
         }
+        if(s.file->kind==Kind::device && s.file->device==kProcDevice) {
+            std::lock_guard<std::mutex> guard(s.file->position);
+            const int64_t base=a3==0?0:a3==1?static_cast<int64_t>(s.file->device_offset):-1;  // procfs has no end to seek from
+            if(base<0 || base+a2<0)return -kEINVAL;
+            s.file->device_offset=static_cast<uint64_t>(base+a2);return base+a2;
+        }
         if(s.file->kind==Kind::device)return 0;
         if(s.file->kind!=Kind::file)return -kESPIPE;
         const DWORD method=a3==0?FILE_BEGIN:a3==1?FILE_CURRENT:a3==2?FILE_END:0xffffffff;
@@ -2968,6 +2997,7 @@ int64_t dispatch(SyscallFrame* f) {
         return MoveFileExW(from.c_str(),to.c_str(),(a5&1)?0:MOVEFILE_REPLACE_EXISTING)?0:-linux_error(GetLastError());
     }
     case 269:case 439: {  // faccessat, faccessat2
+        if(device_of(ptr<const char>(a2))==kProcDevice)return (a3&3)?-kEACCES:0;
         std::wstring host;if(int64_t r=resolve(a1,ptr<const char>(a2),host))return r;
         const DWORD attributes=GetFileAttributesW(host.c_str());
         if(attributes==INVALID_FILE_ATTRIBUTES)return -linux_error(GetLastError());

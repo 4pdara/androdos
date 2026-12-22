@@ -10,7 +10,8 @@
 // session ids, master volume/mute and the AudioFlinger check. Answers come
 // from the host audio server (audio_flinger.cpp). AudioProductStrategy's list
 // and AudioPortEventHandler's callback answer as without an audio policy
-// service (below), and so do its device port and patch lists. The other
+// service (below), and so do its device port and patch lists. AudioRecord
+// answers as on a device without a microphone (below). The other
 // AudioSystem natives (policy, effects, recording) are not registered:
 // calling one fails loudly with UnsatisfiedLinkError. See
 // art/framework/MEDIA-HOST.md.
@@ -167,6 +168,69 @@ JNINativeMethod audio_effect_methods[]={
     MAKE_JNI_NATIVE_METHOD("native_query_effects","()[Ljava/lang/Object;",effect_query_effects),
     MAKE_JNI_NATIVE_METHOD("native_query_pre_processing","(I)[Ljava/lang/Object;",effect_query_pre_processing),
 };
+// android.media.AudioRecord on a device without a microphone: no buffer size
+// supports the recording parameters (getMinBufferSize answers
+// ERROR_BAD_VALUE, as Android does when no input takes them), an AudioRecord
+// is made uninitialized (STATE_UNINITIALIZED, "Error code -20 when
+// initializing native AudioRecord object") and the operations of one find no
+// recorder, with android_media_AudioRecord.cpp's own answers. Telegram asks
+// for the size when it starts.
+constexpr jint kRecordNativeInitFailed=-20,kRecordInvalidOperation=-3,kRecordNoInit=-19;
+void no_recorder(JNIEnv* env) {
+    if(jclass type=env->FindClass("java/lang/IllegalStateException"))env->ThrowNew(type,"Unable to retrieve AudioRecord pointer");
+}
+jint record_min_buffer_size(JNIEnv*,jclass,jint,jint,jint){return 0;}
+jint record_setup(JNIEnv*,jobject,jobject,jobject,jintArray,jint,jint,jint,jint,jintArray,jobject,jlong,jint,jint) {
+    static std::atomic<bool> logged{false};
+    if(!logged.exchange(true)){std::fprintf(stderr,"ANDRODOS_AUDIO_RECORD setup=init-failed (no microphone)\n");std::fflush(stderr);}
+    return kRecordNativeInitFailed;
+}
+jint record_start(JNIEnv* env,jobject,jint,jint){no_recorder(env);return -1;}
+void record_void(JNIEnv* env,jobject){no_recorder(env);}
+void record_release(JNIEnv*,jobject){}
+jint record_int(JNIEnv* env,jobject){no_recorder(env);return kRecordNoInit;}
+jint record_set_int(JNIEnv* env,jobject,jint){no_recorder(env);return kRecordNoInit;}
+jint record_set_float(JNIEnv* env,jobject,jfloat){no_recorder(env);return kRecordNoInit;}
+jint record_read_bytes(JNIEnv*,jobject,jbyteArray,jint,jint,jboolean){return kRecordInvalidOperation;}
+jint record_read_shorts(JNIEnv*,jobject,jshortArray,jint,jint,jboolean){return kRecordInvalidOperation;}
+jint record_read_floats(JNIEnv*,jobject,jfloatArray,jint,jint,jboolean){return kRecordInvalidOperation;}
+jint record_read_buffer(JNIEnv*,jobject,jobject,jint,jboolean){return kRecordInvalidOperation;}
+jobject record_metrics(JNIEnv* env,jobject){no_recorder(env);return nullptr;}
+jboolean record_set_device(JNIEnv*,jobject,jint){return JNI_FALSE;}
+jintArray record_routed_devices(JNIEnv*,jobject){return nullptr;}
+jint record_timestamp(JNIEnv* env,jobject,jobject,jint){no_recorder(env);return kRecordNoInit;}
+jint record_microphones(JNIEnv* env,jobject,jobject){no_recorder(env);return kRecordNoInit;}
+void record_log_session(JNIEnv* env,jobject,jstring){no_recorder(env);}
+jint record_share_history(JNIEnv* env,jobject,jstring,jlong){no_recorder(env);return kRecordNoInit;}
+JNINativeMethod audio_record_methods[]={
+    MAKE_JNI_NATIVE_METHOD("native_start","(II)I",record_start),
+    MAKE_JNI_NATIVE_METHOD("native_stop","()V",record_void),
+    MAKE_JNI_NATIVE_METHOD("native_setup","(Ljava/lang/Object;Ljava/lang/Object;[IIIII[ILandroid/os/Parcel;JII)I",record_setup),
+    MAKE_JNI_NATIVE_METHOD("native_finalize","()V",record_release),
+    MAKE_JNI_NATIVE_METHOD("native_release","()V",record_release),
+    MAKE_JNI_NATIVE_METHOD("native_read_in_byte_array","([BIIZ)I",record_read_bytes),
+    MAKE_JNI_NATIVE_METHOD("native_read_in_short_array","([SIIZ)I",record_read_shorts),
+    MAKE_JNI_NATIVE_METHOD("native_read_in_float_array","([FIIZ)I",record_read_floats),
+    MAKE_JNI_NATIVE_METHOD("native_read_in_direct_buffer","(Ljava/lang/Object;IZ)I",record_read_buffer),
+    MAKE_JNI_NATIVE_METHOD("native_get_buffer_size_in_frames","()I",record_int),
+    MAKE_JNI_NATIVE_METHOD("native_set_marker_pos","(I)I",record_set_int),
+    MAKE_JNI_NATIVE_METHOD("native_get_marker_pos","()I",record_int),
+    MAKE_JNI_NATIVE_METHOD("native_set_pos_update_period","(I)I",record_set_int),
+    MAKE_JNI_NATIVE_METHOD("native_get_pos_update_period","()I",record_int),
+    MAKE_JNI_NATIVE_METHOD("native_get_min_buff_size","(III)I",record_min_buffer_size),
+    MAKE_JNI_NATIVE_METHOD("native_getMetrics","()Landroid/os/PersistableBundle;",record_metrics),
+    MAKE_JNI_NATIVE_METHOD("native_setInputDevice","(I)Z",record_set_device),
+    MAKE_JNI_NATIVE_METHOD("native_getRoutedDeviceIds","()[I",record_routed_devices),
+    MAKE_JNI_NATIVE_METHOD("native_enableDeviceCallback","()V",record_release),
+    MAKE_JNI_NATIVE_METHOD("native_disableDeviceCallback","()V",record_release),
+    MAKE_JNI_NATIVE_METHOD("native_get_timestamp","(Landroid/media/AudioTimestamp;I)I",record_timestamp),
+    MAKE_JNI_NATIVE_METHOD("native_get_active_microphones","(Ljava/util/ArrayList;)I",record_microphones),
+    MAKE_JNI_NATIVE_METHOD("native_getPortId","()I",record_int),
+    MAKE_JNI_NATIVE_METHOD("native_set_preferred_microphone_direction","(I)I",record_set_int),
+    MAKE_JNI_NATIVE_METHOD("native_set_preferred_microphone_field_dimension","(F)I",record_set_float),
+    MAKE_JNI_NATIVE_METHOD("native_setLogSessionId","(Ljava/lang/String;)V",record_log_session),
+    MAKE_JNI_NATIVE_METHOD("native_shareAudioHistory","(Ljava/lang/String;J)I",record_share_history),
+};
 bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,jint count) {
     jclass type=env->FindClass(name);if(!type)return false;
     const bool bound=env->RegisterNatives(type,methods,count)==JNI_OK;
@@ -191,7 +255,9 @@ bool AndroDosRegisterAudio(JNIEnv* env) {
        !register_class(env,"android/media/audiopolicy/AudioProductStrategy",audio_product_strategy_methods,
                        sizeof(audio_product_strategy_methods)/sizeof(audio_product_strategy_methods[0])) ||
        !register_class(env,"android/media/AudioPortEventHandler",audio_port_event_handler_methods,
-                       sizeof(audio_port_event_handler_methods)/sizeof(audio_port_event_handler_methods[0])))return false;
+                       sizeof(audio_port_event_handler_methods)/sizeof(audio_port_event_handler_methods[0])) ||
+       !register_class(env,"android/media/AudioRecord",audio_record_methods,
+                       sizeof(audio_record_methods)/sizeof(audio_record_methods[0])))return false;
     if(register_android_media_AudioAttributes(env)<0 || env->ExceptionCheck())return false;
     return register_android_media_AudioTrack(env)>=0 && !env->ExceptionCheck();
 }

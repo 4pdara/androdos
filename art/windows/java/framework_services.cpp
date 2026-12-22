@@ -13,6 +13,7 @@
 //
 // Initial hosted Framework services. These back real Framework native methods;
 // no Activity/View replacement, Google identity or Android system server.
+#include "guest_proc.h"
 #include <windows.h>
 #include <time.h>
 #include <jni.h>
@@ -210,8 +211,12 @@ JNINativeMethod event_methods[]={
 };
 // android.os.Process.setArgV0Native: Linux rewrites argv[0] so tools such as
 // ps show the app's process name. A Windows process has no equivalent label;
-// the name is accepted and not applied.
-void process_set_argv0(JNIEnv*,jclass,jstring){}
+// the name is what the app reads from its own /proc/self/cmdline.
+void process_set_argv0(JNIEnv* env,jclass,jstring name) {
+    if(!name)return;
+    const char* text=env->GetStringUTFChars(name,nullptr);if(!text)return;
+    adr_proc::set_process_name(text);env->ReleaseStringUTFChars(name,text);
+}
 // Thread scheduling. Linux tids are Windows thread IDs here (Os.gettid is
 // GetCurrentThreadId). Only threads of this process are accepted, as Android
 // apps may only adjust their own threads. Windows has no cgroup scheduling

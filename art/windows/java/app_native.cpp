@@ -40,6 +40,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "guest_proc.h"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 #include "bionic_runtime.hpp"
@@ -946,12 +947,22 @@ bool opensles_available();
 // stub and dlsym finds none of its symbols, as on an Android release before
 // them (VLC's libvlc.so links it and looks its functions up with dlsym).
 bool empty_system_library(const std::string& name){return name=="libmediandk.so";}
+// libandroid.so and libnativewindow.so: this module's subset (kAndroidImports).
+bool android_library(const std::string& name){return name=="libandroid.so" || name=="libnativewindow.so";}
+// System libraries whose devices or services this runtime does not have. An
+// app that opens one with dlopen is told that it is missing, and does without
+// it. A library linked against one (DT_NEEDED: YouTube's libgoogle3.so) loads
+// all the same, with the loud stub for the functions it imports from it: most
+// are for a feature the app may never use.
+bool absent_device_library(const std::string& name) {
+    for(const char* known:{"libOpenMAXAL.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libsync.so","libbinder_ndk.so",
+            "libneuralnetworks.so","libicu.so"})if(name==known)return true;
+    return false;
+}
 bool unavailable_system_library(const std::string& name) {
     if(gl_system_library(name))return !app_gl_available();
     if(name=="libOpenSLES.so")return !opensles_available();
-    for(const char* known:{"libOpenMAXAL.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libnativewindow.so",
-            "libsync.so","libbinder_ndk.so","libneuralnetworks.so","libicu.so"})if(name==known)return true;
-    return false;
+    return absent_device_library(name);
 }
 
 constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8,kTypeDtpmod64=16,kTypeDtpoff64=17,kTypeTpoff64=18,
@@ -1410,12 +1421,13 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
                 continue;
             }
             if(dependency=="liblog.so")continue;
-            if(dependency=="libandroid.so"){raw->android=true;continue;}
+            if(android_library(dependency)){raw->android=true;continue;}
             if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
             if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
             if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
             if(dependency=="libvulkan.so"){raw->vulkan=true;continue;}
             if(empty_system_library(dependency))continue;
+            if(absent_device_library(dependency)){adr_bionic::log_line("ANDRODOS_APP_NATIVE %s links %s, which this runtime does not have",name.c_str(),dependency.c_str());continue;}
             if(system_library(dependency) || unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which the original-libc mode does not provide");return nullptr;}
         }
         // The original bionic libm.so and Android's libz.so, built from AOSP
@@ -1432,7 +1444,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             if(dependency=="libz.so"){fail_load(name+" needs the system library libz.so, which this runtime does not provide (/system/lib64/libz.so is not staged)");return nullptr;}
         }
         if(system_library(dependency))continue;
-        if(dependency=="libandroid.so"){raw->android=true;continue;}
+        if(android_library(dependency)){raw->android=true;continue;}
         if(dependency=="libjnigraphics.so"){raw->jnigraphics=true;continue;}
         if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
         if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
@@ -1574,7 +1586,7 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
     if(gl_system_library(base) && app_gl_available())return &gl_handle;
     if(base=="libOpenSLES.so" && opensles_available())return &sles_handle;
     if(base=="libvulkan.so")return &vulkan_handle;
-    if(base=="libandroid.so" || base=="libjnigraphics.so")return &android_handle;
+    if(android_library(base) || base=="libjnigraphics.so")return &android_handle;
     if(empty_system_library(base))return &empty_handle;
     std::wstring path,directory;
     if(slash!=std::string::npos) {
@@ -2164,6 +2176,23 @@ SYSV int32_t window_format(ANativeWindow* w){auto* t=ndk_windows();return t?t->f
 SYSV int32_t window_geometry(ANativeWindow* w,int32_t width,int32_t height,int32_t format){auto* t=ndk_windows();return t?t->set_buffers_geometry(w,width,height,format):-EINVAL;}
 SYSV int32_t window_lock(ANativeWindow* w,ANativeWindow_Buffer* out,ARect* dirty){auto* t=ndk_windows();return t?t->lock(w,out,dirty):-EINVAL;}
 SYSV int32_t window_unlock_post(ANativeWindow* w){auto* t=ndk_windows();return t?t->unlock_and_post(w):-EINVAL;}
+// libnativewindow.so (also in libandroid.so): the compositor shows every
+// buffer as sRGB, unrotated, at its own pace. Another data space or a
+// transform is refused, as for a window that does not support it; a frame rate
+// is a hint. No hardware buffers: AHardwareBuffer_isSupported answers 0 and an
+// allocation fails, so no other AHardwareBuffer function has a buffer to take.
+SYSV int32_t window_set_data_space(ANativeWindow* w,int32_t space) {
+    constexpr int32_t kSrgb=142671872,kSrgbLegacy=513;
+    return window_format(w)<0 || (space && space!=kSrgb && space!=kSrgbLegacy)?-EINVAL:0;
+}
+SYSV int32_t window_data_space(ANativeWindow* w){return window_format(w)<0?-EINVAL:0;}  // ADATASPACE_UNKNOWN
+SYSV int32_t window_set_transform(ANativeWindow* w,int32_t transform){return window_format(w)<0 || transform?-EINVAL:0;}
+SYSV int32_t window_set_frame_rate(ANativeWindow* w,float rate,int8_t){return window_format(w)<0 || !(rate>=0)?-EINVAL:0;}
+SYSV int32_t window_set_frame_rate_strategy(ANativeWindow* w,float rate,int8_t,int8_t){return window_set_frame_rate(w,rate,0);}
+SYSV void window_allocate_buffers(ANativeWindow*){}
+SYSV int hardware_buffer_allocate(const void*,void** buffer){if(buffer)*buffer=nullptr;return -ENOMEM;}
+SYSV int hardware_buffer_supported(const void*){return 0;}
+SYSV void hardware_buffer_reference(void*){}
 // ---- ALooper
 constexpr int kLooperPollWake=-1,kLooperPollCallback=-2,kLooperPollTimeout=-3,kLooperPollError=-4;
 constexpr int kLooperEventInput=1,kLooperEventOutput=2,kLooperEventError=4,kLooperEventHangup=8;
@@ -2324,6 +2353,12 @@ const ImportEntry kAndroidImports[]={
     ENTRY("ANativeWindow_fromSurface",window_from_surface),ENTRY("ANativeWindow_acquire",window_acquire),ENTRY("ANativeWindow_release",window_release),
     ENTRY("ANativeWindow_getWidth",window_width),ENTRY("ANativeWindow_getHeight",window_height),ENTRY("ANativeWindow_getFormat",window_format),
     ENTRY("ANativeWindow_setBuffersGeometry",window_geometry),ENTRY("ANativeWindow_lock",window_lock),ENTRY("ANativeWindow_unlockAndPost",window_unlock_post),
+    ENTRY("ANativeWindow_setBuffersDataSpace",window_set_data_space),ENTRY("ANativeWindow_getBuffersDataSpace",window_data_space),
+    ENTRY("ANativeWindow_getBuffersDefaultDataSpace",window_data_space),ENTRY("ANativeWindow_setBuffersTransform",window_set_transform),
+    ENTRY("ANativeWindow_setFrameRate",window_set_frame_rate),ENTRY("ANativeWindow_setFrameRateWithChangeStrategy",window_set_frame_rate_strategy),
+    ENTRY("ANativeWindow_tryAllocateBuffers",window_allocate_buffers),
+    ENTRY("AHardwareBuffer_allocate",hardware_buffer_allocate),ENTRY("AHardwareBuffer_isSupported",hardware_buffer_supported),
+    ENTRY("AHardwareBuffer_acquire",hardware_buffer_reference),ENTRY("AHardwareBuffer_release",hardware_buffer_reference),
     ENTRY("AndroidBitmap_getInfo",bitmap_get_info),ENTRY("AndroidBitmap_lockPixels",bitmap_lock),ENTRY("AndroidBitmap_unlockPixels",bitmap_unlock),
 };
 #undef ENTRY
@@ -2418,4 +2453,26 @@ extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
         if(std::strncmp(name,"Java_",5)==0)return env_entry(address);
     } catch(...) {return nullptr;}
     return address;
+}
+
+// The libraries loaded now, for /proc/self/maps (guest_proc.cpp).
+std::vector<adr_proc::Library> adr_proc::libraries() {
+    std::vector<Library> result;
+    std::lock_guard<std::mutex> guard(phdr_lock);
+    for(const auto& library : ::libraries) {
+        Library entry{reinterpret_cast<uint64_t>(library->base),reinterpret_cast<uint64_t>(library->base)+library->span,{},{}};
+        std::wstring path=library->directory+L"\\"+std::wstring(library->name.begin(),library->name.end());
+        entry.path=library->name;
+        if(adr_system_mount::restore(path)) {
+            const int n=WideCharToMultiByte(CP_UTF8,0,path.data(),static_cast<int>(path.size()),nullptr,0,nullptr,nullptr);
+            if(n>0){entry.path.assign(static_cast<size_t>(n),'\0');WideCharToMultiByte(CP_UTF8,0,path.data(),static_cast<int>(path.size()),entry.path.data(),n,nullptr,nullptr);}
+        }
+        for(uint16_t i=0;library->phdr && i<library->phnum;++i) {
+            const auto& ph=library->phdr[i];
+            if(ph.p_type==PT_LOAD)entry.segments.push_back({entry.start+((ph.p_vaddr-library->min_vaddr)&~(::kPage-1)),
+                ph.p_filesz+(ph.p_vaddr&(::kPage-1)),ph.p_offset&~(::kPage-1)});
+        }
+        result.push_back(std::move(entry));
+    }
+    return result;
 }

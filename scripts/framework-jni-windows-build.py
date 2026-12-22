@@ -5,6 +5,7 @@ Building a DLL does not establish that its native methods execute on Windows.
 import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+MORE_GRAPHICS=['android_graphics_Color.cpp','Camera.cpp','PathIterator.cpp','BitmapRegionDecoder.cpp']
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def read(p):return json.loads(p.read_text())
 def require(v,m):

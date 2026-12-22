@@ -10,6 +10,9 @@
 #include <nativehelper/jni_macros.h>
 #include <nativehelper/ScopedPrimitiveArray.h>
 #include "ScopedBytes.h"
+#include "guest_proc.h"
+#include <nativehelper/ScopedUtfChars.h>
+#include <cstring>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -116,12 +119,18 @@ jstring Linux_strerror(JNIEnv* env,jobject,jint number) {
     }
     return env->NewStringUTF(message);
 }
+jobject open_text(JNIEnv* env,const std::string& text);
 jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
     const jint access=flags&kO_ACCMODE;
     if((flags&~(kO_ACCMODE|kO_CLOEXEC|kO_NOFOLLOW|kO_CREAT|kO_EXCL|kO_TRUNC|kO_APPEND)) || (access!=kO_RDONLY && access!=kO_WRONLY && access!=kO_RDWR)) {
         adr_java::errno_exception(env,"open flags",kENOTSUP);return nullptr;
     }
     const bool writing=access!=kO_RDONLY;
+    if(name && !writing) {
+        ScopedUtfChars guest(env,name);if(!guest.c_str())return nullptr;
+        std::string text;
+        if(!std::strncmp(guest.c_str(),"/proc/",6) && adr_proc::text(guest.c_str(),&text))return open_text(env,text);
+    }
     if(!writing && (flags&(kO_CREAT|kO_TRUNC|kO_APPEND))){adr_java::errno_exception(env,"open read-only creation",kEINVAL);return nullptr;}
     std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
     const auto path_error=adr_java::absolute_path(path);
@@ -174,9 +183,7 @@ jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
 // fcntl seals, which owned files do not have (EINVAL, as a kernel without
 // sealing answers).
 constexpr jint kMfdCloexec=0x0001,kMfdAllowSealing=0x0002;
-jobject Linux_memfd_create(JNIEnv* env,jobject,jstring name,jint flags) {
-    if(!name){jniThrowNullPointerException(env,"name");return nullptr;}
-    if(flags&~(kMfdCloexec|kMfdAllowSealing) || (flags&kMfdAllowSealing)){adr_java::errno_exception(env,"memfd_create",kEINVAL);return nullptr;}
+jobject anonymous_file(JNIEnv* env,const std::string* text) {
     wchar_t directory[MAX_PATH+1]{};const DWORD length=GetTempPathW(MAX_PATH+1,directory);
     if(!length || length>MAX_PATH){io_error(env,"memfd_create",GetLastError());return nullptr;}
     wchar_t path[MAX_PATH+1]{};
@@ -185,6 +192,12 @@ jobject Linux_memfd_create(JNIEnv* env,jobject,jstring name,jint flags) {
     entry->handle=CreateFileW(path,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_ALWAYS,
         FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
     if(entry->handle==INVALID_HANDLE_VALUE){const auto code=GetLastError();DeleteFileW(path);io_error(env,"memfd_create",code);return nullptr;}
+    if(text) {
+        DWORD written=0;
+        if(!WriteFile(entry->handle,text->data(),static_cast<DWORD>(text->size()),&written,nullptr) || written!=text->size() ||
+           SetFilePointer(entry->handle,0,nullptr,FILE_BEGIN)==INVALID_SET_FILE_POINTER){io_error(env,"open",GetLastError());return nullptr;}
+        entry->writable=false;
+    }
     auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
     auto constructor=env->GetMethodID(type,"<init>","()V");if(!constructor)return nullptr;
     auto result=env->NewObjectA(type,constructor,nullptr);env->DeleteLocalRef(type);if(!result)return nullptr;
@@ -198,6 +211,13 @@ jobject Linux_memfd_create(JNIEnv* env,jobject,jstring name,jint flags) {
     if(!id){env->DeleteLocalRef(result);adr_java::errno_exception(env,"owned file quota",kEMFILE);return nullptr;}
     env->SetIntField(result,field,id);return result;
 }
+jobject Linux_memfd_create(JNIEnv* env,jobject,jstring name,jint flags) {
+    if(!name){jniThrowNullPointerException(env,"name");return nullptr;}
+    if(flags&~(kMfdCloexec|kMfdAllowSealing) || (flags&kMfdAllowSealing)){adr_java::errno_exception(env,"memfd_create",kEINVAL);return nullptr;}
+    return anonymous_file(env,nullptr);
+}
+// A /proc file (guest_proc.cpp): its text as it is now, in an anonymous file.
+jobject open_text(JNIEnv* env,const std::string& text){return anonymous_file(env,&text);}
 jobject Linux_fstat(JNIEnv* env,jobject,jobject fd) {
     auto entry=lookup(env,fd,"fstat");return entry?AndroDosStatFileHandle(env,entry->handle):nullptr;
 }
