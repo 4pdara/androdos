@@ -423,7 +423,7 @@ def main():
         if a.media:
             entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
             entries.append(('media-jni/AudioParameter.cpp',media/'source/frameworks/av/media/libmediahelper/AudioParameter.cpp'))
-            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_flinger.cpp','audio_runtime.cpp','camera_runtime.cpp']]
+            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_flinger.cpp','audio_runtime.cpp','camera_runtime.cpp','image_reader.cpp']]
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

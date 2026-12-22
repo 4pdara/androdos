@@ -89,6 +89,6 @@ be built on.
 | Stage | State |
 | --- | --- |
 | 1. The engine's broker | written; protocol, ring and pictures checked off Windows |
-| 2. ImageReader | not yet |
+| 2. ImageReader | written; compiled and linked into the resource module; its checks run in the camera gate |
 | 3. Camera1 | not yet |
 | 4. Camera2 | not yet |

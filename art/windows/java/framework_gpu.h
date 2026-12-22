@@ -73,6 +73,13 @@ void AndroDosSetGpuBridge(const AndroDosGpuBridge*);
 // the buffer queue (BLASTBufferQueue) behind one android.view.Surface; frames
 // HWUI's RenderThread finished are queued to it as unlockCanvasAndPost queues
 // software frames (same sync and pending-transaction rules).
+// ImageReader (art/framework/CAMERA-HOST.md): who takes a queue's pictures.
+// picture: top-down BGRA, premultiplied, valid during the call, on the
+// producer's thread; 0 if it was not taken. release: the queue is gone.
+struct AndroDosImageSink {
+    int (*picture)(void* context,JNIEnv*,const uint32_t* pixels,int width,int height,int64_t time_ns);
+    void (*release)(void* context);
+};
 struct AndroDosNativeWindowBridge{
     void* (*acquire)(JNIEnv*,jobject surface);   // null if the Surface has no queue
     void (*release)(void*);
@@ -99,6 +106,16 @@ struct AndroDosNativeWindowBridge{
     // premultiplied, valid until texture_frame_release (any thread).
     void* (*texture_frame)(void*,uint64_t after,uint64_t* number,const uint32_t** pixels,int* width,int* height,int64_t* time_ns);
     void (*texture_frame_release)(void* frame);
+    // ImageReader (image_reader.cpp): a queue whose frames go to the sink, which
+    // is the queue's from here on (null if none could be made: it is not);
+    // a Java Surface over a queue; and the sink's context of such a queue,
+    // valid while the queue is referred to (null for any other queue).
+    void* (*image_create)(const AndroDosImageSink*,void* context,int width,int height,int format);
+    jobject (*queue_surface)(JNIEnv*,void*);
+    void* (*image_context)(void*);
+    // What a camera asks about a queue: its format, a number of its own, and
+    // whether its frames go to a window (0), a SurfaceTexture (1) or a reader (2).
+    int (*facts)(void*,int* format,int* kind,uint64_t* id);
 };
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet();
 // Set once the resource module registered HWUI's HardwareRenderer natives
