@@ -152,7 +152,11 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   MediaPlayer, file pick, old app, native activity, microG and system apps gates passed on
   both hosts; the WebView gate failed: a page with a base address without a slash had no
   content (WEBVIEW-HOST.md, `loadDataWithBaseURL`). Fixed at f15a76e; its full gate is run
-  51144452926, the one that decides.
+  51144452926: **green, every job on both hosts** (WebView, camera, microphone, location,
+  file pick, app patterns, MediaPlayer's own report without a failure, 32 of 32
+  regression apps and 7 of 7 reported apps on each host, the engine installer). This is
+  the rebuilt beta 7's gate; with the owner's word it goes to main, then: engine
+  installer 0.2.0.7 on main with 40 minutes of stability, pins, windows.yml, release pins.
 - **Owner's decision, 22 December 2026:** the final version includes everything, also
   ARM-only apps (translation to x64) and the official Google services ("אני רוצה כולל
   הכל"), and every step of progress gets a beta ("בכל התקדמות אתה בונה לי בטא").
