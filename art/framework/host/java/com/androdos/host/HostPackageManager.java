@@ -38,7 +38,9 @@ import java.util.List;
  * too: their application, package, service and provider infos (with
  * {@code FLAG_SYSTEM}, {@code PRIVATE_FLAG_PRIVILEGED}), their services by
  * explicit component or package and their providers by authority, and the
- * features their system configuration declares. Other packages are unknown.
+ * features their system configuration declares. The text to speech engine is
+ * a package with one service and no APK ({@link HostTextToSpeech}). Other
+ * packages are unknown.
  *
  * <p>Every generated {@code ApplicationInfo} carries the paths the engine
  * placed the app at (APK, data directory, UID): the parser's own
@@ -327,6 +329,9 @@ final class HostPackageManager extends IPackageManager.Default {
         if (provider(packageName)) {
             return webview.applicationInfo(flags);
         }
+        if (HostTextToSpeech.PACKAGE.equals(packageName)) {
+            return HostTextToSpeech.applicationInfo();
+        }
         HostPackage system = other(packageName);
         if (system != null) {
             return system.applicationInfo(flags);
@@ -355,6 +360,9 @@ final class HostPackageManager extends IPackageManager.Default {
         HostLog.record("package.getPackageInfo " + packageName + " flags=0x" + Long.toHexString(flags));
         if (provider(packageName)) {
             return webview.packageInfo(flags);
+        }
+        if (HostTextToSpeech.PACKAGE.equals(packageName)) {
+            return HostTextToSpeech.packageInfo(flags);
         }
         HostPackage system = other(packageName);
         if (system != null) {
@@ -396,13 +404,16 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public InstallSourceInfo getInstallSourceInfo(String packageName, int userId) {
         HostLog.record("package.getInstallSourceInfo " + packageName);
-        return ours(packageName) || provider(packageName) ? new InstallSourceInfo(null, null, null, null) : null;
+        return ours(packageName) || provider(packageName) || HostTextToSpeech.PACKAGE.equals(packageName) ? new InstallSourceInfo(null, null, null, null) : null;
     }
 
     @Override
     public int getPackageUid(String packageName, long flags, int userId) {
         if (provider(packageName)) {
             return webview.uid;
+        }
+        if (HostTextToSpeech.PACKAGE.equals(packageName)) {
+            return HostTextToSpeech.uid();
         }
         HostPackage system = other(packageName);
         if (system != null) {
@@ -415,6 +426,9 @@ final class HostPackageManager extends IPackageManager.Default {
     public String[] getPackagesForUid(int uid) {
         if (webview != null && uid == webview.uid) {
             return new String[] {HostWebViewProvider.PACKAGE};
+        }
+        if (uid == HostTextToSpeech.uid() && uid != placed.uid) {
+            return new String[] {HostTextToSpeech.PACKAGE};
         }
         List<String> names = new ArrayList<>();
         for (HostSystemApps.SystemApp system : HostSystemApps.forUid(uid)) {
@@ -449,7 +463,7 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public boolean isPackageAvailable(String packageName, int userId) {
-        return ours(packageName) || provider(packageName) || other(packageName) != null;
+        return ours(packageName) || provider(packageName) || other(packageName) != null || HostTextToSpeech.PACKAGE.equals(packageName);
     }
 
     /** The app's activity as PackageParser resolved it, for the host's own reports (not an app call). */
@@ -506,6 +520,9 @@ final class HostPackageManager extends IPackageManager.Default {
             PackageParser.Service s = find(system.parsed.services, component);
             ServiceInfo info = s == null ? null : system.serviceInfo(s, flags);
             return found(system, info, flags) ? info : null;
+        }
+        if (HostTextToSpeech.is(component)) {
+            return HostTextToSpeech.serviceInfo();
         }
         if (component == null || !ours(component.getPackageName())) {
             return null;
@@ -702,6 +719,10 @@ final class HostPackageManager extends IPackageManager.Default {
         List<ResolveInfo> found = resolve(parsed.services, intent, resolvedType, flags, 1);
         for (HostPackage system : others()) {
             found.addAll(resolve(system.parsed.services, intent, resolvedType, flags, 1, system));
+        }
+        ResolveInfo speech = HostTextToSpeech.resolveService(intent);
+        if (speech != null) {
+            found.add(speech);
         }
         return found;
     }

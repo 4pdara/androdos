@@ -169,7 +169,7 @@ final class HostServiceRecords {
         if (thread == null) {
             throw new RemoteException("No application thread");
         }
-        thread.scheduleCreateService(r.token, info, CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
+        thread.scheduleCreateService(r.token, HostTextToSpeech.hosted(info), CompatibilityInfo.DEFAULT_COMPATIBILITY_INFO,
                 ActivityManager.PROCESS_STATE_SERVICE);
         if (HostSystemApps.find(info.packageName) != null) {
             HostSystemApps.keepContextClassLoader();

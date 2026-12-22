@@ -349,6 +349,10 @@ final class HostTask {
                 info = target;
             }
         }
+        if (HostDesktop.is(info) && HostTextToSpeech.checks(intent)) {
+            speechData(resultTo, resultWho, requestCode);
+            return ActivityManager.START_SUCCESS;
+        }
         if (HostDesktop.is(info)) {
             // Other apps of a phone would answer it; nothing of theirs comes back.
             answered(resultTo, resultWho, requestCode, HostDesktop.RESULT, null);
@@ -483,6 +487,18 @@ final class HostTask {
                 answered(resultTo, resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]);
             }
         }, "AndroDos permission");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** The check of the text to speech data: which languages there are voices for. */
+    private static void speechData(final IBinder resultTo, final String resultWho, final int requestCode) {
+        Thread thread = new Thread(new Runnable() {
+            @Override public void run() {
+                Object[] answer = HostTextToSpeech.checked();
+                answered(resultTo, resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]);
+            }
+        }, "AndroDos voices");
         thread.setDaemon(true);
         thread.start();
     }

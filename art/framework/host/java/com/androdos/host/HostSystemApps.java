@@ -289,7 +289,7 @@ final class HostSystemApps {
                             + parsed.packageName + " " + parsed.mSharedUserId);
                     continue;
                 }
-                while (place == null && nextUid == clientUid || nextUid == 10998 || nextUid == 10999) {
+                while (place == null && nextUid == clientUid || nextUid == HostTextToSpeech.uid() || nextUid == 10998 || nextUid == 10999) {
                     nextUid++;
                 }
                 HostMicroG.prepare(parsed);

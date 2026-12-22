@@ -429,6 +429,8 @@ public final class HostActivityLauncher {
             // MediaRouter and MediaRouter2 (what apps that cast to a TV open with): the PC's sound only.
             HostServiceManager.register(HostMediaRouterService.SERVICE, new HostMediaRouterService().asBinder());
             HostServiceManager.register(HostVpnManager.SERVICE, new HostVpnManager().asBinder());
+            // Text to speech with Windows' voices (art/framework/SPEECH-HOST.md).
+            HostServiceManager.register(HostTextToSpeech.SERVICE, new HostTextToSpeech().asBinder());
             // LocationManager (Organic Maps' application, matrix run 49305481314): the PC's location, through the engine.
             HostServiceManager.register(HostLocationManager.SERVICE, new HostLocationManager().asBinder());
             // CameraManager: the PC's webcam, through the engine (art/framework/CAMERA-HOST.md).

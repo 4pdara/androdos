@@ -35,7 +35,13 @@ final class HostChannel {
     }
 
     /** The engine's answer; "failed" when there is none. */
-    synchronized String exchange(byte[]... message) {
+    String exchange(byte[]... message) {
+        byte[] answer = exchangeBytes(message);
+        return answer == null ? "failed" : new String(answer, StandardCharsets.UTF_8);
+    }
+
+    /** The engine's answer as it came; null when there is none. */
+    synchronized byte[] exchangeBytes(byte[]... message) {
         int length = 0;
         for (byte[] part : message) {
             length += part.length;
@@ -46,8 +52,7 @@ final class HostChannel {
             System.arraycopy(part, 0, whole, at, part.length);
             at += part.length;
         }
-        byte[] answer = send(requests, whole) ? receive(answers) : null;
-        return answer == null ? "failed" : new String(answer, StandardCharsets.UTF_8);
+        return send(requests, whole) ? receive(answers) : null;
     }
 
     static byte[] bytes(String text) {

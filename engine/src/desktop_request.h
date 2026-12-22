@@ -7,6 +7,7 @@
 #pragma once
 #include "clipboard.h"
 #include "notifications.h"
+#include "speech.h"
 #include <windows.h>
 #include <atomic>
 #include <filesystem>
@@ -57,6 +58,8 @@ private:
     std::string device(const std::string& arguments);
     std::string notifications(const std::string& arguments);
     std::string clipboard(const std::string& arguments);
+    std::string speech(const std::string& arguments);
+    std::string settings(const std::string& page);
     void recall();
     void remember();
     std::filesystem::path home_;
@@ -78,6 +81,7 @@ private:
     unsigned kept_files_ = 0;
     std::unique_ptr<NotificationBroker> notifications_;
     std::unique_ptr<ClipboardBroker> clipboard_;
+    std::unique_ptr<SpeechBroker> speech_;
 };
 
 }  // namespace androdos
