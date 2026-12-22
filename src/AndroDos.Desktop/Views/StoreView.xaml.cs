@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Models;
 using AndroDos.Desktop.Services;
 
@@ -54,6 +55,9 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     public bool IsIdle => job is null;
     public string ActionText => job ?? Action switch { StoreAction.Install => "התקנה", StoreAction.Update => "עדכון", _ => "פתח" };
     public string ActionName => $"{ActionText}: {app.Name}";
+    /// <summary>What the card shows besides the name, for a screen reader that stands on its button.</summary>
+    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, "גרסה " + Version, Size, "F-Droid" }.Where(x => x.Length > 0));
+    public override string ToString() => Name;
     public string ActionId => "Store-" + app.Package;
 
     public bool HasIcon => icon is not null;
@@ -178,7 +182,15 @@ public partial class StoreView : UserControl
     private void Search_TextChanged(object sender, TextChangedEventArgs e) { searching.Stop(); searching.Start(); }
     private void Group_Checked(object sender, RoutedEventArgs e) { if (IsInitialized) { shown = PageSize; Render(); } }
     private void Tested_Changed(object sender, RoutedEventArgs e) { if (IsInitialized) { shown = PageSize; Render(); } }
-    private void More_Click(object sender, RoutedEventArgs e) { shown += PageSize; Render(); }
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        var next = Cards.Items.Count;
+        shown += PageSize;
+        Render();
+        // On to the first of the new apps, not back to the top of the list.
+        Cards.UpdateLayout();
+        if (next < Cards.Items.Count && FocusKeeper.First(Cards.ItemContainerGenerator.ContainerFromIndex(next)) is { } first) first.Focus();
+    }
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: StoreCard card }) ActionRequested?.Invoke(card); }
 }

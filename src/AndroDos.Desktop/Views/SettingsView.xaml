@@ -48,8 +48,7 @@
           <StackPanel x:Name="EngineErrorPanel"
                       Orientation="Horizontal"
                       Visibility="Collapsed"
-                      Margin="0,8,0,0"
-                      AutomationProperties.LiveSetting="Assertive">
+                      Margin="0,8,0,0">
             <Viewbox Width="15" Height="15" Margin="0,2,6,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
               <Path Data="{StaticResource IconStatusBroken}"
                     Width="24"
@@ -61,6 +60,7 @@
                     StrokeLineJoin="Round" />
             </Viewbox>
             <TextBlock x:Name="EngineErrorText"
+                       controls:Announcer.Live="Assertive"
                        FontSize="12.5"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource DangerSubtleFgBrush}" />
@@ -72,14 +72,14 @@
                     Style="{StaticResource PrimarySmallButtonStyle}"
                     Margin="0,0,8,4"
                     Click="ChooseEngine_Click"
-                    AutomationProperties.Name="בחר את תיקיית חבילת מנוע AndroDos"
+                    AutomationProperties.Name="בחר תיקיית מנוע של AndroDos"
                     AutomationProperties.AutomationId="ChooseEngine" />
             <Button x:Name="OpenEngineFolderButton"
                     Content="פתח בסייר הקבצים"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,0,4"
                     Click="OpenEngineFolder_Click"
-                    AutomationProperties.Name="פתח תיקיית מנוע בסייר הקבצים" />
+                    AutomationProperties.Name="פתח בסייר הקבצים את תיקיית המנוע" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -96,10 +96,13 @@
                        Style="{StaticResource RadioCardStyle}"
                        Margin="0,0,0,8"
                        Checked="GraphicsRadio_Checked"
-                       AutomationProperties.Name="GPU אוטומטי (מומלץ)">
+                       AutomationProperties.Name="GPU אוטומטי (מומלץ)"
+                       AutomationProperties.HelpText="{Binding Text, ElementName=GpuAutoCaption}">
             <StackPanel>
               <TextBlock Text="GPU אוטומטי (מומלץ)" FontWeight="SemiBold" />
-              <TextBlock Text="העדפה להאצת כרטיס מסך עם מעבר אוטומטי לציור תוכנה במקרה של תקלה. בגרסת המנוע הנוכחית ציור התוכנה (CPU) פעיל כברירת מחדל."
+              <TextBlock x:Name="GpuAutoCaption"
+                         Text="הציור נעשה בכרטיס המסך, אחרי בדיקה קצרה בכל פתיחה של אפליקציה. אם אין כרטיס מסך מתאים או שהבדיקה נכשלת, הציור נעשה לבד בתוכנה (CPU)."
+                         TextWrapping="Wrap"
                          Style="{StaticResource CaptionTextStyle}"
                          Margin="0,2,0,0" />
             </StackPanel>
@@ -109,10 +112,13 @@
                        GroupName="GraphicsMode"
                        Style="{StaticResource RadioCardStyle}"
                        Checked="GraphicsRadio_Checked"
-                       AutomationProperties.Name="ציור תוכנה (CPU)">
+                       AutomationProperties.Name="ציור תוכנה (CPU)"
+                       AutomationProperties.HelpText="{Binding Text, ElementName=SoftwareCpuCaption}">
             <StackPanel>
               <TextBlock Text="ציור תוכנה (CPU)" FontWeight="SemiBold" />
-              <TextBlock Text="מצב תאימות יציב יותר; מתאים אם מופיעים מסכים שחורים או תקלות תצוגה במחשבים ישנים."
+              <TextBlock x:Name="SoftwareCpuCaption"
+                         Text="בלי כרטיס המסך, איטי יותר. מתאים אם מופיעים מסכים שחורים או תקלות בתצוגה. חל בפתיחה הבאה של כל אפליקציה."
+                         TextWrapping="Wrap"
                          Style="{StaticResource CaptionTextStyle}"
                          Margin="0,2,0,0" />
             </StackPanel>
@@ -207,12 +213,12 @@
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,4"
                     Click="OpenStorageFolder_Click"
-                    AutomationProperties.Name="פתח תיקיית אחסון נתוני אפליקציות בסייר הקבצים" />
+                    AutomationProperties.Name="פתח בסייר הקבצים את תיקיית נתוני האפליקציות" />
             <Button Content="פתח תיקיית יומנים"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,0,4"
                     Click="OpenLogsFolder_Click"
-                    AutomationProperties.Name="פתח תיקיית יומני הרצה בסייר הקבצים" />
+                    AutomationProperties.Name="פתח תיקיית יומנים בסייר הקבצים" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -350,7 +356,8 @@
                       VerticalAlignment="Center"
                       Checked="AutoUpdatesSwitch_Changed"
                       Unchecked="AutoUpdatesSwitch_Changed"
-                      AutomationProperties.Name="הפעל עדכונים אוטומטיים" />
+                      AutomationProperties.Name="עדכונים אוטומטיים"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=UpdatesCaptionText}" />
           </Grid>
 
           <Border x:Name="UpdateOfferPanel"
@@ -370,7 +377,8 @@
                       HorizontalAlignment="Left"
                       Margin="0,12,0,0"
                       Click="InstallUpdate_Click"
-                      AutomationProperties.Name="הורד והתקן את הגרסה החדשה" />
+                      AutomationProperties.Name="הורד ועדכן לגרסה החדשה"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=UpdateOfferTitle}" />
               <ProgressBar x:Name="UpdateProgress"
                            Visibility="Collapsed"
                            Height="6"
@@ -388,7 +396,7 @@
                      TextWrapping="Wrap"
                      Visibility="Collapsed"
                      Margin="0,10,0,0"
-                     AutomationProperties.LiveSetting="Polite" />
+                     controls:Announcer.Live="Polite" />
 
           <Button x:Name="CheckUpdatesButton"
                   Content="בדוק עדכונים עכשיו"
@@ -396,7 +404,7 @@
                   HorizontalAlignment="Left"
                   Margin="0,12,0,0"
                   Click="CheckUpdates_Click"
-                  AutomationProperties.Name="בדוק אם קיימים עדכונים" />
+                  AutomationProperties.Name="בדוק עדכונים עכשיו" />
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,16,0,14" />
 
@@ -446,7 +454,7 @@
               <TextBlock x:Name="MicroGStatusText"
                          Style="{StaticResource CaptionTextStyle}"
                          Margin="0,6,0,0"
-                         AutomationProperties.LiveSetting="Polite" />
+                         controls:Announcer.Live="Polite" />
             </StackPanel>
             <CheckBox x:Name="MicroGSwitch"
                       Grid.Column="1"
@@ -484,7 +492,7 @@
                          Style="{StaticResource CaptionTextStyle}"
                          TextWrapping="Wrap"
                          Margin="0,4,0,0"
-                         AutomationProperties.LiveSetting="Polite" />
+                         controls:Announcer.Live="Polite" />
             </StackPanel>
             <CheckBox x:Name="CompatListSwitch"
                       Grid.Column="2"
@@ -535,7 +543,7 @@
         <StackPanel>
           <TextBlock Text="נגישות, פרטיות, אבחון ומידע משפטי" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
 
-          <Button Style="{StaticResource ActionRowButtonStyle}"
+          <Button x:Name="AccessibilityButton" Style="{StaticResource ActionRowButtonStyle}"
                   Click="OpenAccessibility_Click"
                   AutomationProperties.Name="פתח הצהרת נגישות">
             <Grid>
@@ -545,7 +553,7 @@
               </Grid.ColumnDefinitions>
               <StackPanel>
                 <TextBlock Text="הצהרת נגישות" FontWeight="SemiBold" />
-                <TextBlock Text="עמידה בת״י 5568 חלק 1 (WCAG 2.2 AA), תמיכה במקלדת, קוראי מסך וניגודיות גבוהה, ודרכי פנייה לדיווח על בעיות נגישות."
+                <TextBlock Text="מה הונגש, מה עדיין לא ומה החלופה, ואיך לפנות אלינו בבעיית נגישות."
                            Style="{StaticResource CaptionTextStyle}"
                            Margin="0,2,0,0" />
               </StackPanel>
@@ -571,7 +579,7 @@
             </Grid>
           </Button>
 
-          <Button Style="{StaticResource ActionRowButtonStyle}"
+          <Button x:Name="TermsButton" Style="{StaticResource ActionRowButtonStyle}"
                   Click="OpenTerms_Click"
                   AutomationProperties.Name="פתח תנאי שימוש ורישיונות קוד פתוח">
             <Grid>
@@ -581,7 +589,7 @@
               </Grid.ColumnDefinitions>
               <StackPanel>
                 <TextBlock Text="תנאי שימוש ורישיונות קוד פתוח" FontWeight="SemiBold" />
-                <TextBlock Text="טיוטת הסכם רישיון למשתמש (דין ישראלי) ומידע על רכיבי הקוד הפתוח."
+                <TextBlock Text="הסכם הרישיון למשתמש (דין ישראלי) ומידע על רכיבי הקוד הפתוח."
                            Style="{StaticResource CaptionTextStyle}"
                            Margin="0,2,0,0" />
               </StackPanel>
@@ -608,7 +616,7 @@
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     VerticalAlignment="Center"
                     Click="ExportDiagnostics_Click"
-                    AutomationProperties.Name="שמור דוח אבחון מקומי לקובץ JSON" />
+                    AutomationProperties.Name="שמור דוח מקומי (.json) לאבחון" />
           </Grid>
         </StackPanel>
       </Border>

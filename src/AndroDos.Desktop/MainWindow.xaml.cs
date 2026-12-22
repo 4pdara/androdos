@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Dialogs;
 using AndroDos.Desktop.Models;
 using ThemeMode = AndroDos.Desktop.Models.ThemeMode;
@@ -26,20 +27,28 @@ public partial class MainWindow : Window
     private readonly bool smokeRun;
     private bool busy;
 
-    public MainWindow(string? root, string? smokeOutput)
+    public MainWindow(string? root, string? smokeOutput, string? accessibilityOutput = null)
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
 
         var paths = new AppPaths(root);
-        library = new LibraryService(paths);
+        library = new LibraryService(paths)
+        {
+            DrawsWithCpu = app => GetAppGraphicsOverride(app.Id) switch
+            {
+                AppGraphicsOverride.SoftwareCpu => true,
+                AppGraphicsOverride.GpuAuto => false,
+                _ => prefs?.Graphics == GraphicsPreference.SoftwareCpu
+            }
+        };
         // The engine installer's program folder is found without asking (docs/INSTALLER.md);
         // a folder the user chose in Settings is kept.
         if (!library.EngineConfigured() && EngineBundle.FindInstalled() is { } installed)
             library.SaveSettings(library.Settings with { EngineBundle = installed.Root });
         prefsStore = new DesktopPreferencesStore(paths);
         prefs = prefsStore.Load();
-        smokeRun = smokeOutput is not null;
+        smokeRun = smokeOutput is not null || accessibilityOutput is not null;
         // The compatibility list from the last download (a user's own mark always wins over it).
         compatCache = new CompatCache(paths);
         compatList = prefs.CompatibilityListEnabled ? compatCache.Load() : null;
@@ -52,11 +61,13 @@ public partial class MainWindow : Window
 
         library.Status += value => Dispatcher.InvokeAsync(() => StatusText.Text = value);
 
+        WindowFit.Apply(this);
+        KeepFocus();
         WireEvents();
         RefreshAll();
 
         // Show First Run only for interactive first launches (never blocking automated smoke runs).
-        if (smokeOutput is null && !prefs.FirstRunCompleted && library.Apps.Count == 0)
+        if (!smokeRun && !prefs.FirstRunCompleted && library.Apps.Count == 0)
         {
             ShowFirstRun();
         }
@@ -74,6 +85,10 @@ public partial class MainWindow : Window
         if (smokeOutput is not null)
         {
             ContentRendered += async (_, _) => await RunSmokeCaptureAsync(smokeOutput);
+        }
+        else if (accessibilityOutput is not null)
+        {
+            ContentRendered += async (_, _) => await RunAccessibilityAsync(accessibilityOutput);
         }
         else
         {
@@ -156,7 +171,7 @@ public partial class MainWindow : Window
         InstallPage.StatusMessage += msg => StatusText.Text = msg;
 
         // App Details page events
-        DetailsPage.BackRequested += ShowAppsPage;
+        DetailsPage.BackRequested += LeaveDetails;
         DetailsPage.LaunchRequested += async app => await LaunchAppAsync(app);
         DetailsPage.PinToggled += OnPinToggled;
         DetailsPage.ReportRequested += OpenReportDialog;
@@ -289,6 +304,17 @@ public partial class MainWindow : Window
     {
         FirstRunOverlay.BindPreferences(prefs);
         FirstRunOverlay.Visibility = Visibility.Visible;
+        CoverPages(true);
+    }
+
+    /// <summary>The first-run screen covers the window: Tab and a screen reader must not go behind it.</summary>
+    private void CoverPages(bool covered)
+    {
+        foreach (var part in new UIElement[] { SidebarPanel, MainPane })
+        {
+            part.Visibility = covered ? Visibility.Hidden : Visibility.Visible;
+        }
+        focus?.Restore();
     }
 
     private void CompleteFirstRun()
@@ -296,12 +322,13 @@ public partial class MainWindow : Window
         prefs.FirstRunCompleted = true;
         prefsStore.Save(prefs);
         FirstRunOverlay.Visibility = Visibility.Collapsed;
+        CoverPages(false);
         StartCompatListRefresh();
     }
 
     private void ShowPage(UIElement activePage)
     {
-        FirstRunOverlay.Visibility = Visibility.Collapsed;
+        if (FirstRunOverlay.Visibility == Visibility.Visible) { FirstRunOverlay.Visibility = Visibility.Collapsed; CoverPages(false); }
         AppsPage.Visibility = Visibility.Collapsed;
         InstallPage.Visibility = Visibility.Collapsed;
         DetailsPage.Visibility = Visibility.Collapsed;
@@ -320,6 +347,13 @@ public partial class MainWindow : Window
     {
         NavApps.IsChecked = true;
         ShowPage(AppsPage);
+    }
+
+    private void LeaveDetails()
+    {
+        var app = DetailsPage.CurrentApp;
+        ShowAppsPage();
+        if (app is not null) focus.Prefer(() => AppsPage.FocusCard(app.Id));
     }
 
     private void ShowInstallPage()
@@ -376,6 +410,7 @@ public partial class MainWindow : Window
             SidebarPanel.IsEnabled = true;
             MainPane.IsEnabled = true;
             BusyBar.Visibility = Visibility.Collapsed;
+            focus.Restore();
         }
     }
 
@@ -691,7 +726,7 @@ public partial class MainWindow : Window
         }
         entry.Graphics = mode;
         prefsStore.Save(prefs);
-        StatusText.Text = "העדפת הגרפיקה עבור האפליקציה נשמרה.";
+        StatusText.Text = "בחירת הגרפיקה של האפליקציה נשמרה, ותחול בפתיחה הבאה שלה.";
     }
 
     private void OnEngineFolderSelected(string folder)
@@ -739,7 +774,7 @@ public partial class MainWindow : Window
         prefs.Graphics = mode;
         prefsStore.Save(prefs);
         SysGraphicsValue.Text = mode == GraphicsPreference.SoftwareCpu ? "ציור תוכנה" : "GPU אוטומטי";
-        StatusText.Text = "העדפת הגרפיקה נשמרה.";
+        StatusText.Text = "בחירת הגרפיקה נשמרה, ותחול בפתיחה הבאה של כל אפליקציה.";
     }
 
     private void OnAutoUpdatesChanged(bool enabled)
@@ -830,7 +865,10 @@ public partial class MainWindow : Window
     private async void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (busy || FirstRunOverlay.Visibility == Visibility.Visible) return;
+        // Esc closes an open list first.
+        if (e.Key == Key.Escape && Keyboard.FocusedElement is System.Windows.Controls.ComboBoxItem or System.Windows.Controls.ComboBox { IsDropDownOpen: true }) return;
 
+        // After a shortcut the focus is on the item of the page it opened: a screen reader says which one.
         var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
         var alt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
 
@@ -838,6 +876,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             ShowInstallPage();
+            NavInstall.Focus();
             await InstallPage.PromptAndInspectAsync();
         }
         else if (ctrl && e.Key == Key.F)
@@ -850,26 +889,31 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             ShowSettingsPage();
+            NavSettings.Focus();
         }
         else if (ctrl && e.Key is Key.D1 or Key.NumPad1)
         {
             e.Handled = true;
             ShowAppsPage();
+            NavApps.Focus();
         }
         else if (ctrl && e.Key is Key.D2 or Key.NumPad2)
         {
             e.Handled = true;
             ShowInstallPage();
+            NavInstall.Focus();
         }
         else if (ctrl && e.Key is Key.D4 or Key.NumPad4)
         {
             e.Handled = true;
             ShowStorePage();
+            NavStore.Focus();
         }
         else if (ctrl && e.Key is Key.D3 or Key.NumPad3)
         {
             e.Handled = true;
             ShowSettingsPage();
+            NavSettings.Focus();
         }
         else if (ctrl && e.Key == Key.R)
         {
@@ -886,7 +930,7 @@ public partial class MainWindow : Window
             if (DetailsPage.Visibility == Visibility.Visible)
             {
                 e.Handled = true;
-                ShowAppsPage();
+                LeaveDetails();
             }
         }
     }

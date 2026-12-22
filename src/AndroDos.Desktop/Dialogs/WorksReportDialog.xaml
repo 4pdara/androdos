@@ -39,7 +39,8 @@
                      TextWrapping="Wrap"
                      Style="{StaticResource TitleSectionTextStyle}"
                      AutomationProperties.HeadingLevel="Level1" />
-          <TextBlock Text="השליחה היא בחירה שלך. זה כל מה שיישלח, בדיוק כפי שמוצג כאן, ורק אחרי שתלחצו על &quot;שלח דיווח&quot;."
+          <TextBlock x:Name="DialogCaption"
+                     Text="השליחה היא בחירה שלך. זה כל מה שיישלח, בדיוק כפי שמוצג כאן, ורק אחרי שתלחצו על &quot;שלח דיווח&quot;."
                      TextWrapping="Wrap"
                      Style="{StaticResource CaptionTextStyle}"
                      Margin="0,3,0,0" />
@@ -79,8 +80,7 @@
                 BorderThickness="{DynamicResource CardBorderThickness}"
                 CornerRadius="12"
                 Padding="14,12"
-                Margin="0,0,0,14"
-                AutomationProperties.LiveSetting="Assertive">
+                Margin="0,0,0,14">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
@@ -98,6 +98,7 @@
                     StrokeLineJoin="Round" />
             </Viewbox>
             <TextBlock x:Name="ResultText"
+                       controls:Announcer.Live="Assertive"
                        Grid.Column="1"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource StatusWorksFgBrush}"
@@ -124,7 +125,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Grid Margin="0,5"
-                      AutomationProperties.Name="{Binding Spoken}">
+                     >
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="190" />
                     <ColumnDefinition Width="*" />
@@ -190,7 +191,7 @@
         </Border>
 
         <!-- The request body exactly as sent -->
-        <Expander x:Name="JsonExpander" IsExpanded="True" Margin="0,0,0,4">
+        <Expander x:Name="JsonExpander" AutomationProperties.Name="התוכן המדויק שיישלח (JSON)" IsExpanded="True" Margin="0,0,0,4">
           <Expander.Header>
             <StackPanel>
               <TextBlock Text="התוכן המדויק שיישלח (JSON)" FontWeight="SemiBold" FontSize="13.5" />
@@ -235,7 +236,7 @@
                     Margin="0,0,8,4"
                     Click="Send_Click"
                     ToolTip="שולח לצוות AndroDos את מה שמוצג למעלה בלבד."
-                    AutomationProperties.Name="שלח את הדיווח לצוות AndroDos" />
+                    AutomationProperties.Name="שלח דיווח לצוות AndroDos" />
           </WrapPanel>
           <Button Grid.Column="1"
                   x:Name="CloseButton"
@@ -244,10 +245,9 @@
                   IsCancel="True"
                   VerticalAlignment="Center"
                   Margin="12,0,0,4"
-                  Click="Close_Click"
-                  AutomationProperties.Name="ביטול וסגירה בלי לשלוח" />
+                  Click="Close_Click" />
         </Grid>
-        <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
+        <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
       </StackPanel>
     </Border>
   </Grid>

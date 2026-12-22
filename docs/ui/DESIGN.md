@@ -63,6 +63,7 @@ All text contrast ratios meet or exceed **4.5:1** (WCAG 2.2 AA normal text), and
 | `BgSurfaceBrush` | `#FFFFFF` | App cards, settings cards, dialogs, inputs | Base card ($L = 1.000$) |
 | `BgSubtleBrush` | `#EFF3F8` | Code wells, subtle fills, neutral pills | Subtle well ($L = 0.896$) |
 | `BgHoverBrush` | `#E4ECF6` | Hover fill for subtle/secondary controls & nav items | Clear hover delta |
+| `BgHoverSoftBrush`, `BgPressedSoftBrush` | `#E4ECF6`, `#D5E1F0` | The same under parts that hold more than one text colour (rows, drop zone, expanders) | In high contrast: the window colour |
 | `BgPressedBrush` | `#D5E1F0` | Pressed fill for subtle/secondary controls | Clear pressed delta |
 | `BgDropZoneBrush` | `#EEF4FD` | Soft blue APK drop-zone fill | Subtle sky tint ($L = 0.903$) |
 | `BorderDropZoneBrush` | `#3B76E8` | Dashed border on APK drop zone | **3.9:1** on `#EEF4FD` (≥ 3:1) |
@@ -100,6 +101,7 @@ All text contrast ratios meet or exceed **4.5:1** (WCAG 2.2 AA normal text), and
 | `BgElevatedBrush` | `#202E47` | Modal dialogs, dropdowns | Elevated layer ($L = 0.028$) |
 | `BgSubtleBrush` | `#22314C` | Inputs, code wells, neutral pills | Subtle well ($L = 0.032$) |
 | `BgHoverBrush` | `#283958` | Hover fill for subtle/secondary controls | Clear hover delta |
+| `BgHoverSoftBrush`, `BgPressedSoftBrush` | `#283958`, `#314569` | The same under parts that hold more than one text colour (rows, drop zone, expanders) | In high contrast: the window colour |
 | `BgPressedBrush` | `#314569` | Pressed fill for subtle/secondary controls | Clear pressed delta |
 | `BgDropZoneBrush` | `#16243D` | APK drop-zone fill | Subtle navy-blue tint |
 | `BorderDropZoneBrush` | `#5B94FA` | Dashed border on APK drop zone | **5.1:1** on `#16243D` (≥ 3:1) |
@@ -145,12 +147,12 @@ When `SystemParameters.HighContrast == true`, the app swaps its dictionary to bi
 
 | Semantic Token | WPF SystemColors Binding |
 | --- | --- |
-| `BgCanvasBrush`, `BgSurfaceBrush`, `BgNavBrush`, `BgDropZoneBrush`, `BgSubtleBrush` | `{DynamicResource {x:Static SystemColors.WindowBrushKey}}` |
+| `BgCanvasBrush`, `BgSurfaceBrush`, `BgNavBrush`, `BgDropZoneBrush`, `BgSubtleBrush`, `BgHoverSoftBrush` | `{DynamicResource {x:Static SystemColors.WindowBrushKey}}` |
 | `TextPrimaryBrush`, `TextSecondaryBrush`, `TextMutedBrush` | `{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}` |
 | `TextDisabledBrush`, `BorderDisabledBrush` | `{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}` |
 | `BorderSubtleBrush`, `BorderControlBrush`, `BorderDropZoneBrush` | `{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}` (`2px` borders; cards and drop zones never vanish into background) |
-| `AccentPrimaryBrush`, `BgHoverBrush` | `{DynamicResource {x:Static SystemColors.HighlightBrushKey}}` |
-| `TextOnAccentBrush` | `{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}` |
+| `AccentPrimaryBrush`, `AccentHoverBrush`, `DangerHoverBrush`, `BgHoverBrush` | `{DynamicResource {x:Static SystemColors.HighlightBrushKey}}` |
+| `TextOnAccentBrush`, `TextOnHoverBrush` | `{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}` (only on `Highlight`: it is the only pair Windows promises) |
 | `FocusRingBrush` | `{DynamicResource {x:Static SystemColors.HighlightBrushKey}}` (outside `2px` `WindowBrushKey` halo) |
 | All 5 Status Badges | `WindowBrushKey` fill + `2px` `WindowTextBrushKey` border + unique geometric icon shape + Hebrew status word |
 
@@ -276,9 +278,10 @@ Matches the owner's chosen home screen layout closely:
 
 ## 5. Accessibility (IS 5568 / WCAG 2.2 AA) & Legal Compliance
 
-- **Keyboard & Focus:** Logical RTL Tab order (Sidebar → Top Toolbar → Drop Zone → App Cards → Card Actions); modal dialogs trap focus and close on `Esc`; `FocusVisualStyle` always renders a `2px` high-contrast ring with a `2px` halo (never `{x:Null}`). Shortcuts: `Ctrl+O` (Install APK), `Ctrl+F` (Search), `Ctrl+,` (Settings), `Alt+Right` (RTL Back).
-- **Screen Readers (Narrator & NVDA):** Proper `AutomationProperties.HeadingLevel` (`H1 → H2 → H3`), explicit `Label`/`LabeledBy` on every input, `AutomationProperties.Name` on all icon-only card buttons (Pin, Delete, Dialog Close), `LiveSetting="Polite"` for status/filter updates and `Assertive` for crash/validation alerts. Decorative icons marked raw/hidden so status badges announce cleanly once (`עובד`, `עובד חלקית`, `לא עובד`, `לא נבדק עדיין`, `פועל כעת`).
-- **200% DPI Scaling:** Per-Monitor DPI V2; no fixed pixel heights on text/cards; responsive 3 → 2 → 1 card grid and wrapping toolbars/action groups so nothing clips horizontally at 200%.
+- **Keyboard & Focus:** Logical RTL Tab order (Sidebar → Top Toolbar → Drop Zone → App Cards → Card Actions); modal dialogs trap focus and close on `Esc`; `FocusVisualStyle` renders a `2px` high-contrast ring with a `2px` halo; text boxes and list items draw the focus on their own border. A scrolled area leaves `3px` for the ring. The focus never falls to the window: `Controls/FocusKeeper.cs` returns it to the same control, the same card or the nearest part that is left, and every dialog opens with the focus inside (`FocusKeeper.ForDialog`; on the way back when the action deletes). Shortcuts: `Ctrl+O` (Install APK), `Ctrl+F` (Search), `Ctrl+,` (Settings), `Alt+Right` (RTL Back), `Esc` (close, back).
+- **Screen Readers (Narrator & NVDA):** Proper `AutomationProperties.HeadingLevel` (`H1 → H2 → H3`), explicit `Label`/`LabeledBy` on every input, `AutomationProperties.Name` on all icon-only card buttons (Pin, Delete, Dialog Close), a name that contains the visible text, and what a card shows besides in `HelpText`. Changes are said with `controls:Announcer.Live="Polite"` on the `TextBlock` itself (`Assertive` for crash and validation alerts; `LiveSetting` alone, or on a panel, does nothing in WPF) and progress with `Announcer.Progress` (each quarter). Status badges are read once (`עובד`, `עובד חלקית`, `לא עובד`, `לא נבדק עדיין`, `פועל כעת`).
+- **200% DPI Scaling & Text Size:** Every window calls `WindowFit.Apply`: it follows the "Text size" of Windows and is never larger than the screen. Per-Monitor DPI V2; no fixed pixel heights on text/cards; responsive 3 → 2 → 1 card grid and wrapping toolbars/action groups so nothing clips horizontally at 200%.
+- **Checked in CI:** `Services/AccessibilityAudit.cs` with the scenario of `MainWindow.Accessibility.cs` (`AndroDos.exe --accessibility-output FILE.json`) walks through every screen and dialog, `scripts/uia-audit.cs` reads the window from outside (both in `scripts/windows-smoke.py`), and the unit tests compute the contrast of the theme files. What only a person can hear: [`ACCESSIBILITY-MANUAL-PASS.he.md`](ACCESSIBILITY-MANUAL-PASS.he.md).
 - **Legal & Pre-Launch (`AGENTS.md`):** Prominent links to `הצהרת נגישות` (IS 5568 Reg. 35e) and `מדיניות פרטיות` (Privacy Law Amendment 13) in every sidebar, Settings, First Run, and the Report a Problem dialog. No tracking pixels, analytics, or bundled marketing consent. Draft legal texts require review by Israeli legal counsel before public release.
 
 ---

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Dialogs;
@@ -15,6 +16,9 @@ public partial class LegalDocumentDialog : Window
         DraftNoticeText.Text = LegalTexts.DraftBannerText;
         DocBodyBox.Text = documentBody;
         LicencesButton.Visibility = licences ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(DocBodyBox, documentTitle);
+        WindowFit.Apply(this);
+        FocusKeeper.ForDialog(this, () => DocBodyBox);
     }
 
     internal bool LicencesButtonShown => LicencesButton.IsVisible;

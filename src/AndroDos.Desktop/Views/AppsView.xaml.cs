@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Models;
 
 namespace AndroDos.Desktop.Views;
@@ -65,6 +66,14 @@ public partial class AppsView : UserControl
             return VisualTreeHelper.GetChildrenCount(container) > 0 ? VisualTreeHelper.GetChild(container, 0) as FrameworkElement : null;
         }
         return null;
+    }
+
+    /// <summary>Back from the details: the focus returns to the card they were opened from.</summary>
+    public bool FocusCard(string appId)
+    {
+        UpdateLayout();
+        // The name of the app, the first control of its card.
+        return CardFor(appId) is { IsVisible: true } card && FocusKeeper.First(card)?.Focus() == true;
     }
 
     private static int CountMarkButtons(DependencyObject root)
@@ -146,6 +155,8 @@ public partial class AppsView : UserControl
         CountPartialText.Text = $" ({partial})";
         CountBrokenText.Text = $" ({broken})";
         CountUntestedText.Text = $" ({untested})";
+        foreach (var (chip, words, count) in new[] { (ChipAll, "הכל", total), (ChipWorks, "עובד", works), (ChipPartial, "חלקי", partial), (ChipBroken, "לא עובד", broken), (ChipUntested, "לא נבדק עדיין", untested) })
+            System.Windows.Automation.AutomationProperties.SetName(chip, $"{words} ({count}), סינון לפי מצב");
 
         var hasApps = total > 0;
         SearchBox.IsEnabled = hasApps;
@@ -377,7 +388,7 @@ public partial class AppsView : UserControl
         }
         var clear = MenuEntry("נקה סימון", "IconClose", false);
         clear.IsEnabled = item.UserMark is not null;
-        System.Windows.Automation.AutomationProperties.SetName(clear, $"נקה את הסימון של {item.DisplayName}");
+        System.Windows.Automation.AutomationProperties.SetName(clear, $"נקה סימון של {item.DisplayName}");
         clear.Click += (_, _) => MarkRequested?.Invoke(item.App, null);
         menu.Items.Add(clear);
         if (item.UserMark is AppMark.Works or AppMark.Partial)

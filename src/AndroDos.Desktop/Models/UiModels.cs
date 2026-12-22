@@ -151,7 +151,6 @@ public sealed class AppCardItem : INotifyPropertyChanged
             if (isPinned == value) return;
             isPinned = value;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(PinAutomationName));
             OnPropertyChanged(nameof(PinToolTip));
         }
     }
@@ -164,6 +163,7 @@ public sealed class AppCardItem : INotifyPropertyChanged
             if (isRunning == value) return;
             isRunning = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(Details));
         }
     }
 
@@ -171,9 +171,11 @@ public sealed class AppCardItem : INotifyPropertyChanged
     public string DetailsAutomationName => $"פתח פרטים עבור {DisplayName}";
     public string ReportAutomationName => $"דווח על תקלה ב־{DisplayName}";
     public string MoreAutomationName => $"פעולות נוספות עבור {DisplayName}";
-    public string PinAutomationName => IsPinned
-        ? $"הסר הצמדה עבור {DisplayName}"
-        : $"הצמד לראש הרשימה — {DisplayName}";
+    /// <summary>The same when pinned: a screen reader adds "pressed" or "not pressed" by itself.</summary>
+    public string PinAutomationName => $"הצמד לראש הרשימה את {DisplayName}";
+    /// <summary>What the card shows besides the name, for a screen reader that stands on it.</summary>
+    public string Details => string.Join(", ", new[] { IsRunning ? "פועל כעת" : "", StatusText, "גרסה " + VersionText, ApkSizeText }.Where(x => x.Length > 0));
+    public override string ToString() => DisplayName;
     public string PinToolTip => IsPinned
         ? "מוצמד לראש הרשימה — לחצו להסרת הצמדה"
         : "הצמד לראש הרשימה";

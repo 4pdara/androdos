@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Models;
 using AndroDos.Desktop.Services;
 
@@ -18,7 +19,8 @@ public partial class WorksReportDialog : Window
 {
     public sealed record FieldRow(string Label, string Value)
     {
-        public string Spoken => Label + ": " + (Value.Length == 0 ? "ריק" : Value);
+        /// <summary>The row as a screen reader says it.</summary>
+        public override string ToString() => Label + ": " + (Value.Length == 0 ? "ריק" : Value);
     }
 
     private readonly WorksReport report;
@@ -32,6 +34,10 @@ public partial class WorksReportDialog : Window
         DialogTitleText.Text = $"דיווח שהאפליקציה עובדת — {app.DisplayName}";
         FieldsList.ItemsSource = Rows(report);
         PayloadTextBox.Text = report.ToJson();
+        WindowFit.Apply(this);
+        // Not on the button that sends: a second Enter must not send what nobody read.
+        System.Windows.Automation.AutomationProperties.SetHelpText(CloseButton, DialogCaption.Text);
+        FocusKeeper.ForDialog(this, () => CloseButton);
     }
 
     /// <summary>For the smoke run: what the dialog shows.</summary>
@@ -74,6 +80,7 @@ public partial class WorksReportDialog : Window
             sent = true;
             ShowResult(true, "תודה! הדיווח נשלח לצוות AndroDos. הוא יעזור לעדכן את רשימת התאימות.");
             CloseButton.Content = "סגור";
+            CloseButton.ClearValue(System.Windows.Automation.AutomationProperties.HelpTextProperty);
             CloseButton.Focus();
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or InvalidOperationException)

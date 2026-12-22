@@ -520,6 +520,18 @@ Test("modified stored APK is blocked before launch", async () =>
     await Reject(async () => { await library.LaunchAsync(app); });
     Assert(started == 0);
 });
+Test("software drawing: the engine is told only when the user chose it", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "drawing"));
+    var told = new List<string?>();
+    using var library = Library(paths, new FakeVerifier(Facts()), info => { told.Add(info.Environment.TryGetValue("ANDRODOS_GPU", out var value) ? value : null); return null; });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    async Task Launch() { try { await library.LaunchAsync(app); } catch (IOException) { /* nothing is started here */ } }
+    await Launch();
+    library.DrawsWithCpu = x => x.Id == app.Id;
+    await Launch();
+    Assert(told.Count == 2 && told[0] == Environment.GetEnvironmentVariable("ANDRODOS_GPU") && told[1] == "0", string.Join(" | ", told));
+});
 Test("run-app command: engine bundle, stored APK, data root, app ID, window mode; --internet only for INTERNET", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "command"));
@@ -1283,6 +1295,57 @@ Test("window mode: automatic by default, stored by name, passed to the engine, k
     await RejectArgument(async () => { await library.SetWindowModeAsync(app.Id, (AppWindowMode)42); });
     await Reject(async () => { await library.SetWindowModeAsync(Guid.NewGuid().ToString("N"), AppWindowMode.Phone); });
     Assert(library.Apps.Single().WindowMode == AppWindowMode.Tablet, "a refused mode changed the app");
+});
+Test("theme colours: WCAG 2.2 AA contrast in light, dark and the contrast themes of Windows 11", () =>
+{
+    static double Ratio(string first, string second)
+    {
+        static double Light(string hex)
+        {
+            var rgb = Convert.FromHexString(hex[^6..]).Select(x => x / 255.0).Select(x => x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4)).ToArray();
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        }
+        double a = Light(first), b = Light(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+    Dictionary<string, string> Brushes(string theme) => System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Themes", theme + ".xaml")).Descendants()
+        .Where(x => x.Name.LocalName == "SolidColorBrush").ToDictionary(x => x.Attributes().Single(a => a.Name.LocalName == "Key").Value, x => x.Attribute("Color")!.Value);
+    // Text (4.5) and shapes that carry meaning: borders of controls, icons, the focus ring (3).
+    var text = new List<(string Front, string Back)>();
+    foreach (var back in new[] { "BgCanvas", "BgNav", "BgSurface", "BgElevated", "BgInput", "BgSubtle", "BgDropZone", "BgHoverSoft" })
+        foreach (var front in new[] { "TextPrimary", "TextSecondary", "TextMuted" }) text.Add((front, back));
+    foreach (var back in new[] { "BgCanvas", "BgNav", "BgSurface", "BgElevated", "AccentSoftBg" }) text.Add(("AccentSoftFg", back));
+    foreach (var back in new[] { "BgHover", "BgPressed" }) text.Add(("TextOnHover", back));
+    foreach (var back in new[] { "AccentPrimary", "AccentHover", "AccentPressed" }) text.Add(("TextOnAccent", back));
+    foreach (var back in new[] { "DangerPrimary", "DangerHover", "DangerPressed" }) text.Add(("TextOnDanger", back));
+    foreach (var back in new[] { "DangerSubtleBg", "BgSurface", "BgElevated" }) text.Add(("DangerSubtleFg", back));
+    foreach (var status in new[] { "Works", "Partial", "Broken", "Untested", "Running", "Info" }) text.Add(($"Status{status}Fg", $"Status{status}Bg"));
+    for (var i = 0; i < 6; i++) text.Add(($"Tile{i}Fg", $"Tile{i}Bg"));
+    var shapes = (from back in new[] { "BgCanvas", "BgNav", "BgSurface", "BgElevated" } from front in new[] { "BorderControl", "FocusRing", "AccentPrimary" } select (front, back)).ToList();
+    shapes.Add(("BorderControl", "BgInput"));
+    shapes.Add(("BorderDropZone", "BgDropZone"));
+    shapes.Add(("FocusHalo", "FocusRing"));
+    var low = new List<string>();
+    void Check(string theme, Func<string, string> color)
+    {
+        foreach (var (pairs, least) in new[] { (text, 4.5), (shapes, 3.0) })
+            foreach (var (front, back) in pairs)
+                if (Ratio(color(front + "Brush"), color(back + "Brush")) is var ratio && ratio < least) low.Add($"{theme}: {front} on {back} {ratio:0.00}");
+    }
+    foreach (var theme in new[] { "Light", "Dark" }) { var brushes = Brushes(theme); Check(theme, x => brushes[x]); }
+    // High contrast takes only system colours; here with the colours each contrast theme starts with.
+    var contrast = Brushes("HighContrast");
+    foreach (var (theme, window, windowText, hotTrack, highlight, highlightText) in new[]
+    {
+        ("Aquatic", "202020", "FFFFFF", "75E9FC", "8EE3F0", "263B50"), ("Desert", "FFFAEF", "3D3D3D", "1C5E75", "903909", "FFF5E3"),
+        ("Dusk", "2D3236", "FFFFFF", "70EBDE", "A1BFDE", "212D3B"), ("Night sky", "000000", "FFFFFF", "8080FF", "D6B4FD", "2B2B2B")
+    })
+        Check(theme, x => contrast[x].Split("SystemColors.")[1].Split("ColorKey")[0] switch
+        {
+            "Window" => window, "WindowText" => windowText, "HotTrack" => hotTrack, "Highlight" => highlight, "HighlightText" => highlightText, var other => throw new Exception(x + " " + other)
+        });
+    Assert(low.Count == 0, string.Join("; ", low));
+    return Task.CompletedTask;
 });
 var failed = 0;
 try

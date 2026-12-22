@@ -141,7 +141,7 @@
                   Style="{StaticResource SecondarySmallButtonStyle}"
                   Margin="12,0,0,0"
                   Click="ConfigureEngine_Click"
-                  AutomationProperties.Name="עבור להגדרות לבחירת תיקיית מנוע AndroDos" />
+                  AutomationProperties.Name="הגדר מנוע: עבור להגדרות לבחירת התיקייה שלו" />
         </Grid>
       </Border>
 
@@ -173,7 +173,7 @@
                     Style="{StaticResource PrimaryButtonStyle}"
                     HorizontalAlignment="Center"
                     Click="ChooseFile_Click"
-                    AutomationProperties.Name="בחר קובץ APK או חבילת אפליקציה מהמחשב" />
+                    AutomationProperties.Name="בחר קובץ מהמחשב: APK או חבילת אפליקציה" />
           </StackPanel>
         </Border>
         <Rectangle RadiusX="14"
@@ -188,13 +188,13 @@
       <Border x:Name="VerifyingPanel"
               Visibility="Collapsed"
               Style="{StaticResource CardBorderStyle}"
-              Margin="0,0,0,16"
-              AutomationProperties.LiveSetting="Polite">
+              Margin="0,0,0,16">
         <StackPanel>
           <TextBlock Text="בודק שלמות קובץ ומאמת חתימה קריפטוגרפית..."
+                     controls:Announcer.Live="Polite"
                      Style="{StaticResource BodyStrongTextStyle}"
                      Margin="0,0,0,10" />
-          <ProgressBar Height="5" IsIndeterminate="True" Foreground="{DynamicResource AccentPrimaryBrush}" Background="{DynamicResource BgSubtleBrush}" BorderThickness="0" />
+          <ProgressBar AutomationProperties.Name="בדיקת הקובץ" Height="5" IsIndeterminate="True" Foreground="{DynamicResource AccentPrimaryBrush}" Background="{DynamicResource BgSubtleBrush}" BorderThickness="0" />
           <TextBlock x:Name="VerifyingFileNameText"
                      Style="{StaticResource MonoTextStyle}"
                      Foreground="{DynamicResource TextMutedBrush}"
@@ -207,8 +207,7 @@
               Visibility="Collapsed"
               Style="{StaticResource CardBorderStyle}"
               BorderBrush="{DynamicResource StatusBrokenBorderBrush}"
-              Margin="0,0,0,16"
-              AutomationProperties.LiveSetting="Assertive">
+              Margin="0,0,0,16">
         <StackPanel>
           <Grid Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
@@ -227,6 +226,8 @@
             </Viewbox>
             <StackPanel Grid.Column="1">
               <TextBlock x:Name="VerificationErrorTitle"
+                         controls:Announcer.Live="Assertive"
+                         AutomationProperties.HeadingLevel="Level2"
                          Text="לא ניתן להתקין את הקובץ"
                          Style="{StaticResource TitleSectionTextStyle}"
                          TextWrapping="Wrap" />
@@ -236,7 +237,7 @@
             </StackPanel>
           </Grid>
 
-          <Expander x:Name="VerificationErrorExpander" Margin="0,4,0,16">
+          <Expander x:Name="VerificationErrorExpander" AutomationProperties.Name="פרטים טכניים" Margin="0,4,0,16">
             <Expander.Header>
               <TextBlock Text="פרטים טכניים" FontWeight="SemiBold" FontSize="13.5" />
             </Expander.Header>
@@ -258,12 +259,12 @@
                     Style="{StaticResource PrimaryButtonStyle}"
                     Margin="0,0,10,6"
                     Click="ChooseFile_Click"
-                    AutomationProperties.Name="בחר קובץ APK או חבילה אחרים" />
+                    AutomationProperties.Name="בחר קובץ אחר" />
             <Button Content="חזרה לאפליקציות"
                     Style="{StaticResource SecondaryButtonStyle}"
                     Margin="0,0,0,6"
                     Click="Cancel_Click"
-                    AutomationProperties.Name="חזרה למסך האפליקציות" />
+                    AutomationProperties.Name="חזרה לאפליקציות" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -302,7 +303,7 @@
                       Style="{StaticResource SecondarySmallButtonStyle}"
                       Margin="12,0,0,0"
                       Click="ChooseFile_Click"
-                      AutomationProperties.Name="בחר קובץ APK או חבילה אחרים" />
+                      AutomationProperties.Name="בחר קובץ אחר" />
             </Grid>
           </Border>
           <Rectangle RadiusX="14"
@@ -377,7 +378,7 @@
                            Style="{StaticResource CaptionTextStyle}"
                            TextWrapping="Wrap"
                            Margin="0,6,0,0"
-                           AutomationProperties.LiveSetting="Polite" />
+                           controls:Announcer.Live="Polite" />
               </StackPanel>
 
               <controls:StatusPill Grid.Column="2" Kind="NotTested" VerticalAlignment="Top" Margin="10,0,0,0" />
@@ -446,7 +447,7 @@
               </Grid>
             </Border>
 
-            <Expander>
+            <Expander AutomationProperties.Name="טביעת אצבע של החותם (SHA-256)">
               <Expander.Header>
                 <TextBlock Text="טביעת אצבע של החותם (SHA-256)" FontWeight="SemiBold" FontSize="13.5" />
               </Expander.Header>
@@ -563,7 +564,7 @@
                     Style="{StaticResource SecondaryButtonStyle}"
                     Margin="0,0,0,8"
                     Click="Cancel_Click"
-                    AutomationProperties.Name="בטל התקנה" />
+                    AutomationProperties.Name="ביטול ההתקנה" />
           </WrapPanel>
 
           <TextBlock Grid.Column="1"

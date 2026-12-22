@@ -30,6 +30,10 @@ public sealed class LibraryService(AppPaths paths,
     public Func<EngineBundle, bool> EngineSupportsMicroG { get; set; } = EngineCapabilities.MicroG;
     public MicroG MicroG { get; } = new(paths);
 
+    /// <summary>Whether the user chose software (CPU) drawing for this app. Otherwise the engine chooses by itself: the
+    /// graphics card after a self-check, else the CPU (art/framework/GPU-HOST.md, "Automatic selection").</summary>
+    public Func<ManagedApp, bool> DrawsWithCpu { get; set; } = _ => false;
+
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
 
@@ -188,7 +192,9 @@ public sealed class LibraryService(AppPaths paths,
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
-        var process = start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not start the AndroDos engine.");
+        var engine = CommandRunner.StartInfo(command);
+        if (DrawsWithCpu(app)) engine.Environment["ANDRODOS_GPU"] = "0";
+        var process = start(engine) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
         var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
         Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular

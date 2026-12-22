@@ -36,7 +36,8 @@
         <StackPanel Margin="0,0,12,0">
           <TextBlock x:Name="DialogTitleText"
                      Text="דיווח תקלה"
-                     Style="{StaticResource TitleSectionTextStyle}" />
+                     Style="{StaticResource TitleSectionTextStyle}"
+                     AutomationProperties.HeadingLevel="Level1" />
           <TextBlock Text="שליחת הדוח היא בחירה מלאה שלך. לפני היצירה מוצג בדיוק מה ייכלל, וניתן להסיר סימון מכל פריט או לשמור לקובץ מקומי."
                      Style="{StaticResource CaptionTextStyle}"
                      Margin="0,3,0,0" />
@@ -74,7 +75,7 @@
                 Style="{StaticResource CardBorderStyle}"
                 Margin="0,0,0,14">
           <StackPanel>
-            <TextBlock Text="אין עדיין אפליקציות מותקנות לדיווח" Style="{StaticResource TitleCardTextStyle}" />
+            <TextBlock Text="אין עדיין אפליקציות מותקנות לדיווח" Style="{StaticResource TitleCardTextStyle}" AutomationProperties.HeadingLevel="Level2" />
             <TextBlock Text="דוח תקלה נוצר עבור אפליקציה מותקנת וכולל את יומני ההרצה המנוקים שלה. אם ברצונכם לדווח על בעיה כללית במערכת, אפשר לייצא דוח אבחון מקומי (.json)."
                        Style="{StaticResource SubtitleTextStyle}"
                        Margin="0,6,0,14" />
@@ -82,7 +83,7 @@
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     HorizontalAlignment="Left"
                     Click="ExportSystemDiagnostics_Click"
-                    AutomationProperties.Name="שמור דוח אבחון מערכת לקובץ JSON" />
+                    AutomationProperties.Name="שמור דוח אבחון מערכת (.json)" />
           </StackPanel>
         </Border>
 
@@ -94,7 +95,7 @@
             <ComboBox x:Name="AppSelectorCombo"
                       DisplayMemberPath="DisplayName"
                       SelectionChanged="AppSelectorCombo_SelectionChanged"
-                      AutomationProperties.Name="בחר אפליקציה לדיווח תקלה" />
+                      AutomationProperties.Name="אפליקציה לדיווח" />
           </StackPanel>
 
           <!-- Result Banner (shown after saving ZIP locally; never uploads) -->
@@ -105,10 +106,10 @@
                   BorderThickness="{DynamicResource CardBorderThickness}"
                   CornerRadius="12"
                   Padding="14,12"
-                  Margin="0,0,0,14"
-                  AutomationProperties.LiveSetting="Polite">
+                  Margin="0,0,0,14">
             <StackPanel>
               <TextBlock x:Name="SavedResultText"
+                         controls:Announcer.Live="Assertive"
                          Foreground="{DynamicResource StatusWorksFgBrush}"
                          FontWeight="SemiBold"
                          FontSize="13.5" />
@@ -116,7 +117,7 @@
                 <Button Content="הצג קובץ בסייר הקבצים"
                         Style="{StaticResource SecondarySmallButtonStyle}"
                         Click="RevealSavedFile_Click"
-                        AutomationProperties.Name="הצג את קובץ דוח התקלה בסייר הקבצים" />
+                        AutomationProperties.Name="הצג קובץ בסייר הקבצים" />
               </WrapPanel>
             </StackPanel>
           </Border>
@@ -135,7 +136,8 @@
                      MaxLength="4000"
                      controls:TextBoxHelper.Placeholder="לדוגמה: האפליקציה נסגרה כשלחצתי על שמירה..."
                      TextChanged="NoteBox_TextChanged"
-                     AutomationProperties.Name="תיאור קצר של התקלה" />
+                     AutomationProperties.Name="תיאור קצר של התקלה (לא חובה)"
+                     AutomationProperties.HelpText="אין להזין סיסמאות, מספרי זיהוי או פרטים אישיים. לדוגמה: האפליקציה נסגרה כשלחצתי על שמירה..." />
             <TextBlock Text="אין להזין סיסמאות, מספרי זיהוי או פרטים אישיים."
                        Style="{StaticResource CaptionTextStyle}"
                        Margin="0,5,0,0" />
@@ -158,7 +160,8 @@
                       IsChecked="True"
                       Checked="SectionCheck_Changed"
                       Unchecked="SectionCheck_Changed"
-                      AutomationProperties.Name="כלול פרטי האפליקציה בדוח">
+                      AutomationProperties.Name="פרטי האפליקציה"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=AppDetailsSummaryText}">
               <StackPanel>
                 <Grid>
                   <Grid.ColumnDefinitions>
@@ -185,7 +188,8 @@
                       IsChecked="True"
                       Checked="SectionCheck_Changed"
                       Unchecked="SectionCheck_Changed"
-                      AutomationProperties.Name="כלול גרסת Windows ומנוע AndroDos בדוח">
+                      AutomationProperties.Name="גרסת Windows ומנוע AndroDos"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=EnvDetailsSummaryText}">
               <StackPanel>
                 <Grid>
                   <Grid.ColumnDefinitions>
@@ -212,7 +216,8 @@
                       IsChecked="True"
                       Checked="SectionCheck_Changed"
                       Unchecked="SectionCheck_Changed"
-                      AutomationProperties.Name="כלול יומני הרצה מנוקים בדוח">
+                      AutomationProperties.Name="{Binding Text, ElementName=LogsTitleText}"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=LogsDetailsText}">
               <StackPanel>
                 <Grid>
                   <Grid.ColumnDefinitions>
@@ -222,7 +227,8 @@
                   <TextBlock x:Name="LogsTitleText" Text="יומן מנוקה מההרצות האחרונות" FontWeight="SemiBold" />
                   <TextBlock x:Name="LogsSizeText" Grid.Column="1" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" Margin="10,0,0,0" />
                 </Grid>
-                <TextBlock Text="שורות יומן של המנוע והאפליקציה לאחר החלפת שם משתמש, שם מחשב ונתיבים אישיים בסימונים."
+                <TextBlock x:Name="LogsDetailsText"
+                           Text="שורות יומן של המנוע והאפליקציה לאחר החלפת שם משתמש, שם מחשב ונתיבים אישיים בסימונים."
                            Style="{StaticResource CaptionTextStyle}"
                            Margin="0,2,0,0" />
               </StackPanel>
@@ -274,7 +280,7 @@
           </Border>
 
           <!-- Live Cleaned-Log & Payload Preview (from Core's real ProblemReport) -->
-          <Expander IsExpanded="True" Margin="0,0,0,4">
+          <Expander AutomationProperties.Name="תצוגה מקדימה של היומן המנוקה והנתונים בדוח" IsExpanded="True" Margin="0,0,0,4">
             <Expander.Header>
               <StackPanel>
                 <TextBlock Text="תצוגה מקדימה של היומן המנוקה והנתונים בדוח" FontWeight="SemiBold" FontSize="13.5" />
@@ -326,7 +332,7 @@
                   Style="{StaticResource SecondaryButtonStyle}"
                   Margin="0,0,0,4"
                   Click="SaveZip_Click"
-                  AutomationProperties.Name="שמור לקובץ ZIP במקום לשלוח">
+                  AutomationProperties.Name="שמור לקובץ (.zip) במקום לשלוח">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <Viewbox Width="15" Height="15" Margin="0,0,7,0" FlowDirection="LeftToRight">
                 <Path Data="{StaticResource IconSave}"
@@ -351,10 +357,9 @@
                 IsCancel="True"
                 VerticalAlignment="Center"
                 Margin="12,0,0,4"
-                Click="Close_Click"
-                AutomationProperties.Name="ביטול וסגירת חלון דיווח התקלה" />
+                Click="Close_Click" />
       </Grid>
-          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
+          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
       </StackPanel>
     </Border>
   </Grid>

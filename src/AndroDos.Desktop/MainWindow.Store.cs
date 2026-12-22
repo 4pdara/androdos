@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Dialogs;
 using AndroDos.Desktop.Services;
 using AndroDos.Desktop.Views;
@@ -35,7 +36,7 @@ public partial class MainWindow
         // Another message (an app that closed) still shows next to it.
         if (DownloadPanel.Visibility != Visibility.Visible) StatusText.Text = "";
         DownloadPanel.Visibility = Visibility.Visible;
-        DownloadText.Text = text;
+        Announcer.Progress(DownloadText, text, part);
         DownloadBar.Value = part;
         DownloadCancelButton.Visibility = canCancel ? Visibility.Visible : Visibility.Collapsed;
         StorePage.SetBusy(true);
@@ -44,6 +45,7 @@ public partial class MainWindow
     private void EndDownload(string? message)
     {
         DownloadPanel.Visibility = Visibility.Collapsed;
+        Announcer.EndProgress(DownloadText);
         StorePage.SetBusy(false);
         if (!string.IsNullOrEmpty(message)) StatusText.Text = message;
         else if (StatusText.Text.Length == 0) StatusText.Text = "מוכן";

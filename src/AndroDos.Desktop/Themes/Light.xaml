@@ -12,6 +12,8 @@
   <SolidColorBrush x:Key="BgSubtleBrush" Color="#EFF3F8" />
   <SolidColorBrush x:Key="BgHoverBrush" Color="#E4ECF6" />
   <SolidColorBrush x:Key="BgPressedBrush" Color="#D5E1F0" />
+  <SolidColorBrush x:Key="BgHoverSoftBrush" Color="#E4ECF6" />
+  <SolidColorBrush x:Key="BgPressedSoftBrush" Color="#D5E1F0" />
   <SolidColorBrush x:Key="BgDropZoneBrush" Color="#EEF4FD" />
   <SolidColorBrush x:Key="BorderDropZoneBrush" Color="#3B76E8" />
   <SolidColorBrush x:Key="BgScrimBrush" Color="#6B141E30" />

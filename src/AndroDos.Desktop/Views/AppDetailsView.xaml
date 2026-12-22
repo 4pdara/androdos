@@ -12,7 +12,7 @@
       </Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0">
       <!-- Back Button -->
-      <Button Style="{StaticResource SubtleSmallButtonStyle}"
+      <Button x:Name="BackButton" Style="{StaticResource SubtleSmallButtonStyle}"
               HorizontalAlignment="Left"
               Margin="0,0,0,14"
               Click="BackButton_Click"
@@ -96,7 +96,7 @@
                     Style="{StaticResource PrimaryButtonStyle}"
                     Margin="0,0,8,6"
                     Click="Launch_Click"
-                    AutomationProperties.Name="פתח אפליקציה" />
+                    AutomationProperties.Name="פתח את האפליקציה" />
             <ToggleButton x:Name="PinToggle"
                           Style="{StaticResource CardPinToggleStyle}"
                           MinHeight="38"
@@ -104,7 +104,7 @@
                           FontSize="14"
                           Margin="0,0,8,6"
                           Click="PinToggle_Click"
-                          AutomationProperties.Name="הצמד אפליקציה לראש הרשימה">
+                          AutomationProperties.Name="הצמד לראש הרשימה">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Viewbox Width="16" Height="16" Margin="0,0,7,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconPin}"
@@ -121,7 +121,7 @@
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
               </StackPanel>
             </ToggleButton>
-            <Button Style="{StaticResource SecondaryButtonStyle}"
+            <Button x:Name="ReportButton" Style="{StaticResource SecondaryButtonStyle}"
                     Margin="0,0,8,6"
                     Click="Report_Click"
                     AutomationProperties.Name="דווח על תקלה באפליקציה זו">
@@ -140,11 +140,11 @@
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
               </StackPanel>
             </Button>
-            <Button Content="הסר מהספרייה"
+            <Button x:Name="RemoveButton" Content="הסר מהספרייה"
                     Style="{StaticResource DangerSubtleButtonStyle}"
                     Margin="0,0,0,6"
                     Click="Remove_Click"
-                    AutomationProperties.Name="הסר אפליקציה מהספרייה" />
+                    AutomationProperties.Name="הסר מהספרייה את האפליקציה" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -162,7 +162,7 @@
                     Content="דווח על בעיה"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Click="Report_Click"
-                    AutomationProperties.Name="דווח על בעיית תאימות" />
+                    AutomationProperties.Name="דווח על בעיה בתאימות" />
           </Grid>
 
           <Border Background="{DynamicResource StatusUntestedBgBrush}"
@@ -249,7 +249,7 @@
                   Visibility="Collapsed"
                   Click="SendWorksReport_Click"
                   ToolTip="דיווח קצר לצוות AndroDos. לפני השליחה יוצג בדיוק מה נשלח."
-                  AutomationProperties.Name="שלח דיווח קצר שהאפליקציה עובדת" />
+                  AutomationProperties.Name="שלח דיווח ״עובד״ קצר" />
         </StackPanel>
       </Border>
 
@@ -317,7 +317,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="NotificationAccessLabel" Text="התראות" FontWeight="SemiBold" />
-              <TextBlock x:Name="NotificationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="NotificationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="NotificationAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
@@ -372,7 +372,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="MicrophoneAccessLabel" Text="מיקרופון" FontWeight="SemiBold" />
-              <TextBlock x:Name="MicrophoneAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="MicrophoneAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="MicrophoneAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
@@ -427,7 +427,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="LocationAccessLabel" Text="מיקום" FontWeight="SemiBold" />
-              <TextBlock x:Name="LocationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="LocationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="LocationAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
@@ -482,7 +482,7 @@
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="CameraAccessLabel" Text="מצלמה" FontWeight="SemiBold" />
-              <TextBlock x:Name="CameraAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="CameraAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="CameraAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
@@ -537,12 +537,15 @@
               <TextBlock Text="מצב גרפיקה לאפליקציה זו" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
               <ComboBox x:Name="GraphicsOverrideCombo"
                         SelectionChanged="GraphicsOverrideCombo_SelectionChanged"
-                        AutomationProperties.Name="מצב גרפיקה לאפליקציה זו">
+                        AutomationProperties.Name="מצב גרפיקה לאפליקציה זו"
+                        AutomationProperties.HelpText="{Binding Text, ElementName=GraphicsOverrideNote}">
                 <ComboBoxItem Content="לפי הגדרת המערכת" Tag="SystemDefault" />
                 <ComboBoxItem Content="GPU אוטומטי" Tag="GpuAuto" />
                 <ComboBoxItem Content="ציור תוכנה (CPU) — מצב תאימות" Tag="SoftwareCpu" />
               </ComboBox>
-              <TextBlock Text="העדפה זו נשמרת עבור האפליקציה. בגרסת המנוע הנוכחית ציור התוכנה (CPU) משמש כברירת מחדל עד להפעלת האצת GPU מלאה."
+              <TextBlock x:Name="GraphicsOverrideNote"
+                         Text="״לפי הגדרת המערכת״ הוא מה שבחרתם במסך ההגדרות. ב״GPU אוטומטי״ הציור עובר לכרטיס המסך רק אחרי בדיקה קצרה, ואם היא נכשלת הוא נעשה בתוכנה (CPU). הבחירה חלה בפתיחה הבאה של האפליקציה."
+                         TextWrapping="Wrap"
                          Style="{StaticResource CaptionTextStyle}"
                          Margin="0,6,0,0" />
             </StackPanel>
@@ -618,7 +621,7 @@
                      Style="{StaticResource CaptionTextStyle}"
                      TextWrapping="Wrap"
                      Margin="0,0,0,0"
-                     AutomationProperties.LiveSetting="Polite" />
+                     controls:Announcer.Live="Polite" />
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,14,0,12" />
 
@@ -640,7 +643,7 @@
                     Click="ResetWindow_Click"
                     ToolTip="מוחק את הגודל והמיקום ששמרנו, והפתיחה הבאה תהיה בגודל של המצב שנבחר."
                     AutomationProperties.AutomationId="DetailsWindowReset"
-                    AutomationProperties.Name="החזר את החלון לגודל של המצב שנבחר" />
+                    AutomationProperties.Name="חזרה לגודל של המצב שנבחר" />
           </Grid>
         </StackPanel>
       </Border>
@@ -683,12 +686,12 @@
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,6"
                     Click="OpenDataFolder_Click"
-                    AutomationProperties.Name="פתח תיקיית נתוני האפליקציה בסייר הקבצים" />
+                    AutomationProperties.Name="פתח תיקיית נתונים של האפליקציה בסייר הקבצים" />
             <Button Content="נקה נתוני אפליקציה"
                     Style="{StaticResource DangerSubtleSmallButtonStyle}"
                     Margin="0,0,0,6"
                     Click="ClearAppData_Click"
-                    AutomationProperties.Name="נקה את נתוני האפליקציה" />
+                    AutomationProperties.Name="נקה נתוני אפליקציה" />
           </WrapPanel>
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,14" />

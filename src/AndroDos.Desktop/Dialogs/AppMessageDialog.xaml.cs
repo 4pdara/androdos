@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Dialogs;
@@ -51,6 +52,15 @@ public partial class AppMessageDialog : Window
             SecondaryActionButton.Content = secondaryLabel;
             SecondaryActionButton.Visibility = Visibility.Visible;
         }
+
+        // Enter must not delete anything by itself: there the way back is chosen first. The chosen button also says the
+        // message, because a screen reader reads the button when the dialog opens.
+        var chosen = tone == AppDialogTone.Destructive && SecondaryActionButton.Visibility == Visibility.Visible ? SecondaryActionButton : PrimaryActionButton;
+        PrimaryActionButton.IsDefault = chosen == PrimaryActionButton;
+        SecondaryActionButton.IsDefault = chosen == SecondaryActionButton;
+        System.Windows.Automation.AutomationProperties.SetHelpText(chosen, message);
+        WindowFit.Apply(this);
+        FocusKeeper.ForDialog(this, () => chosen);
 
         if (!string.IsNullOrWhiteSpace(technicalDetails))
         {

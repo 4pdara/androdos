@@ -20,9 +20,10 @@ public sealed class ThemeManager
     private const string HighContrastUri = "Themes/HighContrast.xaml";
 
     private bool subscribed;
+    private bool shownHighContrast;
 
     public ThemeMode CurrentMode { get; private set; } = ThemeMode.Light;
-    public bool IsHighContrastActive => SystemParameters.HighContrast;
+    public bool IsHighContrastActive => SystemParameters.HighContrast || shownHighContrast;
     public bool IsEffectiveDark { get; private set; }
 
     public event Action? ThemeChanged;
@@ -42,6 +43,13 @@ public sealed class ThemeManager
     public void SetMode(ThemeMode mode)
     {
         CurrentMode = mode;
+        ApplyEffectiveTheme();
+    }
+
+    /// <summary>The high contrast colours without the Windows setting, for the accessibility check.</summary>
+    internal void ShowHighContrast(bool show)
+    {
+        shownHighContrast = show;
         ApplyEffectiveTheme();
     }
 
@@ -75,7 +83,7 @@ public sealed class ThemeManager
         if (app is null) return;
 
         string targetUri;
-        if (SystemParameters.HighContrast)
+        if (IsHighContrastActive)
         {
             targetUri = HighContrastUri;
             IsEffectiveDark = false;

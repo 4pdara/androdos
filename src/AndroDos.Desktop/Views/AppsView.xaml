@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
              xmlns:models="clr-namespace:AndroDos.Desktop.Models"
+             AutomationProperties.Name="אפליקציות"
+             AutomationProperties.HeadingLevel="Level1"
              SizeChanged="OnViewSizeChanged">
   <UserControl.Resources>
     <controls:BoolToVisibilityConverter x:Key="BoolToVis" />
@@ -91,11 +93,11 @@
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="FillBorder" Property="Background" Value="{DynamicResource BgHoverBrush}" />
+                <Setter TargetName="FillBorder" Property="Background" Value="{DynamicResource BgHoverSoftBrush}" />
                 <Setter TargetName="DashRect" Property="Stroke" Value="{DynamicResource AccentPrimaryBrush}" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="FillBorder" Property="Background" Value="{DynamicResource BgPressedBrush}" />
+                <Setter TargetName="FillBorder" Property="Background" Value="{DynamicResource BgPressedSoftBrush}" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -115,8 +117,7 @@
               BorderThickness="{DynamicResource CardBorderThickness}"
               CornerRadius="12"
               Padding="16,14"
-              Margin="0,0,0,16"
-              AutomationProperties.LiveSetting="Assertive">
+              Margin="0,0,0,16">
         <StackPanel>
           <Grid>
             <Grid.ColumnDefinitions>
@@ -135,6 +136,7 @@
             </Viewbox>
             <StackPanel Grid.Column="1">
               <TextBlock x:Name="CrashBannerTitle"
+                         controls:Announcer.Live="Assertive"
                          FontWeight="Bold"
                          Foreground="{DynamicResource StatusBrokenFgBrush}" />
               <TextBlock x:Name="CrashBannerBody"
@@ -155,7 +157,7 @@
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,4"
                     Click="CrashRetrySoftwareButton_Click"
-                    AutomationProperties.Name="נסה להפעיל שוב בציור תוכנה" />
+                    AutomationProperties.Name="נסה בציור תוכנה (CPU) את האפליקציה שנסגרה" />
             <!-- A suggestion only: the mark changes only when the user presses this. -->
             <Button x:Name="CrashMarkBrokenButton"
                     Content="לסמן &quot;לא עובד&quot;"
@@ -164,12 +166,12 @@
                     Visibility="Collapsed"
                     Click="CrashMarkBrokenButton_Click"
                     ToolTip="הצעה בלבד: הסימון נשמר רק אם תלחצו כאן"
-                    AutomationProperties.Name="לסמן את האפליקציה שנסגרה כלא עובדת" />
-            <Button Content="סגור הודעה"
+                    AutomationProperties.Name="לסמן ״לא עובד״ את האפליקציה שנסגרה" />
+            <Button x:Name="CrashDismissButton" Content="סגור הודעה"
                     Style="{StaticResource SubtleSmallButtonStyle}"
                     Margin="0,0,0,4"
                     Click="CrashDismissButton_Click"
-                    AutomationProperties.Name="סגור הודעת קריסה" />
+                    AutomationProperties.Name="סגור הודעה על האפליקציה שנסגרה" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -182,8 +184,7 @@
               BorderThickness="{DynamicResource CardBorderThickness}"
               CornerRadius="12"
               Padding="16,14"
-              Margin="0,0,0,16"
-              AutomationProperties.LiveSetting="Polite">
+              Margin="0,0,0,16">
         <StackPanel>
           <Grid>
             <Grid.ColumnDefinitions>
@@ -202,6 +203,7 @@
             </Viewbox>
             <StackPanel Grid.Column="1">
               <TextBlock x:Name="WorksPromptTitle"
+                         controls:Announcer.Live="Polite"
                          FontWeight="Bold"
                          TextWrapping="Wrap"
                          Foreground="{DynamicResource StatusWorksFgBrush}" />
@@ -217,12 +219,12 @@
                     Style="{StaticResource PrimarySmallButtonStyle}"
                     Margin="0,0,8,4"
                     Click="WorksPromptSendButton_Click"
-                    AutomationProperties.Name="הצג את הדיווח על אפליקציה שעובדת ושלח אותו" />
+                    AutomationProperties.Name="הצג ושלח דיווח על אפליקציה שעובדת" />
             <Button Content="לא עכשיו"
                     Style="{StaticResource SubtleSmallButtonStyle}"
                     Margin="0,0,0,4"
                     Click="WorksPromptDismissButton_Click"
-                    AutomationProperties.Name="סגור את ההצעה לשלוח דיווח" />
+                    AutomationProperties.Name="לא עכשיו: סגור את ההצעה לשלוח דיווח" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -235,8 +237,7 @@
               BorderThickness="{DynamicResource CardBorderThickness}"
               CornerRadius="12"
               Padding="16,13"
-              Margin="0,0,0,16"
-              AutomationProperties.LiveSetting="Polite">
+              Margin="0,0,0,16">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -263,7 +264,7 @@
                   Margin="12,0,0,0"
                   VerticalAlignment="Center"
                   Click="ConfigureEngineButton_Click"
-                  AutomationProperties.Name="עבור להגדרות לבחירת תיקיית מנוע AndroDos" />
+                  AutomationProperties.Name="הגדר מנוע בהגדרות" />
         </Grid>
       </Border>
 
@@ -333,10 +334,10 @@
                          IsChecked="True"
                          Margin="0,0,7,8"
                          Checked="FilterChip_Checked"
-                         AutomationProperties.Name="הצג את כל האפליקציות">
+                         AutomationProperties.Name="הכל">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="הכל" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock x:Name="CountAllText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Opacity="0.88" Margin="3,0,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountAllText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Margin="3,0,0,0" VerticalAlignment="Center" />
               </StackPanel>
             </RadioButton>
 
@@ -351,7 +352,7 @@
                   <Path Data="{StaticResource IconStatusWorks}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
                 <TextBlock Text="עובד" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock x:Name="CountWorksText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Opacity="0.88" Margin="3,0,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountWorksText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Margin="3,0,0,0" VerticalAlignment="Center" />
               </StackPanel>
             </RadioButton>
 
@@ -366,7 +367,7 @@
                   <Path Data="{StaticResource IconStatusPartial}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
                 <TextBlock Text="חלקי" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock x:Name="CountPartialText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Opacity="0.88" Margin="3,0,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountPartialText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Margin="3,0,0,0" VerticalAlignment="Center" />
               </StackPanel>
             </RadioButton>
 
@@ -381,7 +382,7 @@
                   <Path Data="{StaticResource IconStatusBroken}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
                 <TextBlock Text="לא עובד" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock x:Name="CountBrokenText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Opacity="0.88" Margin="3,0,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountBrokenText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Margin="3,0,0,0" VerticalAlignment="Center" />
               </StackPanel>
             </RadioButton>
 
@@ -401,7 +402,7 @@
                   </Viewbox>
                 </Grid>
                 <TextBlock Text="לא נבדק עדיין" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock x:Name="CountUntestedText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Opacity="0.88" Margin="3,0,0,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountUntestedText" Text=" (0)" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="12" Margin="3,0,0,0" VerticalAlignment="Center" />
               </StackPanel>
             </RadioButton>
           </WrapPanel>
@@ -443,7 +444,8 @@
               Click="InstallApkButton_Click"
               Drop="DropZone_Drop"
               DragOver="DropZone_DragOver"
-              AutomationProperties.Name="גררו קובץ APK או חבילת אפליקציה לכאן, או לחצו לבחירת קובץ מהמחשב">
+              AutomationProperties.Name="{Binding Text, ElementName=HomeDropZoneText}"
+              AutomationProperties.HelpText="{Binding Text, ElementName=HomeDropZoneNote}">
         <StackPanel HorizontalAlignment="Center">
           <Viewbox Width="30" Height="30" HorizontalAlignment="Center" Margin="0,0,0,8" FlowDirection="LeftToRight">
             <Path Data="{StaticResource IconUploadTray}"
@@ -455,11 +457,13 @@
                   StrokeEndLineCap="Round"
                   StrokeLineJoin="Round" />
           </Viewbox>
-          <TextBlock Text="גררו קובץ APK או חבילה (APKS, APKM, XAPK) לכאן, או בחרו קובץ מהמחשב"
+          <TextBlock x:Name="HomeDropZoneText"
+                     Text="גררו קובץ APK או חבילה (APKS, APKM, XAPK) לכאן, או בחרו קובץ מהמחשב"
                      FontSize="15"
                      FontWeight="SemiBold"
                      TextAlignment="Center" />
-          <TextBlock Text="חתימת הקובץ נבדקת לפני ההתקנה • כל אפליקציה רצה בארגז חול מבודד"
+          <TextBlock x:Name="HomeDropZoneNote"
+                     Text="חתימת הקובץ נבדקת לפני ההתקנה • כל אפליקציה רצה בארגז חול מבודד"
                      Style="{StaticResource CaptionTextStyle}"
                      TextAlignment="Center"
                      Margin="0,4,0,0" />
@@ -521,11 +525,13 @@
 
                   <!-- Title + Badges -->
                   <StackPanel Grid.Column="1" VerticalAlignment="Top">
-                    <Button Style="{StaticResource CardTitleButtonStyle}"
+                    <Button x:Name="AppTitleButton" Style="{StaticResource CardTitleButtonStyle}"
                             Tag="{Binding App}"
                             Click="DetailsButton_Click"
                             ToolTip="{Binding Package}"
-                            AutomationProperties.Name="{Binding DetailsAutomationName}">
+                            AutomationProperties.Name="{Binding DetailsAutomationName}"
+                            AutomationProperties.HelpText="{Binding Details}"
+                            AutomationProperties.HeadingLevel="Level2">
                       <TextBlock Text="{Binding DisplayName}"
                                  FontSize="{StaticResource FontSizeCardTitle}"
                                  FontWeight="Bold"
@@ -593,7 +599,7 @@
 
                   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Pin Toggle -->
-                    <ToggleButton Style="{StaticResource CardPinToggleStyle}"
+                    <ToggleButton x:Name="AppPinButton" Style="{StaticResource CardPinToggleStyle}"
                                   IsChecked="{Binding IsPinned, Mode=OneWay}"
                                   Tag="{Binding}"
                                   Click="PinToggle_Click"
@@ -638,7 +644,7 @@
                     </Button>
 
                     <!-- More Overflow Button (Details, Remove) -->
-                    <Button Style="{StaticResource CardActionButtonStyle}"
+                    <Button x:Name="AppMoreButton" Style="{StaticResource CardActionButtonStyle}"
                             Tag="{Binding App}"
                             Click="MoreButton_Click"
                             ToolTip="פעולות נוספות (פרטים, קבצים, הסרה)"
@@ -718,6 +724,7 @@
               </Viewbox>
 
               <TextBlock Text="עדיין אין אפליקציות מותקנות"
+                         AutomationProperties.HeadingLevel="Level2"
                          FontFamily="{StaticResource DisplayFontFamily}"
                          FontSize="21"
                          FontWeight="Bold"
@@ -782,10 +789,10 @@
               MaxWidth="620"
               HorizontalAlignment="Center"
               Margin="0,16,0,12"
-              Padding="28,32"
-              AutomationProperties.LiveSetting="Polite">
+              Padding="28,32">
         <StackPanel HorizontalAlignment="Center">
           <TextBlock x:Name="EmptySearchTitle"
+                     controls:Announcer.Live="Polite"
                      Text="לא נמצאו אפליקציות תואמות"
                      Style="{StaticResource TitleSectionTextStyle}"
                      TextAlignment="Center" />
@@ -794,7 +801,7 @@
                      Style="{StaticResource CaptionTextStyle}"
                      TextAlignment="Center"
                      Margin="0,6,0,16" />
-          <Button Content="נקה חיפוש וסינון"
+          <Button x:Name="ClearFiltersButton" Content="נקה חיפוש וסינון"
                   Style="{StaticResource SecondarySmallButtonStyle}"
                   HorizontalAlignment="Center"
                   Click="ClearFiltersButton_Click"

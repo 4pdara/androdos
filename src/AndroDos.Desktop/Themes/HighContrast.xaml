@@ -17,6 +17,9 @@
   <SolidColorBrush x:Key="BgSubtleBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="BgHoverBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
   <SolidColorBrush x:Key="BgPressedBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+  <!-- Under parts that hold more than one text colour: the border alone shows the pointer -->
+  <SolidColorBrush x:Key="BgHoverSoftBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+  <SolidColorBrush x:Key="BgPressedSoftBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="BgDropZoneBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="BorderDropZoneBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
   <SolidColorBrush x:Key="BgScrimBrush" Color="#CC000000" />
@@ -43,7 +46,7 @@
 
   <!-- Interactive Accent -->
   <SolidColorBrush x:Key="AccentPrimaryBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
-  <SolidColorBrush x:Key="AccentHoverBrush" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
   <SolidColorBrush x:Key="AccentPressedBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
   <SolidColorBrush x:Key="AccentSoftBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="AccentSoftFgBrush" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
@@ -54,7 +57,7 @@
 
   <!-- Destructive / Danger -->
   <SolidColorBrush x:Key="DangerPrimaryBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
-  <SolidColorBrush x:Key="DangerHoverBrush" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
+  <SolidColorBrush x:Key="DangerHoverBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
   <SolidColorBrush x:Key="DangerPressedBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
   <SolidColorBrush x:Key="DangerSubtleBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="DangerSubtleFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />

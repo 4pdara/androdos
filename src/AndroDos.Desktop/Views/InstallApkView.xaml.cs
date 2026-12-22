@@ -68,12 +68,7 @@ public partial class InstallApkView : UserControl
         lastErrorDetails = string.Empty;
 
         var fileName = Path.GetFileName(filePath);
-        PickFilePanel.Visibility = Visibility.Collapsed;
-        VerificationErrorPanel.Visibility = Visibility.Collapsed;
-        ReviewPanel.Visibility = Visibility.Collapsed;
-        VerifyingFileNameText.Text = fileName;
-        VerifyingPanel.Visibility = Visibility.Visible;
-        UpdateStepper(2);
+        ShowVerifying(fileName);
         StatusMessage?.Invoke("בודק שלמות וחתימת APK...");
 
         try
@@ -112,59 +107,7 @@ public partial class InstallApkView : UserControl
                 return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (string?)null);
             });
 
-            verifiedIdentity = identity;
-            var defaultDisplayName = ownName ?? Path.GetFileNameWithoutExtension(filePath);
-            SummaryPartsText.Text = partsText ?? string.Empty;
-            SummaryPartsText.Visibility = partsText is null ? Visibility.Collapsed : Visibility.Visible;
-            SelectedFileNameText.Text = fileName;
-            SummaryAppTitle.Text = defaultDisplayName;
-            DisplayNameBox.Text = defaultDisplayName;
-            SummaryPackageText.Text = identity.Package;
-            SummaryVersionText.Text = string.IsNullOrWhiteSpace(identity.VersionName)
-                ? identity.VersionCode.ToString()
-                : $"{identity.VersionName} ({identity.VersionCode})";
-            SummarySizeText.Text = fileSize;
-            SummaryAbiText.Text = FormatHelper.DescribeAbis(abis);
-
-            if (icon is not null)
-            {
-                PreviewIconImage.Source = icon;
-                PreviewIconBorder.Visibility = Visibility.Visible;
-                PreviewTileBorder.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                PreviewIconBorder.Visibility = Visibility.Collapsed;
-                PreviewTileBorder.Visibility = Visibility.Visible;
-                PreviewTileLetter.Text = ApkIconLoader.GetMonogramLetter(defaultDisplayName, identity.Package);
-                var paletteIndex = ApkIconLoader.GetPaletteIndex(identity.Package);
-                PreviewTileBorder.SetResourceReference(Border.BackgroundProperty, $"Tile{paletteIndex}BgBrush");
-                PreviewTileBorder.SetResourceReference(Border.BorderBrushProperty, $"Tile{paletteIndex}BorderBrush");
-                PreviewTileLetter.SetResourceReference(TextBlock.ForegroundProperty, $"Tile{paletteIndex}FgBrush");
-            }
-
-            SignatureStatusPill.CustomText = $"חתימה תקינה (Scheme v{identity.Scheme})";
-            SignerFingerprintText.Text = FormatHelper.FormatSha256(identity.Signers);
-
-            if (identity.Internet)
-            {
-                NetworkPermissionDesc.Text = "המניפסט מבקש android.permission.INTERNET — המנוע ייתן גישת רשת (internetClient) בתוך AppContainer.";
-                NetworkPermissionPill.Kind = StatusPillKind.Info;
-                NetworkPermissionPill.CustomText = "מבוקשת במניפסט";
-            }
-            else
-            {
-                NetworkPermissionDesc.Text = "האפליקציה אינה מבקשת גישה לרשת — Windows יחסום כל תקשורת רשת.";
-                NetworkPermissionPill.Kind = StatusPillKind.Works;
-                NetworkPermissionPill.CustomText = "חסומה כברירת מחדל";
-            }
-
-            ConfirmInstallButton.IsEnabled = engineConfigured;
-            VerifyingPanel.Visibility = Visibility.Collapsed;
-            ReviewPanel.Visibility = Visibility.Visible;
-            StatusMessage?.Invoke(partsText is null
-                ? "חתימת ה־APK אומתה. בדקו את הפרטים ולחצו על ״התקן אפליקציה״."
-                : "החתימות של כל חלקי החבילה אומתו. בדקו את הפרטים ולחצו על ״התקן אפליקציה״.");
+            ShowReview(fileName, identity, icon, fileSize, abis, ownName, partsText);
         }
         catch (Exception error)
         {
@@ -182,6 +125,73 @@ public partial class InstallApkView : UserControl
         }
     }
 
+    internal void ShowVerifying(string fileName)
+    {
+        PickFilePanel.Visibility = Visibility.Collapsed;
+        VerificationErrorPanel.Visibility = Visibility.Collapsed;
+        ReviewPanel.Visibility = Visibility.Collapsed;
+        VerifyingFileNameText.Text = fileName;
+        VerifyingPanel.Visibility = Visibility.Visible;
+        UpdateStepper(2);
+    }
+
+    internal void ShowReview(string fileName, ApkIdentity identity, ImageSource? icon, string fileSize, string abis, string? ownName, string? partsText)
+    {
+        verifiedIdentity = identity;
+        var defaultDisplayName = ownName ?? Path.GetFileNameWithoutExtension(fileName);
+        SummaryPartsText.Text = partsText ?? string.Empty;
+        SummaryPartsText.Visibility = partsText is null ? Visibility.Collapsed : Visibility.Visible;
+        SelectedFileNameText.Text = fileName;
+        SummaryAppTitle.Text = defaultDisplayName;
+        DisplayNameBox.Text = defaultDisplayName;
+        SummaryPackageText.Text = identity.Package;
+        SummaryVersionText.Text = string.IsNullOrWhiteSpace(identity.VersionName)
+            ? identity.VersionCode.ToString()
+            : $"{identity.VersionName} ({identity.VersionCode})";
+        SummarySizeText.Text = fileSize;
+        SummaryAbiText.Text = FormatHelper.DescribeAbis(abis);
+
+        if (icon is not null)
+        {
+            PreviewIconImage.Source = icon;
+            PreviewIconBorder.Visibility = Visibility.Visible;
+            PreviewTileBorder.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            PreviewIconBorder.Visibility = Visibility.Collapsed;
+            PreviewTileBorder.Visibility = Visibility.Visible;
+            PreviewTileLetter.Text = ApkIconLoader.GetMonogramLetter(defaultDisplayName, identity.Package);
+            var paletteIndex = ApkIconLoader.GetPaletteIndex(identity.Package);
+            PreviewTileBorder.SetResourceReference(Border.BackgroundProperty, $"Tile{paletteIndex}BgBrush");
+            PreviewTileBorder.SetResourceReference(Border.BorderBrushProperty, $"Tile{paletteIndex}BorderBrush");
+            PreviewTileLetter.SetResourceReference(TextBlock.ForegroundProperty, $"Tile{paletteIndex}FgBrush");
+        }
+
+        SignatureStatusPill.CustomText = $"חתימה תקינה (Scheme v{identity.Scheme})";
+        SignerFingerprintText.Text = FormatHelper.FormatSha256(identity.Signers);
+
+        if (identity.Internet)
+        {
+            NetworkPermissionDesc.Text = "המניפסט מבקש android.permission.INTERNET — המנוע ייתן גישת רשת (internetClient) בתוך AppContainer.";
+            NetworkPermissionPill.Kind = StatusPillKind.Info;
+            NetworkPermissionPill.CustomText = "מבוקשת במניפסט";
+        }
+        else
+        {
+            NetworkPermissionDesc.Text = "האפליקציה אינה מבקשת גישה לרשת — Windows יחסום כל תקשורת רשת.";
+            NetworkPermissionPill.Kind = StatusPillKind.Works;
+            NetworkPermissionPill.CustomText = "חסומה כברירת מחדל";
+        }
+
+        ConfirmInstallButton.IsEnabled = engineConfigured;
+        VerifyingPanel.Visibility = Visibility.Collapsed;
+        ReviewPanel.Visibility = Visibility.Visible;
+        StatusMessage?.Invoke(partsText is null
+            ? "חתימת ה־APK אומתה. בדקו את הפרטים ולחצו על ״התקן אפליקציה״."
+            : "החתימות של כל חלקי החבילה אומתו. בדקו את הפרטים ולחצו על ״התקן אפליקציה״.");
+    }
+
     public void MarkInstalling() => UpdateStepper(3);
 
     private void UpdateStepper(int step)
@@ -193,6 +203,8 @@ public partial class InstallApkView : UserControl
 
     private static void ApplyStepVisual(Border badge, TextBlock num, TextBlock label, string index, bool done, bool current)
     {
+        // What the colours and the check mark show, in words.
+        System.Windows.Automation.AutomationProperties.SetName(label, label.Text + (done ? " (הושלם)" : current ? " (השלב הנוכחי)" : ""));
         if (done)
         {
             num.Text = "✓";
