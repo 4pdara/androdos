@@ -10,9 +10,12 @@ Runs, each of the same installed app:
   engine opens no camera.
 - allowed: device-access.txt, as the engine keeps it, says camera=allowed. The
   app reads the test picture's colours in every way an app gets pictures, and
-  shows a preview (SHOWN) that this script reads from the window, mirrored as a
-  front camera's; the last one still runs when the window closes. Drawn on the
-  GPU path (ANDRODOS_GPU=warp), which a TextureView needs.
+  shows previews (STEPS) that this script reads from the window: the back
+  camera's as the picture is, the front one's mirrored; the last one still runs
+  when the window closes. Twice, once for each camera API, the decision is taken
+  back while the camera is open: the engine closes it, the app hears that it
+  lost the camera and cannot open it again until the decision is given again.
+  Drawn on the GPU path (ANDRODOS_GPU=warp), which a TextureView needs.
 
 Every run must end with a clean close (the proof passed, AppContainer), and the
 engine's log may hold counts and states only.
@@ -32,14 +35,17 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.camerafixture'
 READERS = {'reader_canvas': 'ok', 'reader_limit': 'ok', 'reader_latest': 'ok', 'reader_formats': 'ok'}
-LEGACY = {'camera1_' + name: 'ok' for name in ('callback', 'buffers', 'parameters', 'photo', 'photo_turned', 'focus', 'busy', 'released', 'texture', 'surface')}
-MODERN = {'camera2_' + name: 'ok' for name in ('analysis', 'photo', 'photo_turned', 'busy', 'texture', 'surface')}
-SHOWN = ['texture', 'texture2', 'surface2', 'surface']
-RUNS = {
-    'undecided': {'decision': None, 'shown': [], 'expected': {**READERS, 'camera1_info': 'ok', 'camera1_refused': 'ok', 'camera2_info': 'ok', 'camera2_refused': 'ok'}},
-    'allowed': {'decision': 'camera=allowed\n', 'shown': SHOWN, 'expected': {**READERS, 'camera1_info': 'ok', **LEGACY, 'camera2_info': 'ok', **MODERN}},
-}
+LEGACY = {'camera1_' + name: 'ok' for name in ('callback', 'buffers', 'parameters', 'photo', 'photo_turned', 'focus', 'busy', 'front', 'released', 'taken', 'texture', 'surface')}
+MODERN = {'camera2_' + name: 'ok' for name in ('analysis', 'photo', 'photo_turned', 'busy', 'taken', 'texture', 'surface')}
 GREEN, RED, WHITE, BLUE = (0, 255, 0), (255, 0, 0), (255, 255, 255), (0, 0, 255)
+BACK, FRONT = (RED, GREEN, BLUE, WHITE), (GREEN, RED, WHITE, BLUE)  # from the top left; a front camera's preview is mirrored
+ALLOWED, DENIED = 'camera=allowed\n', 'camera=denied\n'  # device-access.txt as the manager writes it
+# What the app waits for, in its order: a preview to look at, or a decision to write.
+STEPS = [('take1', DENIED), ('give1', ALLOWED), ('texture', BACK), ('take2', DENIED), ('give2', ALLOWED), ('texture2', FRONT), ('surface2', BACK), ('surface', FRONT)]
+RUNS = {
+    'undecided': {'decision': None, 'steps': [], 'expected': {**READERS, 'camera1_info': 'ok', 'camera1_refused': 'ok', 'camera2_info': 'ok', 'camera2_refused': 'ok'}},
+    'allowed': {'decision': ALLOWED, 'steps': STEPS, 'expected': {**READERS, 'camera1_info': 'ok', **LEGACY, 'camera2_info': 'ok', **MODERN}},
+}
 
 
 def preview(ui, h):
@@ -47,6 +53,15 @@ def preview(ui, h):
     image = ui.capture(h, True)  # as the desktop composed it: the frames are a GPU swap chain's
     width, height = ui.size(h)
     return image, [split.bmp_pixel(image, width * x // 4, height * y // 4) for y in (1, 3) for x in (1, 3)]
+
+
+def decide(home, text):
+    """False while the engine, which looks once a second, has the file open."""
+    try:
+        (home / 'device-access.txt').write_bytes(text.encode())
+        return True
+    except PermissionError:
+        return False
 
 
 def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures):
@@ -63,7 +78,7 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
         (home / 'device-access.txt').write_bytes(plan['decision'].encode())
     env = {k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}
     env['ANDRODOS_CAMERA_TEST'] = '1'
-    if plan['shown']:
+    if plan['steps']:
         env['ANDRODOS_GPU'] = 'warp'
     (files / 'camera.txt').unlink(missing_ok=True)
     for left in files.glob('seen-*'):
@@ -81,15 +96,19 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
         h = ui.window(420)
         require(h, name + ': no app window')
         record['window_seconds'] = round(time.time() - started, 1)
-        for what in plan['shown']:
+        for what, step in plan['steps']:
             if not wait(lambda: said('showing') == what or said('end') == '1' or proc.poll() is not None, 240) or said('showing') != what:
-                need(False, 'the preview %s was not shown' % what)
+                need(False, 'the app did not come to %s' % what)
                 break
+            if isinstance(step, str):
+                require(wait(lambda: decide(home, step), 10), 'device-access.txt cannot be written')
+                (files / ('seen-' + what)).write_text('')
+                continue
             seen = {}
-            def mirrored():
+            def right():
                 seen['image'], seen['colours'] = preview(ui, ui.window(5) or h)
-                return all(split.close_to(at, want, 40) for at, want in zip(seen['colours'], (GREEN, RED, WHITE, BLUE)))
-            need(wait(mirrored, 30), 'the preview %s shows %r' % (what, seen.get('colours')))
+                return all(split.close_to(at, want, 40) for at, want in zip(seen['colours'], step))
+            need(wait(right, 30), 'the preview %s shows %r' % (what, seen.get('colours')))
             record['preview_' + what] = seen.get('colours')
             (out / (name + '-' + what + '.bmp')).write_bytes(seen['image'])
             (files / ('seen-' + what)).write_text('')
@@ -130,10 +149,13 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
     opened = sum(' open=opened ' in l for l in lines)
     closed = [int(l.rsplit('=', 1)[1]) for l in lines if ' closed pictures=' in l]
     need(not any('unavailable' in l or 'late' in l for l in lines), 'camera lines: %r' % lines)
+    withdrawn = sum(' allowed=withdrawn pictures=' in l for l in lines)
+    need(withdrawn == sum(step == DENIED for _, step in plan['steps']), 'the decision was taken back in %d opened cameras: %r' % (withdrawn, lines))
     if plan['decision'] is None:
         need(opened == 0, 'the engine opened the camera without a decision: %r' % lines)
     else:
         need(opened > 0 and opened == len(closed) and all(closed), 'opened %d times, closed %d: %r' % (opened, len(closed), lines))
+        need(any(l.endswith(' open=denied') for l in lines), 'the engine did not refuse a preview after that: %r' % lines)
     faults = [l[:200] for l in stderr.splitlines() if pick.FAULTS.search(l)][:5]
     need(not faults, 'faults in the log: %r' % faults)
     return record

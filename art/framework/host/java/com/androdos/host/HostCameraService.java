@@ -42,14 +42,13 @@ import java.util.concurrent.ThreadFactory;
 
 /**
  * The camera service (media.camera) that CameraManager asks: the PC's webcam as
- * camera 0, or no camera (CAMERA-HOST.md). What the camera says of itself is
+ * a back and a front camera, or no camera (CAMERA-HOST.md). What the camera says of itself is
  * what a webcam behind Media Foundation can do here: LIMITED, automatic
  * exposure and white balance, fixed focus, no flash, no zoom, no RAW. The
  * lens's numbers are a usual webcam's: Windows does not tell them.
  */
 final class HostCameraService extends ICameraService.Stub {
     static final String SERVICE = "media.camera";
-    static final String ID = "0";
     // HAL formats of the streams (system/graphics.h).
     static final int BLOB = 0x21;
     static final int PRIVATE = 0x22;
@@ -60,7 +59,7 @@ final class HostCameraService extends ICameraService.Stub {
     private static final Rect ARRAY = new Rect(0, 0, WIDTH, HEIGHT);
 
     private final List<ICameraServiceListener> listeners = new ArrayList<>();
-    private boolean open;
+    private int open = -1;  // the opened camera's id
     /** Listeners are called away from the service's callers, which hold their own locks. */
     private final ExecutorService teller = Executors.newSingleThreadExecutor(new ThreadFactory() {
         @Override public Thread newThread(Runnable work) {
@@ -74,29 +73,31 @@ final class HostCameraService extends ICameraService.Stub {
         return new ServiceSpecificException(code, message);
     }
 
-    private static void known(String id) {
-        if (!ID.equals(id) || !HostCamera.present()) {
-            throw failure(ERROR_ILLEGAL_ARGUMENT, "Unknown camera ID " + id);
+    private static int known(String id) {
+        for (int i = 0; i < HostCamera.number(); i++) {
+            if (Integer.toString(i).equals(id)) {
+                return i;
+            }
         }
+        throw failure(ERROR_ILLEGAL_ARGUMENT, "Unknown camera ID " + id);
     }
 
     // ---- The list.
 
     @Override
     public CameraStatus[] addListener(ICameraServiceListener listener) {
-        boolean present = HostCamera.present();
+        CameraStatus[] all = new CameraStatus[HostCamera.number()];
         synchronized (this) {
             listeners.add(listener);
-            if (!present) {
-                return new CameraStatus[0];
+            for (int id = 0; id < all.length; id++) {
+                all[id] = new CameraStatus();
+                all[id].cameraId = Integer.toString(id);
+                all[id].status = open == id ? ICameraServiceListener.STATUS_NOT_AVAILABLE : ICameraServiceListener.STATUS_PRESENT;
+                all[id].unavailablePhysicalCameras = new String[0];
+                all[id].clientPackage = "";
             }
-            CameraStatus status = new CameraStatus();
-            status.cameraId = ID;
-            status.status = open ? ICameraServiceListener.STATUS_NOT_AVAILABLE : ICameraServiceListener.STATUS_PRESENT;
-            status.unavailablePhysicalCameras = new String[0];
-            status.clientPackage = "";
-            return new CameraStatus[] {status};
         }
+        return all;
     }
 
     @Override
@@ -104,11 +105,11 @@ final class HostCameraService extends ICameraService.Stub {
         listeners.remove(listener);
     }
 
-    /** The camera was opened or closed. */
-    void setOpen(boolean now) {
+    /** That camera was opened or closed. Of the other one nothing is told, as Android's service does. */
+    void setOpen(final int id, boolean now) {
         final List<ICameraServiceListener> told;
         synchronized (this) {
-            open = now;
+            open = now ? id : -1;
             told = new ArrayList<>(listeners);
         }
         final int status = now ? ICameraServiceListener.STATUS_NOT_AVAILABLE : ICameraServiceListener.STATUS_PRESENT;
@@ -116,7 +117,7 @@ final class HostCameraService extends ICameraService.Stub {
             @Override public void run() {
                 for (ICameraServiceListener listener : told) {
                     try {
-                        listener.onStatusChanged(status, ID, 0);
+                        listener.onStatusChanged(status, Integer.toString(id), 0);
                     } catch (RemoteException | RuntimeException e) {
                         HostLog.record("camera2.listener " + e);
                     }
@@ -127,14 +128,14 @@ final class HostCameraService extends ICameraService.Stub {
 
     @Override
     public int getNumberOfCameras(int type, AttributionSourceState client, int devicePolicy) {
-        return HostCamera.present() ? 1 : 0;
+        return HostCamera.number();
     }
 
     @Override
     public CameraInfo getCameraInfo(int id, int rotationOverride, AttributionSourceState client, int devicePolicy) {
         known(Integer.toString(id));
         CameraInfo info = new CameraInfo();
-        info.info.facing = HostCamera.FACING_FRONT ? android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT
+        info.info.facing = id == HostCamera.FRONT ? android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT
                 : android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK;
         return info;
     }
@@ -142,17 +143,20 @@ final class HostCameraService extends ICameraService.Stub {
     @Override
     public ICameraDeviceUser connectDevice(ICameraDeviceCallbacks callbacks, String id, int oomScoreOffset, int targetSdkVersion, int rotationOverride,
             AttributionSourceState client, int devicePolicy, boolean shared) {
-        known(id);
+        int number = known(id);
         if (!HostCamera.allowed()) {
             HostLog.record("camera2.open denied");
             throw failure(ERROR_PERMISSION_DENIED, "The user did not allow this app the camera");
         }
-        HostCameraUser user = new HostCameraUser(this, callbacks);
-        if (!user.open()) {
-            throw failure(ERROR_CAMERA_IN_USE, "The camera is already open");
+        HostCameraUser user = new HostCameraUser(this, number, callbacks);
+        int result = user.open();
+        if (result != HostCamera.OPENED) {
+            HostLog.record("camera2.open " + id + " -> " + result);
+            throw result == HostCamera.OTHER ? failure(ERROR_MAX_CAMERAS_IN_USE, "The other camera is open")
+                    : failure(ERROR_CAMERA_IN_USE, "The camera is already open");
         }
-        HostLog.record("camera2.open");
-        setOpen(true);
+        HostLog.record("camera2.open " + id);
+        setOpen(number, true);
         return user;
     }
 
@@ -183,10 +187,10 @@ final class HostCameraService extends ICameraService.Stub {
         return new Range[] {new Range<>(15, 15), new Range<>(15, 30), new Range<>(30, 30)};
     }
 
-    static CameraMetadataNative characteristics() {
+    static CameraMetadataNative characteristics(int id) {
         CameraMetadataNative c = new CameraMetadataNative();
         c.set(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL, CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED);
-        c.set(CameraCharacteristics.LENS_FACING, HostCamera.FACING_FRONT ? CameraMetadata.LENS_FACING_FRONT : CameraMetadata.LENS_FACING_BACK);
+        c.set(CameraCharacteristics.LENS_FACING, id == HostCamera.FRONT ? CameraMetadata.LENS_FACING_FRONT : CameraMetadata.LENS_FACING_BACK);
         c.set(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES, new int[] {CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE});
         c.set(CameraCharacteristics.REQUEST_MAX_NUM_OUTPUT_STREAMS, new int[] {0, 3, 1});
         c.set(CameraCharacteristics.REQUEST_MAX_NUM_INPUT_STREAMS, 0);
@@ -341,15 +345,13 @@ final class HostCameraService extends ICameraService.Stub {
     @Override
     public CameraMetadataNative getCameraCharacteristics(String id, int targetSdkVersion, int rotationOverride, AttributionSourceState client,
             int devicePolicy) {
-        known(id);
-        return characteristics();
+        return characteristics(known(id));
     }
 
     @Override
     public CameraMetadataNative getSessionCharacteristics(String id, int targetSdkVersion, int rotationOverride, SessionConfiguration session,
             AttributionSourceState client, int devicePolicy) {
-        known(id);
-        return characteristics();
+        return characteristics(known(id));
     }
 
     static CameraMetadataNative template(int template) {

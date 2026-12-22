@@ -33,6 +33,8 @@ import java.util.concurrent.TimeUnit;
 
 /** android.hardware.camera2, with the streams CameraX asks for: a preview, pictures to analyse and a photo. */
 final class Modern {
+    private static final String BACK = "0";
+    private static final String FRONT = "1";
     private final CameraActivity activity;
     private final CameraManager manager;
 
@@ -49,11 +51,11 @@ final class Modern {
         CameraDevice device;
         CameraCaptureSession session;
 
-        Opened(CameraManager manager) throws Exception {
+        Opened(CameraManager manager, String id) throws Exception {
             thread.start();
             handler = new Handler(thread.getLooper());
             try {
-                manager.openCamera("0", new CameraDevice.StateCallback() {
+                manager.openCamera(id, new CameraDevice.StateCallback() {
                     @Override public void onOpened(CameraDevice camera) {
                         events.offer(camera);
                     }
@@ -133,14 +135,19 @@ final class Modern {
         activity.check("camera2_info", new CameraActivity.Check() {
             @Override public String run() throws Exception {
                 String[] ids = manager.getCameraIdList();
-                if (!Arrays.equals(ids, new String[] {"0"})) {
-                    return Arrays.toString(ids);
+                if (!Arrays.equals(ids, new String[] {BACK, FRONT}) || !manager.getConcurrentCameraIds().isEmpty()) {
+                    return Arrays.toString(ids) + " at once " + manager.getConcurrentCameraIds();
                 }
-                CameraCharacteristics camera = manager.getCameraCharacteristics("0");
+                String back = info(BACK, CameraCharacteristics.LENS_FACING_BACK);
+                return back != null ? back : info(FRONT, CameraCharacteristics.LENS_FACING_FRONT);
+            }
+
+            private String info(String id, int expected) throws Exception {
+                CameraCharacteristics camera = manager.getCameraCharacteristics(id);
                 StreamConfigurationMap map = camera.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
                 Integer facing = camera.get(CameraCharacteristics.LENS_FACING);
                 Integer level = camera.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL);
-                if (facing != CameraCharacteristics.LENS_FACING_FRONT || level != CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED) {
+                if (facing != expected || level != CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED) {
                     return "facing " + facing + " level " + level;
                 }
                 for (Size[] sizes : new Size[][] {map.getOutputSizes(ImageFormat.JPEG), map.getOutputSizes(ImageFormat.YUV_420_888),
@@ -158,11 +165,37 @@ final class Modern {
     void refused() {
         activity.check("camera2_refused", new CameraActivity.Check() {
             @Override public String run() throws Exception {
-                try (Opened opened = new Opened(manager)) {
-                    return "opened";
-                } catch (SecurityException expected) {
-                    return null;
+                String back = refusal(BACK);
+                return back != null ? back : refusal(FRONT);
+            }
+        });
+    }
+
+    /** null when that camera cannot be opened without the permission. */
+    private String refusal(String id) throws Exception {
+        try (Opened opened = new Opened(manager, id)) {
+            return id + " opened";
+        } catch (SecurityException expected) {
+            return null;
+        }
+    }
+
+    /** The user takes the permission back while the camera is open, then gives it again. */
+    void taken() {
+        activity.check("camera2_taken", new CameraActivity.Check() {
+            @Override public String run() throws Exception {
+                try (Opened opened = new Opened(manager, FRONT);
+                        ImageReader reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3)) {
+                    opened.preview(Arrays.asList(reader.getSurface()), 1);
+                    image(reader).close();
+                    String wrong = activity.seen("take2");
+                    Object event = opened.events.poll(10, TimeUnit.SECONDS);
+                    if (wrong != null || !"disconnected".equals(event)) {
+                        return wrong + " event " + event;
+                    }
                 }
+                String wrong = refusal(FRONT);
+                return wrong != null ? wrong : activity.given("give2");
             }
         });
     }
@@ -170,7 +203,7 @@ final class Modern {
     void run() {
         activity.check("camera2_analysis", new CameraActivity.Check() {
             @Override public String run() throws Exception {
-                try (Opened opened = new Opened(manager);
+                try (Opened opened = new Opened(manager, BACK);
                         ImageReader reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3)) {
                     opened.preview(Arrays.asList(reader.getSurface()), 1);
                     long last = 0;
@@ -193,12 +226,17 @@ final class Modern {
         photo("camera2_photo_turned", 90, "BRWG");
         activity.check("camera2_busy", new CameraActivity.Check() {
             @Override public String run() throws Exception {
-                try (Opened opened = new Opened(manager)) {
-                    try (Opened again = new Opened(manager)) {
-                        return "opened twice";
-                    } catch (CameraAccessException e) {
-                        return e.getReason() == CameraAccessException.CAMERA_IN_USE ? null : e.toString();
-                    }
+                try (Opened opened = new Opened(manager, BACK)) {
+                    String wrong = busy(BACK, CameraAccessException.CAMERA_IN_USE);
+                    return wrong != null ? wrong : busy(FRONT, CameraAccessException.MAX_CAMERAS_IN_USE);
+                }
+            }
+
+            private String busy(String id, int reason) throws Exception {
+                try (Opened again = new Opened(manager, id)) {
+                    return id + " opened too";
+                } catch (CameraAccessException e) {
+                    return e.getReason() == reason ? null : id + " " + e;
                 }
             }
         });
@@ -208,7 +246,7 @@ final class Modern {
     private void photo(String name, final int orientation, final String expected) {
         activity.check(name, new CameraActivity.Check() {
             @Override public String run() throws Exception {
-                try (Opened opened = new Opened(manager);
+                try (Opened opened = new Opened(manager, BACK);
                         ImageReader reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3);
                         ImageReader photos = ImageReader.newInstance(1280, 720, ImageFormat.JPEG, 1)) {
                     opened.preview(Arrays.asList(reader.getSurface(), photos.getSurface()), 1);
@@ -233,14 +271,14 @@ final class Modern {
         });
     }
 
-    /** A preview in a TextureView and pictures to analyse at once. */
+    /** The front camera's preview in a TextureView and pictures to analyse at once. */
     void showTexture() {
         activity.check("camera2_texture", new CameraActivity.Check() {
             @Override public String run() throws Exception {
                 SurfaceTexture texture = activity.showTexture();
                 texture.setDefaultBufferSize(1280, 720);
                 Surface surface = new Surface(texture);
-                try (Opened opened = new Opened(manager);
+                try (Opened opened = new Opened(manager, FRONT);
                         ImageReader reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3)) {
                     opened.preview(Arrays.asList(surface, reader.getSurface()), 2);
                     String wrong = activity.seen("texture2");
@@ -254,11 +292,12 @@ final class Modern {
         });
     }
 
+    /** The back camera's. */
     void showSurface() {
         activity.check("camera2_surface", new CameraActivity.Check() {
             @Override public String run() throws Exception {
                 Surface surface = activity.showSurface().getSurface();
-                try (Opened opened = new Opened(manager)) {
+                try (Opened opened = new Opened(manager, BACK)) {
                     opened.preview(Arrays.asList(surface), 1);
                     return activity.seen("surface2");
                 }

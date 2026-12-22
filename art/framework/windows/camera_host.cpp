@@ -96,7 +96,7 @@ jint open(JNIEnv*,jclass,jint width,jint height,jint fps) {
 }
 void close(JNIEnv*,jclass){request("close");}
 // The number of a picture above after, now the current one; 0 when none came in
-// time; -1 when the webcam is gone.
+// time; -1 when the webcam is gone, -2 when the user took the permission back.
 jlong next(JNIEnv*,jclass,jlong after,jint milliseconds) {
     if(!ring)return -1;
     const ULONGLONG end=GetTickCount64()+static_cast<ULONGLONG>(milliseconds<0?0:milliseconds);
@@ -106,7 +106,8 @@ jlong next(JNIEnv*,jclass,jlong after,jint milliseconds) {
         if(cam::take(ring,static_cast<uint64_t>(after),*spare)) {
             std::lock_guard<std::mutex> hold(picture_lock);std::swap(newest,spare);return static_cast<jlong>(newest->number);
         }
-        if(static_cast<const cam::Header*>(ring)->state.load()!=cam::kStreaming)return -1;
+        const uint32_t state=static_cast<const cam::Header*>(ring)->state.load();
+        if(state!=cam::kStreaming)return state==cam::kWithdrawn?-2:-1;
         const ULONGLONG now=GetTickCount64();if(now>=end)return 0;
         WaitForSingleObject(arrived,static_cast<DWORD>(end-now));
     }

@@ -103,7 +103,7 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
             return thread;
         }
     });
-    private final Loop loop = new Loop();
+    private final Loop loop;
     // Guarded by loop.
     private final Map<Integer, Stream> streams = new TreeMap<>();
     private final ArrayDeque<Shot> waiting = new ArrayDeque<>();
@@ -118,12 +118,14 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
     private boolean asked;  // whether to tell that it is idle
     private boolean gone;
 
-    HostCameraUser(HostCameraService service, ICameraDeviceCallbacks callbacks) {
+    HostCameraUser(HostCameraService service, int id, ICameraDeviceCallbacks callbacks) {
         this.service = service;
+        loop = new Loop(id);
         this.callbacks = callbacks;
     }
 
-    boolean open() {
+    /** A result of {@link HostCameraLoop#begin}. */
+    int open() {
         return loop.begin();
     }
 
@@ -196,8 +198,8 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
     // ---- The webcam's pictures.
 
     private final class Loop extends HostCameraLoop {
-        Loop() {
-            super("AndroDos camera2");
+        Loop(int id) {
+            super(id, "AndroDos camera2");
         }
 
         @Override
@@ -276,8 +278,8 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
                 drop();
                 working = false;
                 idle();
-                final int code = why == HostCamera.LOST ? ICameraDeviceCallbacks.ERROR_CAMERA_DISCONNECTED
-                        : why == HostCamera.BLOCKED || why == HostCamera.DENIED ? ICameraDeviceCallbacks.ERROR_CAMERA_DISABLED
+                final int code = why == HostCamera.LOST || why == HostCamera.DENIED ? ICameraDeviceCallbacks.ERROR_CAMERA_DISCONNECTED
+                        : why == HostCamera.BLOCKED ? ICameraDeviceCallbacks.ERROR_CAMERA_DISABLED
                         : ICameraDeviceCallbacks.ERROR_CAMERA_DEVICE;
                 tell(new Told() {
                     @Override public void to(ICameraDeviceCallbacks to) throws RemoteException {
@@ -488,7 +490,7 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
         }
     }
 
-    private static Stream made(OutputConfiguration output) {
+    private static Stream made(OutputConfiguration output, boolean front) {
         List<Surface> surfaces = new ArrayList<>(output.getSurfaces());
         Stream stream = null;
         for (Surface surface : surfaces) {
@@ -510,9 +512,9 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
                 width = size[0];
                 height = size[1];
             }
-            // A preview is mirrored unless the app says otherwise; what it reads is not.
+            // The front camera's preview is mirrored unless the app says otherwise; what it reads is not.
             int mode = output.getMirrorMode(surface);
-            boolean mirror = mode == OutputConfiguration.MIRROR_MODE_AUTO ? !reader && HostCamera.FACING_FRONT : mode != OutputConfiguration.MIRROR_MODE_NONE;
+            boolean mirror = mode == OutputConfiguration.MIRROR_MODE_AUTO ? !reader && front : mode != OutputConfiguration.MIRROR_MODE_NONE;
             if (stream != null && (stream.width != width || stream.height != height || stream.jpeg != jpeg)) {
                 throw HostCameraService.failure(ICameraService.ERROR_ILLEGAL_ARGUMENT, "Shared surfaces differ");
             }
@@ -548,7 +550,7 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
         }
         try {
             for (OutputConfiguration output : session.getOutputConfigurations()) {
-                made(output);
+                made(output, false);
             }
             return session.getOutputConfigurations().size() <= 4;
         } catch (RuntimeException e) {
@@ -563,7 +565,7 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
 
     @Override
     public int createStream(OutputConfiguration output) {
-        Stream stream = made(output);
+        Stream stream = made(output, loop.id == HostCamera.FRONT);
         synchronized (loop) {
             check();
             for (Surface surface : stream.surfaces) {
@@ -595,7 +597,7 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
 
     @Override
     public void updateOutputConfiguration(int id, OutputConfiguration output) {
-        Stream stream = made(output);
+        Stream stream = made(output, loop.id == HostCamera.FRONT);
         synchronized (loop) {
             check();
             known(id);
@@ -660,7 +662,7 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
         loop.end();
         teller.shutdown();
         HostLog.record("camera2.close");
-        service.setOpen(false);
+        service.setOpen(loop.id, false);
     }
 
     @Override
@@ -670,7 +672,7 @@ final class HostCameraUser extends ICameraDeviceUser.Stub {
 
     @Override
     public CameraMetadataNative getCameraInfo() {
-        return HostCameraService.characteristics();
+        return HostCameraService.characteristics(loop.id);
     }
 
     /** Never written: every result is handed over as an object. */
