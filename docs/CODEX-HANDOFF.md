@@ -66,12 +66,13 @@ failed, so read its log or report.json, not the step's result.
 owner's word: engine installer run 51021857422, stability run 51009497177, desktop
 run 51027161574. Left: the update signing on the owner's PC
 (scripts/owner/publish-update.py --tag v0.2.0-beta.6); until then beta 5 is not
-offered the update. The owner says that a lawyer approved everything on 22 December;
+offered the update. The first try on 22 December stopped after 10 minutes in the
+upload of the Setup (197 MB) to R2: nothing arrived, the manifest is still beta 5's. The owner says that a lawyer approved everything on 22 December;
 the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does not yet
 (its store and microG sections are still marked as drafts).
 
 **Beta 7 on the branch, 22 December 2026, none of it run on Windows yet**
-(written by separate agents; one full gate and windows.yml after all are merged):
+(written by separate agents):
 - Merged: the user's decision per app and device (art/framework/DEVICE-ACCESS.md),
   old apps (v1 signature, permissions held from installation, StrictJarFile;
   scripts/old-app-windows-tests.py), location (art/framework/LOCATION-HOST.md),
@@ -86,7 +87,10 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
 - Merged too: the camera (art/framework/CAMERA-HOST.md): Camera1, Camera2 and
   ImageReader from the PC's webcam, shown as a back and a front camera; pictures
   only, no video recording. Test source ANDRODOS_CAMERA_TEST=1.
-- Being written: LocalSocket, NativeActivity and PdfRenderer.
+- Merged too: LocalSocket and AF_UNIX sockets inside the app, Activity.recreate(),
+  NativeActivity (its gate runs in CPU and GPU modes) and PdfRenderer over PDFium
+  (6.6 MB; security critical: move its pin when AOSP updates it).
+- All six parts are merged; the first full gate of beta 7 starts from this commit.
 - Licences: packaging/THIRD-PARTY-NOTICES.txt (105 components) is on the branch, in
   both installers and behind a button on the terms screen; betas before 6 have
   no such list. After changing a dependency: edit
