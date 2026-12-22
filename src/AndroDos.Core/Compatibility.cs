@@ -291,14 +291,17 @@ public static class CrashSummary
     const int MaxBytes = 2 * 1024 * 1024, MaxLine = 300;
     static readonly Regex Thrown = new(@"(?:Caused by: )?(?:[a-z_][\w$]*\.)+(?:[A-Z][\w$]*)?(?:Exception|Error|Throwable)\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);
 
-    public static string? Read(AppPaths paths, string log)
+    public static string? Read(AppPaths paths, string log) => Tail(paths, log) is { } text ? Find(text) : null;
+
+    /// <summary>The end of the run log, where a failure is written; null when there is none.</summary>
+    internal static string? Tail(AppPaths paths, string log)
     {
         try
         {
             using var stream = new FileStream(Path.Combine(paths.Logs, log + ".stderr.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             stream.Seek(Math.Max(0, stream.Length - MaxBytes), SeekOrigin.Begin);
             using var reader = new StreamReader(stream);
-            return Find(reader.ReadToEnd());
+            return reader.ReadToEnd();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }

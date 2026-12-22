@@ -202,17 +202,10 @@ public sealed class LibraryService(AppPaths paths,
         {
             try
             {
-                using var writer = File.CreateText(file);
+                using var log = new RunLog(file);
                 var buffer = new char[4096];
-                long written = 0;
                 int count;
-                while ((count = await reader.ReadAsync(buffer)) > 0)
-                {
-                    var keep = (int)Math.Min(count, Math.Max(0, 8 * 1024 * 1024 - written));
-                    if (keep > 0) await writer.WriteAsync(buffer.AsMemory(0, keep));
-                    written += keep;
-                    await writer.FlushAsync();
-                }
+                while ((count = await reader.ReadAsync(buffer)) > 0) await log.WriteAsync(buffer.AsMemory(0, count));
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException) { /* Application shutting down. */ }
         }

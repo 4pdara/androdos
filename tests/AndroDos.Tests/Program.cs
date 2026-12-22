@@ -1078,6 +1078,51 @@ Test("crash summary: the exception and its cause, or the engine's crash line", (
     Assert(CrashSummary.Find("FATAL EXCEPTION: main\njava.lang.Error: " + new string('x', 900))!.Length == 301);
     return Task.CompletedTask;
 });
+Test("launch failure: every kind of failure is told apart, not only the engine's exit code 1", () =>
+{
+    static string Java(string exception, string? cause = null) => "E/AndroidRuntime: FATAL EXCEPTION: main\nE/AndroidRuntime: " + exception
+        + (cause is null ? "" : "\nE/AndroidRuntime: Caused by: " + cause) + "\nAppContainer child exit 3: \n";
+    void Is(string text, FailureKind kind, string code, string? component = null)
+    {
+        var found = LaunchFailure.Find(text, 1);
+        Assert(found == new LaunchFailure(kind, code, component) && found.Text.Length > 10, found.ToString());
+    }
+    Is(Java("java.lang.IllegalStateException: x"), FailureKind.AppError, "JAVA-IllegalStateException");
+    Is(Java("java.lang.RuntimeException: x", "java.lang.UnsatisfiedLinkError: No implementation found for int a.b.c()"), FailureKind.MissingFeature, "MISSING-UnsatisfiedLinkError");
+    Is(Java("java.lang.NullPointerException: Attempt to invoke interface method 'boolean android.media.IMediaRouterService.isPlaybackActive(x)' on a null object reference"),
+        FailureKind.MissingFeature, "MISSING-NullPointerException");
+    Is(Java("java.lang.OutOfMemoryError: Failed to allocate"), FailureKind.Memory, "MEMORY");
+    Is(Java("java.io.IOException: write failed: ENOSPC (No space left on device)"), FailureKind.Storage, "STORAGE");
+    Is("ANDRODOS_BIONIC_CALLER libnesec.so+0x1234\nAppContainer child exit 134: ", FailureKind.NativeAbort, "ABORT", "libnesec.so");
+    Is("ANDRODOS_ENGINE_CRASH pc=1 module=? library=libgame.so\nAppContainer child exit 3221225477: ", FailureKind.NativeCrash, "NATIVE-C0000005", "libgame.so");
+    Is("AppContainer child exit 139: ", FailureKind.NativeCrash, "SIGNAL-11");
+    Is("Cannot open the runtime", FailureKind.NotStarted, "START");
+    Is("ANDRODOS_FIRST_FRAME uptime_ms=1\nAppContainer child exit 9: ", FailureKind.Unknown, "EXIT-9");
+    return Task.CompletedTask;
+});
+Test("log digest: no per-frame lines, repeats counted, the crash is kept in a small result", () =>
+{
+    var frames = string.Concat(Enumerable.Range(0, 60000).Select(i => $"ANDRODOS_SURFACE_FRAME n={i}\n12-22 17:58:28.028   344   348 W Some: slow {i} ms\n12-22 17:58:28.028   344   348 I Work: step{(char)('a' + i % 26)} done {i}\n"));
+    var stack = string.Concat(Enumerable.Range(0, 30).Select(i => $"E AndroidRuntime: \tat a.b.c(SourceFile:{i})\n"));
+    var digest = LogDigest.Reduce("ANDRODOS_FIRST_FRAME uptime_ms=1\n" + frames + "E AndroidRuntime: FATAL EXCEPTION: main\n" + stack + frames + "the end\n", 65536);
+    Assert(digest.Length < 70000, digest.Length.ToString());
+    Assert(digest.StartsWith("ANDRODOS_FIRST_FRAME") && digest.EndsWith("the end\n") && !digest.Contains("SURFACE_FRAME") && digest.Contains("lines omitted]"));
+    Assert(digest.Contains("FATAL EXCEPTION") && Enumerable.Range(0, 30).All(i => digest.Contains($"SourceFile:{i})")));
+    Assert(LogDigest.Reduce("a 1\na 2\na 3\nb\n", 1000) == "a 1\n[AndroDos: 2 more lines like this]\nb\n" && LogDigest.Reduce("", 10) == "");
+    return Task.CompletedTask;
+});
+Test("run log: a long run keeps its start and its end, where the crash is", async () =>
+{
+    var file = Path.Combine(temporary, "long.stderr.txt");
+    using (var log = new RunLog(file, 200_000))
+    {
+        await log.WriteAsync("ANDRODOS_FIRST_FRAME uptime_ms=1\n".AsMemory());
+        for (var i = 0; i < 100_000; i++) await log.WriteAsync($"line {i} שורה\n".AsMemory());
+        await log.WriteAsync("FATAL EXCEPTION: main\n".AsMemory());
+    }
+    var text = File.ReadAllText(file);
+    Assert(new FileInfo(file).Length <= 200_100 && text.StartsWith("ANDRODOS_FIRST_FRAME") && text.EndsWith("line 99999 שורה\nFATAL EXCEPTION: main\n") && text.Contains("omitted]"));
+});
 Test("app files: copies go to the app's Download folder, nothing is replaced, a linked folder is refused", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "app-files"));

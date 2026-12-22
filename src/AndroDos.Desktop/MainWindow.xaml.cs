@@ -419,6 +419,7 @@ public partial class MainWindow : Window
         var outcome = await Task.Run(() => LaunchOutcomes.Read(library.Paths, launch.Log, exitCode));
         var cause = outcome is LaunchOutcome.Crashed or LaunchOutcome.NoWindow
             ? await Task.Run(() => CrashSummary.Read(library.Paths, launch.Log)) : null;
+        var failure = outcome == LaunchOutcome.Crashed ? await Task.Run(() => LaunchFailure.Read(library.Paths, launch.Log, exitCode)) : null;
         await Dispatcher.InvokeAsync(() =>
         {
             runningAppIds.Remove(app.Id);
@@ -429,16 +430,16 @@ public partial class MainWindow : Window
             // The report the crash banner offers opens with this written in it.
             if (outcome is LaunchOutcome.Crashed or LaunchOutcome.NoWindow)
                 crashNotes[app.Id] = (outcome == LaunchOutcome.Crashed
-                    ? $"האפליקציה נסגרה באופן לא צפוי (קוד יציאה {exitCode})." : "האפליקציה נסגרה בלי שנפתח לה חלון.")
+                    ? $"האפליקציה נסגרה באופן לא צפוי. {failure!.Text} (סוג התקלה: {failure.Code})" : "האפליקציה נסגרה בלי שנפתח לה חלון.")
                     + (cause is null ? "" : "\nמה שזוהה ביומן:\n" + cause);
             if (outcome == LaunchOutcome.Crashed)
             {
-                AppsPage.ShowCrashBanner(current ?? app, exitCode, noWindow: false, suggestBroken);
-                StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי (קוד יציאה: {exitCode}).";
+                AppsPage.ShowCrashBanner(current ?? app, failure, suggestBroken);
+                StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי. {failure!.Text}";
             }
             else if (outcome == LaunchOutcome.NoWindow)
             {
-                AppsPage.ShowCrashBanner(current ?? app, exitCode, noWindow: true, suggestBroken);
+                AppsPage.ShowCrashBanner(current ?? app, null, suggestBroken);
                 StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה בלי שנפתח לה חלון.";
             }
             else

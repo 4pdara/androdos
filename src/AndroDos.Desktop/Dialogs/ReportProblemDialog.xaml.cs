@@ -82,7 +82,7 @@ public partial class ReportProblemDialog : Window
         LogsSizeText.Text = FormatHelper.FormatBytes(currentDraft.LogsTotalBytes);
         LogsTitleText.Text = currentDraft.LaunchCount == 0
             ? "יומן מנוקה (אין עדיין הרצות מוקלטות לאפליקציה זו)"
-            : $"יומן מנוקה מ־{currentDraft.LaunchCount} ההרצות האחרונות ({currentDraft.CrashCount} הסתיימו בשגיאה)";
+            : $"יומן מקוצר ומנוקה ({currentDraft.CrashCount} מתוך {currentDraft.LaunchCount} ההרצות האחרונות הסתיימו בשגיאה)";
 
         RefreshPreview();
     }
@@ -221,24 +221,38 @@ public partial class ReportProblemDialog : Window
             };
             using var response = await http.PostAsync(ReportRelay, form);
             var body = await response.Content.ReadAsStringAsync();
-            if (!response.IsSuccessStatusCode) throw new InvalidOperationException("HTTP " + (int)response.StatusCode + ": " + body);
-            var id = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetString();
+            // 502 with a number: the service has the report, only the notice about it was not opened.
+            var id = ReportId(body);
+            if (id is null || !response.IsSuccessStatusCode && (int)response.StatusCode != 502)
+            {
+                Failed(ReportSending.Explain((int)response.StatusCode), "HTTP " + (int)response.StatusCode + ": " + Trim(body, 300));
+                return;
+            }
             SavedResultText.Text = $"הדוח נשלח לצוות AndroDos. מספר הדוח: {id}. הוא נשמר 90 יום ומשמש רק לתיקון התקלה.";
             SavedResultBanner.Visibility = Visibility.Visible;
             CloseButton.Content = "סגור";
         }
         catch (Exception error)
         {
-            AppMessageDialog.ShowError(this, "השליחה לא הצליחה",
-                "אפשר לשמור את הדוח לקובץ ולשלוח אותו דרך דף הדיווח בגיטהאב.", error.Message);
-            SaveLocalZip(viaSendButton: true);
+            Failed(ReportSending.Explain(error), error.Message);
         }
         finally
         {
             try { File.Delete(temp); } catch { }
             SendReportButton.IsEnabled = true;
         }
+        void Failed(string reason, string details)
+        {
+            AppMessageDialog.ShowError(this, "השליחה לא הצליחה",
+                reason + "\nאפשר גם לשמור את הדוח לקובץ ולשלוח אותו דרך דף הדיווח בגיטהאב.", details);
+            SaveLocalZip(viaSendButton: true);
+        }
         static string Trim(string value, int max) => value.Length > max ? value[..max] : value;
+        static string? ReportId(string body)
+        {
+            try { return System.Text.Json.JsonDocument.Parse(body).RootElement.TryGetProperty("id", out var id) ? id.GetString() : null; }
+            catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException) { return null; }
+        }
     }
     private void SaveZip_Click(object sender, RoutedEventArgs e) => SaveLocalZip(viaSendButton: false);
 

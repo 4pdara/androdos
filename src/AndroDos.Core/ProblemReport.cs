@@ -17,7 +17,9 @@ namespace AndroDos.Core;
 public static class ProblemReport
 {
     public const int MaxLaunches = 5;
-    public const int MaxLogBytes = 4 * 1024 * 1024;
+    /// <summary>The most of each log that goes into the report (LogDigest), so that it can always be sent.</summary>
+    public const int MaxLogLength = 256 * 1024, MaxProofLength = 64 * 1024;
+    private const int MaxReadBytes = 16 * 1024 * 1024;
     public const int MaxNoteLength = 4000;
 
     public sealed record LaunchRecord(string Name, DateTimeOffset StartedUtc, int? ExitCode, DateTimeOffset? ExitedUtc);
@@ -29,6 +31,8 @@ public static class ProblemReport
             throw new InvalidDataException("The problem report must be saved as a .zip file.");
         var redactor = Redactor.ForCurrentUser(paths);
         var launches = Launches(paths, app).Take(MaxLaunches).ToList();
+        // The logs of the last run, and of the last one that failed when that is another.
+        var logged = launches.Take(1).Concat(launches.Where(x => x.ExitCode is not null and not 0).Take(1)).Distinct().ToList();
         var installs = Directory.EnumerateFiles(paths.Logs, "*-install-" + app.Id + ".json")
             .Order(StringComparer.Ordinal).TakeLast(2).ToList();
         var note = (userNote ?? "").Trim();
@@ -48,7 +52,11 @@ public static class ProblemReport
                 SignatureScheme = info.Scheme, Signers = info.Signers, ApkSha256 = app.Sha256, app.ImportedAt,
                 RequestsInternet = info.Internet
             },
-            Launches = launches.Select(x => new { x.StartedUtc, x.ExitCode, x.ExitedUtc, Crashed = x.ExitCode is not null and not 0 }),
+            Launches = launches.Select(x => new
+            {
+                x.StartedUtc, x.ExitCode, x.ExitedUtc, Crashed = x.ExitCode is not null and not 0,
+                Failure = x.ExitCode is int code and not 0 ? LaunchFailure.Read(paths, x.Name, code) : null
+            }),
             UserNote = redactor.Apply(note),
             Privacy = "No APK, no app data, no Windows user or machine name, personal paths replaced by placeholders. App logs may contain what the app itself printed."
         };
@@ -58,14 +66,14 @@ public static class ProblemReport
             using (var zip = ZipFile.Open(temporary, ZipArchiveMode.Create))
             {
                 Add(zip, "report.json", JsonSerializer.Serialize(report, JsonFiles.Options));
-                foreach (var launch in launches)
+                foreach (var launch in logged)
                     foreach (var stream in new[] { "stdout", "stderr" })
                     {
                         var file = Path.Combine(paths.Logs, launch.Name + "." + stream + ".txt");
-                        if (File.Exists(file)) Add(zip, $"logs/{launch.StartedUtc:yyyyMMdd-HHmmss-fff}.{stream}.txt", redactor.Apply(Tail(file)));
+                        if (File.Exists(file)) Add(zip, $"logs/{launch.StartedUtc:yyyyMMdd-HHmmss-fff}.{stream}.txt", redactor.Apply(LogDigest.Reduce(Tail(file), stream == "stderr" ? MaxLogLength : MaxProofLength)));
                     }
                 foreach (var file in installs)
-                    Add(zip, "logs/" + Path.GetFileName(file).Replace(app.Id, "app"), redactor.Apply(Tail(file)));
+                    Add(zip, "logs/" + Path.GetFileName(file).Replace(app.Id, "app"), redactor.Apply(LogDigest.Reduce(Tail(file), MaxProofLength)));
             }
             File.Move(temporary, target, true);
         }
@@ -99,7 +107,7 @@ public static class ProblemReport
     private static string Tail(string file)
     {
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var skipped = Math.Max(0, stream.Length - MaxLogBytes);
+        var skipped = Math.Max(0, stream.Length - MaxReadBytes);
         stream.Seek(skipped, SeekOrigin.Begin);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var text = reader.ReadToEnd();

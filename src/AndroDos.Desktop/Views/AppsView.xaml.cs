@@ -97,18 +97,18 @@ public partial class AppsView : UserControl
         ApplyFilter();
     }
 
-    /// <param name="noWindow">The engine exited cleanly but the app never drew a window.</param>
+    /// <param name="failure">Why the app failed; null when the engine exited cleanly but the app never drew a window.</param>
     /// <param name="suggestBroken">Offer "לסמן 'לא עובד'" (the user's mark is not already "לא עובד").
     /// Only a suggestion: nothing is marked unless the user presses it.</param>
-    public void ShowCrashBanner(ManagedApp app, int exitCode, bool noWindow = false, bool suggestBroken = false)
+    public void ShowCrashBanner(ManagedApp app, LaunchFailure? failure, bool suggestBroken = false)
     {
         crashedApp = app;
-        CrashBannerTitle.Text = noWindow
+        CrashBannerTitle.Text = failure is null
             ? $"האפליקציה \"{app.DisplayName}\" נסגרה בלי שנפתח לה חלון"
-            : $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי (קוד יציאה: {exitCode})";
-        CrashBannerBody.Text = suggestBroken
+            : $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי";
+        CrashBannerBody.Text = (failure is null ? "" : $"{failure.Text} (סוג התקלה: \u2066{failure.Code}\u2069)\n") + (suggestBroken
             ? "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), ליצור דוח תקלה שיעזור לנו לתקן את הבעיה, או לסמן אותה כ״לא עובד״ ברשימה שלך."
-            : "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), או ליצור דוח תקלה שיעזור לנו לתקן את הבעיה.";
+            : "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), או ליצור דוח תקלה שיעזור לנו לתקן את הבעיה.");
         CrashMarkBrokenButton.Visibility = suggestBroken ? Visibility.Visible : Visibility.Collapsed;
         CrashBanner.Visibility = Visibility.Visible;
     }
