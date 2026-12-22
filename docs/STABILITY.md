@@ -31,6 +31,22 @@ resume, several apps at once, two monitors.
 
 ## Results
 
+**Beta 6's engine**, 22 December 2026, run 51009497177 on main: the installed
+engine 0.2.0.5 (Setup `80089091…`, gate 50987100665), 40 minutes. All
+thresholds met on both hosts. The response is slower than beta 5's (by 5 to 15 ms)
+and well inside the threshold; one run on a hosted machine does not tell
+whether the engine or the machine made the difference. The two-hour
+measurement has not been run.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 2,202, none | 2,212, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 39.6 / 63.2 ms | 37.9 / 55.3 ms | 100 / 250 ms |
+| Memory trend over two hours | 0.0 MB of 1,111 MB | +3.2 MB of 1,112 MB | +111 MB |
+| Handles trend over two hours | 0 of 347 | 0 of 364 | +50 |
+
 **Beta 5's engine**, 22 December 2026, run 50928769062 on main: the installed
 engine 0.2.0.4 (`5b513d5c…`, gate 50911238620), 40 minutes. All thresholds met
 on both hosts. The two-hour measurement has not been run.
