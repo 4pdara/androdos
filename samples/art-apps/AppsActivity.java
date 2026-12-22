@@ -110,6 +110,11 @@ public class AppsActivity extends Activity {
             Devices.start(this);
             return;
         }
+        File microphone = new File(getFilesDir(), "microphone");  // scripts/microphone-windows-tests.py
+        if (microphone.exists()) {
+            Microphone.start(this, microphone.length() > 0);
+            return;
+        }
         TextView view = new TextView(this);
         view.setText("App patterns");
         view.setTextColor(Color.WHITE);
@@ -146,6 +151,10 @@ public class AppsActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        if (request == Microphone.REQUEST) {
+            Microphone.result(this, results);
+            return;
+        }
         Devices.result(this, request, results);
     }
 

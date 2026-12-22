@@ -995,6 +995,14 @@ jobs:
       - name: Run what real apps do, driven from outside (app patterns gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
         run: python scripts/apps-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-apps-results
+      # Microphone gate (art/framework/MEDIA-HOST.md, "The microphone"): the same
+      # fixture; refused before the user allowed it, then the engine's test
+      # tone through AudioRecord and MediaRecorder (AAC), closed while it
+      # records; and the runner's own microphone, or none. Runs even if an
+      # earlier gate failed.
+      - name: Record the engine's test tone in an app the user allowed (microphone gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        run: python scripts/microphone-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microphone-results
       # Old app gate (art/framework/SPLIT-APK.md "JAR signatures"): an app for
       # API 22 with a JAR (v1) signature alone, accepted by the manager's own
       # verifier (AndroDos.Cli) and run by run-app, as one APK and as a set;
@@ -1079,6 +1087,7 @@ jobs:
             artifacts/windows-media-player-results
             artifacts/windows-split-apk-results
             artifacts/windows-file-pick-results
+            artifacts/windows-microphone-results
             artifacts/windows-apps-results
             artifacts/windows-old-app-results
             artifacts/windows-microg-results
