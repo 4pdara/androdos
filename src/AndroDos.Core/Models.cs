@@ -48,8 +48,8 @@ public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engi
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AppWindowMode>))]
 public enum AppWindowMode
 {
-    /// <summary>A phone-only app (launcher activity locked to portrait, or no large-screen support
-    /// in its manifest) opens as <see cref="Phone"/>, any other as <see cref="Regular"/>. The default.</summary>
+    /// <summary>As <see cref="Phone"/>, on its side for an app locked to landscape; an app for
+    /// tablets alone as <see cref="Regular"/>. The default.</summary>
     Automatic,
     /// <summary>Portrait, 412 x 915 dp.</summary>
     Phone,

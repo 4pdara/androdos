@@ -28,8 +28,11 @@ closed) and no engine fault:
   not used (another mode); 1280x800 dp, landscape;
 - auto-portrait (portrait-locked app, --window auto): the engine picks phone
   (reason portrait-locked), 412x915 dp, portrait;
-- auto-free (unlocked app, --window auto): the engine picks the regular
-  window, 1280x800 dp at full size as before modes, landscape;
+- auto-free (unlocked app, --window auto): a phone too (reason default);
+- auto-landscape (landscape-locked app, --window auto): the phone on its
+  side, 915x412 dp, landscape;
+- regular (unlocked app, --window regular): 1280x800 dp at full size as
+  before modes, landscape;
 - fullscreen (unlocked app, --window fullscreen): a borderless window over
   the whole monitor; the app sees the monitor's size.
 """
@@ -174,7 +177,7 @@ class Engine:
 
 
 def run(name, engine, runtime, fixture, framework, out, ui, failures, app, mode, root, fresh, check):
-    """One run of `app` (portrait or free) in `mode` over the data in `root`; `check(context)` adds the run's checks."""
+    """One run of `app` (portrait, landscape or free) in `mode` over the data in `root`; `check(context)` adds the run's checks."""
     row = fixture['apps'][app]
     app_id = row['package']
     profile = 'AndroDos.App.' + app_id
@@ -373,8 +376,16 @@ def main():
                       'auto-portrait: the activity\'s requested orientation %r' % report.get('requested_orientation'))
 
         def auto_free(c):
-            require_mode(c, 'auto', 'regular', 'resizable', '0')
-            require_window(c, REGULAR, False, False, 'auto-free')
+            require_mode(c, 'auto', 'phone', 'default', '0')
+            require_window(c, PHONE, True, True, 'auto-free')
+
+        def auto_landscape(c):
+            require_mode(c, 'auto', 'landscape', 'landscape-locked', '0')
+            require_window(c, PHONE[::-1], True, False, 'auto-landscape')
+
+        def regular(c):
+            require_mode(c, 'regular', 'regular', 'chosen', '0')
+            require_window(c, REGULAR, False, False, 'regular')
 
         def fullscreen(c):
             require_mode(c, 'fullscreen', 'fullscreen', 'chosen', '0')
@@ -395,6 +406,8 @@ def main():
                 ('tablet', 'free', 'tablet', base / 'free', False, tablet),
                 ('auto-portrait', 'portrait', 'auto', base / 'portrait', True, auto_portrait),
                 ('auto-free', 'free', 'auto', base / 'free-auto', True, auto_free),
+                ('auto-landscape', 'landscape', 'auto', base / 'landscape', True, auto_landscape),
+                ('regular', 'free', 'regular', base / 'free-regular', True, regular),
                 ('fullscreen', 'free', 'fullscreen', base / 'free-fullscreen', True, fullscreen)]
         for name, app, mode, root, fresh, check in plan:
             record = run(name, engine, native / 'runtime', fixture, framework, out, ui, failures, app, mode, root, fresh, check)

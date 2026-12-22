@@ -18,7 +18,7 @@ import argparse, atexit, hashlib, json, os, re, shutil, subprocess, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = {'portrait': 'com.androdos.windowportrait', 'free': 'com.androdos.windowfree'}
+APPS = {'portrait': 'com.androdos.windowportrait', 'free': 'com.androdos.windowfree', 'landscape': 'com.androdos.windowlandscape'}
 ACTIVITY = 'com.androdos.windowfixture.WindowActivity'
 VERSION_CODE = 1
 

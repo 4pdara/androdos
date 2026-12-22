@@ -167,7 +167,7 @@ public partial class AppDetailsView : UserControl
         AppWindowMode.Tablet => "טאבלט: חלון לרוחב בגודל 1280 על 800 dp.",
         AppWindowMode.Regular => "חלון רגיל: 1280 על 800 dp, במקום ש־Windows בוחרת, כמו בגרסאות הקודמות.",
         AppWindowMode.FullScreen => "מסך מלא: כל המסך, בלי מסגרת. סוגרים את האפליקציה עם Alt+F4.",
-        _ => "אוטומטי: אפליקציה שנועדה לטלפון בלבד (נעולה לתצוגה לאורך, או שאינה תומכת במסכים גדולים) נפתחת בחלון בגודל טלפון. כל אפליקציה אחרת נפתחת בחלון רגיל."
+        _ => "אוטומטי: האפליקציה נפתחת בחלון בגודל טלפון. משחק או אפליקציה שנעולים לתצוגה לרוחב נפתחים בגודל טלפון לרוחב, ואפליקציה שנועדה רק לטאבלטים נפתחת בחלון רגיל."
     };
 
     /// <summary>For the smoke run: the window mode choices and the reset control are on screen.</summary>

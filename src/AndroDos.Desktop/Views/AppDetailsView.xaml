@@ -391,7 +391,7 @@
                          Checked="WindowModeRadio_Checked"
                          AutomationProperties.AutomationId="DetailsWindowAutomatic"
                          AutomationProperties.Name="גודל החלון: אוטומטי"
-                         AutomationProperties.HelpText="אפליקציה לטלפון בלבד נפתחת בגודל טלפון, כל אפליקציה אחרת בחלון רגיל">
+                         AutomationProperties.HelpText="חלון בגודל טלפון, לאורך או לרוחב לפי האפליקציה">
               <TextBlock Text="אוטומטי" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
             </RadioButton>
             <RadioButton x:Name="WindowPhoneRadio"

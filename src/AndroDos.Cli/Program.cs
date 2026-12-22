@@ -27,7 +27,7 @@ try
         "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
         "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
-        "window sets the app's window mode (auto: phone for portrait-locked or phone-only apps, else regular; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
+        "window sets the app's window mode (auto: phone, on its side for landscape-locked apps, regular for tablet-only apps; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
         "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID --window MODE [--internet] [--split SPLIT.apk ...].");
     using var library = new LibraryService(new AppPaths(root)) { BundleOptions = options };
     library.Status += text => Console.Error.WriteLine(text);

@@ -26,9 +26,10 @@ import android.view.DisplayInfo;
  * screenWidthDp/screenHeightDp, smallestScreenWidthDp, screenLayout).
  * Phone: 412x915 dp, tablet: 1280x800 dp, both kept inside the monitor's
  * work area; regular: 1280x800 dp as before; full screen: the monitor.
- * Automatic is phone for an app whose launcher activity is locked to
- * portrait or that declares no large-screen support (supports-screens, as
- * the original PackageParser resolved it), else regular. A size the user
+ * Automatic is phone, on its side for an app whose launcher activity is
+ * locked to landscape; regular only for one that declares itself for
+ * tablets alone (supports-screens without normal screens, as the original
+ * PackageParser resolved it). A size the user
  * gave the window on an earlier run (saved by the engine per app and mode)
  * replaces the mode's size.
  */
@@ -89,27 +90,31 @@ final class HostDisplayManager extends IDisplayManager.Default {
     }
 
     /**
-     * Why an app is phone-only, or null: its launcher activity is locked to
-     * portrait, or it declares no large-screen support (supports-screens
-     * largeScreens or xlargeScreens false; the original PackageParser also
-     * leaves the flags off for apps targeting SDKs before those screens).
+     * What automatic gives an app, {mode, reason}: a phone, as the apps
+     * expect; on its side for a launcher activity locked to landscape (most
+     * games); the regular window only for an app that says it is for tablets
+     * alone (supports-screens without normal screens).
      */
-    static String phoneOnly(android.content.pm.ActivityInfo launcher, android.content.pm.ApplicationInfo app) {
+    static String[] automatic(android.content.pm.ActivityInfo launcher, android.content.pm.ApplicationInfo app) {
         int orientation = launcher != null ? launcher.screenOrientation : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
         switch (orientation) {
             case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:
             case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:
             case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT:
             case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT:
-                return "portrait-locked";
+                return new String[] {"phone", "portrait-locked"};
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE:
+            case android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE:
+                return new String[] {"landscape", "landscape-locked"};
             default:
                 break;
         }
-        if (app != null && ((app.flags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_LARGE_SCREENS) == 0
-                || (app.flags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_XLARGE_SCREENS) == 0)) {
-            return "no-large-screens";
+        if (app != null && (app.flags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_NORMAL_SCREENS) == 0) {
+            return new String[] {"regular", "tablets-only"};
         }
-        return null;
+        return new String[] {"phone", "default"};
     }
 
     /**
@@ -128,13 +133,14 @@ final class HostDisplayManager extends IDisplayManager.Default {
             String mode = requested;
             String reason = "chosen";
             if ("auto".equals(requested)) {
-                String phone = phoneOnly(launcher, app);
-                mode = phone != null ? "phone" : "regular";
-                reason = phone != null ? phone : "resizable";
+                String[] automatic = automatic(launcher, app);
+                mode = automatic[0];
+                reason = automatic[1];
             }
-            int kind = "fullscreen".equals(mode) ? 2 : "phone".equals(mode) || "tablet".equals(mode) ? 1 : 0;
-            int widthDp = "phone".equals(mode) ? PHONE_WIDTH : "tablet".equals(mode) ? TABLET_WIDTH : BASE_WIDTH;
-            int heightDp = "phone".equals(mode) ? PHONE_HEIGHT : "tablet".equals(mode) ? TABLET_HEIGHT : BASE_HEIGHT;
+            boolean side = "landscape".equals(mode);  // the phone on its side
+            int kind = "fullscreen".equals(mode) ? 2 : "phone".equals(mode) || side || "tablet".equals(mode) ? 1 : 0;
+            int widthDp = "phone".equals(mode) ? PHONE_WIDTH : side ? PHONE_HEIGHT : "tablet".equals(mode) ? TABLET_WIDTH : BASE_WIDTH;
+            int heightDp = "phone".equals(mode) ? PHONE_HEIGHT : side ? PHONE_WIDTH : "tablet".equals(mode) ? TABLET_HEIGHT : BASE_HEIGHT;
             int[] plan = nativeWindowPlan(kind, widthDp, heightDp);
             if (plan == null || plan.length != 5 || plan[0] <= 0 || plan[1] <= 0 || plan[2] <= 0) {
                 throw new IllegalStateException("No window plan for mode " + mode);

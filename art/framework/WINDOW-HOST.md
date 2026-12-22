@@ -290,14 +290,15 @@ manager's choice in the app's details (Core `AppWindowMode`,
   on a smaller desktop (the window before modes; also what run-app does
   without `--window`); fullscreen: a borderless `WS_POPUP` window over the
   whole monitor (the display takes the monitor's pixel size; Alt+F4 closes
-  it). auto (the manager's default): phone when the launcher activity is
-  locked to portrait (`screenOrientation` portrait, sensorPortrait,
-  userPortrait, reversePortrait) or the app declares no large-screen support
-  (`FLAG_SUPPORTS_LARGE_SCREENS` or `FLAG_SUPPORTS_XLARGE_SCREENS` off, as
-  the original PackageParser resolves `supports-screens`, including its
-  defaults for old target SDKs), else regular. Tablet-qualified resources
-  are not looked at: no cheap and reliable rule (an app may have
-  `-sw600dp` resources and still be phone-only, or none and be fine).
+  it). auto (the manager's default) is a phone, for apps are made for one:
+  412x915 dp, or on its side (915x412 dp, mode `landscape` in the log) when
+  the launcher activity is locked to landscape (`screenOrientation`
+  landscape, sensorLandscape, userLandscape, reverseLandscape), and regular
+  only for an app that declares itself for tablets alone
+  (`FLAG_SUPPORTS_NORMAL_SCREENS` off, as the original PackageParser resolves
+  `supports-screens`). Until beta 5 every app that was not phone-only opened
+  1280x800 dp; the placements auto kept then (`mode=auto`) are not used any
+  more, it now keeps them as `mode=automatic`.
 - **Sizes.** dp x DPI / 96, rounded, the density's formula
   (`densityDpi` = 160 x DPI / 96), with the DPI of the monitor the window
   opens on. Phone, tablet and restored windows are kept inside that

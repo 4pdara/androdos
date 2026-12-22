@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window fixture, landscape-locked (art/framework/WINDOW-HOST.md "Window
+     modes"): its launcher activity is locked to landscape, so the engine's
+     automatic window mode opens it as a phone on its side. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.windowlandscape">
+  <application android:label="AndroDos landscape fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.windowfixture.WindowActivity" android:exported="true" android:screenOrientation="sensorLandscape">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

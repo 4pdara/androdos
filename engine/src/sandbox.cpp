@@ -1738,6 +1738,46 @@ static void write_placement(const fs::path& file, const std::wstring& mode, cons
 }
 #endif
 
+#if !defined(ANDRODOS_ARM64)
+// One run of an app at a time. An app closed a moment ago is still ending (its
+// process, then the removal of its runtime copy): the next run waits for that
+// instead of failing on files in use. Only this user's session sees the name,
+// and an AppContainer has a namespace of its own, so no app can hold it.
+class AppRun {
+public:
+    explicit AppRun(const fs::path& root) {
+        std::wstring key = root.wstring();
+        for (auto& c : key) c = static_cast<wchar_t>(towlower(c));
+        uint64_t hash = 14695981039346656037ull;
+        for (const wchar_t c : key) hash = (hash ^ static_cast<uint64_t>(c)) * 1099511628211ull;
+        mutex_ = CreateMutexW(nullptr, FALSE, (L"Local\\AndroDos.AppRun." + std::to_wstring(hash)).c_str());
+        if (!mutex_) throw std::runtime_error("Create the app's run lock");
+        const DWORD first = WaitForSingleObject(mutex_, 0);
+        const DWORD wait = first == WAIT_TIMEOUT ? (std::cerr << "ANDRODOS_APP_RUN=waiting for the previous run\n", WaitForSingleObject(mutex_, 30000)) : first;
+        if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
+            CloseHandle(mutex_);
+            throw std::runtime_error("The app is still running");
+        }
+    }
+    ~AppRun() { ReleaseMutex(mutex_); CloseHandle(mutex_); }
+    AppRun(const AppRun&) = delete;
+    AppRun& operator=(const AppRun&) = delete;
+private:
+    HANDLE mutex_ = nullptr;
+};
+// Removes a copy of the last run; a file another program is reading (a virus
+// scanner) is tried again for ten seconds.
+static bool remove_copy(const fs::path& folder) {
+    std::error_code error;
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        fs::remove_all(folder, error);
+        if (!error) return true;
+        Sleep(200);
+    }
+    return false;
+}
+#endif
+
 int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
             const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id, bool internet,
             const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256,
@@ -1761,6 +1801,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     const auto apks = app_apks(apk_input, splits);
     if (!system_apps.empty() && !fs::is_directory(system_apps)) throw ElfError("The system apps folder does not exist");
     fs::create_directories(data_root);
+    const AppRun only(data_root / app_id);
     Profile profile(Profile::Persistent{}, app_id);
     profile.internet = internet;
     const auto user = user_sid(), sid = sid_text(profile.sid);
@@ -1768,9 +1809,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     const bool existing = fs::is_directory(data);
     fs::create_directories(root);
     set_acl(root, user, {sid}, false, true);
-    std::error_code removed;
-    fs::remove_all(runtime, removed);
-    if (removed) throw std::runtime_error("Cannot replace the previous runtime copy");
+    if (!remove_copy(runtime)) throw std::runtime_error("Cannot replace the previous runtime copy");
     if (!existing) fs::create_directory(data);
     set_acl(data, user, {sid}, true, true);
     // Guest paths (art/framework/ACTIVITY-HOST.md "Guest paths"): the app sees
@@ -1787,9 +1826,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
         } else fs::create_directory(app_data);
     }
     fs::create_directories(installed);
-    std::error_code stale;
-    fs::remove_all(installed / app_id, stale);
-    if (stale) throw std::runtime_error("Cannot replace the previous APK copy");
+    if (!remove_copy(installed / app_id)) throw std::runtime_error("Cannot replace the previous APK copy");
     fs::create_directory(installed / app_id);
     set_acl(installed, user, {sid}, false, true);
     set_acl(installed / app_id, user, {sid}, false, true);
@@ -1825,7 +1862,10 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     // The window mode, with the placement the user gave the window in it on
     // an earlier run; the placement the app reports this run replaces it.
     const auto placement_file = root / L"window-placement.txt";
-    const auto saved = window_mode.empty() ? WindowPlacement{} : read_placement(placement_file, window_mode);
+    // Automatic keeps its placements under another name since it opens a phone
+    // (beta 6): the large windows it gave before are not brought back.
+    const std::wstring kept_mode = window_mode == L"auto" ? L"automatic" : window_mode;
+    const auto saved = window_mode.empty() ? WindowPlacement{} : read_placement(placement_file, kept_mode);
     window_mode_value = window_mode;
     if (saved.valid)
         window_mode_value += L"," + std::to_wstring(saved.x) + L"," + std::to_wstring(saved.y) + L"," + std::to_wstring(saved.width) + L"," +
@@ -1834,7 +1874,7 @@ int run_app(const std::wstring& runtime_input, const std::wstring& apk_input, co
     const auto report = run_child(runtime / L"AndroDos.Engine.exe", apk, data / L"own.txt", host, host, &profile, nullptr, false, true, true);
     WindowPlacement reported;
     { std::lock_guard<std::mutex> hold(placement_lock); reported = last_placement; }
-    if (!window_mode.empty() && reported.valid) write_placement(placement_file, window_mode, reported);
+    if (!window_mode.empty() && reported.valid) write_placement(placement_file, kept_mode, reported);
     const auto& f = report.framework;
     const bool passed = report.appcontainer == 1 && report.sid_match == 1 && report.secret_environment_exposed == 0 &&
         report.result.host_read == -ERROR_ACCESS_DENIED && f.version == ADR_FRAMEWORK_PROBE_VERSION && f.appcontainer == 1 &&
