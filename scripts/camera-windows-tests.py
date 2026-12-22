@@ -13,8 +13,10 @@ Runs, each of the same installed app:
   shows previews (STEPS) that this script reads from the window: the back
   camera's as the picture is, the front one's mirrored; the last one still runs
   when the window closes. Twice, once for each camera API, the decision is taken
-  back while the camera is open: the engine closes it, the app hears that it
-  lost the camera and cannot open it again until the decision is given again.
+  back while the camera is open: the webcam closes and the app's pictures are
+  black, also after it starts its preview anew; they come back when the decision
+  is given again, without the app opening the camera anew. A camera that is not
+  open cannot be opened meanwhile.
   Drawn on the GPU path (ANDRODOS_GPU=warp), which a TextureView needs.
 
 Every run must end with a clean close (the proof passed, AppContainer), and the
@@ -152,13 +154,14 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
     opened = sum(' open=opened ' in l for l in lines)
     closed = [int(l.rsplit('=', 1)[1]) for l in lines if ' closed pictures=' in l]
     need(not any('unavailable' in l or 'late' in l for l in lines), 'camera lines: %r' % lines)
-    withdrawn = sum(' allowed=withdrawn pictures=' in l for l in lines)
+    withdrawn = sum(l.endswith(' allowed=withdrawn') for l in lines)
     need(withdrawn == sum(step == DENIED for _, step in plan['steps']), 'the decision was taken back in %d opened cameras: %r' % (withdrawn, lines))
     if plan['decision'] is None:
         need(opened == 0, 'the engine opened the camera without a decision: %r' % lines)
     else:
         need(opened > 0 and opened == len(closed) and all(closed), 'opened %d times, closed %d: %r' % (opened, len(closed), lines))
-        need(any(l.endswith(' open=denied') for l in lines), 'the engine did not refuse a preview after that: %r' % lines)
+        need(any(l.endswith(' allowed=again') for l in lines), 'the webcam did not come back: %r' % lines)
+        need(any(' open=opened' in l and l.endswith(' allowed=0') for l in lines), 'no preview started while the camera was blocked: %r' % lines)
     faults = [l[:200] for l in stderr.splitlines() if pick.FAULTS.search(l)][:5]
     need(not faults, 'faults in the log: %r' % faults)
     return record

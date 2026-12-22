@@ -268,9 +268,19 @@ static void crash_write(const char* begin, const char* end) noexcept {
     DWORD written = 0;
     WriteFile(GetStdHandle(STD_ERROR_HANDLE), begin, static_cast<DWORD>(end - begin), &written, nullptr);
 }
+// The runtime's names for code of the app's own libraries, which Windows does
+// not know as modules (AndroDosArtVmCodeName), once the runtime is loaded.
+using CodeName = int (*)(uint64_t, char*, size_t);
+static std::atomic<CodeName> code_name{nullptr};
+static bool app_code(uint64_t pc, char* name, size_t size) noexcept {
+    const auto ask = code_name.load();
+    return ask != nullptr && ask(pc, name, size) != 0;
+}
 static void crash_location(const char* label, uint64_t pc) noexcept {
     char line[512]{}; char* cursor = crash_text(line, label);
     cursor = crash_text(cursor, " pc="); cursor = crash_hex(cursor, pc);
+    char library[160]{};
+    if (app_code(pc, library, sizeof(library))) { cursor = crash_text(cursor, " library="); cursor = crash_text(cursor, library); }
     MEMORY_BASIC_INFORMATION memory{};
     if (VirtualQuery(reinterpret_cast<const void*>(pc), &memory, sizeof(memory)) == sizeof(memory) && memory.Type == MEM_IMAGE) {
         cursor = crash_text(cursor, " base="); cursor = crash_hex(cursor, reinterpret_cast<uint64_t>(memory.AllocationBase));
@@ -308,8 +318,10 @@ static LONG WINAPI art_java_crash(EXCEPTION_POINTERS* error) noexcept {
     if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(error->ContextRecord->Rsp), stack, sizeof(stack), &copied)) {
         for (size_t index = 0; index < copied / sizeof(stack[0]); ++index) {
             MEMORY_BASIC_INFORMATION memory{};
+            char library[160]{};
             if (VirtualQuery(reinterpret_cast<const void*>(stack[index]), &memory, sizeof(memory)) == sizeof(memory) &&
-                memory.Type == MEM_IMAGE && (memory.Protect == PAGE_EXECUTE_READ || memory.Protect == PAGE_EXECUTE))
+                (memory.Protect == PAGE_EXECUTE_READ || memory.Protect == PAGE_EXECUTE || memory.Protect == PAGE_EXECUTE_READWRITE) &&
+                (memory.Type == MEM_IMAGE || app_code(stack[index], library, sizeof(library))))
                 crash_location("ANDRODOS_STACK_CANDIDATE", stack[index]);
         }
     }
@@ -327,6 +339,7 @@ static LONG CALLBACK art_java_fault_record(EXCEPTION_POINTERS* error) noexcept {
     // corruption, fail-fast), which never reach the unhandled filter.
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
         code != EXCEPTION_PRIV_INSTRUCTION && code != EXCEPTION_INT_DIVIDE_BY_ZERO &&
+        code != 0xC0000008u /* STATUS_INVALID_HANDLE: strict handle checks */ &&
         code != 0xC0000374u /* STATUS_HEAP_CORRUPTION */ && code != 0xC0000409u /* STATUS_STACK_BUFFER_OVERRUN */)
         return EXCEPTION_CONTINUE_SEARCH;
     if (InterlockedExchange(&printed, 1) != 0) return EXCEPTION_CONTINUE_SEARCH;
@@ -475,6 +488,9 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
                 using SetProcessExitReport = void (*)(void (*)(void*), void*);
                 const auto set = reinterpret_cast<SetProcessExitReport>(GetProcAddress(module, "AndroDosArtVmSetProcessExitReport"));
                 require(set != nullptr, "Find ART process exit report entry");
+#if !defined(ANDRODOS_ARM64)
+                code_name = reinterpret_cast<CodeName>(GetProcAddress(module, "AndroDosArtVmCodeName"));
+#endif
                 process_exit = {&report, report_pipe, &host, &peer};
                 set(&write_process_exit_report, &process_exit);
             }

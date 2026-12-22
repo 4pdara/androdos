@@ -2237,8 +2237,28 @@ static_assert(sizeof(LinuxUcontext)==304,"the kernel's struct ucontext (x86_64)"
 thread_local uint64_t t_pending=0;thread_local int32_t t_pending_code[65];thread_local int32_t t_pending_pid[65];
 std::atomic<uint32_t> g_delivered{0};
 bool default_ignored(int64_t sig){return sig==17 || sig==18 || sig==23 || sig==28;}  // SIGCHLD, SIGCONT, SIGURG, SIGWINCH
+// Where the app's native code was: the addresses on this thread's stack that follow a call
+// instruction in an app library, the newest first (its frames need no unwind data for this;
+// some may be left over from earlier calls).
+void log_callers() {
+    MEMORY_BASIC_INFORMATION m{};auto* at=reinterpret_cast<const uint64_t*>(__builtin_frame_address(0));
+    if(!VirtualQuery(at,&m,sizeof m))return;
+    const auto* end=reinterpret_cast<const uint64_t*>(static_cast<const char*>(m.BaseAddress)+m.RegionSize);
+    int left=24;
+    for(int looked=0;at<end && left && looked<8192;++at,++looked) {
+        const uint64_t value=*at;char name[160];
+        if(value<0x10000 || !adr_proc::code_name(value-1,name,sizeof name))continue;
+        MEMORY_BASIC_INFORMATION code{};
+        if(!VirtualQuery(reinterpret_cast<const void*>(value-8),&code,sizeof code) || !(code.Protect&(PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE)) ||
+           value-reinterpret_cast<uint64_t>(code.BaseAddress)>=code.RegionSize)continue;
+        const auto* c=reinterpret_cast<const uint8_t*>(value);
+        const bool call=c[-5]==0xe8 || (c[-2]==0xff && (c[-1]&0x38)==0x10) || (c[-3]==0xff && (c[-2]&0x38)==0x10) || (c[-6]==0xff && (c[-5]&0x38)==0x10) || (c[-7]==0xff && (c[-6]&0x38)==0x10);
+        if(call){logf("ANDRODOS_BIONIC_CALLER %s",name);--left;}
+    }
+}
 [[noreturn]] void default_fatal(int64_t sig,const char* how) {
     logf("ANDRODOS_BIONIC_SIGNAL fatal signal %lld (%s) %s: the process ends",static_cast<long long>(sig),signal_name(sig),how);
+    log_callers();
     TerminateProcess(GetCurrentProcess(),static_cast<UINT>(128+sig));for(;;)Sleep(INFINITE);
 }
 KernelSigaction action_of(int64_t sig){std::lock_guard<std::mutex> guard(g_signal_lock);return g_actions[sig];}

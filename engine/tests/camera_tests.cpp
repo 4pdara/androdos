@@ -102,6 +102,11 @@ void ring() {
     header->magic = kMagic;
     header->slots = kSlots;
     expect(!take(ring, 0, picture), "no picture yet");
+    std::vector<uint8_t> dark(nv21_bytes(32, 16), 7);
+    black(dark.data(), 32, 16);
+    std::vector<uint32_t> shown(32 * 16);
+    nv21_to_pixels(dark.data(), 32, 16, middle(32, 16, 32, 16), shown.data(), 32, 16, 0, false, true);
+    expect(std::all_of(shown.begin(), shown.end(), [](uint32_t p) { return p == 0xff000000u; }), "a blocked camera's picture is black");
     expect(publish(ring, 1921, 1080, 1, [](uint8_t*) {}) == 0 && publish(ring, 1920, 1922, 1, [](uint8_t*) {}) == 0, "a wrong size is not written");
     expect(publish(ring, 64, 32, 5, [](uint8_t* p) { std::memset(p, 7, nv21_bytes(64, 32)); }) == 1, "the first picture");
     expect(take(ring, 0, picture) && picture.number == 1 && picture.time_ns == 5 && picture.width == 64 && picture.nv21.size() == 3072 && picture.nv21[3071] == 7, "taken");

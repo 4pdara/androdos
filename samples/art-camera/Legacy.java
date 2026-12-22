@@ -95,7 +95,28 @@ final class Legacy {
         }
     }
 
-    /** The user takes the permission back while the camera is open, then gives it again. */
+    /** null once the preview's pictures are black, or the webcam's again. */
+    private static String until(Camera camera, boolean black) throws InterruptedException {
+        final ArrayBlockingQueue<byte[]> pictures = new ArrayBlockingQueue<>(1);
+        for (int i = 0; i < 200; i++) {
+            camera.setOneShotPreviewCallback(new Camera.PreviewCallback() {
+                @Override public void onPreviewFrame(byte[] data, Camera from) {
+                    pictures.offer(data);
+                }
+            });
+            byte[] picture = pictures.poll(20, TimeUnit.SECONDS);
+            if (picture == null) {
+                return "the preview stood still, " + (black ? "blocked" : "allowed again");
+            }
+            if (Pictures.black(picture) == black) {
+                return null;
+            }
+            Thread.sleep(50);
+        }
+        return black ? "not black" : "still black";
+    }
+
+    /** The user blocks the camera while it is open, then allows it again. */
     void taken() {
         check("camera1_taken", new Use() {
             @Override public String with(Camera camera) throws Exception {
@@ -111,18 +132,20 @@ final class Legacy {
                     return "error " + errors.peek() + " while it was allowed";
                 }
                 String wrong = activity.seen("take1");
-                Integer error = errors.poll(10, TimeUnit.SECONDS);
-                if (wrong != null || error == null || error != Camera.CAMERA_ERROR_EVICTED) {
-                    return wrong + " error " + error;
+                if (wrong == null) {
+                    wrong = until(camera, true);
                 }
-                try {
-                    camera.startPreview();  // the engine itself refuses it
-                    return "a preview without permission";
-                } catch (RuntimeException expected) {
-                    camera.release();
+                if (wrong == null) {
+                    camera.stopPreview();
+                    Thread.sleep(3000);  // the webcam's use ends, and a preview starts anew while it is blocked
+                    camera.startPreview();
+                    wrong = until(camera, true);
                 }
-                wrong = refusal(BACK);
-                return wrong != null ? wrong : activity.given("give1");
+                String given = activity.given("give1");
+                if (wrong == null) {
+                    wrong = given != null ? given : until(camera, false);
+                }
+                return wrong != null || errors.isEmpty() ? wrong : "error " + errors.peek();
             }
         });
     }

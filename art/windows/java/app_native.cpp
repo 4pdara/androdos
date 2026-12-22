@@ -2494,6 +2494,20 @@ extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
     return address;
 }
 
+bool adr_proc::code_name(uint64_t address,char* out,size_t size) noexcept {
+    std::unique_lock<std::mutex> guard(phdr_lock,std::try_to_lock);if(!guard)return false;
+    for(const auto& library : ::libraries) {
+        const uint64_t base=reinterpret_cast<uint64_t>(library->base);
+        if(address<base || address-base>=library->span)continue;
+        std::snprintf(out,size,"%s+0x%llx",library->name.c_str(),static_cast<unsigned long long>(address-base+library->min_vaddr));return true;
+    }
+    return false;
+}
+// For the engine's own crash record (sandbox.cpp).
+extern "C" __declspec(dllexport) int AndroDosArtVmCodeName(uint64_t address,char* out,size_t size) noexcept {
+    return adr_proc::code_name(address,out,size)?1:0;
+}
+
 // The libraries loaded now, for /proc/self/maps (guest_proc.cpp).
 std::vector<adr_proc::Library> adr_proc::libraries() {
     std::vector<Library> result;

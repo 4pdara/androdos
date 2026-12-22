@@ -58,7 +58,7 @@ final class HostCamera {
 
     static native void close();
 
-    /** The number of a picture after that one, now the current picture; 0 when none came in time; -1 when the webcam is gone; -2 when the user took the permission back. */
+    /** The number of a picture after that one, now the current picture; 0 when none came in time; -1 when the webcam is gone. */
     static native long next(long after, int milliseconds);
 
     /** The current picture's time (System.nanoTime). */

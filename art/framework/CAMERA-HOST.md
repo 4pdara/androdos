@@ -42,10 +42,16 @@ engine writes. A picture's slot carries its number, zero while it is written: a
 reader that was overtaken takes the newer one. The webcam closes at `close`, when
 the pipe closes and when the app's process ends.
 
-While the webcam is open the engine reads the decision once a second. When the user
+While the camera is open the engine reads the decision once a second. When the user
 took it back, the engine closes the webcam at once, whatever the app does, writes
-`ANDRODOS_CAMERA allowed=withdrawn` and marks the ring; a new `open` is `denied`
-until the decision is given again.
+`ANDRODOS_CAMERA allowed=withdrawn` and gives black pictures at the same rate, as
+Android's privacy switch does: the app keeps its camera and hears of no error. When
+the user allows it again the webcam opens again (`allowed=again`) and its pictures go
+on in the same preview; if another program holds it by then, ten tries a second
+apart, then the app loses the camera. (Until beta 7 the app lost it at the block, and
+apps froze on the last picture and stayed so.) An app that had the camera in this run
+may start a preview anew while it is blocked, also black; opening a camera anew is
+refused by the camera service.
 
 **The app's process** (`art/framework/windows/camera_host.cpp`, `HostCamera.java`)
 maps the ring, copies out the newest picture and gives it to surfaces.

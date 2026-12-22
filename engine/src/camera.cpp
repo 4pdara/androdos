@@ -9,7 +9,9 @@
 //                                | denied | none | busy | blocked | failed
 //   close                       -> closed
 // denied: the user did not allow this app the camera. The decision is read again
-// every second while the webcam is open, which closes when it was taken back.
+// every second while it is open. When it was taken back the webcam closes and the
+// app gets black pictures, as Android gives an app whose camera access the user
+// blocks; when it is given again the webcam opens again and its pictures go on.
 // blocked: Windows' own privacy setting keeps desktop programs from the camera.
 // Every byte of a request is untrusted: a line is at most 64 bytes and a size
 // must pass valid_size. The pictures go one way, into a section the app may only
@@ -247,16 +249,17 @@ struct CameraBroker::Capture {
     HANDLE arrived = nullptr;
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr), ended = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     HANDLE over = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // no more pictures: the watch ends too
-    std::atomic<bool> stop{false}, withdrawn{false};
+    std::atomic<bool> stop{false}, blocked{false};
+    HANDLE unused = CreateEventW(nullptr, TRUE, TRUE, nullptr);  // no webcam is open
     const char* result = "failed";  // before ready
     HRESULT error = S_OK;
-    uint64_t pictures = 0;
+    uint64_t pictures = 0, real = 0, drawn = 0;  // all; of the webcam since it opened last; of the test
     std::mutex lock;
     IMFMediaSource* open_source = nullptr;  // under lock: what a late stop shuts down
     std::thread thread;
 
     ~Capture() {
-        for (HANDLE h : {ready, ended, over})
+        for (HANDLE h : {ready, ended, over, unused})
             if (h) CloseHandle(h);
     }
 
@@ -272,23 +275,21 @@ struct CameraBroker::Capture {
         SetEvent(arrived);
     }
 
-    // The user can take the decision back while the webcam is open: within
-    // about a second it closes, whatever the app does.
+    // The user can change the decision while the camera is open: within about a
+    // second the webcam closes, whatever the app does, or opens again.
     void watch() {
         while (WaitForSingleObject(over, kDecisionMs) == WAIT_TIMEOUT) {
-            if (stop || device_allowed(home, Device::Camera)) continue;
-            withdrawn = true;
-            stop = true;
-            static_cast<Header*>(ring)->state.store(camera::kWithdrawn);
-            SetEvent(arrived);
-            shut(500);
-            return;
+            const bool allowed = device_allowed(home, Device::Camera);
+            if (stop || allowed == !blocked) continue;
+            blocked = !allowed;
+            std::osyncstream(std::cerr) << (allowed ? "ANDRODOS_CAMERA allowed=again\n" : "ANDRODOS_CAMERA allowed=withdrawn\n");
+            if (!allowed) shut(unused, 500);
         }
     }
 
-    // After stop: its next picture ends the read; a webcam that gives none is shut down.
-    void shut(DWORD milliseconds) {
-        if (WaitForSingleObject(over, milliseconds) != WAIT_TIMEOUT) return;
+    // The webcam's next picture ends its use; one that gives none is shut down.
+    void shut(HANDLE done, DWORD milliseconds) {
+        if (WaitForSingleObject(done, milliseconds) != WAIT_TIMEOUT) return;
         const std::lock_guard<std::mutex> hold(lock);
         if (open_source) open_source->Shutdown();
     }
@@ -297,34 +298,60 @@ struct CameraBroker::Capture {
         std::thread watcher;
         try {
             watcher = std::thread([this] { watch(); });
-            if (test) known_pictures();
-            else webcam();
+            // After the user allowed it again, another program may still hold the webcam.
+            for (int tries = 0; !stop && tries < 10;) {
+                if (blocked) {
+                    black_pictures(0);
+                    continue;
+                }
+                const bool again = pictures != 0;
+                real = 0;
+                ResetEvent(unused);
+                if (test) known_pictures();
+                else webcam();
+                SetEvent(unused);
+                if (blocked) continue;
+                if (!again || real) break;
+                ++tries;
+                black_pictures(1000);
+            }
         } catch (const std::exception&) {  // no memory for a picture
             error = E_OUTOFMEMORY;
         }
         SetEvent(over);
         if (watcher.joinable()) watcher.join();
-        if (withdrawn) {
-            if (!pictures) result = "denied";
-            std::osyncstream(std::cerr) << "ANDRODOS_CAMERA allowed=withdrawn pictures=" + std::to_string(pictures) + "\n";
-        }
-        static_cast<Header*>(ring)->state.store(withdrawn ? camera::kWithdrawn : stop ? camera::kClosed : camera::kLost);
+        static_cast<Header*>(ring)->state.store(stop ? camera::kClosed : camera::kLost);
         SetEvent(arrived);
         SetEvent(ready);
         SetEvent(ended);
     }
 
+    // Until the next picture of a camera that gives fps a second.
+    void pace(int64_t start, uint64_t number) const {
+        const int64_t left = start + static_cast<int64_t>(number) * (1000000000 / want.fps) - now_ns();
+        Sleep(left > 0 ? static_cast<DWORD>(std::min<int64_t>(left / 1000000, 1000)) : 1);
+    }
+
+    // While the user blocks the camera; or for so many milliseconds.
+    void black_pictures(int64_t milliseconds) {
+        const int64_t start = now_ns();
+        for (uint64_t number = 1; !stop && (milliseconds ? !blocked && now_ns() - start < milliseconds * 1000000 : blocked.load()); ++number) {
+            publish([&](uint8_t* nv21) { camera::black(nv21, want.width, want.height); });
+            pace(start, number);
+        }
+    }
+
     // ANDRODOS_CAMERA_TEST=1: the test's moving picture instead of a webcam.
     void known_pictures() {
         std::vector<uint8_t> pixels(static_cast<size_t>(want.width) * want.height * 4);
-        const int64_t start = now_ns(), period = 1000000000 / want.fps;
-        for (uint64_t number = 1; !stop; ++number) {
-            camera::test_picture(pixels.data(), want.width, want.height, number);
+        const int64_t start = now_ns();
+        for (uint64_t number = 1; !stop && !blocked; ++number) {
+            camera::test_picture(pixels.data(), want.width, want.height, ++drawn);
             publish([&](uint8_t* nv21) {
                 camera::bgrx_to_nv21(pixels.data(), static_cast<ptrdiff_t>(want.width) * 4, want.width, want.height, nv21, want.width, want.height);
             });
-            const int64_t left = start + static_cast<int64_t>(number) * period - now_ns();
-            Sleep(left > 0 ? static_cast<DWORD>(std::min<int64_t>(left / 1000000, 1000)) : 1);
+            ++real;
+            pace(start, number);
         }
     }
 
@@ -335,7 +362,7 @@ struct CameraBroker::Capture {
         result = devices.count ? "failed" : "none";
         // The first that gives pictures: a device may be one of another
         // program or give no colour picture.
-        for (UINT32 i = 0; i < devices.count && !stop && !pictures; ++i) {
+        for (UINT32 i = 0; i < devices.count && !stop && !blocked && !real; ++i) {
             Webcam device;
             HRESULT hr = device.open(devices.list[i], want);
             { const std::lock_guard<std::mutex> hold(lock); open_source = device.source.p; }
@@ -352,7 +379,7 @@ struct CameraBroker::Capture {
     HRESULT read(Webcam& device) {
         const int64_t least = 1000000000 / want.fps * 3 / 4;  // a faster webcam's pictures in between are dropped
         int64_t last = 0;
-        while (!stop) {
+        while (!stop && !blocked) {
             Com<IMFSample> sample;
             DWORD flags = 0;
             HRESULT hr = device.reader->ReadSample(kStream, 0, nullptr, &flags, nullptr, sample.out());
@@ -362,11 +389,13 @@ struct CameraBroker::Capture {
                 hr = device.layout();
                 if (FAILED(hr)) return hr;
             }
+            if (blocked) break;  // while it waited for this picture
             const int64_t now = now_ns();
             if (!sample.p || (last && now - last < least)) continue;
             last = now;
             hr = device.picture(sample.p, [&](const uint8_t* top, ptrdiff_t pitch) {
                 publish([&](uint8_t* nv21) { camera::bgrx_to_nv21(top, pitch, device.width, device.height, nv21, want.width, want.height); });
+                ++real;
             });
             if (FAILED(hr)) return hr;
         }
@@ -482,15 +511,20 @@ bool CameraBroker::make_ring() {
 std::string CameraBroker::open(const std::string& line) {
     Open want;
     if (!camera::parse_open(line, want)) return "failed";
-    // The user's decision first: without it the app learns nothing more.
-    if (!device_allowed(home_, Device::Camera)) return "denied";
+    // The user's decision first: without it the app learns nothing more. An app
+    // that had the camera in this run may set up its preview anew while the user
+    // blocks it: black pictures. (Opening a camera anew is refused by its service.)
+    const bool allowed = device_allowed(home_, Device::Camera);
+    if (!allowed && !had_) return "denied";
+    had_ = true;
     if (capture_ && capture_->stop) close();  // one that ended late
     if (capture_) return "busy";
     if (!make_ring()) return "failed";
     auto capture = std::make_shared<Capture>();
-    if (!capture->ready || !capture->ended || !capture->over) return "failed";
+    if (!capture->ready || !capture->ended || !capture->over || !capture->unused) return "failed";
     capture->home = home_;
     capture->want = want;
+    capture->blocked = !allowed;
     capture->test = test_;
     capture->ring = ring_;
     capture->arrived = arrived_;
@@ -508,7 +542,7 @@ std::string CameraBroker::open(const std::string& line) {
         close();
         return result;
     }
-    std::osyncstream(std::cerr) << "ANDRODOS_CAMERA open=opened size=" << want.width << "x" << want.height << " fps=" << want.fps << " test=" << (test_ ? 1 : 0) << "\n";
+    std::osyncstream(std::cerr) << "ANDRODOS_CAMERA open=opened size=" << want.width << "x" << want.height << " fps=" << want.fps << " test=" << (test_ ? 1 : 0) << " allowed=" << (allowed ? 1 : 0) << "\n";
     return "opened " + std::to_string(want.width) + " " + std::to_string(want.height) + " " + std::to_string(want.fps) + shared_;
 }
 
@@ -516,7 +550,7 @@ void CameraBroker::close() {
     if (!capture_) return;
     Capture& capture = *capture_;
     capture.stop = true;
-    capture.shut(2000);
+    capture.shut(capture.over, 2000);
     if (WaitForSingleObject(capture.ended, 5000) != WAIT_OBJECT_0) {
         std::osyncstream(std::cerr) << "ANDRODOS_CAMERA close=late\n";
         return;  // still open: a new open answers busy until it ends

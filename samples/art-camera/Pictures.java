@@ -42,6 +42,27 @@ final class Pictures {
         return text.toString();
     }
 
+    /** Whether NV21 pixels, or an image's luma, have no light at all. */
+    static boolean black(byte[] nv21) {
+        for (int i = 0; i < nv21.length * 2 / 3; i += 97) {
+            if (nv21[i] != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean black(Image image) {
+        for (int y = 8; y < image.getHeight(); y += 40) {
+            for (int x = 8; x < image.getWidth(); x += 40) {
+                if (at(image.getPlanes()[0], x, y) != 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** NV21 as a preview callback gets it. */
     static String read(byte[] nv21, int width, int height) {
         StringBuilder text = new StringBuilder();

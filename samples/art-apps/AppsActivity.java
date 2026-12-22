@@ -452,6 +452,80 @@ public class AppsActivity extends Activity {
                 return LocalSockets.run(AppsActivity.this);
             }
         });
+        check("socket_close", new Check() {
+            @Override public String run() throws Exception {
+                return SocketClose.run();
+            }
+        });
+        check("sysconf", new Check() {
+            // Every name an app may ask; only an unknown one is an error (YouTube asks for several).
+            @Override public String run() throws Exception {
+                StringBuilder wrong = new StringBuilder();
+                for (java.lang.reflect.Field field : android.system.OsConstants.class.getFields()) {
+                    if (field.getName().startsWith("_SC_")) {
+                        try {
+                            android.system.Os.sysconf(field.getInt(null));
+                        } catch (Throwable e) {
+                            wrong.append(field.getName()).append(' ').append(e).append("; ");
+                        }
+                    }
+                }
+                if (android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) != 4096
+                        || android.system.Os.sysconf(android.system.OsConstants._SC_NPROCESSORS_ONLN) < 1
+                        || android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK) != 100) {
+                    wrong.append("values");
+                }
+                String stat = read("/proc/self/stat");
+                String[] fields = stat.substring(stat.lastIndexOf(')') + 2).split(" ");
+                long started = Long.parseLong(fields[19]) * 10;  // field 22, in ticks since boot
+                long age = android.os.SystemClock.elapsedRealtime() - started;
+                return wrong.length() != 0 ? wrong.toString() : started <= 0 || age < -2000 ? "started " + started : null;
+            }
+        });
+        check("bitmap_parcel", new Check() {
+            // A picture handed to the system: MediaSession's metadata, a notification, a widget (AntennaPod).
+            @Override public String run() throws Exception {
+                for (Bitmap.Config config : new Bitmap.Config[] {Bitmap.Config.ARGB_8888, Bitmap.Config.RGB_565, Bitmap.Config.ALPHA_8}) {
+                    for (int size : new int[] {3, 300}) {  // inside the parcel, and in shared memory
+                        Bitmap from = Bitmap.createBitmap(size, size + 1, config);
+                        from.eraseColor(0xff336699);
+                        android.os.Parcel parcel = android.os.Parcel.obtain();
+                        try {
+                            from.writeToParcel(parcel, 0);
+                            parcel.setDataPosition(0);
+                            Bitmap to = Bitmap.CREATOR.createFromParcel(parcel);
+                            if (to.getWidth() != size || to.getHeight() != size + 1 || !from.sameAs(to)) {
+                                return config + " " + size + " changed";
+                            }
+                        } finally {
+                            parcel.recycle();
+                        }
+                    }
+                }
+                android.graphics.Region region = new android.graphics.Region(1, 2, 30, 40);
+                region.op(5, 6, 10, 12, android.graphics.Region.Op.DIFFERENCE);
+                android.os.Parcel parcel = android.os.Parcel.obtain();
+                region.writeToParcel(parcel, 0);
+                parcel.setDataPosition(0);
+                boolean same = region.equals(android.graphics.Region.CREATOR.createFromParcel(parcel));
+                parcel.recycle();
+                if (!same) {
+                    return "region changed";
+                }
+                Bitmap cover = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888);
+                android.media.session.MediaSession session = new android.media.session.MediaSession(AppsActivity.this, "covers");
+                try {
+                    session.setMetadata(new android.media.MediaMetadata.Builder()
+                            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, "פרק")
+                            .putBitmap(android.media.MediaMetadata.METADATA_KEY_ART, cover).build());
+                    session.setQueue(java.util.Collections.singletonList(new android.media.session.MediaSession.QueueItem(
+                            new android.media.MediaDescription.Builder().setMediaId("1").setTitle("פרק").setIconBitmap(cover).build(), 1)));
+                } finally {
+                    session.release();
+                }
+                return null;
+            }
+        });
         check("file_dup", new Check() {
             @Override public String run() throws Exception {
                 java.io.File file = new java.io.File(getFilesDir(), "dup.txt");

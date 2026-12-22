@@ -180,7 +180,7 @@ final class Modern {
         }
     }
 
-    /** The user takes the permission back while the camera is open, then gives it again. */
+    /** The user blocks the camera while it is open: black pictures; a new open is refused until it is allowed again. */
     void taken() {
         activity.check("camera2_taken", new CameraActivity.Check() {
             @Override public String run() throws Exception {
@@ -189,9 +189,15 @@ final class Modern {
                     opened.preview(Arrays.asList(reader.getSurface()), 1);
                     image(reader).close();
                     String wrong = activity.seen("take2");
-                    Object event = opened.events.poll(10, TimeUnit.SECONDS);
-                    if (wrong != null || !("error " + CameraDevice.StateCallback.ERROR_CAMERA_DISABLED).equals(event)) {
-                        return wrong + " event " + event;
+                    boolean black = false;
+                    for (int i = 0; i < 200 && wrong == null && !black; i++) {
+                        try (Image image = image(reader)) {
+                            black = Pictures.black(image);
+                        }
+                    }
+                    Object event = opened.events.poll();
+                    if (wrong != null || !black || event != null) {
+                        return wrong + " black " + black + " event " + event;
                     }
                 }
                 String wrong = refusal(FRONT);

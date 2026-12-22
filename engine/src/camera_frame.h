@@ -28,7 +28,7 @@ constexpr size_t kSlotBytes = static_cast<size_t>(kMostWidth) * kMostHeight * 3 
 constexpr size_t kHeaderBytes = 4096;
 constexpr size_t kRingBytes = kHeaderBytes + kSlots * kSlotBytes;
 
-enum State : uint32_t { kClosed = 0, kStreaming = 1, kLost = 2, kWithdrawn = 3 };
+enum State : uint32_t { kClosed = 0, kStreaming = 1, kLost = 2 };
 
 struct Slot {
     std::atomic<uint64_t> number;  // the picture in the slot; 0 while it is written
@@ -253,6 +253,13 @@ inline void nv21_to_pixels(const uint8_t* in, uint32_t w, uint32_t h, const Cut&
             const uint32_t red = to_byte((luma + 91881 * v) >> 16), green = to_byte((luma - 22554 * u - 46802 * v) >> 16), blue = to_byte((luma + 116130 * u) >> 16);
             *out++ = 0xFF000000u | (blue_first ? (red << 16) | (green << 8) | blue : (blue << 16) | (green << 8) | red);
         }
+}
+
+// A black picture: what an app gets while the user blocks the camera.
+inline void black(uint8_t* nv21, uint32_t width, uint32_t height) {
+    const size_t luma = static_cast<size_t>(width) * height;
+    std::memset(nv21, 0, luma);
+    std::memset(nv21 + luma, 128, luma / 2);
 }
 
 // ANDRODOS_CAMERA_TEST=1: a known moving picture. Quarters of red and green

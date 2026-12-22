@@ -35,9 +35,9 @@ abstract class HostCameraLoop {
     abstract void picture(long time);
 
     /**
-     * No pictures come: a result of HostCamera.open, or LOST. DENIED: the user
-     * took the permission back since the app opened the camera. {@link #wants} must answer
-     * null after it.
+     * No pictures come: a result of HostCamera.open, or LOST. A user who takes the
+     * permission back does not end them: they are black until it is given again.
+     * {@link #wants} must answer null after it.
      */
     abstract void stopped(int why);
 
@@ -113,7 +113,7 @@ abstract class HostCameraLoop {
                     open = null;
                     HostCamera.close();
                     HostLog.record("camera.stopped " + number);
-                    stopped(number == -2 ? HostCamera.DENIED : HostCamera.LOST);
+                    stopped(HostCamera.LOST);
                 } else if (number > 0) {
                     last = number;
                     try {

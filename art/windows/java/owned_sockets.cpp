@@ -65,6 +65,8 @@ const AdrUnixSockets* unix_sockets() {
 }
 struct Socket {
     std::atomic<SOCKET> handle{INVALID_SOCKET};
+    // The Winsock socket of a closed descriptor while calls of other threads still use it.
+    std::atomic<SOCKET> closing{INVALID_SOCKET};
     int family=AF_INET;
     std::atomic<bool> nonblocking{false};
     std::shared_ptr<Local> local;int side=0;  // a pipe's ends
@@ -76,7 +78,7 @@ struct Socket {
         {std::lock_guard<std::mutex> guard(local->lock);local->closed[side]=true;}
         local->changed.notify_all();
     }
-    ~Socket(){SOCKET s=handle.exchange(INVALID_SOCKET);if(s!=INVALID_SOCKET)closesocket(s);close_local();if(unix_end)unix_sockets()->release(unix_end);}
+    ~Socket(){for(auto* h:{&handle,&closing}){const SOCKET s=h->exchange(INVALID_SOCKET);if(s!=INVALID_SOCKET)closesocket(s);}close_local();if(unix_end)unix_sockets()->release(unix_end);}
 };
 std::mutex table_lock;
 std::unordered_map<jint,std::shared_ptr<Socket>> table;
@@ -120,6 +122,8 @@ int linux_errno(int wsa) {
     }
 }
 void wsa_exception(JNIEnv* env,const char* operation){adr_java::errno_exception(env,operation,linux_errno(WSAGetLastError()));}
+// Why a call that may block failed: a close of the descriptor on another thread is EBADF, as libcore's own natives report it.
+int failure(const Socket& s){const int error=WSAGetLastError();return s.handle.load()==INVALID_SOCKET?kEBADF:linux_errno(error);}
 
 jint descriptor_of(JNIEnv* env,jobject fd) {
     if(!fd){jniThrowNullPointerException(env,"file descriptor");return -1;}
@@ -205,10 +209,21 @@ std::shared_ptr<Socket> new_unix_socket(void* end,bool nonblocking) {
 }
 // Closes a socket no descriptor number refers to any more (dup2 can make
 // several numbers share one): threads blocked on it return.
-void release_unreferenced(const std::shared_ptr<Socket>& s) {
+// Each call holds the socket it works on (find), so the calls still inside it
+// are the other references. They are ended first and Winsock's socket is closed
+// after the last one left: Windows gives a closed socket's value to the next
+// socket or file at once, and a call that comes late would read another
+// connection's bytes, or end the process under the sandbox's strict handle
+// checks (0xC0000008).
+void release_unreferenced(std::shared_ptr<Socket> s) {
     {std::lock_guard<std::mutex> guard(table_lock);for(auto& [id,other]:table)if(other==s)return;}
-    SOCKET handle=s->handle.exchange(INVALID_SOCKET);if(handle!=INVALID_SOCKET)closesocket(handle);
-    s->close_local();
+    const SOCKET handle=s->handle.exchange(INVALID_SOCKET);s->close_local();
+    if(handle==INVALID_SOCKET)return;
+    s->closing=handle;
+    if(s.use_count()>1)shutdown(handle,SD_BOTH);
+    // A wait inside Windows that neither ends is ended by closing the socket.
+    for(int waited=0;s.use_count()>1 && waited<200;++waited){CancelIoEx(reinterpret_cast<HANDLE>(handle),nullptr);Sleep(1);}
+    const SOCKET last=s->closing.exchange(INVALID_SOCKET);if(last!=INVALID_SOCKET)closesocket(last);
 }
 jobject new_descriptor(JNIEnv* env,std::shared_ptr<Socket> s) {
     auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
@@ -356,10 +371,10 @@ jobject Linux_socket(JNIEnv* env,jobject,jint domain,jint type,jint protocol) {
 }
 void connect_to(JNIEnv* env,jobject fd,const sockaddr_storage& ss,int length,SOCKET handle,const std::shared_ptr<Socket>& s) {
     if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0)return;
-    const int error=WSAGetLastError();
+    const int error=WSAGetLastError(),code=failure(*s);
     // A non-blocking connect is in progress, as Linux reports it.
     if(error==WSAEWOULDBLOCK && s->nonblocking){adr_java::errno_exception(env,"connect",kEINPROGRESS);return;}
-    adr_java::errno_exception(env,"connect",linux_errno(error));(void)fd;
+    adr_java::errno_exception(env,"connect",code);(void)fd;
 }
 void Linux_connect(JNIEnv* env,jobject,jobject fd,jobject address,jint port) {
     SOCKET handle;auto s=lookup(env,fd,"connect",handle);if(!s)return;
@@ -418,7 +433,7 @@ jobject Linux_accept(JNIEnv* env,jobject,jobject fd,jobject peer) {
     }
     sockaddr_storage ss{};int length=sizeof(ss);
     SOCKET accepted=accept(handle,reinterpret_cast<sockaddr*>(&ss),&length);
-    if(accepted==INVALID_SOCKET){wsa_exception(env,"accept");return nullptr;}
+    if(accepted==INVALID_SOCKET){adr_java::errno_exception(env,"accept",failure(*s));return nullptr;}
     auto child=std::make_shared<Socket>();child->handle=accepted;child->family=s->family;
     // An accepted socket blocks, as on Linux (Windows would inherit FIONBIO).
     u_long off=0;ioctlsocket(accepted,FIONBIO,&off);
@@ -449,7 +464,7 @@ jint send_bytes(JNIEnv* env,jobject fd,jobject buffer,jint offset,jint count,jin
     const char* data=reinterpret_cast<const char*>(bytes.get())+offset;
     const int sent=to?sendto(handle,data,count,windows_flags(flags),reinterpret_cast<const sockaddr*>(to),length)
                      :send(handle,data,count,windows_flags(flags));
-    if(sent==SOCKET_ERROR){wsa_exception(env,"sendto");return -1;}
+    if(sent==SOCKET_ERROR){adr_java::errno_exception(env,"sendto",failure(*s));return -1;}
     return sent;
 }
 jint Linux_sendtoBytes(JNIEnv* env,jobject,jobject fd,jobject buffer,jint offset,jint count,jint flags,jobject address,jint port) {
@@ -479,7 +494,8 @@ jint Linux_recvfromBytes(JNIEnv* env,jobject,jobject fd,jobject buffer,jint offs
     char* data=reinterpret_cast<char*>(bytes.get())+offset;
     const int received=source?recvfrom(handle,data,count,windows_flags(flags),reinterpret_cast<sockaddr*>(&ss),&length)
                               :recv(handle,data,count,windows_flags(flags));
-    if(received==SOCKET_ERROR){wsa_exception(env,"recvfrom");return -1;}
+    if(received==SOCKET_ERROR){adr_java::errno_exception(env,"recvfrom",failure(*s));return -1;}
+    if(received==0 && count>0 && s->handle.load()==INVALID_SOCKET){adr_java::errno_exception(env,"recvfrom",kEBADF);return -1;}  // our close, not the peer's
     if(source && length>0)fill_socket_address(env,source,reinterpret_cast<const sockaddr*>(&ss));
     return received;
 }
@@ -809,9 +825,10 @@ jint SocketInputStream_socketRead0(JNIEnv* env,jobject,jobject fd,jbyteArray dat
     }
     std::vector<char> buffer(static_cast<size_t>(std::min<jint>(length,65536)));
     const int received=recv(handle,buffer.data(),static_cast<int>(buffer.size()),0);
+    const int error=received==SOCKET_ERROR?WSAGetLastError():0;
+    if(received<=0 && s->handle.load()==INVALID_SOCKET){socket_exception(env,"java/net/SocketException","Socket closed");return -1;}
     if(received==0)return -1;
     if(received==SOCKET_ERROR) {
-        const int error=WSAGetLastError();
         if(error==WSAECONNRESET || error==WSAECONNABORTED)socket_exception(env,"java/net/SocketException","Connection reset");
         else if(error==WSAETIMEDOUT)socket_exception(env,"java/net/SocketTimeoutException","Read timed out");
         else if(error==WSAENOTSOCK || error==WSAEINTR)socket_exception(env,"java/net/SocketException","Socket closed");
@@ -839,7 +856,8 @@ void SocketOutputStream_socketWrite0(JNIEnv* env,jobject,jobject fd,jbyteArray d
         const int sent=send(handle,buffer.data()+done,static_cast<int>(buffer.size()-done),0);
         if(sent==SOCKET_ERROR) {
             const int error=WSAGetLastError();
-            if(error==WSAECONNRESET || error==WSAECONNABORTED || error==WSAESHUTDOWN)socket_exception(env,"java/net/SocketException","Broken pipe");
+            if(s->handle.load()==INVALID_SOCKET)socket_exception(env,"java/net/SocketException","Socket closed");
+            else if(error==WSAECONNRESET || error==WSAECONNABORTED || error==WSAESHUTDOWN)socket_exception(env,"java/net/SocketException","Broken pipe");
             else socket_exception(env,"java/net/SocketException","Write failed");
             return;
         }
@@ -877,7 +895,7 @@ jobject Linux_dup2(JNIEnv* env,jobject,jobject old_fd,jint new_fd) {
      auto it=table.find(new_fd);
      if(it==table.end() && table.size()>=kMaxSockets){adr_java::errno_exception(env,"dup2",kEMFILE);return nullptr;}
      if(it!=table.end()){replaced=it->second;it->second=s;}else table.emplace(new_fd,s);}
-    if(replaced && replaced!=s)release_unreferenced(replaced);
+    if(replaced && replaced!=s)release_unreferenced(std::move(replaced));
     auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
     auto constructor=env->GetMethodID(type,"<init>","()V");auto field=env->GetFieldID(type,"descriptor","I");
     jobject result=constructor && field?env->NewObject(type,constructor):nullptr;env->DeleteLocalRef(type);
@@ -903,6 +921,7 @@ int transfer(Socket& s,SOCKET handle,char* data,int count,bool write,bool datagr
     const int n=write?send(handle,data,count,0):recv(handle,data,count,0);
     if(n!=SOCKET_ERROR)return n;
     const int error=WSAGetLastError();
+    if(s.handle.load()==INVALID_SOCKET)return -kEINTR;  // closed meanwhile: the channel sees it is no longer open
     // A datagram's ICMP port unreachable is WSAECONNRESET on Windows, ECONNREFUSED on Linux.
     if(datagram && error==WSAECONNRESET)return -kECONNREFUSED;
     return -linux_errno(error);
@@ -1475,7 +1494,7 @@ extern "C" bool AndroDosGuestRegisterLocalSocket(JNIEnv* env) {
 bool AndroDosCloseSocket(jint id) {
     std::shared_ptr<Socket> s;
     {std::lock_guard<std::mutex> guard(table_lock);auto it=table.find(id);if(it==table.end())return false;s=it->second;table.erase(it);owners.erase(id);}
-    release_unreferenced(s);
+    release_unreferenced(std::move(s));
     return true;
 }
 
@@ -1511,7 +1530,7 @@ bool AndroDosSocketPreClose(jint id) {
     marker->local->closed[1]=true;marker->local->write_shut[0]=true;
     std::shared_ptr<Socket> replaced;
     {std::lock_guard<std::mutex> guard(table_lock);auto it=table.find(id);if(it==table.end())return false;replaced=it->second;it->second=marker;}
-    release_unreferenced(replaced);
+    release_unreferenced(std::move(replaced));
     return true;
 }
 

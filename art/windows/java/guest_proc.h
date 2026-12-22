@@ -13,6 +13,9 @@ struct Library {
     uint64_t start,end;std::string path;std::vector<Segment> segments;
 };
 std::vector<Library> libraries();  // app_native.cpp
+// "libname.so+0x1234" of an address in one of them, for the log of a fatal
+// fault: false elsewhere, or while a library is being loaded or unloaded.
+bool code_name(uint64_t address,char* out,size_t size) noexcept;  // app_native.cpp
 // Whether the guest path is one of these files, and its text now.
 bool text(const std::string& guest,std::string* out);
 // The app process's name (Process.setArgV0), its cmdline.
