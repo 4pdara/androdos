@@ -6,6 +6,7 @@
 // press nor repeat at will, and changed by the manager in the same file
 // (src/AndroDos.Core/DeviceAccess.cs).
 #include "device_access.h"
+#include "desktop_text.h"
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -67,6 +68,25 @@ LRESULT CALLBACK hold_yes(int code, WPARAM window, LPARAM parameter) {
     return CallNextHookEx(nullptr, code, window, parameter);
 }
 
+// The app as the manager knows it, never as it calls itself while it runs.
+std::wstring app_name(const std::filesystem::path& home) {
+    char buffer[1024];
+    DWORD count = 0;
+    const HANDLE file = CreateFileW((home / L"app-name.txt").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        if (!ReadFile(file, buffer, sizeof(buffer), &count, nullptr)) count = 0;
+        CloseHandle(file);
+    }
+    wchar_t text[sizeof(buffer)];
+    const int size = count ? MultiByteToWideChar(CP_UTF8, 0, buffer, static_cast<int>(count), text, static_cast<int>(sizeof(buffer))) : 0;
+    const std::wstring whole(text, static_cast<size_t>(size > 0 ? size : 0));
+    const size_t end = whole.find(L'\n');
+    const std::wstring name = shown_name(whole.substr(0, end));
+    const std::wstring package = end == std::wstring::npos ? std::wstring() : shown_name(whole.substr(end + 1, whole.find(L'\n', end + 1) - end - 1));
+    if (package.empty()) return L"\u202A" + shown_name(home.filename().wstring()) + L"\u202C";
+    return (name.empty() || name == package ? std::wstring() : name + L"\n") + L"\u202A" + package + L"\u202C";  // left to right
+}
+
 std::wstring question(const std::wstring& app, Device device) {
     const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4"};
     const wchar_t* const english[] = {L"microphone", L"location", L"camera"};
@@ -74,11 +94,10 @@ std::wstring question(const std::wstring& app, Device device) {
     if (PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_HEBREW)
         return L"This app asks to use this PC's " + std::wstring(english[i]) + L":\n\n" + app +
             L"\n\nAllow it? Yes and No are kept, and you can change them in AndroDos, in the app's details. Cancel: not now.";
-    // "The app asks to use this PC's <device>: ... Allow it? ..."; the package on
-    // a line of its own, left to right.
+    // "The app asks to use this PC's <device>: ... Allow it? ..."
     return L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 " + std::wstring(hebrew[i]) +
-        L" \u05E9\u05DC \u05D4\u05DE\u05D7\u05E9\u05D1:\n\n\u202A" + app +
-        L"\u202C\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
+        L" \u05E9\u05DC \u05D4\u05DE\u05D7\u05E9\u05D1:\n\n" + app +
+        L"\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
         L"\u05D1\u2011AndroDos, \u05D1\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4. \u05D1\u05D9\u05D8\u05D5\u05DC: \u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5.";
 }
 
@@ -106,7 +125,7 @@ DeviceDecision ask_device(const std::filesystem::path& home, Device device, cons
         yes_held = false;
         const HHOOK hook = SetWindowsHookExW(WH_CBT, hold_yes, nullptr, GetCurrentThreadId());
         const bool rtl = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
-        const int answer = MessageBoxW(nullptr, question(home.filename().wstring(), device).c_str(), title.c_str(),
+        const int answer = MessageBoxW(nullptr, question(app_name(home), device).c_str(), title.c_str(),
                                        MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST |
                                            (rtl ? MB_RTLREADING | MB_RIGHT : 0));
         if (hook) UnhookWindowsHookEx(hook);

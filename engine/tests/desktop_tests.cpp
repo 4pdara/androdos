@@ -29,6 +29,7 @@ int main() {
     for (const auto& n : names) expect(suggested_name(n.given) == n.expected, n.what);
     const std::wstring longest = suggested_name(std::wstring(300, L'a') + L".json");
     expect(longest.size() == 120 && longest.substr(115) == L".json", "long name");
+    expect(androdos::shown_name(L"My\r\nApp \u202Eppa\u2028") == L"MyApp ppa" && androdos::shown_name(std::wstring(90, L'x')).size() == 81, "shown name");
     using androdos::DeviceDecision;
     androdos::DeviceDecisions decisions{};
     expect(androdos::parse_decisions("", decisions) && decisions == androdos::DeviceDecisions{}, "nobody was asked");

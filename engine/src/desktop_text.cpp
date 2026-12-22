@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// The two checks of what an app sends to desktop_request.cpp; no Windows
+// The checks of what an app sends to desktop_request.cpp; no Windows
 // calls, so that they are tested on every host (engine/tests/desktop_tests.cpp).
 #include "desktop_text.h"
 #include <cwchar>
 #include <cwctype>
 
 namespace androdos {
+namespace {
+bool invisible(wchar_t c) {
+    return c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0xad || c == 0x61c || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e) ||
+        (c >= 0x2060 && c <= 0x2069) || c == 0xfeff;
+}
+}  // namespace
 
 bool web_link(const std::string& url) {
     if (url.size() > 2048) return false;
@@ -36,9 +42,7 @@ std::wstring suggested_name(const std::wstring& name) {
     std::wstring result;
     const size_t slash = name.find_last_of(L"/\\");
     for (const wchar_t c : slash == std::wstring::npos ? name : name.substr(slash + 1)) {
-        const bool invisible = c < 0x20 || c == 0x7f || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) ||
-                               (c >= 0x2060 && c <= 0x2069) || c == 0xfeff;
-        if (invisible) continue;
+        if (invisible(c)) continue;
         result += wcschr(L"<>:\"|?*", c) ? L'_' : c;
     }
     if (result.size() > 120) {  // keeps the extension
@@ -55,6 +59,13 @@ std::wstring suggested_name(const std::wstring& name) {
     if (stem.size() == 4 && (stem.compare(0, 3, L"COM") == 0 || stem.compare(0, 3, L"LPT") == 0) && stem[3] >= L'0' && stem[3] <= L'9')
         result = L"_" + result;
     return result.empty() ? L"document" : result;
+}
+
+std::wstring shown_name(const std::wstring& name) {
+    std::wstring result;
+    for (const wchar_t c : name)
+        if (!invisible(c)) result += c;
+    return result.size() > 80 ? result.substr(0, 80) + L"\u2026" : result;
 }
 
 }  // namespace androdos

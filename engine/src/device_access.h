@@ -21,7 +21,8 @@ inline bool device_allowed(const std::filesystem::path& home, Device device) {
 // question without an answer is Denied for this time and is not kept; after two
 // of those the app is not asked about again in this run. One question at a time;
 // it closes when its thread's windows get WM_CLOSE. title is only the caption:
-// the question itself names the app by its package (home's name).
+// the question itself names the app by what the manager wrote in home\app-name.txt
+// (its name, then its package), else by home's name.
 DeviceDecision ask_device(const std::filesystem::path& home, Device device, const std::wstring& title);
 
 }  // namespace androdos
