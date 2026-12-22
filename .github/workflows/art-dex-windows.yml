@@ -1084,6 +1084,13 @@ jobs:
       - name: Record the engine's test tone in an app the user allowed (microphone gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/microphone-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microphone-results
+      # Speech gate (art/framework/SPEECH-HOST.md): the same fixture; text to
+      # speech with the runner's own voices (which there are is in the report),
+      # the engine's test voices with a known sound, and no voice at all. Runs
+      # even if an earlier gate failed.
+      - name: Speak with Windows' voices in an app (speech gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        run: python scripts/speech-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-speech-results
       # Location gate (art/framework/LOCATION-HOST.md): the location fixture gets
       # the engine's test position only after Yes, an approximate one with the
       # approximate permission alone, none after No or with location turned
@@ -1197,6 +1204,7 @@ jobs:
             artifacts/windows-split-apk-results
             artifacts/windows-file-pick-results
             artifacts/windows-microphone-results
+            artifacts/windows-speech-results
             artifacts/windows-apps-results
             artifacts/windows-camera-results
             artifacts/windows-recording-results

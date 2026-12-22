@@ -119,6 +119,15 @@ public class AppsActivity extends Activity {
             Notices.start(this);
             return;
         }
+        File speech = new File(getFilesDir(), "speech");  // scripts/speech-windows-tests.py
+        if (speech.exists()) {
+            try (BufferedReader in = new BufferedReader(new FileReader(speech))) {
+                Speech.start(this, String.valueOf(in.readLine()));
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            return;
+        }
         if (new File(getFilesDir(), "clips").exists()) {  // the fifth run
             Clips.start(this);
             return;
@@ -287,6 +296,10 @@ public class AppsActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, final Intent data) {
+        if (request == Speech.CHECK_DATA) {
+            Speech.result(result, data);
+            return;
+        }
         if (request != SAVE) {
             return;
         }
