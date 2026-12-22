@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// The checks of what an app sends to the desktop (engine/src/desktop_text.cpp).
+// The checks of what an app sends to the desktop (engine/src/desktop_text.cpp)
+// and of the file of the user's decisions (engine/src/device_decisions.cpp).
 #include "../src/desktop_text.h"
+#include "../src/device_decisions.h"
 #include <cstdio>
 
 int main() {
@@ -27,6 +29,21 @@ int main() {
     for (const auto& n : names) expect(suggested_name(n.given) == n.expected, n.what);
     const std::wstring longest = suggested_name(std::wstring(300, L'a') + L".json");
     expect(longest.size() == 120 && longest.substr(115) == L".json", "long name");
+    using androdos::DeviceDecision;
+    androdos::DeviceDecisions decisions{};
+    expect(androdos::parse_decisions("", decisions) && decisions == androdos::DeviceDecisions{}, "nobody was asked");
+    expect(androdos::parse_decisions("camera=denied\nmicrophone=allowed\n", decisions) && decisions[0] == DeviceDecision::Allowed &&
+               decisions[1] == DeviceDecision::Unasked && decisions[2] == DeviceDecision::Denied, "decisions");
+    expect(androdos::format_decisions(decisions) == "microphone=allowed\ncamera=denied\n", "written");
+    for (const char* bad : {"microphone=allowed", "microphone=allowed\r\n", "microphone=yes\n", "Microphone=allowed\n", "=allowed\n", "microphone\n", "\n",
+                            "microphone=allowed\nmicrophone=denied\n", "microphone=allowed\nfiles=allowed\n", "microphone=allowed\n=", "location= allowed\n"}) {
+        decisions.fill(DeviceDecision::Allowed);
+        expect(!androdos::parse_decisions(bad, decisions) && decisions == androdos::DeviceDecisions{}, bad);
+    }
+    expect(!androdos::parse_decisions(std::string(300, '\n'), decisions), "long file");
+    androdos::Device device{};
+    expect(androdos::device_from_name("camera", device) && device == androdos::Device::Camera && !androdos::device_from_name("cam", device) &&
+               !androdos::device_from_name("", device), "device names");
     std::printf("%s\n", failures ? "desktop text: FAILED" : "desktop text: ok");
     return failures ? 1 : 0;
 }
