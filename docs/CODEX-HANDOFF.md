@@ -163,13 +163,15 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   regression apps and 7 of 7 reported apps on each host, the engine installer). This is
   the rebuilt beta 7's gate; with the owner's word it goes to main, then: engine
   installer 0.2.0.7 on main with 40 minutes of stability, pins, windows.yml, release pins.
-- **Beta 7 is on main, built, tested and pinned; not published (22 December 2026, 22:15 UTC).**
+- **Beta 7 is on main, built, tested, pinned and published (22 December 2026).**
   Engine installer and 40 minutes of stability: run 51167882851, all thresholds met on both
   hosts (STABILITY.md). Setup from main: desktop run 51181164327, green on both hosts, Setup
   `3e62786a…`. Identity read from its own files and pictures: icon of Setup, program and
   windows, name AndroDos, version 0.2.0-beta.7 (file 0.2.0.7), publisher AndroDos, the same
-  in the uninstall entry. The owner's own test of this Setup and their word to publish are
-  what is left. Seen only on the owner's PC so far: YouTube, Telegram, AntennaPod, Block Blast.
+  in the uninstall entry. **Published** with the owner's word ("תפרסם אותה
+  מאשר", 22 December, 23:15 UTC): run 51195538450, tag v0.2.0-beta.7 on 3a0ba85, digests
+  read back. The update inside the program is not offered yet: the signing key is only on
+  the owner's PC (scripts/owner/publish-update.py). Seen only on the owner's PC so far: YouTube, Telegram, AntennaPod, Block Blast.
 - **Owner's decision, 22 December 2026:** the final version includes everything, also
   ARM-only apps (translation to x64) and the official Google services ("אני רוצה כולל
   הכל"), and every step of progress gets a beta ("בכל התקדמות אתה בונה לי בטא").
