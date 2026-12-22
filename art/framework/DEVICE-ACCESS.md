@@ -39,7 +39,7 @@ decision.
 | --- | --- | --- |
 | Decision, question, manager's switches | `device_access.cpp` | dialog as in `desktop_request.cpp` |
 | Microphone | `microphone.cpp` | WASAPI capture |
-| Location | `location.cpp` | Windows.Devices.Geolocation |
+| Location ([LOCATION-HOST.md](LOCATION-HOST.md)) | `location.cpp` | Windows.Devices.Geolocation |
 | Camera | `camera.cpp` | Media Foundation |
 
 ## The decision and the question, as built

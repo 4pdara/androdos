@@ -80,8 +80,9 @@ final class HostPackageManager extends IPackageManager.Default {
      * what the system configuration declares: a pointer that is delivered as
      * touch (the configuration says TOUCHSCREEN_FINGER; without the feature apps
      * such as VLC take the PC for a television), both orientations, a sound
-     * output, and Wi-Fi, turned off ({@link HostWifiManager}). A microphone is
-     * added while Windows has one ({@link HostMicrophone}).
+     * output, and Wi-Fi, turned off ({@link HostWifiManager}). Location when
+     * the engine offers the PC's ({@link HostLocationManager}), but no GPS
+     * receiver. A microphone while Windows has one ({@link HostMicrophone}).
      */
     private static final java.util.Set<String> FEATURES = new java.util.TreeSet<>(java.util.Arrays.asList(
             PackageManager.FEATURE_TOUCHSCREEN, PackageManager.FEATURE_FAKETOUCH,
@@ -96,6 +97,10 @@ final class HostPackageManager extends IPackageManager.Default {
         }
         if (HostMicrophone.present()) {
             names.add(PackageManager.FEATURE_MICROPHONE);
+        }
+        if (HostLocationSource.available()) {
+            names.add(PackageManager.FEATURE_LOCATION);
+            names.add(PackageManager.FEATURE_LOCATION_NETWORK);
         }
         names.addAll(HostSystemApps.features());
         return names;
