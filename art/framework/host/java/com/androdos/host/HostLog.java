@@ -28,7 +28,7 @@ public final class HostLog {
      * log of a run and a problem report.
      */
     static String withoutPosition(String text) {
-        if (text == null || text.indexOf('.') < 0 || text.indexOf(',') < 0 && text.indexOf('%') < 0 && text.indexOf(':') < 0) {
+        if (text == null || text.indexOf('.') == text.lastIndexOf('.')) {
             return text;
         }
         return Positions.PAIR.matcher(text).replaceAll("(position)");
