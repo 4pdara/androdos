@@ -830,8 +830,8 @@ the new notices yet (libvpx's and libwebm's BSD notices, libvpx's PATENTS).
 - Video pictures reach the window through a CPU conversion (libyuv) and
   the compositor's CPU composition (also with the GPU presenter): no
   zero-copy path (YUV textures, a D3D11 video processor) yet.
-  `TextureView`/`SurfaceTexture` consumers and `ImageReader` on a codec are
-  not served.
+  `TextureView` and `SurfaceTexture` take a decoder's pictures through the
+  same queue (GPU-HOST.md); `ImageReader` on a codec is not served.
 - Decoders: no HEVC, MPEG-4/H.263; no encoders (`MediaCodec` video
   encoding, `MediaRecorder`). Extractors: no MPEG-2 TS/PS.
 - MediaPlayer: files and descriptors (and `MediaDataSource`) only; http(s),

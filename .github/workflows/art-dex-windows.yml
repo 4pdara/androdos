@@ -960,8 +960,8 @@ jobs:
       # dialog, links that ask first, missing natives, fonts, running again at
       # once. Runs even if an earlier gate failed.
       - name: Run what real apps do, driven from outside (app patterns gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
-        run: python scripts/apps-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-apps-results
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
+        run: python scripts/apps-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-apps-results
       # microG gate (art/framework/MICROG-HOST.md): off, the product's default,
       # an app finds no Google services; on, Google's own client library in
       # the app accepts microG and a microG service answers, and every

@@ -620,12 +620,21 @@ JNINativeMethod surface_control_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeSetDesiredPresentTimeNanos","(JJ)V",transaction_present_time)
 };
 
+// The consumer of a SurfaceTexture's queue (art/framework/GPU-HOST.md,
+// "TextureView and SurfaceTexture"): the newest frame, kept for whoever takes
+// it (HWUI's texture layer, updateTexImage), and the Java object to tell.
+struct TextureSink {
+    std::mutex lock;std::shared_ptr<Frame> frame;int64_t time_ns=0;jobject weak=nullptr;
+    ~TextureSink(){delete_global(weak);}
+};
+jclass texture_class=nullptr;jmethodID texture_post_event=nullptr;jfieldID texture_producer=nullptr;
 // BLASTBufferQueue: the app-side queue that turns each posted buffer into a
 // transaction on its layer. One back buffer is kept between frames, so a
 // partial redraw (the dirty rectangle ViewRootImpl asks for) keeps the rest.
 struct Queue {
     std::mutex lock;std::string name;bool update_destination=false;
     std::shared_ptr<LayerState> layer;jint width=0,height=0,format=0;
+    std::shared_ptr<TextureSink> texture;  // a SurfaceTexture's queue: its layer is no window's, frames go here
     std::vector<uint32_t> back;jint back_width=0,back_height=0;bool locked=false;bool abandoned=false;
     LARGE_INTEGER locked_at{};  // Surface.lockCanvas, for the frame's render time
     uint64_t next_frame=1,last_acquired=0;
@@ -860,6 +869,19 @@ void deliver_frame(JNIEnv* env,Transaction* transaction,jobject sync) {
     }
     commit(env,*transaction);delete transaction;
 }
+// A SurfaceTexture's queue: the frame is numbered (queue.lock held) and, outside
+// the lock, kept as the newest one and announced (onFrameAvailable), as
+// SurfaceTexture's JNISurfaceTextureContext does on the producer's thread.
+std::shared_ptr<TextureSink> number_texture_frame(Queue& queue,Frame& frame) {
+    if(!queue.texture)return nullptr;
+    frame.number=queue.next_frame++;queue.last_acquired=frame.number;return queue.texture;
+}
+void deliver_texture_frame(JNIEnv* env,TextureSink& sink,std::shared_ptr<Frame> frame) {
+    {std::lock_guard<std::mutex> hold(sink.lock);sink.frame=std::move(frame);sink.time_ns=androdos_frame::now_ns();}
+    producer_frames.fetch_add(1);
+    env->CallStaticVoidMethod(texture_class,texture_post_event,sink.weak);
+    if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+}
 // Post: detach the Canvas and queue a copy of the back buffer to the layer.
 void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
     auto* surface=surface_or_throw(env,value);if(!surface)return;
@@ -874,15 +896,19 @@ void surface_unlock_post(JNIEnv* env,jclass,jlong value,jobject canvas) {
     {std::lock_guard<std::mutex> hold(queue.lock);stages.start=queue.locked?androdos_frame::qpc_ns(queue.locked_at.QuadPart):0;}
     posting_start_ns=stages.start;
     auto frame=std::make_shared<Frame>();
-    Transaction* transaction=nullptr;jobject sync=nullptr;int64_t render_us=-1;
+    Transaction* transaction=nullptr;jobject sync=nullptr;int64_t render_us=-1;std::shared_ptr<TextureSink> texture;
     {
         std::lock_guard<std::mutex> hold(queue.lock);queue.locked=false;render_us=microseconds_since(queue.locked_at);
         if(queue.abandoned || !queue.layer)return;
         frame->width=queue.back_width;frame->height=queue.back_height;
         try{frame->pixels=queue.back;}catch(const std::bad_alloc&){throw_new(env,"java/lang/OutOfMemoryError","Frame");return;}
-        if(!number_frame(env,queue,frame,transaction,sync))return;
-        std::lock_guard<std::mutex> count(software_layers_lock);software_layers[queue.layer->name]+=1;
+        texture=number_texture_frame(queue,*frame);
+        if(!texture) {
+            if(!number_frame(env,queue,frame,transaction,sync))return;
+            std::lock_guard<std::mutex> count(software_layers_lock);software_layers[queue.layer->name]+=1;
+        }
     }
+    if(texture){deliver_texture_frame(env,*texture,frame);return;}
     software_frames.fetch_add(1);record_frame_time(software_frame_us,render_us);
     deliver_frame(env,transaction,sync);
     stages.posted=true;
@@ -902,7 +928,52 @@ jint surface_frame_rate(JNIEnv*,jclass,jlong,jfloat,jint,jint){return 0;}
 void surface_destroy(JNIEnv*,jclass,jlong value) {
     if(auto* s=surface_or_null(value)){std::lock_guard<std::mutex> hold(s->queue->lock);s->queue->locked=false;}
 }
+// Surface(SurfaceTexture): the producer end of its queue (nativeInit keeps a
+// NativeWindowRef in mProducer).
+struct NativeWindowRef{std::shared_ptr<Queue> queue;};
+std::shared_ptr<Queue> texture_queue(JNIEnv* env,jobject surface_texture) {
+    auto* ref=surface_texture && texture_producer?reinterpret_cast<NativeWindowRef*>(env->GetLongField(surface_texture,texture_producer)):nullptr;
+    return ref?ref->queue:nullptr;
+}
+jlong surface_from_texture(JNIEnv* env,jclass,jobject surface_texture) {
+    auto queue=texture_queue(env,surface_texture);
+    if(!queue){throw_new(env,"java/lang/IllegalArgumentException","SurfaceTexture has already been released");return 0;}
+    auto* surface=new(std::nothrow) SurfaceHandle{kSurface,std::move(queue)};
+    if(!surface)throw_new(env,"java/lang/OutOfMemoryError","Surface");
+    return handle(surface);
+}
+// android.view.TextureView: its native window is a Surface over its
+// SurfaceTexture's queue, locked and posted as Surface.lockCanvas does.
+jfieldID texture_view_window(JNIEnv* env,jobject view) {
+    static jfieldID field=nullptr;
+    if(!field)if(jclass type=env->FindClass("android/view/TextureView")){field=env->GetFieldID(type,"mNativeWindow","J");env->DeleteLocalRef(type);}
+    return view?field:nullptr;
+}
+void texture_view_create(JNIEnv* env,jobject view,jobject surface_texture) {
+    const jfieldID field=texture_view_window(env,view);if(!field)return;
+    if(const jlong value=surface_from_texture(env,nullptr,surface_texture))env->SetLongField(view,field,value);
+}
+void texture_view_destroy(JNIEnv* env,jobject view) {
+    const jfieldID field=texture_view_window(env,view);if(!field)return;
+    surface_release(env,nullptr,env->GetLongField(view,field));env->SetLongField(view,field,0);
+}
+jboolean texture_view_lock(JNIEnv* env,jclass,jlong value,jobject canvas,jobject dirty) {
+    if(!surface_or_null(value))return JNI_FALSE;
+    const jlong locked=surface_lock(env,nullptr,value,canvas,dirty);
+    if(env->ExceptionCheck())env->ExceptionClear();  // the original answers false: no buffer to draw in
+    if(!locked)return JNI_FALSE;
+    surface_release(env,nullptr,locked);  // the queue stays locked; unlock goes by the view's window
+    return JNI_TRUE;
+}
+void texture_view_unlock(JNIEnv* env,jclass,jlong value,jobject canvas){if(surface_or_null(value))surface_unlock_post(env,nullptr,value,canvas);}
+JNINativeMethod texture_view_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nCreateNativeWindow","(Landroid/graphics/SurfaceTexture;)V",texture_view_create),
+    MAKE_JNI_NATIVE_METHOD("nDestroyNativeWindow","()V",texture_view_destroy),
+    MAKE_JNI_NATIVE_METHOD("nLockCanvas","(JLandroid/graphics/Canvas;Landroid/graphics/Rect;)Z",texture_view_lock),
+    MAKE_JNI_NATIVE_METHOD("nUnlockCanvasAndPost","(JLandroid/graphics/Canvas;)V",texture_view_unlock)
+};
 JNINativeMethod surface_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeCreateFromSurfaceTexture","(Landroid/graphics/SurfaceTexture;)J",surface_from_texture),
     MAKE_JNI_NATIVE_METHOD("nativeGetFromBlastBufferQueue","(JJ)J",surface_from_queue),
     MAKE_JNI_NATIVE_METHOD("nativeLockCanvas","(JLandroid/graphics/Canvas;Landroid/graphics/Rect;)J",surface_lock),
     MAKE_JNI_NATIVE_METHOD("nativeUnlockCanvasAndPost","(JLandroid/graphics/Canvas;)V",surface_unlock_post),
@@ -926,7 +997,6 @@ JNINativeMethod surface_methods[]={
 // numbers, and the frames HWUI's RenderThread finished (top-down BGRA, read
 // back from its EGL surface), queued as unlockCanvasAndPost queues software
 // frames. The RenderThread is attached to the VM (HWUI's start hook).
-struct NativeWindowRef{std::shared_ptr<Queue> queue;};
 void* native_window_acquire(JNIEnv* env,jobject surface) {
     if(!env || !surface || !surface_native_object || !surface_lock_object)return nullptr;
     // As android_view_Surface_getSurface: the native object under the Surface's lock.
@@ -956,12 +1026,14 @@ int native_window_post(void* value,const uint32_t* pixels,int width,int height,i
     const bool producer=render_us==-2;
     auto frame=std::make_shared<Frame>();frame->width=width;frame->height=height;frame->hwui=!producer;
     try{frame->pixels.assign(pixels,pixels+static_cast<size_t>(width)*height);}catch(const std::bad_alloc&){return 0;}
-    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;
+    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;std::shared_ptr<TextureSink> texture;
     {
         std::lock_guard<std::mutex> hold(queue.lock);
         if(queue.abandoned || !queue.layer)return 0;
-        if(!number_frame(env,queue,frame,transaction,sync)){env->ExceptionClear();return 0;}
+        texture=number_texture_frame(queue,*frame);
+        if(!texture && !number_frame(env,queue,frame,transaction,sync)){env->ExceptionClear();return 0;}
     }
+    if(texture){deliver_texture_frame(env,*texture,frame);return 1;}
     if(producer)producer_frames.fetch_add(1);
     else{hwui_frames.fetch_add(1);record_frame_time(hwui_frame_us,render_us);}
     deliver_frame(env,transaction,sync);
@@ -984,21 +1056,75 @@ int native_window_post_gpu(void* value,AndroDosGpuFrame* gpu,int width,int heigh
     if(!ref || !env || !gpu || width<=0 || height<=0 || width>16384 || height>16384)return 0;
     const int64_t posted_at=androdos_frame::now_ns();
     frame->width=width;frame->height=height;frame->hwui=true;
-    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;
+    Transaction* transaction=nullptr;jobject sync=nullptr;auto& queue=*ref->queue;std::shared_ptr<TextureSink> texture;
     {
         std::lock_guard<std::mutex> hold(queue.lock);
         if(queue.abandoned || !queue.layer)return 0;
-        posting_start_ns=start_ns;const bool numbered=number_frame(env,queue,frame,transaction,sync);posting_start_ns=0;
-        if(!numbered){env->ExceptionClear();return 0;}
+        texture=number_texture_frame(queue,*frame);
+        if(!texture) {
+            posting_start_ns=start_ns;const bool numbered=number_frame(env,queue,frame,transaction,sync);posting_start_ns=0;
+            if(!numbered){env->ExceptionClear();return 0;}
+        }
     }
+    if(texture){deliver_texture_frame(env,*texture,frame);return 1;}
     hwui_frames.fetch_add(1);record_frame_time(hwui_frame_us,render_us);
     deliver_frame(env,transaction,sync);
     if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();return 0;}
     record_stage(AndroDosStagePost,androdos_frame::now_ns()-posted_at);
     return 1;
 }
+// SurfaceTexture's queue, for its natives in the resource module
+// (surface_texture.cpp). The layer is only the queue's: no window shows it.
+void* native_window_retain(void* value) {
+    auto* ref=static_cast<NativeWindowRef*>(value);
+    return ref?new(std::nothrow) NativeWindowRef{ref->queue}:nullptr;
+}
+void* texture_create(JNIEnv* env,jobject weak) {
+    if(!texture_class) {
+        jclass type=env->FindClass("android/graphics/SurfaceTexture");if(!type)return nullptr;
+        texture_post_event=env->GetStaticMethodID(type,"postEventFromNative","(Ljava/lang/ref/WeakReference;)V");
+        if(texture_post_event)texture_producer=env->GetFieldID(type,"mProducer","J");
+        if(texture_producer)texture_class=static_cast<jclass>(env->NewGlobalRef(type));
+        env->DeleteLocalRef(type);if(!texture_class)return nullptr;
+    }
+    auto* ref=new(std::nothrow) NativeWindowRef;
+    if(ref) {
+        ref->queue=std::make_shared<Queue>();ref->queue->name="SurfaceTexture";
+        ref->queue->layer=std::make_shared<LayerState>();ref->queue->layer->name="SurfaceTexture";
+        // A buffer queue's default size until the app sets one.
+        ref->queue->width=1;ref->queue->height=1;
+        ref->queue->texture=std::make_shared<TextureSink>();
+        ref->queue->texture->weak=env->NewGlobalRef(weak);
+        if(ref->queue->texture->weak)return ref;
+        delete ref;
+    }
+    if(!env->ExceptionCheck())throw_new(env,"android/view/Surface$OutOfResourcesException","Unable to create native SurfaceTexture");
+    return nullptr;
+}
+void texture_size(void* value,int width,int height) {
+    auto* ref=static_cast<NativeWindowRef*>(value);if(!ref || width<=0 || height<=0 || width>16384 || height>16384)return;
+    std::lock_guard<std::mutex> hold(ref->queue->lock);ref->queue->width=width;ref->queue->height=height;
+}
+void texture_abandon(void* value) {
+    auto* ref=static_cast<NativeWindowRef*>(value);if(!ref)return;
+    std::lock_guard<std::mutex> hold(ref->queue->lock);ref->queue->abandoned=true;
+}
+int texture_abandoned(void* value) {
+    auto* ref=static_cast<NativeWindowRef*>(value);if(!ref)return 1;
+    std::lock_guard<std::mutex> hold(ref->queue->lock);return ref->queue->abandoned?1:0;
+}
+void* texture_frame(void* value,uint64_t after,uint64_t* number,const uint32_t** pixels,int* width,int* height,int64_t* time_ns) {
+    auto* ref=static_cast<NativeWindowRef*>(value);if(!ref || !ref->queue->texture)return nullptr;
+    std::shared_ptr<Frame> frame;auto& sink=*ref->queue->texture;
+    {std::lock_guard<std::mutex> hold(sink.lock);if(!sink.frame || sink.frame->number<=after)return nullptr;frame=sink.frame;*time_ns=sink.time_ns;}
+    if(!cpu_pixels(*frame,AndroDosReadCompose) || frame->pixels.empty())return nullptr;
+    auto* held=new(std::nothrow) std::shared_ptr<Frame>(frame);if(!held)return nullptr;
+    *number=frame->number;*pixels=frame->pixels.data();*width=frame->width;*height=frame->height;return held;
+}
+void texture_frame_release(void* frame){delete static_cast<std::shared_ptr<Frame>*>(frame);}
 const AndroDosNativeWindowBridge native_window_bridge{native_window_acquire,native_window_release,native_window_size,
-    native_window_next_frame,native_window_post,native_window_post_frame,record_stage,native_window_post_gpu};
+    native_window_next_frame,native_window_post,native_window_post_frame,record_stage,native_window_post_gpu,
+    native_window_retain,texture_create,texture_size,texture_abandon,texture_abandoned,texture_frame,texture_frame_release};
 // Window-gate evidence (ANDRODOS_ACTIVITY_HOST=2): the first two captured
 // frames in full (32-bit BGRA, zlib, base64), to compare a GPU run's frames
 // with the CPU run's pixel by pixel.
@@ -2715,6 +2841,7 @@ bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
     if(!register_class(env,"android/view/SurfaceControl",surface_control_methods,sizeof(surface_control_methods)/sizeof(surface_control_methods[0])))return false;
     if(!register_class(env,"android/graphics/BLASTBufferQueue",queue_methods,sizeof(queue_methods)/sizeof(queue_methods[0])))return false;
     if(!register_class(env,"android/view/Surface",surface_methods,sizeof(surface_methods)/sizeof(surface_methods[0])))return false;
+    if(!register_class(env,"android/view/TextureView",texture_view_methods,sizeof(texture_view_methods)/sizeof(texture_view_methods[0])))return false;
     if(!register_class(env,"android/hardware/SyncFence",fence_methods,sizeof(fence_methods)/sizeof(fence_methods[0])))return false;
     stats_class=global_class(env,"android/view/SurfaceControl$TransactionStats");if(!stats_class)return false;
     stats_ctor=env->GetMethodID(stats_class,"<init>","(JJ)V");if(!stats_ctor)return false;

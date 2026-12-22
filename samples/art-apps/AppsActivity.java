@@ -102,6 +102,10 @@ public class AppsActivity extends Activity {
         if (state == null) {
             deleteFile("apps.txt");
         }
+        if (new File(getFilesDir(), "textures").exists()) {  // the second run (scripts/apps-windows-tests.py)
+            Textures.show(this);
+            return;
+        }
         TextView view = new TextView(this);
         view.setText("App patterns");
         view.setTextColor(Color.WHITE);
@@ -446,6 +450,11 @@ public class AppsActivity extends Activity {
                 }
                 int deleted = getContentResolver().delete(uri, null, null);
                 return "מסמך.txt 4 Download/Fixture/".equals(found) && deleted == 1 ? null : found + " " + deleted;
+            }
+        });
+        check("texture_image", new Check() {
+            @Override public String run() throws Exception {
+                return Textures.image();
             }
         });
         check("emoji", new Check() {

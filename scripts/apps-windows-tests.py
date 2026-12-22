@@ -14,7 +14,9 @@ From outside:
   must hold exactly what the app wrote, with the mark of a downloaded file;
 - a web link must ask the user first, with the address in the question, and
   do nothing when the user says no;
-- run again at once after closing, the app must start again.
+- run again at once after closing, the app must start again; that run draws on
+  the GPU path (ANDRODOS_GPU=warp) and shows two TextureViews, one drawn with
+  a Canvas and one with OpenGL ES: the window must show red above green.
 """
 import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 from pathlib import Path
@@ -30,12 +32,14 @@ def load(name, file):
 
 
 pick = load('file_pick_windows_tests', 'file-pick-windows-tests.py')
+app_run = load('app_windows_run', 'app-windows-run.py')
+split = load('split_apk_windows_tests', 'split-apk-windows-tests.py')
 tests = pick.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
 CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'emoji', 'scripts',
+          'network_interfaces', 'pipe', 'audio_record', 'proc', 'package_lists', 'change_icon', 'features', 'media_store', 'texture_image', 'emoji', 'scripts',
           'fonts', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 SAVED_TEXT = 'נשמר דרך Windows\n'.encode('utf-8')
@@ -62,8 +66,10 @@ def message_text(dialogs, box):
     return '\n'.join(texts)
 
 
-def start(engine, runtime, apk, framework, root):
+def start(engine, runtime, apk, framework, root, gpu=None):
     env = {k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}
+    if gpu:
+        env['ANDRODOS_GPU'] = gpu
     proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID, '--window', 'auto'],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
     output = {}
@@ -76,7 +82,7 @@ def start(engine, runtime, apk, framework, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'output']:
+    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'angle', 'output']:
         p.add_argument('--' + n, required=True)
     a = p.parse_args()
     require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
@@ -120,6 +126,7 @@ def main():
     tests.delete_app_profile(profile)
     try:
         result['system_font_files'] = tests.stage_system_fonts(system, font_apk)
+        result['angle'] = app_run.stage_angle(Path(a.angle).resolve(), native / 'runtime')
         result['system_bionic'] = tests.stage_system_bionic(system, Path(a.bionic).resolve())
         save()
         started = time.time()
@@ -186,16 +193,30 @@ def main():
             need(size[0] < size[1], 'the automatic window is not a phone\'s: %r' % (size,))
             (out / 'end.bmp').write_bytes(ui.capture(shown))
         # Closed and opened again at once: the second run waits for the first to end.
+        shutil.copy(files / 'apps.txt', out / 'apps.txt')
+        (files / 'textures').write_text('')
         if alive() and shown:
             ui.close(shown)
-        second, second_output, second_readers = start(engine, native / 'runtime', apk, framework, root)
+        second, second_output, second_readers = start(engine, native / 'runtime', apk, framework, root, 'warp')
         try:
             proc.wait(timeout=180)
             for reader in readers:
                 reader.join(30)
-            again = wait(lambda: 'ANDRODOS_FIRST_FRAME' in second_output.get('stderr', '') or app_windows(dialogs) or second.poll() is not None, 300)
+            again = wait(lambda: app_windows(dialogs) or second.poll() is not None, 300)
             result['reopened'] = bool(again and second.poll() is None and app_windows(dialogs))
-            time.sleep(3)
+            wait(lambda: 'texture_canvas' in pick.read_report(files / 'apps.txt') and said('end') == '1' or second.poll() is not None, 120)
+            textures = result['textures'] = pick.read_report(files / 'apps.txt')
+            for check in ('texture_canvas', 'texture_gl'):
+                need(textures.get(check) == 'ok', '%s: %r %r' % (check, textures.get(check), textures.get(check + '_thread')))
+            shown = ui.window(5)
+            if shown and second.poll() is None:
+                image = ui.capture(shown, True)  # as the desktop composed it: the frames are a GPU swap chain's
+                (out / 'textures.bmp').write_bytes(image)
+                width, height = ui.size(shown)
+                colours = result['texture_colours'] = [split.bmp_pixel(image, width // 2, height * part // 4) for part in (1, 3)]
+                need(split.close_to(colours[0], (255, 0, 0), 8) and split.close_to(colours[1], (0, 255, 0), 8), 'the TextureViews show %r' % colours)
+            else:
+                need(False, 'the TextureViews have no window')
             for window in app_windows(dialogs):
                 ui.close(window)
             second.wait(timeout=180)
@@ -236,7 +257,7 @@ def main():
                 reader.join(30)
             (out / 'stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
             (out / 'stdout.log').write_text(output.get('stdout', ''), encoding='utf-8')
-            if files.joinpath('apps.txt').is_file():
+            if files.joinpath('apps.txt').is_file() and not (out / 'apps.txt').exists():
                 shutil.copy(files / 'apps.txt', out / 'apps.txt')
         tests.delete_app_profile(profile)
         shutil.rmtree(root, ignore_errors=True)

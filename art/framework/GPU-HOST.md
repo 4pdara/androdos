@@ -297,8 +297,11 @@ thread base without Looper stays). `art/framework/windows-hwui-gpu.patch`:
 - `EglManager.cpp`: no GPU-stats telemetry attribute and no sync file
   descriptors on Windows; one cast for `ANativeWindow_setBuffersDataSpace`.
 - `SkiaGpuPipeline.cpp`: no AHardwareBuffer target; `SkiaOpenGLPipeline.cpp`:
-  no SurfaceTexture (TextureView) layers yet, and the GL_RGBA8 framebuffer
-  wrapped as RGBA_8888 (kN32 is BGRA in the Windows Skia build).
+  the GL_RGBA8 framebuffer wrapped as RGBA_8888 (kN32 is BGRA in the Windows
+  Skia build).
+- `DrawFrameTask.cpp`, `RenderProxy.cpp`, `SkiaRecordingCanvas.cpp`,
+  `LayerDrawable.cpp`: texture layers as on a device ("TextureView and
+  SurfaceTexture" below); no tone mapping, their images are sRGB.
 
 The media NDK image headers the JNI includes are pinned in
 `hwui-inputs.lock.json` (frameworks/av at android-16.0.0_r1).
@@ -833,11 +836,41 @@ line, `shaders`, `shader_cache`, `frame_path` and `gpu_frames`; the console
 prints each run's stages (p50/p95). `owner-scripts-ci.py` requires the six
 runs and the parsed stages.
 
+## TextureView and SurfaceTexture
+
+Beta 5 had none of it: every native of `SurfaceTexture`, `TextureView` and
+`TextureLayer` was missing, so an app that uses them (Telegram's first
+screen, video players, camera and map views) ended with an
+UnsatisfiedLinkError.
+
+A SurfaceTexture is now a buffer queue of the compositor without a window
+layer (`framework_surface.cpp`, `TextureSink`): whatever draws into a Surface
+(Canvas, OpenGL ES through EGL, a video decoder) posts to it as to a
+window, the newest frame is kept, and `onFrameAvailable` is called. Two
+consumers take it:
+
+- the app's own context (`surface_texture.cpp`): `updateTexImage` uploads the
+  frame into a 2D texture and binds an EGLImage of it to the app's
+  `GL_TEXTURE_EXTERNAL_OES` texture; the matrix is the vertical flip of a
+  device; detach and attach move it to another context, a wrong context is
+  the original's IllegalStateException;
+- HWUI (`hwui_texture_layer.cpp`): the original `DeferredLayerUpdater` class
+  with the frame as a Skia image, drawn by the original `LayerDrawable`.
+
+`eglCreateWindowSurface` of a SurfaceTexture (GLSurfaceView's successors,
+Telegram) gives an app window over the same queue (`app_gl.cpp`).
+
+Limits: a frame passes through CPU memory (no shared D3D11 texture yet); in a
+window drawn in software (no usable GPU) a TextureView draws nothing, as on
+Android without hardware acceleration; `TextureView.getBitmap` is blank.
+Checked by the app patterns gate (`scripts/apps-windows-tests.py`):
+`texture_image` samples a Canvas frame in OpenGL ES, and a run on WARP shows
+one TextureView drawn with a Canvas and one with OpenGL ES.
+
 ## What remains
 
 - WebView: `GLFunctorDrawable`/`WebViewFunctorManager` (the host functor
-  manager is a stub), and TextureView/SurfaceTexture layers
-  (`DeferredLayerUpdater`, AHardwareBuffer import): both want texture
+  manager is a stub), and texture layers without the copy: both want texture
   sharing between ANGLE contexts, i.e. D3D11 shared textures
   (`EGL_ANGLE_d3d_texture_client_buffer`).
 - Zero-copy presentation: done in A6 (shared frames, above); one GPU copy

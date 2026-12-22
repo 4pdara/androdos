@@ -375,6 +375,10 @@ def main():
                 entry_flags['appgl-jni/'+name]=flags[:3]+gl_dirs+flags[3:]+['-include',str(ROOT/'art/framework/windows/app_gl_rename.h')]
             entries.append(('windows/app_gl.cpp',ROOT/'art/framework/windows/app_gl.cpp'))
             entry_flags['windows/app_gl.cpp']=flags[:3]+gl_dirs+flags[3:]+['-UNOGDI','-UNOUSER']
+            # SurfaceTexture and HWUI's texture layer (TextureView): GPU-HOST.md.
+            entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['surface_texture.cpp','hwui_texture_layer.cpp']]
+            entry_flags['windows/surface_texture.cpp']=flags[:3]+gl_dirs+flags[3:]+['-UNOGDI','-UNOUSER']
+            entry_flags['windows/hwui_texture_layer.cpp']=flags+['-UNOGDI','-UNOUSER']
             entry_flags['windows/resource_runtime.cpp']=flags+['-DANDRODOS_APP_GL']
         if a.skia_gpu:
             for name in ['gpu_select.cpp','gpu_check.cpp','gpu_present.cpp']:

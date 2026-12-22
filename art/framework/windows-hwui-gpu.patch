@@ -77,20 +77,6 @@
  
      if (mHardwareBuffer) {
          return false;
-@@ -214,8 +232,13 @@
- }
- 
- DeferredLayerUpdater* SkiaOpenGLPipeline::createTextureLayer() {
-+#ifdef _WIN32  // TextureView layers need SurfaceTexture, not available on Windows yet
-+    ALOGE("SkiaOpenGLPipeline::createTextureLayer: no SurfaceTexture on Windows");
-+    return nullptr;
-+#else
-     mRenderThread.requireGlContext();
-     return new DeferredLayerUpdater(mRenderThread.renderState());
-+#endif
- }
- 
- void SkiaOpenGLPipeline::onContextDestroyed() {
 --- a/platform/host/renderthread/CacheManager.cpp
 +++ b/platform/host/renderthread/CacheManager.cpp
 @@ -16,10 +16,122 @@
@@ -649,3 +635,73 @@
  }
  
  status_t EglManager::fenceWait(int fence) {
+--- a/renderthread/DrawFrameTask.cpp
++++ b/renderthread/DrawFrameTask.cpp
+@@ -178,7 +178,7 @@
+     bool canDraw = mContext->makeCurrent();
+     mContext->unpinImages();
+ 
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(ANDRODOS_HWUI_GPU)
+     for (size_t i = 0; i < mLayers.size(); i++) {
+         if (mLayers[i]) {
+             mLayers[i]->apply();
+--- a/renderthread/RenderProxy.cpp
++++ b/renderthread/RenderProxy.cpp
+@@ -222,7 +222,7 @@
+ }
+ 
+ void RenderProxy::detachSurfaceTexture(DeferredLayerUpdater* layer) {
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) || defined(ANDRODOS_HWUI_GPU)
+     return mRenderThread.queue().runSync([&]() { layer->detachSurfaceTexture(); });
+ #endif
+ }
+--- a/pipeline/skia/SkiaRecordingCanvas.cpp
++++ b/pipeline/skia/SkiaRecordingCanvas.cpp
+@@ -30,7 +30,7 @@
+ #include <SkSamplingOptions.h>
+ #include <SkTypes.h>
+ #include "CanvasTransform.h"
+-#ifdef __ANDROID__ // Layoutlib does not support Layers
++#if defined(__ANDROID__) || defined(ANDRODOS_HWUI_GPU) // Layoutlib does not support Layers
+ #include "Layer.h"
+ #include "LayerDrawable.h"
+ #endif
+@@ -151,7 +151,7 @@
+ }
+ 
+ void SkiaRecordingCanvas::drawLayer(uirenderer::DeferredLayerUpdater* layerUpdater) {
+-#ifdef __ANDROID__ // Layoutlib does not support Layers
++#if defined(__ANDROID__) || defined(ANDRODOS_HWUI_GPU) // Layoutlib does not support Layers
+     if (layerUpdater != nullptr) {
+         // Create a ref-counted drawable, which is kept alive by sk_sp in SkLiteDL.
+         sk_sp<SkDrawable> drawable(new LayerDrawable(layerUpdater));
+--- a/pipeline/skia/LayerDrawable.cpp
++++ b/pipeline/skia/LayerDrawable.cpp
+@@ -18,7 +18,6 @@
+ 
+ #include <include/gpu/ganesh/GrBackendSurface.h>
+ #include <include/gpu/ganesh/gl/GrGLTypes.h>
+-#include <shaders/shaders.h>
+ #include <utils/Color.h>
+ #include <utils/MathUtils.h>
+ 
+@@ -26,7 +25,6 @@
+ #include "SkColorFilter.h"
+ #include "SkRuntimeEffect.h"
+ #include "SkSurface.h"
+-#include "Tonemapper.h"
+ #include "math/mat4.h"
+ #include "system/graphics-base-v1.0.h"
+ #include "system/window.h"
+@@ -185,8 +183,7 @@
+             sampling = SkSamplingOptions(SkFilterMode::kLinear);
+         }
+ 
+-        tonemapPaint(layerImage->imageInfo(), canvas->imageInfo(), layer->getMaxLuminanceNits(),
+-                     paint);
++        // Windows: every layer image is sRGB (hwui_texture_layer.cpp), nothing to tone-map.
+         canvas->drawImageRect(layerImage.get(), skiaSrcRect, skiaDestRect, sampling, &paint,
+                               constraint);
+ 

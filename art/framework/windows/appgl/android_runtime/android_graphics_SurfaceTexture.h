@@ -9,8 +9,8 @@
 #include <utils/StrongPointer.h>
 namespace android {
 inline namespace androdos_app_gl_standin {
-// A SurfaceTexture (TextureView) has no producer the compositor knows:
-// always null (app_gl.cpp), which the JNI reports as an invalid surface.
+// The producer end of a SurfaceTexture's queue (app_gl.cpp), or null, which
+// the JNI reports as an invalid surface.
 sp<IGraphicBufferProducer> SurfaceTexture_getProducer(JNIEnv* env, jobject surfaceTexture);
 }
 }

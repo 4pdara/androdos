@@ -1100,9 +1100,9 @@ both ways apps draw with OpenGL ES:
   matches the natives of the pinned framework's classes (checked with javap
   against android-all 16 before the build: 14 classes, 1194 natives, none
   missing either way). Stand-in headers (`art/framework/windows/appgl`) give
-  android_view_Surface_getNativeWindow, SurfaceTexture_getProducer (always
-  null: a TextureView's SurfaceTexture has no compositor queue, which the JNI
-  reports as an invalid surface), and egl_get_init_count.
+  android_view_Surface_getNativeWindow, SurfaceTexture_getProducer (a
+  window over the SurfaceTexture's queue, GPU-HOST.md), and
+  egl_get_init_count.
 - **libEGL.so, libGLESv1_CM.so, libGLESv2.so, libGLESv3.so for ELF
   libraries.** A library that links one of them loads (both C library modes);
   its imports bind to the layer's System V entry points
@@ -1157,7 +1157,7 @@ both ways apps draw with OpenGL ES:
   first and every 100th swap): never `ANDRODOS_GPU*`, which the CPU pass's
   check reads as the framework's GPU path having run.
 
-Not given: a TextureView's SurfaceTexture as an EGL window, the window
+Not given: the window
 functions not listed above (ANativeWindow_setBuffersTransform, _setFrameRate,
 AHardwareBuffer), EGL images of Android buffers (eglCreateImageKHR of an
 EGL_NATIVE_BUFFER_ANDROID: ANGLE's own answer), shared GPU frames for apps'

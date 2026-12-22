@@ -52,6 +52,7 @@
 #include <vector>
 #include "framework_gpu.h"
 #include "gpu_select.h"
+#include "texture_queue.h"
 
 #define SYSV __attribute__((sysv_abi))
 
@@ -259,6 +260,9 @@ const AndroDosNativeWindowBridge* window_bridge() {
     }();
     return bridge;
 }
+}  // namespace
+const AndroDosNativeWindowBridge* AndroDosWindowBridge(){return window_bridge();}
+namespace {
 // A thread that is not attached to the VM (an app's native thread) is
 // attached while it queues a frame, as the compositor's queue is Java's.
 struct AttachedThread {
@@ -404,9 +408,13 @@ private:
     std::mutex mLock;int32_t mWidth=0,mHeight=0,mFormat=0;bool mEgl=false,mLocked=false;
     std::vector<uint8_t> mBuffer;int32_t mBufferWidth=0,mBufferHeight=0,mBufferFormat=0;std::atomic<uint64_t> mPosted{0};
 };
+// The windows of the JNI's Surface stand-ins (eglCreateWindowSurface of a SurfaceTexture).
+std::unordered_map<const ANativeWindow*,AppWindow*> texture_surfaces;
 AppWindow* app_window(const ANativeWindow* window) {
     std::lock_guard<std::mutex> hold(windows_lock);
-    return window && windows.count(window)?static_cast<AppWindow*>(const_cast<ANativeWindow*>(window)):nullptr;
+    if(!window)return nullptr;
+    if(windows.count(window))return static_cast<AppWindow*>(const_cast<ANativeWindow*>(window));
+    const auto found=texture_surfaces.find(window);return found==texture_surfaces.end()?nullptr:found->second;
 }
 // An acquired window (the caller's reference), or null when the Surface has no queue.
 AppWindow* window_from_surface(JNIEnv* env,jobject surface) {
@@ -888,10 +896,25 @@ sp<ANativeWindow> android_view_Surface_getNativeWindow(JNIEnv* env,jobject surfa
     return held;
 }
 inline namespace androdos_app_gl_standin {
-sp<IGraphicBufferProducer> SurfaceTexture_getProducer(JNIEnv*,jobject) {
-    static std::atomic<bool> logged{false};
-    if(!logged.exchange(true))line("ANDRODOS_APP_GL surface-texture=unsupported (a TextureView's SurfaceTexture has no compositor queue)");
-    return nullptr;
+sp<IGraphicBufferProducer> SurfaceTexture_getProducer(JNIEnv* env,jobject surface_texture) {
+    const auto* bridge=window_bridge();
+    void* queue=bridge?AndroDosSurfaceTextureQueue(env,surface_texture):nullptr;
+    if(!queue)return nullptr;
+    auto* window=new AppWindow(bridge,queue);window->incStrong(nullptr);
+    line("ANDRODOS_APP_GL_WINDOW=%d from-surface-texture",window->id());
+    return sp<IGraphicBufferProducer>::make(static_cast<ANativeWindow*>(window));
+}
+IGraphicBufferProducer::~IGraphicBufferProducer(){static_cast<AppWindow*>(mWindow)->decStrong(nullptr);}
+Surface::Surface(const sp<IGraphicBufferProducer>& producer,bool) {
+    if(producer==nullptr)return;
+    auto* window=static_cast<AppWindow*>(producer->window());window->incStrong(nullptr);
+    std::lock_guard<std::mutex> hold(windows_lock);texture_surfaces.emplace(static_cast<ANativeWindow*>(this),window);
+}
+Surface::~Surface() {
+    AppWindow* window=nullptr;
+    {std::lock_guard<std::mutex> hold(windows_lock);const auto found=texture_surfaces.find(static_cast<ANativeWindow*>(this));
+        if(found!=texture_surfaces.end()){window=found->second;texture_surfaces.erase(found);}}
+    if(window)window->decStrong(nullptr);  // outside the lock: the window's own end takes it
 }
 }
 // EGLImpl.getInitCount: the display's initialize count (Android's egl_display_t).
@@ -905,9 +928,15 @@ extern "C" __declspec(dllexport) const AndroDosNdkWindows* AndroDosNdkWindowFunc
 extern "C" __declspec(dllexport) void* AndroDosAppGlSysvSymbol(const char* name){return sysv_symbol(name);}
 extern "C" __declspec(dllexport) int AndroDosAppGlAvailable(){return 1;}
 
+bool AndroDosRegisterSurfaceTexture(JNIEnv*);  // surface_texture.cpp
+bool AndroDosRegisterTextureLayer(JNIEnv*);    // hwui_texture_layer.cpp
 // The original GL JNI's natives (resource_runtime.cpp, with the module's other JNI).
 bool AndroDosRegisterAppGl(JNIEnv* env) {
     if(env->GetJavaVM(&java_vm)!=JNI_OK || !java_vm)return false;
+    if(!AndroDosRegisterSurfaceTexture(env) || !AndroDosRegisterTextureLayer(env)) {
+        if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+        line("ANDRODOS_APP_GL_REGISTER=failed SurfaceTexture");return false;
+    }
     using Register=int (*)(JNIEnv*);
     static const struct {const char* name;Register function;} kRegistrations[]={
         {"EGL14",register_android_opengl_jni_EGL14},{"EGL15",register_android_opengl_jni_EGL15},{"EGLExt",register_android_opengl_jni_EGLExt},

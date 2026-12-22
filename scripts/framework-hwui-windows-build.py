@@ -30,10 +30,10 @@ def main():
         if a.gpu:
             # Device GL units from libhwui's android srcs, and the Windows GPU
             # patch: Vulkan refused, the GL parts of the device RenderThread and
-            # CacheManager on the host files, no AHardwareBuffer, sync files,
-            # GPU stats or SurfaceTexture layers.
+            # CacheManager on the host files, no AHardwareBuffer, sync files or
+            # GPU stats; texture layers take sRGB frames (hwui_texture_layer.cpp).
             patch=ROOT/'art/framework/windows-hwui-gpu.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
-            require(members==['pipeline/skia/SkiaGpuPipeline.cpp','pipeline/skia/SkiaOpenGLPipeline.cpp','platform/host/renderthread/CacheManager.cpp','platform/host/renderthread/RenderThread.cpp','renderthread/CacheManager.h','renderthread/CanvasContext.cpp','renderthread/EglManager.cpp'],'Unexpected HWUI GPU patch members')
+            require(members==['pipeline/skia/SkiaGpuPipeline.cpp','pipeline/skia/SkiaOpenGLPipeline.cpp','platform/host/renderthread/CacheManager.cpp','platform/host/renderthread/RenderThread.cpp','renderthread/CacheManager.h','renderthread/CanvasContext.cpp','renderthread/EglManager.cpp','renderthread/DrawFrameTask.cpp','renderthread/RenderProxy.cpp','pipeline/skia/SkiaRecordingCanvas.cpp','pipeline/skia/LayerDrawable.cpp'],'Unexpected HWUI GPU patch members')
             changes=[{'file':name,'original_sha256':sha(hwui/name)} for name in members]
             for mode in [['--dry-run'],[]]:
                 result=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=hwui,capture_output=True,text=True,check=True);(out/('gpu-patch-check.log' if mode else 'gpu-patch.log')).write_text(result.stdout+result.stderr)
@@ -41,7 +41,7 @@ def main():
             report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             text=(hwui/'Android.bp').read_text();start=text.index('name: "libhwui_defaults"');start=text.index('        android: {',start);end=text.index('        host: {',start)
             android=re.findall(r'"([^"\n]+\.cpp)"',text[start:end])
-            gpu_names=['renderthread/EglManager.cpp','pipeline/skia/SkiaGpuPipeline.cpp','pipeline/skia/SkiaOpenGLPipeline.cpp','pipeline/skia/SkiaProfileRenderer.cpp','utils/GLUtils.cpp']
+            gpu_names=['renderthread/EglManager.cpp','pipeline/skia/SkiaGpuPipeline.cpp','pipeline/skia/SkiaOpenGLPipeline.cpp','pipeline/skia/SkiaProfileRenderer.cpp','pipeline/skia/LayerDrawable.cpp','utils/GLUtils.cpp']
             require(all(name in android for name in gpu_names),'Original HWUI device GL selection changed')
             # The device pipeline headers (platform/android) ahead of the host
             # stubs; the host thread base (no Looper) stays.

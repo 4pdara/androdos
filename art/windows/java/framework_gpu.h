@@ -88,6 +88,17 @@ struct AndroDosNativeWindowBridge{
     // A6 shared frames: post a shared frame (takes the reference; released
     // if the queue refuses it).
     int (*post_gpu)(void*,AndroDosGpuFrame* frame,int width,int height,int64_t render_us,int64_t frame_start_ns);
+    // SurfaceTexture (GPU-HOST.md, "TextureView and SurfaceTexture"): a queue
+    // whose frames the app takes itself instead of a window's layer.
+    void* (*retain)(void*);                      // another reference to the same queue
+    void* (*texture_create)(JNIEnv*,jobject weak_surface_texture);  // null with a Java exception
+    void (*texture_size)(void*,int width,int height);   // setDefaultBufferSize
+    void (*texture_abandon)(void*);
+    int (*texture_abandoned)(void*);
+    // The newest frame if its number is above after (else null): top-down BGRA,
+    // premultiplied, valid until texture_frame_release (any thread).
+    void* (*texture_frame)(void*,uint64_t after,uint64_t* number,const uint32_t** pixels,int* width,int* height,int64_t* time_ns);
+    void (*texture_frame_release)(void* frame);
 };
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet();
 // Set once the resource module registered HWUI's HardwareRenderer natives
