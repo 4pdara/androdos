@@ -60,6 +60,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/third-party-notices-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/third-party-sources-tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/compat-from-matrix-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish Windows app and CLI
@@ -203,3 +205,32 @@ jobs:
             artifacts/update-results
             artifacts/store-results
           retention-days: 30
+  # The source code of the shipped components whose licences ask for it (GPL,
+  # LGPL, MPL, FDK AAC), at the revisions the pinned engine was built from:
+  # packaging/third-party-sources.lock.json. It is only an artifact of this run;
+  # release-alpha.yml attaches it to a release when SOURCES_SHA256 is set there.
+  sources:
+    name: Third-party source archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ env.GATE_COMMIT }}
+          path: artifacts/engine-commit
+      - name: Build and check the source archive
+        run: |
+          python3 scripts/third-party-sources-tests.py
+          archive="artifacts/sources/AndroDos-$VERSION_NAME-third-party-sources.tar.gz"
+          python3 scripts/third-party-sources.py --build --engine artifacts/engine-commit --version "$VERSION_NAME" --cache artifacts/source-cache --output "$archive"
+          python3 scripts/third-party-sources.py --check "$archive" --engine artifacts/engine-commit
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: androdos-third-party-sources
+          path: artifacts/sources/
+          if-no-files-found: error
+          retention-days: 90

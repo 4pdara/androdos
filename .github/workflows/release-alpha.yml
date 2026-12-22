@@ -40,6 +40,12 @@ jobs:
       ENGINE_ARTIFACT: androdos-engine-installer
       ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.6-x64.exe
       ENGINE_SETUP_SHA256: 8fef195bbe46829b036c5d5a8cd984ef1d82bb102284f44c34470a55dacae8cc
+      # The source code of the third-party components (GPL, LGPL, MPL, FDK AAC),
+      # from the same desktop run. Off while SOURCES_SHA256 is empty: then nothing
+      # is downloaded or added. To attach it, pin the archive's SHA-256 here.
+      SOURCES_ARTIFACT: androdos-third-party-sources
+      SOURCES_ARCHIVE: AndroDos-0.2.0-beta.7-third-party-sources.tar.gz
+      SOURCES_SHA256: ''
       # The tag goes on the commit this workflow runs from ($GITHUB_SHA, the
       # tip of main). The Actions token may not create a tag that would add or
       # change workflow files (HTTP 403, run 50761545576), so that commit's own
@@ -85,6 +91,9 @@ jobs:
         run: |
           gh run download "$DESKTOP_RUN" --repo "$REPOSITORY" --name "$DESKTOP_ARTIFACT" --dir desktop
           gh run download "$ENGINE_RUN" --repo "$REPOSITORY" --name "$ENGINE_ARTIFACT" --dir engine
+          if [ -n "$SOURCES_SHA256" ]; then
+            gh run download "$DESKTOP_RUN" --repo "$REPOSITORY" --name "$SOURCES_ARTIFACT" --dir sources
+          fi
       - name: Verify pinned digests and that no Android package is published
         shell: bash
         run: |
@@ -96,6 +105,8 @@ jobs:
               pathlib.Path('desktop') / env['DESKTOP_ZIP']: env['DESKTOP_ZIP_SHA256'],
               pathlib.Path('engine') / env['ENGINE_SETUP']: env['ENGINE_SETUP_SHA256'],
           }
+          if env['SOURCES_SHA256']:
+              files[pathlib.Path('sources') / env['SOURCES_ARCHIVE']] = env['SOURCES_SHA256']
           out = pathlib.Path('dist'); out.mkdir()
           lines = []
           for path, digest in files.items():
@@ -116,5 +127,7 @@ jobs:
         shell: bash
         run: |
           gh api "repos/$REPOSITORY/contents/$NOTES?ref=$GITHUB_SHA" --jq .content | base64 --decode > notes.md
-          gh release create "$TAG" dist/"$ENGINE_SETUP" dist/"$DESKTOP_SETUP" dist/"$DESKTOP_ZIP" dist/SHA256SUMS.txt \
+          files=(dist/"$ENGINE_SETUP" dist/"$DESKTOP_SETUP" dist/"$DESKTOP_ZIP" dist/SHA256SUMS.txt)
+          if [ -n "$SOURCES_SHA256" ]; then files+=(dist/"$SOURCES_ARCHIVE"); fi
+          gh release create "$TAG" "${files[@]}" \
             --repo "$REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes-file notes.md
