@@ -57,6 +57,11 @@ on:
         required: false
         default: false
         type: boolean
+      diagnose_build:
+        description: Diagnostics only, no evidence for a release - run the Windows jobs of this commit on the build artifacts of an earlier run of this workflow
+        required: false
+        default: ''
+        type: string
       page_heap:
         description: Diagnostics only - run the Windows jobs with full page heap for AndroDos.Engine.exe (catches heap corruption where it happens)
         required: false
@@ -95,7 +100,7 @@ env:
   PYTHONUTF8: '1'
 jobs:
   resource-apk:
-    if: github.event_name == 'workflow_dispatch' && (inputs.resource_probe || inputs.fixture_only)
+    if: github.event_name == 'workflow_dispatch' && (inputs.resource_probe || inputs.fixture_only) && inputs.diagnose_build == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -173,7 +178,7 @@ jobs:
     with:
       build_run: ${{ inputs.replay_build }}
   build:
-    if: inputs.replay_build == '' && !inputs.fixture_only
+    if: inputs.replay_build == '' && !inputs.fixture_only && inputs.diagnose_build == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 120  # a cold build: dex2oat.exe and profman.exe (A6 M-b) and Skia Ganesh (A5)
     steps:
@@ -705,7 +710,7 @@ jobs:
           if-no-files-found: error
   angle:
     # A5 GPU path: ANGLE built from the pinned Chromium source (cached by its lock).
-    if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe && inputs.replay_build == ''
+    if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe && inputs.replay_build == '' && inputs.diagnose_build == ''
     uses: ./.github/workflows/angle-windows.yml
   # M3 app matrix (docs/APP-COMPATIBILITY.md): separate jobs from the same
   # build artifacts, beside the windows job (the gate does not wait for them).
@@ -727,15 +732,16 @@ jobs:
       shards: '[0]'
   app-reported:
     needs: [build, resource-apk, angle]
-    if: github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '')
     uses: ./.github/workflows/app-matrix-windows.yml
     with:
+      build_run: ${{ inputs.diagnose_build }}
       kind: reported
       shards: '[0]'
       shard_count: 1
   windows:
     needs: [build, resource-apk, angle]
-    if: always() && needs.build.result == 'success' && (needs.resource-apk.result == 'success' || needs.resource-apk.result == 'skipped') && (needs.angle.result == 'success' || needs.angle.result == 'skipped')
+    if: always() && (needs.build.result == 'success' || inputs.diagnose_build != '') && (needs.resource-apk.result == 'success' || needs.resource-apk.result == 'skipped') && (needs.angle.result == 'success' || needs.angle.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -756,16 +762,22 @@ jobs:
         with:
           name: art-dex-windows-build
           path: artifacts
+          run-id: ${{ inputs.diagnose_build || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
         with:
           name: framework-resource-apk
           path: artifacts/windows-resource-apk
+          run-id: ${{ inputs.diagnose_build || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         with:
           name: angle-windows-x64
           path: artifacts/windows-angle
+          run-id: ${{ inputs.diagnose_build || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Load the complete original ART DLL and test late-loaded PE TLS
         if: github.event_name == 'workflow_dispatch'
         shell: python
@@ -1060,5 +1072,5 @@ jobs:
   # uninstalled (both data choices) on clean windows-2022 and windows-2025.
   installer:
     needs: windows
-    if: github.event_name == 'workflow_dispatch' && inputs.app_probe
+    if: github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.diagnose_build == ''
     uses: ./.github/workflows/installer-windows.yml
