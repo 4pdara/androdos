@@ -164,6 +164,8 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   | Block Blast | its protection library ends it (scudo: corrupted chunk header) before the first picture. Not understood; the next log names the place |
 
   Also found: no app could accept an incoming connection (NDK-HOST.md).
+  The owner agreed (22 December 2026): these fixes and the list of changes go into beta 7
+  and to main once every test passes. Publishing still needs their approval.
   Next: gate green, engine 0.2.0.7, installer on main, pins, windows.yml, stability,
   identity check, then the owner's test and their approval to publish. The privacy text
   does not mention the copies in Downloads yet (a lawyer's matter, as every change there).
