@@ -2461,8 +2461,10 @@ std::vector<adr_proc::Library> adr_proc::libraries() {
     std::lock_guard<std::mutex> guard(phdr_lock);
     for(const auto& library : ::libraries) {
         Library entry{reinterpret_cast<uint64_t>(library->base),reinterpret_cast<uint64_t>(library->base)+library->span,{},{}};
-        std::wstring path=library->directory+L"\\"+std::wstring(library->name.begin(),library->name.end());
-        entry.path=library->name;
+        // By its file's name: the Math library's own name says what loaded it, too.
+        const std::string file=library->name.substr(0,library->name.find(" ("));
+        std::wstring path=library->directory+L"\\"+std::wstring(file.begin(),file.end());
+        entry.path=file;
         if(adr_system_mount::restore(path)) {
             const int n=WideCharToMultiByte(CP_UTF8,0,path.data(),static_cast<int>(path.size()),nullptr,0,nullptr,nullptr);
             if(n>0){entry.path.assign(static_cast<size_t>(n),'\0');WideCharToMultiByte(CP_UTF8,0,path.data(),static_cast<int>(path.size()),entry.path.data(),n,nullptr,nullptr);}

@@ -135,12 +135,17 @@ def main():
         h = ui.window(420)
         require(h, 'no app window')
         result['window_seconds'] = round(time.time() - started, 1)
-        # One desktop window, whatever the app shows: counted twice a second to the end.
-        counts, counting = {}, [True]
+        # One desktop window, whatever the app shows: counted twenty times a second to the end. While one screen
+        # replaces another its new window is shown just before the old one goes: more than one, for how long at most.
+        counts, counting, more = {}, [True], [0.0]
         def count():
+            since = None
             while counting[0]:
-                counts[len(app_windows(dialogs))] = counts.get(len(app_windows(dialogs)), 0) + 1
-                time.sleep(0.5)
+                now, number = time.time(), len(app_windows(dialogs))
+                counts[number] = counts.get(number, 0) + 1
+                since = (since or now) if number > 1 else None
+                more[0] = max(more[0], now - since if since else 0)
+                time.sleep(0.05)
         counter = threading.Thread(target=count, daemon=True)
         counter.start()
         alive = lambda: proc.poll() is None
@@ -177,7 +182,9 @@ def main():
         counting[0] = False
         counter.join(5)
         result['desktop_windows'] = counts
-        need(set(counts) <= {0, 1} and counts.get(1), 'the app had more than one desktop window: %r' % counts)
+        result['second_window_seconds'] = round(more[0], 3)
+        need(set(counts) <= {0, 1, 2} and counts.get(1), 'the app had more than two desktop windows, or none: %r' % counts)
+        need(more[0] < 0.5, 'the app had a second desktop window for %.2f seconds: %r' % (more[0], counts))
         report = result['report'] = pick.read_report(files / 'apps.txt')
         for check in CHECKS:
             need(report.get(check) == 'ok', '%s: %r' % (check, report.get(check)))
