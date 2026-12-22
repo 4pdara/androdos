@@ -400,7 +400,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostDevicePolicyManager.SERVICE, new HostDevicePolicyManager().asBinder());
             // MediaSession (Auxio's and Transistor's playback services, matrix run 49278704350).
             HostServiceManager.register(HostMediaSessionService.SERVICE, new HostMediaSessionService().asBinder());
-            // LocationManager (Organic Maps' application, matrix run 49305481314): no location source.
+            // LocationManager (Organic Maps' application, matrix run 49305481314): the PC's location, through the engine.
             HostServiceManager.register(HostLocationManager.SERVICE, new HostLocationManager().asBinder());
             // WifiManager (ConnectBot's terminal service, matrix run 49369399500): Wi-Fi turned off.
             HostServiceManager.register(HostWifiManager.SERVICE, new HostWifiManager().asBinder());

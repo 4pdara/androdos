@@ -132,6 +132,8 @@ jobs:
           python3 scripts/picker-fixture.py --output artifacts/windows-resource-apk/picker
           python3 scripts/apps-fixture.py --output artifacts/windows-resource-apk/apps
           python3 scripts/camera-fixture.py --output artifacts/windows-resource-apk/camera
+      - name: Build and officially sign the location fixture (precise and approximate location)
+        run: python3 scripts/location-fixture.py --output artifacts/windows-resource-apk/location
       - name: Build the old app fixture and sign it with a JAR (v1) signature alone (target API 22, and API 30 to be refused)
         run: python3 scripts/old-app-fixture.py --output artifacts/windows-resource-apk/old
       - name: Build and officially sign the microG fixture, and fetch the pinned microG packages (tests only)
@@ -162,6 +164,9 @@ jobs:
             artifacts/windows-resource-apk/apps/report.json
             artifacts/windows-resource-apk/apps/*.log
             artifacts/windows-resource-apk/apps/*.apk
+            artifacts/windows-resource-apk/location/report.json
+            artifacts/windows-resource-apk/location/*.log
+            artifacts/windows-resource-apk/location/*.apk
             artifacts/windows-resource-apk/old/report.json
             artifacts/windows-resource-apk/old/*.log
             artifacts/windows-resource-apk/old/*.apk
@@ -1003,6 +1008,14 @@ jobs:
       - name: Preview, read and photograph the test camera from an app (camera gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
         run: python scripts/camera-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-camera-results
+      # Location gate (art/framework/LOCATION-HOST.md): the location fixture gets
+      # the engine's test position only after Yes, an approximate one with the
+      # approximate permission alone, none after No or with location turned
+      # off; then once with Windows' own location service, whatever the runner
+      # has. Runs even if an earlier gate failed.
+      - name: Give the PC's location to a run-app app, as the user decided (location gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        run: python scripts/location-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-location-results
       # Old app gate (art/framework/SPLIT-APK.md "JAR signatures"): an app for
       # API 22 with a JAR (v1) signature alone, accepted by the manager's own
       # verifier (AndroDos.Cli) and run by run-app, as one APK and as a set;
@@ -1089,6 +1102,7 @@ jobs:
             artifacts/windows-file-pick-results
             artifacts/windows-apps-results
             artifacts/windows-camera-results
+            artifacts/windows-location-results
             artifacts/windows-old-app-results
             artifacts/windows-microg-results
             artifacts/windows-system-apps-results
