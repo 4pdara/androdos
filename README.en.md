@@ -29,13 +29,14 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
-- **New in beta 5:** a store of free apps from F-Droid ([details](docs/STORE.md)); updates of AndroDos from inside the manager, only with your consent and only from a signed file; opening the PC's files through Windows' own Open dialog; a window size per app (phone, tablet, regular, full screen or automatic); and opt-in microG, off by default ([details](art/framework/MICROG-HOST.md)).
+- **New in beta 6:** apps save files through Windows' own Save dialog; links from apps open in the Windows browser after you agree; copying the PC's files into an app; apps open in a phone-sized window; emoji, symbols and Arabic.
+- **Since beta 5:** a store of free apps from F-Droid ([details](docs/STORE.md)); updates of AndroDos from inside the manager, only with your consent and only from a signed file; opening the PC's files through Windows' own Open dialog; a window size per app (phone, tablet, regular, full screen or automatic); and opt-in microG, off by default ([details](art/framework/MICROG-HOST.md)).
 
 ## Not yet
 
 - **Google services** (Play, Google sign-in, push) are not included; apps that depend on them, most banking apps among them, do not work or work only partly. Google's device attestation (Play Integrity) is not forged or bypassed.
 - **ARM-only apps** do not run; there is no ARM-to-x64 translator yet.
-- **Saving to your Windows folders:** apps cannot yet save files straight into folders such as Downloads.
+- **Location, camera and microphone** are not connected to apps yet.
 - **No commercial Windows code signing** yet.
 - **Windows ARM64** comes after x64.
 

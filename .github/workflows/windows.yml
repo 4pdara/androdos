@@ -33,7 +33,7 @@ env:
   SPLIT_MDPI_SHA256: c6773ab34e18c25b27cf89f21123b363f3b603a697b50187e5cca53b622bd962
   SPLIT_X86_64_SHA256: 23372ef47be277c2afb55f826f04c951cc3497381a03b925e48ef53a9e305af2
   SPLIT_FEATURE_SHA256: 6e30a252d1adb5091d3a5f452a80d615964521f97044f0515cf1f5b0ad38fbd8
-  VERSION_NAME: 0.2.0-beta.5
+  VERSION_NAME: 0.2.0-beta.6
 jobs:
   windows:
     name: Windows ${{ matrix.os }}
@@ -115,7 +115,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
         with:
-          name: AndroDos-0.2.0-beta.5-windows-x64
+          name: AndroDos-0.2.0-beta.6-windows-x64
           path: |
             artifacts/AndroDos-*.zip
             artifacts/AndroDos-Setup-*.exe
@@ -146,7 +146,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: AndroDos-0.2.0-beta.5-windows-x64
+          name: AndroDos-0.2.0-beta.6-windows-x64
           path: artifacts/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
