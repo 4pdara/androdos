@@ -62,14 +62,13 @@ only the Windows jobs of the branch on that run's build artifacts, and
 The MediaPlayer step is `continue-on-error`: it is green even when its gate
 failed, so read its log or report.json, not the step's result.
 
-**Beta 6 is ready to publish** (22 December 2026), on main; only the owner's word is
-missing. Engine installer run 51021857422 (after the installer test learned to tell
-Windows' own packages from ours), stability in run 51009497177, desktop run
-51027161574 with the open source licences (packaging/THIRD-PARTY-NOTICES.txt), green
-on both hosts; identity checked there in the reports and screenshots. Publish with
-"Publish the beta pre-release (manual)", then the update signing on the owner's PC.
-The terms screen still says "approved by a lawyer, 21 December 2026"; one sentence
-of it, on the licences, changed after that approval.
+**Beta 6 is published** (22 December 2026, run 51030583028, tag on 8249fa7) with the
+owner's word: engine installer run 51021857422, stability run 51009497177, desktop
+run 51027161574. Left: the update signing on the owner's PC
+(scripts/owner/publish-update.py --tag v0.2.0-beta.6); until then beta 5 is not
+offered the update. The owner says that a lawyer approved everything on 22 December;
+the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does not yet
+(its store and microG sections are still marked as drafts).
 
 **Beta 7 on the branch, 22 December 2026, none of it run on Windows yet**
 (written by separate agents; one full gate and windows.yml after all are merged):
@@ -89,18 +88,15 @@ of it, on the licences, changed after that approval.
   only, no video recording. Test source ANDRODOS_CAMERA_TEST=1.
 - Being written: LocalSocket, NativeActivity and PdfRenderer.
 - Licences: packaging/THIRD-PARTY-NOTICES.txt (105 components) is on the branch, in
-  both installers and behind a button on the terms screen; the published betas have
+  both installers and behind a button on the terms screen; betas before 6 have
   no such list. After changing a dependency: edit
   packaging/third-party-notices.lock.json, then
   `python3 scripts/third-party-notices.py --pin --cache DIR` and `--build --cache DIR`;
   windows.yml fails while a lock file names a source that the text does not cover.
-  The manager part alone waits for the owner's word to enter beta 6 (a new
-  windows.yml run and release pins). For the lawyer: whether links are enough for
-  the GPL, LGPL and FDK-AAC sources, the licence of our patches to GPL files
-  (LICENSE says all rights reserved), and AAC and H.264 patents.
+  A copy of the GPL, LGPL and FDK-AAC sources beside the releases is recommended.
 - Open: org.apache.http.legacy is absent (apps for API 27 or older that rely on it
-  fail with NoClassDefFoundError; needs a pinned AOSP input). The privacy text
-  (docs/legal/PRIVACY-DEVICES-DRAFT.he.md) needs a lawyer before publishing.
+  fail with NoClassDefFoundError; needs a pinned AOSP input).
+  The privacy text for beta 7 is in PRIVACY-POLICY.he.md and LegalTexts.cs.
 - main must get beta 6's pin commits only, on top of 7bdcc1e, not this branch.
 
 **For beta 7** (the owner asked for them on 22 December 2026): old signatures,
