@@ -194,8 +194,10 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   51171053280 green on both hosts: 31 screens, no problem found, real Tab keys; nobody has
   listened with a screen reader yet, docs/ui/ACCESSIBILITY-MANUAL-PASS.he.md); the fix for
   libraries that decrypt their own code (Block Blast, NDK-HOST.md "Libraries that keep data
-  in their code"); the MediaPlayer fix (MEDIA-HOST.md "Pictures late at the start"). Their
-  full gate is run 51173420515 (5283018), the first Windows evidence for the last two.
+  in their code"); the MediaPlayer fix (MEDIA-HOST.md "Pictures late at the start"). Recording
+  video with camera and sound (CAMERA-HOST.md "Recording video") joined them, checked under
+  Wine with a stand-in encoder only. One full gate runs for all of it; run 51173420515 was
+  cancelled when recording joined.
 
   | Finding | Cause and fix |
   | --- | --- |
