@@ -125,7 +125,7 @@ final class HostLauncherApps extends ILauncherApps.Default {
             return false;
         }
         ActivityInfo info = HostActivityLauncher.packages().getActivityInfo(component, 0, 0);
-        return info != null && info.enabled;
+        return info != null;  // a disabled one is not found
     }
 
     @Override

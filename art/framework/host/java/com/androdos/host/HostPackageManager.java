@@ -7,7 +7,6 @@ import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ComponentInfo;
-import android.content.pm.pkg.FrameworkPackageUserState;
 import android.content.pm.IPackageManager;
 import android.content.pm.InstallSourceInfo;
 import android.content.pm.PackageInfo;
@@ -51,7 +50,9 @@ import java.util.List;
  */
 final class HostPackageManager extends IPackageManager.Default {
     static final String DESCRIPTOR = "android.content.pm.IPackageManager";
-    private static final FrameworkPackageUserState STATE = FrameworkPackageUserState.DEFAULT;
+    /** Both kinds of components of the unlocked user, as PackageManagerService adds (updateFlagsForComponent). */
+    static final long MATCH_BOTH = PackageManager.MATCH_DIRECT_BOOT_AWARE | PackageManager.MATCH_DIRECT_BOOT_UNAWARE;
+    private final HostComponentStates states = new HostComponentStates(HostActivityLauncher.interactive());
     private final Binder binder = new Binder(DESCRIPTOR);
     private final PackageParser.Package parsed;
     private final ApplicationInfo placed;
@@ -164,21 +165,21 @@ final class HostPackageManager extends IPackageManager.Default {
     }
 
     ApplicationInfo applicationInfo(long flags) {
-        return place(PackageParser.generateApplicationInfo(parsed, (int) flags, STATE, 0));
+        return place(PackageParser.generateApplicationInfo(parsed, (int) flags, states, 0));
     }
 
     ActivityInfo activityInfo(PackageParser.Activity a, long flags) {
-        ActivityInfo generated = PackageParser.generateActivityInfo(a, (int) flags, STATE, 0);
+        ActivityInfo generated = PackageParser.generateActivityInfo(a, (int) flags, states, 0);
         return generated == null ? null : place(new ActivityInfo(generated));
     }
 
     ServiceInfo serviceInfo(PackageParser.Service s, long flags) {
-        ServiceInfo generated = PackageParser.generateServiceInfo(s, (int) flags, STATE, 0);
+        ServiceInfo generated = PackageParser.generateServiceInfo(s, (int) flags, states, 0);
         return generated == null ? null : place(new ServiceInfo(generated));
     }
 
     ProviderInfo providerInfo(PackageParser.Provider p, long flags) {
-        ProviderInfo generated = PackageParser.generateProviderInfo(p, (int) flags, STATE, 0);
+        ProviderInfo generated = PackageParser.generateProviderInfo(p, (int) flags, states, 0);
         return generated == null ? null : place(new ProviderInfo(generated));
     }
 
@@ -188,11 +189,71 @@ final class HostPackageManager extends IPackageManager.Default {
         for (PackageParser.Provider p : parsed.providers) {
             ProviderInfo info = providerInfo(p, PackageManager.GET_URI_PERMISSION_PATTERNS
                     | PackageManager.GET_SHARED_LIBRARY_FILES);
-            if (info != null && placed.processName.equals(info.processName)) {
+            if (found(info, 0) && placed.processName.equals(info.processName)) {
                 result.add(info);
             }
         }
         return result;
+    }
+
+    /**
+     * Whether a component may be found with these flags: a disabled one
+     * (the manifest's android:enabled, or the app's own setting) only when
+     * the caller asks for disabled components, as on a device.
+     */
+    private boolean found(ComponentInfo info, long flags) {
+        return info != null && ((flags & PackageManager.MATCH_DISABLED_COMPONENTS) != 0 || states.enabled(info));
+    }
+
+    /** The launcher activity: the first enabled one, as a home screen shows it (never a disabled icon). */
+    static ActivityInfo launcher(PackageParser.Package parsed) {
+        HostComponentStates states = new HostComponentStates(HostActivityLauncher.interactive());
+        ActivityInfo disabled = null;
+        for (PackageParser.Activity candidate : parsed.activities) {
+            for (PackageParser.ActivityIntentInfo filter : candidate.intents) {
+                if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+                    ActivityInfo info = PackageParser.generateActivityInfo(candidate, 0, states, 0);
+                    if (states.enabled(candidate.info)) {
+                        return info;
+                    }
+                    if (disabled == null) {
+                        disabled = info;
+                    }
+                }
+            }
+        }
+        // An app that disabled all its icons: still openable from the manager.
+        return disabled;
+    }
+
+    @Override
+    public int getComponentEnabledSetting(ComponentName component, int userId) {
+        return component == null || !ours(component.getPackageName())
+                ? PackageManager.COMPONENT_ENABLED_STATE_DEFAULT : states.get(component.getClassName());
+    }
+
+    @Override
+    public void setComponentEnabledSetting(ComponentName component, int newState, int flags, int userId,
+            String callingPackage) {
+        if (component == null || !ours(component.getPackageName())) {
+            throw new SecurityException("Attempt to change component state of another package");
+        }
+        String name = component.getClassName();
+        if (find(parsed.activities, component) == null && find(parsed.receivers, component) == null
+                && find(parsed.services, component) == null && find(parsed.providers, component) == null) {
+            throw new IllegalArgumentException("Component class " + name + " does not exist in " + component.getPackageName());
+        }
+        HostLog.record("package.setComponentEnabledSetting " + component.flattenToShortString() + " " + newState);
+        states.set(name, newState);
+    }
+
+    @Override
+    public void setComponentEnabledSettings(List<PackageManager.ComponentEnabledSetting> settings, int userId,
+            String callingPackage) {
+        for (PackageManager.ComponentEnabledSetting setting : settings) {
+            setComponentEnabledSetting(setting.getComponentName(), setting.getEnabledState(), setting.getEnabledFlags(),
+                    userId, callingPackage);
+        }
     }
 
     private static <C extends PackageParser.Component<?>> C find(List<C> components, ComponentName name) {
@@ -230,8 +291,8 @@ final class HostPackageManager extends IPackageManager.Default {
         if (!ours(packageName)) {
             return null;
         }
-        PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) flags, 0L, 0L,
-                Collections.<String>emptySet(), STATE, 0);
+        PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | MATCH_BOTH), 0L, 0L,
+                Collections.<String>emptySet(), states, 0);
         if (info == null) {
             return null;
         }
@@ -241,6 +302,9 @@ final class HostPackageManager extends IPackageManager.Default {
             if (group != null) {
                 for (ComponentInfo c : group) {
                     c.applicationInfo = info.applicationInfo;
+                    if (c.processName == null) {
+                        c.processName = placed.processName;
+                    }
                 }
             }
         }
@@ -317,7 +381,7 @@ final class HostPackageManager extends IPackageManager.Default {
             return null;
         }
         PackageParser.Activity a = find(parsed.activities, component);
-        return a == null ? null : activityInfo(a, flags);
+        return a == null || !found(a.info, flags) ? null : activityInfo(a, flags);
     }
 
     @Override
@@ -327,7 +391,7 @@ final class HostPackageManager extends IPackageManager.Default {
             return null;
         }
         PackageParser.Activity r = find(parsed.receivers, component);
-        return r == null ? null : activityInfo(r, flags);
+        return r == null || !found(r.info, flags) ? null : activityInfo(r, flags);
     }
 
     @Override
@@ -342,7 +406,7 @@ final class HostPackageManager extends IPackageManager.Default {
             return null;
         }
         PackageParser.Service s = find(parsed.services, component);
-        return s == null ? null : serviceInfo(s, flags);
+        return s == null || !found(s.info, flags) ? null : serviceInfo(s, flags);
     }
 
     @Override
@@ -357,14 +421,14 @@ final class HostPackageManager extends IPackageManager.Default {
             return null;
         }
         PackageParser.Provider p = find(parsed.providers, component);
-        return p == null ? null : providerInfo(p, flags);
+        return p == null || !found(p.info, flags) ? null : providerInfo(p, flags);
     }
 
     @Override
     public ProviderInfo resolveContentProvider(String authority, long flags, int userId) {
         HostLog.record("package.resolveContentProvider " + authority);
         for (PackageParser.Provider p : parsed.providers) {
-            if (p.info.authority != null) {
+            if (p.info.authority != null && found(p.info, flags)) {
                 for (String a : p.info.authority.split(";")) {
                     if (a.equals(authority)) {
                         return providerInfo(p, flags);
@@ -386,7 +450,7 @@ final class HostPackageManager extends IPackageManager.Default {
         List<ProviderInfo> result = new ArrayList<>();
         for (PackageParser.Provider p : parsed.providers) {
             ProviderInfo info = providerInfo(p, flags);
-            if (info == null || (processName != null && !processName.equals(info.processName))
+            if (!found(info, flags) || (processName != null && !processName.equals(info.processName))
                     || (metaDataKey != null && (info.metaData == null || !info.metaData.containsKey(metaDataKey)))) {
                 continue;
             }
@@ -449,15 +513,15 @@ final class HostPackageManager extends IPackageManager.Default {
             }
             if (kind == 0) {
                 info.activityInfo = activityInfo((PackageParser.Activity) c, flags);
-                if (info.activityInfo == null) continue;
+                if (!found(info.activityInfo, flags)) continue;
             } else if (kind == 1) {
                 info.serviceInfo = system != null ? system.serviceInfo((PackageParser.Service) c, flags)
                         : serviceInfo((PackageParser.Service) c, flags);
-                if (info.serviceInfo == null) continue;
+                if (info.serviceInfo == null || system == null && !found(info.serviceInfo, flags)) continue;
             } else {
                 info.providerInfo = system != null ? system.providerInfo((PackageParser.Provider) c, flags)
                         : providerInfo((PackageParser.Provider) c, flags);
-                if (info.providerInfo == null) continue;
+                if (info.providerInfo == null || system == null && !found(info.providerInfo, flags)) continue;
             }
             result.add(info);
         }

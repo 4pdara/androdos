@@ -293,18 +293,7 @@ public final class HostActivityLauncher {
             if (app.processName == null) {
                 app.processName = app.packageName;
             }
-            ActivityInfo launcher = null;
-            for (PackageParser.Activity candidate : parsed.activities) {
-                for (PackageParser.ActivityIntentInfo filter : candidate.intents) {
-                    if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER)) {
-                        launcher = PackageParser.generateActivityInfo(candidate, 0, FrameworkPackageUserState.DEFAULT, 0);
-                        break;
-                    }
-                }
-                if (launcher != null) {
-                    break;
-                }
-            }
+            ActivityInfo launcher = HostPackageManager.launcher(parsed);
             if (launcher == null) {
                 throw new IllegalStateException("APK has no launcher Activity");
             }

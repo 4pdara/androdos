@@ -166,7 +166,7 @@ final class HostSystemApps {
             synchronized (LOCK) {
                 grants = new TreeSet<>(granted);
             }
-            PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) flags, 0L, 0L, grants, STATE, 0);
+            PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | HostPackageManager.MATCH_BOTH), 0L, 0L, grants, STATE, 0);
             if (info == null) {
                 return null;
             }

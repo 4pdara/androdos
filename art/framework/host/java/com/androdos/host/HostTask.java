@@ -120,6 +120,19 @@ final class HostTask {
         return null;
     }
 
+    /**
+     * The activity under a translucent or floating one, which it is shown
+     * over; null for an activity that covers what is below it, or when the
+     * one below is finishing.
+     */
+    static IBinder below(IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            int index = r == null || !r.translucent ? 0 : stack.indexOf(r);
+            return index > 0 && !stack.get(index - 1).finishing ? stack.get(index - 1).token : null;
+        }
+    }
+
     private static Record top() {
         return stack.isEmpty() ? null : stack.get(stack.size() - 1);
     }

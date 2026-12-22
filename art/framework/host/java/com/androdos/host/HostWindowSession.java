@@ -39,6 +39,8 @@ final class HostWindowSession extends IWindowSession.Default {
     private final Map<IBinder, WindowManager.LayoutParams> params = new HashMap<>();
     private final Map<IBinder, Rect> frames = new HashMap<>();
     private final java.util.List<SurfaceControl> hidden = new java.util.ArrayList<>();
+    // Activity windows shown for their dialog before their own first layout (presentUnder).
+    private final java.util.Set<IBinder> early = new java.util.HashSet<>();
     private static HostWindowSession current;
 
     HostWindowSession() {
@@ -302,6 +304,7 @@ final class HostWindowSession extends IWindowSession.Default {
 
     private void resize(int layerId, int width, int height) {
         IWindow window = null;
+        java.util.List<IBinder> over = new java.util.ArrayList<>();
         synchronized (layers) {
             for (Map.Entry<IBinder, SurfaceControl> entry : layers.entrySet()) {
                 if (entry.getValue().getLayerId() == layerId) {
@@ -314,6 +317,7 @@ final class HostWindowSession extends IWindowSession.Default {
                         return;
                     }
                     sizes.put(entry.getKey(), new Rect(0, 0, width, height));
+                    over = activitiesOver(entry.getKey());
                 }
             }
         }
@@ -321,14 +325,20 @@ final class HostWindowSession extends IWindowSession.Default {
             return;
         }
         HostLog.record("session.resized " + width + "x" + height);
-        Rect bounds = new Rect(0, 0, width, height);
+        sendResized(window, new Rect(0, 0, width, height));
+        for (IBinder key : over) {
+            layoutAgain(key);
+        }
+    }
+
+    private static void sendResized(IWindow window, Rect bounds) {
         android.window.ClientWindowFrames frames = new android.window.ClientWindowFrames();
         frames.frame.set(bounds);
         frames.displayFrame.set(bounds);
         frames.parentFrame.set(bounds);
         frames.compatScale = 1f;
         android.util.MergedConfiguration merged = new android.util.MergedConfiguration(
-                HostActivityLauncher.windowConfiguration(width, height), new Configuration());
+                HostActivityLauncher.windowConfiguration(bounds.width(), bounds.height()), new Configuration());
         InsetsState insets = new InsetsState();
         insets.setDisplayFrame(bounds);
         try {
@@ -451,19 +461,108 @@ final class HostWindowSession extends IWindowSession.Default {
      */
     private IBinder parentOf(IBinder key) {
         WindowManager.LayoutParams p = params.get(key);
-        if (p == null || p.token == null || p.type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION) {
+        if (p == null || p.token == null) {
             return null;
+        }
+        if (p.type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION) {
+            // A translucent or floating activity over another one is shown in
+            // that one's desktop window, which stays visible under it.
+            IBinder below = HostTask.below(p.token);
+            IBinder window = below == null ? null : baseWindow(below, key);
+            return window != null && layers.containsKey(window) ? window : null;
         }
         if (p.type >= WindowManager.LayoutParams.FIRST_SUB_WINDOW && p.type <= WindowManager.LayoutParams.LAST_SUB_WINDOW) {
             return p.token != key && layers.containsKey(p.token) ? p.token : null;
         }
+        IBinder window = baseWindow(p.token, key);
+        return window != null && layers.containsKey(window) ? window : null;
+    }
+
+    /** The activity's own window (shown or not yet), other than {@code key}; null without one. Under the layers lock. */
+    private IBinder baseWindow(IBinder activityToken, IBinder key) {
         for (Map.Entry<IBinder, WindowManager.LayoutParams> e : params.entrySet()) {
             if (e.getKey() != key && e.getValue().type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION
-                    && e.getValue().token == p.token && layers.containsKey(e.getKey())) {
+                    && e.getValue().token == activityToken) {
                 return e.getKey();
             }
         }
         return null;
+    }
+
+    /**
+     * A dialog an activity shows in onCreate is laid out before the activity's
+     * own window, which was added after it. The window manager puts the dialog
+     * above it all the same: the activity's desktop window is made now, and
+     * its own first layout finds it (Webmini's question was hidden behind the
+     * activity's window).
+     */
+    private void presentUnder(IBinder key) {
+        SurfaceControl layer;
+        WindowManager.LayoutParams p;
+        synchronized (layers) {
+            WindowManager.LayoutParams dialog = params.get(key);
+            if (dialog == null || dialog.token == null || layers.containsKey(key)
+                    || dialog.type <= WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+                    || dialog.type > WindowManager.LayoutParams.LAST_APPLICATION_WINDOW) {
+                return;
+            }
+            IBinder window = baseWindow(dialog.token, key);
+            if (window == null || layers.containsKey(window) || parentOf(window) != null) {
+                return;
+            }
+            p = params.get(window);
+            Rect frame = bounds(window);
+            String title = String.valueOf(p.getTitle());
+            layer = layer(title, frame, p.format);
+            InputChannel server;
+            synchronized (inputChannels) {
+                server = inputChannels.get(window);
+            }
+            if (!HostCompositor.present(layer, title, packageName(), server)) {
+                HostLog.record("compositor.present failed " + title);
+                layer.release();
+                return;
+            }
+            layers.put(window, layer);
+            frames.put(window, new Rect(frame));
+            early.add(window);
+        }
+        HostLog.record("session.presentUnder");
+        applyIdentity(layer, p);
+    }
+
+    private static SurfaceControl layer(String title, Rect frame, int format) {
+        return new SurfaceControl.Builder().setName(title).setBLASTLayer()
+                .setBufferSize(frame.width(), frame.height()).setFormat(format).build();
+    }
+
+    /** Asks a window to lay itself out again (IWindow.resized, forced), as the window manager does. */
+    private void layoutAgain(IBinder key) {
+        IWindow window;
+        Rect bounds;
+        synchronized (layers) {
+            window = windows.get(key);
+            IBinder root = key;
+            for (IBinder up = parentOf(root); up != null; up = parentOf(root)) {
+                root = up;
+            }
+            bounds = bounds(root);
+        }
+        if (window != null) {
+            sendResized(window, bounds);
+        }
+    }
+
+    /** The activity windows shown in this one (translucent activities over it). Under the layers lock. */
+    private java.util.List<IBinder> activitiesOver(IBinder key) {
+        java.util.List<IBinder> result = new java.util.ArrayList<>();
+        for (Map.Entry<IBinder, WindowManager.LayoutParams> e : params.entrySet()) {
+            if (e.getValue().type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION && layers.containsKey(e.getKey())
+                    && parentOf(e.getKey()) == key) {
+                result.add(e.getKey());
+            }
+        }
+        return result;
     }
 
     /**
@@ -491,6 +590,11 @@ final class HostWindowSession extends IWindowSession.Default {
             if (attrs != null) {
                 p.copyFrom(attrs);
             }
+        }
+        if (viewVisibility == View.VISIBLE && HostActivityLauncher.presentWindows()) {
+            presentUnder(key);
+        }
+        synchronized (layers) {
             parent = parentOf(key);
         }
         // The desktop window everything of this activity is laid out in, and
@@ -542,10 +646,7 @@ final class HostWindowSession extends IWindowSession.Default {
             if (viewVisibility == View.VISIBLE && HostActivityLauncher.presentWindows()) {
                 if (layer == null) {
                     String title = attrs != null ? String.valueOf(attrs.getTitle()) : "window";
-                    layer = new SurfaceControl.Builder().setName(title).setBLASTLayer()
-                            .setBufferSize(frame.width(), frame.height())
-                            .setFormat(attrs != null ? attrs.format : android.graphics.PixelFormat.OPAQUE)
-                            .build();
+                    layer = layer(title, frame, attrs != null ? attrs.format : android.graphics.PixelFormat.OPAQUE);
                     layers.put(key, layer);
                     InputChannel server;
                     synchronized (inputChannels) {
@@ -565,6 +666,9 @@ final class HostWindowSession extends IWindowSession.Default {
                     }
                     result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
                 } else {
+                    if (early.remove(key)) {
+                        result |= WindowManagerGlobal.RELAYOUT_RES_FIRST_TIME | WindowManagerGlobal.RELAYOUT_RES_SURFACE_CHANGED;
+                    }
                     Rect last = frames.get(key);
                     // ViewRootImpl sizes the BLAST buffers to the frame itself;
                     // a child composited into its parent follows its frame.
@@ -587,6 +691,7 @@ final class HostWindowSession extends IWindowSession.Default {
                     // again presents a new layer and Win32 window.
                     layers.remove(key);
                     frames.remove(key);
+                    early.remove(key);
                     hidden.add(layer);
                 }
             }
@@ -654,16 +759,32 @@ final class HostWindowSession extends IWindowSession.Default {
             server.dispose();
         }
         SurfaceControl layer;
+        java.util.List<IBinder> left;
         synchronized (layers) {
+            // A translucent activity that outlives the one below it gets a
+            // desktop window of its own at its next layout.
+            left = activitiesOver(clientToken);
+            for (IBinder key : left) {
+                hidden.add(layers.remove(key));
+                frames.remove(key);
+            }
+            early.remove(clientToken);
             layer = layers.remove(clientToken);
             windows.remove(clientToken);
             sizes.remove(clientToken);
             params.remove(clientToken);
             frames.remove(clientToken);
         }
+        for (SurfaceControl gone : drainHidden()) {
+            HostCompositor.dismiss(gone);
+            gone.release();
+        }
         if (layer != null) {
             HostCompositor.dismiss(layer);
             layer.release();
+        }
+        for (IBinder key : left) {
+            layoutAgain(key);
         }
     }
 
