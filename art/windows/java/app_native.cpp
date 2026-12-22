@@ -1171,6 +1171,10 @@ bool links_opensles(Library& library) {
     for(Library* d:lookup_order(library))if(d->sles)return true;
     return false;
 }
+// The libraries of the dlopen in progress that were loaded or found so far: bionic's local group is
+// the tree under the library asked for, so a library may take a symbol of one it does not name
+// itself (SimpleX's libsupport.so takes libsimplex.so's).
+std::vector<Library*> loading_group;
 void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     if(original_mode()) {
         for(Library* dependency:lookup_order(library))
@@ -1183,6 +1187,7 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
         if(links_gl(library))if(void* address=gl_import(name))return address;
         if(links_opensles(library))if(void* address=opensles_import(name))return address;
         if(links_vulkan(library))if(void* address=vulkan_import(name))return address;
+        for(Library* other:loading_group)if(other!=&library)if(const auto* s=find_symbol(*other,name))return defined_value(*other,*s);
     } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
@@ -1391,6 +1396,9 @@ bool register_tls(Library& library,const void* image,size_t filesz,size_t memsz,
 Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth) {
     for(auto& existing:libraries)if(existing->name==name && existing->directory==directory)return existing.get();
     if(depth>16){fail_load("dependency depth");return nullptr;}
+    // Each dlopen has its own group (one made by an initializer does not see the outer one's).
+    struct Group {std::vector<Library*> outer;bool own;~Group(){if(own)loading_group=std::move(outer);}} group{{},depth==0};
+    if(group.own)std::swap(group.outer,loading_group);
     std::vector<unsigned char> file;
     if(!read_file(path,file)){fail_load("cannot read "+name);return nullptr;}
     if(file.size()<sizeof(Elf64_Ehdr)){fail_load("not an ELF file");return nullptr;}
@@ -1472,7 +1480,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
                 if(!system_path(dependency,file)){fail_load(name+" needs "+dependency+", which is not staged in /system/lib64");return nullptr;}
                 Library* loaded=load(file,system_directory(),dependency,depth+1);
                 if(!loaded)return nullptr;
-                raw->dependencies.push_back(loaded);
+                raw->dependencies.push_back(loaded);loading_group.push_back(loaded);
                 if(dependency=="ld-android.so" && !adr_bionic::glue_started()) {
                     const auto* init=find_symbol(*loaded,"androdos_bionic_init");const auto* attach=find_symbol(*loaded,"androdos_bionic_attach_thread");
                     std::string error;
@@ -1501,7 +1509,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
                 const auto slash=original.find_last_of(L'\\');
                 Library* loaded=load(original,original.substr(0,slash),dependency,depth+1);
                 if(!loaded)return nullptr;
-                raw->dependencies.push_back(loaded);continue;
+                raw->dependencies.push_back(loaded);loading_group.push_back(loaded);continue;
             }
             if(dependency=="libz.so"){fail_load(name+" needs the system library libz.so, which this runtime does not provide (/system/lib64/libz.so is not staged)");return nullptr;}
         }
@@ -1517,7 +1525,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         std::wstring wide(dependency.begin(),dependency.end());
         Library* loaded=load(directory+L"\\"+wide,directory,dependency,depth+1);
         if(!loaded)return nullptr;
-        raw->dependencies.push_back(loaded);
+        raw->dependencies.push_back(loaded);loading_group.push_back(loaded);
     }
     // An app library's TLS segment becomes a dynamic TLS module (libc.so and the glue are loaded:
     // they are its dependencies). The initialization image is the segment inside the image.
