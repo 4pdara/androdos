@@ -40,6 +40,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "app_native.h"
 #include "guest_proc.h"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
@@ -2403,6 +2404,15 @@ void* vulkan_import(const char* name) {
     for(const auto& entry:kVulkanImports)if(std::strcmp(entry.name,name)==0)return entry.address;
     return nullptr;
 }
+// AConfiguration_* of the resource module (art/framework/windows/ndk_configuration.cpp).
+using ConfigurationSymbol=void* (*)(const char*);
+ConfigurationSymbol configuration_symbol() {
+    static const ConfigurationSymbol symbol=[]()->ConfigurationSymbol {
+        HMODULE resources=GetModuleHandleW(L"AndroDosFrameworkResources.dll");
+        return resources?reinterpret_cast<ConfigurationSymbol>(GetProcAddress(resources,"AndroDosNdkConfigurationSymbol")):nullptr;
+    }();
+    return symbol;
+}
 void* android_import(const char* name) {
     if(!name)return nullptr;
     for(const auto& entry:kAndroidImports)if(std::strcmp(entry.name,name)==0) {
@@ -2410,6 +2420,8 @@ void* android_import(const char* name) {
         if(std::strncmp(name,"ANativeWindow_",14)==0 && !app_gl_available())return nullptr;
         return entry.address;
     }
+    if(void* address=AndroDosNativeActivitySymbol(name))return address;  // NativeActivity, input, sensors
+    if(std::strncmp(name,"AConfiguration_",15)==0)if(auto symbol=configuration_symbol())return symbol(name);
     return nullptr;
 }
 // The app GL layer of the resource module (art/framework/windows/app_gl.cpp):
@@ -2435,6 +2447,34 @@ AppGlSymbol opensles_symbol() {
 bool opensles_available(){return opensles_symbol()!=nullptr;}
 void* opensles_import(const char* name){auto symbol=opensles_symbol();return symbol && name?symbol(name):nullptr;}
 void* gl_import(const char* name){auto symbol=app_gl_symbol();return symbol && name?symbol(name):nullptr;}
+}
+
+// For NativeActivity's natives (framework_native_activity.cpp; app_native.h).
+int AndroDosAppLooperAddFd(void* looper,int fd,int ident,int events,void* callback,void* data) {
+    return looper_add_fd(looper,fd,ident,events,reinterpret_cast<LooperCallback>(callback),data);
+}
+int AndroDosAppLooperRemoveFd(void* looper,int fd){return looper_remove_fd(looper,fd);}
+JNIEnv* AndroDosAppRealEnv(JNIEnv* env){return unshadowed(env);}
+void* AndroDosAppAssetManager(JNIEnv* env,jobject manager){return a_manager_from_java(env,manager);}
+ANativeWindow* AndroDosAppWindowFromSurface(JNIEnv* env,jobject surface){return app_gl_available()?window_from_surface(env,surface):nullptr;}
+void AndroDosAppWindowRelease(ANativeWindow* window){if(window)window_release(window);}
+void AndroDosAppWindowSize(ANativeWindow* window,int32_t* width,int32_t* height){*width=window_width(window);*height=window_height(window);}
+bool AndroDosAppWindowIsSurface(JNIEnv* env,ANativeWindow* window,jobject surface) {
+    auto* t=ndk_windows();return t && window && surface && t->is_surface(env,window,surface);
+}
+void AndroDosAppFree(void* memory) {
+    if(!memory)return;
+    void* address=nullptr;
+    {
+        std::lock_guard<std::recursive_mutex> guard(loader_lock);
+        if(original_mode()) {
+            std::lock_guard<std::mutex> g(phdr_lock);
+            for(const auto& l:libraries)if(l->system && l->name=="libc.so")if(const auto* s=find_symbol(*l,"free"))address=defined_value(*l,*s);
+            if(!address)return;  // the app's memory without the app's C library: kept
+        }
+    }
+    if(address)reinterpret_cast<void (SYSV*)(void*)>(address)(memory);
+    else app_free(memory);
 }
 
 // Exports ART looks up: JNI_OnLoad gets the shadow JavaVM and Java_* methods

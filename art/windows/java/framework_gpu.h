@@ -99,6 +99,7 @@ struct AndroDosNativeWindowBridge{
     // premultiplied, valid until texture_frame_release (any thread).
     void* (*texture_frame)(void*,uint64_t after,uint64_t* number,const uint32_t** pixels,int* width,int* height,int64_t* time_ns);
     void (*texture_frame_release)(void* frame);
+    int (*same_queue)(void*,void*);              // whether two references are to one queue
 };
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet();
 // Set once the resource module registered HWUI's HardwareRenderer natives

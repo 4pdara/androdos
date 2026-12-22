@@ -525,6 +525,9 @@ bool bind(JNIEnv* env,const char* name,const JNINativeMethod* methods,size_t cou
 float axis_value(const MotionEvent& event,int32_t axis,size_t pointer,size_t history) {
     return transformed_axis(axis,event.source,event.flags,event.transform,event.samples[history*event.pointer_count()+pointer]);
 }
+float raw_axis_value(const MotionEvent& event,int32_t axis,size_t pointer,size_t history) {
+    return transformed_axis(axis,event.source,event.flags,event.raw_transform,event.samples[history*event.pointer_count()+pointer]);
+}
 MotionEvent* native_event(JNIEnv* env,jobject event) {
     return event && motion.native_ptr?ev(env->GetLongField(event,motion.native_ptr)):nullptr;
 }

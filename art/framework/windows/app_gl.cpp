@@ -870,8 +870,14 @@ int32_t ndk_format(ANativeWindow* window){auto* w=app_window(window);return w?w-
 int32_t ndk_geometry(ANativeWindow* window,int32_t width,int32_t height,int32_t format){auto* w=app_window(window);return w?w->set_geometry(width,height,format):-EINVAL;}
 int32_t ndk_lock(ANativeWindow* window,ANativeWindow_Buffer* out,ARect* dirty){auto* w=app_window(window);return w?w->lock(out,dirty):-EINVAL;}
 int32_t ndk_unlock_post(ANativeWindow* window){auto* w=app_window(window);return w?w->unlock_and_post():-EINVAL;}
+bool ndk_is_surface(JNIEnv* env,ANativeWindow* window,jobject surface) {
+    const auto* bridge=window_bridge();auto* w=app_window(window);
+    void* queue=bridge && w && env && surface?bridge->acquire(env,surface):nullptr;
+    if(!queue)return false;
+    const bool same=bridge->same_queue(queue,w->queue())!=0;bridge->release(queue);return same;
+}
 const AndroDosNdkWindows kNdkWindows{sizeof(AndroDosNdkWindows),ndk_from_surface,ndk_acquire,ndk_release,ndk_width,ndk_height,ndk_format,
-    ndk_geometry,ndk_lock,ndk_unlock_post};
+    ndk_geometry,ndk_lock,ndk_unlock_post,ndk_is_surface};
 }  // namespace
 
 // libGLESv1_CM's array functions with a bounds argument, which the GLES10,

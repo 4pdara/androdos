@@ -350,7 +350,8 @@ def main():
         # libandroid.so's NDK asset API for apps' ELF libraries: the original
         # native/android/asset_manager.cpp beside the AssetManager JNI it reads,
         # and its table for the engine's System V forwarders (ndk_assets.cpp).
-        entries += [('ndk/asset_manager.cpp',sources/'source/frameworks/base/native/android/asset_manager.cpp'),('windows/ndk_assets.cpp',ROOT/'art/framework/windows/ndk_assets.cpp')]
+        entries += [('ndk/asset_manager.cpp',sources/'source/frameworks/base/native/android/asset_manager.cpp'),('windows/ndk_assets.cpp',ROOT/'art/framework/windows/ndk_assets.cpp'),
+                    ('windows/ndk_configuration.cpp',ROOT/'art/framework/windows/ndk_configuration.cpp')]  # AConfiguration_* over androidfw's ResTable_config
         if a.skia:
             entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['graphics_check.cpp','geometry_check.cpp']]
             entries += [('geometry/'+name,geometry/name) for name in ['Graphics.cpp','android_graphics_Matrix.cpp']]

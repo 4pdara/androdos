@@ -34,6 +34,10 @@ focus as the dispatcher's FocusEvent through the input channel. The gate types
 Keys (qualified in run 47641126560, see the status above): `framework_keys.cpp` (KeyCharacterMap with libinput's .kcm
 rules and the original Virtual.kcm, KeyEvent labels), the `input` service with
 the virtual keyboard, and WM_KEYDOWN/WM_KEYUP as KeyEvents for non-text keys.
+While no editor is bound (a game steered with letters), letters, digits, space
+and punctuation are KeyEvents too, press, repeat and release, as from a keyboard
+connected to an Android device; the WM_CHAR of such a press is dropped. With an
+editor they stay text.
 
 Earlier: in progress (diagnostic). A1's activity host
 reaches the original `ViewRootImpl` through `handleResumeActivity` →

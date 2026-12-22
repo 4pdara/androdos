@@ -1125,9 +1125,10 @@ void* texture_frame(void* value,uint64_t after,uint64_t* number,const uint32_t**
     *number=frame->number;*pixels=frame->pixels.data();*width=frame->width;*height=frame->height;return held;
 }
 void texture_frame_release(void* frame){delete static_cast<std::shared_ptr<Frame>*>(frame);}
+int native_window_same(void* a,void* b){return a && b && static_cast<NativeWindowRef*>(a)->queue==static_cast<NativeWindowRef*>(b)->queue;}
 const AndroDosNativeWindowBridge native_window_bridge{native_window_acquire,native_window_release,native_window_size,
     native_window_next_frame,native_window_post,native_window_post_frame,record_stage,native_window_post_gpu,
-    native_window_retain,texture_create,texture_size,texture_abandon,texture_abandoned,texture_frame,texture_frame_release};
+    native_window_retain,texture_create,texture_size,texture_abandon,texture_abandoned,texture_frame,texture_frame_release,native_window_same};
 // Window-gate evidence (ANDRODOS_ACTIVITY_HOST=2): the first two captured
 // frames in full (32-bit BGRA, zlib, base64), to compare a GPU run's frames
 // with the CPU run's pixel by pixel.
@@ -1238,7 +1239,7 @@ struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title,app_id
 struct IdentityRequest{std::wstring title;std::vector<jint> big,small;int big_size=0,small_size=0;};
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
-struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;
+struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false;wchar_t high_surrogate=0;bool swallow_char=false;
     int64_t key_down_time[256]{};int32_t key_repeat[256]{};bool hovering=false;int client_width=0,client_height=0;
     std::vector<Child> children;AndroDosInputTarget* touch_target=nullptr;int touch_dx=0,touch_dy=0;
     AndroDosGpuWindow* gpu=nullptr;  // its EGL window surface (GPU presentation), if any
@@ -1254,7 +1255,7 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     int swipe_across=0,swipe_along=0;int64_t swipe_time=0;bool swipe_fine=false,swipe_started=false,swipe_done=false;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
-jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
+jclass ime_class=nullptr;jmethodID ime_typed=nullptr,ime_editor=nullptr;
 jclass launcher_class=nullptr;jmethodID launcher_close=nullptr;
 jclass session_class=nullptr;jmethodID session_resized=nullptr,session_dpi=nullptr,session_swipe=nullptr;
 WindowEntry* entry_of(HWND window);
@@ -1266,6 +1267,15 @@ void send_text(const wchar_t* text,int length) {
     if(string){env->CallStaticBooleanMethod(ime_class,ime_typed,string);env->DeleteLocalRef(string);}
     if(env->ExceptionCheck())env->ExceptionClear();
     vm->DetachCurrentThread();
+}
+// Whether an editor of the app takes text now (HostInputMethodManager.hasEditor).
+bool has_editor() {
+    if(!vm || !ime_class)return true;
+    JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
+    if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return true;
+    const bool editor=env->CallStaticBooleanMethod(ime_class,ime_editor)!=JNI_FALSE;
+    if(env->ExceptionCheck())env->ExceptionClear();
+    vm->DetachCurrentThread();return editor;
 }
 // Windows virtual-key codes to Android key codes (KeyEvent.KEYCODE_*).
 int32_t android_key(UINT vk,bool extended) {
@@ -1294,7 +1304,9 @@ int32_t android_key(UINT vk,bool extended) {
 }
 // Keys whose text arrives as WM_CHAR (letters, digits, space, punctuation,
 // numpad digits and operators) go to the input method as text unless Ctrl or
-// Alt alone is held (shortcuts); Ctrl+Alt is AltGr, which types text.
+// Alt alone is held (shortcuts); Ctrl+Alt is AltGr, which types text. While no
+// editor takes text (a game steered with letters), they are keys like the rest,
+// as from a keyboard connected to an Android device.
 bool character_key(UINT vk) {
     return (vk>='0' && vk<='9') || (vk>='A' && vk<='Z') || vk==VK_SPACE || (vk>=VK_NUMPAD0 && vk<=VK_DIVIDE && vk!=VK_SEPARATOR) ||
         (vk>=VK_OEM_1 && vk<=VK_OEM_3) || (vk>=VK_OEM_4 && vk<=VK_OEM_8) || vk==VK_OEM_102;
@@ -1338,7 +1350,12 @@ void send_key(HWND window,bool down,WPARAM wparam,LPARAM lparam) {
     const int32_t code=android_key(vk,extended);if(!code)return;
     const int32_t meta=meta_state();
     const bool ctrl=(meta&0x1000)!=0,alt=(meta&0x2)!=0;
-    if(character_key(vk) && ctrl==alt)return;  // text: WM_CHAR and the input method
+    if(character_key(vk)) {
+        if(down) {
+            const bool text=ctrl==alt && has_editor();entry->swallow_char=!text && ctrl==alt;
+            if(text){entry->key_down_time[vk]=0;return;}  // WM_CHAR and the input method
+        } else if(!entry->key_down_time[vk])return;       // its press was text
+    } else if(down)entry->swallow_char=false;
     const int64_t now=AndroDosUptimeNanos();
     int32_t repeat=0;
     if(down) {
@@ -1626,6 +1643,7 @@ void wheel(HWND window,WPARAM wparam,LPARAM lparam,bool horizontal) {
 void typed_char(HWND window,wchar_t c) {
     auto* entry=entry_of(window);if(!entry)return;
     if(c<0x20 || c==0x7f)return;
+    if(entry->swallow_char){entry->swallow_char=false;return;}  // its press was a key event
     if(c>=0xd800 && c<0xdc00){entry->high_surrogate=c;return;}
     if(c>=0xdc00 && c<0xe000) {
         if(!entry->high_surrogate)return;
@@ -2917,6 +2935,7 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     auto ime=env->FindClass("com/androdos/host/HostInputMethodManager");if(!ime)return false;
     ime_class=static_cast<jclass>(env->NewGlobalRef(ime));env->DeleteLocalRef(ime);if(!ime_class)return false;
     ime_typed=env->GetStaticMethodID(ime_class,"typed","(Ljava/lang/String;)Z");if(!ime_typed)return false;
+    ime_editor=env->GetStaticMethodID(ime_class,"hasEditor","()Z");if(!ime_editor)return false;
     auto launcher=env->FindClass("com/androdos/host/HostActivityLauncher");if(!launcher)return false;
     launcher_class=static_cast<jclass>(env->NewGlobalRef(launcher));env->DeleteLocalRef(launcher);if(!launcher_class)return false;
     launcher_close=env->GetStaticMethodID(launcher_class,"windowCloseRequested","()V");if(!launcher_close)return false;

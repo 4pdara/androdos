@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An app written wholly in native code, as games are: no classes.dex, the
+     framework's own android.app.NativeActivity, native_app_glue and OpenGL ES.
+     android.app.func_name is the library's own entry point. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.nativegame">
+  <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+  <application android:hasCode="false" android:label="AndroDos native game">
+    <activity android:name="android.app.NativeActivity" android:exported="true"
+        android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density">
+      <meta-data android:name="android.app.lib_name" android:value="nativegame" />
+      <meta-data android:name="android.app.func_name" android:value="nativegame_onCreate" />
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

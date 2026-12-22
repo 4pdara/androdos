@@ -384,6 +384,14 @@ those runs this section read "implemented, not yet qualified on Windows".
   (`art/windows/NDK-HOST.md`), wholly inside the app's process. Datagram
   sockets work only as pairs. Fixture: `samples/art-apps/LocalSockets.java`
   (`local_socket` in `scripts/apps-windows-tests.py`).
+- **Activities in native code.** An app without classes.dex whose activity is
+  `android.app.NativeActivity`, as games written wholly in C or C++ are: the
+  life cycle, the window (`Window.takeSurface`), touches and keys
+  (`InputQueue`), the saved state, the configuration and the app's Looper reach
+  its library as on Android (`art/windows/NDK-HOST.md`, "Activities in native
+  code"). There are no sensors. Letters reach any app that edits no text as key
+  events (`WINDOW-HOST.md`), so a game can be steered with them. Fixture:
+  `samples/art-native-activity`, `scripts/native-activity-windows-tests.py`.
 - **`Activity.recreate()`**, which apps call after a change of theme or
   language, makes the activity again with its saved state, in the same window.
   It did nothing before: ActivityThread ignores it for an activity whose token

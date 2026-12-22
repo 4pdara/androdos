@@ -23,4 +23,7 @@ struct AndroDosNdkWindows {
     int32_t (*set_buffers_geometry)(ANativeWindow*,int32_t width,int32_t height,int32_t format);
     int32_t (*lock)(ANativeWindow*,ANativeWindow_Buffer* out,ARect* dirty);
     int32_t (*unlock_and_post)(ANativeWindow*);
+    // Whether the window is one of this Surface's (each from_surface makes a
+    // new window over the Surface's queue).
+    bool (*is_surface)(JNIEnv* env,ANativeWindow*,jobject surface);
 };

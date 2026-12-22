@@ -1050,9 +1050,11 @@ GL layer's windows.
 Not given (loud stub when called): `AAsset_openFileDescriptor(64)` (its
 descriptor would be the resource module's C runtime one, not one the app's C
 library knows), the other `ALooper_*` functions (Flutter's and Realm's message
-loops add descriptors to a Looper), `AConfiguration_*`, `AInputQueue_*`,
-`ASensor*`, `AChoreographer_*`, `AThermal_*`, `APerformanceHint_*`,
-`AStorageManager_*`, `AHardwareBuffer_*`. The imports seen in the four apps'
+loops add descriptors to a Looper; both are given since), `AChoreographer_*`,
+`AThermal_*`, `APerformanceHint_*`, `AStorageManager_*`, `AHardwareBuffer_*`.
+`ANativeActivity_*`, `AInputQueue_*`, `AInputEvent_*`, `AKeyEvent_*`,
+`AMotionEvent_*`, `AConfiguration_*` and `ASensor*` are given since "Activities
+in native code" below. The imports seen in the four apps'
 x86_64 libraries: FlorisBoard none; Aves `AAssetManager_fromJava`,
 `AAssetManager_open`, `AAsset_close`, `AAsset_getBuffer`, `AAsset_getLength`,
 `AAsset_isAllocated`, `AAsset_read`, `ALooper_acquire`, `ALooper_addFd`,
@@ -1442,11 +1444,45 @@ refused. tests/guest_system_path_test.cpp checks the rule (113 checks).
   minimum WebView2 (Chromium) version the engine enforces, which AndroidX
   reads as the WebView's Chromium major version (art/framework/WEBVIEW-HOST.md).
 
+## Activities in native code (NativeActivity)
+
+A game can be written wholly in native code: its APK has no classes.dex, its
+activity is `android.app.NativeActivity`, and its library implements
+`ANativeActivity_onCreate`, almost always through the NDK's
+`native_app_glue`. `framework_native_activity.cpp` has the natives of
+`NativeActivity` and `InputQueue` (after the original
+`android_app_NativeActivity.cpp`, `android_view_InputQueue.cpp` and
+`native/android`'s `input.cpp` and `sensor.cpp` at 99b01a65: the same callbacks
+at the same points and on the same threads) and these functions of
+libandroid.so, System V like every import:
+
+| Functions | Implementation |
+| --- | --- |
+| `ANativeActivity_finish`, `_setWindowFormat`, `_setWindowFlags`, `_showSoftInput`, `_hideSoftInput` | Work for the main thread. The original writes it to a pipe of the main Looper; here a Windows event is a source of that thread's MessageQueue (`framework_queue.cpp`), one request for each poll, and an exception leaves `nativePollOnce`, as there. |
+| `AInputQueue_*` | The queue between the original `InputQueue.java` and the app's thread. New events wake the app's `ALooper` through an eventfd of the app's system call layer; finished events go back over the main thread. A queue Java disposed answers as empty. |
+| `AInputEvent_*`, `AKeyEvent_*`, `AMotionEvent_*` | A copy of the Java event, with the host's own MotionEvent model (`framework_motion.h`): raw and transformed axes, history, pointers. |
+| `AConfiguration_*` | androidfw's `ResTable_config`, as in the original `configuration.cpp`, in the resource module (`art/framework/windows/ndk_configuration.cpp`); `_fromAssetManager` copies the configuration of the app's AssetManager. |
+| `ASensor*` | A device without sensors, as Java's SensorManager says: empty lists, no default sensor, a queue that never has events. |
+
+`ANativeActivity.env` and `.vm` are the System V JNIEnv and JavaVM the app's
+JNI functions get; `clazz` is the activity. The library is opened as
+`System.loadLibrary` opens it, one image for each file, and stays loaded. The
+state `onSaveInstanceState` returns is freed with the `free` of the C library
+the app uses. The window is an `ANativeWindow` over the activity's own Surface
+(`Window.takeSurface`), so EGL and OpenGL ES draw into it as into a
+SurfaceView's; `surfaceChanged` with the same Surface keeps the window
+(`is_surface` in `ndk_windows.h`), so the app keeps its EGL surface.
+
+Not given: `AChoreographer_*` (a native game's loop waits in
+`eglSwapBuffers` or its Looper), and `AInputEvent_toJava` (not in the NDK's
+libandroid at API 35). Fixture: `samples/art-native-activity`, built by
+`scripts/native-activity-fixture.py` with the NDK's own `native_app_glue`, and
+played by `scripts/native-activity-windows-tests.py`.
+
 ## Not in this step
 
-AArch64 libraries on x64 (binary translation), `libandroid` window/input
-(NativeActivity in ART apps), Vulkan/GLES (A5), seccomp, signals beyond what
-ART needs.
+AArch64 libraries on x64 (binary translation), Vulkan, seccomp, signals beyond
+what ART needs.
 
 ## Real app: KeePassDroid (run 47758031360, 7 December 2026)
 

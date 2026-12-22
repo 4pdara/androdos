@@ -51,6 +51,8 @@ std::unique_ptr<MotionEvent> make_pointer_event(int32_t device_id,uint32_t sourc
 // The axis value of a pointer in a sample (history index; history_size() is
 // the current sample), through the event transform as getHistoricalAxisValue.
 float axis_value(const MotionEvent& event,int32_t axis,size_t pointer,size_t history);
+// The same through the raw transform, as getHistoricalRawAxisValue.
+float raw_axis_value(const MotionEvent& event,int32_t axis,size_t pointer,size_t history);
 // The native MotionEvent of a Java MotionEvent (null when disposed).
 MotionEvent* native_event(JNIEnv* env,jobject event);
 // android_view_MotionEvent_obtainFromNative: a Java MotionEvent owning event.
