@@ -23,9 +23,19 @@ From outside:
   without an answer it may ask again; No is kept and not asked about again; Yes
   is held, but not from a click in the question's first second; a decision
   taken back in the engine's file, as the manager writes it, is seen while the
-  app runs. No device is opened here.
+  app runs. No device is opened here;
+- a fourth run shows notifications (art/framework/ACTIVITY-HOST.md,
+  "Notifications"): none before the user's Yes; what the engine gave Windows is
+  read from the folder ANDRODOS_NOTIFICATIONS_TEST names, where a file also
+  does what the user's click and dismissal do. Whether this Windows showed them
+  is recorded, not required;
+- a fifth run copies and pastes with this script as the other program
+  ("The clipboard" there): text both ways, a sensitive text with Windows'
+  formats that keep it out of the history, a text of another program marked so,
+  nothing read or written while another window is in front, no log of a text.
 """
 import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
+import xml.etree.ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +66,11 @@ SHOWN_NAME = 'בדיקת התקנים'
 DEVICE_WORDS = {'microphone': ('microphone', 'במיקרופון'), 'camera': ('camera', 'במצלמה'), 'location': ('location', 'במיקום')}
 
 
+NOTICE_CHECKS = ['notices_unasked', 'notices_closed', 'notices_allowed', 'notices_posted', 'notices_updated', 'notices_clicked', 'notices_dismissed',
+                 'notices_end', 'notices_off']
+SW_MINIMIZE = 6
+
+
 def app_windows(dialogs):
     """The visible desktop windows of the app (its window class)."""
     found = []
@@ -76,8 +91,8 @@ def message_text(dialogs, box):
     return '\n'.join(texts)
 
 
-def start(engine, runtime, apk, framework, root, gpu=None):
-    env = {k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}
+def start(engine, runtime, apk, framework, root, gpu=None, extra={}):
+    env = {**{k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}, **extra}
     if gpu:
         env['ANDRODOS_GPU'] = gpu
     proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID, '--window', 'auto'],
@@ -162,6 +177,268 @@ def devices_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, 
         for reader in readers:
             reader.join(30)
         (out / 'devices.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+
+
+def windows_notifications(name):
+    """The app's notifications in Windows' own list, as another program reads it."""
+    script = ("$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]; "
+              "@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('%s')).Count" % name)
+    try:
+        r = subprocess.run(['powershell.exe', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
+        return (r.stdout + r.stderr).strip()[:300]
+    except (OSError, subprocess.SubprocessError) as error:
+        return str(error)[:300]
+
+
+def registered_name(name):
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Software\\Classes\\AppUserModelId\\' + name) as key:
+            return {value: winreg.QueryValueEx(key, value)[0] for value in ('DisplayName', 'IconUri', 'CustomActivator')}
+    except OSError:
+        return None
+
+
+def notices_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need):
+    """The fourth run: the app's notifications, answered, clicked and dismissed as a user does."""
+    home, record, name = root / APP_ID, {}, 'AndroDos.App.' + APP_ID
+    result['notifications'] = record
+    kept = home / 'notifications.txt'
+    (files / 'devices').unlink(missing_ok=True)
+    (files / 'notices').write_text('')
+    (home / 'app-name.txt').write_text(SHOWN_NAME + '\n' + APP_ID + '\n', encoding='utf-8')
+    given = Path(tempfile.mkdtemp(prefix='AndroDos notifications '))
+    need(not kept.exists(), 'a decision about notifications before any question')
+    proc, output, readers = start(engine, runtime, apk, framework, root, extra={'ANDRODOS_NOTIFICATIONS_TEST': str(given)})
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def shown():
+        """What Windows was given and still has, by number: the lines of each."""
+        found = {}
+        for file in given.glob('*.xml'):
+            try:
+                toast = xml.etree.ElementTree.fromstring(file.read_text(encoding='utf-8'))
+            except OSError:  # replaced at this moment
+                continue
+            lines = toast.findall('./visual/binding/text')
+            found[int(file.stem)] = [line.text or '' for line in lines if not line.get('placement')]
+        return found
+
+    def number(text):
+        return next((key for key, lines in shown().items() if lines[0].startswith(text)), None)
+
+    def question(button):
+        box = dialogs.wait(proc.pid, 120) if alive() else None
+        need(box, 'no question about notifications')
+        if not box:
+            return
+        text = message_text(dialogs, box)
+        record.setdefault('questions', []).append(text)
+        need(('notifications' in text or 'התראות' in text) and SHOWN_NAME in text and APP_ID in text, 'the question about notifications: %r' % text)
+        time.sleep(1.5)  # Yes cannot be pressed in the first second
+        if button is None:
+            dialogs.user.PostMessageW(box, pick.WM_CLOSE, 0, 0)
+        else:
+            dialogs.user.PostMessageW(dialogs.user.GetDlgItem(box, button), BM_CLICK, 0, 0)
+        need(dialogs.gone(box, 30), 'the question about notifications stayed open')
+
+    try:
+        question(None)
+        need(wait(lambda: said('notices_closed') or not alive(), 60) and not kept.exists(), 'a closed question was kept, or not answered')
+        need(not shown(), 'notifications before the user agreed: %r' % shown())
+        question(IDYES)
+        need(wait(lambda: said('notices_allowed') or not alive(), 60) and kept.is_file() and kept.read_bytes() == b'notifications=allowed\n', 'Yes was not kept')
+        need(wait(lambda: number('MARK service') or not alive(), 60), 'the service\'s notification was not shown')
+        need(wait(lambda: said('notices_updated') or not alive(), 60) and said('notices_updated'), 'no end of posting')
+        again = wait(lambda: number('MARK <b>one</b> & "two" again') or not alive(), 30)
+        time.sleep(3)  # what is cancelled is gone
+        record['name'] = registered_name(name)
+        need(record['name'] and record['name']['DisplayName'] == SHOWN_NAME and Path(record['name']['IconUri']).is_file(), 'the name for Windows: %r' % record['name'])
+        record['windows_list'] = windows_notifications(name)
+        now = shown()
+        record['shown'] = {key: [line[:60] for line in lines] for key, lines in now.items()}
+        need(sorted(lines[0][:13] for lines in now.values()) == ['MARK <b>one</', 'MARK long xxx', 'MARK transfer'], 'shown: %r' % record['shown'])
+        chat, long_one = number('MARK <b>one</b>'), number('MARK long')
+        need(again and chat and now[chat] == ['MARK <b>one</b> & "two" again', 'שלום שני\u202e\nand a second line'], 'the text as Windows gets it: %r' % now.get(chat))
+        need(long_one and len(now[long_one][0]) <= 201 and len(now[long_one][1]) <= 1001, 'a long text was not cut')
+        # The click brings the window back and reaches the app; the dismissal too.
+        window = ui.window(5)
+        if window:
+            dialogs.user.ShowWindow(window, SW_MINIMIZE)
+            need(wait(lambda: dialogs.user.IsIconic(window), 10), 'the window was not minimized')
+        (given / ('click-%s' % chat)).write_text('')
+        need(wait(lambda: said('notices_clicked') or not alive(), 60) and said('notices_clicked'), 'the click did not reach the app')
+        need(window and wait(lambda: not dialogs.user.IsIconic(window), 10), 'the click did not bring the window back')
+        (given / ('dismiss-%s' % long_one)).write_text('')
+        need(wait(lambda: said('notices_end') or not alive(), 60) and said('notices_end'), 'the dismissal did not reach the app')
+        kept.write_bytes(b'notifications=denied\n')  # as AppNotifications.Set writes it
+        need(wait(lambda: said('notices_off') or not alive(), 180) and said('notices_off'), 'the app did not see its notifications turned off')
+        need(wait(lambda: not shown(), 10), 'left after they were turned off: %r' % shown())
+        time.sleep(2)
+        need(not shown(), 'shown while off: %r' % shown())
+        report = record['report'] = pick.read_report(files / 'apps.txt')
+        for check in NOTICE_CHECKS:
+            need(report.get(check) == 'ok', '%s: %r' % (check, report.get(check)))
+        window = ui.window(5)
+        if window and alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the notifications run ended with %r' % proc.returncode)
+        need(registered_name(name) is None, 'the name for Windows is left after the run')
+        stderr = output.get('stderr', '')
+        lines = record['lines'] = [l[l.index('ANDRODOS_NOTIFICATIONS'):][:200].strip() for l in stderr.splitlines() if 'ANDRODOS_NOTIFICATIONS' in l]
+        # Whether this Windows showed them: evidence only, a server image may have them off.
+        record['windows_took_them'] = not any('not shown' in l or 'windows setting' in l or 'error=' in l for l in lines)
+        need([l.split('=')[1] for l in lines if ' question=' in l] == ['dismissed', 'allowed'], 'the engine asked: %r' % lines)
+        popups = {l.split('key=')[1].split()[0]: 'popup=1' in l for l in reversed(lines) if ' show key=' in l}
+        need(popups.get(str(chat)) and popups.get(str(long_one)) and list(popups.values()).count(True) == 2, 'popups: %r' % lines)
+        need('MARK' not in stderr and 'ראשון' not in stderr and SHOWN_NAME not in stderr, 'a notification\'s text is in the engine\'s log')
+    finally:
+        for left in dialogs.of_process(proc.pid) if alive() else []:
+            dialogs.user.PostMessageW(left, pick.WM_CLOSE, 0, 0)
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'notifications.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        shutil.rmtree(given, ignore_errors=True)
+
+
+class Clipboard:
+    """Windows' clipboard, as another program uses it."""
+    TEXT = 13
+    PRIVATE = ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard']
+
+    def __init__(self):
+        from ctypes import wintypes as w
+        self.user, self.kernel = ctypes.WinDLL('user32', use_last_error=True), ctypes.WinDLL('kernel32', use_last_error=True)
+        self.user.OpenClipboard.argtypes = [w.HWND]
+        self.user.GetClipboardData.restype = ctypes.c_void_p
+        self.user.SetClipboardData.argtypes, self.user.SetClipboardData.restype = [w.UINT, ctypes.c_void_p], ctypes.c_void_p
+        self.user.RegisterClipboardFormatW.argtypes = [w.LPCWSTR]
+        self.user.GetForegroundWindow.restype = w.HWND
+        self.user.SetForegroundWindow.argtypes = [w.HWND]
+        self.user.DestroyWindow.argtypes = [w.HWND]
+        self.user.CreateWindowExW.restype = w.HWND
+        self.user.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [ctypes.c_int] * 4 + [w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+        self.kernel.GlobalAlloc.argtypes, self.kernel.GlobalAlloc.restype = [w.UINT, ctypes.c_size_t], ctypes.c_void_p
+        for name in ('GlobalLock', 'GlobalUnlock', 'GlobalSize'):
+            getattr(self.kernel, name).argtypes = [ctypes.c_void_p]
+        self.kernel.GlobalLock.restype, self.kernel.GlobalSize.restype = ctypes.c_void_p, ctypes.c_size_t
+        # Another program's window: what is in front while the app is not.
+        self.window = self.user.CreateWindowExW(0, 'STATIC', 'Another program', 0x10CF0000, 20, 20, 300, 200, None, None, None, None)
+        require(self.window, 'no window of another program')
+
+    def front(self, h):
+        """The window in front, as after a click on it. A key press lets this process choose."""
+        for _ in range(20):
+            if self.user.GetForegroundWindow() == h:
+                return True
+            self.user.keybd_event(0x12, 0, 0, 0)
+            self.user.SetForegroundWindow(h)
+            self.user.keybd_event(0x12, 0, 2, 0)
+            time.sleep(0.25)
+        return self.user.GetForegroundWindow() == h
+
+    def _open(self):
+        require(wait(lambda: self.user.OpenClipboard(self.window), 10), 'the clipboard is held by another program')
+
+    def write(self, text, private=False, other=False):
+        self._open()
+        try:
+            require(self.user.EmptyClipboard(), 'EmptyClipboard')
+            data = [(self.user.RegisterClipboardFormatW('AndroDos test'), b'not text')] if other else [(self.TEXT, (text + '\0').encode('utf-16-le'))]
+            data += [(self.user.RegisterClipboardFormatW(name), bytes(4)) for name in self.PRIVATE[1:]] if private else []
+            for number, value in data:
+                memory = self.kernel.GlobalAlloc(2, len(value))
+                ctypes.memmove(self.kernel.GlobalLock(memory), value, len(value))
+                self.kernel.GlobalUnlock(memory)
+                require(self.user.SetClipboardData(number, memory), 'SetClipboardData')
+        finally:
+            self.user.CloseClipboard()
+
+    def _bytes(self, number):
+        memory = self.user.GetClipboardData(number) if self.user.IsClipboardFormatAvailable(number) else None
+        if not memory:
+            return None
+        value = ctypes.string_at(self.kernel.GlobalLock(memory), self.kernel.GlobalSize(memory))
+        self.kernel.GlobalUnlock(memory)
+        return value
+
+    def read(self):
+        """The text (or None), and the first number in each format that keeps it private (or None)."""
+        self._open()
+        try:
+            text = self._bytes(self.TEXT)
+            marks = [self._bytes(self.user.RegisterClipboardFormatW(name)) for name in self.PRIVATE]
+        finally:
+            self.user.CloseClipboard()
+        return text and text.decode('utf-16-le').split('\0')[0], [value and int.from_bytes(value[:4], 'little') for value in marks]
+
+    def close(self):
+        self._open()
+        self.user.EmptyClipboard()
+        self.user.CloseClipboard()
+        self.user.DestroyWindow(self.window)
+
+
+def clips_run(engine, runtime, apk, framework, root, files, ui, out, result, need):
+    """The fifth run: copy and paste between the app and another program (this script)."""
+    record = result['clipboard'] = {}
+    (files / 'notices').unlink(missing_ok=True)
+    (files / 'clips').write_text('')
+    plain, none = [None] * 3, (None, [None] * 3)
+    clipboard = Clipboard()
+    clipboard.write('windows ראשון\r\nשורה שנייה')
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def step(name, window, want):
+        """One step of the app with this window in front, and Windows' clipboard after it."""
+        need(clipboard.front(window), '%s: the window did not come to the front' % name)
+        (files / ('clip-' + name)).write_text('')
+        need(wait(lambda: said('clip_' + name) or not alive(), 30) and said('clip_' + name) == 'ok', 'clipboard %s: %r' % (name, said('clip_' + name)))
+        time.sleep(0.5)
+        found = record[name] = clipboard.read()
+        need(tuple(found) == want, 'Windows\' clipboard after %s: %r' % (name, found))
+
+    try:
+        window = ui.window(420)
+        require(window, 'no app window for the clipboard')
+        time.sleep(2)
+        step('read', window, ('app שלום\r\nline two', plain))
+        step('own', window, ('app secret סוד', [0, 0, 0]))
+        clipboard.write('windows password', private=True)
+        step('sensitive', window, ('windows password', [None, 0, 0]))
+        clipboard.write('', other=True)
+        step('other', window, none)
+        clipboard.write('windows not for the background')
+        step('background', clipboard.window, ('windows not for the background', plain))
+        clipboard.write('x' * 1000001)
+        step('large', window, none)
+        record['report'] = pick.read_report(files / 'apps.txt')
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the clipboard run ended with %r' % proc.returncode)
+        stderr = output.get('stderr', '')
+        need(not any(text in stderr for text in ('שורה שנייה', 'line two', 'app secret', 'windows password', 'from the background', 'not for the background', 'xxxxxxxx')),
+             'a copied text is in the engine\'s log')
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'clipboard.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        clipboard.close()
 
 
 def main():
@@ -322,6 +599,8 @@ def main():
         need('ANDRODOS_APP_KILLED_ITSELF signal=9' in second_output.get('stderr', ''), 'the app did not end its own process')
         need(result['reopened'] and second.returncode == 0, 'run again at once: opened %r exit %r' % (result['reopened'], second.returncode))
         devices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
+        notices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
+        clips_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}

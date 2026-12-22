@@ -78,9 +78,13 @@ re-run the failed job (the test now tells them apart, on the branch).
 (written by separate agents; one full gate and windows.yml after all are merged):
 - Merged: the user's decision per app and device (art/framework/DEVICE-ACCESS.md),
   old apps (v1 signature, permissions held from installation, StrictJarFile;
-  scripts/old-app-windows-tests.py) and location (art/framework/LOCATION-HOST.md).
-- Being written: microphone; camera (beta 8); notifications, clipboard and WebView
-  dialogs; LocalSocket, NativeActivity and PdfRenderer.
+  scripts/old-app-windows-tests.py), location (art/framework/LOCATION-HOST.md),
+  app notifications as Windows toasts, the clipboard both ways
+  (art/framework/ACTIVITY-HOST.md) and web page dialogs (WEBVIEW-HOST.md). On a
+  hosted runner read `windows_took_them` in the report: a green run alone does not
+  prove that Windows showed a toast.
+- Being written: microphone; camera (beta 8); LocalSocket, NativeActivity and
+  PdfRenderer.
 - Open: org.apache.http.legacy is absent (apps for API 27 or older that rely on it
   fail with NoClassDefFoundError; needs a pinned AOSP input). The privacy text
   (docs/legal/PRIVACY-DEVICES-DRAFT.he.md) needs a lawyer before publishing.

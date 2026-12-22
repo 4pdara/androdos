@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.webview;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -30,6 +32,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewRootImpl;
 import android.view.ViewTreeObserver;
+import android.view.WindowManager;
+import android.view.WindowManagerGlobal;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
@@ -39,6 +43,9 @@ import android.view.inputmethod.InputConnection;
 import android.webkit.ConsoleMessage;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.JsDialogHelper;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
@@ -67,8 +74,10 @@ import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -314,6 +323,10 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         int ox = (int) window[1], oy = (int) window[2];
         int[] g = {location[0] + ox, location[1] + oy, webView.getWidth(), webView.getHeight(),
             visible.left + ox, visible.top + oy, visible.right + ox, visible.bottom + oy, shown ? 1 : 0};
+        if (shown) {
+            g = withCover(g, window[0]);
+        }
+        covered = g.length > 9;
         if (!create(window[0], g)) {
             synchronized (this) {
                 if (!Arrays.equals(g, geometry) || place != window[0]) {
@@ -323,6 +336,60 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                 }
             }
         }
+    }
+
+    /** Whether a window of the app is over the page (the UI thread's). */
+    private boolean covered;
+    private int coverChecks;
+
+    /**
+     * Nothing of this view changes when a dialog or a popup opens over it, but
+     * its window loses the focus once the other has drawn, and gets it back.
+     */
+    private final Runnable coverCheck = new Runnable() {
+        @Override public void run() {
+            covered = false;
+            updateBounds();
+            if (covered || --coverChecks > 0) {
+                handler.postDelayed(this, 100);
+            }
+        }
+    };
+
+    /** {@code g} with the app's windows shown over the page in the same activity's window (ADW_OP_BOUNDS). */
+    private int[] withCover(int[] g, long window) {
+        Rect page = new Rect(g[4], g[5], g[6], g[7]);
+        View own = webView.getRootView();
+        List<Integer> found = new ArrayList<>();
+        boolean above = false, modal = false;
+        for (View other : WindowManagerGlobal.getInstance().getWindowViews()) {  // in the order they were added
+            if (other == own) {
+                above = true;
+                continue;
+            }
+            ViewRootImpl root = above && other.isShown() ? other.getViewRootImpl() : null;
+            SurfaceControl layer = root != null ? root.getSurfaceControl() : null;
+            long[] place = layer != null && layer.isValid() ? WebView2Native.nativeWindow(layer) : null;
+            if (place == null || place[0] != window || found.size() >= 48) {  // a command takes 64 numbers
+                continue;
+            }
+            int x = (int) place[1], y = (int) place[2];
+            if (Rect.intersects(page, new Rect(x, y, x + other.getWidth(), y + other.getHeight()))) {
+                Collections.addAll(found, x, y, x + other.getWidth(), y + other.getHeight());
+                int flags = other.getLayoutParams() instanceof WindowManager.LayoutParams ? ((WindowManager.LayoutParams) other.getLayoutParams()).flags : 0;
+                modal |= (flags & (WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)) == 0;
+            }
+        }
+        if (found.isEmpty()) {
+            return g;
+        }
+        int[] all = Arrays.copyOf(g, 10 + found.size());
+        all[9] = modal ? 1 : 0;
+        for (int i = 0; i < found.size(); i++) {
+            all[10 + i] = found.get(i);
+        }
+        return all;
     }
 
     /** The view's window (HWND), 0 while it has none. */
@@ -594,8 +661,11 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         // does not reach these calls): where it blocks the provider's address,
         // which happens before anything is sent, the call goes to the same path
         // under the page's own address, unless a service worker would get it.
+        // Where that is blocked too, it goes as a prompt() the provider answers
+        // itself (interfacePrompt), in parts.
         String script = "(function(){var B=" + JSONObject.quote(BRIDGE) + ",P=" + JSONObject.quote("/" + BRIDGE_PATH)
                 + ",N=" + JSONObject.quote(name) + ",M=" + new JSONArray(methods).toString()
+                + ",K=" + JSONObject.quote(promptKey) + ",Q=window.prompt"
                 + ",X=window.XMLHttpRequest,U=null,o={};"
                 + "function call(u,m,a){var x=new X();"
                 + "x.open('POST',u+encodeURIComponent(N)+'/'+encodeURIComponent(m),false);"
@@ -603,10 +673,17 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                 + "x.send(a);return x.responseText;}"
                 + "function own(){try{var s=navigator.serviceWorker;return /^https?:$/.test(location.protocol)"
                 + "&&!(s&&s.controller)?location.protocol+'//'+location.host+P:null;}catch(e){return null;}}"
+                + "function ask(m,a){var I=Math.random().toString(36).slice(2),i=0;"
+                + "a=a.replace(/[\\u007f-\\uffff]/g,function(c){return '\\\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4);});"
+                + "for(;a.length-i>" + PROMPT_PART + ";i+=" + PROMPT_PART + ")if(Q.call(window,K+'+'+I,a.substr(i," + PROMPT_PART + "))===null)return null;"
+                + "return Q.call(window,K+'='+I+'/'+encodeURIComponent(N)+'/'+encodeURIComponent(m),a.substr(i));}"
+                + "function other(m,a,e){var O=own(),t;"
+                + "if(O&&O!==B)try{t=call(O,m,a);U=O;return t;}catch(x){}"
+                + "t=ask(m,a);if(t===null)throw e;U=K;return t;}"
                 + "M.forEach(function(m){o[m]=function(){"
                 + "var a=JSON.stringify(Array.prototype.slice.call(arguments)),t;"
-                + "if(U)t=call(U,m,a);else try{t=call(B,m,a);U=B;}"
-                + "catch(e){var O=own();if(!O||O===B)throw e;t=call(O,m,a);U=O;}"
+                + "if(U===K){t=ask(m,a);if(t===null)throw new Error('Not available now');}"
+                + "else if(U)t=call(U,m,a);else try{t=call(B,m,a);U=B;}catch(e){t=other(m,a,e);}"
                 + "var r=JSON.parse(t);if(r.e!==undefined)throw new Error(r.e);return r.u?undefined:r.v;};});"
                 + "try{Object.defineProperty(window,N,{value:o,configurable:true,writable:true});}catch(e){window[N]=o;}})();";
         send(WebView2Native.OP_DOCUMENT_SCRIPT, scriptId, script, null, null, null, null);
@@ -697,7 +774,113 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     }
 
     private void bridgeCall(long requestId, String target, byte[] body) {
-        String rest = target.substring(bridgeAt(target));
+        String result = interfaceCall(target.substring(bridgeAt(target)), body == null ? "[]" : new String(body, StandardCharsets.UTF_8));
+        respond(requestId, 200, "OK", "Content-Type: application/json; charset=utf-8\nAccess-Control-Allow-Origin: *\nCache-Control: no-store\n",
+                result.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Characters of a call in one prompt(): Chromium cuts a dialog's message at 10240, and could cut this text so. */
+    private static final int PROMPT_PART = 8000;
+    /** What one call may be in all, as a request's body is limited (8 MB). */
+    private static final int PROMPT_MOST = 8 << 20;
+    /** Not to be met by a page's own prompt(). A page that learns it can only make the calls it can make anyway. */
+    private final String promptKey = BRIDGE_PATH + Long.toHexString(new SecureRandom().nextLong()) + "/";
+    private final Map<String, StringBuilder> promptParts = new HashMap<>();  // the JavaBridge thread's
+
+    /**
+     * A JavaScript interface call that came as a prompt(), where the page's policy
+     * lets no request through: "+id" with a part of the arguments, "=id/name/method"
+     * with the last. False for a prompt of the page.
+     */
+    private boolean interfacePrompt(final long dialogId, final String message, final String text) {
+        if (message == null || !message.startsWith(promptKey)) {
+            return false;
+        }
+        Handler bridge = Engine.bridgeThread();
+        if (bridge == null || message.length() == promptKey.length()) {
+            answerDialog(dialogId, false, null);
+            return true;
+        }
+        bridge.post(new Runnable() {
+            @Override public void run() {
+                boolean last = message.charAt(promptKey.length()) == '=';
+                String rest = message.substring(promptKey.length() + 1);
+                int slash = last ? rest.indexOf('/') : rest.length();
+                String call = rest.substring(0, Math.max(slash, 0));
+                StringBuilder parts = promptParts.remove(call);
+                if (parts == null) {
+                    parts = new StringBuilder();
+                }
+                parts.append(text == null ? "" : text);
+                if (parts.length() > PROMPT_MOST || slash < 0) {
+                    answerDialog(dialogId, false, null);
+                } else if (last) {
+                    answerDialog(dialogId, true, interfaceCall(rest.substring(slash + 1), parts.toString()));
+                } else {
+                    if (promptParts.size() >= 16) {
+                        promptParts.clear();  // of pages that went away in the middle
+                    }
+                    promptParts.put(call, parts);
+                    answerDialog(dialogId, true, "");
+                }
+            }
+        });
+        return true;
+    }
+
+    private void answerDialog(long dialogId, boolean ok, String text) {
+        WebView2Native.command(id, WebView2Native.OP_DIALOG, dialogId, ok ? text : null, null, null, new int[] {ok ? 1 : 0}, null, 0);
+    }
+
+    /**
+     * alert(), confirm(), prompt() and the question before a page is left: the
+     * app's WebChromeClient decides, else Android's own dialog shows (as the
+     * WebView of a phone: without a client, or outside an activity, cancelled).
+     */
+    private void jsDialog(final long dialogId, final int type, String page, String message, String text) {
+        WebChromeClient to = chrome;
+        if (to == null) {
+            answerDialog(dialogId, false, null);
+            return;
+        }
+        JsPromptResult result = new JsPromptResult(new JsResult.ResultReceiver() {
+            private boolean done;
+
+            @Override public void onJsResultComplete(JsResult r) {
+                synchronized (this) {
+                    if (done) {
+                        return;
+                    }
+                    done = true;
+                }
+                String entered = type == JsDialogHelper.PROMPT ? ((JsPromptResult) r).getStringResult() : null;
+                answerDialog(dialogId, r.getResult(), entered == null && type == JsDialogHelper.PROMPT ? "" : entered);
+            }
+        });
+        String at = toAndroid(page);
+        boolean handled;
+        switch (type) {
+            case JsDialogHelper.ALERT: handled = to.onJsAlert(webView, at, message, result); break;
+            case JsDialogHelper.CONFIRM: handled = to.onJsConfirm(webView, at, message, result); break;
+            case JsDialogHelper.PROMPT: handled = to.onJsPrompt(webView, at, message, text, result); break;
+            default: handled = to.onJsBeforeUnload(webView, at, message, result); break;
+        }
+        if (handled) {
+            return;
+        }
+        Context activity = context;
+        while (activity instanceof ContextWrapper && !(activity instanceof Activity)) {
+            activity = ((ContextWrapper) activity).getBaseContext();
+        }
+        if (activity instanceof Activity && webView.isAttachedToWindow() && !((Activity) activity).isFinishing()) {
+            new JsDialogHelper(result, type, text, message, at).showDialog(activity);
+        } else {
+            result.cancel();
+        }
+    }
+
+    /** {@code rest}: the object's name and the method's, encoded; {@code json}: the arguments. Its result, as the page's script reads it. */
+    private String interfaceCall(String rest, String json) {
         int slash = rest.indexOf('/');
         String result;
         try {
@@ -713,7 +896,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             if (object == null) {
                 throw new IllegalStateException("Object " + name + " is not injected");
             }
-            JSONArray args = new JSONArray(body == null ? "[]" : new String(body, StandardCharsets.UTF_8));
+            JSONArray args = new JSONArray(json);
             boolean annotated = context.getApplicationInfo().targetSdkVersion >= 17;
             Method found = null;
             for (Method m : object.getClass().getMethods()) {
@@ -760,8 +943,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             }
             result = out.toString();
         }
-        respond(requestId, 200, "OK", "Content-Type: application/json; charset=utf-8\nAccess-Control-Allow-Origin: *\nCache-Control: no-store\n",
-                result.getBytes(StandardCharsets.UTF_8));
+        return result;
     }
 
     private static Object convert(Object value, Class<?> type) {
@@ -1024,6 +1206,22 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     void event(final int kind, final long eventId, final String s1, final String s2, final String s3, final int[] ints, final byte[] bytes) {
         if (kind == WebView2Native.EVENT_REQUEST) {
             request(eventId, s1, s2, s3, ints, bytes);
+            return;
+        }
+        if (kind == WebView2Native.EVENT_DIALOG) {
+            final int type = ints != null && ints.length > 0 ? ints[0] : JsDialogHelper.ALERT;
+            if (type == JsDialogHelper.PROMPT && interfacePrompt(eventId, s2, s3)) {
+                return;
+            }
+            handler.post(new Runnable() {
+                @Override public void run() {
+                    if (destroyed) {
+                        answerDialog(eventId, false, null);
+                    } else {
+                        jsDialog(eventId, type, s1, s2, s3);
+                    }
+                }
+            });
             return;
         }
         handler.post(new Runnable() {
@@ -1581,6 +1779,9 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         if (webView.hasFocus()) {
             send(WebView2Native.OP_FOCUS, 0, null, null, null, new int[] {hasWindowFocus ? 1 : 0}, null);
         }
+        handler.removeCallbacks(coverCheck);
+        coverChecks = 10;
+        handler.post(coverCheck);
     }
     @Override public void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
         send(WebView2Native.OP_FOCUS, 0, null, null, null, new int[] {focused ? 1 : 0}, null);

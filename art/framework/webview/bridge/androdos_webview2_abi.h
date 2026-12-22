@@ -55,7 +55,9 @@ typedef const AdwBridge* (*AdwBridgeEntry)(uint32_t abi_version, AdwEventSink si
 enum {
     // s1 runtime folder, s2 user data folder, s3 package name (X-Requested-With)
     ADW_OP_INIT = 1,
-    // window parent HWND; ints x, y, width, height, clip left, top, right, bottom, visible
+    // window parent HWND; ints x, y, width, height, clip left, top, right, bottom, visible;
+    // then, when windows of the app (dialogs, popups) are over the view: 1 if one takes the
+    // touches outside it, and left, top, right, bottom of each
     ADW_OP_CREATE = 2,
     ADW_OP_BOUNDS = 3,
     // s1 url; s2 extra request headers ("Name: value\r\n"...); s3 method; bytes body;
@@ -82,6 +84,7 @@ enum {
     ADW_OP_BACKGROUND = 16,       // ints[0] ARGB
     ADW_OP_TEST_SPAWN = 17,       // tests only: start a non-WebView2 child -> ADW_EVENT_TEST
     ADW_OP_FOCUS = 18,            // ints[0] 1 give the page keyboard focus
+    ADW_OP_DIALOG = 19,           // id; ints[0] 1 OK, 0 cancel; s1 the text of a prompt
 };
 
 // Events (bridge -> engine).
@@ -104,6 +107,9 @@ enum {
     ADW_EVENT_SOURCE = 16,        // s1 url (SourceChanged)
     ADW_EVENT_LOADING = 17,       // ints[0] progress 0..100 (estimated from navigation events)
     ADW_EVENT_DOWNLOAD = 18,      // s1 url; s2 "mime\ncontent disposition"; ints[0] length (the download is cancelled)
+    // id; s1 url; s2 message; s3 a prompt's default text; ints[0] 1 alert, 2 confirm, 3 prompt,
+    // 4 beforeunload. The page waits for ADW_OP_DIALOG
+    ADW_EVENT_DIALOG = 19,
 };
 
 #ifdef __cplusplus

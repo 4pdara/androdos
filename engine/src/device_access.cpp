@@ -68,7 +68,22 @@ LRESULT CALLBACK hold_yes(int code, WPARAM window, LPARAM parameter) {
     return CallNextHookEx(nullptr, code, window, parameter);
 }
 
-// The app as the manager knows it, never as it calls itself while it runs.
+std::wstring question(const std::wstring& app, Device device) {
+    const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4"};
+    const wchar_t* const english[] = {L"microphone", L"location", L"camera"};
+    const size_t i = static_cast<size_t>(device);
+    if (PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_HEBREW)
+        return L"This app asks to use this PC's " + std::wstring(english[i]) + L":\n\n" + app +
+            L"\n\nAllow it? Yes and No are kept, and you can change them in AndroDos, in the app's details. Cancel: not now.";
+    // "The app asks to use this PC's <device>: ... Allow it? ..."
+    return L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 " + std::wstring(hebrew[i]) +
+        L" \u05E9\u05DC \u05D4\u05DE\u05D7\u05E9\u05D1:\n\n" + app +
+        L"\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
+        L"\u05D1\u2011AndroDos, \u05D1\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4. \u05D1\u05D9\u05D8\u05D5\u05DC: \u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5.";
+}
+
+}  // namespace
+
 std::wstring app_name(const std::filesystem::path& home) {
     char buffer[1024];
     DWORD count = 0;
@@ -87,21 +102,15 @@ std::wstring app_name(const std::filesystem::path& home) {
     return (name.empty() || name == package ? std::wstring() : name + L"\n") + L"\u202A" + package + L"\u202C";  // left to right
 }
 
-std::wstring question(const std::wstring& app, Device device) {
-    const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4"};
-    const wchar_t* const english[] = {L"microphone", L"location", L"camera"};
-    const size_t i = static_cast<size_t>(device);
-    if (PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_HEBREW)
-        return L"This app asks to use this PC's " + std::wstring(english[i]) + L":\n\n" + app +
-            L"\n\nAllow it? Yes and No are kept, and you can change them in AndroDos, in the app's details. Cancel: not now.";
-    // "The app asks to use this PC's <device>: ... Allow it? ..."
-    return L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 " + std::wstring(hebrew[i]) +
-        L" \u05E9\u05DC \u05D4\u05DE\u05D7\u05E9\u05D1:\n\n" + app +
-        L"\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
-        L"\u05D1\u2011AndroDos, \u05D1\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4. \u05D1\u05D9\u05D8\u05D5\u05DC: \u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5.";
+int ask_user(const std::wstring& text, const std::wstring& title) {
+    yes_held = false;
+    const HHOOK hook = SetWindowsHookExW(WH_CBT, hold_yes, nullptr, GetCurrentThreadId());
+    const bool rtl = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
+    const int answer = MessageBoxW(nullptr, text.c_str(), title.c_str(),
+                                   MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST | (rtl ? MB_RTLREADING | MB_RIGHT : 0));
+    if (hook) UnhookWindowsHookEx(hook);
+    return answer;
 }
-
-}  // namespace
 
 DeviceDecision device_decision(const std::filesystem::path& home, Device device) {
     const HANDLE file = open_file(home, false);
@@ -122,13 +131,7 @@ DeviceDecision ask_device(const std::filesystem::path& home, Device device, cons
     const char* result = "limited";
     DeviceDecision decision = DeviceDecision::Denied;
     if (dismissals < kMostDismissals) {
-        yes_held = false;
-        const HHOOK hook = SetWindowsHookExW(WH_CBT, hold_yes, nullptr, GetCurrentThreadId());
-        const bool rtl = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
-        const int answer = MessageBoxW(nullptr, question(app_name(home), device).c_str(), title.c_str(),
-                                       MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST |
-                                           (rtl ? MB_RTLREADING | MB_RIGHT : 0));
-        if (hook) UnhookWindowsHookEx(hook);
+        const int answer = ask_user(question(app_name(home), device), title);
         if (answer == IDYES || answer == IDNO) {
             const DeviceDecision chosen = answer == IDYES ? DeviceDecision::Allowed : DeviceDecision::Denied;
             const bool kept = keep(home, device, chosen);

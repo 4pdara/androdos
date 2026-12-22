@@ -115,6 +115,14 @@ public class AppsActivity extends Activity {
             Microphone.start(this, microphone.length() > 0);
             return;
         }
+        if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
+            Notices.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "clips").exists()) {  // the fifth run
+            Clips.start(this);
+            return;
+        }
         TextView view = new TextView(this);
         view.setText("App patterns");
         view.setTextColor(Color.WHITE);
@@ -151,11 +159,19 @@ public class AppsActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int request, String[] names, int[] results) {
-        if (request == Microphone.REQUEST) {
+        if (request == Notices.DISMISSED || request == Notices.ALLOWED) {
+            Notices.result(this, request, results);
+        } else if (request == Microphone.REQUEST) {
             Microphone.result(this, results);
-            return;
+        } else {
+            Devices.result(this, request, results);
         }
-        Devices.result(this, request, results);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        Notices.opened(this, intent);
     }
 
     @Override

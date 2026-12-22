@@ -24,7 +24,8 @@ import java.util.List;
  * 49181225572: Fossify Gallery, Etar, Fossify Launcher).
  *
  * <p>For the microphone, location and camera the Windows user is asked, once
- * per app and device, in the engine's own dialog ({@link HostDeviceAccess});
+ * per app and device, in the engine's own dialog ({@link HostDeviceAccess}),
+ * and in the same way for notifications ({@link HostNotifications});
  * the answer reaches the app when the user gave it. Every other request is
  * answered at once with the host's own policy ({@link HostPermissions}), as
  * the controller answers for a
@@ -75,8 +76,8 @@ final class HostPermissionRequest {
     }
 
     /**
-     * The devices the request is about that the user has not decided on yet;
-     * empty when {@link #answer} needs no question.
+     * The devices the request is about that the user has not decided on yet,
+     * and the notifications; empty when {@link #answer} needs no question.
      */
     static List<String> toAsk(Intent intent) {
         List<String> devices = new ArrayList<>();
@@ -87,8 +88,20 @@ final class HostPermissionRequest {
             if (device != null && !devices.contains(device) && HostDeviceAccess.UNASKED.equals(HostDeviceAccess.check(device))) {
                 devices.add(device);
             }
+            if (HostPermissions.notifications(name, Process.myUid()) && HostNotifications.unasked()) {
+                devices.add(HostNotifications.NAME);
+            }
         }
         return devices;
+    }
+
+    /** Asks the user about one of them, and waits. */
+    static void ask(String device) {
+        if (HostNotifications.NAME.equals(device)) {
+            HostNotifications.ask();
+        } else {
+            HostDeviceAccess.ask(device);
+        }
     }
 
     /** The result code and data of the request. */

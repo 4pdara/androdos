@@ -286,6 +286,15 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
             time.sleep(1)
             typed = ui.capture(h, True)
             (out / (name + '-typed-composed.bmp')).write_bytes(typed)
+            # A confirm() the app left to Android's dialog: over the page, answered with Escape (Back).
+            record['js_default_seen'] = wait_for(lambda: first(read_files(files), 'js_default') is not None or (files / 'done.txt').is_file(), 200) \
+                and first(read_files(files), 'js_default') is not None
+            if record['js_default_seen']:
+                gx, gy, gw, gh = map(int, geometry.read_text().split())
+                during = page_seen(ui, screen, h, gx, gy, gw, gh, out / (name + '-dialog'))
+                ui.key(h, 0x1B)
+                time.sleep(2)
+                record['dialog_over_page'] = [during, page_seen(ui, screen, h, gx, gy, gw, gh, out / (name + '-dialog-closed'))]
             record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 200)
         else:
             record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 180)
@@ -338,6 +347,22 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
     time.sleep(3)
     record['processes_left'] = [p for p in webview_processes() if str(root).lower() in str(p.get('CommandLine') or '').lower()]
     return record
+
+
+def page_seen(ui, screen, h, gx, gy, gw, gh, file):
+    """Where the page's own blue is in the window: how much of its middle, and in its lower corner."""
+    seen = []
+    for kind, capture in (('composed', lambda: ui.capture(h, True)), ('screen', lambda: screen.capture(h)[0])):
+        try:
+            shot = capture()
+            Path(str(file) + '-' + kind + '.bmp').write_bytes(shot)
+            middle = [bmp_pixel(shot, gx + gw // 2 + x, gy + gh // 2 + y) for x in range(-60, 61, 10) for y in range(-20, 21, 10)]
+            corner = bmp_pixel(shot, gx + gw - 10, gy + gh - 10)
+            seen.append({'kind': kind, 'middle': sum(1 for p in middle if p and close_to(p, (0, 128, 255), 12)) / len(middle),
+                         'corner': bool(corner and close_to(corner, (0, 128, 255), 12))})
+        except Exception as error:
+            seen.append({'kind': kind, 'error': str(error)})
+    return seen
 
 
 def common_checks(record, failures):
@@ -480,6 +505,16 @@ def webview_checks(record, number, runtime_version, failures):
     check(first(files, 'detached_attached') == '"true 20" attached=true', 'the same page after its view was attached: %r' % first(files, 'detached_attached'))
     # The policy blocked the provider's own address (once), and the calls went through at the page's.
     check(first(files, 'policy_page') == 'שלום 2 connect-src', 'a JavaScript interface under a Content-Security-Policy: %r' % first(files, 'policy_page'))
+    # Under a policy that lets nothing through they went as prompts, which nobody saw.
+    check(first(files, 'closed_page') == 'שלום 2 true connect-src', 'a JavaScript interface under connect-src none: %r' % first(files, 'closed_page'))
+    page = 'file:///android_asset/dialogs.html'
+    check(first(files, 'js_alert') == 'alert שלום url=%s main=true' % page, 'onJsAlert: %r' % first(files, 'js_alert'))
+    check(first(files, 'js_answers') == '[true,true,"דנה!",null,false]', 'the answers of alert, confirm and prompt: %r' % first(files, 'js_answers'))
+    check(first(files, 'js_default') == 'focus=false', 'Android\'s own dialog did not open: %r' % first(files, 'js_default'))
+    check(first(files, 'js_before_unload') == 'asked url=%s main=true' % page and first(files, 'js_end') == 'left=about:blank',
+          'leaving a page that asks: %r %r' % (first(files, 'js_before_unload'), first(files, 'js_end')))
+    during, after = record.get('dialog_over_page') or [[], []]
+    check(any(a.get('middle') == 0 and a.get('corner') and b.get('middle') == 1 for a, b in zip(during, after)), 'the dialog over the page: %r %r' % (during, after))
     check('hidden_called' not in files, 'a method without @JavascriptInterface was callable')
     check(record.get('pixels_composed_ok') or record.get('pixels_screen_ok'), 'page pixels not in the window: %r %r' % (record.get('pixels_composed'), record.get('pixels_screen')))
 

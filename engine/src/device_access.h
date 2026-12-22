@@ -25,4 +25,11 @@ inline bool device_allowed(const std::filesystem::path& home, Device device) {
 // (its name, then its package), else by home's name.
 DeviceDecision ask_device(const std::filesystem::path& home, Device device, const std::wstring& title);
 
+// The app as the manager knows it, never as it calls itself while it runs:
+// its name, then its package on a line of its own (left to right).
+std::wstring app_name(const std::filesystem::path& home);
+// Windows' message box with Yes, No (the default) and Cancel, on top of the
+// app; Yes cannot be pressed in the first second. Any question about an app.
+int ask_user(const std::wstring& text, const std::wstring& title);
+
 }  // namespace androdos

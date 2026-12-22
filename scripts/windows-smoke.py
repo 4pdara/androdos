@@ -99,6 +99,8 @@ def require_marked_ui(name, metadata, app):
     # requests and decisions each row shows its choice.
     assert card["DevicesUnrequested"] == "" and card["DevicesCardRendered"], card
     assert card["Devices"] == "microphone=allowed location=denied camera=ask", card
+    # Notifications: an app for API 32 may show them until its user says no; one for API 33 asks.
+    assert card["Notifications"] == "allowed/denied=allowed" and card["NotificationsAsked"] == "ask/allowed/denied=ask", card
     text = card["WorksDialogPayload"]
     assert app["Id"] not in text and app["Sha256"] not in text and str(root) not in text, "an identifier is in the works report"
     # Whole windows are large PNGs; a card crop is small (about 240 x 170 pixels, 8-10 KB).
@@ -197,6 +199,14 @@ try:
     command("device", app["Id"], "microphone", "ask")
     assert decided.read_bytes() == b""
     summary["device_decisions_round_trip"] = True
+    # Notifications, in the file the engine reads (engine/src/notifications.cpp).
+    decided = root / "data" / app["Id"] / "notifications.txt"
+    assert json.loads(command("notifications", app["Id"]).stdout) == {"notifications": "allowed"} and not decided.exists()
+    assert json.loads(command("notifications", app["Id"], "denied").stdout) == {"notifications": "denied"}
+    assert decided.read_bytes() == b"notifications=denied\n"
+    command("notifications", app["Id"], "maybe", success=False)
+    assert json.loads(command("notifications", app["Id"], "ask").stdout) == {"notifications": "allowed"} and not decided.exists()
+    summary["notification_decision_round_trip"] = True
     reset = json.loads(command("window", app["Id"], "reset").stdout)
     assert reset == {"Id": app["Id"], "Window": "Phone", "PlacementReset": True} and not placement.exists(), reset
     assert json.loads(command("window", app["Id"], "reset").stdout)["PlacementReset"] is False
