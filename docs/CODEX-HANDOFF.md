@@ -69,6 +69,18 @@ pins and the identity check with screenshots (AGENTS.md); the stability line of
 RELEASE-NOTES-0.2.md, which still holds beta 5's measurement. The owner publishes;
 then scripts/owner/publish-update.py --tag v0.2.0-beta.6 on the owner's PC.
 
+Merged to main (7bdcc1e) on 22 December 2026 with the owner's permission;
+installer run 51009497177 there. Its installer job failed on windows-2025 because
+Windows registered two Microsoft packages of its own while the test watched;
+re-run the failed job (the test now tells them apart, on the branch).
+
+**For beta 7** (the owner asked for them on 22 December 2026): old signatures,
+microphone, location, then camera. Old (v1, JAR) signatures: written on the
+branch, manager only (JarSignature.cs), not in beta 6. Same signer as
+apksigner for four real F-Droid apps; no v1-only app has run in the engine on
+Windows yet, and an app for an Android before 6 expects its permissions at
+installation, which the host has not been checked for.
+
 Not in beta 6: v1-only (JAR) signatures, location, microphone, camera, ARM
 translation, a full CJK font, PdfRenderer, NativeActivity, ImageReader,
 LocalSocket and HardwareBuffer. Block Blast, Telegram and YouTube themselves were

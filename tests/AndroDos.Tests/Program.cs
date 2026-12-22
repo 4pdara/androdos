@@ -275,7 +275,56 @@ Test("v2-only ECDSA signed APK is verified as scheme 2", () =>
     Assert(identity.Scheme == 2 && identity.Signers == ec.CertificateSha256);
     return Task.CompletedTask;
 });
-Test("unsigned (or JAR-only) APK is rejected", () => Reject(() => { ApkVerifier.Verify(Write(Unsigned())); return Task.CompletedTask; }));
+Test("unsigned APK is rejected", () => Reject(() => { ApkVerifier.Verify(Write(Unsigned())); return Task.CompletedTask; }));
+byte[] Old(int target = 28, string extra = "assets/קובץ בעברית עם שם ארוך מאוד שלא נכנס בשורה אחת של המניפסט.txt") =>
+    TestApk.Zip(TestApk.Manifest("lab.androdos.old", 3, "3.0", 14, target), (extra, "old"u8.ToArray()));
+Test("an old app with only a JAR (v1) signature is verified as scheme 1", () =>
+{
+    foreach (var (key, hash) in new[] { (rsa, HashAlgorithmName.SHA256), (rsa, HashAlgorithmName.SHA1), (ec, HashAlgorithmName.SHA256) })
+    {
+        var identity = ApkVerifier.Verify(Write(TestApk.SignJar(Old(), key, hash)));
+        Assert(identity == new ApkIdentity("lab.androdos.old", 3, "3.0", key.CertificateSha256, 1, "", 14, 28), identity.ToString());
+    }
+    Assert(ApkVerifier.Verify(Write(TestApk.SignJar(Old(), rsa, HashAlgorithmName.SHA1, block: HashAlgorithmName.MD5))).Scheme == 1, "an MD5 with RSA block");
+    Assert(ApkVerifier.Verify(Write(TestApk.SignJar(Old(29), rsa, wholeManifest: false))).Scheme == 1, "digests per file only");
+    return Task.CompletedTask;
+});
+Test("a JAR (v1) signature is refused where Android refuses it, and where files are not covered", async () =>
+{
+    Task Refused(string why, byte[] apk, string message)
+    {
+        try { ApkVerifier.Verify(Write(apk)); }
+        catch (InvalidDataException e) { Assert(e.Message.Contains(message), why + ": " + e.Message); return Task.CompletedTask; }
+        throw new Exception("accepted: " + why);
+    }
+    await Refused("for API 30", TestApk.SignJar(Old(30), rsa), "API 29");
+    await Refused("MD5 digests of the files", TestApk.SignJar(Old(), rsa, HashAlgorithmName.MD5), "does not match its signature");
+    await Refused("the v2 signature was removed", TestApk.SignJar(Old(), rsa, stripped: "2, 3"), "newer signature was removed");
+    await Refused("a file not in the manifest", TestApk.SignJar(Old(), rsa, unlisted: "classes.dex"), "not signed");
+    await Refused("a file not in the signature file", TestApk.SignJar(Old(), rsa, unsigned: "classes.dex"), "not signed");
+    await Refused("a signed file that is missing", TestApk.SignJar(Old(), rsa, ghost: "assets/ghost"), "missing");
+    await Refused("data before the ZIP (Janus)", [.. "dex\n035\0"u8, .. TestApk.SignJar(Old(), rsa)], "");
+    // Each file changed, added or replaced after signing.
+    byte[] Change(Action<System.IO.Compression.ZipArchive> change)
+    {
+        var data = new MemoryStream(); data.Write(TestApk.SignJar(Old(), rsa));
+        using (var zip = new System.IO.Compression.ZipArchive(data, System.IO.Compression.ZipArchiveMode.Update, true)) change(zip);
+        return data.ToArray();
+    }
+    void Put(System.IO.Compression.ZipArchive zip, string name) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); stream.Write("changed"u8); }
+    Assert(ApkVerifier.Verify(Write(Change(_ => { }))).Scheme == 1, "written again unchanged");
+    foreach (var (name, message) in new[] { ("classes.dex", "do not match the signed digest"), ("assets/new", "not signed"),
+        ("META-INF/MANIFEST.MF", "Invalid APK manifest"), ("META-INF/CERT.SF", "does not verify"), ("META-INF/CERT.RSA", "does not verify") })
+        await Refused(name, Change(zip => Put(zip, name)), message);
+    await Refused("no signature block", Change(zip => zip.GetEntry("META-INF/CERT.RSA")!.Delete()), "not signed");
+    await Refused("a second file of the same name", Change(zip => { using var stream = zip.CreateEntry("classes.dex").Open(); stream.Write("second"u8); }), "two files");
+    await Refused("a second signer of nothing", Change(zip => { Put(zip, "META-INF/X.SF"); Put(zip, "META-INF/X.RSA"); }), "does not verify");
+    // Another key's block, made for another app, beside this app's signature file.
+    byte[] block;
+    using (var other = new System.IO.Compression.ZipArchive(new MemoryStream(TestApk.SignJar(Old(27), TestApk.Rsa("Other")))))
+    using (var stream = other.GetEntry("META-INF/CERT.RSA")!.Open()) { var copy = new MemoryStream(); stream.CopyTo(copy); block = copy.ToArray(); }
+    await Refused("another app's block", Change(zip => { zip.GetEntry("META-INF/CERT.RSA")!.Delete(); using var stream = zip.CreateEntry("META-INF/CERT.RSA").Open(); stream.Write(block); }), "does not verify");
+});
 Test("any changed byte in the signed contents is rejected", async () =>
 {
     var signed = TestApk.Sign(Unsigned(), rsa);

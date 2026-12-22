@@ -10,8 +10,9 @@ namespace AndroDos.Core;
 /// AndroDos's own APK verifier (replaces the external engine's --verify-apk).
 /// Verifies APK Signature Scheme v3 and v2 as apksigner does: every signer's
 /// signatures over its signed data, the signed algorithm list, the first
-/// certificate's public key, and the chunked whole-file content digests. JAR
-/// (v1) only signing is refused. The identity comes from the binary manifest.
+/// certificate's public key, and the chunked whole-file content digests. An APK
+/// with only a JAR (v1) signature is accepted for apps up to API 29, as on
+/// Android (JarSignature). The identity comes from the binary manifest.
 /// </summary>
 public static class ApkVerifier
 {
@@ -34,7 +35,7 @@ public static class ApkVerifier
         using var file = new FileStream(apk, FileMode.Open, FileAccess.Read, FileShare.Read);
         var layout = Layout.Read(file);
         var blocks = SigningBlock(file, layout);
-        string[] signers; int scheme;
+        string[]? signers; int scheme;
         if (blocks.TryGetValue(SchemeV31BlockId, out var v31))
         {
             // As Android 13+: the v3.1 signer whose range holds this platform is the app's signer. The v3.0 block
@@ -59,9 +60,10 @@ public static class ApkVerifier
             }
         }
         else if (blocks.TryGetValue(SchemeV2BlockId, out var v2)) { signers = VerifyScheme(file, layout, v2, false, token); scheme = 2; }
-        else throw new InvalidDataException("The APK has no v2/v3 signature. JAR-only (v1) signing is not supported.");
+        else { signers = null; scheme = 1; }
         file.Position = 0;
         using var zip = new ZipArchive(file, ZipArchiveMode.Read, true);
+        signers ??= JarSignature.Verify(file, zip, token);
         var manifest = zip.Entries.Where(x => x.FullName == "AndroidManifest.xml").ToList();
         if (manifest.Count != 1 || manifest[0].Length is <= 8 or > 8 * 1024 * 1024)
             throw new InvalidDataException("Missing or invalid AndroidManifest.xml.");
@@ -73,6 +75,8 @@ public static class ApkVerifier
             manifestBytes = buffer.ToArray();
         }
         var facts = BinaryXml.ReadManifest(manifestBytes, PlatformSdk);
+        if (scheme == 1 && facts.TargetSdk > JarSignature.LastTargetSdk)
+            throw new InvalidDataException("The APK has only a JAR (v1) signature. Android accepts it for apps up to API 29 only.");
         var abis = zip.Entries.Select(x => x.FullName.Split('/'))
             .Where(x => x.Length == 3 && x[0] == "lib" && x[2].EndsWith(".so", StringComparison.Ordinal) && Regex.IsMatch(x[1], "^[a-z0-9_-]{1,32}$"))
             .Select(x => x[1]).Distinct().Order(StringComparer.Ordinal);
@@ -111,10 +115,10 @@ public static class ApkVerifier
 
     private static Dictionary<int, byte[]> SigningBlock(FileStream file, Layout layout)
     {
-        if (layout.CentralDirectory < 32) throw new InvalidDataException("The APK has no signing block.");
+        if (layout.CentralDirectory < 32) return [];
         var footer = new byte[24];
         file.Position = layout.CentralDirectory - 24; file.ReadExactly(footer);
-        if (!footer.AsSpan(8).SequenceEqual(Magic)) throw new InvalidDataException("The APK has no v2/v3 signing block. JAR-only (v1) signing is not supported.");
+        if (!footer.AsSpan(8).SequenceEqual(Magic)) return [];
         var size = BinaryPrimitives.ReadInt64LittleEndian(footer);
         if (size < 24 || size > MaxSigningBlock || size + 8 > layout.CentralDirectory) throw new InvalidDataException("Invalid APK signing block size.");
         var start = layout.CentralDirectory - size - 8;

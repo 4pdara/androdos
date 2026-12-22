@@ -138,7 +138,7 @@ public partial class AppDetailsView : UserControl
             KvPackageText.Text = info.Package;
             KvSdkText.Text = $"SDK {info.MinSdk} / SDK {info.TargetSdk}";
             KvAbiText.Text = FormatHelper.DescribeAbis(info.Abis);
-            KvSignatureEngineText.Text = $"APK Signature Scheme v{info.Scheme} • מנוע {app.Engine}";
+            KvSignatureEngineText.Text = $"{(info.Scheme == 1 ? "חתימת JAR ישנה (v1)" : $"APK Signature Scheme v{info.Scheme}")} • מנוע {app.Engine}";
 
             SignerShaText.Text = FormatHelper.FormatSha256(info.Signers);
             ApkShaText.Text = FormatHelper.FormatSha256(app.Sha256);

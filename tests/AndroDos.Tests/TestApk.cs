@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
@@ -109,6 +110,52 @@ static class TestApk
             }
         }
         return stream.ToArray();
+    }
+
+    /// <summary>Signs a ZIP's files with JAR signing (v1) only, as apksigner does. The options make the files a test needs refused.</summary>
+    public static byte[] SignJar(byte[] zip, Key key, HashAlgorithmName? hash = null, string? stripped = null, string? unlisted = null,
+        string? unsigned = null, bool wholeManifest = true, string? ghost = null, HashAlgorithmName? block = null)
+    {
+        var algorithm = hash ?? HashAlgorithmName.SHA256;
+        var label = algorithm == HashAlgorithmName.SHA1 ? "SHA1" : algorithm == HashAlgorithmName.MD5 ? "MD5" : "SHA-256";
+        string Digest(byte[] data) => Convert.ToBase64String(CryptographicOperations.HashData(algorithm, data));
+        // Lines of at most 72 bytes, continued with a space (a break may fall inside a character).
+        static byte[] Line(string text)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text); var result = new List<byte>(); var room = 70;
+            for (var at = 0; at < bytes.Length; at += room, room = 69)
+            {
+                if (at > 0) result.Add((byte)' ');
+                result.AddRange(bytes.AsSpan(at, Math.Min(room, bytes.Length - at))); result.AddRange("\r\n"u8);
+            }
+            return [.. result];
+        }
+        byte[] Section(string name, string digest) => [.. Line("Name: " + name), .. Line($"{label}-Digest: {digest}"), .. "\r\n"u8];
+        var files = new List<(string Name, byte[] Data)>();
+        using (var source = new ZipArchive(new MemoryStream(zip)))
+            foreach (var entry in source.Entries) { using var stream = entry.Open(); var data = new MemoryStream(); stream.CopyTo(data); files.Add((entry.FullName, data.ToArray())); }
+        var sections = files.Where(x => x.Name != unlisted).Select(x => (x.Name, Bytes: Section(x.Name, Digest(x.Data)))).ToList();
+        if (ghost is not null) sections.Add((ghost, Section(ghost, Digest([1]))));
+        byte[] manifest = [.. "Manifest-Version: 1.0\r\n\r\n"u8, .. sections.SelectMany(x => x.Bytes)];
+        var signature = new List<byte>(Line("Signature-Version: 1.0"));
+        if (stripped is not null) signature.AddRange(Line("X-Android-APK-Signed: " + stripped));
+        if (wholeManifest) signature.AddRange(Line($"{label}-Digest-Manifest: {Digest(manifest)}"));
+        signature.AddRange("\r\n"u8);
+        foreach (var (name, bytes) in sections.Where(x => x.Name != unsigned)) signature.AddRange(Section(name, Digest(bytes)));
+        var cms = new SignedCms(new ContentInfo([.. signature]), detached: true);
+        using var publicCertificate = X509CertificateLoader.LoadCertificate(key.Certificate);
+        using var own = key.Private is RSA rsa ? publicCertificate.CopyWithPrivateKey(rsa) : publicCertificate.CopyWithPrivateKey((ECDsa)key.Private);
+        cms.ComputeSignature(new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, own)
+        {
+            IncludeOption = X509IncludeOption.EndCertOnly,
+            DigestAlgorithm = new Oid((block ?? algorithm) == HashAlgorithmName.SHA1 ? "1.3.14.3.2.26" : (block ?? algorithm) == HashAlgorithmName.MD5 ? "1.2.840.113549.2.5" : "2.16.840.1.101.3.4.2.1")
+        });
+        var output = new MemoryStream();
+        using (var result = new ZipArchive(output, ZipArchiveMode.Create, true))
+            foreach (var (name, data) in files.Concat([("META-INF/MANIFEST.MF", manifest), ("META-INF/CERT.SF", signature.ToArray()),
+                (key.Private is RSA ? "META-INF/CERT.RSA" : "META-INF/CERT.EC", cms.Encode())]))
+            { using var entry = result.CreateEntry(name).Open(); entry.Write(data); }
+        return output.ToArray();
     }
 
     /// <summary>Signs an unsigned ZIP. v2 and/or v3 blocks, one signer each. With <paramref name="rotated"/>, as
