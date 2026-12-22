@@ -11,9 +11,9 @@ canonicalization remain required; existing paths outside this mount keep their
 previous behavior. Windows AppContainer ACLs enforce access. This is not a full
 guest filesystem, per-app storage or a product APK installer.
 
-The parent stages six fixed bounded files, without copying an arbitrary tree:
-`etc/fonts.xml`, `etc/font_fallback.xml`, two pinned font binaries and their OFL
-notices. Data is extracted from the officially signed font fixture after its
+The parent stages a fixed list of bounded files (named in
+`engine/src/sandbox.cpp`), without copying an arbitrary tree: `etc/fonts.xml`,
+`etc/font_fallback.xml`, the pinned font binaries and their OFL notices. Data is extracted from the officially signed font fixture after its
 manifest, asset sizes and hashes are checked. XML is the authored minimal profile
 in `system/fonts.xml`, not a substitute managed parser or a complete Android font
 collection. All staged directories/files grant read access only to the tested
@@ -84,3 +84,24 @@ fallback (`FontProbe.drawFullwidth`, no antialiasing) and requires
 `Paint.hasGlyph` for it and other forms, a one-em advance, and ink shaped as
 a plus: bars through the middle of its bounds and four empty corners, where
 a box has ink (`fonts_check.cpp`, ANDRODOS_FRAMEWORK_GRAPHICS=system-font-fallback-fullwidth-plus-sign).
+
+## Emoji, symbols, Arabic, serif and monospace (22 December 2026)
+
+In beta 5 emoji and many symbols were missing-glyph boxes (Match Three), and
+every weight of `sans-serif` but two looked the same. The profile now has:
+
+| Family | File | Covers |
+| --- | --- | --- |
+| `sans-serif`, weights 100-900, `sans-serif-condensed` | Roboto (variable) | the aliases `sans-serif-thin/light/medium/black` name its weights |
+| `serif` | Noto Serif (variable) | Latin, Greek, Cyrillic |
+| `monospace` | Roboto Mono (variable) | code |
+| `und-Arab` | Noto Sans Arabic (variable) | Arabic script |
+| `und-Zsym` | Noto Sans Symbols, Symbols 2 | symbols, arrows, game pieces |
+| `und-Zmth` | Noto Sans Math | mathematics |
+| `und-Zsye` | Noto Color Emoji v2.051 (10.7 MB) | colour emoji |
+
+All are pinned by size and SHA-256 in `font-data.lock.json` (google/fonts at
+the pinned commit; the emoji font from googlefonts/noto-emoji v2.051) under
+the SIL Open Font License 1.1, each with its notice beside it. A staged file
+is at most 16 MB. Still missing: a full Chinese, Japanese and Korean font (only
+the fullwidth forms above), and the Indic and South-East Asian scripts.

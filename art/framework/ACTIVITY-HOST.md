@@ -456,8 +456,7 @@ choose any of their files, as on a PC (the owner's BookLibrary "בחירת קו�
   app may only read the copy). When the user cancels, the shared-storage
   picker stays, with "קובץ מהמחשב…" to open the dialog again; with nothing
   there it closes with `RESULT_CANCELED`. Saving (`ACTION_CREATE_DOCUMENT`)
-  to the user's folders is not done yet: it still saves to the app's shared
-  storage.
+  is in "The Windows user's desktop" below.
 - **Test** (`scripts/file-pick-windows-tests.py`, art-dex-windows "file pick
   gate"; fixture `samples/art-picker`, built by `scripts/picker-fixture.py`):
   the dialog is a `#32770` window of the run-app process; a file with a Hebrew
@@ -467,3 +466,37 @@ choose any of their files, as on a PC (the owner's BookLibrary "בחירת קו�
   must be unchanged. A second run presses Cancel and the app must get
   `RESULT_CANCELED`.
 
+## The Windows user's desktop (22 December 2026)
+
+What other apps of a phone do for an app. In beta 5 a web link, a share or a
+chooser ended the app with `ActivityNotFoundException` (Organic Maps), and
+saving reached only the app's own storage (AntiSplit-M).
+
+- **Engine, outside the AppContainer** (`engine/src/desktop_request.cpp`,
+  checks of the text in `desktop_text.cpp`, both C++). The app writes one line
+  and reads one line, in turn: `link <url>`, `save <name>`, `open <n> r|w|rw`.
+  Every byte comes from the app and is not trusted: UTF-8 of at most 8 KiB;
+  only `http` and `https`; the user sees the address and must agree before
+  the browser opens; a name is only a suggestion for Windows' Save dialog. The
+  app never learns a folder of the user: it gets a handle to the contents of
+  the file the user chose, by number. A saved file carries the mark of a file
+  from the internet, as a browser's download does. The log says
+  `ANDRODOS_DESKTOP request=<kind> answer=<answer>`, never a name or address.
+- **App** (`HostDesktop`, natives in `art/windows/java/framework_desktop.cpp`).
+  `HostTask.startActivity` asks it only when no activity of the app answers:
+  a link goes to the browser; a chooser goes straight to what can be done; a
+  shared file is saved, shared text goes to the clipboard, each with a toast.
+  `ACTION_CREATE_DOCUMENT` starts with Windows' Save dialog
+  (`HostDocumentPicker`, documents `saved:<n>/<name>` of
+  `HostDocumentsProvider`); Cancel leaves the app's own storage to choose.
+  `android.settings.*` screens do not exist: a toast says so and the app goes
+  on.
+- **Toasts** (`HostToast`): text and custom toasts are drawn over the app's
+  window for their time and never take its focus.
+- **One desktop window**: a dialog shown before its activity's window, a popup
+  in a dialog and a see-through activity are drawn in the app's one window.
+- **Test** (`scripts/apps-windows-tests.py`, the "app patterns gate"; fixture
+  `samples/art-apps`, built by `scripts/apps-fixture.py`): the app checks what
+  needs no user; from outside, the script counts the app's desktop windows,
+  goes back with Escape, saves a file with a Hebrew name through the Save
+  dialog, refuses a link and starts the app again right after closing it.

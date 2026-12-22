@@ -1,5 +1,36 @@
 # AndroDos — handoff to Codex
 
+## 22 December 2026: towards beta 6 (the owner's findings in beta 5)
+
+Branch claude/peaceful-meitner-wgr9xz, one agent. Goal of the owner: every
+finding of the beta 5 test on their PC fixed, and beta 6 ready to publish; the
+owner publishes.
+
+| Finding | Cause and fix |
+| --- | --- |
+| Links, share, chooser end the app (Organic Maps) | HostDesktop and the engine's desktop_request (ACTIVITY-HOST.md, "The Windows user's desktop") |
+| "Save as" shows only the app's storage (AntiSplit M) | Windows' Save dialog, same place |
+| BookLibrary hangs on "חילוץ הספר" | a WebView outside any window starts by itself (WEBVIEW-HOST.md); BookLibrary itself was not changed |
+| Large windows | the automatic mode opens a phone (WINDOW-HOST.md) |
+| VLC does not open again right after closing | run-app waits for the previous run of the app (AppRun in sandbox.cpp) |
+| Second window, hang (AntennaPod); popup in a dialog (Easter Eggs) | one desktop window per app |
+| Telegram, YouTube, 2048, Webmini, Open Grind, Block Blast | missing natives, component lists, /proc (NDK-HOST.md, MEDIA-HOST.md) |
+| Boxes for emoji (Match Three) | fonts (SYSTEM-FONTS-WINDOWS.md) |
+| Playing PC files in VLC | manager: "העתקת קבצים מהמחשב לאפליקציה…" |
+| Removing an app keeps its data | the manager deletes the app's data and APK copy |
+| Store progress, touchpad scrolling, Back and Forward, engine icon | done |
+
+New in the gate: the app patterns gate (scripts/apps-windows-tests.py) and, on
+request, `app_reported` (docs/APP-COMPATIBILITY.md, "Reported apps").
+Windows evidence: desktop run 50954315815 (6f2f8c8) green on both hosts;
+engine gate 50956383793 (ed08754) running when this was written.
+
+Not in beta 6: v1-only (JAR) signatures, location, microphone, camera, ARM
+translation, a full CJK font. Block Blast, Telegram and YouTube themselves were
+not run again: their APKs are not in CI. Automatic sending of crash reports was
+offered to the owner as an opt-in; without an answer and a privacy policy
+update nothing is sent without a click.
+
 ## 21-22 December 2026: towards beta 5 (updates, microG, store, stability)
 
 Branch claude/peaceful-meitner-wgr9xz (main at 57c779a merged in); one agent.

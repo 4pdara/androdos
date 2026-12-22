@@ -222,7 +222,7 @@ unchanged: same rate, unity volume, one track).
   `getRoutedDevice()` is null and `setPreferredDevice` accepts only none.
 - Audio focus is per app process; other Android apps and Windows apps do not
   take it. No `AudioPlaybackConfiguration` callbacks.
-- `AudioRecord`, AAudio and OpenSL ES (NDK) are not served; an NDK library
+- AAudio is not served (`AudioRecord`: see "Capture" at the end); an NDK library
   that links `libaaudio.so` or `libOpenSLES.so` is still refused at load.
 
 ## Milestone 2: compressed audio through MediaExtractor, MediaCodec and SoundPool
@@ -866,3 +866,22 @@ does when the service reports no camera:
 `media.camera` service. Open Camera called `getNumberOfCameras` at start and
 stopped on `UnsatisfiedLinkError` (matrix run 50664023962). A real camera
 (Media Foundation capture behind a camera service) is not planned for M3.
+
+## Capture: a device with no microphone (22 December 2026)
+
+`android.media.AudioRecord`'s natives are registered
+(`art/framework/windows/audio_runtime.cpp`), so its class initializes
+(Telegram and YouTube ended there in beta 5). No microphone is offered:
+`getMinBufferSize` answers `ERROR_BAD_VALUE`, a recorder stays
+`STATE_UNINITIALIZED`, and the microphone feature is not listed. Real capture needs the user's consent and is
+not done.
+
+## The media index (22 December 2026)
+
+`HostMediaProvider` answers the `media` authority (MediaStore) over the app's
+own shared storage (`/storage/emulated/0`): images, video, audio and
+downloads, indexed in memory from the files there; inserting (for example
+`MediaStore.Downloads`) makes the file, `IS_PENDING` hides it until done. It
+never sees the user's Windows folders. The manager's "העתקת קבצים מהמחשב
+לאפליקציה…" copies files into the app's Download folder, where VLC and others
+find them.

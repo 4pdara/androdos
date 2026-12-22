@@ -1478,3 +1478,16 @@ from `register_java_io_UnixFileSystem`), together with
 Evidence: gate with the matrix 49649968545 (no `UnixNativeDispatcher`
 initialization failure in any app log; Read You's DataStore atomic move
 works).
+
+## What beta 5's reports asked for (22 December 2026)
+
+- `/proc/self/maps`, `status`, `stat`, `statm`, `comm`, `cmdline` (also under
+  the process's own number) and `/proc/cpuinfo`, `meminfo`, `uptime`, `version`
+  are made from the process's own state (`guest_proc.cpp`), with guest paths
+  only (Block Blast's library read `maps` and got nothing). Other processes
+  are not shown.
+- `libnativewindow.so` is a system library name (YouTube). A library the
+  engine does not have is refused by name in the log.
+- `getifaddrs` (`NetworkInterface`), the mapped buffers' natives, `pipe2` and
+  the rest of libcore's calls found by comparing the natives the pinned Java
+  sources declare with those the engine registers.

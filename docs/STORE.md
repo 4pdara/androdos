@@ -20,6 +20,9 @@ fetches Google Play files is used.
   and icons of the cards shown. Search is local.
 - **Updates** of installed apps: same package and signer, higher version, on
   the user's click.
+- **Progress**: a download shows on the app's own button, at the top of the
+  store and in the status bar of every screen, with cancel; more apps wait in
+  a queue.
 - F-Droid's anti-features are shown in Hebrew before installing, with the
   license and whether the app asks for the network.
 - **Tests**: AndroDos.Tests (F-Droid's real signed entry, changed parts, index
