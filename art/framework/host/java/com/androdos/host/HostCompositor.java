@@ -59,6 +59,9 @@ final class HostCompositor {
     /** Posts a key press and release (a Windows virtual-key code) to the layer's window. */
     static native boolean key(SurfaceControl layer, int virtualKey);
 
+    /** Presses Back or Forward in the window (an HWND from HostWindowSession.desktopSwipe). */
+    static native boolean navigate(long window, boolean forward);
+
     /** Posts a mouse move without buttons to a client point of the layer's window. */
     static native boolean hover(SurfaceControl layer, int x, int y);
 
@@ -104,6 +107,12 @@ final class HostCompositor {
      * frame, visible} as the window paints itself (PrintWindow).
      */
     static native int[] readWindow(SurfaceControl layer);
+
+    /**
+     * Has the layer's window handle its pending frame now (it is shown with its
+     * first one); returns whether it is visible. Reads no pixels.
+     */
+    static native boolean showFrame(SurfaceControl layer);
 
     /** The number of live Win32 windows. */
     static native int windows();

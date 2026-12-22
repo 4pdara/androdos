@@ -69,7 +69,7 @@ diff --git a/libcore/luni/src/main/native/Portability.h b/libcore/luni/src/main/
 diff --git a/libcore/luni/src/main/native/Register.cpp b/libcore/luni/src/main/native/Register.cpp
 --- a/libcore/luni/src/main/native/Register.cpp
 +++ b/libcore/luni/src/main/native/Register.cpp
-@@ -40,12 +40,18 @@
+@@ -40,12 +40,14 @@
      REGISTER(register_java_lang_invoke_MethodHandle);
      REGISTER(register_java_lang_invoke_VarHandle);
      REGISTER(register_libcore_icu_ICU);
@@ -78,13 +78,9 @@ diff --git a/libcore/luni/src/main/native/Register.cpp b/libcore/luni/src/main/n
 +#endif
      REGISTER(register_libcore_io_Linux);
      REGISTER(register_libcore_io_Memory);
-+#ifndef _WIN32
      REGISTER(register_libcore_math_NativeBN);
-+#endif
      REGISTER(register_libcore_util_NativeAllocationRegistry);
-+#ifndef _WIN32
      REGISTER(register_org_apache_harmony_xml_ExpatParser);
-+#endif
      REGISTER(register_sun_misc_Unsafe);
  #undef REGISTER
  

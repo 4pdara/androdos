@@ -18,7 +18,9 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <psapi.h>
 #include <unordered_map>
+#include <vector>
 jobject AndroDosStatFileHandle(JNIEnv*,HANDLE);
 bool AndroDosCloseSocket(jint);
 bool AndroDosSocketExchangeOwner(jint,jlong,jlong,bool*);
@@ -41,16 +43,17 @@ struct Entry {
 std::mutex table_lock;
 std::unordered_map<jint,std::shared_ptr<Entry>> table;
 uint64_t next_descriptor=64;
-constexpr size_t maximum_files=256;
+constexpr size_t maximum_files=1024;
 struct View {
     HANDLE section=nullptr;void* address=nullptr;uint64_t length=0,charged=0;
+    bool shared_writable=false;  // a READ_WRITE mapping: its bytes are the file's
     ~View(){if(address)UnmapViewOfFile(address);if(section)CloseHandle(section);}
 };
 std::mutex view_lock;
 std::unordered_map<void*,std::shared_ptr<View>> views;
 uint64_t mapped_bytes=0;
-constexpr uint64_t maximum_mapped_bytes=128*1024*1024;
-constexpr size_t maximum_views=128;
+constexpr uint64_t maximum_mapped_bytes=uint64_t{4}*1024*1024*1024;  // address space, backed by the files
+constexpr size_t maximum_views=1024;
 jfieldID descriptor_field(JNIEnv* env,jobject fd) {
     if(!fd){jniThrowNullPointerException(env,"file descriptor");return nullptr;}
     auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
@@ -383,8 +386,11 @@ jlong channel_position(JNIEnv* env,jclass,jobject fd,jlong position,jboolean set
     }
     return actual.QuadPart;
 }
+// FileChannelImpl.map0: MAP_RO, MAP_RW (the file's own bytes) and MAP_PV
+// (copy on write). The caller has grown the file to the range it maps.
 jlong channel_map(JNIEnv* env,jobject channel,jint protection,jlong position,jlong length) {
-    if(protection!=0){jniThrowException(env,"java/lang/UnsupportedOperationException","Only read-only owned file mapping is supported");return -1;}
+    constexpr jint kReadOnly=0,kReadWrite=1,kPrivate=2;
+    if(protection<kReadOnly || protection>kPrivate){jniThrowException(env,"java/lang/IllegalArgumentException","Invalid file mapping mode");return -1;}
     SYSTEM_INFO info{};GetSystemInfo(&info);
     if(position<0 || length<=0 || position%info.dwAllocationGranularity!=0) {
         jniThrowException(env,"java/lang/IllegalArgumentException","Invalid file mapping alignment or range");return -1;
@@ -395,19 +401,22 @@ jlong channel_map(JNIEnv* env,jobject channel,jint protection,jlong position,jlo
     auto entry=lookup(env,fd,"map",true);env->DeleteLocalRef(fd);if(!entry)return -1;
     LARGE_INTEGER file_size{};if(!GetFileSizeEx(entry->handle,&file_size)){channel_error(env,"map file size",GetLastError());return -1;}
     if(file_size.QuadPart<0 || position>file_size.QuadPart || length>file_size.QuadPart-position) {
-        jniThrowException(env,"java/io/IOException","Read-only mapping exceeds the owned file");return -1;
+        jniThrowException(env,"java/io/IOException","Mapping exceeds the owned file");return -1;
     }
-    auto view=std::make_shared<View>();view->length=static_cast<uint64_t>(length);
+    if(protection==kReadWrite && !entry->writable){jniThrowException(env,"java/io/IOException","Permission denied");return -1;}
+    const DWORD pages=protection==kReadWrite?PAGE_READWRITE:protection==kPrivate?PAGE_WRITECOPY:PAGE_READONLY;
+    const DWORD access=protection==kReadWrite?FILE_MAP_READ|FILE_MAP_WRITE:protection==kPrivate?FILE_MAP_COPY:FILE_MAP_READ;
+    auto view=std::make_shared<View>();view->length=static_cast<uint64_t>(length);view->shared_writable=protection==kReadWrite;
     view->charged=(view->length+info.dwPageSize-1)/info.dwPageSize*info.dwPageSize;
     DWORD error=ERROR_SUCCESS;bool quota=false;
     {
         std::lock_guard<std::mutex> guard(view_lock);
         quota=views.size()>=maximum_views || view->charged>maximum_mapped_bytes-mapped_bytes;
         if(!quota) {
-            view->section=CreateFileMappingW(entry->handle,nullptr,PAGE_READONLY,0,0,nullptr);
+            view->section=CreateFileMappingW(entry->handle,nullptr,pages,0,0,nullptr);
             if(view->section) {
                 const auto offset=static_cast<uint64_t>(position);
-                view->address=MapViewOfFile(view->section,FILE_MAP_READ,static_cast<DWORD>(offset>>32),static_cast<DWORD>(offset),static_cast<SIZE_T>(length));
+                view->address=MapViewOfFile(view->section,access,static_cast<DWORD>(offset>>32),static_cast<DWORD>(offset),static_cast<SIZE_T>(length));
                 if(view->address){views.emplace(view->address,view);mapped_bytes+=view->charged;}
                 else error=GetLastError();
             } else error=GetLastError();
@@ -415,9 +424,51 @@ jlong channel_map(JNIEnv* env,jobject channel,jint protection,jlong position,jlo
     }
     // Allocate Java exceptions only after releasing the view-table lock: a GC
     // cleaner may itself need that lock to release another mapped view.
-    if(quota){jniThrowException(env,"java/lang/OutOfMemoryError","Owned read-only mapping quota exhausted");return -1;}
+    if(quota){jniThrowException(env,"java/lang/OutOfMemoryError","Owned mapping quota exhausted");return -1;}
     if(!view->address){channel_error(env,"map view",error);return -1;}
     return static_cast<jlong>(reinterpret_cast<uintptr_t>(view->address));
+}
+// MappedByteBuffer.isLoaded0, load0 and force0 (mincore, madvise and msync in
+// the original). The buffer passes a page-aligned part of its own mapping.
+// The view the range lies in; Windows maps whole pages of the last one.
+std::shared_ptr<View> view_of(jlong address,jlong length) {
+    if(length<0)return {};
+    const auto start=static_cast<uint64_t>(address),size=static_cast<uint64_t>(length);
+    std::lock_guard<std::mutex> guard(view_lock);
+    for(const auto& entry:views) {
+        const auto base=reinterpret_cast<uint64_t>(entry.first);const auto& view=entry.second;
+        if(start>=base && start-base<=view->charged && size<=view->charged-(start-base))return view;
+    }
+    return {};
+}
+// "A false result does not necessarily imply that the content is not in
+// memory" (isLoaded): Windows tells it only for pages in the working set.
+jboolean mapped_is_loaded(JNIEnv*,jobject,jlong address,jlong length,jlong pages) {
+    if(pages<=0 || pages>1<<20 || !view_of(address,length))return JNI_FALSE;
+    SYSTEM_INFO info{};GetSystemInfo(&info);
+    std::vector<PSAPI_WORKING_SET_EX_INFORMATION> state(static_cast<size_t>(pages));
+    for(size_t i=0;i<state.size();++i)state[i].VirtualAddress=reinterpret_cast<void*>(static_cast<uintptr_t>(address)+i*info.dwPageSize);
+    if(!K32QueryWorkingSetEx(GetCurrentProcess(),state.data(),static_cast<DWORD>(state.size()*sizeof(state[0]))))return JNI_FALSE;
+    for(const auto& page:state)if(!page.VirtualAttributes.Valid)return JNI_FALSE;
+    return JNI_TRUE;
+}
+// Advice only (madvise MADV_WILLNEED): load() then reads each page itself.
+void mapped_load(JNIEnv*,jobject,jlong address,jlong length) {
+    if(length<=0 || !view_of(address,length))return;
+    WIN32_MEMORY_RANGE_ENTRY range{reinterpret_cast<void*>(static_cast<uintptr_t>(address)),static_cast<SIZE_T>(length)};
+    PrefetchVirtualMemory(GetCurrentProcess(),1,&range,0);
+}
+void mapped_force(JNIEnv* env,jobject,jobject fd,jlong address,jlong length) {
+    const auto view=view_of(address,length);
+    if(!view){jniThrowException(env,"java/io/IOException","Unowned file mapping address or length");return;}
+    if(!view->shared_writable)return;
+    if(!FlushViewOfFile(reinterpret_cast<void*>(static_cast<uintptr_t>(address)),static_cast<SIZE_T>(length))){channel_error(env,"flush view",GetLastError());return;}
+    // The channel may be closed by now; its mapping stays valid, and Windows
+    // writes the flushed pages itself.
+    auto field=descriptor_field(env,fd);if(!field)return;
+    const auto id=env->GetIntField(fd,field);std::shared_ptr<Entry> entry;
+    {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end())entry=found->second;}
+    if(entry && entry->writable && !FlushFileBuffers(entry->handle))channel_error(env,"flush mapped file",GetLastError());
 }
 jint channel_unmap(JNIEnv* env,jclass,jlong address,jlong length) {
     std::shared_ptr<View> view;DWORD error=ERROR_SUCCESS;bool admitted=false;
@@ -793,6 +844,12 @@ void AndroDosRegisterOwnedFiles(JNIEnv* env) {
         MAKE_JNI_NATIVE_METHOD("transferTo0","(Ljava/io/FileDescriptor;JJLjava/io/FileDescriptor;)J",FileChannelImpl_transferTo0)
     };
     jniRegisterNativeMethods(env,"sun/nio/ch/FileChannelImpl",channels,NELEM(channels));
+    JNINativeMethod mapped[]={
+        MAKE_JNI_NATIVE_METHOD("isLoaded0","(JJJ)Z",mapped_is_loaded),
+        MAKE_JNI_NATIVE_METHOD("load0","(JJ)V",mapped_load),
+        MAKE_JNI_NATIVE_METHOD("force0","(Ljava/io/FileDescriptor;JJ)V",mapped_force)
+    };
+    jniRegisterNativeMethods(env,"java/nio/MappedByteBuffer",mapped,NELEM(mapped));
     JNINativeMethod dispatcher[]={MAKE_JNI_NATIVE_METHOD("size0","(Ljava/io/FileDescriptor;)J",channel_size),
         MAKE_JNI_NATIVE_METHOD("lock0","(Ljava/io/FileDescriptor;ZJJZ)I",channel_lock),
         MAKE_JNI_NATIVE_METHOD("release0","(Ljava/io/FileDescriptor;JJ)V",channel_release),

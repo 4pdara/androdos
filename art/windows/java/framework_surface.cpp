@@ -1086,7 +1086,9 @@ constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=W
     kRunMessage=WM_APP+10,kChildOriginMessage=WM_APP+11,
     // The window's desktop identity (title, icons) from the window manager,
     // and the check of the DPI of the monitor a new window was placed on.
-    kIdentityMessage=WM_APP+12,kDpiCheckMessage=WM_APP+13;
+    kIdentityMessage=WM_APP+12,kDpiCheckMessage=WM_APP+13,
+    // Back or Forward (send_navigation) from the host.
+    kNavigateMessage=WM_APP+14;
 // A child window of an activity (dialog, popup menu): no Win32 window of its
 // own; composited into its activity's window at x,y as SurfaceFlinger
 // composites it, with its own input channel. WindowManager.LayoutParams
@@ -1116,12 +1118,16 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     UINT dpi=USER_DEFAULT_SCREEN_DPI;HICON big_icon=nullptr,small_icon=nullptr;
     // The user (or another program) moved or resized the window: its
     // placement is reported for the next run (report_placement).
-    bool user_placed=false;};
+    bool user_placed=false;
+    // The touchpad swipe under way (swipe()): its movement, when it last moved,
+    // whether its steps are a touchpad's (not a wheel's whole notches), and
+    // whether it already did its work.
+    int swipe_across=0,swipe_along=0;int64_t swipe_time=0;bool swipe_fine=false,swipe_started=false,swipe_done=false;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr;
 jclass launcher_class=nullptr;jmethodID launcher_close=nullptr;
-jclass session_class=nullptr;jmethodID session_resized=nullptr,session_dpi=nullptr;
+jclass session_class=nullptr;jmethodID session_resized=nullptr,session_dpi=nullptr,session_swipe=nullptr;
 WindowEntry* entry_of(HWND window);
 void send_text(const wchar_t* text,int length) {
     if(!vm || !ime_class || length<=0)return;
@@ -1143,7 +1149,9 @@ int32_t android_key(UINT vk,bool extended) {
     case VK_SHIFT:case VK_LSHIFT:return 59;case VK_RSHIFT:return 60;
     case VK_CONTROL:return extended?114:113;case VK_LCONTROL:return 113;case VK_RCONTROL:return 114;
     case VK_MENU:return extended?58:57;case VK_LMENU:return 57;case VK_RMENU:return 58;
-    case VK_PAUSE:return 121;case VK_CAPITAL:return 115;case VK_ESCAPE:return 111;case VK_SPACE:return 62;
+    case VK_PAUSE:return 121;case VK_CAPITAL:return 115;case VK_SPACE:return 62;
+    // A PC has no Back button: Escape is Back, as in Android emulators.
+    case VK_ESCAPE:case VK_BROWSER_BACK:return 4;case VK_BROWSER_FORWARD:return 125;
     case VK_PRIOR:return 92;case VK_NEXT:return 93;case VK_END:return 123;case VK_HOME:return 122;
     case VK_LEFT:return 21;case VK_UP:return 19;case VK_RIGHT:return 22;case VK_DOWN:return 20;
     case VK_SNAPSHOT:return 120;case VK_INSERT:return 124;case VK_DELETE:return 112;
@@ -1212,6 +1220,13 @@ void send_key(HWND window,bool down,WPARAM wparam,LPARAM lparam) {
     const int32_t scan=static_cast<int32_t>((lparam>>16)&0xff);
     AndroDosInputSendKey(focused_input(entry),down?0:1,code,scan,meta,repeat,0x8 /*FLAG_FROM_SYSTEM*/,down_time,now);
     if(!down)entry->key_down_time[vk]=0;
+}
+// Back or Forward: a press and release of the Android key in the focused window.
+void send_navigation(HWND window,bool forward) {
+    auto* entry=entry_of(window);if(!entry || !focused_input(entry))return;
+    const int64_t now=AndroDosUptimeNanos();
+    std::fprintf(stderr,"ANDRODOS_NAVIGATION=%s\n",forward?"forward":"back");std::fflush(stderr);
+    for(int32_t action:{0,1})AndroDosInputSendKey(focused_input(entry),action,forward?125:4,0,0,0,0x8 /*FLAG_FROM_SYSTEM*/,now,now);
 }
 // The desktop closes the window: the host finishes the activity (the original
 // pause/stop/destroy), as Back or finish() would. Called on this thread
@@ -1445,12 +1460,35 @@ void hover_exit(HWND window) {
     POINT p{};GetCursorPos(&p);ScreenToClient(window,&p);
     send_hover(window,10,static_cast<float>(p.x),static_cast<float>(p.y));  // ACTION_HOVER_EXIT
 }
+// Two fingers across the touchpad: Back (to the right) and Forward (to the
+// left), as in Windows browsers. The app may scroll sideways itself, so the
+// host decides (HostWindowSession.desktopSwipe): it looks at what is under the
+// pointer when the swipe starts, and is told when the swipe was long enough.
+constexpr int64_t kSwipePause=200000000;constexpr int kSwipeLength=360;
+void swipe(HWND window,WindowEntry* entry,int delta,bool horizontal,int x,int y) {
+    const int64_t now=AndroDosUptimeNanos();
+    if(now-entry->swipe_time>kSwipePause){entry->swipe_across=entry->swipe_along=0;entry->swipe_fine=entry->swipe_started=entry->swipe_done=false;}
+    entry->swipe_time=now;
+    if(delta%WHEEL_DELTA)entry->swipe_fine=true;
+    if(horizontal)entry->swipe_across+=delta;else entry->swipe_along+=std::abs(delta);
+    if(!horizontal || entry->swipe_done || !vm || !session_class)return;
+    const bool start=!entry->swipe_started,enough=entry->swipe_fine && std::abs(entry->swipe_across)>=kSwipeLength && entry->swipe_along*3<std::abs(entry->swipe_across);
+    if(!start && !enough)return;
+    JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
+    if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
+    const auto call=[&](bool done){env->CallStaticVoidMethod(session_class,session_swipe,static_cast<jlong>(reinterpret_cast<intptr_t>(window)),x,y,
+        static_cast<jboolean>(entry->swipe_across>0),static_cast<jboolean>(done));if(env->ExceptionCheck())env->ExceptionClear();};
+    if(start){entry->swipe_started=true;call(false);}
+    if(enough){entry->swipe_done=true;call(true);}
+    vm->DetachCurrentThread();
+}
 void wheel(HWND window,WPARAM wparam,LPARAM lparam,bool horizontal) {
     auto* entry=entry_of(window);if(!entry || !entry->input)return;
     POINT p{static_cast<short>(LOWORD(lparam)),static_cast<short>(HIWORD(lparam))};ScreenToClient(window,&p);
     const float detents=static_cast<float>(GET_WHEEL_DELTA_WPARAM(wparam))/WHEEL_DELTA;
     const int64_t now=AndroDosUptimeNanos();int dx=0,dy=0;
     auto* target=pointer_target(entry,p.x,p.y,dx,dy);
+    swipe(window,entry,GET_WHEEL_DELTA_WPARAM(wparam),horizontal,p.x-dx,p.y-dy);
     AndroDosInputSendMouse(target,8,0,now,now,static_cast<float>(p.x-dx),static_cast<float>(p.y-dy),horizontal?0:detents,horizontal?detents:0);  // ACTION_SCROLL
 }
 // WM_CHAR carries UTF-16 from the active Windows keyboard layout (Hebrew
@@ -1848,8 +1886,18 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         }
         return 0;}
     case WM_CHAR:typed_char(window,static_cast<wchar_t>(wparam));return 0;
-    case WM_KEYDOWN:case WM_SYSKEYDOWN:send_key(window,true,wparam,lparam);if(message==WM_SYSKEYDOWN)break;return 0;
-    case WM_KEYUP:case WM_SYSKEYUP:send_key(window,false,wparam,lparam);if(message==WM_SYSKEYUP)break;return 0;
+    // Alt with an arrow, the mouse's side buttons and a keyboard's or touchpad's own Back and Forward, as in Windows programs.
+    case WM_SYSKEYDOWN:
+        if((wparam==VK_LEFT || wparam==VK_RIGHT) && ((lparam>>29)&1)){if(!((lparam>>30)&1))send_navigation(window,wparam==VK_RIGHT);return 0;}
+        send_key(window,true,wparam,lparam);break;
+    case WM_XBUTTONDOWN:return TRUE;
+    case WM_XBUTTONUP:send_navigation(window,GET_XBUTTON_WPARAM(wparam)==XBUTTON2);return TRUE;
+    case WM_APPCOMMAND:
+        if(GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_BACKWARD || GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_FORWARD){
+            send_navigation(window,GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_FORWARD);return TRUE;}
+        break;
+    case WM_KEYDOWN:send_key(window,true,wparam,lparam);return 0;
+    case WM_KEYUP:case WM_SYSKEYUP:if(message==WM_SYSKEYUP && (wparam==VK_LEFT || wparam==VK_RIGHT) && ((lparam>>29)&1))return 0;send_key(window,false,wparam,lparam);if(message==WM_SYSKEYUP)break;return 0;
     // Desktop focus is the window's input focus (the dispatcher's FocusEvent).
     case WM_SETFOCUS:{
         std::fprintf(stderr,"ANDRODOS_FOCUS=desktop %p focused=%p\n",static_cast<void*>(window),static_cast<void*>(wm_focused));std::fflush(stderr);
@@ -1915,6 +1963,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_EXITSIZEMOVE:report_placement(window,"moved");return 0;
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
+    case kNavigateMessage:send_navigation(window,wparam!=0);return 0;
     case kDestroyMessage:DestroyWindow(window);return 0;
     case WM_DESTROY:
         report_placement(window,"closed");
@@ -2122,8 +2171,11 @@ jboolean compositor_present_child(JNIEnv* env,jclass,jobject surface_control,job
         jobject owner_control,jint x,jint y,jint width,jint height,jint inset_left,jint inset_top,jint flags,jfloat dim) {
     auto* layer=layer_from_java(env,surface_control);auto* owner=layer_from_java(env,owner_control);if(!layer || !owner)return JNI_FALSE;
     if(layer->state->host.load())return JNI_TRUE;
-    HWND host=owner->state->window.load();
-    if(!host){throw_new(env,"java/lang/IllegalStateException","Owner window not presented");return JNI_FALSE;}
+    // The owner is the activity's window, or itself a child of it (a popup in
+    // a dialog): both are composited into the activity's window. An owner that
+    // has gone meanwhile leaves the window unshown, as on a device.
+    HWND host=owner->state->window.load();if(!host)host=owner->state->host.load();
+    if(!host){std::fprintf(stderr,"ANDRODOS_WINDOW_CHILD=owner-not-presented\n");std::fflush(stderr);return JNI_FALSE;}
     ChildRequest request;request.layer=layer->state;request.x=x;request.y=y;request.width=width;request.height=height;
     request.inset_left=inset_left;request.inset_top=inset_top;request.flags=flags;request.dim=dim;
     if(server_channel && !(request.input=AndroDosInputTargetFromChannel(env,server_channel))){throw_new(env,"java/lang/IllegalArgumentException","Not the server end of an input channel");return JNI_FALSE;}
@@ -2251,6 +2303,14 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
     auto result=env->NewIntArray(4);if(result)env->SetIntArrayRegion(result,0,4,values);
     return result;
 }
+// HostCompositor.showFrame: the window handles its pending frame notification
+// (kFrameMessage shows it with its first frame) before the caller goes on.
+jboolean compositor_show_frame(JNIEnv* env,jclass,jobject surface_control) {
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
+    HWND window=layer->state->window.load();if(!window)return JNI_FALSE;
+    SendMessageW(window,kFrameMessage,0,0);
+    return IsWindowVisible(window)?JNI_TRUE:JNI_FALSE;
+}
 jint compositor_windows(JNIEnv*,jclass){return live_windows.load();}
 // HostCompositor.hardwareRenderer: HWUI's GPU renderer is installed (the
 // activity host then enables ThreadedRenderer).
@@ -2281,6 +2341,11 @@ jboolean compositor_key(JNIEnv* env,jclass,jobject surface_control,jint vk) {
     const UINT scan=MapVirtualKeyW(static_cast<UINT>(vk),MAPVK_VK_TO_VSC);
     const LPARAM press=1|(static_cast<LPARAM>(scan)<<16),release=press|(1LL<<30)|(1LL<<31);
     return PostMessageW(window,WM_KEYDOWN,static_cast<WPARAM>(vk),press) && PostMessageW(window,WM_KEYUP,static_cast<WPARAM>(vk),release)?JNI_TRUE:JNI_FALSE;
+}
+// HostCompositor.navigate: Back or Forward for the window a swipe was made in
+// (HostWindowSession.desktopSwipe), posted to the thread that owns it.
+jboolean compositor_navigate(JNIEnv*,jclass,jlong window,jboolean forward) {
+    return PostMessageW(reinterpret_cast<HWND>(static_cast<intptr_t>(window)),kNavigateMessage,forward,0)?JNI_TRUE:JNI_FALSE;
 }
 // HostCompositor.hover: the mouse moves to a client point (WM_MOUSEMOVE, no button).
 jboolean compositor_hover(JNIEnv* env,jclass,jobject surface_control,jint x,jint y) {
@@ -2374,6 +2439,7 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("focus","(Landroid/view/SurfaceControl;Z)Z",compositor_focus),
     MAKE_JNI_NATIVE_METHOD("key","(Landroid/view/SurfaceControl;I)Z",compositor_key),
     MAKE_JNI_NATIVE_METHOD("hover","(Landroid/view/SurfaceControl;II)Z",compositor_hover),
+    MAKE_JNI_NATIVE_METHOD("navigate","(JZ)Z",compositor_navigate),
     MAKE_JNI_NATIVE_METHOD("wheel","(Landroid/view/SurfaceControl;III)Z",compositor_wheel),
     MAKE_JNI_NATIVE_METHOD("close","(Landroid/view/SurfaceControl;)Z",compositor_close),
     MAKE_JNI_NATIVE_METHOD("resize","(Landroid/view/SurfaceControl;II)Z",compositor_resize),
@@ -2383,6 +2449,7 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("frames","(Landroid/view/SurfaceControl;)J",compositor_frames),
     MAKE_JNI_NATIVE_METHOD("inputCounts","(Landroid/view/SurfaceControl;)[J",compositor_input_counts),
     MAKE_JNI_NATIVE_METHOD("dismiss","(Landroid/view/SurfaceControl;)V",compositor_dismiss),
+    MAKE_JNI_NATIVE_METHOD("showFrame","(Landroid/view/SurfaceControl;)Z",compositor_show_frame),
     MAKE_JNI_NATIVE_METHOD("readWindow","(Landroid/view/SurfaceControl;)[I",compositor_read_window),
     MAKE_JNI_NATIVE_METHOD("windows","()I",compositor_windows),
     MAKE_JNI_NATIVE_METHOD("hardwareRenderer","()Z",compositor_hardware_renderer)
@@ -2727,5 +2794,6 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     session_class=static_cast<jclass>(env->NewGlobalRef(session));env->DeleteLocalRef(session);if(!session_class)return false;
     session_resized=env->GetStaticMethodID(session_class,"desktopResized","(III)V");if(!session_resized)return false;
     session_dpi=env->GetStaticMethodID(session_class,"desktopDpiChanged","(II)V");if(!session_dpi)return false;
+    session_swipe=env->GetStaticMethodID(session_class,"desktopSwipe","(JIIZZ)V");if(!session_swipe)return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }

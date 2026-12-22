@@ -526,14 +526,11 @@ final class HostSystemApps {
         }
     }
 
-    /** A feature the system configuration declares. */
-    static boolean hasFeature(String name) {
+    /** The features the system configuration declares (SystemConfig, as PackageManager reports them). */
+    static java.util.Set<String> features() {
         synchronized (LOCK) {
-            if (config == null || name == null) {
-                return false;
-            }
-            FeatureInfo feature = config.getAvailableFeatures().get(name);
-            return feature != null;
+            return config == null ? java.util.Collections.<String>emptySet()
+                    : new java.util.TreeSet<>(config.getAvailableFeatures().keySet());
         }
     }
 

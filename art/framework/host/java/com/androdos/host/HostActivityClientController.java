@@ -125,6 +125,29 @@ final class HostActivityClientController extends IActivityClientController.Defau
         return HostActivityLauncher.interactive() && HostTask.finish(token, code, data);
     }
 
+    /**
+     * Back reached the activity itself: the back key, or an arrow in the app
+     * that asks for the same (Activity.onBackPressed). As
+     * ActivityClientController does, the activity is asked to finish. The first
+     * activity stays, as on a phone, where Back only leaves the app: here the
+     * window's close button does that.
+     */
+    @Override
+    public void onBackPressed(IBinder token, android.app.IRequestFinishCallback callback) {
+        if (!HostActivityLauncher.interactive()) {
+            return;
+        }
+        boolean root = HostTask.taskFor(token, true) >= 0;
+        HostLog.record("client.onBackPressed" + (root ? " root" : ""));
+        if (!root) {
+            try {
+                callback.requestFinish();
+            } catch (android.os.RemoteException e) {
+                throw e.rethrowAsRuntimeException();
+            }
+        }
+    }
+
     @Override
     public int getTaskForActivity(IBinder token, boolean onlyRoot) {
         return HostActivityLauncher.interactive() ? HostTask.taskFor(token, onlyRoot) : 0;

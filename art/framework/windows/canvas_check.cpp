@@ -32,6 +32,9 @@ int register_android_graphics_text_LineBreaker(JNIEnv*);
 int register_android_graphics_text_MeasuredText(JNIEnv*);
 int register_android_graphics_text_TextShaper(JNIEnv*);
 int register_android_graphics_Picture(JNIEnv*);
+int register_android_graphics_Color(JNIEnv*);
+int register_android_graphics_PathIterator(JNIEnv*);
+int register_android_graphics_BitmapRegionDecoder(JNIEnv*);
 #endif
 }
 #if defined(ANDRODOS_HWUI_CPU)
@@ -40,6 +43,7 @@ int register_android_graphics_MaskFilter(JNIEnv*);
 int register_android_graphics_PathEffect(JNIEnv*);
 int register_android_graphics_RenderEffect(JNIEnv*);
 int register_android_graphics_Shader(JNIEnv*);
+int register_android_graphics_Camera(JNIEnv*);
 #endif
 #if defined(ANDRODOS_HWUI_CPU)
 bool AndroDosRegisterVirtualRefBasePtr(JNIEnv*);
@@ -90,6 +94,12 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(android::register_android_util_PathParser(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_drawable_AnimatedVectorDrawable(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_animation_PropertyValuesHolder(env)!=JNI_OK || env->ExceptionCheck())return false;
+    // Not used by any View, but by apps: Color (HSV), Camera, PathIterator and
+    // BitmapRegionDecoder (Telegram ended at Color.nativeRGBToHSV).
+    if(android::register_android_graphics_Color(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(register_android_graphics_Camera(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_PathIterator(env)!=JNI_OK || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_BitmapRegionDecoder(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_GraphemeBreak(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_LineBreaker(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_MeasuredText(env)<0 || env->ExceptionCheck())return false;

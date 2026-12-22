@@ -72,25 +72,52 @@ final class HostPackageManager extends IPackageManager.Default {
         return webview != null && webview.is(packageName);
     }
 
+    /**
+     * The device features the host really has, besides the WebView provider and
+     * what the system configuration declares: a pointer that is delivered as
+     * touch (the configuration says TOUCHSCREEN_FINGER; without the feature apps
+     * such as VLC take the PC for a television), both orientations, a sound
+     * output, and Wi-Fi, turned off ({@link HostWifiManager}).
+     */
+    private static final java.util.Set<String> FEATURES = new java.util.TreeSet<>(java.util.Arrays.asList(
+            PackageManager.FEATURE_TOUCHSCREEN, PackageManager.FEATURE_FAKETOUCH,
+            PackageManager.FEATURE_SCREEN_PORTRAIT, PackageManager.FEATURE_SCREEN_LANDSCAPE,
+            PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_WIFI));
+
+    private java.util.Set<String> features() {
+        java.util.Set<String> names = new java.util.TreeSet<>(FEATURES);
+        // android.software.webview: a WebView provider is installed.
+        if (webview != null) {
+            names.add(PackageManager.FEATURE_WEBVIEW);
+        }
+        names.addAll(HostSystemApps.features());
+        return names;
+    }
+
     @Override
     public boolean hasSystemFeature(String name, int version) {
-        // android.software.webview: a WebView provider is installed.
-        if (PackageManager.FEATURE_WEBVIEW.equals(name)) {
-            boolean has = webview != null;
-            HostLog.record("package.hasSystemFeature " + name + " -> " + has);
-            return has;
+        boolean has = name != null && features().contains(name);
+        HostLog.record("package.hasSystemFeature " + name + " -> " + has);
+        return has;
+    }
+
+    /**
+     * Every feature, and the OpenGL ES version as the last, nameless entry (as
+     * PackageManagerService does): KorGE games choose their GL context by it.
+     */
+    @Override
+    public ParceledListSlice getSystemAvailableFeatures() {
+        List<android.content.pm.FeatureInfo> list = new ArrayList<>();
+        for (String name : features()) {
+            android.content.pm.FeatureInfo feature = new android.content.pm.FeatureInfo();
+            feature.name = name;
+            list.add(feature);
         }
-        // android.hardware.wifi: the device has Wi-Fi, turned off ({@link HostWifiManager}).
-        if (PackageManager.FEATURE_WIFI.equals(name)) {
-            HostLog.record("package.hasSystemFeature " + name + " -> true");
-            return true;
-        }
-        // The features /system/etc's configuration declares (SystemConfig, as PackageManager reports them).
-        if (HostSystemApps.hasFeature(name)) {
-            HostLog.record("package.hasSystemFeature " + name + " -> true (system configuration)");
-            return true;
-        }
-        return false;
+        android.content.pm.FeatureInfo gl = new android.content.pm.FeatureInfo();
+        gl.reqGlEsVersion = HostActivityTaskManager.GL_ES_VERSION;
+        list.add(gl);
+        HostLog.record("package.getSystemAvailableFeatures " + list.size());
+        return new ParceledListSlice<>(list);
     }
 
     @Override

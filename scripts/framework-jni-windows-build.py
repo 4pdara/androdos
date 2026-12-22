@@ -138,6 +138,14 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('view-graphics-patch-check.log' if mode else 'view-graphics-patch.log')).write_text(proc.stdout+proc.stderr)
             for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['view_graphics_requested']=True
+            # Color (HSV), Camera (3D transforms), PathIterator and BitmapRegionDecoder: apps use them, no View does.
+            patch=ROOT/'art/framework/windows-more-graphics-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
+            require(members==MORE_GRAPHICS,'Unexpected graphics patch members')
+            changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('more-graphics-patch-check.log' if mode else 'more-graphics-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             # Original text layout JNI (StaticLayout line breaking, measured and shaped text).
             patch=ROOT/'art/framework/windows-text-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
             require(members==['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp'],'Unexpected text patch members')
@@ -387,6 +395,7 @@ def main():
             entries += [('hwui-jni/'+name,geometry/name) for name in ['Picture.cpp','android_graphics_Picture.cpp']]
             entries.append(('windows/rendernode_check.cpp',ROOT/'art/framework/windows/rendernode_check.cpp'))
             entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp', 'android_util_PathParser.cpp', 'android_graphics_drawable_AnimatedVectorDrawable.cpp']]
+            entries += [('more-graphics/'+name,geometry/name) for name in MORE_GRAPHICS]
             # Support unit for Shader and ColorFilter runtime effects (no JNI table).
             entries.append(('view-graphics/RuntimeEffectUtils.cpp',geometry/'RuntimeEffectUtils.cpp'))
             entries += [('text-jni/'+name.split('/')[-1],geometry/name) for name in ['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp']]

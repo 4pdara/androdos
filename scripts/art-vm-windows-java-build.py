@@ -136,8 +136,15 @@ def main():
         for module,rows in profile['modules'].items():
             for row in rows:
                 path=host.regular(roots[row['root']],row['file']);options=native_flags
-                if module=='javacore':options=options[:3]+['-I',str(extra/'external/icu/libicu/ndk_headers')]+options[3:]
+                if module=='javacore' and path.name!='org_apache_harmony_xml_ExpatParser.cpp':options=options[:3]+['-I',str(extra/'external/icu/libicu/ndk_headers')]+options[3:]
                 if module=='fdlibm':options=options+['-D_IEEE_LIBM','-D__LITTLE_ENDIAN']
+                # org.xml.sax/XmlPullParser over the original Expat, java.math.BigInteger over the original
+                # BoringSSL (the units of libcrypto NativeBN reaches), each with its Android.bp's Windows flags.
+                if module=='expat':options=options[:3]+['-I',str(extra/'external/expat')]+options[3:]+['-DHAVE_EXPAT_CONFIG_H','-DXML_STATIC','-UWIN32_LEAN_AND_MEAN','-include','stdio.h']
+                if path.name=='org_apache_harmony_xml_ExpatParser.cpp':options=options+['-I',str(extra/'external/expat/expat/lib'),'-DXML_STATIC']
+                if module=='crypto':options=flags[:3]+sum((['-isystem',flags[i+1]] for i,f in enumerate(flags) if f=='-isystem'),[])+[
+                    '-std=gnu++17','-O2','-ffunction-sections','-fdata-sections','-fvisibility=hidden','-I',str(extra/'external/boringssl/src/include'),
+                    '-DWIN32_LEAN_AND_MEAN','-DOPENSSL_SMALL','-DBORINGSSL_ANDROID_SYSTEM','-DBORINGSSL_IMPLEMENTATION','-DOPENSSL_NO_ASM']
                 entries.append((module+'/'+path.name,path,options))
         names=sorted(['common/'+p.name for p in (icu/'common').glob('*.cpp')]+
                      ['i18n/'+p.name for p in (icu/'i18n').glob('*.cpp')]+['stubdata/stubdata.cpp'])
@@ -248,11 +255,11 @@ def main():
             helperdef=export_def(out/'helper-exports.def',objects_for('helper/'),lambda n:not n.startswith('_Z'))
             run(link+['-Wl,--out-implib,'+str(helperlib),*map(str,objects_for('helper/')+support),str(helperdef),'-lws2_32','-o',str(helper)],log)
             for filename,prefix in [('libicu_jni.so','icu_jni/'),('libjavacore.so','javacore/'),('libopenjdk.so','openjdk/')]:
-                inputs=objects_for(prefix)+(objects_for('fdlibm/') if prefix=='openjdk/' else [])
+                inputs=objects_for(prefix)+(objects_for('fdlibm/') if prefix=='openjdk/' else [])+(objects_for('expat/')+objects_for('crypto/') if prefix=='javacore/' else [])
                 # AndroDosGuest*: libcore descriptor access for native media code (owned_files.cpp).
                 exports=export_def(out/(filename+'.def'),inputs,lambda n:n.startswith(('JNI_OnLoad','JNI_OnUnload','Java_','AndroDosGuest')))
                 imports=[runtime/'AndroDosArtVm.dll.a'] if prefix=='openjdk/' else []
-                run(link+(math_wrap if prefix=='openjdk/' else [])+[*map(str,inputs+support+[helperlib,runtime/'AndroDosIcu.dll.a']+imports+[exports]),
+                run(link+(math_wrap if prefix=='openjdk/' else ['-Wl,--gc-sections'])+[*map(str,inputs+support+[helperlib,runtime/'AndroDosIcu.dll.a']+imports+[exports]),
                           str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-lws2_32','-o',str(runtime/filename)],log)
             result['system_imports']={}
             native_symbols=[]

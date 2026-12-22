@@ -6,7 +6,7 @@ Windows CreateFileW, ReadFile, SetFilePointerEx and file-handle metadata, not
 Linux syscalls or a POSIX UID substitution. General streams, sockets and writes
 are still unsupported. A build is not Windows execution evidence.
 
-Guest integers identify at most 256 entries in a private process table. IDs
+Guest integers identify at most 1024 entries in a private process table. IDs
 start above standard streams, increase monotonically and are never recycled.
 No raw Windows/CRT handle is exposed. Handles are non-inheritable. Names are
 resolved to the current drive and opened in the extended disk namespace so DOS
@@ -54,3 +54,13 @@ StreamDecoder/KXmlParser read `/system/etc/fonts.xml` during original
 `Typeface.<clinit>`. The signed-Java acceptance now requires
 `ANDRODOS_JAVA_FILE_STREAMS`; it passed on both Windows hosts in run
 47562073049 at 32ec9a7.
+
+Beta 6 (December 2026): the quotas were too small for real apps (Telegram,
+AntennaPod) and are now 1024 files, 1024 views and 4 GiB of mapped address
+space, still checked exactly by the acceptance. `FileChannel.map` also gives
+READ_WRITE (a shared section of a writable file) and PRIVATE (copy on write)
+mappings, and `MappedByteBuffer.load`, `isLoaded` and `force` have their
+natives (PrefetchVirtualMemory, QueryWorkingSetEx, FlushViewOfFile and
+FlushFileBuffers): their absence failed every image Glide loads from its disk
+cache (`load0`, 96 times in one owner log). Checked by the app natives fixture
+(`scripts/app-natives-windows-tests.py`).

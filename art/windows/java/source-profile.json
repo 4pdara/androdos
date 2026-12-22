@@ -76,6 +76,14 @@
       {
         "root": "repository",
         "file": "art/windows/java/owned_sockets.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/libcore_math_NativeBN.cpp"
+      },
+      {
+        "root": "private",
+        "file": "libcore/luni/src/main/native/org_apache_harmony_xml_ExpatParser.cpp"
       }
     ],
     "openjdk": [
@@ -559,6 +567,238 @@
         "root": "extra",
         "file": "external/fdlibm/s_tanh.c"
       }
+    ],
+    "expat": [
+      {
+        "root": "extra",
+        "file": "external/expat/expat/lib/xmlparse.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/expat/expat/lib/xmlrole.c"
+      },
+      {
+        "root": "extra",
+        "file": "external/expat/expat/lib/xmltok.c"
+      }
+    ],
+    "crypto": [
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/asn1/a_object.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/asn1/posix_time.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/bio/bio.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/bio/file.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/blake2/blake2.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/bn_extra/bn_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/bn_extra/convert.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/bytestring/asn1_compat.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/bytestring/cbb.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/bytestring/cbs.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/crypto.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/curve25519/curve25519.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/digest_extra/digest_extra.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/dsa/dsa.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/dsa/dsa_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/ec_extra/ec_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/ecdh_extra/ecdh_extra.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/ecdsa_extra/ecdsa_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/engine/engine.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/err/err.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/evp.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/evp_ctx.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_dh.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_dh_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_dsa_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_ec.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_ec_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_ed25519.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_ed25519_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_hkdf.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_rsa.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_rsa_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_x25519.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/evp/p_x25519_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/ex_data.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/fipsmodule/bcm.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/lhash/lhash.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/md4/md4.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/md5/md5.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/mem.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/obj/obj.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/rand_extra/fork_detect.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/rand_extra/forkunsafe.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/rand_extra/rand_extra.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/rand_extra/windows.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/refcount.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/rsa_extra/rsa_asn1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/rsa_extra/rsa_crypt.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/sha/sha1.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/sha/sha256.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/sha/sha512.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/stack/stack.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/crypto/thread_pthread.cc"
+      },
+      {
+        "root": "extra",
+        "file": "external/boringssl/src/gen/crypto/err_data.cc"
+      }
     ]
   },
   "icu_implementation": {
@@ -567,8 +807,6 @@
   },
   "unsupported": [
     "general Android syscall/UID model",
-    "Bignum JNI registration",
-    "Expat JNI registration",
     "general APK compatibility",
     "Android Activity/framework UI",
     "Google services",

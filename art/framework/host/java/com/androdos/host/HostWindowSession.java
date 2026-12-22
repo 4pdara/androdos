@@ -98,6 +98,52 @@ final class HostWindowSession extends IWindowSession.Default {
         });
     }
 
+    // Main thread: whether what is under the pointer took the swipe under way.
+    private static boolean swipeTaken;
+
+    /**
+     * Two fingers move across the touchpad (the engine's window thread, at a
+     * point of the focused window): Back or Forward, unless something under
+     * the pointer can itself scroll that way. That is asked when the swipe
+     * starts: a list that reaches its end during the swipe took it.
+     */
+    static void desktopSwipe(final long window, final int x, final int y, final boolean forward, final boolean done) {
+        HostActivityLauncher.post(new Runnable() {
+            @Override public void run() {
+                if (!done) {
+                    swipeTaken = false;
+                    for (android.view.View root : WindowManagerGlobal.getInstance().getWindowViews()) {
+                        if (root.hasWindowFocus() && scrolls(root, x, y, forward ? 1 : -1)) {
+                            swipeTaken = true;
+                        }
+                    }
+                } else if (!swipeTaken) {
+                    HostCompositor.navigate(window, forward);
+                }
+            }
+        });
+    }
+
+    /** Whether the view, or one of its views at the point, scrolls sideways in the direction. */
+    private static boolean scrolls(android.view.View view, float x, float y, int direction) {
+        if (view.canScrollHorizontally(direction)) {
+            return true;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                android.view.View child = group.getChildAt(i);
+                float inX = x + group.getScrollX() - child.getX();
+                float inY = y + group.getScrollY() - child.getY();
+                if (child.getVisibility() == android.view.View.VISIBLE && inX >= 0 && inY >= 0
+                        && inX < child.getWidth() && inY < child.getHeight() && scrolls(child, inX, inY, direction)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /**
      * The activity's task description changed (Activity.setTaskDescription):
      * a label it sets is the title of its window, as Recents shows it.
@@ -447,26 +493,42 @@ final class HostWindowSession extends IWindowSession.Default {
             }
             parent = parentOf(key);
         }
-        Rect container = bounds(parent != null ? parent : key);
+        // The desktop window everything of this activity is laid out in, and
+        // the frame this window is attached to: a popup of a dialog (a menu or
+        // tooltip in it) is placed by the dialog's frame, kept in that window.
+        IBinder root = key;
+        Rect attached = null;
+        synchronized (layers) {
+            for (IBinder up = parentOf(root); up != null; up = parentOf(root)) {
+                root = up;
+            }
+            if (parent != null && parent != root && frames.get(parent) != null) {
+                attached = new Rect(frames.get(parent));
+            }
+        }
+        Rect container = bounds(root);
+        if (attached == null) {
+            attached = container;
+        }
         Rect frame;
         if (parent == null) {
             frame = new Rect(container);
         } else {
             int pw = container.width();
             int ph = container.height();
-            int w = p.width == WindowManager.LayoutParams.MATCH_PARENT ? pw
+            int w = p.width == WindowManager.LayoutParams.MATCH_PARENT ? attached.width()
                     : requestedWidth > 0 ? requestedWidth : p.width > 0 ? p.width : pw;
-            int h = p.height == WindowManager.LayoutParams.MATCH_PARENT ? ph
+            int h = p.height == WindowManager.LayoutParams.MATCH_PARENT ? attached.height()
                     : requestedHeight > 0 ? requestedHeight : p.height > 0 ? p.height : ph;
             w = Math.max(1, Math.min(w, pw));
             h = Math.max(1, Math.min(h, ph));
             frame = new Rect();
-            android.view.Gravity.apply(p.gravity, w, h, container, p.x, p.y, frame);
+            android.view.Gravity.apply(p.gravity, w, h, attached, p.x, p.y, frame);
             frame.offsetTo(Math.max(0, Math.min(frame.left, pw - w)), Math.max(0, Math.min(frame.top, ph - h)));
         }
         outRelayoutResult.frames.frame.set(frame);
         outRelayoutResult.frames.displayFrame.set(container);
-        outRelayoutResult.frames.parentFrame.set(container);
+        outRelayoutResult.frames.parentFrame.set(attached);
         outRelayoutResult.frames.compatScale = 1f;
         Configuration config = HostActivityLauncher.windowConfiguration(container.width(), container.height());
         outRelayoutResult.mergedConfiguration.setConfiguration(config, new Configuration());
@@ -557,8 +619,16 @@ final class HostWindowSession extends IWindowSession.Default {
             show.show(layer);
         }
         show.apply();
-        int[] frame = layer != null ? HostCompositor.capture(layer) : null;
-        int[] shown = layer != null ? HostCompositor.readWindow(layer) : null;
+        // The test runs compare what the window shows with what the app drew.
+        // Never in a product run: the comparison keeps the app's main thread
+        // until the two agree, which an app that goes on drawing into its own
+        // surface (Flutter, games) may never do (25 seconds of no response).
+        final boolean compare = !HostActivityLauncher.interactive();
+        if (layer != null && !compare) {
+            HostCompositor.showFrame(layer);
+        }
+        int[] frame = layer != null && compare ? HostCompositor.capture(layer) : null;
+        int[] shown = layer != null && compare ? HostCompositor.readWindow(layer) : null;
         if (frame != null) {
             HostLog.record("compositor.frame " + frame[0] + "x" + frame[1] + " #" + frame[2] + " colors=" + frame[3]
                     + " commits=" + frame[4] + " flags=" + frame[5]);

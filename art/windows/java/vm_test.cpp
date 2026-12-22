@@ -126,7 +126,7 @@ bool check_owned_mappings(JNIEnv* env,jobject file,jclass raf,jmethodID close) {
     auto map=env->GetMethodID(channel_type,"map","(Ljava/nio/channels/FileChannel$MapMode;JJ)Ljava/nio/MappedByteBuffer;");MAP_CHECK(map);
     jvalue range[3]{};range[0].l=mode;range[1].j=1;range[2].j=3;
     std::vector<jobject> mappings;
-    for(unsigned i=0;i<128;++i){auto value=env->CallObjectMethodA(channel,map,range);MAP_CHECK(value && !env->ExceptionCheck());mappings.push_back(value);}
+    for(unsigned i=0;i<1024;++i){auto value=env->CallObjectMethodA(channel,map,range);MAP_CHECK(value && !env->ExceptionCheck());mappings.push_back(value);}
     auto excess=env->CallObjectMethodA(channel,map,range);MAP_CHECK(!excess && expected_error("java/io/IOException"));
     auto buffer_type=env->FindClass("java/nio/ByteBuffer");auto direct_type=env->FindClass("sun/nio/ch/DirectBuffer");auto impl=env->FindClass("sun/nio/ch/FileChannelImpl");MAP_CHECK(buffer_type && direct_type && impl && !env->ExceptionCheck());
     auto get=env->GetMethodID(buffer_type,"get","(I)B");auto put=env->GetMethodID(buffer_type,"put","(IB)Ljava/nio/ByteBuffer;");
@@ -196,7 +196,7 @@ bool check_owned_files(JNIEnv* env,jstring name,jlong expected_size) {
     auto close_native=env->GetMethodID(linux_type,"close","(Ljava/io/FileDescriptor;)V");OWNED_CHECK(open_native && close_native);
     jvalue native_args[3]{};native_args[0].l=name;
     std::vector<jobject> descriptors;
-    for(unsigned i=0;i<256;++i){auto value=env->CallObjectMethodA(linux,open_native,native_args);OWNED_CHECK(value && !env->ExceptionCheck());descriptors.push_back(value);}
+    for(unsigned i=0;i<1024;++i){auto value=env->CallObjectMethodA(linux,open_native,native_args);OWNED_CHECK(value && !env->ExceptionCheck());descriptors.push_back(value);}
     auto excess=env->CallObjectMethodA(linux,open_native,native_args);OWNED_CHECK(!excess && expected_error("android/system/ErrnoException",24));
     auto fd_type=env->FindClass("java/io/FileDescriptor");OWNED_CHECK(fd_type);
     auto fd_constructor=env->GetMethodID(fd_type,"<init>","()V");auto descriptor=env->GetFieldID(fd_type,"descriptor","I");OWNED_CHECK(fd_constructor && descriptor);

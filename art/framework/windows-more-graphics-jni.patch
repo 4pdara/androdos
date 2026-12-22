@@ -1,0 +1,171 @@
+--- a/android_graphics_Color.cpp
++++ b/android_graphics_Color.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "GraphicsJNI.h"
++#include <nativehelper/jni_macros.h>
+ 
+ #include "SkColor.h"
+ 
+@@ -41,8 +42,8 @@
+ }
+ 
+ static const JNINativeMethod gColorMethods[] = {
+-    { "nativeRGBToHSV",    "(III[F)V", (void*)Color_RGBToHSV   },
+-    { "nativeHSVToColor",  "(I[F)I",   (void*)Color_HSVToColor }
++    MAKE_JNI_NATIVE_METHOD("nativeRGBToHSV", "(III[F)V", Color_RGBToHSV),
++    MAKE_JNI_NATIVE_METHOD("nativeHSVToColor", "(I[F)I", Color_HSVToColor)
+ };
+ 
+ namespace android {
+--- a/Camera.cpp
++++ b/Camera.cpp
+@@ -1,4 +1,5 @@
+ #include "SkCamera.h"
++#include <nativehelper/jni_macros.h>
+ 
+ #include "GraphicsJNI.h"
+ #include <hwui/Canvas.h>
+@@ -117,22 +118,22 @@
+ static const JNINativeMethod gCameraMethods[] = {
+     /* name, signature, funcPtr */
+ 
+-    { "nativeConstructor",   "()V",    (void*)Camera_constructor   },
+-    { "nativeDestructor",    "()V",    (void*)Camera_destructor    },
+-    { "save",                "()V",    (void*)Camera_save          },
+-    { "restore",             "()V",    (void*)Camera_restore       },
+-    { "translate",           "(FFF)V", (void*)Camera_translate     },
+-    { "rotateX",             "(F)V",   (void*)Camera_rotateX       },
+-    { "rotateY",             "(F)V",   (void*)Camera_rotateY       },
+-    { "rotateZ",             "(F)V",   (void*)Camera_rotateZ       },
+-    { "rotate",              "(FFF)V", (void*)Camera_rotate        },
+-    { "setLocation",         "(FFF)V", (void*)Camera_setLocation   },
+-    { "getLocationX",        "()F",    (void*)Camera_getLocationX  },
+-    { "getLocationY",        "()F",    (void*)Camera_getLocationY  },
+-    { "getLocationZ",        "()F",    (void*)Camera_getLocationZ  },
+-    { "nativeGetMatrix",     "(J)V",   (void*)Camera_getMatrix     },
+-    { "nativeApplyToCanvas", "(J)V",   (void*)Camera_applyToCanvas },
+-    { "dotWithNormal",       "(FFF)F", (void*)Camera_dotWithNormal }
++    MAKE_JNI_NATIVE_METHOD("nativeConstructor", "()V", Camera_constructor),
++    MAKE_JNI_NATIVE_METHOD("nativeDestructor", "()V", Camera_destructor),
++    MAKE_JNI_NATIVE_METHOD("save", "()V", Camera_save),
++    MAKE_JNI_NATIVE_METHOD("restore", "()V", Camera_restore),
++    MAKE_JNI_NATIVE_METHOD("translate", "(FFF)V", Camera_translate),
++    MAKE_JNI_NATIVE_METHOD("rotateX", "(F)V", Camera_rotateX),
++    MAKE_JNI_NATIVE_METHOD("rotateY", "(F)V", Camera_rotateY),
++    MAKE_JNI_NATIVE_METHOD("rotateZ", "(F)V", Camera_rotateZ),
++    MAKE_JNI_NATIVE_METHOD("rotate", "(FFF)V", Camera_rotate),
++    MAKE_JNI_NATIVE_METHOD("setLocation", "(FFF)V", Camera_setLocation),
++    MAKE_JNI_NATIVE_METHOD("getLocationX", "()F", Camera_getLocationX),
++    MAKE_JNI_NATIVE_METHOD("getLocationY", "()F", Camera_getLocationY),
++    MAKE_JNI_NATIVE_METHOD("getLocationZ", "()F", Camera_getLocationZ),
++    MAKE_JNI_NATIVE_METHOD("nativeGetMatrix", "(J)V", Camera_getMatrix),
++    MAKE_JNI_NATIVE_METHOD("nativeApplyToCanvas", "(J)V", Camera_applyToCanvas),
++    MAKE_JNI_NATIVE_METHOD("dotWithNormal", "(FFF)F", Camera_dotWithNormal)
+ };
+ 
+ int register_android_graphics_Camera(JNIEnv* env) {
+--- a/PathIterator.cpp
++++ b/PathIterator.cpp
+@@ -16,6 +16,7 @@
+ */
+ 
+ #include <log/log.h>
++#include <nativehelper/jni_macros.h>
+ 
+ #include "GraphicsJNI.h"
+ #include "SkPath.h"
+@@ -40,11 +41,7 @@
+     // A variant of 'next' (below) that is compatible with the host JVM.
+     static jint nextHost(JNIEnv* env, jclass clazz, jlong iteratorHandle, jfloatArray pointsArray) {
+         jfloat* points = env->GetFloatArrayElements(pointsArray, 0);
+-#ifdef __ANDROID__
+         jint result = next(iteratorHandle, reinterpret_cast<jlong>(points));
+-#else
+-        jint result = next(env, clazz, iteratorHandle, reinterpret_cast<jlong>(points));
+-#endif
+         env->ReleaseFloatArrayElements(pointsArray, points, 0);
+         return result;
+     }
+@@ -78,14 +75,14 @@
+ };
+ 
+ static const JNINativeMethod methods[] = {
+-        {"nCreate", "(J)J", (void*)SkPathIteratorGlue::create},
+-        {"nGetFinalizer", "()J", (void*)SkPathIteratorGlue::getFinalizer},
++        MAKE_JNI_NATIVE_METHOD("nCreate", "(J)J", SkPathIteratorGlue::create),
++        MAKE_JNI_NATIVE_METHOD("nGetFinalizer", "()J", SkPathIteratorGlue::getFinalizer),
+ 
+         // ------- @CriticalNative below here ------------------
+ 
+-        {"nPeek", "(J)I", (void*)SkPathIteratorGlue::peek},
+-        {"nNext", "(JJ)I", (void*)SkPathIteratorGlue::next},
+-        {"nNextHost", "(J[F)I", (void*)SkPathIteratorGlue::nextHost},
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nPeek", "(J)I", SkPathIteratorGlue::peek),
++        MAKE_JNI_CRITICAL_NATIVE_METHOD("nNext", "(JJ)I", SkPathIteratorGlue::next),
++        MAKE_JNI_NATIVE_METHOD("nNextHost", "(J[F)I", SkPathIteratorGlue::nextHost),
+ };
+ 
+ int register_android_graphics_PathIterator(JNIEnv* env) {
+--- a/BitmapRegionDecoder.cpp
++++ b/BitmapRegionDecoder.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "BitmapRegionDecoder.h"
++#include <nativehelper/jni_macros.h>
+ 
+ #include <HardwareBitmapUploader.h>
+ #include <androidfw/Asset.h>
+@@ -478,35 +479,21 @@
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gBitmapRegionDecoderMethods[] = {
+-    {   "nativeDecodeRegion",
+-        "(JIIIILandroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;",
+-        (void*)nativeDecodeRegion},
+-
+-    {   "nativeGetHeight", "(J)I", (void*)nativeGetHeight},
+-
+-    {   "nativeGetWidth", "(J)I", (void*)nativeGetWidth},
+-
+-    {   "nativeClean", "(J)V", (void*)nativeClean},
+-
+-    {   "nativeNewInstance",
+-        "([BII)Landroid/graphics/BitmapRegionDecoder;",
+-        (void*)nativeNewInstanceFromByteArray
+-    },
+-
+-    {   "nativeNewInstance",
+-        "(Ljava/io/InputStream;[B)Landroid/graphics/BitmapRegionDecoder;",
+-        (void*)nativeNewInstanceFromStream
+-    },
+-
+-    {   "nativeNewInstance",
+-        "(Ljava/io/FileDescriptor;)Landroid/graphics/BitmapRegionDecoder;",
+-        (void*)nativeNewInstanceFromFileDescriptor
+-    },
+-
+-    {   "nativeNewInstance",
+-        "(J)Landroid/graphics/BitmapRegionDecoder;",
+-        (void*)nativeNewInstanceFromAsset
+-    },
++    MAKE_JNI_NATIVE_METHOD("nativeDecodeRegion", "(JIIIILandroid/graphics/BitmapFactory$Options;JJ)Landroid/graphics/Bitmap;", nativeDecodeRegion),
++
++    MAKE_JNI_NATIVE_METHOD("nativeGetHeight", "(J)I", nativeGetHeight),
++
++    MAKE_JNI_NATIVE_METHOD("nativeGetWidth", "(J)I", nativeGetWidth),
++
++    MAKE_JNI_NATIVE_METHOD("nativeClean", "(J)V", nativeClean),
++
++    MAKE_JNI_NATIVE_METHOD("nativeNewInstance", "([BII)Landroid/graphics/BitmapRegionDecoder;", nativeNewInstanceFromByteArray),
++
++    MAKE_JNI_NATIVE_METHOD("nativeNewInstance", "(Ljava/io/InputStream;[B)Landroid/graphics/BitmapRegionDecoder;", nativeNewInstanceFromStream),
++
++    MAKE_JNI_NATIVE_METHOD("nativeNewInstance", "(Ljava/io/FileDescriptor;)Landroid/graphics/BitmapRegionDecoder;", nativeNewInstanceFromFileDescriptor),
++
++    MAKE_JNI_NATIVE_METHOD("nativeNewInstance", "(J)Landroid/graphics/BitmapRegionDecoder;", nativeNewInstanceFromAsset),
+ };
+ 
+ int register_android_graphics_BitmapRegionDecoder(JNIEnv* env)

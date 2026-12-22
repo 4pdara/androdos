@@ -21,6 +21,9 @@ final class HostActivityTaskManager extends IActivityTaskManager.Default {
         binder.attachInterface(this, DESCRIPTOR);
     }
 
+    /** OpenGL ES 3.0: what the app GL layer gives apps (art/windows/NDK-HOST.md). */
+    static final int GL_ES_VERSION = 0x00030000;
+
     @Override
     public IBinder asBinder() {
         return binder;
@@ -81,7 +84,7 @@ final class HostActivityTaskManager extends IActivityTaskManager.Default {
                 && config.keyboard != android.content.res.Configuration.KEYBOARD_NOKEYS) {
             info.reqInputFeatures |= android.content.pm.ConfigurationInfo.INPUT_FEATURE_HARD_KEYBOARD;
         }
-        info.reqGlEsVersion = 0x00030000;
+        info.reqGlEsVersion = GL_ES_VERSION;
         HostLog.record("activity.getDeviceConfigurationInfo");
         return info;
     }
