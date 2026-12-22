@@ -8,12 +8,13 @@
 //   open <width> <height> <fps> -> opened <width> <height> <fps> <section> <event>
 //                                | denied | none | busy | blocked | failed
 //   close                       -> closed
-// denied: the user did not allow this app the camera; blocked: Windows' own
-// privacy setting keeps desktop programs from the camera. Every byte of a
-// request is untrusted: a line is at most 64 bytes and a size must pass
-// valid_size. The pictures go one way, into a section the app may only read;
-// the webcam's own format, stride and size never reach the app, which always
-// gets the size it asked for. No picture is written to a file or a log.
+// denied: the user did not allow this app the camera. The decision is read again
+// every second while the webcam is open, which closes when it was taken back.
+// blocked: Windows' own privacy setting keeps desktop programs from the camera.
+// Every byte of a request is untrusted: a line is at most 64 bytes and a size
+// must pass valid_size. The pictures go one way, into a section the app may only
+// read; the webcam's own format, stride and size never reach the app, which
+// always gets the size it asked for. No picture is written to a file or a log.
 #include "camera.h"
 #include "camera_frame.h"
 #include "device_access.h"
@@ -37,6 +38,7 @@ using camera::Open;
 
 constexpr size_t kLongestLine = 64;
 constexpr DWORD kFirstPictureMs = 15000;  // some webcams need seconds to start
+constexpr DWORD kDecisionMs = 1000;  // between two looks at the user's decision while the webcam is open
 constexpr DWORD kStream = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
 
 template <typename T>
@@ -237,12 +239,14 @@ struct Webcam {
 
 // The thread that has the webcam open, from open to close.
 struct CameraBroker::Capture {
+    std::filesystem::path home;
     Open want;
     bool test = false;
     void* ring = nullptr;
     HANDLE arrived = nullptr;
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr), ended = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    std::atomic<bool> stop{false};
+    HANDLE over = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // no more pictures: the watch ends too
+    std::atomic<bool> stop{false}, withdrawn{false};
     const char* result = "failed";  // before ready
     HRESULT error = S_OK;
     uint64_t pictures = 0;
@@ -251,12 +255,13 @@ struct CameraBroker::Capture {
     std::thread thread;
 
     ~Capture() {
-        for (HANDLE h : {ready, ended})
+        for (HANDLE h : {ready, ended, over})
             if (h) CloseHandle(h);
     }
 
     template <typename Fill>
     void publish(Fill fill) {
+        if (stop) return;
         camera::publish(ring, want.width, want.height, now_ns(), fill);
         if (++pictures == 1) {
             static_cast<Header*>(ring)->state.store(camera::kStreaming);
@@ -266,14 +271,43 @@ struct CameraBroker::Capture {
         SetEvent(arrived);
     }
 
+    // The user can take the decision back while the webcam is open: within
+    // about a second it closes, whatever the app does.
+    void watch() {
+        while (WaitForSingleObject(over, kDecisionMs) == WAIT_TIMEOUT) {
+            if (stop || device_allowed(home, Device::Camera)) continue;
+            withdrawn = true;
+            stop = true;
+            static_cast<Header*>(ring)->state.store(camera::kWithdrawn);
+            SetEvent(arrived);
+            shut(500);
+            return;
+        }
+    }
+
+    // After stop: its next picture ends the read; a webcam that gives none is shut down.
+    void shut(DWORD milliseconds) {
+        if (WaitForSingleObject(over, milliseconds) != WAIT_TIMEOUT) return;
+        const std::lock_guard<std::mutex> hold(lock);
+        if (open_source) open_source->Shutdown();
+    }
+
     void run() {
+        std::thread watcher;
         try {
+            watcher = std::thread([this] { watch(); });
             if (test) known_pictures();
             else webcam();
         } catch (const std::exception&) {  // no memory for a picture
             error = E_OUTOFMEMORY;
         }
-        static_cast<Header*>(ring)->state.store(stop ? camera::kClosed : camera::kLost);
+        SetEvent(over);
+        if (watcher.joinable()) watcher.join();
+        if (withdrawn) {
+            if (!pictures) result = "denied";
+            std::cerr << "ANDRODOS_CAMERA allowed=withdrawn pictures=" + std::to_string(pictures) + "\n";
+        }
+        static_cast<Header*>(ring)->state.store(withdrawn ? camera::kWithdrawn : stop ? camera::kClosed : camera::kLost);
         SetEvent(arrived);
         SetEvent(ready);
         SetEvent(ended);
@@ -453,7 +487,8 @@ std::string CameraBroker::open(const std::string& line) {
     if (capture_) return "busy";
     if (!make_ring()) return "failed";
     auto capture = std::make_shared<Capture>();
-    if (!capture->ready || !capture->ended) return "failed";
+    if (!capture->ready || !capture->ended || !capture->over) return "failed";
+    capture->home = home_;
     capture->want = want;
     capture->test = test_;
     capture->ring = ring_;
@@ -480,11 +515,7 @@ void CameraBroker::close() {
     if (!capture_) return;
     Capture& capture = *capture_;
     capture.stop = true;
-    // Its next picture ends the read; a webcam that gives none is shut down.
-    if (WaitForSingleObject(capture.ended, 2000) == WAIT_TIMEOUT) {
-        const std::lock_guard<std::mutex> hold(capture.lock);
-        if (capture.open_source) capture.open_source->Shutdown();
-    }
+    capture.shut(2000);
     if (WaitForSingleObject(capture.ended, 5000) != WAIT_OBJECT_0) {
         std::cerr << "ANDRODOS_CAMERA close=late\n";
         return;  // still open: a new open answers busy until it ends

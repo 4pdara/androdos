@@ -13,10 +13,13 @@ abstract class HostCameraLoop {
     private static final long LINGER_MS = 2000;
     private static HostCameraLoop inUse;
 
+    /** The camera's id. */
+    final int id;
     private final Thread thread;
     private boolean ended;
 
-    HostCameraLoop(String name) {
+    HostCameraLoop(int id, String name) {
+        this.id = id;
         thread = new Thread(new Runnable() {
             @Override public void run() {
                 loop();
@@ -31,19 +34,23 @@ abstract class HostCameraLoop {
     /** A new current picture (HostCamera), on this thread. */
     abstract void picture(long time);
 
-    /** No pictures come: a result of HostCamera.open, or LOST. {@link #wants} must answer null after it. */
+    /**
+     * No pictures come: a result of HostCamera.open, or LOST. DENIED: the user
+     * took the permission back since the app opened the camera. {@link #wants} must answer
+     * null after it.
+     */
     abstract void stopped(int why);
 
-    /** False when another camera of the app is open. */
-    final boolean begin() {
+    /** OPENED; BUSY when this camera is open already, OTHER when the other one is. */
+    final int begin() {
         synchronized (HostCameraLoop.class) {
             if (inUse != null) {
-                return false;
+                return inUse.id == id ? HostCamera.BUSY : HostCamera.OTHER;
             }
             inUse = this;
         }
         thread.start();
-        return true;
+        return HostCamera.OPENED;
     }
 
     /** Closes the webcam; when it returns no surface is used any more. */
@@ -105,7 +112,8 @@ abstract class HostCameraLoop {
                 if (number < 0) {
                     open = null;
                     HostCamera.close();
-                    stopped(HostCamera.LOST);
+                    HostLog.record("camera.stopped " + number);
+                    stopped(number == -2 ? HostCamera.DENIED : HostCamera.LOST);
                 } else if (number > 0) {
                     last = number;
                     try {

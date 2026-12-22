@@ -17,12 +17,15 @@ import java.util.Locale;
 /**
  * The PC's webcam for this app (art/framework/CAMERA-HOST.md): the natives of
  * art/framework/windows/camera_host.cpp, which reach the engine's broker
- * (engine/src/camera.cpp), and what both camera APIs say about it. There is
- * one camera, id 0, or none. Pictures stay in memory.
+ * (engine/src/camera.cpp), and what both camera APIs say about it. The one
+ * webcam is two cameras, as an emulator's is: apps that scan ask for a back
+ * camera, apps that call for a front one. One of them is open at a time.
+ * Without a webcam there is none. Pictures stay in memory.
  */
 final class HostCamera {
-    /** Which way the one camera faces: the user, as a Chromebook's does. */
-    static final boolean FACING_FRONT = true;
+    /** The cameras' ids; the back one first, as Camera.open() and CameraX look for it. */
+    static final int BACK = 0;
+    static final int FRONT = 1;
 
     /** Results of {@link #open}. */
     static final int OPENED = 0;
@@ -33,13 +36,15 @@ final class HostCamera {
     static final int FAILED = 5;
     /** The webcam stopped giving pictures (unplugged, taken by another program). */
     static final int LOST = 6;
+    /** The app has the other camera open, which is the same webcam. */
+    static final int OTHER = 7;
 
     /** Every size a preview, a picture or a photo can have, the largest first. */
     static final int[][] SIZES = {{1920, 1080}, {1440, 1080}, {1280, 960}, {1280, 720}, {1024, 768}, {800, 600}, {720, 480}, {640, 480}, {640, 360},
             {352, 288}, {320, 240}, {176, 144}};
 
     private static final List<String> FEATURES = Collections.unmodifiableList(Arrays.asList(PackageManager.FEATURE_CAMERA_ANY,
-            FACING_FRONT ? PackageManager.FEATURE_CAMERA_FRONT : PackageManager.FEATURE_CAMERA));
+            PackageManager.FEATURE_CAMERA, PackageManager.FEATURE_CAMERA_FRONT));
     private static Boolean present;
 
     private HostCamera() {}
@@ -53,7 +58,7 @@ final class HostCamera {
 
     static native void close();
 
-    /** The number of a picture after that one, now the current picture; 0 when none came in time; -1 when the webcam is gone. */
+    /** The number of a picture after that one, now the current picture; 0 when none came in time; -1 when the webcam is gone; -2 when the user took the permission back. */
     static native long next(long after, int milliseconds);
 
     /** The current picture's time (System.nanoTime). */
@@ -83,6 +88,15 @@ final class HostCamera {
             HostLog.record("camera.present " + present);
         }
         return present;
+    }
+
+    /** How many cameras the app sees. */
+    static int number() {
+        return present() ? 2 : 0;
+    }
+
+    static boolean exists(int id) {
+        return id >= 0 && id < number();
     }
 
     static boolean isFeature(String name) {

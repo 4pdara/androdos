@@ -119,7 +119,7 @@ public class CameraActivity extends Activity {
         screen.addView(view, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
     }
 
-    /** Tells the script what the window shows and waits until it has looked. */
+    /** Tells the script what the window shows, or what it should do now, and waits until it has. */
     String seen(String what) throws InterruptedException {
         record("showing", what);
         File looked = new File(getFilesDir(), "seen-" + what);
@@ -130,6 +130,13 @@ public class CameraActivity extends Activity {
             Thread.sleep(100);
         }
         return "nobody looked";
+    }
+
+    /** The script gives the permission again; the answer before it is kept for a quarter of a second. */
+    String given(String what) throws InterruptedException {
+        String wrong = seen(what);
+        Thread.sleep(500);
+        return wrong;
     }
 
     @Override
@@ -149,8 +156,10 @@ public class CameraActivity extends Activity {
                 modern.info();
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     legacy.run();
+                    legacy.taken();
                     legacy.showTexture();
                     modern.run();
+                    modern.taken();
                     modern.showTexture();
                     modern.showSurface();
                     legacy.showSurface();

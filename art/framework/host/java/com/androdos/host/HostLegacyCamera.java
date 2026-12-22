@@ -24,7 +24,6 @@ import java.util.Set;
  */
 final class HostLegacyCamera extends HostCameraLoop {
     private static final int EACCES = 13;
-    private static final int EBUSY = 16;
     private static final int ENODEV = 19;
     // Camera.java's CAMERA_MSG_*.
     private static final int ERROR = 0x001;
@@ -35,6 +34,7 @@ final class HostLegacyCamera extends HostCameraLoop {
     private static final int RAW_IMAGE = 0x080;
     private static final int COMPRESSED_IMAGE = 0x100;
     private static final int SERVER_DIED = 100;
+    private static final int DISABLED = 3;  // the app hears CAMERA_ERROR_EVICTED, or this if it asked for details
     private static final int PENDING = -1;
 
     private static HostLegacyCamera current;
@@ -54,8 +54,8 @@ final class HostLegacyCamera extends HostCameraLoop {
     private int degrees;
     private int started = HostCamera.OPENED;
 
-    private HostLegacyCamera(Object camera, long token) {
-        super("AndroDos camera");
+    private HostLegacyCamera(Object camera, int id, long token) {
+        super(id, "AndroDos camera");
         this.camera = camera;
         this.token = token;
     }
@@ -66,22 +66,22 @@ final class HostLegacyCamera extends HostCameraLoop {
     // ---- android.hardware.Camera's natives.
 
     static int count() {
-        return HostCamera.present() ? 1 : 0;
+        return HostCamera.number();
     }
 
     static boolean info(int id, Camera.CameraInfo info) {
-        if (id != 0 || !HostCamera.present()) {
+        if (!HostCamera.exists(id)) {
             return false;
         }
-        info.facing = HostCamera.FACING_FRONT ? Camera.CameraInfo.CAMERA_FACING_FRONT : Camera.CameraInfo.CAMERA_FACING_BACK;
+        info.facing = id == HostCamera.FRONT ? Camera.CameraInfo.CAMERA_FACING_FRONT : Camera.CameraInfo.CAMERA_FACING_BACK;
         info.orientation = 0;
         info.canDisableShutterSound = true;
         return true;
     }
 
-    /** The token of the opened camera, or a negative errno. */
+    /** The token of the opened camera, or a negative errno: EACCES for every refusal, as the original JNI. */
     static long setup(Object camera, int id) {
-        if (id != 0 || !HostCamera.present()) {
+        if (!HostCamera.exists(id)) {
             return -ENODEV;
         }
         if (!HostCamera.allowed()) {
@@ -90,13 +90,15 @@ final class HostLegacyCamera extends HostCameraLoop {
         }
         HostLegacyCamera made;
         synchronized (HostLegacyCamera.class) {
-            made = new HostLegacyCamera(camera, ++tokens);
-            if (!made.begin()) {
-                return -EBUSY;
+            made = new HostLegacyCamera(camera, id, ++tokens);
+            int result = made.begin();
+            if (result != HostCamera.OPENED) {
+                HostLog.record("camera1.open " + id + " -> " + result);
+                return -EACCES;
             }
             current = made;
         }
-        HostLog.record("camera1.open");
+        HostLog.record("camera1.open " + id);
         return made.token;
     }
 
@@ -457,7 +459,7 @@ final class HostLegacyCamera extends HostCameraLoop {
             }
         }
         if (surface != null) {
-            HostCamera.post(surface, size[0], size[1], turned, HostCamera.FACING_FRONT);
+            HostCamera.post(surface, size[0], size[1], turned, id == HostCamera.FRONT);
         }
         if (second != null) {
             HostCamera.post(second, size[0], size[1], 0, false);
@@ -500,7 +502,7 @@ final class HostLegacyCamera extends HostCameraLoop {
             notifyAll();
         }
         if (running) {
-            event(camera, ERROR, SERVER_DIED, 0, null);
+            event(camera, ERROR, why == HostCamera.DENIED ? DISABLED : SERVER_DIED, 0, null);
         }
     }
 }

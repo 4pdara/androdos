@@ -17,6 +17,9 @@ import java.util.concurrent.TimeUnit;
 final class Legacy {
     private static final int WIDTH = 640;
     private static final int HEIGHT = 480;
+    private static final int BACK = 0;
+    private static final int FRONT = 1;
+    private static final int[] FACING = {Camera.CameraInfo.CAMERA_FACING_BACK, Camera.CameraInfo.CAMERA_FACING_FRONT};
     private final CameraActivity activity;
 
     Legacy(CameraActivity activity) {
@@ -28,10 +31,14 @@ final class Legacy {
     }
 
     /** One use of an opened camera with a preview that nobody shows. */
-    private void check(String name, final Use use) {
+    private void check(String name, Use use) {
+        check(name, BACK, use);
+    }
+
+    private void check(String name, final int id, final Use use) {
         activity.check(name, new CameraActivity.Check() {
             @Override public String run() throws Exception {
-                Camera camera = Camera.open(0);
+                Camera camera = id == BACK ? Camera.open() : Camera.open(id);  // without a number: the back one
                 SurfaceTexture nowhere = new SurfaceTexture(0);
                 try {
                     camera.setPreviewTexture(nowhere);
@@ -49,17 +56,21 @@ final class Legacy {
         activity.check("camera1_info", new CameraActivity.Check() {
             @Override public String run() {
                 int count = Camera.getNumberOfCameras();
-                if (count != 1) {
+                if (count != FACING.length) {
                     return count + " cameras";
                 }
-                Camera.CameraInfo info = new Camera.CameraInfo();
-                Camera.getCameraInfo(0, info);
+                for (int id = 0; id < count; id++) {
+                    Camera.CameraInfo info = new Camera.CameraInfo();
+                    Camera.getCameraInfo(id, info);
+                    if (info.facing != FACING[id] || info.orientation != 0) {
+                        return id + " facing " + info.facing + " orientation " + info.orientation;
+                    }
+                }
                 PackageManager packages = activity.getPackageManager();
                 boolean any = packages.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
                 boolean front = packages.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT);
                 boolean back = packages.hasSystemFeature(PackageManager.FEATURE_CAMERA);
-                return info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT && info.orientation == 0 && any && front && !back ? null
-                        : "facing " + info.facing + " orientation " + info.orientation + " features " + any + " " + front + " " + back;
+                return any && front && back ? null : "features " + any + " " + front + " " + back;
             }
         });
     }
@@ -68,12 +79,50 @@ final class Legacy {
     void refused() {
         activity.check("camera1_refused", new CameraActivity.Check() {
             @Override public String run() {
-                try {
-                    Camera.open(0).release();
-                    return "opened";
-                } catch (RuntimeException e) {
-                    return "Fail to connect to camera service".equals(e.getMessage()) ? null : e.toString();
+                String back = refusal(BACK);
+                return back != null ? back : refusal(FRONT);
+            }
+        });
+    }
+
+    /** null when that camera cannot be opened, as Android says it. */
+    private static String refusal(int id) {
+        try {
+            Camera.open(id).release();
+            return id + " opened";
+        } catch (RuntimeException e) {
+            return "Fail to connect to camera service".equals(e.getMessage()) ? null : e.toString();
+        }
+    }
+
+    /** The user takes the permission back while the camera is open, then gives it again. */
+    void taken() {
+        check("camera1_taken", new Use() {
+            @Override public String with(Camera camera) throws Exception {
+                final ArrayBlockingQueue<Integer> errors = new ArrayBlockingQueue<>(8);
+                camera.setErrorCallback(new Camera.ErrorCallback() {
+                    @Override public void onError(int error, Camera from) {
+                        errors.offer(error);
+                    }
+                });
+                camera.startPreview();
+                Thread.sleep(1500);  // longer than the engine waits between two looks
+                if (!errors.isEmpty()) {
+                    return "error " + errors.peek() + " while it was allowed";
                 }
+                String wrong = activity.seen("take1");
+                Integer error = errors.poll(10, TimeUnit.SECONDS);
+                if (wrong != null || error == null || error != Camera.CAMERA_ERROR_EVICTED) {
+                    return wrong + " error " + error;
+                }
+                try {
+                    camera.startPreview();  // the engine itself refuses it
+                    return "a preview without permission";
+                } catch (RuntimeException expected) {
+                    camera.release();
+                }
+                wrong = refusal(BACK);
+                return wrong != null ? wrong : activity.given("give1");
             }
         });
     }
@@ -173,19 +222,32 @@ final class Legacy {
                 return focused.await(20, TimeUnit.SECONDS) ? null : "no focus";
             }
         });
-        check("camera1_busy", new Use() {
+        check("camera1_busy", new Use() {  // one webcam: neither again nor as the other camera
             @Override public String with(Camera camera) {
-                try {
-                    Camera.open(0).release();
-                    return "opened twice";
-                } catch (RuntimeException expected) {
-                    return null;
+                String back = refusal(BACK);
+                return back != null ? back : refusal(FRONT);
+            }
+        });
+        check("camera1_front", FRONT, new Use() {
+            @Override public String with(Camera camera) throws Exception {
+                String wrong = refusal(BACK);
+                if (wrong != null) {
+                    return wrong;
                 }
+                final ArrayBlockingQueue<byte[]> pictures = new ArrayBlockingQueue<>(1);
+                camera.setOneShotPreviewCallback(new Camera.PreviewCallback() {
+                    @Override public void onPreviewFrame(byte[] data, Camera from) {
+                        pictures.offer(data);
+                    }
+                });
+                camera.startPreview();
+                byte[] data = pictures.poll(20, TimeUnit.SECONDS);  // only what is shown is mirrored
+                return data == null ? "no picture" : Pictures.STRAIGHT.equals(Pictures.read(data, WIDTH, HEIGHT)) ? null : Pictures.read(data, WIDTH, HEIGHT);
             }
         });
         activity.check("camera1_released", new CameraActivity.Check() {
             @Override public String run() {
-                Camera camera = Camera.open(0);
+                Camera camera = Camera.open(BACK);
                 camera.release();
                 camera.release();
                 try {
@@ -230,12 +292,12 @@ final class Legacy {
         });
     }
 
-    /** A preview in a TextureView, until the script has seen the window. */
+    /** The back camera's preview in a TextureView, until the script has seen the window. */
     void showTexture() {
         activity.check("camera1_texture", new CameraActivity.Check() {
             @Override public String run() throws Exception {
                 SurfaceTexture texture = activity.showTexture();
-                Camera camera = Camera.open(0);
+                Camera camera = Camera.open(BACK);
                 try {
                     camera.setPreviewTexture(texture);
                     camera.startPreview();
@@ -247,12 +309,12 @@ final class Legacy {
         });
     }
 
-    /** A preview in a SurfaceView, which still runs when the window closes. */
+    /** The front camera's preview in a SurfaceView, which still runs when the window closes. */
     void showSurface() {
         activity.check("camera1_surface", new CameraActivity.Check() {
             @Override public String run() throws Exception {
                 SurfaceHolder holder = activity.showSurface();
-                Camera camera = Camera.open(0);
+                Camera camera = Camera.open(FRONT);
                 activity.keep(camera);
                 camera.setPreviewDisplay(holder);
                 camera.startPreview();

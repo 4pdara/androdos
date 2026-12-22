@@ -7,8 +7,8 @@ import android.media.Image;
 /**
  * The test camera's picture (engine/src/camera_frame.h test_picture): red and
  * green above blue and white, a black square on the middle line. Read as four
- * letters, the middle of each quarter from the top left: "RGBW"; a preview,
- * mirrored, is "GRWB".
+ * letters, the middle of each quarter from the top left: "RGBW". The front
+ * camera's preview, which only the script reads, is mirrored: "GRWB".
  */
 final class Pictures {
     static final String STRAIGHT = "RGBW";

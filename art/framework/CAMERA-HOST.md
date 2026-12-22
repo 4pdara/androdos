@@ -42,6 +42,11 @@ engine writes. A picture's slot carries its number, zero while it is written: a
 reader that was overtaken takes the newer one. The webcam closes at `close`, when
 the pipe closes and when the app's process ends.
 
+While the webcam is open the engine reads the decision once a second. When the user
+took it back, the engine closes the webcam at once, whatever the app does, writes
+`ANDRODOS_CAMERA allowed=withdrawn` and marks the ring; a new `open` is `denied`
+until the decision is given again.
+
 **The app's process** (`art/framework/windows/camera_host.cpp`, `HostCamera.java`)
 maps the ring, copies out the newest picture and gives it to surfaces.
 
@@ -53,15 +58,26 @@ replace the oldest one waiting.
 
 ## What an app sees
 
-One camera, id `0`, facing the user (`LENS_FACING_FRONT`), sensor orientation 0,
-with fixed focus and no flash, as a Chromebook's: `FEATURE_CAMERA_ANY` and
-`FEATURE_CAMERA_FRONT`, not `FEATURE_CAMERA` (which promises a back camera).
-Previews are mirrored, pictures for reading and photos are not, as on Android.
-Without a webcam there is no camera at all, as before.
+Two cameras on the one webcam, as Android's emulator has them: id `0` faces back
+(`Camera.open()` without a number, scanners, CameraX's `DEFAULT_BACK_CAMERA`), id `1`
+faces the user (selfies, calls). `FEATURE_CAMERA_ANY`, `FEATURE_CAMERA` and
+`FEATURE_CAMERA_FRONT` are all there. Both have sensor orientation 0, fixed focus and
+no flash, and give the same picture; only the front one's preview is mirrored, never
+the pictures for reading and photos, as on Android. Without a webcam there is no
+camera at all, as before.
 
-A consequence to know: an app that asks only for a back camera (`Camera.open()`
-without a number, CameraX's `DEFAULT_BACK_CAMERA`) finds none. Which way the
-camera faces is one constant (`HostCamera.FACING_FRONT`).
+One of them is open at a time, and `getConcurrentCameraIds` is empty. Opening the
+other one meanwhile fails as Android's camera service makes it for cameras that
+cannot run together in one app: `CameraAccessException` with `MAX_CAMERAS_IN_USE`, or
+"Fail to connect to camera service" from Camera1. Its availability is not reported as
+changed, as there. Opening the same one again fails too (`CAMERA_IN_USE`); Android
+would close the first one instead.
+
+When the user takes the permission back while a camera is open, the app hears that
+the camera was taken from it: Camera1's `onError` with `CAMERA_ERROR_EVICTED`,
+Camera2's `onError` with `ERROR_CAMERA_DISABLED`, as Android 16. After that it cannot open one ("Fail to connect to camera
+service", `SecurityException`). The same is told when the decision changed between
+opening the camera and its first picture; Camera1's `startPreview` then throws.
 
 The sizes offered are fixed (up to 1920x1080). A smaller webcam's picture is
 scaled up. Photos have no EXIF position; the bytes hold no name of the webcam.
