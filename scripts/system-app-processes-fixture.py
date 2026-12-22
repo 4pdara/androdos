@@ -15,6 +15,7 @@ Output:
   is not there), negative-package (a manifest that names another Android user
   than the APK): the engine or the process must refuse each;
 - client-other.apk: the client signed by another key, as a changed app;
+- client-second.apk: the client under another package name, as a second app;
 - delivery: the same files as an owner delivers them, flat, and lock.json, which
   pins them as art/google/gms-inputs.lock.json pins the real ones;
 - delivery-signer: one of them signed by another key, and a lock whose digest
@@ -35,6 +36,7 @@ SYSTEM = {  # name: (package, directory, Android user, persistent)
     'push': ('com.androdos.pushfixture', 'priv-app/AndroDosPushFixture', 'com.androdos.pushfixture', True),
 }
 CLIENT_PACKAGE = 'com.androdos.processclient'
+SECOND_PACKAGE = CLIENT_PACKAGE + '2'
 VERSION_CODE = 5
 PASSWORD = 'androdos-fixture-only'
 
@@ -108,15 +110,22 @@ def main():
             raise ValueError('Unambiguous signer required: ' + label)
         return next(iter(certs))
 
-    def build(name):
-        """One app, aligned and not signed: resources and manifest by aapt2, classes by javac and d8, native code by the NDK."""
-        source, linked = SOURCE / name, work / (name + '-linked.apk')
-        extra = []
+    def build(source_name, package=None):
+        """One app, aligned and not signed: resources and manifest by aapt2, classes by javac and d8, native code by the NDK.
+        `package`: the same app under another package name, with its permission named after that and its classes the same."""
+        name = source_name + ('-second' if package else '')
+        source, linked = SOURCE / source_name, work / (name + '-linked.apk')
+        extra, manifest = [], source / 'AndroidManifest.xml'
+        if package:
+            text = manifest.read_text(encoding='utf-8').replace('"%s' % CLIENT_PACKAGE, '"' + package).replace('android:name=".', 'android:name="%s.' % CLIENT_PACKAGE)
+            manifest = work / (name + '-manifest') / 'AndroidManifest.xml'
+            manifest.parent.mkdir()
+            manifest.write_text(text, encoding='utf-8', newline='\n')
         if (source / 'res').is_dir():
             compiled = work / (name + '-res.zip')
             run([tools / 'aapt2', 'compile', '--dir', source / 'res', '-o', compiled], 'compile-' + name)
-            extra = [compiled]
-        run([tools / 'aapt2', 'link', '-I', android, '--manifest', source / 'AndroidManifest.xml', '--min-sdk-version', '26', '--target-sdk-version', '35',
+            extra.append(compiled)
+        run([tools / 'aapt2', 'link', '-I', android, '--manifest', manifest, '--min-sdk-version', '26', '--target-sdk-version', '35',
              '--version-code', str(VERSION_CODE), '--version-name', '1.0', '-o', linked, *extra], 'link-' + name)
         classes, dex = work / (name + '-classes'), work / (name + '-dex')
         classes.mkdir()
@@ -152,6 +161,8 @@ def main():
     aligned['client'] = build('client')
     certificates['client'] = sign(aligned['client'], out / 'client.apk', keys['client'], 'client')
     other = sign(aligned['client'], out / 'client-other.apk', keys['other'], 'client-other')
+    if sign(build('client', SECOND_PACKAGE), out / 'client-second.apk', keys['client'], 'client-second') != certificates['client']:
+        raise ValueError('The second client has the first one\'s signer')
     if len({certificates[n] for n in SYSTEM}) != 1 or certificates['client'] == certificates['push']:
         raise ValueError('One signer for the system apps and another for the client required')
     text = manifest_text(folder)
@@ -207,6 +218,7 @@ def main():
                      'negative-package': {'manifest_sha256': sha(package / 'system-apps.sha256')}},
         'client': {'file': 'client.apk', 'bytes': (out / 'client.apk').stat().st_size, 'sha256': sha(out / 'client.apk')},
         'client_other': {'file': 'client-other.apk', 'bytes': (out / 'client-other.apk').stat().st_size, 'sha256': sha(out / 'client-other.apk')},
+        'client_second': {'file': 'client-second.apk', 'package': SECOND_PACKAGE, 'bytes': (out / 'client-second.apk').stat().st_size, 'sha256': sha(out / 'client-second.apk')},
         'certificate_sha256': certificates, 'other_certificate_sha256': other, 'versions': versions, 'steps': steps,
         'sources': [{'file': f.relative_to(SOURCE).as_posix(), 'sha256': sha(f)} for f in sorted(SOURCE.rglob('*')) if f.is_file()]}
     (out / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n')

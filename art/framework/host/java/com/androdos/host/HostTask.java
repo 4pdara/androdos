@@ -54,7 +54,9 @@ import java.util.List;
  * keeps its place and gets the result ({@link HostPeer.Result}). An activity
  * here that another process started ({@link Origin}) answers it. A system
  * app's process has no first activity and no end: its task is empty between
- * the activities others start.
+ * the activities others start. On a device those are in the task of the app
+ * that started them and go with it; here they go when that app's process ends
+ * ({@link #gone}), also those they started themselves, in any process.
  */
 final class HostTask {
     static final int TASK_ID = 1;
@@ -99,9 +101,12 @@ final class HostTask {
         State state = State.LAUNCHING;
         boolean finishing;
         boolean launched;
+        /** The app's process whose task it is in, when another's; it ends with that. Else 0. */
+        int client;
 
-        Record(ActivityInfo info, Intent intent, Record resultTo, String resultWho, int requestCode, Origin origin) {
+        Record(ActivityInfo info, Intent intent, Record resultTo, String resultWho, int requestCode, Origin origin, int client) {
             this.origin = origin;
+            this.client = client;
             this.answerTo = origin == null ? null : origin.caller;
             this.info = info;
             this.intent = intent;
@@ -157,7 +162,7 @@ final class HostTask {
     static void start(ActivityInfo launcher, Intent intent) {
         synchronized (LOCK) {
             root = intent;
-            pending.add(new Record(launcher, intent, null, null, -1, null));
+            pending.add(new Record(launcher, intent, null, null, -1, null, 0));
         }
         post();
     }
@@ -190,7 +195,49 @@ final class HostTask {
 
     /** IActivityTaskManager.startActivity from the app. */
     static int startActivity(Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode) {
-        return startActivity(intent, resolvedType, resultTo, resultWho, requestCode, null);
+        return startActivity(intent, resolvedType, resultTo, resultWho, requestCode, null, clientOf(resultTo));
+    }
+
+    /** What an activity starts is in its task; what a call starts (a PendingIntent that is sent), in the caller's. */
+    private static int clientOf(IBinder starting) {
+        synchronized (LOCK) {
+            Record r = starting == null ? null : find(starting);
+            if (r != null) {
+                return r.client;
+            }
+        }
+        return HostPeer.client(0);
+    }
+
+    /**
+     * An app's process ended, and its task with it: the activities here that
+     * were in it finish, and none of its requests starts another. Those of
+     * other apps stay.
+     */
+    static void gone(int client) {
+        int count = 0;
+        synchronized (LOCK) {
+            for (java.util.Iterator<Record> i = pending.iterator(); i.hasNext(); ) {
+                Record r = i.next();
+                if (r.client == client) {
+                    r.answer(android.app.Activity.RESULT_CANCELED, null);
+                    i.remove();
+                    count++;
+                }
+            }
+            for (Record r : stack) {
+                if (r.client == client && !r.finishing) {
+                    r.finishing = true;
+                    count++;
+                }
+            }
+        }
+        if (count > 0) {
+            System.err.println("ANDRODOS_TASK_CLOSED client=" + client + " activities=" + count);
+            System.err.flush();
+            HostLog.record("task.gone client=" + client + " activities=" + count);
+            post();
+        }
     }
 
     private static void refuse(ActivityInfo info, int uid, String packageName, String reason) {
@@ -205,8 +252,8 @@ final class HostTask {
                 : info.permission != null && !HostPermissions.holds(info.permission, uid) ? "permission" : null;
     }
 
-    /** An activity of this process for another ({@link HostPeer}), which names it; {@code caller} hears the result. */
-    static int startFor(int uid, String packageName, Intent intent, String resolvedType, IBinder caller, ComponentName from) {
+    /** An activity of this process for another ({@link HostPeer}), which names it; {@code caller} hears the result; {@code client}: {@link Record#client}. */
+    static int startFor(int uid, String packageName, Intent intent, String resolvedType, IBinder caller, ComponentName from, int client) {
         ComponentName component = intent.getComponent();
         ActivityInfo info = component == null || HostPeer.elsewhere(component.getPackageName()) != null ? null
                 : HostActivityLauncher.packages().getActivityInfo(component, 0, 0);
@@ -220,7 +267,7 @@ final class HostTask {
         }
         return startActivity(intent, resolvedType, null, null, -1, new Origin(uid, packageName, caller,
                 from != null && java.util.Arrays.asList(orEmpty(HostActivityLauncher.packages().getPackagesForUid(uid))).contains(from.getPackageName())
-                        ? from : null));
+                        ? from : null), client);
     }
 
     private static String[] orEmpty(String[] names) {
@@ -228,13 +275,13 @@ final class HostTask {
     }
 
     /** The activity of a PendingIntent of this process, for another that sends it: started as its creator. */
-    static int startSender(HostBroadcasts.Sender sender, Intent fillIn, String resolvedType, int uid, String packageName, IBinder caller) {
+    static int startSender(HostBroadcasts.Sender sender, Intent fillIn, String resolvedType, IBinder caller, int client) {
         if (sender.canceled || sender.type != ActivityManager.INTENT_SENDER_ACTIVITY) {
             return ActivityManager.START_CANCELED;
         }
         String type = sender.type();
         return startActivity(sender.use(fillIn), type, null, null, -1, new Origin(android.os.Process.myUid(),
-                HostActivityLauncher.packageName(), caller, null));
+                HostActivityLauncher.packageName(), caller, null), client);
     }
 
     /** Activity.startIntentSenderForResult. */
@@ -256,7 +303,8 @@ final class HostTask {
             HostPeer.expect(result, maker.process);
         }
         HostLog.record("task.startSender elsewhere request=" + requestCode);
-        return HostPeer.sender(target, fillIn, resolvedType, result) ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
+        return HostPeer.sender(target, fillIn, resolvedType, result, clientOf(resultTo))
+                ? ActivityManager.START_SUCCESS : ActivityManager.START_CANCELED;
     }
 
     /** What hears the result of an activity in another process for an activity here. */
@@ -275,7 +323,7 @@ final class HostTask {
     }
 
     private static int elsewhere(HostPackage target, ActivityInfo info, Intent launch, String resolvedType, IBinder resultTo,
-            String resultWho, int requestCode, Origin origin) {
+            String resultWho, int requestCode, Origin origin, int client) {
         if (denied(info, android.os.Process.myUid()) != null) {
             throw new SecurityException("Permission Denial: starting " + launch + " from " + HostActivityLauncher.packageName()
                     + " (uid=" + android.os.Process.myUid() + ") " + (info.exported ? "requires " + info.permission : "not exported from uid "
@@ -302,14 +350,15 @@ final class HostTask {
             HostPeer.expect((HostPeer.Result) caller, HostPeer.ownerOf(target));
         }
         HostLog.record("task.startActivity elsewhere " + info.packageName + "/" + info.name + " request=" + requestCode);
-        if (HostPeer.activity(target, launch, resolvedType, caller, from)) {
+        if (HostPeer.activity(target, launch, resolvedType, caller, from, client)) {
             return ActivityManager.START_SUCCESS;
         }
         HostPeer.answer(caller, android.app.Activity.RESULT_CANCELED, null);
         return ActivityManager.START_CANCELED;
     }
 
-    private static int startActivity(Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode, Origin origin) {
+    private static int startActivity(Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode,
+            Origin origin, int client) {
         ResolveInfo resolved = HostActivityLauncher.packages().resolveIntent(intent, resolvedType, 0, 0);
         if (resolved != null && HostDesktop.is(resolved.activityInfo) && Intent.ACTION_CHOOSER.equals(intent.getAction())) {
             // A chooser never fails on a phone: the one thing that can answer
@@ -370,11 +419,16 @@ final class HostTask {
         launch.setComponent(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
         HostPackage target = HostPeer.elsewhere(info.packageName);
         if (target != null) {
-            return elsewhere(target, info, launch, resolvedType, resultTo, resultWho, requestCode, origin);
+            return elsewhere(target, info, launch, resolvedType, resultTo, resultWho, requestCode, origin, client);
         }
         boolean wanted = requestCode >= 0 || origin != null && origin.caller != null;
         synchronized (LOCK) {
             if (ended || closing) {
+                return ActivityManager.START_CANCELED;
+            }
+            if (client != 0 && HostRemote.peer(client) == null) {
+                // It ended meanwhile: gone() came before this, or finds what is added here.
+                HostLog.record("task.startActivity " + info.name + " for a client that ended");
                 return ActivityManager.START_CANCELED;
             }
             if (HostPermissionRequest.is(info)) {
@@ -396,6 +450,7 @@ final class HostTask {
                     stack.get(i).finishing = true;
                 }
                 HostLog.record("task.newIntent " + there.name() + (front ? " front" : ""));
+                there.client = client;  // the last that brought it to the front
                 there.newIntents.add(new ReferrerIntent(launch, HostActivityLauncher.packageName()));
                 post();
                 return front ? ActivityManager.START_DELIVERED_TO_TOP : ActivityManager.START_TASK_TO_FRONT;
@@ -405,7 +460,7 @@ final class HostTask {
                 return ActivityManager.START_TASK_TO_FRONT;
             }
             Record caller = resultTo != null ? find(resultTo) : null;
-            Record record = new Record(info, launch, requestCode >= 0 ? caller : null, resultWho, requestCode, origin);
+            Record record = new Record(info, launch, requestCode >= 0 ? caller : null, resultWho, requestCode, origin, client);
             if (forwards(launch, caller, requestCode)) {
                 record.resultTo = caller.resultTo;
                 record.resultWho = caller.resultWho;

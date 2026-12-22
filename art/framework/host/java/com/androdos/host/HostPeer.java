@@ -103,7 +103,8 @@ final class HostPeer extends Binder {
                     Intent intent = intent(data);
                     String type = data.readString();
                     IBinder caller = data.readStrongBinder();
-                    int result = HostTask.startFor(uid, where(uid), intent, type, caller, data.readTypedObject(ComponentName.CREATOR));
+                    ComponentName from = data.readTypedObject(ComponentName.CREATOR);
+                    int result = HostTask.startFor(uid, where(uid), intent, type, caller, from, client(data.readInt()));
                     if (result < 0) {
                         answer(caller, Activity.RESULT_CANCELED, null);
                     }
@@ -115,7 +116,7 @@ final class HostPeer extends Binder {
                     String type = data.readString();
                     IBinder caller = data.readStrongBinder();
                     HostBroadcasts.Sender found = HostBroadcasts.find(IIntentSender.Stub.asInterface(sender));
-                    if (found == null || HostTask.startSender(found, fillIn, type, uid, where(uid), caller) < 0) {
+                    if (found == null || HostTask.startSender(found, fillIn, type, caller, client(data.readInt())) < 0) {
                         answer(caller, Activity.RESULT_CANCELED, null);
                     }
                     return true;
@@ -143,6 +144,20 @@ final class HostPeer extends Binder {
         } finally {
             Binder.restoreCallingIdentity(identity);
         }
+    }
+
+    /**
+     * The app's process whose task a screen belongs to: the one that asks, or
+     * the one a system app's process asks for ({@code said}; 0: for itself).
+     * 0 also outside a call, and in an app's process, whose screens are its own.
+     */
+    static int client(int said) {
+        int process = HostRemote.callingProcess();
+        if (process == 0 || HostRemote.user() == 0) {
+            return 0;
+        }
+        HostRemote.Peer from = HostRemote.peer(process);
+        return from == null || from.user == 0 ? process : said;
     }
 
     private static Intent intent(Parcel data) {
@@ -304,19 +319,24 @@ final class HostPeer extends Binder {
         return sent;
     }
 
-    /** Starts an activity another process runs; {@code caller} hears its result ({@link Result}). */
-    static boolean activity(HostPackage target, Intent intent, String type, IBinder caller, ComponentName from) {
+    /**
+     * Starts an activity another process runs; {@code caller} hears its result
+     * ({@link Result}). {@code client}: the app's process whose task it is in,
+     * when a system app's screen starts it; else 0.
+     */
+    static boolean activity(HostPackage target, Intent intent, String type, IBinder caller, ComponentName from, int client) {
         Parcel data = request();
         intent.writeToParcel(data, 0);
         data.writeString(type);
         data.writeStrongBinder(caller);
         data.writeTypedObject(from, 0);
+        data.writeInt(client);
         HostDesktop.allowForeground();
         return send(owner(target), ACTIVITY, data, 0);
     }
 
-    /** Starts the activity of a PendingIntent another process made, as that process. */
-    static boolean sender(IIntentSender sender, Intent fillIn, String type, IBinder caller) {
+    /** Starts the activity of a PendingIntent another process made, as that process; {@code client} as for {@link #activity}. */
+    static boolean sender(IIntentSender sender, Intent fillIn, String type, IBinder caller, int client) {
         if (!(sender.asBinder() instanceof HostRemoteBinder)) {
             return false;
         }
@@ -328,6 +348,7 @@ final class HostPeer extends Binder {
         }
         data.writeString(type);
         data.writeStrongBinder(caller);
+        data.writeInt(client);
         HostDesktop.allowForeground();
         return send(((HostRemoteBinder) sender.asBinder()).owner, SENDER, data, 0);
     }
@@ -515,6 +536,8 @@ final class HostPeer extends Binder {
         }
         if (peer.user != 0) {
             HostServiceRecords.gone(peer.user);
+        } else {
+            HostTask.gone(peer.process);
         }
     }
 

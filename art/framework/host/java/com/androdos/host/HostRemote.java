@@ -148,6 +148,7 @@ final class HostRemote {
     private static final CountDownLatch welcome = new CountDownLatch(1);
     private static final CountDownLatch ready = new CountDownLatch(1);
     private static final AtomicInteger threads = new AtomicInteger();
+    private static final ThreadLocal<Integer> callers = new ThreadLocal<>();
     private static ExecutorService pool;
     private static long in;
     private static long out;
@@ -252,6 +253,12 @@ final class HostRemote {
         } finally {
             leave();
         }
+    }
+
+    /** The process whose call this thread runs, as the hub named it; 0 outside a call. */
+    static int callingProcess() {
+        Integer process = callers.get();
+        return process == null ? 0 : process;
     }
 
     /** The process that runs a system user now, or 0. */
@@ -691,6 +698,8 @@ final class HostRemote {
         Parcel reply = Parcel.obtain();
         ArrayDeque<Integer> outer = handling.get();
         int status = FAILED;
+        Integer before = callers.get();  // a call that came while this thread waits in another
+        callers.set(call.source);
         enter(call.uid, call.pid);
         outer.addLast(call.call);
         try {
@@ -716,6 +725,7 @@ final class HostRemote {
         } finally {
             outer.pollLast();
             leave();
+            callers.set(before);
         }
         if (call.call != 0) {
             reply(call, status, reply);

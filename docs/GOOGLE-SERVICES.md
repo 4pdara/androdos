@@ -112,10 +112,11 @@ Built for this delivery, and described in art/framework/SYSTEM-APPS.md
   show nothing. microG and Google's packages cannot both be on. Turning it off
   deletes the files and everything they stored, accounts included.
 
-Evidence so far: the four apps together under wine, which has no AppContainer,
-and the manager's import with its refusals on Linux. **Windows evidence is still to
-come**: `scripts/system-app-processes-windows-tests.py` in the system apps gate
-(`.github/workflows/art-dex-windows.yml`, windows-2022 and windows-2025).
+Evidence so far, with our own four apps: on Windows (windows-2022, gate run
+51189014274, 22 December 2026) everything above except one point: a sign-in
+screen stayed after the app that opened it was closed. That is changed, tried
+under wine, and **waits for the next gate run**. What the run showed is in
+[SYSTEM-APPS.md](../art/framework/SYSTEM-APPS.md) "How it is proven".
 
 ## What only the real files can show
 

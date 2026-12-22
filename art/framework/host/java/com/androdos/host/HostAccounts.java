@@ -719,7 +719,7 @@ final class HostAccounts extends IAccountManager.Stub {
     // Sessions with the authenticator.
 
     /** One request to the authenticator (AccountManagerService.Session). */
-    private abstract static class Session extends IAccountAuthenticatorResponse.Stub {
+    private abstract static class Session extends IAccountAuthenticatorResponse.Stub implements IBinder.DeathRecipient {
         final Type type;
         final boolean activity;
         private IAccountManagerResponse response;
@@ -741,6 +741,12 @@ final class HostAccounts extends IAccountManager.Stub {
         final void start() {
             if (type == null) {
                 fail(AccountManager.ERROR_CODE_BAD_ARGUMENTS, "no such account type");
+                return;
+            }
+            try {
+                response.asBinder().linkToDeath(this, 0);
+            } catch (RemoteException e) {
+                close();
                 return;
             }
             final IServiceConnection own = new IServiceConnection.Stub() {
@@ -774,9 +780,29 @@ final class HostAccounts extends IAccountManager.Stub {
             }
         }
 
+        /** Who asked ended: so does the request, and what the authenticator still answers has no effect. */
+        @Override
+        public final void binderDied() {
+            if (close() != null) {
+                System.err.println("ANDRODOS_ACCOUNT_REQUEST_ENDED type=" + type.description.type + " reason=caller-ended");
+                System.err.flush();
+            }
+        }
+
+        private synchronized boolean open() {
+            return response != null;
+        }
+
         private synchronized IAccountManagerResponse close() {
             IAccountManagerResponse last = response;
             response = null;
+            if (last != null) {
+                try {
+                    last.asBinder().unlinkToDeath(this, 0);
+                } catch (java.util.NoSuchElementException e) {
+                    HostLog.record("accounts.response was not linked");  // it failed before it was asked
+                }
+            }
             if (connection != null) {
                 final IServiceConnection bound = connection;
                 connection = null;
@@ -817,7 +843,7 @@ final class HostAccounts extends IAccountManager.Stub {
 
         @Override
         public final void onResult(Bundle given) {
-            if (!mine()) {
+            if (!mine() || !open()) {
                 return;
             }
             Bundle result = given == null ? null : result(new Bundle(given));
@@ -1037,6 +1063,9 @@ final class HostAccounts extends IAccountManager.Stub {
     /** Asks the authenticator about one account after another. */
     private void features(final IAccountManagerResponse response, final Type type, final Account[] all, final int next, final String[] features,
             final List<Account> having, final boolean one) throws RemoteException {
+        if (!response.asBinder().isBinderAlive()) {
+            return;  // who asked ended
+        }
         if (features == null || features.length == 0) {
             having.clear();
             having.addAll(Arrays.asList(all));

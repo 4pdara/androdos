@@ -21,7 +21,11 @@ Accepted:
 - run 3, opened again at once, while the system processes still have the app's
   APK mapped; run 4, the same with an APK signed by another key, which the push
   service must see as the new signer's. Runs 2 to 4 share one
-  hub when each starts within its 30 seconds.
+  hub when each starts within its 30 seconds. Each is closed while the sign-in
+  screen it opened is there: that screen closes with it, while its process
+  runs on;
+- run 5, two apps at once, both with a sign-in screen open: the screen of the
+  one that is closed goes, the other's stays until its app is closed.
 
 Refused by the manager, with nothing kept: a changed file, a missing file, a
 file signed by another key (its digest pinned, so only the signature is wrong).
@@ -47,6 +51,7 @@ require, sha = tests.require, tests.sha
 bmp_pixel, close_to, read_report, wait = split.bmp_pixel, split.close_to, split.read_report, split.wait
 
 CLIENT = 'com.androdos.processclient'
+SECOND = CLIENT + '2'
 ACCOUNTS, SETTINGS, PUSH = 'com.androdos.accountfixture', 'com.androdos.settingsfixture', 'com.androdos.pushfixture'
 SHARED = 'com.androdos.uid.fixture'
 ACCOUNT = 'someone@example.invalid'
@@ -131,6 +136,8 @@ class Windows:
         self.advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [ctypes.c_void_p, w.DWORD, w.DWORD, ctypes.POINTER(w.LPWSTR), ctypes.c_void_p]
         self.userenv.DeriveAppContainerSidFromAppContainerName.argtypes = [w.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
         self.user.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+        self.user.FindWindowExW.restype, self.user.FindWindowExW.argtypes = w.HWND, [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
+        self.user.IsWindow.argtypes = [w.HWND]
 
     def sid_text(self, sid):
         text = self.w.LPWSTR()
@@ -175,6 +182,19 @@ class Windows:
         h = self.user.FindWindowW('AndroDosWindow', title)
         return h if h and self.user.IsWindowVisible(h) else None
 
+    def windows(self, title):
+        """Every visible window with this title."""
+        found, h = [], None
+        while True:
+            h = self.user.FindWindowExW(None, h, 'AndroDosWindow', title)
+            if not h:
+                return found
+            if self.user.IsWindowVisible(h):
+                found.append(h)
+
+    def there(self, h):
+        return bool(self.user.IsWindow(h))
+
     def window_pid(self, h):
         pid = self.w.DWORD()
         self.user.GetWindowThreadProcessId(h, ctypes.byref(pid))
@@ -183,16 +203,16 @@ class Windows:
 
 class Run:
     """One run-app process over DATA_ROOT `root`."""
-    def __init__(self, name, engine, runtime, client, framework, root, folder, manifest_sha256, out):
+    def __init__(self, name, engine, runtime, client, framework, root, folder, manifest_sha256, out, package=CLIENT):
         self.name, self.root, self.out = name, root, out
-        self.files = root / CLIENT / 'first/user/0' / CLIENT / 'files'
+        self.files = root / package / 'first/user/0' / package / 'files'
         for name in ('system.txt', 'done.txt'):  # of the run before
             (self.files / name).unlink(missing_ok=True)
         env = dict(os.environ)
         for variable in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST'):
             env.pop(variable, None)
         self.started = time.time()
-        self.proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(client), str(framework), sha(framework), str(root), CLIENT,
+        self.proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(client), str(framework), sha(framework), str(root), package,
                                       '--system-apps', str(folder), manifest_sha256],
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
         self.output = {}
@@ -290,8 +310,28 @@ def accepted_run(ui, windows, run, record, need, signer):
     need(apps in text and shared not in text and push not in text, 'ACL of the app\'s data: ' + text)
 
 
-def close_client(ui, windows, run, record, need):
-    h = windows.window(CLIENT_TITLE)
+def ended_requests(root):
+    """How many account requests ended with the app that made them, in the accounts' process that runs now."""
+    try:
+        return (root / '.system' / SHARED / 'process.log').read_text(encoding='utf-8', errors='replace').count('ANDRODOS_ACCOUNT_REQUEST_ENDED ')
+    except OSError:
+        return 0
+
+
+def screen_closes(windows, h, requests, run, record, need):
+    """The screen a closed app had opened in a system app's process: gone with it, as is its account request, and not
+    because that process ended. `requests`: ended_requests before the app was closed."""
+    closed = time.time()
+    gone = wait(lambda: not windows.there(h), 10)
+    record['screen_closed_seconds'] = round(time.time() - closed, 2) if gone else None
+    need(gone, 'the closed app\'s sign-in screen is left')
+    need(wait(lambda: ended_requests(run.root) == requests + 1, 10), 'account requests that ended: %d, expected %d' % (ended_requests(run.root), requests + 1))
+    log = hub_log(run.root)
+    need(not any(l.startswith('ANDRODOS_HUB ended') for l in log), 'the hub had ended: %r' % log[-5:])
+
+
+def close_client(ui, windows, run, record, need, h=None):
+    h = h or windows.window(CLIENT_TITLE)
     if h and run.proc.poll() is None:
         ui.close(h)
     try:
@@ -328,6 +368,8 @@ def main():
     signer = report['certificate_sha256']['client']
     other_client, other_signer = fixture / report['client_other']['file'], report['other_certificate_sha256']
     require(sha(other_client) == report['client_other']['sha256'] and other_signer != signer, 'Changed fixture')
+    second_client = fixture / report['client_second']['file']
+    require(sha(second_client) == report['client_second']['sha256'] and report['client_second']['package'] == SECOND, 'Changed fixture')
     result = {'passed': False, 'windows': platform.platform(), 'image': os.environ.get('ImageOS'), 'image_version': os.environ.get('ImageVersion'),
               'fixture': {k: report[k] for k in ('manifest_sha256', 'client', 'certificate_sha256', 'negative')}, 'imports': [], 'runs': [], 'failures': []}
 
@@ -345,7 +387,7 @@ def main():
     root = Path(tempfile.gettempdir()) / 'AndroDos system processes שלום'
     managers = Path(tempfile.gettempdir()) / 'AndroDos manager שלום'  # outside the checkout: the import refuses to write into one
     shutil.rmtree(managers, ignore_errors=True)
-    profiles = ['AndroDos.App.' + CLIENT] + ['AndroDos.System.' + n for n in (SHARED, PUSH, SETTINGS)]
+    profiles = ['AndroDos.App.' + CLIENT, 'AndroDos.App.' + SECOND] + ['AndroDos.System.' + n for n in (SHARED, PUSH, SETTINGS)]
     system = native / 'runtime/system'
 
     def fresh():
@@ -395,8 +437,8 @@ def main():
         require(installed.get('Folder'), 'The manager installed nothing to run')
         folder, digest = Path(installed['Folder']), installed['ManifestSha256']
 
-        def start(name, folder, digest, apk=client):
-            return Run(name, engine, native / 'runtime', apk, framework, root, folder, digest, out)
+        def start(name, folder, digest, apk=client, package=CLIENT):
+            return Run(name, engine, native / 'runtime', apk, framework, root, folder, digest, out, package)
 
         # Run 1: everything. Run 2: the account is still there. Runs 3 and 4: while the hub of run 2 lives.
         fresh()
@@ -414,7 +456,11 @@ def main():
                     who = (record['system'].get('service_who') or [''])[-1].split(' ')
                     need(who[0] == CLIENT and who[-1] == (other_signer if other else signer), 'the push service saw %r' % who)
                     need(other or record['system'].get('accounts_before') == ['1'], 'the account is gone: %r' % record['system'].get('accounts_before'))
+                    need(run.until(lambda: windows.window(SIGN_IN_TITLE), 120), 'no sign-in window')
+                screen, requests = windows.window(SIGN_IN_TITLE), ended_requests(root)
                 close_client(ui, windows, run, record, need)
+                if name != 'processes':
+                    screen_closes(windows, screen, requests, run, record, need)
                 if name in ('processes', 'processes-other-signer'):  # the others leave theirs to the next run
                     closed = time.time()
                     record['hub_ended'] = wait(lambda: any(l.startswith('ANDRODOS_HUB ended') for l in hub_log(root)), 90)
@@ -436,6 +482,39 @@ def main():
             need(len(record['installed']) == 3 and not record['package_refused'], 'packages %r %r' % (record['installed'], record['package_refused']))
             need(not record['faults'], 'faults in a log: %r' % record['faults'])
             done(name)
+
+        # Run 5: two apps at once. What one opened goes with it, what the other opened stays.
+        name = 'processes-two-apps'
+        need, record = needs(name), {'run': name}
+        result['runs'].append(record)
+        running = []
+        try:
+            for number, (apk, package) in enumerate([(client, CLIENT), (second_client, SECOND)], 1):
+                before, screens = windows.windows(CLIENT_TITLE), windows.windows(SIGN_IN_TITLE)
+                run = start('%s-%d' % (name, number), folder, digest, apk, package)
+                part = {}
+                running.append((run, part))
+                fresh_window = lambda title, known: next((h for h in windows.windows(title) if h not in known), None)
+                require(run.until(lambda: fresh_window(SIGN_IN_TITLE, screens), 420), 'no sign-in window of app %d' % number)
+                part['window'], part['screen'] = fresh_window(CLIENT_TITLE, before), fresh_window(SIGN_IN_TITLE, screens)
+            (first, one), (last, two) = running
+            require(windows.there(one['screen']), 'the first app\'s sign-in screen went before it was closed')
+            need(windows.window_pid(one['screen']) == windows.window_pid(two['screen']), 'the screens are in two processes')
+            requests = ended_requests(root)
+            close_client(ui, windows, first, one, need, one['window'])
+            screen_closes(windows, one['screen'], requests, first, one, need)
+            time.sleep(2)
+            need(last.proc.poll() is None and windows.there(two['screen']) and two['screen'] in windows.windows(SIGN_IN_TITLE), 'the other app\'s sign-in screen went too')
+            close_client(ui, windows, last, two, need, two['window'])
+            screen_closes(windows, two['screen'], requests + 1, last, two, need)
+        except Exception as error:
+            need(False, '%s: %s' % (type(error).__name__, error))
+        finally:
+            for run, part in running:
+                run.end(part)
+        record['apps'] = [part for run, part in running]
+        need([(p.get('exit'), p.get('faults')) for p in record['apps']] == [(0, []), (0, [])], 'an app did not close cleanly: %r' % record['apps'])
+        done(name)
 
         # The engine refuses the folder before anything runs.
         for name in ('negative-changed', 'negative-missing'):
@@ -469,7 +548,7 @@ def main():
         need(record['package_refused'] == [refused], 'refusal %r' % record['package_refused'])
         need(not record['faults'], 'faults in a log: %r' % record['faults'])
         done(name)
-        result['passed'] = not result['failures'] and len(result['runs']) == 7 and len(result['imports']) == 4
+        result['passed'] = not result['failures'] and len(result['runs']) == 8 and len(result['imports']) == 4
     except Exception as error:
         result['failures'].append('%s: %s' % (type(error).__name__, error))
         raise

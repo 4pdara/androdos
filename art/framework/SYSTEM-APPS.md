@@ -188,7 +188,11 @@ caller's process says about itself decides nothing.
   other is told.
 - **Activities.** A system app's activity (a sign-in screen) runs in its own
   process, in a window of its own, and its result goes back to the activity
-  that started it. A PendingIntent acts for the process that made it.
+  that started it. A PendingIntent acts for the process that made it. On a
+  device such a screen is in the task of the app that started it and goes with
+  it: here it finishes when that app's process ends (`HostTask.gone`), as do
+  the screens it started in turn, in any system app's process. Screens of other
+  apps stay, and one that was covered comes back.
 - **Receivers.** Explicit broadcasts reach a system app's manifest receivers;
   an implicit one reaches the receivers registered at run time in the
   processes that run. A system app reaches an app's receivers the same way,
@@ -198,6 +202,8 @@ caller's process says about itself decides nothing.
   AccountManager of every other process asks it. Passwords, user data and
   explicit account changes are only for packages signed like the authenticator.
   An app sees an account when the authenticator's package made it visible.
+  A request ends with the process that made it: the authenticator is unbound,
+  and what it still answers has no effect.
 - **Native libraries** (`lib/x86_64`) of a system package are extracted at its
   installation, as an app's are.
 - **Providers' callers.** `PermissionChecker` works (`permission_checker`,
@@ -221,7 +227,22 @@ service, activity, receiver and provider, a write without the permission, a
 forged `BOOT_COMPLETED`, another app's screen returned by an authenticator, and
 the account's password, data and removal. `scripts/system-app-processes-windows-tests.py`
 runs it on Windows in the system apps gate, with the refusals of a changed
-file, a missing file and a manifest that names the wrong user.
+file, a missing file and a manifest that names the wrong user. The same client
+under another package name is the second app of the run with two.
+
+Shown on Windows (windows-2022, gate run 51189014274, 22 December 2026): the
+manager's import and its three refusals; every step and every refusal of the
+client; the client, the accounts' process and the push process in three
+AppContainers of their own; on the data of each system user no AppContainer in
+the ACL but its own, and neither of theirs on the app's; the account still
+there at the next start; the app opened again at once, and with another
+signer, which the push service saw, all three on one hub; the hub ending 30
+seconds after the last app; the engine's refusals before anything ran. That
+run failed on one point: a sign-in screen stayed after its app was closed.
+Screens and account requests that end with their app are the answer to that.
+They were tried under wine only (one app, two apps closed in either order);
+the gate now requires a sign-in screen to be open when the app is closed, to
+be gone within 10 seconds while the hub still runs, and the other app's to stay.
 
 ## Limits (what real GMS still needs)
 
@@ -235,6 +256,8 @@ file, a missing file and a manifest that names the wrong user.
   provider, and any call that passes a `ParcelFileDescriptor`, fails.
 - URI permissions are not granted across packages.
 - A closed app gets no broadcast; the hub starts system processes only.
+- The screens one system process shows for several apps are one stack: only the
+  last is visible, the others come back when it closes.
 - The ActivityThread's context class loader is restored to the app's after
   a system app's code loads. `NetworkSecurityConfig` follows the last
   application loaded, as in a shared process on Android.
