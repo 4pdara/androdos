@@ -58,6 +58,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/version-identity-check.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/third-party-notices-tests.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/compat-from-matrix-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish Windows app and CLI

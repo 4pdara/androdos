@@ -509,9 +509,11 @@ by Android device makers, not by a Windows application. Shipping
 `c2.android.aac.decoder` in a Windows installer therefore needs the owner's
 decision: either obtain AAC patent coverage (or confirm it is not needed in
 the target markets), or build without FDK-AAC (MediaCodecList would then not
-report AAC). The installer (`packaging/androdos.iss`) does not yet carry the
-licence texts; FDK's NOTICE, and the BSD notices of libopus, Tremolo, libFLAC
-and libyuv, have to be added before any release that includes this archive.
+report AAC). Both installers carry the licence texts, FDK's in full, with the
+address of its complete source at the pinned revision, in
+`packaging/THIRD-PARTY-NOTICES.txt` (`scripts/third-party-notices.py`). The FDK
+sources are compiled as they are, without a patch; a patch to them would have to
+be named there and be public. Releases made before that file did not carry it.
 The FSF considers the FDK licence incompatible with the GPL; nothing GPL is
 linked with it here.
 
@@ -828,8 +830,8 @@ reproduces).
 | FFmpeg | LGPL/GPL | CI only, to make and check the fixtures; never built into or shipped |
 
 No source with an unclear licence was added; the FDK-AAC question
-(milestone 2) is unchanged and still open. The installer does not carry
-the new notices yet (libvpx's and libwebm's BSD notices, libvpx's PATENTS).
+(milestone 2) is unchanged and still open. Their notices (with libvpx's and
+libwebm's PATENTS) are in `packaging/THIRD-PARTY-NOTICES.txt` too.
 
 ### Gaps (third milestone)
 
