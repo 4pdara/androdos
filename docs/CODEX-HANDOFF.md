@@ -147,7 +147,12 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   goes into beta 7, windows.yml runs again on main and release-alpha.yml gets new pins.
 - **The owner's test of beta 7 on their PC (22 December 2026) and the fixes, on the
   branch only.** The full gate of all of it is run 51130709336 (6ab3241) and the
-  desktop run 51130714573; nothing here is proven on Windows before they are green.
+  desktop run 51130714573 (green, and again with pictures of the crash banner and the
+  report: 51132555900). In the engine's run the app patterns, camera, microphone, location,
+  MediaPlayer, file pick, old app, native activity, microG and system apps gates passed on
+  both hosts; the WebView gate failed: a page with a base address without a slash had no
+  content (WEBVIEW-HOST.md, `loadDataWithBaseURL`). Fixed at f15a76e; its full gate is run
+  51144452926, the one that decides.
 
   | Finding | Cause and fix |
   | --- | --- |
