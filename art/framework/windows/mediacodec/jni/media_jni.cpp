@@ -2,13 +2,13 @@
 // Copyright 2026 AndroDos contributors
 // libmedia_jni for this engine (art/framework/MEDIA-HOST.md, milestones 2 and 3).
 // android.media.MediaCodec, MediaExtractor, MediaCodecList, MediaMuxer and
-// MediaPlayer load "media_jni"; the engine's loader resolves it to
+// MediaPlayer (and MediaRecorder) load "media_jni"; the engine's loader resolves it to
 // libmedia_jni.so beside the engine, whose JNI_OnLoad (media_jni_stub.cpp)
 // calls AndroDosMediaJniOnLoad here, in the resource provider that holds the
 // media code. It runs libmedia_jni's original JNI_OnLoad
 // (android_media_MediaPlayer.cpp), which registers the media classes as on
-// Android; MediaRecorder, MediaDrm, MediaCrypto, MediaSync, MediaDescrambler,
-// the tuner and MTP are not served yet.
+// Android; MediaDrm, MediaCrypto, MediaSync, MediaDescrambler, the tuner and
+// MTP are not served yet.
 //
 // It also gives the media JNI the core/jni bridges it calls: Java Surfaces
 // over the compositor's queues as codec output Surfaces (milestone 3); and,
@@ -30,6 +30,7 @@
 #include <android_media_MediaDescrambler.h>
 #include <android_runtime/android_hardware_HardwareBuffer.h>
 #include <android_runtime/android_view_Surface.h>
+#include <camera/Camera.h>
 #include <mediadrm/ICrypto.h>
 #include <android/hardware/cas/native/1.0/IDescrambler.h>
 #include <media/stagefright/PersistentSurface.h>
@@ -112,7 +113,17 @@ jobject createJavaParcelObject(JNIEnv* env) {
     env->DeleteLocalRef(type);
     return parcel;
 }
+sp<hardware::ICamera> Camera::remote() const { return nullptr; }
+sp<ICameraRecordingProxy> Camera::getRecordingProxy() const { return nullptr; }
 }  // namespace android
+
+// android_hardware_Camera.cpp's: MediaRecorder.setCamera has no native camera to
+// record; its answer for a camera that is no longer connected.
+struct JNICameraContext;
+android::sp<android::Camera> get_native_camera(JNIEnv* env, jobject, JNICameraContext**) {
+    jniThrowRuntimeException(env, "Camera is being used after Camera.release() was called");
+    return nullptr;
+}
 
 namespace {
 // AndroidRuntime's javaCreateThreadEtc: libutils threads made with
@@ -164,12 +175,11 @@ extern "C" JavaVM* AndroDosMediaJavaVm() { return java_vm.load(std::memory_order
 
 // Milestone 3: libmedia_jni's own JNI_OnLoad (android_media_MediaPlayer.cpp,
 // renamed AndroDosMediaPlayerJniOnLoad) registers the media classes, as on
-// Android: MediaPlayer, MediaCodec, MediaExtractor, MediaMuxer and
-// MediaCodecList here. The classes this engine does not serve register
+// Android: MediaPlayer, MediaRecorder, MediaCodec, MediaExtractor,
+// MediaMuxer and MediaCodecList here. The classes this engine does not serve register
 // nothing (the functions below): their natives stay absent and fail loudly.
 extern "C" jint JNICALL AndroDosMediaPlayerJniOnLoad(JavaVM* vm, void* reserved);
 int register_android_media_JetPlayer(JNIEnv*) { return 0; }
-int register_android_media_MediaRecorder(JNIEnv*) { return 0; }
 int register_android_media_MediaMetadataRetriever(JNIEnv*) { return 0; }
 int register_android_media_ResampleInputStream(JNIEnv*) { return 0; }
 int register_android_media_MediaProfiles(JNIEnv*) { return 0; }

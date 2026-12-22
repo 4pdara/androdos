@@ -1,0 +1,108 @@
+--- a/android_media_MediaRecorder.cpp
++++ b/android_media_MediaRecorder.cpp
+@@ -36,6 +36,7 @@
+ #include <nativehelper/ScopedUtfChars.h>
+ 
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ #include "android_media_AudioErrors.h"
+ #include "android_media_MediaMetricsJNI.h"
+@@ -577,7 +578,7 @@
+ // It is called from a static block in MediaRecorder, which won't run until the
+ // first time an instance of this class is used.
+ static void
+-android_media_MediaRecorder_native_init(JNIEnv *env)
++android_media_MediaRecorder_native_init(JNIEnv *env, jclass)
+ {
+     jclass clazz;
+ 
+@@ -857,49 +858,45 @@
+ // ----------------------------------------------------------------------------
+ 
+ static const JNINativeMethod gMethods[] = {
+-    {"setCamera",            "(Landroid/hardware/Camera;)V",    (void *)android_media_MediaRecorder_setCamera},
+-    {"setVideoSource",       "(I)V",                            (void *)android_media_MediaRecorder_setVideoSource},
+-    {"setAudioSource",       "(I)V",                            (void *)android_media_MediaRecorder_setAudioSource},
+-    {"setPrivacySensitive",  "(Z)V",                            (void *)android_media_MediaRecorder_setPrivacySensitive},
+-    {"isPrivacySensitive",  "()Z",                             (void *)android_media_MediaRecorder_isPrivacySensitive},
+-    {"setOutputFormat",      "(I)V",                            (void *)android_media_MediaRecorder_setOutputFormat},
+-    {"setVideoEncoder",      "(I)V",                            (void *)android_media_MediaRecorder_setVideoEncoder},
+-    {"setAudioEncoder",      "(I)V",                            (void *)android_media_MediaRecorder_setAudioEncoder},
+-    {"setParameter",         "(Ljava/lang/String;)V",           (void *)android_media_MediaRecorder_setParameter},
+-    {"_setOutputFile",       "(Ljava/io/FileDescriptor;)V",     (void *)android_media_MediaRecorder_setOutputFileFD},
+-    {"_setNextOutputFile",   "(Ljava/io/FileDescriptor;)V",     (void *)android_media_MediaRecorder_setNextOutputFileFD},
+-    {"setVideoSize",         "(II)V",                           (void *)android_media_MediaRecorder_setVideoSize},
+-    {"setVideoFrameRate",    "(I)V",                            (void *)android_media_MediaRecorder_setVideoFrameRate},
+-    {"setMaxDuration",       "(I)V",                            (void *)android_media_MediaRecorder_setMaxDuration},
+-    {"setMaxFileSize",       "(J)V",                            (void *)android_media_MediaRecorder_setMaxFileSize},
+-    {"_prepare",             "()V",                             (void *)android_media_MediaRecorder_prepare},
+-    {"getSurface",           "()Landroid/view/Surface;",        (void *)android_media_MediaRecorder_getSurface},
+-    {"getMaxAmplitude",      "()I",                             (void *)android_media_MediaRecorder_native_getMaxAmplitude},
+-    {"start",                "()V",                             (void *)android_media_MediaRecorder_start},
+-    {"stop",                 "()V",                             (void *)android_media_MediaRecorder_stop},
+-    {"pause",                "()V",                             (void *)android_media_MediaRecorder_pause},
+-    {"resume",               "()V",                             (void *)android_media_MediaRecorder_resume},
+-    {"native_reset",         "()V",                             (void *)android_media_MediaRecorder_native_reset},
+-    {"release",              "()V",                             (void *)android_media_MediaRecorder_release},
+-    {"native_init",          "()V",                             (void *)android_media_MediaRecorder_native_init},
+-    {"native_setup",         "(Ljava/lang/Object;Ljava/lang/String;Landroid/os/Parcel;)V",
+-                                                                (void *)android_media_MediaRecorder_native_setup},
+-    {"native_finalize",      "()V",                             (void *)android_media_MediaRecorder_native_finalize},
+-    {"native_setInputSurface", "(Landroid/view/Surface;)V", (void *)android_media_MediaRecorder_setInputSurface },
+-
+-    {"native_getMetrics",    "()Landroid/os/PersistableBundle;", (void *)android_media_MediaRecorder_native_getMetrics},
+-
+-    {"native_setInputDevice", "(I)Z",                           (void *)android_media_MediaRecorder_setInputDevice},
+-    {"native_getRoutedDeviceIds", "()[I",
+-         (void *)android_media_MediaRecorder_getRoutedDeviceIds},
+-    {"native_enableDeviceCallback", "(Z)V",                     (void *)android_media_MediaRecorder_enableDeviceCallback},
+-
+-    {"native_getActiveMicrophones", "(Ljava/util/ArrayList;)I", (void *)android_media_MediaRecord_getActiveMicrophones},
+-    {"native_getPortId", "()I", (void *)android_media_MediaRecord_getPortId},
+-    {"native_setPreferredMicrophoneDirection", "(I)I",
+-            (void *)android_media_MediaRecord_setPreferredMicrophoneDirection},
+-    {"native_setPreferredMicrophoneFieldDimension", "(F)I",
+-            (void *)android_media_MediaRecord_setPreferredMicrophoneFieldDimension},
++    MAKE_JNI_NATIVE_METHOD("setCamera", "(Landroid/hardware/Camera;)V", android_media_MediaRecorder_setCamera),
++    MAKE_JNI_NATIVE_METHOD("setVideoSource", "(I)V", android_media_MediaRecorder_setVideoSource),
++    MAKE_JNI_NATIVE_METHOD("setAudioSource", "(I)V", android_media_MediaRecorder_setAudioSource),
++    MAKE_JNI_NATIVE_METHOD("setPrivacySensitive", "(Z)V", android_media_MediaRecorder_setPrivacySensitive),
++    MAKE_JNI_NATIVE_METHOD("isPrivacySensitive", "()Z", android_media_MediaRecorder_isPrivacySensitive),
++    MAKE_JNI_NATIVE_METHOD("setOutputFormat", "(I)V", android_media_MediaRecorder_setOutputFormat),
++    MAKE_JNI_NATIVE_METHOD("setVideoEncoder", "(I)V", android_media_MediaRecorder_setVideoEncoder),
++    MAKE_JNI_NATIVE_METHOD("setAudioEncoder", "(I)V", android_media_MediaRecorder_setAudioEncoder),
++    MAKE_JNI_NATIVE_METHOD("setParameter", "(Ljava/lang/String;)V", android_media_MediaRecorder_setParameter),
++    MAKE_JNI_NATIVE_METHOD("_setOutputFile", "(Ljava/io/FileDescriptor;)V", android_media_MediaRecorder_setOutputFileFD),
++    MAKE_JNI_NATIVE_METHOD("_setNextOutputFile", "(Ljava/io/FileDescriptor;)V", android_media_MediaRecorder_setNextOutputFileFD),
++    MAKE_JNI_NATIVE_METHOD("setVideoSize", "(II)V", android_media_MediaRecorder_setVideoSize),
++    MAKE_JNI_NATIVE_METHOD("setVideoFrameRate", "(I)V", android_media_MediaRecorder_setVideoFrameRate),
++    MAKE_JNI_NATIVE_METHOD("setMaxDuration", "(I)V", android_media_MediaRecorder_setMaxDuration),
++    MAKE_JNI_NATIVE_METHOD("setMaxFileSize", "(J)V", android_media_MediaRecorder_setMaxFileSize),
++    MAKE_JNI_NATIVE_METHOD("_prepare", "()V", android_media_MediaRecorder_prepare),
++    MAKE_JNI_NATIVE_METHOD("getSurface", "()Landroid/view/Surface;", android_media_MediaRecorder_getSurface),
++    MAKE_JNI_NATIVE_METHOD("getMaxAmplitude", "()I", android_media_MediaRecorder_native_getMaxAmplitude),
++    MAKE_JNI_NATIVE_METHOD("start", "()V", android_media_MediaRecorder_start),
++    MAKE_JNI_NATIVE_METHOD("stop", "()V", android_media_MediaRecorder_stop),
++    MAKE_JNI_NATIVE_METHOD("pause", "()V", android_media_MediaRecorder_pause),
++    MAKE_JNI_NATIVE_METHOD("resume", "()V", android_media_MediaRecorder_resume),
++    MAKE_JNI_NATIVE_METHOD("native_reset", "()V", android_media_MediaRecorder_native_reset),
++    MAKE_JNI_NATIVE_METHOD("release", "()V", android_media_MediaRecorder_release),
++    MAKE_JNI_NATIVE_METHOD("native_init", "()V", android_media_MediaRecorder_native_init),
++    MAKE_JNI_NATIVE_METHOD("native_setup", "(Ljava/lang/Object;Ljava/lang/String;Landroid/os/Parcel;)V", android_media_MediaRecorder_native_setup),
++    MAKE_JNI_NATIVE_METHOD("native_finalize", "()V", android_media_MediaRecorder_native_finalize),
++    MAKE_JNI_NATIVE_METHOD("native_setInputSurface", "(Landroid/view/Surface;)V", android_media_MediaRecorder_setInputSurface),
++
++    MAKE_JNI_NATIVE_METHOD("native_getMetrics", "()Landroid/os/PersistableBundle;", android_media_MediaRecorder_native_getMetrics),
++
++    MAKE_JNI_NATIVE_METHOD("native_setInputDevice", "(I)Z", android_media_MediaRecorder_setInputDevice),
++    MAKE_JNI_NATIVE_METHOD("native_getRoutedDeviceIds", "()[I", android_media_MediaRecorder_getRoutedDeviceIds),
++    MAKE_JNI_NATIVE_METHOD("native_enableDeviceCallback", "(Z)V", android_media_MediaRecorder_enableDeviceCallback),
++
++    MAKE_JNI_NATIVE_METHOD("native_getActiveMicrophones", "(Ljava/util/ArrayList;)I", android_media_MediaRecord_getActiveMicrophones),
++    MAKE_JNI_NATIVE_METHOD("native_getPortId", "()I", android_media_MediaRecord_getPortId),
++    MAKE_JNI_NATIVE_METHOD("native_setPreferredMicrophoneDirection", "(I)I", android_media_MediaRecord_setPreferredMicrophoneDirection),
++    MAKE_JNI_NATIVE_METHOD("native_setPreferredMicrophoneFieldDimension", "(F)I", android_media_MediaRecord_setPreferredMicrophoneFieldDimension),
+ };
+ 
+ // This function only registers the native methods, and is called from
