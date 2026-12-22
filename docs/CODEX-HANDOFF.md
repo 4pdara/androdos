@@ -158,10 +158,27 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   הכל"), and every step of progress gets a beta ("בכל התקדמות אתה בונה לי בטא").
   Publishing a beta still needs the owner's word each time. The Google part needs a
   licence and files that only Google can give (GOOGLE-SERVICES.md).
+- **The owner's goal, 22 December 2026 (their `/goal`), each point to be proven:**
+  1. beta 7 on main, its Setup tested, 40 minutes of stability;
+  2. every fault reported in beta 7 fixed, or why it cannot be without bypassing a protection;
+  3. the MediaPlayer gate passes every round in three full runs in a row on both hosts,
+     no check or limit weakened;
+  4. recording video with sound, tested on Windows;
+  5. at least five real ARM-only apps work on Windows, the support in the installer;
+  6. the request to Google drafted, the product ready to take the official files, nothing forged;
+  7. an automatic keyboard and screen reader test of every screen, a short manual list;
+  8. the sources that licences require packed, the new privacy wording ready for the lawyer;
+  9. two hours of stability of the final Setup on both hosts;
+  10. the product's identity checked in screenshots.
+  Agents in parallel, one full run for all; a beta with a list of changes at every step.
+  main may be moved once every test passed, without asking again. No publishing and
+  nothing sent out without the owner's word each time. When only the owner, Google or
+  the lawyer can go on: stop and give the owner the list.
 - **For beta 8, begun 22 December 2026 by separate agents, each in its own worktree and
   not pushed yet:** translation of ARM code (plan and prototype), the MediaPlayer
   gate's late pictures, keyboard and screen reader in the manager, recording video with
-  the camera, the archive of sources that licences require. They are merged after
+  the camera, the archive of sources that licences require, processes and intake for
+  Google's official packages (own fixtures only). They are merged after
   beta 7 is on main, then one full gate runs for all.
 
   | Finding | Cause and fix |
@@ -183,7 +200,8 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   and to main once every test passes. Publishing still needs their approval.
   Next: gate green, engine 0.2.0.7, installer on main, pins, windows.yml, stability,
   identity check, then the owner's test and their approval to publish. The privacy text
-  does not mention the copies in Downloads yet (a lawyer's matter, as every change there).
+  does not mention the copies in Downloads yet: docs/legal/DRAFT-PRIVACY-CHANGES-2026-12.he.md
+  has the wording for the lawyer.
 - Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
   say beta 7 since 22 December. They describe the new parts as working: the second
   full gate (51050820886, 9ff6fdc) must confirm each before main gets them, and the
