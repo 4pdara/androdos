@@ -200,7 +200,7 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   and to main once every test passes. Publishing still needs their approval.
   Next: gate green, engine 0.2.0.7, installer on main, pins, windows.yml, stability,
   identity check, then the owner's test and their approval to publish. The privacy text
-  does not mention the copies in Downloads yet: docs/legal/DRAFT-PRIVACY-CHANGES-2026-12.he.md
+  does not mention the copies in Downloads yet: docs/legal/DRAFT-FOR-LAWYER-2026-12.he.md
   has the wording for the lawyer.
 - Version numbers, RELEASE-NOTES-0.2.md, update notes and the READMEs on the branch
   say beta 7 since 22 December. They describe the new parts as working: the second
