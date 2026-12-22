@@ -288,6 +288,7 @@ struct PendingRequest {
 struct View {
     int32_t id = 0;
     HWND parent = nullptr, host = nullptr;
+    bool detached = false;  // loading without a place in a window: its host is a never-shown window of its own
     bool hidden_service = false;  // a never-shown view that only gives the profile's cookie manager
     Com<ICoreWebView2Controller> controller;
     Com<ICoreWebView2> webview;
@@ -470,8 +471,35 @@ void apply_bounds(View& view) {
     if (view.controller) {
         RECT bounds{view.x - view.clip.left, view.y - view.clip.top, view.x - view.clip.left + view.width, view.y - view.clip.top + view.height};
         view.controller->put_Bounds(bounds);
-        view.controller->put_IsVisible(shown ? TRUE : FALSE);
+        // A detached page runs as it does on Android (its timers are not held
+        // back as a background page's are); its window is never shown.
+        view.controller->put_IsVisible(shown || view.detached ? TRUE : FALSE);
     }
+}
+// Puts the view's host window into the activity's window `parent`.
+bool attach(View& view, HWND parent) {
+    if (!parent || !IsWindow(parent)) return false;
+    if (view.parent == parent) return true;
+    // The activity's window paints its own frame with GDI: it must not
+    // paint over the web content's child window.
+    const LONG_PTR style = GetWindowLongPtrW(parent, GWL_STYLE);
+    if (!(style & WS_CLIPCHILDREN)) SetWindowLongPtrW(parent, GWL_STYLE, style | WS_CLIPCHILDREN);
+    if (view.host) {
+        // Loaded before it had a window, or moved to another activity's.
+        if (view.detached) {
+            SetWindowLongPtrW(view.host, GWL_STYLE, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
+            SetWindowLongPtrW(view.host, GWL_EXSTYLE, 0);
+        }
+        if (!SetParent(view.host, parent)) {
+            log_line("attach view=" + std::to_string(view.id) + " error=" + std::to_string(GetLastError()));
+            return false;
+        }
+        SetWindowPos(view.host, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        log_line("attach view=" + std::to_string(view.id) + (view.detached ? " from=detached" : " from=window"));
+    }
+    view.parent = parent;
+    view.detached = false;
+    return true;
 }
 void read_geometry(View& view, const AdwMessage& m) {
     if (m.int_count >= 9) {
@@ -723,18 +751,19 @@ void create_view(const AdwMessage& m) {
                                                nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         view.host = g_service_window;
     } else {
-        if (!parent || !IsWindow(parent)) {
+        if (parent && !IsWindow(parent)) {
             const std::vector<int32_t> result{static_cast<int32_t>(E_INVALIDARG)};
             emit(view.id, ADW_EVENT_CREATED, 0, nullptr, nullptr, nullptr, result);
             view.creating = false;
             return;
         }
-        view.parent = parent;
-        // The activity's window paints its own frame with GDI: it must not
-        // paint over the web content's child window.
-        const LONG_PTR style = GetWindowLongPtrW(parent, GWL_STYLE);
-        if (!(style & WS_CLIPCHILDREN)) SetWindowLongPtrW(parent, GWL_STYLE, style | WS_CLIPCHILDREN);
-        view.host = CreateWindowExW(0, kHostClass, L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1,
+        // Without a window (a WebView the app never put on screen, only runs
+        // a page in) the host is a hidden window of its own; attach() moves it
+        // when the view gets a place.
+        view.detached = !parent;
+        if (parent) attach(view, parent);
+        view.host = CreateWindowExW(parent ? 0 : WS_EX_TOOLWINDOW, kHostClass, L"",
+                                    (parent ? WS_CHILD : WS_POPUP) | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1,
                                     parent, nullptr, GetModuleHandleW(nullptr), nullptr);
     }
     if (!view.host) {
@@ -1146,7 +1175,7 @@ void run(const AdwMessage& m) {
     if (m.kind == ADW_OP_CLOSE) { close_view(*view); g_views.erase(m.view); return; }
     if (m.kind == ADW_OP_BOUNDS) {
         read_geometry(*view, m);
-        if (m.window && !view->parent) view->parent = static_cast<HWND>(m.window);
+        if (m.window && view->host && !view->hidden_service) attach(*view, static_cast<HWND>(m.window));
         apply_bounds(*view);
         return;
     }

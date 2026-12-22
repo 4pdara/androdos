@@ -457,6 +457,9 @@ def webview_checks(record, number, runtime_version, failures):
         check(first(files, 'network') is None and 'Example Domain' in (files.get('title') or []), 'example.com with internetClient: %r %r' % (files.get('network'), files.get('title')))
         check('androdos_cm=persist-1' in (first(files, 'cookie_read') or ''), 'cookie across runs: %r' % first(files, 'cookie_read'))
     check((first(files, 'back') or '').startswith('file:///android_asset/index.html can_forward=true'), 'back navigation (goBack, then canGoForward): %r' % first(files, 'back'))
+    check(first(files, 'detached_ready') == '20 attached=false' and first(files, 'detached_result') == '42',
+          'a WebView outside any window did not run its page: %r %r' % (first(files, 'detached_ready'), first(files, 'detached_result')))
+    check(first(files, 'detached_attached') == '"true 20" attached=true', 'the same page after its view was attached: %r' % first(files, 'detached_attached'))
     check('hidden_called' not in files, 'a method without @JavascriptInterface was callable')
     check(record.get('pixels_composed_ok') or record.get('pixels_screen_ok'), 'page pixels not in the window: %r %r' % (record.get('pixels_composed'), record.get('pixels_screen')))
 

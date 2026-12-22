@@ -41,7 +41,9 @@ public final class WebViewActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
     private int run;
-    private boolean phase2, finished;
+    private boolean phase2, finished, detachedDone, finishWaiting;
+    private WebView decoder;
+    private LinearLayout root;
 
     synchronized void record(String key, String value) {
         try (FileOutputStream out = openFileOutput("webview.txt", MODE_APPEND)) {
@@ -69,6 +71,7 @@ public final class WebViewActivity extends Activity {
         getSharedPreferences("fixture", MODE_PRIVATE).edit().putInt("runs", run).commit();
         record("run", String.valueOf(run));
         LinearLayout layout = new LinearLayout(this);
+        root = layout;
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setBackgroundColor(Color.WHITE);
         TextView header = new TextView(this);
@@ -123,6 +126,7 @@ public final class WebViewActivity extends Activity {
         }
         phase2 = true;
         record("phase2", trigger);
+        startDetached();
         web.evaluateJavascript("(function(){return document.title+'|'+(6*7)+'|'+document.getElementById('h').textContent+'|'"
                 + "+document.getElementById('t').value;})()", new ValueCallback<String>() {
             @Override public void onReceiveValue(String value) {
@@ -134,8 +138,63 @@ public final class WebViewActivity extends Activity {
         });
     }
 
+    /** A WebView without a place on screen, as a decoder uses one; then it gets a place after all. */
+    private void startDetached() {
+        decoder = new WebView(this);
+        decoder.getSettings().setJavaScriptEnabled(true);
+        decoder.addJavascriptInterface(new Decoder(), "Decoder");
+        decoder.loadUrl("file:///android_asset/decoder.html");
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                detachedDone = true;
+                if (finishWaiting) {
+                    finishRun();
+                }
+            }
+        }, 60000);
+    }
+
+    final class Decoder {
+        @JavascriptInterface public void ready(final int steps) {
+            record("detached_ready", steps + " attached=" + decoder.isAttachedToWindow());
+            main.post(new Runnable() {
+                @Override public void run() {
+                    decoder.evaluateJavascript("decode(6,7)", null);
+                }
+            });
+        }
+
+        @JavascriptInterface public void result(int value) {
+            record("detached_result", String.valueOf(value));
+            main.post(new Runnable() {
+                @Override public void run() {
+                    root.addView(decoder, new LinearLayout.LayoutParams(200, 100));
+                    main.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            decoder.evaluateJavascript("(innerWidth>0)+' '+steps", new ValueCallback<String>() {
+                                @Override public void onReceiveValue(String value) {
+                                    record("detached_attached", value + " attached=" + decoder.isAttachedToWindow());
+                                    root.removeView(decoder);
+                                    decoder.destroy();
+                                    detachedDone = true;
+                                    if (finishWaiting) {
+                                        finishRun();
+                                    }
+                                }
+                            });
+                        }
+                    }, 1000);
+                }
+            });
+        }
+    }
+
     private void finishRun() {
         if (finished) {
+            return;
+        }
+        if (decoder != null && !detachedDone) {
+            finishWaiting = true;
             return;
         }
         finished = true;

@@ -600,6 +600,19 @@ How it works:
   a page: no wait (`browser_exited=2`), and the engine ends the browser with
   the app's job.
 
+### A WebView outside any window
+
+An app may load a page in a WebView it never puts on screen, only to run the
+page's script (BookLibrary decodes DjVu pages this way). Such a view has no
+place in a window, so its controller used to wait for ever. Now a page (or a
+script) that is still waiting half a second after it was asked for gets a
+controller whose host is a hidden top-level window of its own
+(`View2.detachedStart`, `create_view` with no window). The page counts as
+visible, so its timers run at their pace. When the view is attached after all,
+the bridge moves the host window into the activity's (`attach`, `SetParent`);
+the same call moves a view to another activity's window. Drawing a detached
+WebView into the app's own canvas is still not supported.
+
 ## The job and the image check
 
 Owner decision 2 of 8 December 2026, in `engine/src/webview_job.cpp` with a

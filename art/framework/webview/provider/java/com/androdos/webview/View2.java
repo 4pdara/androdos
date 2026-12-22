@@ -158,6 +158,34 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         this.settings = new Settings(this, context);
     }
 
+    /** How long a page waits for its view to get a place in a window before it loads without one. */
+    private static final long DETACHED_MS = 500;
+    private boolean detachedDue;
+
+    /**
+     * A WebView the app loads without putting it on screen (it only runs a
+     * page's script, as a decoder) works on Android; here its controller gets
+     * a hidden window of its own, moved to the activity's when the view is
+     * attached after all.
+     */
+    private final Runnable detachedStart = new Runnable() {
+        @Override public void run() {
+            updateBounds();  // on screen by now
+            if (created || destroyed || unavailable) {
+                return;
+            }
+            if (!Engine.start(context)) {
+                becameUnavailable();
+                String failing = url;
+                if (failing != null) {
+                    failLoad(failing);
+                }
+                return;
+            }
+            create(0, new int[9]);
+        }
+    };
+
     // ----------------------------------------------------------- commands
     private void send(int kind, long requestId, String s1, String s2, String s3, int[] ints, byte[] bytes) {
         synchronized (this) {
@@ -166,6 +194,10 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             }
             if (!created) {
                 queued.add(new Object[] {kind, requestId, s1, s2, s3, ints, bytes});
+                if ((kind == WebView2Native.OP_NAVIGATE || kind == WebView2Native.OP_SCRIPT) && !detachedDue) {
+                    detachedDue = true;
+                    handler.postDelayed(detachedStart, DETACHED_MS);
+                }
                 return;
             }
         }
@@ -281,33 +313,49 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         int ox = (int) window[1], oy = (int) window[2];
         int[] g = {location[0] + ox, location[1] + oy, webView.getWidth(), webView.getHeight(),
             visible.left + ox, visible.top + oy, visible.right + ox, visible.bottom + oy, shown ? 1 : 0};
-        List<Object[]> flush = null;
-        boolean storage = settings.domStorage();
-        synchronized (this) {
-            if (!created) {
-                created = true;
-                flush = new ArrayList<>(queued);
-                queued.clear();
-                geometry = g;
-                System.err.println("ANDRODOS_WEBVIEW_VIEW id=" + id + " create window=0x" + Long.toHexString(window[0])
-                        + " geometry=" + Arrays.toString(g) + " dom_storage=" + storage);
-                WebView2Native.command(id, WebView2Native.OP_CREATE, 0, null, null, null, g, null, window[0]);
-                // DOM storage as set when the controller is created, before any queued navigation.
-                domScriptAdded = !storage;
-                if (!storage) {
-                    WebView2Native.command(id, WebView2Native.OP_DOCUMENT_SCRIPT, DOM_STORAGE_SCRIPT, NO_DOM_STORAGE, null, null, null, null, 0);
+        if (!create(window[0], g)) {
+            synchronized (this) {
+                if (!Arrays.equals(g, geometry) || place != window[0]) {
+                    geometry = g;
+                    place = window[0];
+                    WebView2Native.command(id, WebView2Native.OP_BOUNDS, 0, null, null, null, g, null, window[0]);
                 }
-            } else if (!Arrays.equals(g, geometry)) {
-                geometry = g;
-                WebView2Native.command(id, WebView2Native.OP_BOUNDS, 0, null, null, null, g, null, window[0]);
             }
         }
-        if (flush != null) {
+    }
+
+    /** The view's window (HWND), 0 while it has none. */
+    private long place;
+
+    /** Creates the controller, in {@code window} or (0) without a place, and runs what waited for it; false when it exists. */
+    private boolean create(long window, int[] g) {
+        List<Object[]> flush;
+        boolean storage = settings.domStorage();
+        synchronized (this) {
+            if (created) {
+                return false;
+            }
+            created = true;
+            flush = new ArrayList<>(queued);
+            queued.clear();
+            geometry = g;
+            place = window;
+            System.err.println("ANDRODOS_WEBVIEW_VIEW id=" + id + " create window=0x" + Long.toHexString(window)
+                    + " geometry=" + Arrays.toString(g) + " dom_storage=" + storage);
+            WebView2Native.command(id, WebView2Native.OP_CREATE, 0, null, null, null, g, null, window);
+            // DOM storage as set when the controller is created, before any queued navigation.
+            domScriptAdded = !storage;
+            if (!storage) {
+                WebView2Native.command(id, WebView2Native.OP_DOCUMENT_SCRIPT, DOM_STORAGE_SCRIPT, NO_DOM_STORAGE, null, null, null, null, 0);
+            }
+        }
+        {
             for (Object[] c : flush) {
                 WebView2Native.command(id, (Integer) c[0], (Long) c[1], (String) c[2], (String) c[3], (String) c[4],
                         (int[]) c[5], (byte[]) c[6], 0);
             }
         }
+        return true;
     }
 
     private void hide() {
