@@ -158,6 +158,11 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   הכל"), and every step of progress gets a beta ("בכל התקדמות אתה בונה לי בטא").
   Publishing a beta still needs the owner's word each time. The Google part needs a
   licence and files that only Google can give (GOOGLE-SERVICES.md).
+- **For beta 8, begun 22 December 2026 by separate agents, each in its own worktree and
+  not pushed yet:** translation of ARM code (plan and prototype), the MediaPlayer
+  gate's late pictures, keyboard and screen reader in the manager, recording video with
+  the camera, the archive of sources that licences require. They are merged after
+  beta 7 is on main, then one full gate runs for all.
 
   | Finding | Cause and fix |
   | --- | --- |
