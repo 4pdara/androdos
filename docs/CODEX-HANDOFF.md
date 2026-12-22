@@ -74,6 +74,18 @@ installer run 51009497177 there. Its installer job failed on windows-2025 becaus
 Windows registered two Microsoft packages of its own while the test watched;
 re-run the failed job (the test now tells them apart, on the branch).
 
+**Beta 7 on the branch, 22 December 2026, none of it run on Windows yet**
+(written by separate agents; one full gate and windows.yml after all are merged):
+- Merged: the user's decision per app and device (art/framework/DEVICE-ACCESS.md),
+  old apps (v1 signature, permissions held from installation, StrictJarFile;
+  scripts/old-app-windows-tests.py) and location (art/framework/LOCATION-HOST.md).
+- Being written: microphone; camera (beta 8); notifications, clipboard and WebView
+  dialogs; LocalSocket, NativeActivity and PdfRenderer.
+- Open: org.apache.http.legacy is absent (apps for API 27 or older that rely on it
+  fail with NoClassDefFoundError; needs a pinned AOSP input). The privacy text
+  (docs/legal/PRIVACY-DEVICES-DRAFT.he.md) needs a lawyer before publishing.
+- main must get beta 6's pin commits only, on top of 7bdcc1e, not this branch.
+
 **For beta 7** (the owner asked for them on 22 December 2026): old signatures,
 microphone, location, then camera. Old (v1, JAR) signatures: written on the
 branch, manager only (JarSignature.cs), not in beta 6. Same signer as
