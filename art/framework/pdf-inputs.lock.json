@@ -1,0 +1,77 @@
+{
+ "schema": 1,
+ "purpose": "android.graphics.pdf (PdfRenderer, PdfRendererPreV) and PdfEditor: PDFium as AOSP 16 ships it (external/pdfium) and libpdfclient, the JNI of the PdfRenderer classes in the MediaProvider module, at tag android-16.0.0_r1, built for Windows by scripts/pdf-windows-build.py. The Java classes are already in framework.jar. A source snapshot is not build or runtime proof.",
+ "upstream_reference": [
+  {
+   "project": "platform/external/pdfium",
+   "tag": "android-16.0.0_r1",
+   "commit": "61aafefc3df2bda22588c7764d1177018f0af4e4"
+  },
+  {
+   "project": "platform/packages/providers/MediaProvider",
+   "tag": "android-16.0.0_r1",
+   "commit": "d3bb9ac8e6daab448635eaa30e85e2e8d8cbad8e"
+  }
+ ],
+ "licenses": [
+  {
+   "component": "PDFium",
+   "license": "BSD-3-Clause and Apache-2.0",
+   "license_text": "external/pdfium/LICENSE"
+  },
+  {
+   "component": "Anti-Grain Geometry 2.3 (external/pdfium/third_party/agg23)",
+   "license": "AGG 2.3 permissive notice (listed as MIT)",
+   "license_text": "the notice in each file"
+  },
+  {
+   "component": "Little CMS 2.15 (external/pdfium/third_party/lcms)",
+   "license": "MIT",
+   "license_text": "the notice in each file"
+  },
+  {
+   "component": "OpenJPEG 2.5.0 (external/pdfium/third_party/libopenjpeg)",
+   "license": "BSD-2-Clause",
+   "license_text": "the notice in each file"
+  },
+  {
+   "component": "Abseil (external/pdfium/third_party/abseil-cpp, headers and the units they need)",
+   "license": "Apache-2.0",
+   "license_text": "the notice in each file"
+  },
+  {
+   "component": "fast_float 6.1.4 (external/pdfium/third_party/fast_float, header only)",
+   "license": "MIT",
+   "license_text": "the notice in each file"
+  },
+  {
+   "component": "libpdfclient (packages/providers/MediaProvider/pdf/framework/libs/pdfClient)",
+   "license": "Apache-2.0",
+   "license_text": "the notice in each file"
+  }
+ ],
+ "archives": [
+  {
+   "project": "platform/external/pdfium",
+   "commit": "61aafefc3df2bda22588c7764d1177018f0af4e4",
+   "subdirectory": "",
+   "destination": "external/pdfium",
+   "archive": "external-pdfium.tar.gz",
+   "url": "https://android.googlesource.com/platform/external/pdfium/+archive/61aafefc3df2bda22588c7764d1177018f0af4e4.tar.gz",
+   "tree_sha256": "7dee64856be032ff21b61c8c9b8c648aa153c2f5421caebbbb01f71f91aa99bd",
+   "max_archive_bytes": 33554432,
+   "observed_archive_sha256": "a2b94e4bb5db68d33bcdae33396072461e22f532097ed0b7f4c2499da5428be0"
+  },
+  {
+   "project": "platform/packages/providers/MediaProvider",
+   "commit": "d3bb9ac8e6daab448635eaa30e85e2e8d8cbad8e",
+   "subdirectory": "pdf/framework/libs/pdfClient",
+   "destination": "packages/providers/MediaProvider/pdf/framework/libs/pdfClient",
+   "archive": "mediaprovider-pdfclient.tar.gz",
+   "url": "https://android.googlesource.com/platform/packages/providers/MediaProvider/+archive/d3bb9ac8e6daab448635eaa30e85e2e8d8cbad8e/pdf/framework/libs/pdfClient.tar.gz",
+   "tree_sha256": "e0c0bb07a4a64294bd1c76b2b17534499c91701c0a28212b8dd40151dfd966f1",
+   "max_archive_bytes": 8388608,
+   "observed_archive_sha256": "8b311b3d4d4d9d024b587ee70cae9d32968a77f0a28abae3aec13ff2f2497592"
+  }
+ ]
+}

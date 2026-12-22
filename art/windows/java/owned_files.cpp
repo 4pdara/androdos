@@ -903,6 +903,9 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle
     if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS))return nullptr;
     return copy;
 }
+// Closes a descriptor of the app that Java detached for native code (PdfRenderer's
+// document, art/framework/PDF-HOST.md). False for a number of neither table.
+extern "C" __attribute__((visibility("default"))) bool AndroDosGuestCloseFile(jint descriptor){return close_number(descriptor);}
 // The reverse, for the resource JNI's asset file descriptors
 // (AssetManager.openFd and openNonAssetFd, Resources.openRawResourceFd;
 // art/framework/windows-resource-jni.patch): the APK file the asset is stored

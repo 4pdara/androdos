@@ -564,6 +564,41 @@ public class AppsActivity extends Activity {
                 return text.startsWith("%PDF-") && text.contains("/Type /Page") ? null : text.length() + " bytes";
             }
         });
+        check("pdf_edit", new Check() {
+            @Override public String run() throws Exception {
+                return Pdfs.edit(AppsActivity.this);
+            }
+        });
+        check("pdf_render", new Check() {
+            @Override public String run() throws Exception {
+                return Pdfs.render(AppsActivity.this);
+            }
+        });
+        check("pdf_text", new Check() {
+            @Override public String run() throws Exception {
+                return Pdfs.text(AppsActivity.this);
+            }
+        });
+        check("pdf_password", new Check() {
+            @Override public String run() throws Exception {
+                return Pdfs.password(AppsActivity.this);
+            }
+        });
+        check("pdf_large", new Check() {
+            @Override public String run() throws Exception {
+                return Pdfs.large(AppsActivity.this);
+            }
+        });
+        check("pdf_refused", new Check() {
+            @Override public String run() throws Exception {
+                return Pdfs.refused(AppsActivity.this);
+            }
+        });
+        check("pdf_save", new Check() {
+            @Override public String run() throws Exception {
+                return Pdfs.save(AppsActivity.this);
+            }
+        });
         check("animated_image", new Check() {
             @Override public String run() throws Exception {
                 // A GIF of two 1x1 frames, red and blue.

@@ -1172,6 +1172,14 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         stage_palette_component(source / L"libaudioeffect_jni.so", runtime / L"libaudioeffect_jni.so", "AudioEffect JNI", 1024 * 1024);
         set_acl(runtime / L"libaudioeffect_jni.so", user, {app}, false, false);
     }
+    // PDFium with the JNI of android.graphics.pdf (scripts/pdf-windows-build.py,
+    // art/framework/PDF-HOST.md): System.loadLibrary("pdfclient") resolves to
+    // this file beside the engine. It reads untrusted documents in the app's
+    // own process, inside its AppContainer.
+    if (resource_probe && fs::is_regular_file(source / L"libpdfclient.so")) {
+        stage_palette_component(source / L"libpdfclient.so", runtime / L"libpdfclient.so", "PDF JNI", 16 * 1024 * 1024);
+        set_acl(runtime / L"libpdfclient.so", user, {app}, false, false);
+    }
     // Explicit fixed-file mount for the trusted system-font diagnostic. No
     // directory traversal/copy or files chosen by untrusted APK metadata.
     if (resource_probe && fs::is_regular_file(source / L"system/etc/fonts.xml")) {

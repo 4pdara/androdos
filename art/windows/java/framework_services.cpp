@@ -468,6 +468,24 @@ JNINativeMethod movie_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeDecodeStream","(Ljava/io/InputStream;)Landroid/graphics/Movie;",movie_stream),
     MAKE_JNI_NATIVE_METHOD("decodeByteArray","([BII)Landroid/graphics/Movie;",movie_bytes)
 };
+// PdfEditor (hidden) loads no library itself, as hwui has its natives on a
+// device. Here they are in libpdfclient.so with PdfRenderer's (art/framework/
+// PDF-HOST.md), which is loaded when a PDF is first opened: this stands in for
+// nativeOpen until then. The library's JNI_OnLoad puts the real ones in place.
+jlong pdf_editor_open(JNIEnv* env,jclass type,jint fd,jlong size) {
+    static thread_local bool loading=false;
+    if(loading){fail(env,"java/lang/UnsupportedOperationException","PDF support is missing");return 0;}
+    auto proxy=env->FindClass("android/graphics/pdf/PdfDocumentProxy");if(!proxy)return 0;
+    auto load=env->GetStaticMethodID(proxy,"loadLibPdf","()V");if(!load)return 0;
+    env->CallStaticVoidMethodA(proxy,load,nullptr);env->DeleteLocalRef(proxy);if(env->ExceptionCheck())return 0;
+    auto open=env->GetStaticMethodID(type,"nativeOpen","(IJ)J");if(!open)return 0;
+    jvalue args[2]{};args[0].i=fd;args[1].j=size;
+    loading=true;const jlong document=env->CallStaticLongMethodA(type,open,args);loading=false;
+    return document;
+}
+const JNINativeMethod pdf_editor_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeOpen","(IJ)J",pdf_editor_open)
+};
 template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -515,6 +533,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            bind(env,"android/os/PerformanceHintManager",hint_methods) &&
            bind(env,"android/graphics/Movie",movie_methods) &&
            bind(env,"android/app/Activity",activity_methods) &&
+           bind(env,"android/graphics/pdf/PdfEditor",pdf_editor_methods) &&
            AndroDosRegisterFrameworkMemory(env) &&
            AndroDosRegisterFrameworkLocalSocket(env) &&
            bind(env,"com/android/internal/os/ClassLoaderFactory",classloader_methods) &&

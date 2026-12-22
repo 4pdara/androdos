@@ -392,6 +392,8 @@ those runs this section read "implemented, not yet qualified on Windows".
   code"). There are no sensors. Letters reach any app that edits no text as key
   events (`WINDOW-HOST.md`), so a game can be steered with them. Fixture:
   `samples/art-native-activity`, `scripts/native-activity-windows-tests.py`.
+- **PDF documents.** `PdfRenderer` opens and draws them with PDFium, built
+  from AOSP's sources (PDF-HOST.md).
 - **`Activity.recreate()`**, which apps call after a change of theme or
   language, makes the activity again with its saved state, in the same window.
   It did nothing before: ActivityThread ignores it for an activity whose token
