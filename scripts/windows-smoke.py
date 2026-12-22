@@ -95,13 +95,18 @@ def require_marked_ui(name, metadata, app):
     # The window mode card: five choices, phone checked, reset enabled (a kept size exists).
     assert card["WindowModeChoicesRendered"] and card["WindowModeChecked"] == "Phone" and card["WindowResetEnabled"], card
     assert card["WindowModeCardLightRendered"] and card["WindowModeCardDarkRendered"], card
+    # The microphone, location and camera: this app requests none, so nothing can be chosen; with made-up
+    # requests and decisions each row shows its choice.
+    assert card["DevicesUnrequested"] == "" and card["DevicesCardRendered"], card
+    assert card["Devices"] == "microphone=allowed location=denied camera=ask", card
     text = card["WorksDialogPayload"]
     assert app["Id"] not in text and app["Sha256"] not in text and str(root) not in text, "an identifier is in the works report"
     # Whole windows are large PNGs; a card crop is small (about 240 x 170 pixels, 8-10 KB).
     for suffix, min_width, min_height, min_bytes in ((".card.light.png", 200, 120, 3_000), (".card.dark.png", 200, 120, 3_000),
                                                     (".details.png", 800, 600, 10_000), (".works-dialog.light.png", 480, 450, 10_000),
                                                     (".works-dialog.dark.png", 480, 450, 10_000), (".details-window.png", 800, 600, 10_000),
-                                                    (".window-mode.light.png", 400, 150, 3_000), (".window-mode.dark.png", 400, 150, 3_000)):
+                                                    (".window-mode.light.png", 400, 150, 3_000), (".window-mode.dark.png", 400, 150, 3_000),
+                                                    (".devices.light.png", 400, 300, 3_000), (".devices.dark.png", 400, 300, 3_000)):
         shot = out / (name + ".png" + suffix)
         assert shot.exists(), shot
         data = shot.read_bytes()
@@ -181,6 +186,17 @@ try:
     placement.write_text("androdos-window-placement 1 mode=phone x=40 y=30 width=500 height=640 dpi=96\n", encoding="utf-8")
     summary["marked_ui"] = screenshot_ui("androdos-marked")
     summary["marked_ui_checked"] = require_marked_ui("androdos-marked", summary["marked_ui"], app)
+    # The user's decisions about the PC's devices, in the file the engine reads (engine/src/device_access.cpp).
+    decided = root / "data" / app["Id"] / "device-access.txt"
+    assert json.loads(command("device", app["Id"]).stdout) == {"microphone": "unasked", "location": "unasked", "camera": "unasked"} and not decided.exists()
+    command("device", app["Id"], "camera", "denied")
+    assert json.loads(command("device", app["Id"], "microphone", "allowed").stdout) == {"microphone": "allowed", "location": "unasked", "camera": "denied"}
+    assert decided.read_bytes() == b"microphone=allowed\ncamera=denied\n"
+    command("device", app["Id"], "screen", "allowed", success=False)
+    command("device", app["Id"], "camera", "ask")
+    command("device", app["Id"], "microphone", "ask")
+    assert decided.read_bytes() == b""
+    summary["device_decisions_round_trip"] = True
     reset = json.loads(command("window", app["Id"], "reset").stdout)
     assert reset == {"Id": app["Id"], "Window": "Phone", "PlacementReset": True} and not placement.exists(), reset
     assert json.loads(command("window", app["Id"], "reset").stdout)["PlacementReset"] is False

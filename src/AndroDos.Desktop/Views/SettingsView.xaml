@@ -279,56 +279,21 @@
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
 
-          <!-- Camera -->
-          <Grid Margin="0,0,0,12">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
-              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
-                <Path Data="{StaticResource IconCamera}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-              </Viewbox>
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock Text="מצלמה" FontWeight="SemiBold" />
-              <TextBlock Text="כבוי כברירת מחדל לשמירה על פרטיות." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
-            </StackPanel>
-            <CheckBox x:Name="DefaultCameraSwitch"
-                      Grid.Column="2"
-                      Style="{StaticResource ToggleSwitchStyle}"
-                      VerticalAlignment="Center"
-                      Checked="DefaultPermissionSwitch_Changed"
-                      Unchecked="DefaultPermissionSwitch_Changed"
-                      AutomationProperties.Name="הרשאת ברירת מחדל למצלמה" />
-          </Grid>
-
-          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
-
-          <!-- Microphone -->
+          <!-- Microphone, location, camera: decided per app, never by default -->
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
               <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
                 <Path Data="{StaticResource IconMic}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
               </Viewbox>
             </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock Text="מיקרופון" FontWeight="SemiBold" />
-              <TextBlock Text="כבוי כברירת מחדל לשמירה על פרטיות." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="מיקרופון, מיקום ומצלמה" FontWeight="SemiBold" />
+              <TextBlock Text="חסומים לכל אפליקציה עד שתאשרו: AndroDos שואל בפעם הראשונה שהאפליקציה מבקשת. משנים את ההחלטה בפרטי האפליקציה." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
             </StackPanel>
-            <CheckBox x:Name="DefaultMicrophoneSwitch"
-                      Grid.Column="2"
-                      Style="{StaticResource ToggleSwitchStyle}"
-                      VerticalAlignment="Center"
-                      Checked="DefaultPermissionSwitch_Changed"
-                      Unchecked="DefaultPermissionSwitch_Changed"
-                      AutomationProperties.Name="הרשאת ברירת מחדל למיקרופון" />
           </Grid>
         </StackPanel>
       </Border>

@@ -32,7 +32,7 @@ public partial class SettingsView : UserControl
     public event Action? UpdateInstallRequested;
     public event Action<bool>? CompatibilityListChanged;
     public event Action<string>? LanguageChanged;
-    public event Action<bool, bool, bool, bool>? DefaultPermissionsChanged;
+    public event Action<bool, bool>? DefaultPermissionsChanged;
     public event Action? ExportDiagnosticsRequested;
     public event Action? AccessibilityRequested;
     public event Action? PrivacyRequested;
@@ -92,8 +92,6 @@ public partial class SettingsView : UserControl
 
             DefaultStorageSwitch.IsChecked = prefs.DefaultStoragePermission;
             DefaultNetworkSwitch.IsChecked = prefs.DefaultNetworkPermission;
-            DefaultCameraSwitch.IsChecked = prefs.DefaultCameraPermission;
-            DefaultMicrophoneSwitch.IsChecked = prefs.DefaultMicrophonePermission;
 
             LanguageCombo.SelectedIndex = prefs.Language switch
             {
@@ -194,9 +192,7 @@ public partial class SettingsView : UserControl
         if (syncing) return;
         DefaultPermissionsChanged?.Invoke(
             DefaultStorageSwitch.IsChecked == true,
-            DefaultNetworkSwitch.IsChecked == true,
-            DefaultCameraSwitch.IsChecked == true,
-            DefaultMicrophoneSwitch.IsChecked == true);
+            DefaultNetworkSwitch.IsChecked == true);
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
