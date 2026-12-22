@@ -211,6 +211,14 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   `art/google/gms-inputs.lock.json` and shows nothing while that list is empty; what to do
   on the day the files arrive is in GOOGLE-SERVICES.md. Proven under Wine with our own
   fixtures only. A shorter gate (no real apps) checks it on Windows.
+  Then text to speech (SPEECH-HOST.md): the owner found Organic Maps silent on beta 7
+  (22 December), there was no speech engine at all; now Windows' voices speak through a
+  broker in the engine. Proven under Wine with test voices only.
+  Gate results so far: run 51175150876 passed the camera, microphone, location, file,
+  WebView, app patterns (`packed_code` ok), MediaPlayer (no late picture, 13 to 24 ms of
+  drift) and the other gates on both hosts; it failed on two expectations of the new
+  tests (line endings of the recorder fixture, the AAC encoder's old name) and on a
+  second log line per library that the loader wrote (KeePass' check); all three fixed.
 
   | Finding | Cause and fix |
   | --- | --- |
