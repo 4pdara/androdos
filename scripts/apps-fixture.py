@@ -53,6 +53,13 @@ def packed_library(run, ndk, source, work):
     return (work / 'libpacked.so').read_bytes()
 
 
+def ndk_library(run, ndk, source, work):
+    """libndk.so (jni/ndk.c): calls the NDK's system libraries, as real apps' native code does."""
+    run([ndk / 'bin/clang', '--target=x86_64-linux-android35', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-Wl,--no-undefined',
+         '-Wl,-z,max-page-size=16384', '-o', work / 'libndk.so', source / 'jni/ndk.c', '-landroid'], 'ndk-library')
+    return (work / 'libndk.so').read_bytes()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', required=True)
@@ -96,6 +103,7 @@ def main():
     dex.mkdir()
     run([tools / 'd8', '--min-api', '26', '--lib', android, '--output', dex, *sorted(classes.rglob('*.class'))], 'd8')
     packed = packed_library(run, ndks[-1], source, work)
+    ndk = ndk_library(run, ndks[-1], source, work)
     apps = {}
     for name, package in APPS.items():
         linked = work / (name + '-linked.apk')
@@ -107,6 +115,7 @@ def main():
                 o.writestr(info, z.read(info.filename))
             o.writestr(zipfile.ZipInfo('classes.dex', (1980, 1, 1, 0, 0, 0)), (dex / 'classes.dex').read_bytes(), zipfile.ZIP_DEFLATED)
             o.writestr(zipfile.ZipInfo('lib/x86_64/libpacked.so', (1980, 1, 1, 0, 0, 0)), packed, zipfile.ZIP_STORED)
+            o.writestr(zipfile.ZipInfo('lib/x86_64/libndk.so', (1980, 1, 1, 0, 0, 0)), ndk, zipfile.ZIP_STORED)
         key = work / ('temporary-%s-key.p12' % name)
         run(['keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-alias', 'fixture', '-storepass', 'androdos-fixture-only',
              '-keypass', 'androdos-fixture-only', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '3650',

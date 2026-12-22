@@ -188,6 +188,7 @@ def main():
                     ('vm/framework_native_activity.cpp',REPO/'art/windows/java/framework_native_activity.cpp',native_flags),  # NativeActivity, InputQueue and libandroid's input and sensors
                     ('vm/framework_webview.cpp',REPO/'art/windows/java/framework_webview.cpp',native_flags),  # A7 WebView loader and provider natives
                     ('vm/app_native.cpp',REPO/'art/windows/java/app_native.cpp',native_flags),  # A4: app ELF libraries
+                    ('vm/ndk_android.cpp',REPO/'art/windows/java/ndk_android.cpp',native_flags),  # libandroid's functions outside app_native.cpp
                     ('vm/bionic_runtime.cpp',REPO/'art/windows/java/bionic_runtime.cpp',native_flags),  # A4: the original libc's system call layer
                     ('vm/guest_proc.cpp',REPO/'art/windows/java/guest_proc.cpp',native_flags),  # /proc/self/maps, status, cpuinfo...
                     ('vm/guest_environment.cpp',REPO/'art/windows/java/guest_environment.cpp',native_flags)]  # the app's environment (Java and native)

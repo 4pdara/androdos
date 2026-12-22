@@ -2144,6 +2144,7 @@ void build_tables() {
 //   that thread, as Android's MessageQueue polls the thread's Looper.
 //   Flutter's message loops (Aves) and Realm's scheduler use them.
 #include "../../framework/windows/ndk_assets.h"
+#include "ndk_symbols.h"
 #include "../../framework/windows/ndk_windows.h"
 namespace {
 const AndroDosNdkAssets* ndk_assets() {
@@ -2477,7 +2478,7 @@ void* android_import(const char* name) {
     }
     if(void* address=AndroDosNativeActivitySymbol(name))return address;  // NativeActivity, input, sensors
     if(std::strncmp(name,"AConfiguration_",15)==0)if(auto symbol=configuration_symbol())return symbol(name);
-    return nullptr;
+    return AndroDosNdkSymbol(name);
 }
 // The app GL layer of the resource module (art/framework/windows/app_gl.cpp):
 // the System V entry point of each EGL and GLES function ANGLE has.

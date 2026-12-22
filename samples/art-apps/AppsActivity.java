@@ -523,6 +523,13 @@ public class AppsActivity extends Activity {
                 return Packed.EXPECTED.equals(result) ? null : result;
             }
         });
+        for (final String name : Ndk.CHECKS) {
+            check("ndk_" + name, new Check() {
+                @Override public String run() throws Exception {
+                    return Ndk.run(name);
+                }
+            });
+        }
         check("bitmap_parcel", new Check() {
             // A picture handed to the system: MediaSession's metadata, a notification, a widget (AntennaPod).
             @Override public String run() throws Exception {
