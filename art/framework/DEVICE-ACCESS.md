@@ -41,3 +41,54 @@ decision.
 | Microphone | `microphone.cpp` | WASAPI capture |
 | Location | `location.cpp` | Windows.Devices.Geolocation |
 | Camera | `camera.cpp` | Media Foundation |
+
+## The decision and the question, as built
+
+- **File.** `microphone=...`, `location=...`, `camera=...` in this order, LF
+  only, at most 256 bytes. Anything else in the file decides nothing (all
+  unasked); a file that cannot be read denies. The text is parsed and written in
+  `device_decisions.cpp`, which builds and is tested without Windows
+  (`engine/tests/desktop_tests.cpp`); `DeviceAccess.cs` is the manager's copy.
+  Both open the file exclusively and wait up to half a second for each other.
+- **Question.** Windows' own message box, shown by the engine's process: Yes,
+  No, Cancel, No is the default, on top, right to left in Hebrew. It names the
+  device, the app's name and its package. The name comes from
+  `DATA_ROOT\APP_ID\app-name.txt` (name, then package), which the manager writes
+  before each launch; without it the data folder's name is shown. Control and
+  direction characters are dropped. Yes is disabled for the first second, so a
+  click meant for the app is not a Yes.
+- **Answers.** Yes and No are kept and never asked about again; only the manager
+  changes them. Cancel or closing the box denies this time and keeps nothing;
+  after two of those for a device the app gets no more questions in that run.
+  The log says `ANDRODOS_DEVICE_ACCESS device=<device>
+  question=allowed|denied|dismissed|limited|not-kept` and never names the app.
+- **A broker with its own thread** closes an open question with WM_CLOSE when
+  the app ends, as `DesktopRequests::finish` does.
+- **App.** `check` never waits for the user: while a question occupies the pipe
+  the last answer holds. Answers are used for 250 ms, so a change in the
+  manager is seen by a running app. `ask` waits and must not run on the main
+  thread. A device's host service calls `HostDeviceAccess.use(permission, uid)`
+  when the app starts using the device: false without the permission in the
+  manifest or without the decision, and for an app for API 22 or older it asks.
+- **Location.** One decision. An app that requests only the coarse permission
+  holds only that one, and its positions must be coarse; the fine permission
+  brings the coarse one. `ACCESS_BACKGROUND_LOCATION` stays denied.
+- **Apps for API 22 or older** hold the permissions of their manifest from the
+  start, as on Android. Until the user is asked the app op is allowed; after a
+  No it is ignored, and the broker refuses in any case.
+- **Manager.** The app's details have a row for each device: ask, allow, block,
+  open to choice only for a device the app requests. `AndroDos.Cli device ID
+  [microphone|location|camera allowed|denied|ask]` does the same.
+
+## Tests
+
+- `engine/tests/desktop_tests.cpp` (file and names), `tests/AndroDos.Tests`
+  (the manager's file, requested devices), `scripts/windows-smoke.py` (CLI round
+  trip, the rows in both themes).
+- `scripts/apps-windows-tests.py`, third run of the app patterns fixture: the
+  script answers the real boxes. Unasked: nothing held. Closed: not kept, may ask
+  again. No: kept, not asked again. Yes: held, but not from a click in the first
+  second. Taken back in the file while the app runs: seen without a restart.
+
+Not run on Windows yet (22 December 2026): the first run of the app patterns gate
+with these parts is the evidence to wait for.

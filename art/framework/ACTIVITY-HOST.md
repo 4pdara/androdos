@@ -243,8 +243,11 @@ those runs this section read "implemented, not yet qualified on Windows".
   and `FileProvider`).
 - **Permissions.** `HostPermissions` is the only policy. It answers
   `IActivityManager`, `IPackageManager`, `IPermissionManager` and `appops`
-  (the AIDL defaults would grant everything). Only the storage permissions the
-  app requests are granted. URI permissions hold only for the app's own
+  (the AIDL defaults would grant everything). The storage permissions and
+  INTERNET are granted when the app requests them; the microphone, location and
+  camera are the Windows user's decision (DEVICE-ACCESS.md). An app for API 22
+  or older holds the normal and dangerous permissions it requests from the
+  start, as on Android. URI permissions hold only for the app's own
   providers.
 - **Storage.** `mount` reports one primary emulated volume at
   `/storage/emulated/0`. That path is a guest mount of `ANDROID_DATA/media/0`
