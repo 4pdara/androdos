@@ -31,9 +31,23 @@ resume, several apps at once, two monitors.
 
 ## Results
 
-**Beta 7's engine**, 22 December 2026, run 51087870112: the installed engine
+**Beta 7's engine as it ships**, 22 December 2026, run 51167882851 on main: the
+installed engine 0.2.0.7 (Setup `ac9035da…`, gate 51144452926), 40 minutes. All
+thresholds met on both hosts. This is the very Setup that beta 7 carries. The
+two-hour measurement has not been run.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 2,185, none | 2,212, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 45.2 / 76.2 ms | 37.9 / 55.3 ms | 100 / 250 ms |
+| Memory trend over two hours | +3.0 MB of 1,119 MB | +2.9 MB of 1,119 MB | +112 MB |
+| Handles trend over two hours | 0 of 366 | +8 of 383 | +50 |
+
+**The first beta 7 engine**, replaced before the release, 22 December 2026, run 51087870112: the installed engine
 0.2.0.6 (Setup `144a2d4a…`, gate 51071867158), 40 minutes. All thresholds met on
-both hosts. The Setup that beta 7 ships is a later build of the same gate's bundle
+both hosts. The Setup of the first beta 7 was a later build of the same gate's bundle
 on main (run 51097986831, `8fef195b…`), not measured again. The two-hour
 measurement has not been run.
 
