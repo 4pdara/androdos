@@ -151,7 +151,7 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
 
   | Finding | Cause and fix |
   | --- | --- |
-  | Saved files are not in Windows' Downloads | copied to Downloads\\AndroDos\\<app name> without a dialog (ACTIVITY-HOST.md) |
+  | Saved files are not in Windows' Downloads | copied to Downloads\AndroDos\<app name> without a dialog (ACTIVITY-HOST.md) |
   | YouTube ends at its start | sysconf and Android's own constants (NDK-HOST.md); more may follow |
   | Telegram ends after the number | telephony answers; services missing |
   | AntennaPod: playing ends the app; a link question for 127.0.0.1; no pictures in search | MediaSession's queue and pictures in a parcel; the WebView's own loads; pictures: perhaps the closed sockets, not reproduced |
