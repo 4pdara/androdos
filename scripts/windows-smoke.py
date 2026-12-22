@@ -119,6 +119,7 @@ def require_marked_ui(name, metadata, app):
     for suffix, min_width, min_height, min_bytes in ((".card.light.png", 200, 120, 3_000), (".card.dark.png", 200, 120, 3_000),
                                                     (".details.png", 800, 600, 10_000), (".works-dialog.light.png", 480, 450, 10_000),
                                                     (".works-dialog.dark.png", 480, 450, 10_000), (".details-window.png", 800, 600, 10_000),
+                                                    (".crash.png", 800, 600, 10_000), (".report-dialog.png", 480, 400, 10_000),
                                                     (".window-mode.light.png", 400, 150, 3_000), (".window-mode.dark.png", 400, 150, 3_000),
                                                     (".devices.light.png", 400, 300, 3_000), (".devices.dark.png", 400, 300, 3_000)):
         shot = out / (name + ".png" + suffix)

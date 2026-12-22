@@ -1067,6 +1067,18 @@ public partial class MainWindow : Window
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
                 ShowAppsPage();
                 await Task.Delay(100);
+                // The banner after a crash and the report it opens (a made-up failure: nothing ran, nothing is sent).
+                var failure = new LaunchFailure(FailureKind.NativeCrash, "NATIVE-C0000005", "libgame.so");
+                AppsPage.ShowCrashBanner(marked, failure, suggestBroken: true);
+                await Task.Delay(150);
+                Capture(smokeOutput + ".crash.png");
+                var report = new ReportProblemDialog(library, marked, failure.Text) { Owner = this };
+                report.Show();
+                await Task.Delay(400);
+                CaptureWindow(report, smokeOutput + ".report-dialog.png");
+                report.Close();
+                AppsPage.ClearCrashBanner();
+                await Task.Delay(100);
                 markedCard = markedCard with
                 {
                     CardLightRendered = cardLight,
