@@ -91,6 +91,11 @@ on:
         required: false
         default: false
         type: boolean
+      app_arm64:
+        description: Also run every ARM-only app of art/framework/app-arm64.lock.json, and the matrix apps that ship both x86_64 and arm64-v8a by each of the two, side by side; a report, not a gate (requires app_probe and canvas_probe; the required ARM-only apps always run with app_probe)
+        required: false
+        default: false
+        type: boolean
       bionic_libc_experiment:
         description: A4 experiment - also run every real app over the fallback, the hand-written bionic subset (the original libc.so is the default; reported in the app report, never a gate; requires app_probe)
         required: false
@@ -809,6 +814,31 @@ jobs:
     with:
       kind: regression
       shards: '[0]'
+  # Apps whose native code is for ARM only, through the ARM translator
+  # (docs/ARM-TRANSLATION.md): each opened and used beyond its first screen.
+  app-arm64:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: arm64
+      shards: '[0]'
+  app-arm64-all:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_arm64 && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: arm64-all
+      shards: '[0]'
+      shard_count: 1
+  app-arm64-compare:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_arm64 && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: arm64-compare
+      shards: '[0, 1, 2]'
+      shard_count: 3
   app-reported:
     needs: [build, resource-apk, angle]
     if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '')

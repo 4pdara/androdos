@@ -491,9 +491,25 @@ class ProductRunUser:
         return None
     def size(self,h):
         r=self.w.RECT();require(self.user.GetClientRect(h,ctypes.byref(r)),'GetClientRect');return r.right-r.left,r.bottom-r.top
-    def click(self,h,x,y):
+    def click(self,h,x,y,hold=0):
+        """hold: seconds the button stays down (games that look at the pointer once a frame miss a click of no length);
+        Windows' own pointer is then at that place too, as a user's is: the app hovers there after the release."""
         at=(y<<16)|x
-        require(self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,at) and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,at),'Post click')
+        if hold:self.point(h,x,y)
+        down=self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,at);time.sleep(hold)
+        require(down and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,at),'Post click')
+    def point(self,h,x,y):
+        at=self.w.POINT(x,y);self.user.ClientToScreen.argtypes=[self.w.HWND,ctypes.POINTER(self.w.POINT)]
+        if self.user.ClientToScreen(h,ctypes.byref(at)):self.user.SetCursorPos(at.x,at.y)  # best effort: a session without a desktop has no pointer
+    def drag(self,h,x1,y1,x2,y2,seconds=0.6):
+        """The pointer pressed at one point, moved to another and released there."""
+        self.point(h,x2,y2)
+        steps=15;ok=self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,(y1<<16)|x1)
+        for i in range(1,steps+1):
+            time.sleep(seconds/steps)
+            ok=self.user.PostMessageW(h,0x200,self.MK_LBUTTON,((y1+(y2-y1)*i//steps)<<16)|(x1+(x2-x1)*i//steps)) and ok
+        time.sleep(0.15)
+        require(ok and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,(y2<<16)|x2),'Post drag')
     def close(self,h):require(self.user.PostMessageW(h,self.WM_CLOSE,0,0),'Post close')
     def type(self,h,text):
         """Typed text, as the Windows keyboard layout delivers it (WM_CHAR, UTF-16)."""

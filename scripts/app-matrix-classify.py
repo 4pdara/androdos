@@ -5,8 +5,8 @@ app-matrix-run.py and on Linux by app-matrix-report.py and app-matrix-tests.py.
 
 A class names what must change for the app to pass, not a guess at a fix:
 
-  abi-arm-only        the APK's native code has no x86_64 build (needs binary
-                      translation; the engine has none)
+  abi-arm-only        the APK's native code is 32-bit ARM only (armeabi-v7a;
+                      the engine translates arm64-v8a, docs/ARM-TRANSLATION.md)
   gms-required        the app needs Google Play services (not on AndroDos)
   missing-service     a system service or a Binder method the app called is
                       missing on the host
@@ -144,8 +144,8 @@ def classify(record, stderr, abis, limits=None):
     abi = static_abi(abis)
     native_lines = [strip(l) for l in lines if 'UnsatisfiedLinkError' in l or 'dlopen failed' in l or "couldn't find \"lib" in l]
     native_lines = [l for l in native_lines if not NOISE.search(l)]
-    if abi in ('arm-only', 'no-x86_64') and (native_lines or run.get('crash') or not any(l.lstrip().startswith('at ') for l in lines)):
-        return result('abi-arm-only', 'the APK has native code only for %s; x86_64 needs a native build or binary translation' % ','.join(abis), native_lines[:6])
+    if abi in ('arm-only', 'no-x86_64') and 'arm64-v8a' not in abis and (native_lines or run.get('crash') or not any(l.lstrip().startswith('at ') for l in lines)):
+        return result('abi-arm-only', 'the APK has native code only for %s; only x86_64 and arm64-v8a run' % ','.join(abis), native_lines[:6])
     ndk = [l for l in lines if NDK_LIBRARY.search(l)]
     if ndk:
         names = sorted(set(m for l in ndk for m in NDK_LIBRARY.findall(l)))

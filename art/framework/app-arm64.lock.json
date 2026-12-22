@@ -1,0 +1,462 @@
+{
+  "schema": 1,
+  "purpose": "Apps whose native code is published for ARM only (no x86_64 build), run through the ARM translator (docs/ARM-TRANSLATION.md): each opened and used beyond its first screen by its steps. The regression list is a required check (at least five apps, the goal's acceptance); the others are run on request (art-dex-windows app_arm64). Fetched in CI only, verified with apksigner; none is committed, uploaded or shipped.",
+  "provenance": {
+    "index": "https://f-droid.org/repo/index-v2.json",
+    "index_sha256": "2e29fa42ff2289f5c637581b6f7e1a86e9a1d31ce226375088c706b12184a4e6",
+    "index_timestamp_ms": 1797797630992,
+    "method": "Each pin (file, size, SHA-256, signer, nativecode) is the index entry of the version. The index came over HTTPS; scripts/app-matrix-fetch.py verifies each APK with apksigner against its pinned signer. \"ARM only\" was checked in the same index: no published version of these packages has x86_64 native code."
+  },
+  "smoke": {
+    "window_seconds": 150,
+    "first_frame_ms": 60000,
+    "click": "middle of the window",
+    "key": "VK_DOWN",
+    "close": "WM_CLOSE",
+    "internet": false
+  },
+  "regression": [
+    "se.voxelmanip.boxsmasher",
+    "com.github.msx80.turnsofwar",
+    "org.eehouse.android.xw4",
+    "net.nullsum.freedoom",
+    "org.opensurge2d.surgeengine",
+    "com.geeksville.mesh"
+  ],
+  "apps": [
+    {
+      "id": "se.voxelmanip.boxsmasher",
+      "name": "Box Smasher",
+      "area": "game: LÖVE (SDL 2, LuaJIT, Box2D) with OpenGL ES",
+      "version_name": "1.1.1",
+      "version_code": 4,
+      "file": "se.voxelmanip.boxsmasher_4.apk",
+      "urls": [
+        "https://f-droid.org/repo/se.voxelmanip.boxsmasher_4.apk",
+        "https://f-droid.org/archive/se.voxelmanip.boxsmasher_4.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/se.voxelmanip.boxsmasher_4.apk"
+      ],
+      "bytes": 6257393,
+      "sha256": "d72a5db5a5ea3cab851617f5c5380981e13d8ba5ce93f5f3859db27d7a489d2a",
+      "signer_sha256": [
+        "f79ddc9fae4a8a74144eace5f2fa7564e61e5d56ff678fc45aea7f40b99cb6e7"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 35,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "steps": [
+        {
+          "name": "play",
+          "click": [
+            640,
+            410
+          ],
+          "wait": 6,
+          "hold": 0.4
+        },
+        {
+          "name": "level-1",
+          "click": [
+            116,
+            216
+          ],
+          "wait": 8,
+          "hold": 0.4,
+          "changes": 0.3
+        },
+        {
+          "name": "shoot",
+          "drag": [
+            100,
+            500,
+            250,
+            420
+          ],
+          "wait": 8,
+          "changes": 0.005
+        }
+      ],
+      "license": "GPL-3.0-only",
+      "fdroid_page": "https://f-droid.org/packages/se.voxelmanip.boxsmasher/"
+    },
+    {
+      "id": "com.github.msx80.turnsofwar",
+      "name": "Turns of War",
+      "area": "game: libGDX with OpenGL ES",
+      "version_name": "0.0.3",
+      "version_code": 3,
+      "file": "com.github.msx80.turnsofwar_3.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.github.msx80.turnsofwar_3.apk",
+        "https://f-droid.org/archive/com.github.msx80.turnsofwar_3.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.github.msx80.turnsofwar_3.apk"
+      ],
+      "bytes": 9491038,
+      "sha256": "0675529a7bfc042caa9bb534d0deda458be461f4bb6f149949755f83cdc1fae4",
+      "signer_sha256": [
+        "3d9a62974a5c5ebd182d28d0d2e3ec730aba8d217d58c19481ad3d72480f3c65"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 34,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "steps": [
+        {
+          "name": "level-1",
+          "click": [
+            206,
+            418
+          ],
+          "wait": 8,
+          "hold": 0.3,
+          "changes": 0.3
+        },
+        {
+          "name": "close-tutorial",
+          "click": [
+            640,
+            400
+          ],
+          "wait": 5,
+          "hold": 0.3,
+          "changes": 0.02
+        }
+      ],
+      "license": "Apache-2.0",
+      "fdroid_page": "https://f-droid.org/packages/com.github.msx80.turnsofwar/"
+    },
+    {
+      "id": "org.eehouse.android.xw4",
+      "name": "CrossWords",
+      "area": "board game: its rules and robot player in C",
+      "version_name": "4.4.208",
+      "version_code": 204,
+      "file": "org.eehouse.android.xw4_204.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.eehouse.android.xw4_204.apk",
+        "https://f-droid.org/archive/org.eehouse.android.xw4_204.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.eehouse.android.xw4_204.apk"
+      ],
+      "bytes": 7646810,
+      "sha256": "b8b638dc09927c86d0a8d3fa43efbf560be1a1e0d83926541add58432c7bf3e6",
+      "signer_sha256": [
+        "c1b74f6608af4133ac514710a60b97bb731702abf72b8f82ffe90bab9c171a63"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 34,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "composed": true,
+      "steps": [
+        {
+          "name": "close-changes",
+          "click": [
+            866,
+            753
+          ],
+          "wait": 6
+        },
+        {
+          "name": "new-game",
+          "click": [
+            640,
+            727
+          ],
+          "wait": 6
+        },
+        {
+          "name": "defaults",
+          "click": [
+            395,
+            380
+          ],
+          "wait": 4
+        },
+        {
+          "name": "start",
+          "click": [
+            846,
+            512
+          ],
+          "wait": 12,
+          "changes": 0.1
+        }
+      ],
+      "license": "GPL-2.0-only",
+      "fdroid_page": "https://f-droid.org/packages/org.eehouse.android.xw4/"
+    },
+    {
+      "id": "net.nullsum.freedoom",
+      "name": "Freedoom",
+      "area": "game: GZDoom (OpenGL ES 1, OpenAL, SDL)",
+      "version_name": "0.4.3",
+      "version_code": 20,
+      "file": "net.nullsum.freedoom_20.apk",
+      "urls": [
+        "https://f-droid.org/repo/net.nullsum.freedoom_20.apk",
+        "https://f-droid.org/archive/net.nullsum.freedoom_20.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/net.nullsum.freedoom_20.apk"
+      ],
+      "bytes": 38872985,
+      "sha256": "84023dcb1fe1aebccb854e9cf4ebe2fe435ccf61a5a873af4e52235663fdad30",
+      "signer_sha256": [
+        "74f81fad48202cee84d2bd74f2a25325350989d1d5caa998ee8454178a2ce31f"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 26,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "steps": [
+        {
+          "name": "choose-game",
+          "click": [
+            76,
+            80
+          ],
+          "wait": 4
+        },
+        {
+          "name": "launch",
+          "click": [
+            425,
+            774
+          ],
+          "wait": 60,
+          "changes": 0.3
+        },
+        {
+          "name": "menu",
+          "key": 13,
+          "wait": 6,
+          "changes": 0.05
+        },
+        {
+          "name": "new-game",
+          "key": 13,
+          "wait": 6
+        },
+        {
+          "name": "chapter",
+          "key": 13,
+          "wait": 6
+        },
+        {
+          "name": "skill",
+          "key": 13,
+          "wait": 12,
+          "changes": 0.3
+        }
+      ],
+      "license": "GPL-2.0-only",
+      "fdroid_page": "https://f-droid.org/packages/net.nullsum.freedoom/"
+    },
+    {
+      "id": "org.opensurge2d.surgeengine",
+      "name": "Open Surge: retro game engine",
+      "area": "game: Allegro 5 with OpenGL ES, SurgeScript",
+      "version_name": "6.1.3.0-fdroid",
+      "version_code": 30650,
+      "file": "org.opensurge2d.surgeengine_30650.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.opensurge2d.surgeengine_30650.apk",
+        "https://f-droid.org/archive/org.opensurge2d.surgeengine_30650.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/org.opensurge2d.surgeengine_30650.apk"
+      ],
+      "bytes": 45065524,
+      "sha256": "c1020c5a1e594b2189816ac39f657e827b9a4d22d199d72228ed7e276d70be77",
+      "signer_sha256": [
+        "04fa8fbe40da5ac602d653aaa02526c04c14b51497ff1f2e311107c7571e5801"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "steps": [
+        {
+          "name": "start-game",
+          "key": 13,
+          "wait": 12,
+          "changes": 0.1
+        },
+        {
+          "name": "pause",
+          "key": 13,
+          "wait": 6,
+          "changes": 0.05
+        }
+      ],
+      "license": "GPL-3.0-or-later",
+      "fdroid_page": "https://f-droid.org/packages/org.opensurge2d.surgeengine/"
+    },
+    {
+      "id": "com.geeksville.mesh",
+      "name": "Meshtastic",
+      "area": "mesh radio client: SQLite in native code, Jetpack Compose",
+      "version_name": "2.8.3 (29322724) fdroid",
+      "version_code": 29322724,
+      "file": "com.geeksville.mesh_29322724.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.geeksville.mesh_29322724.apk",
+        "https://f-droid.org/archive/com.geeksville.mesh_29322724.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.geeksville.mesh_29322724.apk"
+      ],
+      "bytes": 45238103,
+      "sha256": "af536556562fbfad197c49f5992a68bab99452111e9ffa03ff8edff105587a28",
+      "signer_sha256": [
+        "a93b456568c175db0800a09f06777f892d812432adb8a3df73bc3e7f06c80c6d"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "steps": [
+        {
+          "name": "get-started",
+          "click": [
+            1200,
+            760
+          ],
+          "wait": 6,
+          "changes": 0.01
+        }
+      ],
+      "license": "GPL-3.0-only",
+      "fdroid_page": "https://f-droid.org/packages/com.geeksville.mesh/"
+    },
+    {
+      "id": "net.liujiacai.flauth",
+      "name": "Flauth",
+      "area": "one-time passwords: Flutter",
+      "version_name": "1.1.0",
+      "version_code": 2002,
+      "file": "net.liujiacai.flauth_2002.apk",
+      "urls": [
+        "https://f-droid.org/repo/net.liujiacai.flauth_2002.apk",
+        "https://f-droid.org/archive/net.liujiacai.flauth_2002.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/net.liujiacai.flauth_2002.apk"
+      ],
+      "bytes": 22691342,
+      "sha256": "8e6fcaef781f4617de69701cd0b0abfc33c14cd21d4c142370e150570bcab71b",
+      "signer_sha256": [
+        "6f089f1171a04315ff4905956c345e7fcb82a5232387e648c1c6e2af5344b22f"
+      ],
+      "min_sdk": 28,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "license": "MIT",
+      "fdroid_page": "https://f-droid.org/packages/net.liujiacai.flauth/"
+    },
+    {
+      "id": "nodomain.hoopdraw",
+      "name": "Hoop Draw",
+      "area": "game: Godot 4",
+      "version_name": "1.0.0",
+      "version_code": 1,
+      "file": "nodomain.hoopdraw_1.apk",
+      "urls": [
+        "https://f-droid.org/repo/nodomain.hoopdraw_1.apk",
+        "https://f-droid.org/archive/nodomain.hoopdraw_1.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/nodomain.hoopdraw_1.apk"
+      ],
+      "bytes": 25704375,
+      "sha256": "5c40451bf807f1878e40add9dacf3dde0e5ce420c171cbaaba9f9e8d3563d074",
+      "signer_sha256": [
+        "c9d6fa15e8a5fc94078ec0f32c37e0d0f54731f261705b662519e9640786769b"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 34,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "license": "CC0-1.0",
+      "fdroid_page": "https://f-droid.org/packages/nodomain.hoopdraw/"
+    },
+    {
+      "id": "fm.helio",
+      "name": "Helio",
+      "area": "music sequencer: JUCE with OpenGL ES",
+      "version_name": "3.18",
+      "version_code": 318,
+      "file": "fm.helio_318.apk",
+      "urls": [
+        "https://f-droid.org/repo/fm.helio_318.apk",
+        "https://f-droid.org/archive/fm.helio_318.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/fm.helio_318.apk"
+      ],
+      "bytes": 6985429,
+      "sha256": "b92c13cc05ecae611b14c7aad016d771cee55f0b07c835858431f2dc8d311446",
+      "signer_sha256": [
+        "5a9b79cdf9df29a6f24e2f0b558e1b6ca4a4fe90114bbc953cc4ddb4a2a70e94"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 28,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 45,
+      "license": "GPL-3.0-only",
+      "fdroid_page": "https://f-droid.org/packages/fm.helio/"
+    },
+    {
+      "id": "com.artifex.mupdf.viewer.app",
+      "name": "MuPDF viewer",
+      "area": "PDF and book viewer: MuPDF",
+      "version_name": "1.28.5a",
+      "version_code": 270,
+      "file": "com.artifex.mupdf.viewer.app_270.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.artifex.mupdf.viewer.app_270.apk",
+        "https://f-droid.org/archive/com.artifex.mupdf.viewer.app_270.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/com.artifex.mupdf.viewer.app_270.apk"
+      ],
+      "bytes": 17128961,
+      "sha256": "18c1f0b47d89870ddbf3b93d4f4d444e479c686377c696ef54dbe0e73a7b0a0e",
+      "signer_sha256": [
+        "f7de6763f66a3c6e7b0c8b78e528cb1c1f5dd3b3b0e2859e36e49988d7fadcce"
+      ],
+      "min_sdk": 21,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86"
+      ],
+      "abi_class": "no-x86_64",
+      "settle_seconds": 45,
+      "license": "AGPL-3.0-or-later",
+      "fdroid_page": "https://f-droid.org/packages/com.artifex.mupdf.viewer.app/"
+    }
+  ]
+}

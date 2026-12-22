@@ -51,7 +51,13 @@ def distinct_colors(bmp):
     """Number of distinct 24-bit colours in a BMP from ProductRunUser.capture (sampled)."""
     data=bmp[54:];return len({data[i:i+3] for i in range(0,len(data)-2,3*7)})
 
-def scenario(steps_in,name,ui,proc,out,composed=False):
+def changed_share(before,after):
+    """The share of the sampled pixels that differ between two captures (a new size: all of them)."""
+    if before[:54]!=after[:54]:return 1.0
+    a,b=before[54:],after[54:];places=range(0,len(a)-2,3*7)
+    return round(sum(1 for i in places if a[i:i+3]!=b[i:i+3])/max(1,len(places)),4)
+
+def scenario(steps_in,name,ui,proc,out,composed=False,before=None):
     """User steps (clicks, typed text, keys, waits), each followed by a
     capture of the top app window, found again each time (every activity
     has its own desktop window; dialogs are composited into it)."""
@@ -60,7 +66,8 @@ def scenario(steps_in,name,ui,proc,out,composed=False):
         if proc.poll() is not None:steps.append({'step':number,'error':'app ended'});break
         h=ui.window(30)
         if not h:steps.append({'step':number,'error':'no window'});break
-        if 'click' in step:ui.click(h,*step['click'])
+        if 'click' in step:ui.click(h,*step['click'],**({'hold':step['hold']} if 'hold' in step else {}))
+        if 'drag' in step:ui.drag(h,*step['drag'])
         if 'type' in step:ui.type(h,step['type'])
         if 'key' in step:ui.key(h,step['key'])
         time.sleep(step.get('wait',3))
@@ -69,6 +76,10 @@ def scenario(steps_in,name,ui,proc,out,composed=False):
         frame=ui.capture(h,composed);bmp='%s-step%02d-%s.bmp'%(name,number,step.get('name','step'))
         (out/bmp).write_bytes(frame)
         steps.append({'step':number,'name':step.get('name'),'bmp':bmp,'sha256':hashlib.sha256(frame).hexdigest(),'colors':distinct_colors(frame),'size':list(ui.size(h))})
+        # How much of the picture this step changed: "changes" in a step asks for at least that share.
+        if before is not None:steps[-1]['changed']=changed_share(before,frame)
+        if 'changes' in step and steps[-1].get('changed',0)<step['changes']:steps[-1]['error']='the picture changed by %s, not %s'%(steps[-1].get('changed'),step['changes'])
+        before=frame
         print(json.dumps({'step':steps[-1]},ensure_ascii=False),flush=True)
     return steps
 
@@ -89,6 +100,9 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     # A4: the app's native code runs over the original bionic libc.so by default (the gate);
     # the experiment (not a gate) runs it over the fallback, the hand-written subset.
     env.pop('ANDRODOS_BIONIC_LIBC',None)
+    # ARM (docs/ARM-TRANSLATION.md): an app that ships both ABIs run by its arm64-v8a code.
+    env.pop('ANDRODOS_APP_ABI',None)
+    if spec.get('abi'):env['ANDRODOS_APP_ABI']=spec['abi']
     if mode=='subset-libc':env['ANDRODOS_BIONIC_LIBC']='subset'
     composed=mode=='gpu' or bool(spec.get('composed'))  # GPU windows, and web pages (WebView2's own windows), are read as the desktop composed them
     proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
@@ -120,7 +134,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
             if frames:
                 (out/(name+'-window.bmp')).write_bytes(frames[-1])
                 record['frames']=len(frames);record['window_bmp']=hashlib.sha256(frames[-1]).hexdigest();record['colors']=distinct_colors(frames[-1])
-            record['steps']=scenario(spec.get('scenario',[]),name,ui,proc,out,composed)
+            record['steps']=scenario(spec.get('scenario',[]),name,ui,proc,out,composed,frames[-1] if frames else None)
             h=ui.window(5) or h
             if proc.poll() is None:ui.close(h)
         proc.wait(timeout=120)
