@@ -64,10 +64,11 @@ failed, so read its log or report.json, not the step's result.
 
 **Beta 6 is published** (22 December 2026, run 51030583028, tag on 8249fa7) with the
 owner's word: engine installer run 51021857422, stability run 51009497177, desktop
-run 51027161574. Left: the update signing on the owner's PC
-(scripts/owner/publish-update.py --tag v0.2.0-beta.6); until then beta 5 is not
-offered the update. The first try on 22 December stopped after 10 minutes in the
-upload of the Setup (197 MB) to R2: nothing arrived, the manifest is still beta 5's. The owner says that a lawyer approved everything on 22 December;
+run 51027161574. Its update
+is signed and offered since 22 December 12:53 (Israel time): the relay's manifest
+verifies against the manager's key and the Setup it serves has the pinned digest;
+not tried: updating an installed beta 5 to it on a PC. The upload from the owner's
+PC took three tries (10 minutes were not enough, then the Wi-Fi dropped). The owner says that a lawyer approved everything on 22 December;
 the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does not yet
 (its store and microG sections are still marked as drafts).
 
