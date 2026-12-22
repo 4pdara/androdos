@@ -53,7 +53,7 @@ struct Device {
     BinderHub hub;
     uint32_t a = 0, b = 0, system = 0;
     explicit Device(BinderHub::Limits limits = {}) : hub({{"com.system.one", 10500}, {"com.system.two", 10501}}, limits) {
-        hub.package(10600, "org.app.a");
+        hub.package(10600, "org.app.a", "org.app.a-1");
         hub.app(10600, "org.app.a", a); hub.pid(a, 111);
         hub.app(10601, "org.app.b", b); hub.pid(b, 222);
     }
@@ -75,6 +75,8 @@ void starts_on_the_first_call() {
     expect(!got.empty() && at(got, 2) == d.a && at(got, 3) == 10600 && at(got, 4) == 111, "the caller is the hub's own record");
     expect(!up.empty() && at(up[0].bytes, 0) == BinderHub::kWelcome && at(up[0].bytes, 1) == process, "welcome first");
     expect(!message(up, process, BinderHub::kPackage).empty() && !message(up, process, BinderHub::kPeer).empty(), "told what the device has");
+    expect(d.hub.package(10600, "org.app.a", "org.app.a-1").empty(), "the same APKs are told once");
+    expect(!message(d.hub.package(10600, "org.app.a", "org.app.a-2"), process, BinderHub::kPackage).empty(), "other APKs of an app are told");
     const auto answer = d.hub.receive(process, reply(at(got, 1)), 0);
     expect(refused(answer, d.a) == BinderHub::kOk, "the answer comes back");
     expect(d.hub.receive(process, reply(at(got, 1)), 0).empty(), "one answer for a call");

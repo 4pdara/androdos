@@ -69,12 +69,13 @@ void BinderHub::everyone(const std::string& bytes, uint32_t except, Outs& out) {
     for (const auto& p : processes_) if (p.first != except) put(p.first, 0, bytes, out);
 }
 
-BinderHub::Outs BinderHub::package(uint32_t uid, const std::string& app_id) {
+BinderHub::Outs BinderHub::package(uint32_t uid, const std::string& app_id, const std::string& folder) {
     const std::lock_guard<std::mutex> hold(lock_);
     Outs out;
-    for (const auto& p : packages_) if (p.first == uid) return out;
-    packages_.emplace_back(uid, app_id);
-    const auto bytes = Writer().u32(kPackage).u32(uid).text(app_id).bytes;
+    const auto known = packages_.find(uid);
+    if (known != packages_.end() && known->second.folder == folder) return out;
+    packages_[uid] = {app_id, folder};
+    const auto bytes = Writer().u32(kPackage).u32(uid).text(app_id + " " + folder).bytes;
     for (const auto& p : processes_) if (p.second.user && p.second.up) put(p.first, 0, bytes, out);
     return out;
 }
@@ -126,7 +127,7 @@ BinderHub::Outs BinderHub::connected(uint32_t process) {
     found->second.up = true;
     // What the device has comes before what anyone asks of it.
     put(process, 0, Writer().u32(kWelcome).u32(process).bytes, out);
-    for (const auto& p : packages_) put(process, 0, Writer().u32(kPackage).u32(p.first).text(p.second).bytes, out);
+    for (const auto& p : packages_) put(process, 0, Writer().u32(kPackage).u32(p.first).text(p.second.id + " " + p.second.folder).bytes, out);
     for (const auto& p : processes_) if (p.first != process) put(process, 0, peer(p.first), out);
     for (auto& o : waiting) out.push_back(std::move(o));
     return out;

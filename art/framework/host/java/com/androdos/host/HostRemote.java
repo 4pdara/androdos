@@ -548,14 +548,14 @@ final class HostRemote {
                 synchronized (LOCK) {
                     peers.put(peer.process, peer);
                 }
-                if (peer.user == 0) {
-                    HostClients.add(peer.uid, peer.name);
-                }
                 break;
             }
-            case PACKAGE:
-                HostClients.add(b.getInt(), text(b));
+            case PACKAGE: {
+                int uid = b.getInt();
+                String[] app = text(b).split(" ");
+                HostClients.add(uid, app[0], app[1]);
                 break;
+            }
             default:
                 throw new IllegalStateException("message " + kind);
         }

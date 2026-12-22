@@ -1997,27 +1997,95 @@ static void prepare_system_user(const fs::path& data_root, const std::wstring& u
     if (!fs::is_directory(apps)) fs::create_directory(apps);
     set_acl(apps, user, {sid}, false, true);
 }
-static bool same_file(const fs::path& a, const fs::path& b) {
-    BY_HANDLE_FILE_INFORMATION first{}, second{};
-    Handle one(CreateFileW(a.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
-    Handle two(CreateFileW(b.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr));
-    return one && two && GetFileInformationByHandle(one.get(), &first) && GetFileInformationByHandle(two.get(), &second) &&
-        first.dwVolumeSerialNumber == second.dwVolumeSerialNumber && first.nFileIndexHigh == second.nFileIndexHigh && first.nFileIndexLow == second.nFileIndexLow;
-}
-// The APKs of an app, read-only, where a system user's process reads who calls it.
-static void place_apks(const fs::path& from, const fs::path& to, const std::wstring& user, const std::wstring& sid) {
-    if (!remove_copy(to)) throw std::runtime_error("a system app still reads the app's previous APK");
-    fs::create_directory(to);
-    set_acl(to, user, {sid}, false, true);
-    for (const auto& entry : fs::directory_iterator(from)) {
-        if (!entry.is_regular_file() || entry.is_symlink()) continue;
-        const auto target = to / entry.path().filename();
-        // The file's ACL (run_app) lets every system user read it, by any of its names.
-        if (CreateHardLinkW(target.c_str(), entry.path().c_str(), nullptr) && same_file(target, entry.path())) continue;
-        stage_palette_component(entry.path(), target, "app APK", 512 * 1024 * 1024);
-        set_acl(target, user, {sid}, false, false);
+static bool same_content(const fs::path& a, const fs::path& b) {
+    std::error_code error;
+    if (!fs::is_regular_file(b, error) || fs::is_symlink(b) || fs::file_size(a) != fs::file_size(b)) return false;
+    std::ifstream one(a, std::ios::binary), two(b, std::ios::binary);
+    std::vector<char> first(1u << 20), second(1u << 20);
+    while (one && two) {
+        one.read(first.data(), static_cast<std::streamsize>(first.size()));
+        two.read(second.data(), static_cast<std::streamsize>(second.size()));
+        if (one.gcount() != two.gcount() || !std::equal(first.begin(), first.begin() + one.gcount(), second.begin())) return false;
     }
+    return one.eof() && two.eof();
 }
+// The number of an app's folder "<id>-<number>"; 0: another's folder.
+static uint32_t copy_number(const std::string& folder, const std::string& id) {
+    uint64_t value = 0;
+    if (folder.size() <= id.size() + 1 || folder.size() > id.size() + 10 || folder.compare(0, id.size() + 1, id + "-") != 0) return 0;
+    for (size_t i = id.size() + 1; i < folder.size(); ++i) {
+        if (folder[i] < '0' || folder[i] > '9') return 0;
+        value = value * 10 + static_cast<uint64_t>(folder[i] - '0');
+    }
+    return static_cast<uint32_t>(value);
+}
+// Where system users' processes read who an app is: copies of its APKs,
+// read-only, in a folder of each. A process that has read them keeps them
+// mapped, and Windows does not let a mapped file go: so they are never the
+// app's own files, whose next run replaces them, and other APKs of the same app
+// go to a folder with the next number. What is left behind goes when a hub starts.
+class AppCopies {
+public:
+    AppCopies(std::vector<std::pair<fs::path, std::wstring>> places, std::wstring user) : places_(std::move(places)), user_(std::move(user)) {}
+    // The folder every system user has, the newest; "" without one.
+    std::string find(const std::string& id) const {
+        uint32_t newest = 0;
+        for (const auto& entry : fs::directory_iterator(places_.front().first)) {
+            const auto name = entry.path().filename();
+            if (std::all_of(places_.begin(), places_.end(), [&](const auto& place) { return fs::is_directory(place.first / name); }))
+                newest = std::max(newest, copy_number(narrow(name.wstring()), id));
+        }
+        return newest ? id + "-" + std::to_string(newest) : std::string();
+    }
+    // The folder with exactly the APKs of `from`, made when there is none.
+    std::string place(const std::string& id, const fs::path& from) const {
+        std::vector<fs::path> apks;
+        for (const auto& entry : fs::directory_iterator(from))
+            if (entry.is_regular_file() && !entry.is_symlink()) apks.push_back(entry.path());
+        if (apks.empty()) throw std::runtime_error("the app has no APK");
+        const auto known = find(id);
+        if (!known.empty() && same(widen(known), apks)) return known;
+        uint32_t last = 0;
+        for (const auto& place : places_)
+            for (const auto& entry : fs::directory_iterator(place.first)) last = std::max(last, copy_number(narrow(entry.path().filename().wstring()), id));
+        if (last >= 999999999) throw std::runtime_error("the app's APKs changed too often");
+        const auto name = id + "-" + std::to_string(last + 1);
+        std::vector<std::wstring> readers;
+        for (const auto& place : places_) readers.push_back(place.second);
+        for (const auto& place : places_) {
+            const auto to = place.first / widen(name);
+            fs::create_directory(to);
+            set_acl(to, user_, {place.second}, false, true);
+            for (const auto& apk : apks) {
+                const auto target = to / apk.filename(), first = places_.front().first / widen(name) / apk.filename();
+                // One copy for all system users where the volume has hard links.
+                if (&place != &places_.front() && CreateHardLinkW(target.c_str(), first.c_str(), nullptr)) continue;
+                stage_palette_component(apk, target, "app APK", 512 * 1024 * 1024);
+                set_acl(target, user_, readers, false, false);
+            }
+        }
+        return name;
+    }
+    // Before any system process runs: only `folders` stay.
+    void keep(const std::vector<std::string>& folders) const {
+        for (const auto& place : places_)
+            for (const auto& entry : fs::directory_iterator(place.first))
+                if (std::none_of(folders.begin(), folders.end(), [&](const auto& name) { return entry.path().filename() == widen(name); }))
+                    (void)remove_copy(entry.path());
+    }
+
+private:
+    bool same(const std::wstring& name, const std::vector<fs::path>& apks) const {
+        for (const auto& place : places_) {
+            const auto folder = place.first / name;
+            if (static_cast<size_t>(std::distance(fs::directory_iterator(folder), fs::directory_iterator())) != apks.size()) return false;
+            for (const auto& apk : apks) if (!same_content(apk, folder / apk.filename())) return false;
+        }
+        return true;
+    }
+    std::vector<std::pair<fs::path, std::wstring>> places_;  // each system user's /data/app, and its SID
+    std::wstring user_;
+};
 // The UID each app keeps: DATA_ROOT\.system\uids.txt, "<uid> <app id>" lines.
 // An app that is removed keeps its number, so no other gets what it had.
 class AppUids {
@@ -2074,15 +2142,17 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
     static std::mutex uids_lock;
     static AppUids uids(folder / L"uids.txt");
     // The apps that are here; what system processes still have of another is removed.
+    std::vector<std::pair<fs::path, std::wstring>> places;
+    for (const auto& system : manifest.users) places.emplace_back(folder / widen(system.name) / L"first" / L"app", system_sid(system.name));
+    const AppCopies copies(std::move(places), user);
+    std::vector<std::string> kept;
     for (const auto& [id, uid] : uids.all()) {
-        bool everywhere = fs::is_directory(data_root / widen(id));
-        for (const auto& system : manifest.users) everywhere = everywhere && fs::is_directory(folder / widen(system.name) / L"first" / L"app" / widen(id));
-        if (everywhere) host.packages.emplace_back(uid, id);
+        const auto name = fs::is_directory(data_root / widen(id)) ? copies.find(id) : std::string();
+        if (name.empty()) continue;
+        host.packages.push_back({uid, id, name});
+        kept.push_back(name);
     }
-    for (const auto& system : manifest.users)
-        for (const auto& entry : fs::directory_iterator(folder / widen(system.name) / L"first" / L"app"))
-            if (std::none_of(host.packages.begin(), host.packages.end(), [&](const auto& p) { return entry.path().filename() == widen(p.second); }))
-                (void)remove_copy(entry.path());
+    copies.keep(kept);
     // The system processes end with the hub, whatever ends it.
     static Handle job(CreateJobObjectW(nullptr, nullptr));
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -2100,17 +2170,15 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
             return raw;
         } catch (const std::exception& error) { std::cerr << "ANDRODOS_HUB start failed " << error.what() << std::endl; return nullptr; }
     };
-    host.install = [=](const std::string& id) -> uint32_t {
+    host.install = [=](const std::string& id) -> SystemHost::Package {
         std::lock_guard<std::mutex> hold(uids_lock);
-        if (!package_name(id, 50)) return 0;
+        if (!package_name(id, 50)) return {};
         try {
             const auto uid = uids.of(id);
             const auto apks = data_root / widen(id) / L"first" / L"app" / widen(id);
-            if (!uid || !fs::is_directory(apks)) return 0;
-            for (const auto& system : manifest.users)
-                place_apks(apks, folder / widen(system.name) / L"first" / L"app" / widen(id), user, system_sid(system.name));
-            return uid;
-        } catch (const std::exception& error) { std::cerr << "ANDRODOS_HUB install failed " << error.what() << std::endl; return 0; }
+            if (!uid || !fs::is_directory(apks)) return {};
+            return {uid, id, copies.place(id, apks)};
+        } catch (const std::exception& error) { std::cerr << "ANDRODOS_HUB install failed " << error.what() << std::endl; return {}; }
     };
     host.answer = [=](const std::string& question) -> std::string {
         // "device <uid> <device>": what the Windows user decided for an app.
@@ -2194,7 +2262,7 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     }
     fs::create_directories(installed);
     set_acl(installed, user, {sid}, false, true);
-    if (!system_user) {  // what is there in a system process is the hub's (place_apks)
+    if (!system_user) {  // what is there in a system process is the hub's (AppCopies)
         if (!remove_copy(installed / app_id)) throw std::runtime_error("Cannot replace the previous APK copy");
         fs::create_directory(installed / app_id);
         set_acl(installed / app_id, user, {sid}, false, true);
@@ -2204,9 +2272,6 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     const bool boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
     // System apps from a pinned folder (art/framework/SYSTEM-APPS.md), at /system.
     const size_t system_files = system_apps.empty() ? 0 : stage_system_apps(fs::absolute(system_apps), manifest, system_apps_sha256, runtime, user, sid);
-    // Who may read the app's APKs: the app, and the system apps' processes, which learn from them who calls.
-    std::vector<std::wstring> readers{sid};
-    if (!system_user) for (const auto& system : manifest.users) readers.push_back(system_sid(system.name));
     // The app's class path APK: base.apk (with no base.apk, the first APK:
     // the original PackageManager refuses such a set before any app code runs).
     const auto apk = runtime / L"app.apk";
@@ -2218,7 +2283,7 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
         const auto staged = runtime / L"system" / fs::path(widen(entry->path));
         if (!CreateHardLinkW(apk.c_str(), staged.c_str(), nullptr)) stage_palette_component(staged, apk, "system APK", 512 * 1024 * 1024);
     } else stage_palette_component(apks.front().first, apk, "app APK", 512 * 1024 * 1024);
-    set_acl(apk, user, readers, false, false);
+    set_acl(apk, user, {sid}, false, false);
     // The same file at the app's guest APK path: a hard link (no second copy),
     // or a read-only copy where the volume has no hard links. Split APKs
     // beside it, read-only (/data/app/<id>/split_*.apk).
@@ -2226,7 +2291,7 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
         const auto placed = installed / app_id / apks[i].second;
         if (i == 0 && CreateHardLinkW(placed.c_str(), apk.c_str(), nullptr)) continue;
         stage_palette_component(apks[i].first, placed, i == 0 ? "app APK" : "split APK", 512 * 1024 * 1024);
-        set_acl(placed, user, readers, false, false);
+        set_acl(placed, user, {sid}, false, false);
     }
     if (apks.size() > 1) std::cerr << "ANDRODOS_APP_APKS=" << apks.size() << "\n";
     // An isolation control: a file of the user's next to the app's data.

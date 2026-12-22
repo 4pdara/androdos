@@ -20,7 +20,7 @@ import java.util.TreeSet;
  * The apps of the device, as a system app's process sees them
  * (art/framework/SYSTEM-APPS.md "Processes of their own"): the engine names
  * each with its UID and keeps its APKs, which the app itself cannot change, at
- * {@code /data/app/<id>}. The original PackageParser reads them here, so what a
+ * {@code /data/app/<id>-<number>}. The original PackageParser reads them here, so what a
  * system app learns about its caller (package, signature, permissions) is never
  * what the caller says. Empty in an app's own process.
  */
@@ -94,35 +94,43 @@ final class HostClients {
 
     private static final Object LOCK = new Object();
     private static final Map<Integer, String> names = new TreeMap<>();
+    private static final Map<Integer, String> folders = new HashMap<>();
     private static final Map<Integer, Client> clients = new HashMap<>();
     private static final Set<Integer> unusable = new TreeSet<>();
 
     private HostClients() {}
 
-    static void add(int uid, String id) {
+    /** An app, or one whose APKs changed: they are in another folder then. */
+    static void add(int uid, String id, String folder) {
         synchronized (LOCK) {
             names.put(uid, id);
-            unusable.remove(uid);  // the app starts: its APK may be another now
+            folders.put(uid, folder);
+            unusable.remove(uid);
             clients.remove(uid);
         }
     }
 
     static Client forUid(int uid) {
         String id;
+        String folder;
         synchronized (LOCK) {
             Client known = clients.get(uid);
             if (known != null || !names.containsKey(uid) || unusable.contains(uid)) {
                 return known;
             }
             id = names.get(uid);
+            folder = folders.get(uid);
         }
         Client client = null;
         try {
-            client = new Client(HostPackageInstaller.install("/data/app/" + id + "/base.apk").parsed, uid, id);
+            client = new Client(HostPackageInstaller.install("/data/app/" + folder + "/base.apk").parsed, uid, id);
         } catch (PackageParser.PackageParserException | RuntimeException e) {
             HostLog.record("clients " + id + " " + e.getMessage());
         }
         synchronized (LOCK) {
+            if (!folder.equals(folders.get(uid))) {
+                return clients.get(uid);  // another APK meanwhile; whoever asks again reads it
+            }
             if (client == null || HostSystemApps.find(client.packageName) != null
                     || client.packageName.equals(HostPermissions.packageName())) {
                 unusable.add(uid);  // no APK there, or one with a system app's name

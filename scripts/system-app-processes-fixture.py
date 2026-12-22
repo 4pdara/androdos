@@ -14,6 +14,7 @@ Output:
 - negative-changed (one byte of an APK changed), negative-missing (an APK that
   is not there), negative-package (a manifest that names another Android user
   than the APK): the engine or the process must refuse each;
+- client-other.apk: the client signed by another key, as a changed app;
 - delivery: the same files as an owner delivers them, flat, and lock.json, which
   pins them as art/google/gms-inputs.lock.json pins the real ones;
 - delivery-signer: one of them signed by another key, and a lock whose digest
@@ -148,7 +149,9 @@ def main():
         target = folder / apk_path(name)
         target.parent.mkdir(parents=True)
         certificates[name] = sign(aligned[name], target, keys['system'], name)
-    certificates['client'] = sign(build('client'), out / 'client.apk', keys['client'], 'client')
+    aligned['client'] = build('client')
+    certificates['client'] = sign(aligned['client'], out / 'client.apk', keys['client'], 'client')
+    other = sign(aligned['client'], out / 'client-other.apk', keys['other'], 'client-other')
     if len({certificates[n] for n in SYSTEM}) != 1 or certificates['client'] == certificates['push']:
         raise ValueError('One signer for the system apps and another for the client required')
     text = manifest_text(folder)
@@ -184,7 +187,8 @@ def main():
     lock(delivery)
     signer = out / 'delivery-signer'
     shutil.copytree(delivery, signer)
-    other = sign(aligned['push'], signer / 'push.apk', keys['other'], 'push-other')
+    if sign(aligned['push'], signer / 'push.apk', keys['other'], 'push-other') != other:
+        raise ValueError('One other signer required')
     for path in signer.glob('*.idsig'):
         path.unlink()
     lock(signer)
@@ -202,6 +206,7 @@ def main():
                      'negative-missing': {'manifest_sha256': sha(missing / 'system-apps.sha256'), 'message': 'Missing system apps file: ' + push},
                      'negative-package': {'manifest_sha256': sha(package / 'system-apps.sha256')}},
         'client': {'file': 'client.apk', 'bytes': (out / 'client.apk').stat().st_size, 'sha256': sha(out / 'client.apk')},
+        'client_other': {'file': 'client-other.apk', 'bytes': (out / 'client-other.apk').stat().st_size, 'sha256': sha(out / 'client-other.apk')},
         'certificate_sha256': certificates, 'other_certificate_sha256': other, 'versions': versions, 'steps': steps,
         'sources': [{'file': f.relative_to(SOURCE).as_posix(), 'sha256': sha(f)} for f in sorted(SOURCE.rglob('*')) if f.is_file()]}
     (out / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n')

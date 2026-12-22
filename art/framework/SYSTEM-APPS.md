@@ -174,8 +174,12 @@ caller's process says about itself decides nothing.
 
 - **UIDs.** System users have 10500 and up, in the manifest's order. Apps have
   10600 and up; the hub keeps each app's in `DATA_ROOT\.system\uids.txt`.
-- **Who the caller is.** Before an app runs, the engine puts its APKs, read-only,
-  at `/data/app/<id>/` of each system process too. The original PackageParser
+- **Who the caller is.** Before an app runs, the hub copies its APKs,
+  read-only, to `/data/app/<id>-<number>/` of the system processes (one copy,
+  hard-linked between them; the same folder while the APKs are the same, the
+  next number when they changed). They are never the app's own files: a system
+  process keeps them mapped after the app closed, and Windows would not let the
+  app's next run replace them. The original PackageParser
   reads the caller's manifest and signature there, so
   `getPackagesForUid`, `getPackageInfo(GET_SIGNING_CERTIFICATES)` and
   `checkPermission` in the system app are about the real APK.

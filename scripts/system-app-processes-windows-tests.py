@@ -17,7 +17,11 @@ Accepted:
 - what must fail: see check_client;
 - the data folder of each system user names that user's AppContainer in its ACL
   and never the app's; the hub ends by itself after the app;
-- run 2, same data: the account is still there.
+- run 2, same data: the account is still there;
+- run 3, opened again at once, while the system processes still have the app's
+  APK mapped; run 4, the same with an APK signed by another key, which the push
+  service must see as the new signer's. Runs 2 to 4 share one
+  hub when each starts within its 30 seconds.
 
 Refused by the manager, with nothing kept: a changed file, a missing file, a
 file signed by another key (its digest pinned, so only the signature is wrong).
@@ -182,6 +186,8 @@ class Run:
     def __init__(self, name, engine, runtime, client, framework, root, folder, manifest_sha256, out):
         self.name, self.root, self.out = name, root, out
         self.files = root / CLIENT / 'first/user/0' / CLIENT / 'files'
+        for name in ('system.txt', 'done.txt'):  # of the run before
+            (self.files / name).unlink(missing_ok=True)
         env = dict(os.environ)
         for variable in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST'):
             env.pop(variable, None)
@@ -320,6 +326,8 @@ def main():
     client = fixture / report['client']['file']
     require(sha(client) == report['client']['sha256'] and sha(fixture / 'set/system-apps.sha256') == report['manifest_sha256'], 'Changed fixture')
     signer = report['certificate_sha256']['client']
+    other_client, other_signer = fixture / report['client_other']['file'], report['other_certificate_sha256']
+    require(sha(other_client) == report['client_other']['sha256'] and other_signer != signer, 'Changed fixture')
     result = {'passed': False, 'windows': platform.platform(), 'image': os.environ.get('ImageOS'), 'image_version': os.environ.get('ImageVersion'),
               'fixture': {k: report[k] for k in ('manifest_sha256', 'client', 'certificate_sha256', 'negative')}, 'imports': [], 'runs': [], 'failures': []}
 
@@ -387,27 +395,33 @@ def main():
         require(installed.get('Folder'), 'The manager installed nothing to run')
         folder, digest = Path(installed['Folder']), installed['ManifestSha256']
 
-        def start(name, folder, digest):
-            return Run(name, engine, native / 'runtime', client, framework, root, folder, digest, out)
+        def start(name, folder, digest, apk=client):
+            return Run(name, engine, native / 'runtime', apk, framework, root, folder, digest, out)
 
-        # Run 1: everything. Run 2: the account is still there.
+        # Run 1: everything. Run 2: the account is still there. Runs 3 and 4: while the hub of run 2 lives.
         fresh()
-        for name in ('processes', 'processes-again'):
+        for name in ('processes', 'processes-again', 'processes-reopened', 'processes-other-signer'):
             need, record = needs(name), {'run': name}
             result['runs'].append(record)
-            run = start(name, folder, digest)
+            other = name == 'processes-other-signer'
+            run = start(name, folder, digest, other_client if other else client)
             try:
                 if name == 'processes':
                     accepted_run(ui, windows, run, record, need, signer)
                 else:
                     need(run.until(lambda: 'accounts_before' in run.report(), 420), 'no accounts')
                     record['system'] = run.report()
-                    need(record['system'].get('accounts_before') == ['1'], 'the account is gone: %r' % record['system'].get('accounts_before'))
+                    who = (record['system'].get('service_who') or [''])[-1].split(' ')
+                    need(who[0] == CLIENT and who[-1] == (other_signer if other else signer), 'the push service saw %r' % who)
+                    need(other or record['system'].get('accounts_before') == ['1'], 'the account is gone: %r' % record['system'].get('accounts_before'))
                 close_client(ui, windows, run, record, need)
-                closed = time.time()
-                record['hub_ended'] = wait(lambda: any(l.startswith('ANDRODOS_HUB ended') for l in hub_log(root)), 90)
-                record['hub_seconds'] = round(time.time() - closed, 1)
-                need(record['hub_ended'], 'the hub still runs: %r' % hub_log(root)[-5:])
+                if name in ('processes', 'processes-other-signer'):  # the others leave theirs to the next run
+                    closed = time.time()
+                    record['hub_ended'] = wait(lambda: any(l.startswith('ANDRODOS_HUB ended') for l in hub_log(root)), 90)
+                    record['hub_seconds'] = round(time.time() - closed, 1)
+                    need(record['hub_ended'], 'the hub still runs: %r' % hub_log(root)[-5:])
+                    # 3 when each start came within the hub's 30 seconds.
+                    record['apps_joined_hub'] = sum(l.startswith('ANDRODOS_HUB connected app ') for l in hub_log(root))
                 need(not windows.window(SIGN_IN_TITLE), 'a system app\'s window is left')
             except Exception as error:
                 need(False, '%s: %s' % (type(error).__name__, error))
@@ -455,7 +469,7 @@ def main():
         need(record['package_refused'] == [refused], 'refusal %r' % record['package_refused'])
         need(not record['faults'], 'faults in a log: %r' % record['faults'])
         done(name)
-        result['passed'] = not result['failures'] and len(result['runs']) == 5 and len(result['imports']) == 4
+        result['passed'] = not result['failures'] and len(result['runs']) == 7 and len(result['imports']) == 4
     except Exception as error:
         result['failures'].append('%s: %s' % (type(error).__name__, error))
         raise

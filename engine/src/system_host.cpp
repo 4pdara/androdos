@@ -184,7 +184,7 @@ bool SystemHost::run(const std::wstring& name, SECURITY_ATTRIBUTES* security) {
     if (pipe == INVALID_HANDLE_VALUE) return false;
     {
         std::lock_guard<std::mutex> turn(turn_);
-        for (const auto& [uid, id] : host_.packages) deliver(hub_.package(uid, id));
+        for (const auto& p : host_.packages) deliver(hub_.package(p.uid, p.id, p.folder));
         for (size_t i = 0; i < host_.users.size(); ++i)
             if (host_.users[i].persistent) deliver(hub_.start(static_cast<uint32_t>(i + 1), GetTickCount64()));
     }
@@ -238,6 +238,7 @@ void SystemHost::serve(HANDLE pipe) {
     auto connection = std::make_shared<Connection>();
     uint32_t user = 0, uid = 0;
     std::string line, refused;
+    Package installed;
     ULONG client = 0;
     bool ok = read_line(pipe, line, kLineWait) && GetNamedPipeClientProcessId(pipe, &client);
     const auto parts = words(line);
@@ -248,7 +249,8 @@ void SystemHost::serve(HANDLE pipe) {
         if (hub_.apps() == 0 && joining_ == 1) stopping_ = true;  // it makes room for the other
     }
     if (ok && parts[2] == "app") {
-        uid = host_.install(parts[3]);
+        installed = host_.install(parts[3]);
+        uid = installed.uid;
         if (!uid) { ok = false; refused = "error app"; }
     } else if (ok && parts[2] == "system") {
         uint64_t process = 0;
@@ -260,6 +262,7 @@ void SystemHost::serve(HANDLE pipe) {
     if (ok) {
         std::lock_guard<std::mutex> turn(turn_);
         if (parts[2] == "app") {
+            deliver(hub_.package(uid, installed.id, installed.folder));  // before anyone hears from the app
             auto outs = hub_.app(uid, parts[3], connection->process);
             ok = connection->process != 0 && !stopping_;
             if (ok) connections_[connection->process] = connection;

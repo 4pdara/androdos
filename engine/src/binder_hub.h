@@ -39,7 +39,7 @@ public:
     static constexpr uint32_t kReleased = 13;  // u64 object, u32 times sent
     static constexpr uint32_t kGone = 14;      // u32 process
     static constexpr uint32_t kPeer = 15;      // u32 process, u32 system user (1 and up; 0: an app), u32 uid, name
-    static constexpr uint32_t kPackage = 16;   // u32 uid, app id: an app this device has
+    static constexpr uint32_t kPackage = 16;   // u32 uid, "<app id> <folder>": an app this device has, its APKs at /data/app/<folder>
     // Status of a reply.
     static constexpr uint32_t kOk = 0, kDead = 1, kFailed = 2, kUnknown = 3;  // kUnknown: the object does not know the code
     // Options of a call: only when the system process already runs.
@@ -78,8 +78,9 @@ public:
     explicit BinderHub(std::vector<std::pair<std::string, uint32_t>> users) : BinderHub(std::move(users), Limits()) {}
     BinderHub(std::vector<std::pair<std::string, uint32_t>> users, Limits limits);
 
-    // An app this device has (known to the system apps, running or not).
-    Outs package(uint32_t uid, const std::string& app_id);
+    // An app this device has (known to the system apps, running or not) and where they find its APKs.
+    // Told again only when the folder is another: the APKs changed.
+    Outs package(uint32_t uid, const std::string& app_id, const std::string& folder);
     // An app's process; its number is in `process`.
     Outs app(uint32_t uid, const std::string& app_id, uint32_t& process);
     // Starts a system user's process if it does not run (`now` in ms).
@@ -130,7 +131,8 @@ private:
     const Limits limits_;
     std::mutex lock_;
     std::vector<User> users_;
-    std::vector<std::pair<uint32_t, std::string>> packages_;
+    struct Package { std::string id, folder; };
+    std::map<uint32_t, Package> packages_;
     std::map<uint32_t, Process> processes_;
     std::map<Key, Object> objects_;
     std::unordered_map<uint32_t, Call> calls_;

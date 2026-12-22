@@ -51,13 +51,14 @@ private:
 class SystemHost {
 public:
     struct User { std::string name; uint32_t uid = 0; bool persistent = false; };
+    struct Package { uint32_t uid = 0; std::string id, folder; };  // its APKs are at /data/app/<folder> of every system process
     struct Host {
         std::vector<User> users;                                   // in the manifest's order
-        std::vector<std::pair<uint32_t, std::string>> packages;    // the apps this device has
+        std::vector<Package> packages;                             // the apps this device has
         std::string version;                                       // what a controller must name: the manifest's digest
         std::function<HANDLE(uint32_t user, uint32_t process)> start;  // a controller for a system user, or null
         std::function<std::string(const std::string& question)> answer;
-        std::function<uint32_t(const std::string& app_id)> install;  // the app's APKs for the system processes, and its UID; 0: refused
+        std::function<Package(const std::string& app_id)> install;  // the app's APKs for the system processes; UID 0: refused
         DWORD idle_ms = 30000;                                     // without an app
     };
     explicit SystemHost(Host host);
