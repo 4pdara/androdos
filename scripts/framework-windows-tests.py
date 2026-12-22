@@ -1065,9 +1065,10 @@ def video_check(text):
 def expected_encoders():
     """The encoders of this machine: AAC is built in; H.264 is Windows' own
     (Media Foundation), listed exactly where Windows has it. The runners have
-    no graphics card, whose encoder would be listed without the file too."""
+    no graphics card, whose encoder would be listed without the file too.
+    Android lists a codec's old name (Android 9's OMX.google.) as well."""
     windows=(Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/mfh264enc.dll').is_file()
-    return {'c2.android.aac.encoder':'audio/mp4a-latm',**({'c2.androdos.avc.encoder':'video/avc'} if windows else {})}
+    return {'c2.android.aac.encoder':'audio/mp4a-latm','OMX.google.aac.encoder':'audio/mp4a-latm',**({'c2.androdos.avc.encoder':'video/avc'} if windows else {})}
 def media_check(text,audio_lines):
     """The app's media.txt (MediaProbe.java) against the Linux reference, and
     the host audio server's report of the decoded stream the app played."""
@@ -1080,7 +1081,7 @@ def media_check(text,audio_lines):
         parts=entry.split(':');listed[parts[0]]=parts[1:]
     encoders={name:listed.pop(name) for name,parts in list(listed.items()) if 'encoder' in parts}
     require({name:parts[0].split('/')[:2] for name,parts in encoders.items()}=={n:t.split('/') for n,t in expected_encoders().items()} and
-            all(('software' in parts)==(name=='c2.android.aac.encoder') for name,parts in encoders.items()),'media: MediaCodecList reports the encoders %r'%encoders)
+            all(('software' in parts)==(parts[0].startswith('audio/')) for name,parts in encoders.items()),'media: MediaCodecList reports the encoders %r'%encoders)
     # Exactly the linked decoders, each software-only with its one media type
     # (milestone 3 adds the video decoders: their capabilities are checked by
     # video_check; here only their media type, software-only, no encoder).
