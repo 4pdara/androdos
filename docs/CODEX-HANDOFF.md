@@ -2,9 +2,12 @@
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)
 
-- **Beta 8 is commit 5d7ecf3** (the branch went on to beta 9 after it). Its full gate is run
-  51234057699. When it is green: 5d7ecf3 to main, installer with 40 minutes, pins, publish
-  (the owner approved publishing every version that passes).
+- **Beta 8 is commit 5d7ecf3** (the branch went on to beta 9 after it). Its full gate 51234057699
+  is green on both hosts, the MediaPlayer reports included: the first of the three full green runs in
+  a row for the video goal. On main since 4e7c9fd (same tree). Engine installer with 40 minutes of
+  stability: 51252365488 (running). Then: pins (windows.yml), desktop run on main, identity
+  screenshots, release pins, a docs-only commit, publish (the owner approved publishing every version
+  that passes).
 - Gate 51215869231 (739ddc4) failed on both hosts in one step only, the Framework probe; the
   MediaPlayer, recording, speech, system apps, regression and reported apps were green. Cause: the
   test app's own network check waits two seconds when there is no network, and outlived the runtime
