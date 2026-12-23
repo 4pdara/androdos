@@ -13,6 +13,7 @@ import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
+import android.content.pm.PermissionGroupInfo;
 import android.content.pm.PermissionInfo;
 import android.content.pm.ProviderInfo;
 import android.content.res.ApkAssets;
@@ -84,6 +85,8 @@ import java.util.concurrent.TimeUnit;
 final class HostSystemApps {
     /** framework-res's package, relative to the runtime (the guest's "/"), as the resource provider loads it. */
     static final String FRAMEWORK = "boot/framework.jar";
+    private static Map<String, PermissionInfo> platformPermissions;
+    private static Map<String, PermissionGroupInfo> platformGroups;
     private static final String[] PARTITIONS = {"/system/priv-app", "/system/app"};
     /** The WebView provider in /system/app is HostWebViewProvider's (art/framework/WEBVIEW-HOST.md). */
     private static final String WEBVIEW_DIRECTORY = "AndroDosWebView";
@@ -353,7 +356,6 @@ final class HostSystemApps {
                 + " allow_in_power_save=" + new TreeSet<>(read.getAllowInPowerSave()));
     }
 
-    /** The protection level of each permission in framework-res's manifest; empty when it cannot be read. */
     /** Broadcasts only the system sends: the platform manifest's and system apps' {@code <protected-broadcast>}. */
     static boolean protectedBroadcast(String action) {
         synchronized (LOCK) {
@@ -369,8 +371,28 @@ final class HostSystemApps {
         return false;
     }
 
+    /** The protection level of each permission in framework-res's manifest; empty when it cannot be read. */
     static Map<String, Integer> platformLevels() {
-        Map<String, Integer> platform = new HashMap<>();
+        Map<String, Integer> result = new HashMap<>();
+        for (PermissionInfo permission : platformPermissions().values()) {
+            result.put(permission.name, permission.protectionLevel);
+        }
+        return result;
+    }
+
+    /** The permission groups of framework-res's manifest. */
+    static Map<String, PermissionGroupInfo> platformGroups() {
+        platformPermissions();
+        return platformGroups;
+    }
+
+    /** The permissions of framework-res's manifest, read once; empty when it cannot be read. */
+    static synchronized Map<String, PermissionInfo> platformPermissions() {
+        if (platformPermissions != null) {
+            return platformPermissions;
+        }
+        Map<String, PermissionInfo> platform = new HashMap<>();
+        Map<String, PermissionGroupInfo> groups = new HashMap<>();
         try {
             ApkAssets assets = ApkAssets.loadFromPath(FRAMEWORK);
             try (XmlResourceParser parser = assets.openXml("AndroidManifest.xml")) {
@@ -387,21 +409,52 @@ final class HostSystemApps {
                             }
                         }
                     }
-                    if (!"permission".equals(parser.getName())) {
+                    boolean group = "permission-group".equals(parser.getName());
+                    if (!group && !"permission".equals(parser.getName())) {
                         continue;
                     }
-                    String name = null;
+                    PermissionInfo info = new PermissionInfo();
+                    info.packageName = "android";
                     int level = PermissionInfo.PROTECTION_NORMAL;
                     for (int i = 0; i < parser.getAttributeCount(); i++) {
-                        int attribute = parser.getAttributeNameResource(i);
-                        if (attribute == android.R.attr.name) {
-                            name = parser.getAttributeValue(i);
-                        } else if (attribute == android.R.attr.protectionLevel) {
-                            level = parser.getAttributeIntValue(i, PermissionInfo.PROTECTION_NORMAL);
+                        switch (parser.getAttributeNameResource(i)) {
+                            case android.R.attr.name:
+                                info.name = parser.getAttributeValue(i);
+                                break;
+                            case android.R.attr.protectionLevel:
+                                level = parser.getAttributeIntValue(i, PermissionInfo.PROTECTION_NORMAL);
+                                break;
+                            case android.R.attr.permissionGroup:
+                                info.group = parser.getAttributeValue(i);
+                                break;
+                            case android.R.attr.label:
+                                info.labelRes = parser.getAttributeResourceValue(i, 0);
+                                break;
+                            case android.R.attr.description:
+                                info.descriptionRes = parser.getAttributeResourceValue(i, 0);
+                                break;
+                            case android.R.attr.icon:
+                                info.icon = parser.getAttributeResourceValue(i, 0);
+                                break;
+                            default:
+                                break;
                         }
                     }
-                    if (name != null && !platform.containsKey(name)) {
-                        platform.put(name, PermissionInfo.fixProtectionLevel(level));
+                    if (info.name == null) {
+                        continue;
+                    }
+                    if (group) {
+                        PermissionGroupInfo of = new PermissionGroupInfo();
+                        of.name = info.name;
+                        of.packageName = info.packageName;
+                        of.labelRes = info.labelRes;
+                        of.descriptionRes = info.descriptionRes;
+                        of.icon = info.icon;
+                        groups.put(of.name, of);
+                    } else if (!platform.containsKey(info.name)) {
+                        info.protectionLevel = PermissionInfo.fixProtectionLevel(level);
+                        info.flags = PermissionInfo.FLAG_INSTALLED;
+                        platform.put(info.name, info);
                     }
                 }
             } finally {
@@ -410,6 +463,8 @@ final class HostSystemApps {
         } catch (Throwable e) {
             report("ANDRODOS_PLATFORM_PERMISSIONS unreadable " + e);
         }
+        platformGroups = groups;
+        platformPermissions = platform;
         return platform;
     }
 

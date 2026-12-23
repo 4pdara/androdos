@@ -8,7 +8,6 @@ import android.content.pm.PermissionInfo;
 import android.net.Uri;
 import android.os.Build;
 
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -23,14 +22,19 @@ import java.util.Set;
  * requests. Its "external
  * storage" is a directory inside its own AppContainer data
  * ({@link HostStorageManager}): no other app's or the user's files are behind
- * it, so all-files access reaches only what the app owns. RECORD_AUDIO, the two
+ * it, so all-files access and the photo and video permissions reach only what
+ * the app owns. Also every permission the platform defines as normal
+ * (ACCESS_NETWORK_STATE, WAKE_LOCK, VIBRATE, FOREGROUND_SERVICE...): a device
+ * grants those at installation, apps never ask about them, and libraries stop
+ * or throw without them. RECORD_AUDIO, the two
  * location permissions and CAMERA, when requested in the manifest, are the
  * Windows user's decision for this app ({@link HostDeviceAccess}). There is one
  * decision for location: an app that requests only the coarse permission holds
  * only that one. POST_NOTIFICATIONS is the user's decision too
  * ({@link HostNotifications}). Every other
- * permission is denied until the host implements what it guards; the Windows
- * AppContainer stays the real boundary either way. URI permissions hold
+ * runtime permission (contacts, calls, messages...) is denied until the host
+ * implements what it guards, and what only the system's own apps get is denied;
+ * the Windows AppContainer stays the real boundary either way. URI permissions hold
  * for the app's own providers and for the shared-storage documents it picked
  * ({@link HostUriGrants}).
  *
@@ -54,6 +58,11 @@ final class HostPermissions {
         POLICY.add(Manifest.permission.READ_EXTERNAL_STORAGE);
         POLICY.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
         POLICY.add(Manifest.permission.MANAGE_EXTERNAL_STORAGE);
+        POLICY.add(Manifest.permission.READ_MEDIA_IMAGES);
+        POLICY.add(Manifest.permission.READ_MEDIA_VIDEO);
+        POLICY.add(Manifest.permission.READ_MEDIA_AUDIO);
+        POLICY.add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED);
+        POLICY.add(Manifest.permission.ACCESS_MEDIA_LOCATION);
         // A normal permission, granted at install on Android; whether the app
         // reaches the network is the AppContainer's internetClient capability,
         // which the installer grants with it.
@@ -82,7 +91,7 @@ final class HostPermissions {
             granted.clear();
             devices.clear();
             authorities.clear();
-            Map<String, Integer> levels = old ? HostSystemApps.platformLevels() : Collections.<String, Integer>emptyMap();
+            Map<String, Integer> levels = HostSystemApps.platformLevels();
             Set<String> own = new HashSet<>();
             for (PackageParser.Permission p : parsed.permissions) {
                 own.add(p.info.name);  // it is signed like itself, whatever the level
@@ -90,7 +99,7 @@ final class HostPermissions {
             for (String permission : parsed.requestedPermissions) {
                 if (HostDeviceAccess.device(permission) != null) {
                     devices.add(permission);
-                } else if (POLICY.contains(permission) || own.contains(permission) && HostSystemApps.level(permission) == null || HostSystemApps.grantsClient(permission, parsed) || installed(levels.get(permission))) {
+                } else if (POLICY.contains(permission) || own.contains(permission) && HostSystemApps.level(permission) == null || HostSystemApps.grantsClient(permission, parsed) || installed(levels.get(permission), old)) {
                     granted.add(permission);
                 }
             }
@@ -110,14 +119,14 @@ final class HostPermissions {
         }
     }
 
-    /** Whether the platform gave an app before runtime permissions this one at installation. */
-    private static boolean installed(Integer level) {
+    /** Whether the platform gives an app this permission at installation; one before runtime permissions also got the dangerous ones. */
+    private static boolean installed(Integer level, boolean old) {
         if (level == null) {
             return false;
         }
         int base = level & PermissionInfo.PROTECTION_MASK_BASE;
-        return base == PermissionInfo.PROTECTION_NORMAL || base == PermissionInfo.PROTECTION_DANGEROUS
-                || (level & PermissionInfo.PROTECTION_FLAG_PRE23) != 0;
+        return base == PermissionInfo.PROTECTION_NORMAL
+                || old && (base == PermissionInfo.PROTECTION_DANGEROUS || (level & PermissionInfo.PROTECTION_FLAG_PRE23) != 0);
     }
 
     /** An app for API 22 or older: it holds what it requests and never asks. */
