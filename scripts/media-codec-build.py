@@ -646,7 +646,7 @@ def main():
                          HOST / 'retriever/metadata_retriever.cpp', src / AV / 'libmediaplayerservice/StagefrightMetadataRetriever.cpp',
                          src / AV / 'libstagefright/colorconversion/ColorConverter.cpp',
                          src / AV / 'libmedia/CharacterEncodingDetector.cpp', src / AV / 'libmedia/StringArray.cpp']:
-                selected.append({'name': 'media-retriever/' + path.name, 'path': path, 'lang': 'c++',
+                selected.append({'name': 'media-jni-retriever/' + path.name, 'path': path, 'lang': 'c++',
                                  # ANDROID_LINK_SHARED_ICU4C: ICU is the engine's own (AndroDosIcu.dll).
                                  'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI', '-DANDROID_LINK_SHARED_ICU4C',
                                            '-include', str(HOST / 'retriever/retriever_prelude.h')], 'includes': retriever_dirs})

@@ -11,6 +11,8 @@ AndroidBitmapFormat ABitmapConfig_getFormatFromConfig(JNIEnv* env, jobject confi
 jobject ABitmapConfig_getConfigFromFormat(JNIEnv* env, AndroidBitmapFormat format);
 
 namespace android::graphics {
+// Its own symbols: appgl's jni_util.cpp has a Bitmap of this name in the same module.
+inline namespace retriever {
 // A Java Bitmap whose pixels stay in place while this lives.
 class Bitmap {
 public:
@@ -25,4 +27,5 @@ private:
     jobject mBitmap;
     void* mPixels = nullptr;
 };
+}  // namespace retriever
 }  // namespace android::graphics

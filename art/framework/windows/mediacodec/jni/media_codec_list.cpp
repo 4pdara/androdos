@@ -215,6 +215,17 @@ void DescribeAacEncoder(MediaCodecInfo::CapabilitiesWriter* caps) {
 }  // namespace
 
 // static
+// The original's, for MediaMetadataRetriever's decoders. Every codec here is software,
+// and one that cannot take the format refuses it in configure(): the caller tries the next.
+void MediaCodecList::findMatchingCodecs(const char* mime, bool encoder, uint32_t flags, const sp<AMessage>&, Vector<AString>* matches) {
+    matches->clear();
+    const sp<IMediaCodecList> list = getInstance();
+    if (list == nullptr || (flags & kHardwareCodecsOnly)) return;
+    for (ssize_t i = list->findCodecByType(mime, encoder, 0); i >= 0; i = list->findCodecByType(mime, encoder, static_cast<size_t>(i) + 1))
+        matches->push(AString(list->getCodecInfo(static_cast<size_t>(i))->getCodecName()));
+}
+
+// static
 sp<IMediaCodecList> MediaCodecList::getInstance() {
     static std::once_flag once;
     static sp<IMediaCodecList> list;
