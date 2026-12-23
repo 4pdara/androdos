@@ -74,6 +74,7 @@ final class HostNotifications {
         }
     }
 
+    /** HostTask asks for {@link #enabled} under its own lock: nothing of HostTask is called under this one. */
     private static final Object LOCK = new Object();
     private static final List<Posted> posted = new ArrayList<>();
     private static final List<Integer> removed = new ArrayList<>();
@@ -178,6 +179,7 @@ final class HostNotifications {
             }
         }
         boolean used = opens && HostTask.used();
+        boolean onScreen = opens && !HostTask.inBack();
         synchronized (LOCK) {
             Posted p = find(tag, id);
             // An app cannot say so itself; the notification of its service may be updated with notify().
@@ -221,7 +223,7 @@ final class HostNotifications {
             }
             HostLog.record("notification.post " + p.key + " importance=" + importance + (first ? " first" : "") + (ongoing ? " ongoing" : "")
                     + (alerts ? " popup" : "") + (alerts && opens ? " opens" : ""));
-            if (alerts && opens && !HostTask.inBack()) {
+            if (alerts && onScreen) {
                 open(0);
             }
             start();
@@ -244,9 +246,10 @@ final class HostNotifications {
         HostActivityLauncher.postDelayed(new Runnable() {
             @Override public void run() {
                 List<PendingIntent> open = new ArrayList<>();
+                boolean back = HostTask.inBack();
                 synchronized (LOCK) {
                     for (Posted p : posted) {
-                        if (p.opens && p.notification.fullScreenIntent != null && !HostTask.inBack()) {
+                        if (p.opens && p.notification.fullScreenIntent != null && !back) {
                             p.opens = false;
                             open.add(p.notification.fullScreenIntent);
                         }
@@ -568,6 +571,7 @@ final class HostNotifications {
         String[] words = event.split(" ");
         int button = words.length > 2 ? Integer.parseInt(words[2]) : -1;
         PendingIntent intent = null;
+        boolean asks = clicked && button < 0;
         synchronized (LOCK) {
             Posted p = null;
             for (Posted each : posted) {
@@ -584,16 +588,13 @@ final class HostNotifications {
             silence(p.key);
             if (button >= 0) {
                 intent = button < p.buttons.size() ? p.buttons.get(button) : null;
-                if (intent != null && intent.isActivity()) {
-                    HostTask.asked();
-                }
+                asks = intent != null && intent.isActivity();
                 // It stays, as on a phone, unless its app takes it away now.
                 p.changed = p.sent = true;
                 p.sentAt = System.nanoTime();
                 LOCK.notifyAll();
             } else if (clicked) {
                 p.opens = false;
-                HostTask.asked();
                 intent = p.notification.contentIntent;
                 if ((flags & Notification.FLAG_AUTO_CANCEL) != 0) {
                     drop(p);
@@ -607,6 +608,9 @@ final class HostNotifications {
                 intent = p.notification.deleteIntent;
                 posted.remove(p);
             }
+        }
+        if (asks) {
+            HostTask.asked();
         }
         final PendingIntent chosen = intent;
         if (chosen != null) {
