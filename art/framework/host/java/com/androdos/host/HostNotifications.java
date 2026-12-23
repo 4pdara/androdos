@@ -6,6 +6,8 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
@@ -36,6 +38,7 @@ final class HostNotifications {
     private static final long UPDATE_NANOS = 1_000_000_000L;
     private static final long FRESH_NANOS = 250_000_000L;
     private static final int LONGEST = 4000;  // characters sent; the engine shows less
+    private static final int BUTTONS = 3;  // Android shows as many
     private static final int ICON = 64;
     private static final int ONGOING = Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE | Notification.FLAG_NO_CLEAR;
 
@@ -48,8 +51,16 @@ final class HostNotifications {
         long version;
         String title;
         String text;
+        List<String> labels = new ArrayList<>();
+        List<PendingIntent> buttons = new ArrayList<>();
         boolean popup;
         boolean sound;
+        Uri tone;
+        AudioAttributes attributes;
+        /** It has a screen of its own, which opens when the app is on the screen again. */
+        boolean opens;
+        /** Shown until the user answers: 2, or 3 for an alarm. */
+        int stays;
         /** Not in Windows: the user closed it while it goes on, or its group's children are shown. */
         boolean hidden;
         boolean changed;
@@ -100,6 +111,9 @@ final class HostNotifications {
         String now = engine.exchange(HostChannel.bytes("state"));
         synchronized (LOCK) {
             if (!"enabled".equals(now) && "enabled".equals(state)) {
+                for (Posted p : posted) {
+                    silence(p.key);
+                }
                 posted.clear();  // the user turned them off: the engine took them away, as a phone does
             }
             state = now;
@@ -137,8 +151,13 @@ final class HostNotifications {
 
     // ---- What the app posts.
 
-    /** {@code importance}, {@code audible}: the channel's; {@code service}: of a service in the foreground. */
-    static void post(String pkg, String opPkg, String tag, int id, Notification given, int importance, boolean audible, boolean service) {
+    /**
+     * {@code importance}, {@code tone}, {@code attributes}: the channel's;
+     * {@code opens}: its full screen intent may be used; {@code service}: of a
+     * service in the foreground.
+     */
+    static void post(String pkg, String opPkg, String tag, int id, Notification given, int importance, Uri tone,
+            AudioAttributes attributes, boolean opens, boolean service) {
         if (!enabled()) {
             HostLog.record("notification.blocked");
             return;
@@ -148,6 +167,17 @@ final class HostNotifications {
         CharSequence title = extras == null ? null : extras.getCharSequence(Notification.EXTRA_TITLE);
         boolean progress = extras != null && (extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
                 || extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE));
+        List<String> labels = new ArrayList<>();
+        List<PendingIntent> buttons = new ArrayList<>();
+        for (Notification.Action action : n.actions == null ? new Notification.Action[0] : n.actions) {
+            // One that wants text typed into it has no place here.
+            if (action != null && action.actionIntent != null && action.title != null && action.title.length() > 0
+                    && (action.getRemoteInputs() == null || action.getRemoteInputs().length == 0) && labels.size() < BUTTONS) {
+                labels.add(shortened(action.title));
+                buttons.add(action.actionIntent);
+            }
+        }
+        boolean used = opens && HostTask.used();
         synchronized (LOCK) {
             Posted p = find(tag, id);
             // An app cannot say so itself; the notification of its service may be updated with notify().
@@ -168,22 +198,73 @@ final class HostNotifications {
             p.version = ++versions;
             p.status = new StatusBarNotification(pkg, opPkg, id, tag, Process.myUid(), Process.myPid(), n, Process.myUserHandle(), null,
                     System.currentTimeMillis());
+            String before = p.title + "\n" + p.text + "\n" + p.labels;
             p.title = shortened(title);
             p.text = shortened(text(extras));
+            p.labels = labels;
+            p.buttons = buttons;
             // One that goes on shows a popup when it comes, if it is urgent; what follows is quiet.
             boolean alerts = importance >= NotificationManager.IMPORTANCE_DEFAULT && !n.suppressAlertingDueToGrouping()
                     && (n.flags & Notification.FLAG_SILENT) == 0 && !Notification.GROUP_KEY_SILENT.equals(n.getGroup())
                     && (first || !ongoing && !progress && (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) == 0)
                     && (!ongoing || importance >= NotificationManager.IMPORTANCE_HIGH || n.fullScreenIntent != null);
             p.popup |= alerts;  // one still waiting to be shown keeps its popup
-            p.sound |= alerts && audible;
+            p.sound |= alerts && tone != null;
+            p.tone = tone;
+            p.attributes = attributes;
+            // Showing the same again would take one that stays off the screen.
+            p.changed |= alerts || !p.sent || p.hidden && !ongoing || !before.equals(p.title + "\n" + p.text + "\n" + p.labels);
             p.hidden = p.hidden && ongoing;
-            p.changed = true;
+            if (alerts && opens) {
+                p.stays = used ? 0 : Notification.CATEGORY_ALARM.equals(n.category) ? 3 : 2;
+                p.opens = true;
+            }
             HostLog.record("notification.post " + p.key + " importance=" + importance + (first ? " first" : "") + (ongoing ? " ongoing" : "")
-                    + (alerts ? " popup" : ""));
+                    + (alerts ? " popup" : "") + (alerts && opens ? " opens" : ""));
+            if (alerts && opens && !HostTask.inBack()) {
+                open(0);
+            }
             start();
             LOCK.notifyAll();
             expire(p, n.getTimeoutAfter());
+        }
+    }
+
+    // ---- Full screen intents: the screen of a call or an alarm.
+
+    /**
+     * The app's window is on the screen again: what still rings opens its
+     * screen now. A click on the notification that brought it back comes first.
+     */
+    static void onScreen() {
+        open(500);
+    }
+
+    private static void open(long after) {
+        HostActivityLauncher.postDelayed(new Runnable() {
+            @Override public void run() {
+                List<PendingIntent> open = new ArrayList<>();
+                synchronized (LOCK) {
+                    for (Posted p : posted) {
+                        if (p.opens && p.notification.fullScreenIntent != null && !HostTask.inBack()) {
+                            p.opens = false;
+                            open.add(p.notification.fullScreenIntent);
+                        }
+                    }
+                }
+                for (PendingIntent intent : open) {
+                    HostLog.record("notification.opens");
+                    send(intent);
+                }
+            }
+        }, after);
+    }
+
+    private static void send(PendingIntent intent) {
+        try {
+            intent.send();
+        } catch (PendingIntent.CanceledException e) {
+            HostLog.record("notification.intent cancelled");
         }
     }
 
@@ -237,6 +318,7 @@ final class HostNotifications {
     private static void drop(Posted p) {
         posted.remove(p);
         removed.add(p.key);
+        silence(p.key);
         LOCK.notifyAll();
     }
 
@@ -355,8 +437,13 @@ final class HostNotifications {
             int key = 0;
             boolean popup = false;
             boolean sound = false;
+            boolean insists = false;
+            int stays = 0;
+            Uri tone = null;
+            AudioAttributes attributes = null;
             String title = "";
             String text = "";
+            List<String> labels = null;
             synchronized (LOCK) {
                 while (true) {
                     for (Posted p : posted) {
@@ -394,6 +481,11 @@ final class HostNotifications {
                     sound = next.sound;
                     title = next.title;
                     text = next.text;
+                    labels = next.labels;
+                    tone = next.tone;
+                    attributes = next.attributes;
+                    stays = next.stays;
+                    insists = (next.notification.flags & Notification.FLAG_INSISTENT) != 0;
                     next.changed = next.popup = next.sound = false;
                     next.sent = true;
                     next.sentAt = System.nanoTime();
@@ -405,9 +497,27 @@ final class HostNotifications {
             if (next == null) {
                 continue;
             }
-            byte[] titled = HostChannel.bytes(title);
-            String answer = engine.exchange(HostChannel.bytes("show " + key + (popup ? " 1" : " 0") + (sound ? " 1 " : " 0 ") + titled.length + "\n"),
-                    titled, HostChannel.bytes(text));
+            boolean own = sound && !HostSounds.windows(tone);  // the host plays it, and Windows is silent
+            byte[][] parts = new byte[labels.size() + 3][];
+            parts[1] = HostChannel.bytes(title);
+            parts[2] = HostChannel.bytes(text);
+            StringBuilder head = new StringBuilder("show " + key + " " + (!popup ? 0 : stays != 0 ? stays : 1) + (sound && !own ? " 1" : " 0"));
+            for (int i = 1; i < parts.length; i++) {
+                if (i > 2) {
+                    parts[i] = HostChannel.bytes(labels.get(i - 3));
+                }
+                head.append(' ').append(parts[i].length);
+            }
+            parts[0] = HostChannel.bytes(head.append('\n').toString());
+            String answer = engine.exchange(parts);
+            if (own && "popup".equals(answer)) {
+                synchronized (LOCK) {
+                    own = posted.contains(next);  // not taken back meanwhile
+                }
+                if (own) {
+                    HostSounds.play(key, tone, attributes, insists);
+                }
+            }
             if ("limited".equals(answer)) {  // later, in its state then
                 synchronized (LOCK) {
                     next.changed = true;
@@ -442,15 +552,26 @@ final class HostNotifications {
         return all;
     }
 
-    // ---- What the user did with one: "clicked <key>", "dismissed <key>".
+    /** Not under {@link #LOCK}: stopping a sound waits for its player. */
+    private static void silence(final int key) {
+        HostActivityLauncher.post(new Runnable() {
+            @Override public void run() {
+                HostSounds.stop(key);
+            }
+        });
+    }
+
+    // ---- What the user did with one: "clicked <key>", "clicked <key> <button>", "dismissed <key>".
 
     private static void answered(String event) {
         final boolean clicked = event.startsWith("clicked ");
+        String[] words = event.split(" ");
+        int button = words.length > 2 ? Integer.parseInt(words[2]) : -1;
         PendingIntent intent = null;
         synchronized (LOCK) {
             Posted p = null;
             for (Posted each : posted) {
-                if (event.endsWith(" " + each.key)) {
+                if (words.length > 1 && words[1].equals(String.valueOf(each.key))) {
                     p = each;
                 }
             }
@@ -460,7 +581,18 @@ final class HostNotifications {
             }
             int flags = p.notification.flags;
             p.sent = false;  // Windows removed it
-            if (clicked) {
+            silence(p.key);
+            if (button >= 0) {
+                intent = button < p.buttons.size() ? p.buttons.get(button) : null;
+                if (intent != null && intent.isActivity()) {
+                    HostTask.asked();
+                }
+                // It stays, as on a phone, unless its app takes it away now.
+                p.changed = p.sent = true;
+                p.sentAt = System.nanoTime();
+                LOCK.notifyAll();
+            } else if (clicked) {
+                p.opens = false;
                 HostTask.asked();
                 intent = p.notification.contentIntent;
                 if ((flags & Notification.FLAG_AUTO_CANCEL) != 0) {
@@ -476,15 +608,11 @@ final class HostNotifications {
                 posted.remove(p);
             }
         }
-        final PendingIntent send = intent;
-        if (send != null) {
+        final PendingIntent chosen = intent;
+        if (chosen != null) {
             HostActivityLauncher.post(new Runnable() {
                 @Override public void run() {
-                    try {
-                        send.send();
-                    } catch (PendingIntent.CanceledException e) {
-                        HostLog.record("notification.intent cancelled");
-                    }
+                    send(chosen);
                 }
             });
         }

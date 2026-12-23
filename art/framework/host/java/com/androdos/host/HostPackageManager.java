@@ -693,8 +693,9 @@ final class HostPackageManager extends IPackageManager.Default {
 
     /**
      * The app's activities for an intent; when it has none for a document
-     * request, the host's document picker (DocumentsUI's role), and for a
-     * permission or role request the host's answer (HostPermissionRequest).
+     * request, the host's document picker (DocumentsUI's role), for a sound
+     * its sound picker, and for a permission or role request the host's answer
+     * (HostPermissionRequest).
      */
     private List<ResolveInfo> activities(Intent intent, String resolvedType, long flags) {
         List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
@@ -713,6 +714,11 @@ final class HostPackageManager extends IPackageManager.Default {
         if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDocumentPicker.handles(intent)) {
             found = new ArrayList<>();
             found.add(HostDocumentPicker.resolveInfo(applicationInfo(0)));
+        }
+        // A sound picker and the sound pages of Settings.
+        if (found.isEmpty() && intent != null && intent.getComponent() == null && HostSoundPicker.handles(intent)) {
+            found = new ArrayList<>();
+            found.add(HostSoundPicker.resolveInfo(applicationInfo(0)));
         }
         // The permission and role requests (PermissionController's role on a device).
         if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDesktop.handles(intent)) {

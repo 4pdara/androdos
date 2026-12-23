@@ -68,6 +68,15 @@ final class HostNotificationManager extends INotificationManager.Default {
         return callingPkg != null && callingPkg.equals(targetPkg);
     }
 
+    /** The permission that lets a notification open a screen of its own (a normal one, for calls and alarms). */
+    private static final String FULL_SCREEN = "android.permission.USE_FULL_SCREEN_INTENT";
+
+    /** {@link HostNotifications} opens it where the app is on the screen, else when its user comes back to it. */
+    @Override
+    public boolean canUseFullScreenIntent(android.content.AttributionSource source) {
+        return HostPermissions.holds(FULL_SCREEN, android.os.Process.myUid());
+    }
+
     // ---- Posting.
 
     @Override
@@ -86,8 +95,10 @@ final class HostNotificationManager extends INotificationManager.Default {
             throw new IllegalArgumentException("null not allowed: pkg=" + pkg + " id=" + id + " notification=" + notification);
         }
         int importance;
-        boolean audible;
-        if (HostActivityLauncher.applicationInfo().targetSdkVersion >= Build.VERSION_CODES.O) {
+        android.net.Uri sound;
+        android.media.AudioAttributes attributes;
+        int target = HostActivityLauncher.applicationInfo().targetSdkVersion;
+        if (target >= Build.VERSION_CODES.O) {
             NotificationChannel channel;
             synchronized (this) {
                 channel = notification.getChannelId() == null ? null : channels.get(notification.getChannelId());
@@ -97,19 +108,24 @@ final class HostNotificationManager extends INotificationManager.Default {
                 return;
             }
             importance = channel.getImportance();
-            audible = channel.getSound() != null;
+            sound = channel.getSound();
+            attributes = channel.getAudioAttributes();
         } else {
             // Before channels: the notification's own priority and sound.
             importance = notification.priority >= Notification.PRIORITY_HIGH ? NotificationManager.IMPORTANCE_HIGH
                     : notification.priority == Notification.PRIORITY_DEFAULT ? NotificationManager.IMPORTANCE_DEFAULT
                     : notification.priority == Notification.PRIORITY_LOW ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_MIN;
-            audible = (notification.defaults & Notification.DEFAULT_SOUND) != 0 || notification.sound != null;
+            sound = (notification.defaults & Notification.DEFAULT_SOUND) != 0
+                    ? android.provider.Settings.System.DEFAULT_NOTIFICATION_URI : notification.sound;
+            attributes = notification.audioAttributes;
         }
         if (importance == NotificationManager.IMPORTANCE_NONE) {
             HostLog.record("notification.channelBlocked");
             return;
         }
-        HostNotifications.post(pkg, opPkg, tag, id, notification, importance, audible, service);
+        boolean opens = notification.fullScreenIntent != null && importance >= NotificationManager.IMPORTANCE_HIGH
+                && (target < Build.VERSION_CODES.Q || HostPermissions.holds(FULL_SCREEN, android.os.Process.myUid()));
+        HostNotifications.post(pkg, opPkg, tag, id, notification, importance, sound, attributes, opens, service);
     }
 
     @Override
@@ -215,6 +231,10 @@ final class HostNotificationManager extends INotificationManager.Default {
                 existing.setName(channel.getName());
                 existing.setDescription(channel.getDescription());
             } else {
+                android.net.Uri[] chosen = HostSounds.ofChannel(channel.getId());
+                if (chosen != null) {
+                    channel.setSound(chosen[0], channel.getAudioAttributes());
+                }
                 channels.put(channel.getId(), channel);
             }
         }
@@ -232,6 +252,15 @@ final class HostNotificationManager extends INotificationManager.Default {
     @Override
     public synchronized NotificationChannel getNotificationChannel(String callingPkg, int userId, String pkg, String channelId) {
         return channelId == null ? null : channels.get(channelId);
+    }
+
+    /** The user chose the sound of a channel ({@link HostSoundPicker}); it holds in later runs too. */
+    synchronized void chooseSound(String channelId, android.net.Uri sound) {
+        NotificationChannel channel = channels.get(channelId);
+        HostSounds.chooseForChannel(channelId, sound);
+        if (channel != null) {
+            channel.setSound(sound, channel.getAudioAttributes() != null ? channel.getAudioAttributes() : Notification.AUDIO_ATTRIBUTES_DEFAULT);
+        }
     }
 
     @Override
