@@ -1,5 +1,21 @@
 # AndroDos — handoff to Codex
 
+## 23 December 2026: state of the runs (beta 8 and beta 9)
+
+- **Beta 8 is commit 5d7ecf3** (the branch went on to beta 9 after it). Its full gate is run
+  51234057699. When it is green: 5d7ecf3 to main, installer with 40 minutes, pins, publish
+  (the owner approved publishing every version that passes).
+- Gate 51215869231 (739ddc4) failed on both hosts in one step only, the Framework probe; the
+  MediaPlayer, recording, speech, system apps, regression and reported apps were green. Cause: the
+  test app's own network check waits two seconds when there is no network, and outlived the runtime
+  that this probe destroys. Not the host's network watch, as 739ddc4 says. Fixed in 5d7ecf3; the
+  Framework probe passed on both hosts in the diagnose run 51234043115.
+- Desktop run 51214892041 (6c42816): green on both hosts with the Setup.
+- **Beta 9** (the branch from 1eeb591): ARM-only apps by translation (docs/ARM-TRANSLATION.md), the
+  shared runtime copy (next section), the store offers ARM-only apps to an engine that translates
+  (369 more), and a broker whose thread Windows holds no longer ends the engine
+  (engine/src/broker_pointer.h). First full gate: 51236357157. Nothing of it has Windows evidence yet.
+
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 
 The owner saw 2 to 12 seconds before an app's window. About 2.4 of 3 seconds in CI passed before
