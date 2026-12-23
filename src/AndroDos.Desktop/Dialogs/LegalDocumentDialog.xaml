@@ -1,6 +1,7 @@
 <Window x:Class="AndroDos.Desktop.Dialogs.LegalDocumentDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
              xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
         Title="AndroDos"
         Width="660"
@@ -9,8 +10,8 @@
         MinHeight="400"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
-        FlowDirection="RightToLeft"
-        xml:lang="he-IL"
+        FlowDirection="{DynamicResource UiFlow}"
+        Language="{DynamicResource UiLanguage}"
         Background="{DynamicResource BgElevatedBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
@@ -41,8 +42,8 @@
                 Padding="0"
                 IsCancel="True"
                 Click="Close_Click"
-                ToolTip="סגור (Esc)"
-                AutomationProperties.Name="סגור חלון מסמך">
+                ToolTip="{l:Text CloseEscTip}"
+                AutomationProperties.Name="{l:Text LegalCloseWindowName}">
           <Viewbox Width="14" Height="14" FlowDirection="LeftToRight">
             <Path Data="{StaticResource IconClose}"
                   Width="24"
@@ -81,7 +82,7 @@
                AcceptsReturn="True"
                VerticalScrollBarVisibility="Disabled"
                Padding="0"
-               AutomationProperties.Name="תוכן המסמך" />
+               AutomationProperties.Name="{l:Text LegalBodyName}" />
     </ScrollViewer>
 
     <!-- Footer -->
@@ -92,22 +93,22 @@
             Padding="22,14">
       <StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-        <Button Content="סגור"
+        <Button Content="{l:Text Close}"
                 Style="{StaticResource PrimarySmallButtonStyle}"
                 IsCancel="True"
                 Click="Close_Click"
-                AutomationProperties.Name="סגור מסמך" />
+                AutomationProperties.Name="{l:Text LegalCloseName}" />
         <!-- Only on the terms of use -->
         <Button x:Name="LicencesButton"
-                Content="רישיונות קוד פתוח"
+                Content="{l:Text OpenSourceLicences}"
                 Style="{StaticResource SecondarySmallButtonStyle}"
                 Margin="10,0,0,0"
                 Visibility="Collapsed"
                 Click="Licences_Click"
-                AutomationProperties.Name="רישיונות קוד פתוח"
-                AutomationProperties.HelpText="פותח חלון עם הרכיבים והרישיונות שלהם" />
+                AutomationProperties.Name="{l:Text OpenSourceLicences}"
+                AutomationProperties.HelpText="{l:Text LicencesHelp}" />
       </StackPanel>
-          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
+          <TextBlock Text="{l:Text Copyright}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="{l:Text Copyright}" />
       </StackPanel>
     </Border>
   </Grid>

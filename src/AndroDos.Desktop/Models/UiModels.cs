@@ -72,7 +72,17 @@ public sealed class DesktopPreferences
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
     /// <summary>The version whose list of changes was shown last (or that was installed first).</summary>
     public string? LastSeenVersion { get; set; }
-    public string Language { get; set; } = "he";
+    /// <summary>"he", "en" or "fr" once the user chose; null: the language of Windows. Files from before there was a choice
+    /// have "he" in them, so whoever used AndroDos in Hebrew keeps it.</summary>
+    [JsonPropertyName("Language")]
+    public string? ChosenLanguage { get; set; }
+    /// <summary>The language in use: "he", "en" or "fr".</summary>
+    [JsonIgnore]
+    public string Language
+    {
+        get => UiLanguages.Code(UiLanguages.Choose(ChosenLanguage, UiLanguages.Windows));
+        set => ChosenLanguage = value;
+    }
     public bool FirstRunCompleted { get; set; }
     public bool DefaultStoragePermission { get; set; } = true;
     public bool DefaultNetworkPermission { get; set; } = true;
@@ -133,8 +143,8 @@ public sealed class AppCardItem : INotifyPropertyChanged
     /// <summary>The badge's words: "עובד טוב" (your mark), "נבדק ועובד" (the list), "לא נבדק עדיין"...</summary>
     public string StatusText => CompatibilityText.Label(Compatibility);
     public string StatusSourceText => CompatibilityText.Source(Compatibility);
-    public string MarkAutomationName => $"סימון תאימות עבור {DisplayName}. מצב נוכחי: {StatusText}, {StatusSourceText}. לחצו כדי לסמן";
-    public string MarkToolTip => $"{StatusText} ({StatusSourceText}). לחצו כדי לסמן אם האפליקציה עובדת.";
+    public string MarkAutomationName => Strings.CardMarkName(DisplayName, StatusText, StatusSourceText);
+    public string MarkToolTip => Strings.CardMarkTip(StatusText, StatusSourceText);
     public ImageSource? Icon { get; }
     public bool HasIcon => Icon is not null;
     public string MonogramLetter { get; }
@@ -153,9 +163,9 @@ public sealed class AppCardItem : INotifyPropertyChanged
     /// <summary>What the list is ordered by, on the card, so that the order explains itself; nothing for the order by name.</summary>
     public string SortNote => shownSort.Key switch
     {
-        AppSortKey.Installed => "הותקנה ב־" + FormatHelper.FormatHebrewDate(App.InstalledAt),
-        AppSortKey.LastUsed => LastUsed is { } used ? "נפתחה ב־" + FormatHelper.FormatHebrewDate(used) : "עוד לא נפתחה",
-        AppSortKey.Size => TotalBytes is { } bytes ? FormatHelper.FormatBytes(bytes) + " עם הנתונים" : "",
+        AppSortKey.Installed => Strings.InstalledOn(FormatHelper.FormatDate(App.InstalledAt)),
+        AppSortKey.LastUsed => LastUsed is { } used ? Strings.OpenedOn(FormatHelper.FormatDate(used)) : Strings.NeverOpened,
+        AppSortKey.Size => TotalBytes is { } bytes ? Strings.SizeWithData(FormatHelper.FormatBytes(bytes)) : "",
         _ => ""
     };
     public bool HasSortNote => SortNote.Length > 0;
@@ -203,21 +213,21 @@ public sealed class AppCardItem : INotifyPropertyChanged
         }
     }
 
-    public string OpenAutomationName => $"פתח את {DisplayName}";
-    public string DetailsAutomationName => $"פתח פרטים עבור {DisplayName}";
-    public string ReportAutomationName => $"דווח על תקלה ב־{DisplayName}";
-    public string MoreAutomationName => $"פעולות נוספות עבור {DisplayName}";
+    public string OpenAutomationName => Strings.OpenNamed(DisplayName);
+    public string DetailsAutomationName => Strings.DetailsNamed(DisplayName);
+    public string ReportAutomationName => Strings.ReportNamed(DisplayName);
+    public string MoreAutomationName => Strings.MoreNamed(DisplayName);
     /// <summary>The same when pinned: a screen reader adds "pressed" or "not pressed" by itself.</summary>
-    public string PinAutomationName => $"הצמד לראש הרשימה את {DisplayName}";
+    public string PinAutomationName => Strings.PinNamed(DisplayName);
     /// <summary>What the card shows besides the name, for a screen reader that stands on it.</summary>
-    public string Details => string.Join(", ", new[] { IsRunning ? "פועל כעת" : "", StatusText, "גרסה " + VersionText, ApkSizeText, SortNote }.Where(x => x.Length > 0));
+    public string Details => string.Join(", ", new[] { IsRunning ? Strings.StatusRunning : "", StatusText, Strings.VersionNamed(VersionText), ApkSizeText, SortNote }.Where(x => x.Length > 0));
     /// <summary>The same for an app shown as an icon, where the pin has no button of its own.</summary>
-    public string IconDetails => (IsPinned ? "מוצמד לראש הרשימה, " : "") + Details;
+    public string IconDetails => IsPinned ? Strings.PinnedNamed(Details) : Details;
     public string IconToolTip => DisplayName + "\n" + IconDetails;
     public override string ToString() => DisplayName;
     public string PinToolTip => IsPinned
-        ? "מוצמד לראש הרשימה — לחצו להסרת הצמדה"
-        : "הצמד לראש הרשימה";
+        ? Strings.PinnedTip
+        : Strings.PinTip;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -238,27 +248,27 @@ public static class CompatibilityText
 
     public static string Label(EffectiveCompatibility compatibility) => (compatibility.Origin, compatibility.Mark) switch
     {
-        (CompatOrigin.User, AppMark.Works) => "עובד טוב",
-        (CompatOrigin.User, AppMark.Partial) => "עובד חלקית",
-        (CompatOrigin.User, AppMark.Broken) => "לא עובד",
-        (CompatOrigin.List, AppMark.Works) => "נבדק ועובד",
-        (CompatOrigin.List, AppMark.Partial) => "עובד חלקית",
-        _ => "לא נבדק עדיין"
+        (CompatOrigin.User, AppMark.Works) => Strings.StatusWorksWell,
+        (CompatOrigin.User, AppMark.Partial) => Strings.StatusPartial,
+        (CompatOrigin.User, AppMark.Broken) => Strings.StatusBroken,
+        (CompatOrigin.List, AppMark.Works) => Strings.StatusTestedWorks,
+        (CompatOrigin.List, AppMark.Partial) => Strings.StatusPartial,
+        _ => Strings.StatusUntested
     };
 
     public static string Source(EffectiveCompatibility compatibility) => compatibility.Origin switch
     {
-        CompatOrigin.User => "הסימון שלך",
-        CompatOrigin.List when compatibility.Entry?.Source == CompatSource.Ci => "מרשימת התאימות: נבדק בבדיקות האוטומטיות של AndroDos",
-        CompatOrigin.List => "מרשימת התאימות: לפי דיווחי משתמשים",
-        _ => "אין סימון ואין נתון ברשימת התאימות"
+        CompatOrigin.User => Strings.SourceYourMark,
+        CompatOrigin.List when compatibility.Entry?.Source == CompatSource.Ci => Strings.SourceTested,
+        CompatOrigin.List => Strings.SourceReports,
+        _ => Strings.SourceNone
     };
 
     public static string MarkLabel(AppMark mark) => mark switch
     {
-        AppMark.Works => "עובד טוב",
-        AppMark.Partial => "עובד חלקית",
-        _ => "לא עובד"
+        AppMark.Works => Strings.StatusWorksWell,
+        AppMark.Partial => Strings.StatusPartial,
+        _ => Strings.StatusBroken
     };
 
     public static StatusPillKind PillOf(CompatibilityStatus status) => status switch

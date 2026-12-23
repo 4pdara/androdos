@@ -56,6 +56,9 @@ string Fixture(string root, params string[] names)
     }
     return path;
 }
+// The tests of what the program says were written in Hebrew; LanguageTests goes through all three languages.
+UiLanguages.Use(UiLanguage.Hebrew);
+LanguageTests.Add(Test);
 var temporary = Path.Combine(Path.GetTempPath(), "AndroDos-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);
 // F-Droid's own signed entry.jar of 20 December 2026 (f-droid.org/repo/entry.jar), as served.

@@ -29,7 +29,7 @@ public partial class MainWindow
         {
             prefs.AppsLook = look;
             prefsStore.Save(prefs);
-            StatusText.Text = look == AppsLook.Icons ? "האפליקציות מוצגות כסמלים." : "האפליקציות מוצגות ככרטיסים.";
+            StatusText.Text = look == AppsLook.Icons ? Strings.LookIconsShown : Strings.LookCardsShown;
         };
     }
 
@@ -85,7 +85,7 @@ public partial class MainWindow
         var first = library.Apps.Count > 0 ? library.Apps[0].Id : null;
         AppsPage.SetArrangement(AppSort.Of(AppSortKey.Installed), AppsLook.Cards);
         await Task.Delay(150);
-        var note = first is null || AccessibilityAudit.Within<System.Windows.Controls.TextBlock>(AppsPage.CardFor(first)!).Any(x => x.IsVisible && x.Text.Contains("הותקנה ב־", StringComparison.Ordinal));
+        var note = first is null || AccessibilityAudit.Within<System.Windows.Controls.TextBlock>(AppsPage.CardFor(first)!).Any(x => x.IsVisible && x.Text.Contains(Strings.InstalledOn("").Trim(), StringComparison.Ordinal));
         Capture(smokeOutput + ".sorted.png");
         AppsPage.SetArrangement(default, AppsLook.Icons);
         await Task.Delay(150);

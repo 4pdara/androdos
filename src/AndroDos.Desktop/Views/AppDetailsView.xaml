@@ -1,6 +1,7 @@
 <UserControl x:Class="AndroDos.Desktop.Views.AppDetailsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
              xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
              SizeChanged="OnViewSizeChanged">
   <ScrollViewer VerticalScrollBarVisibility="Auto"
@@ -16,9 +17,9 @@
               HorizontalAlignment="Left"
               Margin="0,0,0,14"
               Click="BackButton_Click"
-              ToolTip="חזרה לרשימת האפליקציות (Alt+Right)"
-              AutomationProperties.Name="חזרה לאפליקציות">
-        <TextBlock Text="→ חזרה לאפליקציות"
+              ToolTip="{l:Text BackToAppsTip}"
+              AutomationProperties.Name="{l:Text BackToApps}">
+        <TextBlock Text="{l:Text BackToAppsArrow}"
                    FontWeight="SemiBold"
                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
       </Button>
@@ -78,7 +79,7 @@
               <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
                 <TextBlock x:Name="PackageIdMeta" Style="{StaticResource MonoTextStyle}" Foreground="{DynamicResource TextMutedBrush}" />
                 <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
-                <TextBlock Text="גרסה " Style="{StaticResource CaptionTextStyle}" />
+                <TextBlock Text="{l:Text VersionLabel}" Style="{StaticResource CaptionTextStyle}" />
                 <TextBlock x:Name="VersionMeta" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
                 <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
                 <TextBlock x:Name="SizeMeta" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
@@ -92,11 +93,11 @@
 
           <!-- Primary & Secondary Hero Actions -->
           <WrapPanel Orientation="Horizontal">
-            <Button Content="פתח"
+            <Button Content="{l:Text Open}"
                     Style="{StaticResource PrimaryButtonStyle}"
                     Margin="0,0,8,6"
                     Click="Launch_Click"
-                    AutomationProperties.Name="פתח את האפליקציה" />
+                    AutomationProperties.Name="{l:Text OpenApp}" />
             <ToggleButton x:Name="PinToggle"
                           Style="{StaticResource CardPinToggleStyle}"
                           MinHeight="38"
@@ -104,8 +105,8 @@
                           FontSize="14"
                           Margin="0,0,8,6"
                           Click="PinToggle_Click"
-                          AutomationProperties.Name="הצמד לראש הרשימה">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          AutomationProperties.Name="{l:Text PinToTop}">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="16" Height="16" Margin="0,0,7,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconPin}"
                         Width="24"
@@ -117,15 +118,15 @@
                         StrokeLineJoin="Round" />
                 </Viewbox>
                 <TextBlock x:Name="PinToggleLabel"
-                           Text="הצמד לראש הרשימה"
+                           Text="{l:Text PinToTop}"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
-              </StackPanel>
+              </DockPanel>
             </ToggleButton>
             <Button x:Name="ReportButton" Style="{StaticResource SecondaryButtonStyle}"
                     Margin="0,0,8,6"
                     Click="Report_Click"
-                    AutomationProperties.Name="דווח על תקלה באפליקציה זו">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    AutomationProperties.Name="{l:Text ReportThisAppName}">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="15" Height="15" Margin="0,0,7,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconStatusPartial}"
                         Width="24"
@@ -136,15 +137,15 @@
                         StrokeEndLineCap="Round"
                         StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="דווח על תקלה"
+                <TextBlock Text="{l:Text ReportAProblem}"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-              </StackPanel>
+              </DockPanel>
             </Button>
-            <Button x:Name="RemoveButton" Content="הסר מהספרייה"
+            <Button x:Name="RemoveButton" Content="{l:Text RemoveFromLibrary}"
                     Style="{StaticResource DangerSubtleButtonStyle}"
                     Margin="0,0,0,6"
                     Click="Remove_Click"
-                    AutomationProperties.Name="הסר מהספרייה את האפליקציה" />
+                    AutomationProperties.Name="{l:Text RemoveFromLibraryName}" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -157,12 +158,12 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="מצב תאימות" Style="{StaticResource TitleSectionTextStyle}" VerticalAlignment="Center" />
+            <TextBlock Text="{l:Text CompatibilityTitle}" Style="{StaticResource TitleSectionTextStyle}" VerticalAlignment="Center" />
             <Button Grid.Column="1"
-                    Content="דווח על בעיה"
+                    Content="{l:Text ReportCompatibility}"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Click="Report_Click"
-                    AutomationProperties.Name="דווח על בעיה בתאימות" />
+                    AutomationProperties.Name="{l:Text ReportCompatibilityName}" />
           </Grid>
 
           <Border Background="{DynamicResource StatusUntestedBgBrush}"
@@ -178,12 +179,12 @@
 
           <!-- The user's own mark: it wins over the compatibility list. Arrow keys move between the choices. -->
           <TextBlock x:Name="MarkGroupLabel"
-                     Text="איך האפליקציה עובדת אצלך?"
+                     Text="{l:Text HowDoesItWork}"
                      Style="{StaticResource BodyStrongTextStyle}"
                      Margin="0,14,0,8" />
           <WrapPanel x:Name="MarkChoicesPanel"
                      Orientation="Horizontal"
-                     AutomationProperties.Name="הסימון שלך לאפליקציה"
+                     AutomationProperties.Name="{l:Text YourMarkForApp}"
                      AutomationProperties.LabeledBy="{Binding ElementName=MarkGroupLabel}">
             <RadioButton x:Name="MarkWorksRadio"
                          GroupName="AppMarkChoice"
@@ -191,13 +192,13 @@
                          Margin="0,0,7,8"
                          Checked="MarkRadio_Checked"
                          AutomationProperties.AutomationId="DetailsMarkWorks"
-                         AutomationProperties.Name="סמן: עובד טוב">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                         AutomationProperties.Name="{l:Text MarkWorksName}">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="14" Height="14" Margin="0,0,5,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconStatusWorks}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="עובד טוב" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-              </StackPanel>
+                <TextBlock Text="{l:Text MarkWorks}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+              </DockPanel>
             </RadioButton>
             <RadioButton x:Name="MarkPartialRadio"
                          GroupName="AppMarkChoice"
@@ -205,13 +206,13 @@
                          Margin="0,0,7,8"
                          Checked="MarkRadio_Checked"
                          AutomationProperties.AutomationId="DetailsMarkPartial"
-                         AutomationProperties.Name="סמן: עובד חלקית">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                         AutomationProperties.Name="{l:Text MarkPartialName}">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="14" Height="14" Margin="0,0,5,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconStatusPartial}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="עובד חלקית" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-              </StackPanel>
+                <TextBlock Text="{l:Text MarkPartial}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+              </DockPanel>
             </RadioButton>
             <RadioButton x:Name="MarkBrokenRadio"
                          GroupName="AppMarkChoice"
@@ -219,13 +220,13 @@
                          Margin="0,0,7,8"
                          Checked="MarkRadio_Checked"
                          AutomationProperties.AutomationId="DetailsMarkBroken"
-                         AutomationProperties.Name="סמן: לא עובד">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                         AutomationProperties.Name="{l:Text MarkBrokenName}">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="14" Height="14" Margin="0,0,5,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconStatusBroken}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="לא עובד" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-              </StackPanel>
+                <TextBlock Text="{l:Text MarkBroken}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+              </DockPanel>
             </RadioButton>
             <RadioButton x:Name="MarkNoneRadio"
                          GroupName="AppMarkChoice"
@@ -233,31 +234,31 @@
                          Margin="0,0,7,8"
                          Checked="MarkRadio_Checked"
                          AutomationProperties.AutomationId="DetailsMarkNone"
-                         AutomationProperties.Name="ללא סימון (נקה את הסימון)">
-              <TextBlock Text="ללא סימון" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                         AutomationProperties.Name="{l:Text MarkNoneName}">
+              <TextBlock Text="{l:Text MarkNone}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
             </RadioButton>
           </WrapPanel>
-          <TextBlock Text="הסימון נשמר רק במחשב שלך וקובע את התג בספרייה. הוא גובר על רשימת התאימות."
+          <TextBlock Text="{l:Text MarkExplanation}"
                      Style="{StaticResource CaptionTextStyle}"
                      TextWrapping="Wrap"
                      Margin="0,0,0,0" />
           <Button x:Name="SendWorksReportButton"
-                  Content="שלח דיווח &quot;עובד&quot;…"
+                  Content="{l:Text SendWorksReport}"
                   Style="{StaticResource SecondarySmallButtonStyle}"
                   HorizontalAlignment="Left"
                   Margin="0,12,0,0"
                   Visibility="Collapsed"
                   Click="SendWorksReport_Click"
-                  ToolTip="דיווח קצר לצוות AndroDos. לפני השליחה יוצג בדיוק מה נשלח."
-                  AutomationProperties.Name="שלח דיווח ״עובד״ קצר" />
+                  ToolTip="{l:Text SendWorksReportTip}"
+                  AutomationProperties.Name="{l:Text SendWorksReportName}" />
         </StackPanel>
       </Border>
 
       <!-- Permissions & Engine Capabilities Card -->
       <Border x:Name="PermissionsCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>
-          <TextBlock Text="הרשאות האפליקציה ובידוד" Style="{StaticResource TitleSectionTextStyle}" />
-          <TextBlock Text="הרשאות הרשת נקבעות ישירות לפי המניפסט המאומת של ה־APK ונאכפות על ידי Windows AppContainer. על ההתראות, המיקרופון, המיקום והמצלמה מחליטים אתם, לכל אפליקציה בנפרד."
+          <TextBlock Text="{l:Text PermissionsTitle}" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock Text="{l:Text PermissionsText}"
                      TextWrapping="Wrap"
                      Style="{StaticResource CaptionTextStyle}"
                      Margin="0,4,0,14" />
@@ -275,10 +276,10 @@
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="אחסון מבודד" FontWeight="SemiBold" />
-              <TextBlock Text="גישה לתיקיית הנתונים המבודדת של האפליקציה בלבד (ללא גישה לשאר קובצי המחשב)." Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
+              <TextBlock Text="{l:Text IsolatedStorage}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text IsolatedStorageText}" Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
             </StackPanel>
-            <controls:StatusPill Grid.Column="2" Kind="Works" CustomText="פעיל" VerticalAlignment="Center" Margin="10,0,0,0" />
+            <controls:StatusPill Grid.Column="2" Kind="Works" CustomText="{l:Text PillActive}" VerticalAlignment="Center" Margin="10,0,0,0" />
           </Grid>
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
@@ -296,7 +297,7 @@
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="רשת (אינטרנט)" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text NetworkInternet}" FontWeight="SemiBold" />
               <TextBlock x:Name="NetworkPermCaption" Style="{StaticResource CaptionTextStyle}" Margin="0,2,0,0" />
             </StackPanel>
             <controls:StatusPill x:Name="NetworkPermPill" Grid.Column="2" Kind="Info" VerticalAlignment="Center" Margin="10,0,0,0" />
@@ -316,12 +317,12 @@
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="NotificationAccessLabel" Text="התראות" FontWeight="SemiBold" />
+              <TextBlock x:Name="NotificationAccessLabel" Text="{l:Text Notifications}" FontWeight="SemiBold" />
               <TextBlock x:Name="NotificationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="NotificationAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
-                         AutomationProperties.Name="התראות האפליקציה"
+                         AutomationProperties.Name="{l:Text NotificationsGroupName}"
                          AutomationProperties.LabeledBy="{Binding ElementName=NotificationAccessLabel}">
                 <RadioButton x:Name="NotificationsAskRadio"
                              GroupName="AppNotificationAccess"
@@ -329,9 +330,9 @@
                              Margin="0,0,7,4"
                              Checked="NotificationRadio_Checked"
                              AutomationProperties.AutomationId="DetailsNotificationsAsk"
-                             AutomationProperties.Name="התראות: לשאול"
-                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש להציג התראות">
-                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text NotificationsAskName}"
+                             AutomationProperties.HelpText="{l:Text NotificationsAskHelp}">
+                  <TextBlock Text="{l:Text ChoiceAsk}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="NotificationsAllowedRadio"
                              GroupName="AppNotificationAccess"
@@ -339,9 +340,9 @@
                              Margin="0,0,7,4"
                              Checked="NotificationRadio_Checked"
                              AutomationProperties.AutomationId="DetailsNotificationsAllowed"
-                             AutomationProperties.Name="התראות: מותר"
-                             AutomationProperties.HelpText="האפליקציה יכולה להציג התראות ב־Windows כשהיא פועלת">
-                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text NotificationsAllowName}"
+                             AutomationProperties.HelpText="{l:Text NotificationsAllowHelp}">
+                  <TextBlock Text="{l:Text ChoiceAllow}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="NotificationsDeniedRadio"
                              GroupName="AppNotificationAccess"
@@ -349,9 +350,9 @@
                              Margin="0,0,7,4"
                              Checked="NotificationRadio_Checked"
                              AutomationProperties.AutomationId="DetailsNotificationsDenied"
-                             AutomationProperties.Name="התראות: חסום"
-                             AutomationProperties.HelpText="האפליקציה לא תציג התראות ולא תישאל שוב">
-                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text NotificationsBlockName}"
+                             AutomationProperties.HelpText="{l:Text NotificationsBlockHelp}">
+                  <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
               </WrapPanel>
             </StackPanel>
@@ -371,12 +372,12 @@
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="MicrophoneAccessLabel" Text="מיקרופון" FontWeight="SemiBold" />
+              <TextBlock x:Name="MicrophoneAccessLabel" Text="{l:Text Microphone}" FontWeight="SemiBold" />
               <TextBlock x:Name="MicrophoneAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="MicrophoneAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
-                         AutomationProperties.Name="גישת האפליקציה: מיקרופון"
+                         AutomationProperties.Name="{l:Text MicrophoneGroupName}"
                          AutomationProperties.LabeledBy="{Binding ElementName=MicrophoneAccessLabel}">
                 <RadioButton x:Name="MicrophoneAskRadio"
                              GroupName="AppMicrophoneAccess"
@@ -384,9 +385,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsMicrophoneAsk"
-                             AutomationProperties.Name="מיקרופון: לשאול"
-                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש">
-                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text MicrophoneAskName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAskHelp}">
+                  <TextBlock Text="{l:Text ChoiceAsk}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="MicrophoneAllowedRadio"
                              GroupName="AppMicrophoneAccess"
@@ -394,9 +395,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsMicrophoneAllowed"
-                             AutomationProperties.Name="מיקרופון: מותר"
-                             AutomationProperties.HelpText="האפליקציה יכולה להשתמש בזה כשהיא פועלת">
-                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text MicrophoneAllowName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAllowHelp}">
+                  <TextBlock Text="{l:Text ChoiceAllow}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="MicrophoneDeniedRadio"
                              GroupName="AppMicrophoneAccess"
@@ -404,9 +405,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsMicrophoneDenied"
-                             AutomationProperties.Name="מיקרופון: חסום"
-                             AutomationProperties.HelpText="האפליקציה לא תקבל גישה ולא תישאל שוב">
-                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text MicrophoneBlockName}"
+                             AutomationProperties.HelpText="{l:Text DeviceBlockHelp}">
+                  <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
               </WrapPanel>
             </StackPanel>
@@ -426,12 +427,12 @@
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="LocationAccessLabel" Text="מיקום" FontWeight="SemiBold" />
+              <TextBlock x:Name="LocationAccessLabel" Text="{l:Text Location}" FontWeight="SemiBold" />
               <TextBlock x:Name="LocationAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="LocationAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
-                         AutomationProperties.Name="גישת האפליקציה: מיקום"
+                         AutomationProperties.Name="{l:Text LocationGroupName}"
                          AutomationProperties.LabeledBy="{Binding ElementName=LocationAccessLabel}">
                 <RadioButton x:Name="LocationAskRadio"
                              GroupName="AppLocationAccess"
@@ -439,9 +440,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsLocationAsk"
-                             AutomationProperties.Name="מיקום: לשאול"
-                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש">
-                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text LocationAskName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAskHelp}">
+                  <TextBlock Text="{l:Text ChoiceAsk}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="LocationAllowedRadio"
                              GroupName="AppLocationAccess"
@@ -449,9 +450,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsLocationAllowed"
-                             AutomationProperties.Name="מיקום: מותר"
-                             AutomationProperties.HelpText="האפליקציה יכולה להשתמש בזה כשהיא פועלת">
-                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text LocationAllowName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAllowHelp}">
+                  <TextBlock Text="{l:Text ChoiceAllow}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="LocationDeniedRadio"
                              GroupName="AppLocationAccess"
@@ -459,9 +460,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsLocationDenied"
-                             AutomationProperties.Name="מיקום: חסום"
-                             AutomationProperties.HelpText="האפליקציה לא תקבל גישה ולא תישאל שוב">
-                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text LocationBlockName}"
+                             AutomationProperties.HelpText="{l:Text DeviceBlockHelp}">
+                  <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
               </WrapPanel>
             </StackPanel>
@@ -481,12 +482,12 @@
               </Viewbox>
             </Border>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="CameraAccessLabel" Text="מצלמה" FontWeight="SemiBold" />
+              <TextBlock x:Name="CameraAccessLabel" Text="{l:Text Camera}" FontWeight="SemiBold" />
               <TextBlock x:Name="CameraAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
               <WrapPanel x:Name="CameraAccessChoices"
                          Orientation="Horizontal"
                          Margin="0,8,0,0"
-                         AutomationProperties.Name="גישת האפליקציה: מצלמה"
+                         AutomationProperties.Name="{l:Text CameraGroupName}"
                          AutomationProperties.LabeledBy="{Binding ElementName=CameraAccessLabel}">
                 <RadioButton x:Name="CameraAskRadio"
                              GroupName="AppCameraAccess"
@@ -494,9 +495,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsCameraAsk"
-                             AutomationProperties.Name="מצלמה: לשאול"
-                             AutomationProperties.HelpText="AndroDos ישאל אותך כשהאפליקציה תבקש">
-                  <TextBlock Text="לשאול" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text CameraAskName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAskHelp}">
+                  <TextBlock Text="{l:Text ChoiceAsk}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="CameraAllowedRadio"
                              GroupName="AppCameraAccess"
@@ -504,9 +505,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsCameraAllowed"
-                             AutomationProperties.Name="מצלמה: מותר"
-                             AutomationProperties.HelpText="האפליקציה יכולה להשתמש בזה כשהיא פועלת">
-                  <TextBlock Text="מותר" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text CameraAllowName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAllowHelp}">
+                  <TextBlock Text="{l:Text ChoiceAllow}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
                 <RadioButton x:Name="CameraDeniedRadio"
                              GroupName="AppCameraAccess"
@@ -514,9 +515,9 @@
                              Margin="0,0,7,4"
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsCameraDenied"
-                             AutomationProperties.Name="מצלמה: חסום"
-                             AutomationProperties.HelpText="האפליקציה לא תקבל גישה ולא תישאל שוב">
-                  <TextBlock Text="חסום" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                             AutomationProperties.Name="{l:Text CameraBlockName}"
+                             AutomationProperties.HelpText="{l:Text DeviceBlockHelp}">
+                  <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
               </WrapPanel>
             </StackPanel>
@@ -527,24 +528,24 @@
       <!-- Per-App Graphics Override -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>
-          <TextBlock Text="גרפיקה והפעלה" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <TextBlock Text="{l:Text GraphicsAndLaunch}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" MaxWidth="440" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
-              <TextBlock Text="מצב גרפיקה לאפליקציה זו" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
+              <TextBlock Text="{l:Text AppGraphics}" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
               <ComboBox x:Name="GraphicsOverrideCombo"
                         SelectionChanged="GraphicsOverrideCombo_SelectionChanged"
-                        AutomationProperties.Name="מצב גרפיקה לאפליקציה זו"
+                        AutomationProperties.Name="{l:Text AppGraphics}"
                         AutomationProperties.HelpText="{Binding Text, ElementName=GraphicsOverrideNote}">
-                <ComboBoxItem Content="לפי הגדרת המערכת" Tag="SystemDefault" />
-                <ComboBoxItem Content="GPU אוטומטי" Tag="GpuAuto" />
-                <ComboBoxItem Content="ציור תוכנה (CPU) — מצב תאימות" Tag="SoftwareCpu" />
+                <ComboBoxItem Content="{l:Text GraphicsAsSystem}" Tag="SystemDefault" />
+                <ComboBoxItem Content="{l:Text GpuAutomatic}" Tag="GpuAuto" />
+                <ComboBoxItem Content="{l:Text GraphicsSoftwareCompat}" Tag="SoftwareCpu" />
               </ComboBox>
               <TextBlock x:Name="GraphicsOverrideNote"
-                         Text="״לפי הגדרת המערכת״ הוא מה שבחרתם במסך ההגדרות. ב״GPU אוטומטי״ הציור עובר לכרטיס המסך רק אחרי בדיקה קצרה, ואם היא נכשלת הוא נעשה בתוכנה (CPU). הבחירה חלה בפתיחה הבאה של האפליקציה."
+                         Text="{l:Text AppGraphicsText}"
                          TextWrapping="Wrap"
                          Style="{StaticResource CaptionTextStyle}"
                          Margin="0,6,0,0" />
@@ -557,14 +558,14 @@
            the explanation below is announced when the choice changes. -->
       <Border x:Name="WindowModeCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>
-          <TextBlock x:Name="WindowModeGroupLabel" Text="גודל החלון" Style="{StaticResource TitleSectionTextStyle}" />
-          <TextBlock Text="איך נפתח החלון של האפליקציה. הגדלים מותאמים לקנה המידה של המסך ונשארים בתוך שטח העבודה שלו. השינוי חל בפתיחה הבאה של האפליקציה."
+          <TextBlock x:Name="WindowModeGroupLabel" Text="{l:Text WindowSize}" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock Text="{l:Text WindowSizeText}"
                      Style="{StaticResource CaptionTextStyle}"
                      TextWrapping="Wrap"
                      Margin="0,4,0,12" />
           <WrapPanel x:Name="WindowModeChoicesPanel"
                      Orientation="Horizontal"
-                     AutomationProperties.Name="גודל החלון של האפליקציה"
+                     AutomationProperties.Name="{l:Text WindowSizeGroupName}"
                      AutomationProperties.LabeledBy="{Binding ElementName=WindowModeGroupLabel}">
             <RadioButton x:Name="WindowAutoRadio"
                          GroupName="AppWindowModeChoice"
@@ -572,9 +573,9 @@
                          Margin="0,0,7,8"
                          Checked="WindowModeRadio_Checked"
                          AutomationProperties.AutomationId="DetailsWindowAutomatic"
-                         AutomationProperties.Name="גודל החלון: אוטומטי"
-                         AutomationProperties.HelpText="חלון בגודל טלפון, לאורך או לרוחב לפי האפליקציה">
-              <TextBlock Text="אוטומטי" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                         AutomationProperties.Name="{l:Text WindowAutoName}"
+                         AutomationProperties.HelpText="{l:Text WindowAutoHelp}">
+              <TextBlock Text="{l:Text WindowAuto}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
             </RadioButton>
             <RadioButton x:Name="WindowPhoneRadio"
                          GroupName="AppWindowModeChoice"
@@ -582,9 +583,9 @@
                          Margin="0,0,7,8"
                          Checked="WindowModeRadio_Checked"
                          AutomationProperties.AutomationId="DetailsWindowPhone"
-                         AutomationProperties.Name="גודל החלון: טלפון"
-                         AutomationProperties.HelpText="חלון לאורך, 412 על 915 dp">
-              <TextBlock Text="טלפון" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                         AutomationProperties.Name="{l:Text WindowPhoneName}"
+                         AutomationProperties.HelpText="{l:Text WindowPhoneHelp}">
+              <TextBlock Text="{l:Text WindowPhone}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
             </RadioButton>
             <RadioButton x:Name="WindowTabletRadio"
                          GroupName="AppWindowModeChoice"
@@ -592,9 +593,9 @@
                          Margin="0,0,7,8"
                          Checked="WindowModeRadio_Checked"
                          AutomationProperties.AutomationId="DetailsWindowTablet"
-                         AutomationProperties.Name="גודל החלון: טאבלט"
-                         AutomationProperties.HelpText="חלון לרוחב, 1280 על 800 dp">
-              <TextBlock Text="טאבלט" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                         AutomationProperties.Name="{l:Text WindowTabletName}"
+                         AutomationProperties.HelpText="{l:Text WindowTabletHelp}">
+              <TextBlock Text="{l:Text WindowTablet}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
             </RadioButton>
             <RadioButton x:Name="WindowRegularRadio"
                          GroupName="AppWindowModeChoice"
@@ -602,9 +603,9 @@
                          Margin="0,0,7,8"
                          Checked="WindowModeRadio_Checked"
                          AutomationProperties.AutomationId="DetailsWindowRegular"
-                         AutomationProperties.Name="גודל החלון: חלון רגיל"
-                         AutomationProperties.HelpText="1280 על 800 dp, במקום ש־Windows בוחרת">
-              <TextBlock Text="חלון רגיל" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                         AutomationProperties.Name="{l:Text WindowRegularName}"
+                         AutomationProperties.HelpText="{l:Text WindowRegularHelp}">
+              <TextBlock Text="{l:Text WindowRegular}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
             </RadioButton>
             <RadioButton x:Name="WindowFullScreenRadio"
                          GroupName="AppWindowModeChoice"
@@ -612,9 +613,9 @@
                          Margin="0,0,7,8"
                          Checked="WindowModeRadio_Checked"
                          AutomationProperties.AutomationId="DetailsWindowFullScreen"
-                         AutomationProperties.Name="גודל החלון: מסך מלא"
-                         AutomationProperties.HelpText="כל המסך בלי מסגרת, סוגרים עם Alt+F4">
-              <TextBlock Text="מסך מלא" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                         AutomationProperties.Name="{l:Text WindowFullName}"
+                         AutomationProperties.HelpText="{l:Text WindowFullHelp}">
+              <TextBlock Text="{l:Text WindowFull}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
             </RadioButton>
           </WrapPanel>
           <TextBlock x:Name="WindowModeExplanationText"
@@ -637,13 +638,13 @@
                        Margin="0,0,12,0" />
             <Button x:Name="ResetWindowButton"
                     Grid.Column="1"
-                    Content="חזרה לגודל של המצב"
+                    Content="{l:Text WindowReset}"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     VerticalAlignment="Center"
                     Click="ResetWindow_Click"
-                    ToolTip="מוחק את הגודל והמיקום ששמרנו, והפתיחה הבאה תהיה בגודל של המצב שנבחר."
+                    ToolTip="{l:Text WindowResetTip}"
                     AutomationProperties.AutomationId="DetailsWindowReset"
-                    AutomationProperties.Name="חזרה לגודל של המצב שנבחר" />
+                    AutomationProperties.Name="{l:Text WindowResetName}" />
           </Grid>
         </StackPanel>
       </Border>
@@ -656,8 +657,8 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="ארגז חול, אחסון וחתימה" Style="{StaticResource TitleSectionTextStyle}" VerticalAlignment="Center" />
-            <controls:StatusPill Grid.Column="1" Kind="Works" CustomText="בידוד AppContainer פעיל" />
+            <TextBlock Text="{l:Text SandboxTitle}" Style="{StaticResource TitleSectionTextStyle}" VerticalAlignment="Center" />
+            <controls:StatusPill Grid.Column="1" Kind="Works" CustomText="{l:Text AppContainerActive}" />
           </Grid>
 
           <!-- Data Folder -->
@@ -665,33 +666,33 @@
           <Border Style="{StaticResource CodeWellBorderStyle}" Margin="0,0,0,10">
             <TextBlock x:Name="DataFolderPathText" Style="{StaticResource MonoTextStyle}" />
           </Border>
-          <TextBlock Text="קבצים שמעתיקים לאפליקציה מופיעים אצלה באחסון הפנימי, בתיקייה Download. כך מנגנים, למשל, סרטים מהמחשב בנגן וידאו. גם מה שהאפליקציה שומרת שם נמצא בתיקיית הקבצים שלה."
+          <TextBlock Text="{l:Text CopyFilesText}"
                      Style="{StaticResource CaptionTextStyle}"
                      TextWrapping="Wrap"
                      Margin="0,0,0,10" />
           <WrapPanel Orientation="Horizontal" Margin="0,0,0,16">
-            <Button Content="העתקת קבצים מהמחשב…"
+            <Button Content="{l:Text CopyFilesFromComputer}"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,6"
                     Click="CopyFiles_Click"
                     AutomationProperties.AutomationId="DetailsCopyFiles"
-                    AutomationProperties.Name="העתקת קבצים מהמחשב לאפליקציה" />
-            <Button Content="פתיחת תיקיית הקבצים"
+                    AutomationProperties.Name="{l:Text CopyFilesName}" />
+            <Button Content="{l:Text OpenFilesFolder}"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,6"
                     Click="OpenFiles_Click"
                     AutomationProperties.AutomationId="DetailsOpenFiles"
-                    AutomationProperties.Name="פתיחת תיקיית הקבצים של האפליקציה בסייר הקבצים" />
-            <Button Content="פתח תיקיית נתונים"
+                    AutomationProperties.Name="{l:Text OpenFilesFolderName}" />
+            <Button Content="{l:Text OpenDataFolder}"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,6"
                     Click="OpenDataFolder_Click"
-                    AutomationProperties.Name="פתח תיקיית נתונים של האפליקציה בסייר הקבצים" />
-            <Button Content="נקה נתוני אפליקציה"
+                    AutomationProperties.Name="{l:Text OpenDataFolderName}" />
+            <Button Content="{l:Text ClearAppData}"
                     Style="{StaticResource DangerSubtleSmallButtonStyle}"
                     Margin="0,0,0,6"
                     Click="ClearAppData_Click"
-                    AutomationProperties.Name="נקה נתוני אפליקציה" />
+                    AutomationProperties.Name="{l:Text ClearAppData}" />
           </WrapPanel>
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,14" />
@@ -699,19 +700,19 @@
           <!-- Technical Key-Value Grid -->
           <UniformGrid x:Name="TechKvGrid" Columns="2" Margin="0,0,0,14">
             <StackPanel Margin="0,0,16,12">
-              <TextBlock Text="מזהה חבילה" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text PackageId}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
               <TextBlock x:Name="KvPackageText" Style="{StaticResource MonoTextStyle}" Margin="0,2,0,0" />
             </StackPanel>
             <StackPanel Margin="0,0,0,12">
-              <TextBlock Text="גרסת Android (Min / Target SDK)" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text AndroidVersions}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
               <TextBlock x:Name="KvSdkText" FlowDirection="LeftToRight" HorizontalAlignment="Left" Margin="0,2,0,0" />
             </StackPanel>
             <StackPanel Margin="0,0,16,12">
-              <TextBlock Text="ארכיטקטורה (ABI)" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text Architecture}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
               <TextBlock x:Name="KvAbiText" Style="{StaticResource MonoTextStyle}" Margin="0,2,0,0" />
             </StackPanel>
             <StackPanel Margin="0,0,0,12">
-              <TextBlock Text="שיטת חתימה ומנוע" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text SignatureAndEngine}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
               <TextBlock x:Name="KvSignatureEngineText" Margin="0,2,0,0" />
             </StackPanel>
           </UniformGrid>
@@ -722,8 +723,8 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="טביעת אצבע של החותם (SHA-256)" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="העתק" Style="{StaticResource LinkButtonStyle}" Click="CopySignerHash_Click" AutomationProperties.Name="העתק טביעת אצבע של החותם" />
+            <TextBlock Text="{l:Text SignerFingerprint}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="{l:Text Copy}" Style="{StaticResource LinkButtonStyle}" Click="CopySignerHash_Click" AutomationProperties.Name="{l:Text CopySignerName}" />
           </Grid>
           <Border Style="{StaticResource CodeWellBorderStyle}" Margin="0,0,0,12">
             <TextBlock x:Name="SignerShaText" Style="{StaticResource MonoTextStyle}" />
@@ -735,14 +736,14 @@
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="מזהה קובץ ה־APK השמור (SHA-256)" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="העתק" Style="{StaticResource LinkButtonStyle}" Click="CopyApkHash_Click" AutomationProperties.Name="העתק SHA-256 של קובץ ה־APK" />
+            <TextBlock Text="{l:Text ApkDigest}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="{l:Text Copy}" Style="{StaticResource LinkButtonStyle}" Click="CopyApkHash_Click" AutomationProperties.Name="{l:Text CopyApkDigestName}" />
           </Grid>
           <Border Style="{StaticResource CodeWellBorderStyle}" Margin="0,0,0,10">
             <TextBlock x:Name="ApkShaText" Style="{StaticResource MonoTextStyle}" />
           </Border>
 
-          <TextBlock Text="חתימה תקינה מאשרת שהקובץ לא שונה מאז שנחתם, אך אינה מבטיחה שהאפליקציה בטוחה."
+          <TextBlock Text="{l:Text SignatureMeaning}"
                      Style="{StaticResource CaptionTextStyle}" />
         </StackPanel>
       </Border>

@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
+using AndroDos.Core;
 using AndroDos.Desktop.Models;
 using ThemeMode = AndroDos.Desktop.Models.ThemeMode;
 
@@ -32,12 +34,7 @@ public partial class FirstRunView : UserControl
             ThemeLightRadio.IsChecked = prefs.Theme == ThemeMode.Light;
             ThemeDarkRadio.IsChecked = prefs.Theme == ThemeMode.Dark;
             AutoUpdatesCheck.IsChecked = prefs.AutoUpdatesEnabled;
-            LanguageCombo.SelectedIndex = prefs.Language switch
-            {
-                "en" => 1,
-                "fr" => 2,
-                _ => 0
-            };
+            LanguageCombo.SelectedIndex = (int)UiLanguages.Current;
         }
         finally
         {
@@ -50,7 +47,26 @@ public partial class FirstRunView : UserControl
         var narrow = e.NewSize.Width < 700;
         PillarsGrid.Columns = narrow ? 1 : 3;
         PrefsGrid.Columns = narrow ? 1 : 2;
+        PlaceLinks();
     }
+
+    /// <summary>The links beside the two buttons where both fit in one row, else below them: French is longer.</summary>
+    private void PlaceLinks()
+    {
+        static double Width(Panel panel) => panel.Children.Cast<UIElement>().Sum(child =>
+        {
+            child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return child.DesiredSize.Width;
+        });
+        var below = FooterGrid.ActualWidth > 0 && Width(FooterActions) + Width(FooterLinks) + 12 > FooterGrid.ActualWidth;
+        Grid.SetRow(FooterLinks, below ? 1 : 0);
+        Grid.SetColumn(FooterLinks, below ? 0 : 1);
+        Grid.SetColumnSpan(FooterLinks, below ? 2 : 1);
+        FooterLinks.Margin = new Thickness(below ? 0 : 12, 0, 0, 8);
+    }
+
+    /// <summary>After a change of the language: the same screen with texts of another length.</summary>
+    public void ShowLanguage() => Dispatcher.BeginInvoke(PlaceLinks, DispatcherPriority.Loaded);
 
     private void ThemeRadio_Checked(object sender, RoutedEventArgs e)
     {

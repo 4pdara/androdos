@@ -57,7 +57,7 @@ public partial class MainWindow : Window
         App.Theme.Initialize(prefs.Theme);
         App.Theme.ThemeChanged += OnThemeChanged;
 
-        VersionText.Text = $"גרסה {Product.DisplayVersion} • Windows x64";
+        VersionText.Text = Strings.VersionLine(Product.DisplayVersion);
 
         library.Status += value => Dispatcher.InvokeAsync(() => StatusText.Text = value);
 
@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         {
             StartCompatListRefresh();
             WireOpenedFiles();
+            _ = Task.Run(FileMenus.ShowLanguage);
             Loaded += (_, _) => StartUpdateCheck();
             // After the window is on the screen: the dialog is centred on it.
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -289,13 +290,13 @@ public partial class MainWindow : Window
         FirstRunOverlay.BindPreferences(prefs);
 
         // Update sidebar System Status card
-        SysEngineValue.Text = configured ? "מוגדר" : "לא הוגדר";
-        SysGraphicsValue.Text = prefs.Graphics == GraphicsPreference.SoftwareCpu ? "ציור תוכנה" : "GPU אוטומטי";
-        SysUpdatesValue.Text = prefs.AutoUpdatesEnabled ? "אוטומטיים" : "ידניים";
+        SysEngineValue.Text = configured ? Strings.EngineSet : Strings.EngineNotSet;
+        SysGraphicsValue.Text = prefs.Graphics == GraphicsPreference.SoftwareCpu ? Strings.GraphicsSoftwareShort : Strings.GraphicsAutoShort;
+        SysUpdatesValue.Text = prefs.AutoUpdatesEnabled ? Strings.UpdatesAutoShort : Strings.UpdatesManualShort;
         var microG = library.Settings.MicroG && library.MicroG.Installed;
         var google = library.Settings.Google && library.Google.Installed;
-        SysGoogleValue.Text = google ? "פעילים" : microG ? "microG פעיל" : "לא כלולים";
-        GoogleNoticeText.Text = google ? "עם שירותי גוגל" : microG ? "microG במקום שירותי גוגל" : "ללא שירותי גוגל";
+        SysGoogleValue.Text = google ? Strings.GoogleOnShort : microG ? Strings.MicroGIsOn : Strings.GoogleOffShort;
+        GoogleNoticeText.Text = google ? Strings.NoticeWithGoogle : microG ? Strings.NoticeWithMicroG : Strings.WithoutGoogle;
 
         // Refresh Details page if currently displaying an app
         if (DetailsPage.Visibility == Visibility.Visible && DetailsPage.CurrentApp is ManagedApp shown)
@@ -421,7 +422,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            StatusText.Text = "הפעולה לא הושלמה";
+            StatusText.Text = Strings.ActionNotCompleted;
             if (aside) ComeForward();
             var refusal = BundleMessages.Describe(error, string.Empty);
             AppMessageDialog.ShowError(this, refusal?.Title ?? errorTitle, refusal?.Summary ?? error.Message);
@@ -442,7 +443,7 @@ public partial class MainWindow : Window
         if (!library.EngineConfigured())
         {
             ShowSettingsPage();
-            StatusText.Text = "בחר את תיקיית מנוע AndroDos כדי להשלים התקנה.";
+            StatusText.Text = Strings.ChooseEngineToInstall;
             return;
         }
 
@@ -458,8 +459,8 @@ public partial class MainWindow : Window
             added = installed;
             InstallPage.Reset();
             ShowAppsPage();
-            StatusText.Text = $"האפליקציה \"{installed.DisplayName}\" נוספה לספרייה (מצב: {CompatibilityText.Label(CompatibilityOf(installed))}).";
-        }, "לא ניתן להתקין את האפליקציה");
+            StatusText.Text = Strings.AppAddedStatus(installed.DisplayName, CompatibilityText.Label(CompatibilityOf(installed)));
+        }, Strings.AppNotInstalled);
         if (thenOpen && added is not null) await LaunchAppAsync(added);
     }
 
@@ -473,7 +474,7 @@ public partial class MainWindow : Window
             prefsStore.Save(prefs);
             AppsPage.ClearCrashBanner();
             _ = TrackLaunchCompletionAsync(app, launch);
-        }, $"לא ניתן לפתוח את \"{app.DisplayName}\"");
+        }, Strings.AppNotOpened(app.DisplayName));
     }
 
     private async Task TrackLaunchCompletionAsync(ManagedApp app, AppLaunch launch)
@@ -496,39 +497,40 @@ public partial class MainWindow : Window
             var suggestBroken = current is not null && current.Mark != AppMark.Broken;
             // The report the crash banner offers opens with this written in it.
             if (outcome is LaunchOutcome.Crashed or LaunchOutcome.NoWindow)
-                crashNotes[app.Id] = (outcome == LaunchOutcome.Crashed
-                    ? $"האפליקציה נסגרה באופן לא צפוי. {failure!.Text} (סוג התקלה: {failure.Code})" : "האפליקציה נסגרה בלי שנפתח לה חלון.")
-                    + (cause is null ? "" : "\nמה שזוהה ביומן:\n" + cause);
+            {
+                var what = outcome == LaunchOutcome.Crashed ? Strings.CrashDetail(failure!.Text, failure.Code) : Strings.ClosedNoWindow;
+                crashNotes[app.Id] = cause is null ? what : Strings.CrashNote(what, cause);
+            }
             if (outcome == LaunchOutcome.Crashed)
             {
                 AppsPage.ShowCrashBanner(current ?? app, failure, suggestBroken);
-                StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי. {failure!.Text}";
+                StatusText.Text = Strings.CrashStatus(app.DisplayName, failure!.Text);
             }
             else if (outcome == LaunchOutcome.NoWindow)
             {
                 AppsPage.ShowCrashBanner(current ?? app, null, suggestBroken);
-                StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה בלי שנפתח לה חלון.";
+                StatusText.Text = Strings.ClosedNoWindowStatus(app.DisplayName);
             }
             else
             {
-                StatusText.Text = $"האפליקציה \"{app.DisplayName}\" נסגרה.";
+                StatusText.Text = Strings.ClosedStatus(app.DisplayName);
             }
         });
     }
 
     private async Task RemoveAppAsync(ManagedApp app)
     {
-        if (runningAppIds.Contains(app.Id)) { AppMessageDialog.ShowError(this, $"\"{app.DisplayName}\" פתוחה עכשיו", "סגור את החלון שלה, ואז הסר אותה."); return; }
+        if (runningAppIds.Contains(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenText); return; }
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
-            $"הסרת \"{app.DisplayName}\"",
-            $"להסיר את \"{app.DisplayName}\" ולמחוק את כל הנתונים שלה מהמחשב?\n\nיימחקו גם קבצים שהאפליקציה הורידה או שמרה באחסון שלה, ועותק ההתקנה ש־AndroDos שמר. קובץ APK שהורדת בעצמך, ועותקים של קבצים שנשמרו בתיקיית ההורדות של Windows, נשארים במקומם. אי אפשר לבטל את המחיקה.",
-            "כן, הסר ומחק");
+            Strings.RemoveTitle(app.DisplayName),
+            Strings.RemoveText(app.DisplayName),
+            Strings.ConfirmRemoveAndDelete);
         if (!confirmed) return;
 
         await WorkAsync(async () =>
         {
-            StatusText.Text = $"מסיר את \"{app.DisplayName}\"…";
+            StatusText.Text = Strings.Removing(app.DisplayName);
             var clean = await library.RemoveFromLibraryAsync(app.Id);
             prefs.PinnedAppIds.Remove(app.Id);
             prefs.AppSettings.Remove(app.Id);
@@ -537,18 +539,18 @@ public partial class MainWindow : Window
             {
                 ShowAppsPage();
             }
-            StatusText.Text = clean ? $"האפליקציה \"{app.DisplayName}\" והנתונים שלה נמחקו."
-                : $"האפליקציה \"{app.DisplayName}\" הוסרה, אבל חלק מהקבצים שלה לא נמחקו. הם בתיקייה {library.Paths.Data(app)}.";
-        }, "לא ניתן להסיר את האפליקציה");
+            StatusText.Text = clean ? Strings.Removed(app.DisplayName)
+                : Strings.RemovedPartly(app.DisplayName, library.Paths.Data(app));
+        }, Strings.RemoveFailed);
     }
 
     private async Task ClearAppDataAsync(ManagedApp app)
     {
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
-            $"ניקוי נתוני \"{app.DisplayName}\"",
-            $"למחוק את כל הנתונים המקומיים השמורים בתיקיית האפליקציה \"{app.DisplayName}\"?\n\nפעולה זו אינה ניתנת לביטול, אך האפליקציה עצמה תישאר בספרייה.",
-            "כן, נקה נתונים");
+            Strings.ClearTitle(app.DisplayName),
+            Strings.ClearText(app.DisplayName),
+            Strings.ClearConfirm);
         if (!confirmed) return;
 
         await WorkAsync(async () =>
@@ -556,8 +558,8 @@ public partial class MainWindow : Window
             staleSizes.Add(app.Id);
             var clean = await Task.Run(() => FileTree.DeleteContents(library.Paths.Data(app)));
             DetailsPage.RefreshDataUsage();
-            StatusText.Text = clean ? $"נתוני האפליקציה \"{app.DisplayName}\" נוקו." : $"חלק מהנתונים של \"{app.DisplayName}\" לא נמחקו. סגור את האפליקציה ונסה שוב.";
-        }, "לא ניתן לנקות את נתוני האפליקציה");
+            StatusText.Text = clean ? Strings.Cleared(app.DisplayName) : Strings.ClearedPartly(app.DisplayName);
+        }, Strings.ClearFailed);
     }
 
     private async Task SetMarkAsync(ManagedApp app, AppMark? mark)
@@ -568,9 +570,9 @@ public partial class MainWindow : Window
             AppsPage.ClearWorksPrompt();
             if (mark is AppMark.Works or AppMark.Partial) AppsPage.ShowWorksPrompt(updated, mark.Value);
             StatusText.Text = mark is { } chosen
-                ? $"\"{app.DisplayName}\" סומנה כ״{CompatibilityText.MarkLabel(chosen)}״."
-                : $"הסימון של \"{app.DisplayName}\" נוקה.";
-        }, "לא ניתן לשמור את הסימון");
+                ? Strings.MarkedAs(app.DisplayName, CompatibilityText.MarkLabel(chosen))
+                : Strings.MarkCleared(app.DisplayName);
+        }, Strings.MarkNotSaved);
     }
 
     // The window mode is saved without disabling the page, so keyboard focus stays on the choice.
@@ -580,12 +582,12 @@ public partial class MainWindow : Window
         try
         {
             await library.SetWindowModeAsync(app.Id, mode);
-            StatusText.Text = $"\"{app.DisplayName}\" תיפתח מעכשיו במצב ״{WindowModeLabel(mode)}״.";
+            StatusText.Text = Strings.WindowModeSaved(app.DisplayName, WindowModeLabel(mode));
         }
         catch (Exception error)
         {
-            StatusText.Text = "הפעולה לא הושלמה";
-            AppMessageDialog.ShowError(this, "לא ניתן לשמור את גודל החלון", error.Message);
+            StatusText.Text = Strings.ActionNotCompleted;
+            AppMessageDialog.ShowError(this, Strings.WindowModeNotSaved, error.Message);
         }
         RefreshAll();
     }
@@ -593,21 +595,21 @@ public partial class MainWindow : Window
     // The decision about a device is the engine's file (Core.DeviceAccess); a running app sees it at its next use.
     private void SetDeviceDecision(ManagedApp app, AppDevice device, DeviceDecision decision)
     {
-        var name = device switch { AppDevice.Microphone => "המיקרופון", AppDevice.Location => "המיקום", _ => "המצלמה" };
+        var name = device switch { AppDevice.Microphone => Strings.TheMicrophone, AppDevice.Location => Strings.TheLocation, _ => Strings.TheCamera };
         try
         {
             DeviceAccess.Set(library.Paths, app, device, decision);
             StatusText.Text = decision switch
             {
-                DeviceDecision.Allowed => $"{name}: מותר ל\"{app.DisplayName}\".",
-                DeviceDecision.Denied => $"{name}: חסום ל\"{app.DisplayName}\".",
-                _ => $"{name}: \"{app.DisplayName}\" תישאל בפעם הבאה שתבקש."
+                DeviceDecision.Allowed => Strings.DeviceAllowed(name, app.DisplayName),
+                DeviceDecision.Denied => Strings.DeviceBlocked(name, app.DisplayName),
+                _ => Strings.DeviceAsks(name, app.DisplayName)
             };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = "הפעולה לא הושלמה";
-            AppMessageDialog.ShowError(this, "לא ניתן לשמור את ההחלטה", error.Message);
+            StatusText.Text = Strings.ActionNotCompleted;
+            AppMessageDialog.ShowError(this, Strings.DecisionNotSaved, error.Message);
             DetailsPage.RefreshDevices();
         }
     }
@@ -619,15 +621,15 @@ public partial class MainWindow : Window
             AppNotifications.Set(library.Paths, app, decision);
             StatusText.Text = decision switch
             {
-                DeviceDecision.Allowed => $"התראות: מותרות ל\"{app.DisplayName}\".",
-                DeviceDecision.Denied => $"התראות: חסומות ל\"{app.DisplayName}\".",
-                _ => $"התראות: \"{app.DisplayName}\" תישאל בפעם הבאה שתבקש."
+                DeviceDecision.Allowed => Strings.NotificationsAllowed(app.DisplayName),
+                DeviceDecision.Denied => Strings.NotificationsBlocked(app.DisplayName),
+                _ => Strings.NotificationsAsk(app.DisplayName)
             };
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = "הפעולה לא הושלמה";
-            AppMessageDialog.ShowError(this, "לא ניתן לשמור את ההחלטה", error.Message);
+            StatusText.Text = Strings.ActionNotCompleted;
+            AppMessageDialog.ShowError(this, Strings.DecisionNotSaved, error.Message);
             DetailsPage.RefreshDevices();
         }
     }
@@ -637,24 +639,24 @@ public partial class MainWindow : Window
         try
         {
             StatusText.Text = library.ResetWindowPlacement(app)
-                ? $"\"{app.DisplayName}\" תיפתח בפעם הבאה בגודל של המצב ״{WindowModeLabel(app.WindowMode)}״."
-                : "לא נשמר גודל חלון לאפליקציה הזו.";
+                ? Strings.WindowSizeForgotten(app.DisplayName, WindowModeLabel(app.WindowMode))
+                : Strings.WindowSizeNone;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = "הפעולה לא הושלמה";
-            AppMessageDialog.ShowError(this, "לא ניתן לאפס את גודל החלון", error.Message);
+            StatusText.Text = Strings.ActionNotCompleted;
+            AppMessageDialog.ShowError(this, Strings.WindowSizeNotReset, error.Message);
         }
         RefreshAll();
     }
 
     private static string WindowModeLabel(AppWindowMode mode) => mode switch
     {
-        AppWindowMode.Phone => "טלפון",
-        AppWindowMode.Tablet => "טאבלט",
-        AppWindowMode.Regular => "חלון רגיל",
-        AppWindowMode.FullScreen => "מסך מלא",
-        _ => "אוטומטי"
+        AppWindowMode.Phone => Strings.WindowPhone,
+        AppWindowMode.Tablet => Strings.WindowTablet,
+        AppWindowMode.Regular => Strings.WindowRegular,
+        AppWindowMode.FullScreen => Strings.WindowFull,
+        _ => Strings.WindowAuto
     };
 
     private void OpenWorksReportDialog(ManagedApp app)
@@ -673,14 +675,14 @@ public partial class MainWindow : Window
         {
             compatList = compatCache.Load();
             StartCompatListRefresh();
-            StatusText.Text = "הורדת רשימת התאימות הופעלה.";
+            StatusText.Text = Strings.CompatListOn;
         }
         else
         {
             // Off: no requests, and the downloaded list is deleted.
             try { compatCache.Clear(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             compatList = null;
-            StatusText.Text = "הורדת רשימת התאימות כובתה, והרשימה שהורדה נמחקה.";
+            StatusText.Text = Strings.CompatListOff;
         }
         RefreshAll();
     }
@@ -701,21 +703,19 @@ public partial class MainWindow : Window
     {
         var picker = new Microsoft.Win32.OpenFileDialog
         {
-            Title = $"בחירת קבצים להעתקה אל \"{app.DisplayName}\"",
-            Filter = "כל הקבצים (*.*)|*.*",
+            Title = Strings.CopyFilesDialog(app.DisplayName),
+            Filter = Strings.AllFilesFilter,
             Multiselect = true
         };
         if (picker.ShowDialog(this) != true) return;
         var files = picker.FileNames;
         await WorkAsync(async () =>
         {
-            StatusText.Text = files.Length == 1 ? "מעתיק את הקובץ…" : $"מעתיק {files.Length} קבצים…";
+            StatusText.Text = Strings.CopyingFiles(files.Length);
             staleSizes.Add(app.Id);
             await Task.Run(() => AppFiles.CopyIn(library.Paths, app, files));
-            StatusText.Text = files.Length == 1
-                ? $"הקובץ הועתק. \"{app.DisplayName}\" תמצא אותו באחסון הפנימי, בתיקייה Download."
-                : $"{files.Length} קבצים הועתקו. \"{app.DisplayName}\" תמצא אותם באחסון הפנימי, בתיקייה Download.";
-        }, "לא ניתן להעתיק את הקבצים");
+            StatusText.Text = Strings.CopiedFiles(files.Length, app.DisplayName);
+        }, Strings.CopyFailed);
     }
 
     private void OpenAppFiles(ManagedApp app)
@@ -727,7 +727,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            AppMessageDialog.ShowError(this, "לא ניתן לפתוח את התיקייה", "תיקיית הקבצים של האפליקציה לא נפתחה.", error.Message);
+            AppMessageDialog.ShowError(this, Strings.FolderNotOpened, Strings.FilesFolderNotOpened, error.Message);
         }
     }
 
@@ -743,8 +743,8 @@ public partial class MainWindow : Window
         }
         prefsStore.Save(prefs);
         StatusText.Text = isPinned
-            ? $"\"{app.DisplayName}\" הוצמדה לראש הרשימה."
-            : $"ההצמדה של \"{app.DisplayName}\" הוסרה.";
+            ? Strings.Pinned(app.DisplayName)
+            : Strings.Unpinned(app.DisplayName);
         RefreshAll();
     }
 
@@ -755,7 +755,7 @@ public partial class MainWindow : Window
     {
         PreferencesOf(app).Graphics = mode;
         prefsStore.Save(prefs);
-        StatusText.Text = "בחירת הגרפיקה של האפליקציה נשמרה, ותחול בפתיחה הבאה שלה.";
+        StatusText.Text = Strings.AppGraphicsSaved;
     }
 
     private void OnEngineFolderSelected(string folder)
@@ -765,13 +765,13 @@ public partial class MainWindow : Window
             var bundle = EngineBundle.Open(folder);
             library.SaveSettings(library.Settings with { EngineBundle = bundle.Root });
             SettingsPage.ClearEngineError();
-            StatusText.Text = "מנוע AndroDos הוגדר בהצלחה.";
+            StatusText.Text = Strings.EngineSetDone;
             RefreshAll();
         }
         catch (Exception error) when (error is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
             SettingsPage.ShowEngineError(error.Message);
-            StatusText.Text = "תיקיית המנוע שנבחרה אינה תקינה.";
+            StatusText.Text = Strings.EngineNotValid;
         }
     }
 
@@ -789,12 +789,12 @@ public partial class MainWindow : Window
         }
 
         StatusText.Text = App.Theme.IsHighContrastActive
-            ? "ניגודיות גבוהה של Windows פעילה."
+            ? Strings.HighContrastNow
             : mode switch
             {
-                AndroDos.Desktop.Models.ThemeMode.Dark => "ערכת הנושא הוחלפה לכהה.",
-                AndroDos.Desktop.Models.ThemeMode.Light => "ערכת הנושא הוחלפה לבהירה.",
-                _ => "ערכת הנושא עוקבת אחר Windows."
+                AndroDos.Desktop.Models.ThemeMode.Dark => Strings.ThemeNowDark,
+                AndroDos.Desktop.Models.ThemeMode.Light => Strings.ThemeNowLight,
+                _ => Strings.ThemeNowWindows
             };
     }
 
@@ -802,21 +802,41 @@ public partial class MainWindow : Window
     {
         prefs.Graphics = mode;
         prefsStore.Save(prefs);
-        SysGraphicsValue.Text = mode == GraphicsPreference.SoftwareCpu ? "ציור תוכנה" : "GPU אוטומטי";
-        StatusText.Text = "בחירת הגרפיקה נשמרה, ותחול בפתיחה הבאה של כל אפליקציה.";
+        SysGraphicsValue.Text = mode == GraphicsPreference.SoftwareCpu ? Strings.GraphicsSoftwareShort : Strings.GraphicsAutoShort;
+        StatusText.Text = Strings.GraphicsSaved;
     }
 
     private void OnAutoUpdatesChanged(bool enabled)
     {
         prefs.AutoUpdatesEnabled = enabled;
         prefsStore.Save(prefs);
-        SysUpdatesValue.Text = enabled ? "אוטומטיים" : "ידניים";
+        SysUpdatesValue.Text = enabled ? Strings.UpdatesAutoShort : Strings.UpdatesManualShort;
     }
 
     private void OnLanguageChanged(string language)
     {
         prefs.Language = language;
         prefsStore.Save(prefs);
+        // After the list of languages closed: everything, the list too, is written again.
+        Dispatcher.InvokeAsync(() => ShowLanguage(UiLanguages.Choose(language, UiLanguages.Windows)), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    /// <summary>At once and without a restart: XAML follows by its bindings (UiText), and what code wrote is written again.</summary>
+    private void ShowLanguage(UiLanguage language)
+    {
+        if (UiLanguages.Current == language) return;
+        UiLanguages.Use(language);
+        VersionText.Text = Strings.VersionLine(Product.DisplayVersion);
+        FitSidebar();
+        FirstRunOverlay.ShowLanguage();
+        AppsPage.ShowLanguage();
+        InstallPage.ShowLanguage();
+        StorePage.ShowStatus(null);
+        StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
+        if (!updateBusy) ShowUpdateOffer(updateOffer);
+        RefreshAll();
+        if (!smokeRun) FileMenus.ShowLanguage();
+        StatusText.Text = Strings.LanguageNow;
     }
 
     private void OnDefaultPermissionsChanged(bool storage, bool network)
@@ -832,19 +852,19 @@ public partial class MainWindow : Window
         {
             Filter = "JSON report (*.json)|*.json",
             FileName = "androdos-diagnostics.json",
-            Title = "שמור דוח אבחון מקומי"
+            Title = Strings.DiagnosticsLocalDialog
         };
         if (picker.ShowDialog(this) != true) return;
 
         try
         {
             var file = library.ExportDiagnostics(picker.FileName);
-            StatusText.Text = "דוח האבחון המקומי נשמר במחשב.";
-            AppMessageDialog.ShowInfo(this, "דוח האבחון נשמר", $"דוח האבחון המקומי נשמר ללא שליחה לרשת:\n{file}");
+            StatusText.Text = Strings.DiagnosticsLocalSaved;
+            AppMessageDialog.ShowInfo(this, Strings.DiagnosticsSaved, Strings.DiagnosticsLocalSavedText(file));
         }
         catch (Exception error)
         {
-            AppMessageDialog.ShowError(this, "שגיאה בייצוא דוח אבחון", "לא ניתן לשמור את קובץ האבחון.", error.Message);
+            AppMessageDialog.ShowError(this, Strings.DiagnosticsLocalFailed, Strings.DiagnosticsLocalFailedText, error.Message);
         }
     }
 
@@ -866,10 +886,14 @@ public partial class MainWindow : Window
     private void SidebarAccessibility_Click(object sender, RoutedEventArgs e) => OpenAccessibilityDialog();
     private void SidebarPrivacy_Click(object sender, RoutedEventArgs e) => OpenPrivacyDialog();
 
-    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => FitSidebar();
+
+    private void FitSidebar()
     {
-        // Compact sidebar width automatically at narrow logical widths / 200% DPI scaling.
-        var targetWidth = e.NewSize.Width < 860 ? 206.0 : 246.0;
+        // Compact sidebar width automatically at narrow logical widths / 200% DPI scaling. English and French words are
+        // longer: narrower than this, every row of the system status would take two lines and push the navigation away.
+        var compact = UiLanguages.RightToLeft ? 206.0 : 232.0;
+        var targetWidth = ActualWidth < 860 ? compact : 246.0;
         if (Math.Abs(SidebarColumn.Width.Value - targetWidth) > 0.5)
         {
             SidebarColumn.Width = new GridLength(targetWidth);
@@ -955,7 +979,7 @@ public partial class MainWindow : Window
             staleSizes.UnionWith(appSizes.Keys);
             RefreshAll();
         }
-        else if ((alt && e.Key == Key.System && e.SystemKey == Key.Right) || (e.Key == Key.Escape && DetailsPage.Visibility == Visibility.Visible))
+        else if ((alt && e.Key == Key.System && e.SystemKey == (UiLanguages.RightToLeft ? Key.Right : Key.Left)) || (e.Key == Key.Escape && DetailsPage.Visibility == Visibility.Visible))
         {
             if (DetailsPage.Visibility == Visibility.Visible)
             {
@@ -995,8 +1019,8 @@ public partial class MainWindow : Window
             await Task.Delay(400);
             var storeWelcome = StorePage.WelcomeRendered;
             Capture(smokeOutput + ".store-welcome.png");
-            var samples = Enumerable.Range(1, 9).Select(i => new StoreApp("org.example.app" + i, i == 1 ? "Markor" : "אפליקציה לדוגמה " + i, "תיאור קצר של האפליקציה, כדי לראות איך הוא נשבר לשתי שורות.",
-                "מפתח לדוגמה", StoreGroup.Tools, "Apache-2.0", "", "1." + i, i, 5_000_000 * i, "/x.apk", new string('0', 64), new string('a', 64), 24, 35, true, "2026-12-0" + i, null, null, [])).ToList();
+            var samples = Enumerable.Range(1, 9).Select(i => new StoreApp("org.example.app" + i, i == 1 ? "Markor" : Strings.SampleStoreApp(i), Strings.SampleStoreSummary,
+                Strings.SampleDeveloper, StoreGroup.Tools, "Apache-2.0", "", "1." + i, i, 5_000_000 * i, "/x.apk", new string('0', 64), new string('a', 64), 24, 35, true, "2026-12-0" + i, null, null, [])).ToList();
             var sampleList = CompatList.Parse("{\"schema\":\"androdos-compat/1\",\"updated\":\"2026-12-21\",\"entries\":[" + string.Join(",", samples.Take(7).Select(x =>
                 $"{{\"package\":\"{x.Package}\",\"versionCode\":{{\"min\":{(x.VersionCode == 7 ? 6 : x.VersionCode)},\"max\":{(x.VersionCode == 7 ? 6 : x.VersionCode)}}},\"signerSha256\":\"{x.Signer}\",\"status\":\"{(x.VersionCode == 3 ? "partial" : "works")}\",\"source\":\"ci\",\"updated\":\"2026-12-21\"}}")) + "]}");
             ManagedApp Owned(StoreApp x, long version) => new(new string('1', 32), x.Identity with { VersionCode = version, VersionName = "1.0" }, EngineKind.AndroDos, new string('0', 64), x.Name, DateTimeOffset.UtcNow);
@@ -1005,8 +1029,8 @@ public partial class MainWindow : Window
             Capture(smokeOutput + ".store.png");
             var storeCards = StorePage.RenderedCards;
             // A download is in sight in the status bar wherever the list is scrolled and on every screen, and on the app's own button.
-            ShowDownload("מוריד את אפליקציה לדוגמה 3… 24% מתוך 14 MB", 0.24, canCancel: true);
-            StorePage.SetJob(samples[2].Package, "מוריד… 24%");
+            ShowDownload(Strings.SampleStoreDownloading, 0.24, canCancel: true);
+            StorePage.SetJob(samples[2].Package, Strings.SampleDownloadingShort);
             await Task.Delay(200);
             var storeProgressInSight = DownloadInSight;
             Capture(smokeOutput + ".store-download.png");
@@ -1037,7 +1061,7 @@ public partial class MainWindow : Window
             ShowSettingsPage();
 
             // The update card and the sidebar's button, with a made-up offer (nothing is requested).
-            ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", "דוגמה לבדיקת התצוגה:\n• שיפור ראשון\n• תיקון שני",
+            ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", Strings.SampleUpdateNotes,
                 "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));
             SettingsPage.BringUpdatesIntoView();
             await Task.Delay(150);

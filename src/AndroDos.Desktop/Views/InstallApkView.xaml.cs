@@ -15,6 +15,10 @@ public partial class InstallApkView : UserControl
     private ApkIdentity? verifiedIdentity;
     private bool engineConfigured;
     private string lastErrorDetails = string.Empty;
+    private int step = 1;
+    private Func<string?> parts = () => null;
+    private string verifiedAbis = string.Empty;
+    private (Exception Error, string FileName)? refused;
 
     public InstallApkView()
     {
@@ -49,6 +53,7 @@ public partial class InstallApkView : UserControl
         VerifiedDigest = null;
         selectedFilePath = null;
         verifiedIdentity = null;
+        refused = null;
         lastErrorDetails = string.Empty;
         PickFilePanel.Visibility = Visibility.Visible;
         VerifyingPanel.Visibility = Visibility.Collapsed;
@@ -63,7 +68,7 @@ public partial class InstallApkView : UserControl
         {
             Filter = BundleMessages.PickerFilter,
             Multiselect = false,
-            Title = "בחר קובץ APK או חבילת אפליקציה להתקנה"
+            Title = Strings.ChooseApkDialog
         };
         var owner = Window.GetWindow(this);
         if (picker.ShowDialog(owner) == true)
@@ -75,8 +80,8 @@ public partial class InstallApkView : UserControl
     private void Opens(bool then)
     {
         ThenOpen = then;
-        ConfirmInstallButton.Content = then ? "התקן ופתח" : "התקן אפליקציה";
-        System.Windows.Automation.AutomationProperties.SetName(ConfirmInstallButton, then ? "התקן את האפליקציה ופתח אותה" : "התקן אפליקציה לספרייה");
+        ConfirmInstallButton.Content = then ? Strings.InstallAndOpen : Strings.InstallAppButton;
+        System.Windows.Automation.AutomationProperties.SetName(ConfirmInstallButton, then ? Strings.InstallAndOpenName : Strings.InstallAppName);
     }
 
     public async Task InspectFileAsync(string filePath, bool thenOpen = false)
@@ -85,17 +90,18 @@ public partial class InstallApkView : UserControl
         VerifiedDigest = null;
         selectedFilePath = filePath;
         verifiedIdentity = null;
+        refused = null;
         lastErrorDetails = string.Empty;
 
         var fileName = Path.GetFileName(filePath);
         ShowVerifying(fileName);
-        StatusMessage?.Invoke("בודק שלמות וחתימת APK...");
+        StatusMessage?.Invoke(Strings.CheckingApk);
 
         try
         {
             if (!AppBundles.IsAppFile(filePath))
             {
-                throw new InvalidDataException(BundleMessages.UnsupportedFile);
+                throw new UnsupportedFileException();
             }
 
             // A bundle is opened, its splits for this PC chosen (the density the engine gives
@@ -114,7 +120,7 @@ public partial class InstallApkView : UserControl
                         .SelectMany(x => x.Identity.Abis.Split(',', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order(StringComparer.Ordinal));
                     var own = ApkPresentation.Read(intake.Base.File, intake.Splits.Select(x => x.File));
                     return (intake.Base.Identity, ApkIconLoader.ExtractIconFromApk(intake.Base.File, own), sizeText, bundleAbis,
-                        own.Label ?? intake.DisplayName, (string?)BundleMessages.PartsSummary(intake), await ApkFiles.HashAsync(intake.Base.File));
+                        own.Label ?? intake.DisplayName, (Func<string?>)(() => BundleMessages.PartsSummary(intake)), await ApkFiles.HashAsync(intake.Base.File));
                 }
                 ApkFiles.InspectArchive(filePath);
                 ApkIdentity verified;
@@ -125,27 +131,44 @@ public partial class InstallApkView : UserControl
                 }
                 InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm64);
                 var stated = ApkPresentation.Read(filePath);
-                return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (string?)null, await ApkFiles.HashAsync(filePath));
+                return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (Func<string?>)(() => null), await ApkFiles.HashAsync(filePath));
             });
 
-            if (InstallRefusals.IsTranslated(abis)) partsText = (partsText is null ? "" : partsText + Environment.NewLine) + FormatHelper.TranslatedNote;
+            var chosen = partsText;
+            if (InstallRefusals.IsTranslated(abis)) partsText = () => (chosen() is { } known ? known + Environment.NewLine : "") + FormatHelper.TranslatedNote;
             VerifiedDigest = digest;
             ShowReview(fileName, identity, icon, fileSize, abis, ownName, partsText);
         }
         catch (Exception error)
         {
             VerifyingPanel.Visibility = Visibility.Collapsed;
-            var refusal = BundleMessages.Describe(error, fileName);
-            var unsupported = error.Message == BundleMessages.UnsupportedFile;
-            VerificationErrorTitle.Text = refusal?.Title ?? (unsupported ? "סוג הקובץ אינו נתמך" : "לא ניתן לקרוא את הקובץ");
-            VerificationErrorSummary.Text = refusal?.Summary ?? (unsupported ? BundleMessages.UnsupportedFile :
-                $"לא ניתן היה לקרוא את הקובץ \"{fileName}\". ייתכן שהוא פתוח בתוכנה אחרת, נמחק או הועבר. הקובץ לא הותקן.");
+            refused = (error, fileName);
+            ShowRefusal();
             lastErrorDetails = $"File: {fileName}\nError: {error.Message}";
             VerificationErrorDetails.Text = lastErrorDetails;
             VerificationErrorExpander.IsExpanded = false;
             VerificationErrorPanel.Visibility = Visibility.Visible;
-            StatusMessage?.Invoke(VerificationErrorTitle.Text + " — הקובץ לא הותקן.");
+            StatusMessage?.Invoke(Strings.ErrorNotInstalled(VerificationErrorTitle.Text));
         }
+    }
+
+    private sealed class UnsupportedFileException() : NotSupportedException(BundleMessages.UnsupportedFile);
+
+    private void ShowRefusal()
+    {
+        if (refused is not var (error, fileName)) return;
+        var refusal = BundleMessages.Describe(error, fileName);
+        VerificationErrorTitle.Text = refusal?.Title ?? (error is UnsupportedFileException ? Strings.FileKindNotSupported : Strings.FileNotRead);
+        VerificationErrorSummary.Text = refusal?.Summary ?? (error is UnsupportedFileException ? BundleMessages.UnsupportedFile : Strings.FileNotReadText(fileName));
+    }
+
+    /// <summary>The language changed: what was written here by code, again. The name that the user typed stays.</summary>
+    public void ShowLanguage()
+    {
+        Opens(ThenOpen);
+        UpdateStepper(step);
+        ShowRefusal();
+        if (verifiedIdentity is { } identity) ShowReviewTexts(identity);
     }
 
     internal void ShowVerifying(string fileName)
@@ -158,12 +181,11 @@ public partial class InstallApkView : UserControl
         UpdateStepper(2);
     }
 
-    internal void ShowReview(string fileName, ApkIdentity identity, ImageSource? icon, string fileSize, string abis, string? ownName, string? partsText)
+    internal void ShowReview(string fileName, ApkIdentity identity, ImageSource? icon, string fileSize, string abis, string? ownName, Func<string?> partsText)
     {
         verifiedIdentity = identity;
+        (parts, verifiedAbis) = (partsText, abis);
         var defaultDisplayName = ownName ?? Path.GetFileNameWithoutExtension(fileName);
-        SummaryPartsText.Text = partsText ?? string.Empty;
-        SummaryPartsText.Visibility = partsText is null ? Visibility.Collapsed : Visibility.Visible;
         SelectedFileNameText.Text = fileName;
         SummaryAppTitle.Text = defaultDisplayName;
         DisplayNameBox.Text = defaultDisplayName;
@@ -172,7 +194,6 @@ public partial class InstallApkView : UserControl
             ? identity.VersionCode.ToString()
             : $"{identity.VersionName} ({identity.VersionCode})";
         SummarySizeText.Text = fileSize;
-        SummaryAbiText.Text = FormatHelper.DescribeAbis(abis);
 
         if (icon is not null)
         {
@@ -191,43 +212,51 @@ public partial class InstallApkView : UserControl
             PreviewTileLetter.SetResourceReference(TextBlock.ForegroundProperty, $"Tile{paletteIndex}FgBrush");
         }
 
-        SignatureStatusPill.CustomText = $"חתימה תקינה (Scheme v{identity.Scheme})";
         SignerFingerprintText.Text = FormatHelper.FormatSha256(identity.Signers);
-
-        if (identity.Internet)
-        {
-            NetworkPermissionDesc.Text = "המניפסט מבקש android.permission.INTERNET — המנוע ייתן גישת רשת (internetClient) בתוך AppContainer.";
-            NetworkPermissionPill.Kind = StatusPillKind.Info;
-            NetworkPermissionPill.CustomText = "מבוקשת במניפסט";
-        }
-        else
-        {
-            NetworkPermissionDesc.Text = "האפליקציה אינה מבקשת גישה לרשת — Windows יחסום כל תקשורת רשת.";
-            NetworkPermissionPill.Kind = StatusPillKind.Works;
-            NetworkPermissionPill.CustomText = "חסומה כברירת מחדל";
-        }
+        ShowReviewTexts(identity);
 
         ConfirmInstallButton.IsEnabled = engineConfigured;
         VerifyingPanel.Visibility = Visibility.Collapsed;
         ReviewPanel.Visibility = Visibility.Visible;
-        StatusMessage?.Invoke(partsText is null
-            ? $"חתימת ה־APK אומתה. בדקו את הפרטים ולחצו על ״{ConfirmInstallButton.Content}״."
-            : $"החתימות של כל חלקי החבילה אומתו. בדקו את הפרטים ולחצו על ״{ConfirmInstallButton.Content}״.");
+        StatusMessage?.Invoke(partsText() is null
+            ? Strings.ReviewApk(ConfirmInstallButton.Content)
+            : Strings.ReviewBundle(ConfirmInstallButton.Content));
+    }
+
+    private void ShowReviewTexts(ApkIdentity identity)
+    {
+        SummaryPartsText.Text = parts() ?? string.Empty;
+        SummaryPartsText.Visibility = parts() is null ? Visibility.Collapsed : Visibility.Visible;
+        SummaryAbiText.Text = FormatHelper.DescribeAbis(verifiedAbis);
+        SignatureStatusPill.CustomText = Strings.SignatureValidScheme(identity.Scheme);
+        if (identity.Internet)
+        {
+            NetworkPermissionDesc.Text = Strings.ManifestAsksNetwork;
+            NetworkPermissionPill.Kind = StatusPillKind.Info;
+            NetworkPermissionPill.CustomText = Strings.AskedInManifest;
+        }
+        else
+        {
+            NetworkPermissionDesc.Text = Strings.ManifestNoNetwork;
+            NetworkPermissionPill.Kind = StatusPillKind.Works;
+            NetworkPermissionPill.CustomText = Strings.BlockedByDefault;
+        }
     }
 
     public void MarkInstalling() => UpdateStepper(3);
 
-    private void UpdateStepper(int step)
+    private void UpdateStepper(int next)
     {
-        ApplyStepVisual(Step1Badge, Step1Number, Step1Label, "1", step > 1, step == 1);
-        ApplyStepVisual(Step2Badge, Step2Number, Step2Label, "2", step > 2, step == 2);
-        ApplyStepVisual(Step3Badge, Step3Number, Step3Label, "3", false, step == 3);
+        step = next;
+        ApplyStepVisual(Step1Badge, Step1Number, Step1Label, Strings.Step1, "1", step > 1, step == 1);
+        ApplyStepVisual(Step2Badge, Step2Number, Step2Label, Strings.Step2, "2", step > 2, step == 2);
+        ApplyStepVisual(Step3Badge, Step3Number, Step3Label, Strings.Step3, "3", false, step == 3);
     }
 
-    private static void ApplyStepVisual(Border badge, TextBlock num, TextBlock label, string index, bool done, bool current)
+    private static void ApplyStepVisual(Border badge, TextBlock num, TextBlock label, string text, string index, bool done, bool current)
     {
         // What the colours and the check mark show, in words.
-        System.Windows.Automation.AutomationProperties.SetName(label, label.Text + (done ? " (הושלם)" : current ? " (השלב הנוכחי)" : ""));
+        System.Windows.Automation.AutomationProperties.SetName(label, done ? Strings.StepDone(text) : current ? Strings.StepCurrent(text) : text);
         if (done)
         {
             num.Text = "✓";
@@ -277,7 +306,7 @@ public partial class InstallApkView : UserControl
         if (!string.IsNullOrWhiteSpace(SignerFingerprintText.Text))
         {
             Clipboard.SetText(SignerFingerprintText.Text);
-            StatusMessage?.Invoke("טביעת האצבע (SHA-256) הועתקה ללוח.");
+            StatusMessage?.Invoke(Strings.FingerprintCopied);
         }
     }
 
@@ -286,7 +315,7 @@ public partial class InstallApkView : UserControl
         if (!string.IsNullOrWhiteSpace(lastErrorDetails))
         {
             Clipboard.SetText(lastErrorDetails);
-            StatusMessage?.Invoke("הפרטים הטכניים הועתקו ללוח.");
+            StatusMessage?.Invoke(Strings.DetailsCopied);
         }
     }
 

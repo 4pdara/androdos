@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using AndroDos.Core;
 using AndroDos.Desktop.Controls;
 
 namespace AndroDos.Desktop.Services;
@@ -48,6 +49,8 @@ public static class AccessibilityAudit
         Texts(root, problems);
         Contrast(root, problems);
         Order(root, problems);
+        Cut(root, problems);
+        Languages(peers, root, problems);
         var stops = Walk(window, root, problems);
         return new(screen, controls, stops, headings, problems);
     }
@@ -149,6 +152,30 @@ public static class AccessibilityAudit
         }
     }
 
+    /// <summary>Text that got less room than it needs: WPF cuts it at the edge without a sign. A text of another language may be longer.</summary>
+    private static void Cut(UIElement root, List<string> problems)
+    {
+        foreach (var text in Within<TextBlock>(root).Where(x => x.IsVisible && HasLetters(x.Text)))
+            for (DependencyObject? at = text; at is not null && at != root && at is not ScrollContentPresenter; at = VisualTreeHelper.GetParent(at))
+                if (at is FrameworkElement part && LayoutInformation.GetLayoutClip(part) is { } clip && (clip.Bounds.Width < part.RenderSize.Width - 1.5 || clip.Bounds.Height < part.RenderSize.Height - 1.5))
+                {
+                    problems.Add($"cut to {clip.Bounds.Width:0}x{clip.Bounds.Height:0} of {part.RenderSize.Width:0}x{part.RenderSize.Height:0}: \"{Short(text.Text)}\" {Path(text)}");
+                    break;
+                }
+    }
+
+    /// <summary>In English and French nothing on the screen or in what a screen reader says is left in Hebrew, but the name of
+    /// the language itself. The made-up apps have names in the language of the run.</summary>
+    private static void Languages(List<AutomationPeer> peers, UIElement root, List<string> problems)
+    {
+        static bool Hebrew(string? text) => text is not null && text.Replace(Strings.LanguageHebrew, "", StringComparison.Ordinal).Any(x => x is >= '\u0590' and <= '\u05ff');
+        var spoken = peers.Distinct().SelectMany(x => new[] { x.GetName(), x.GetHelpText(), x.GetItemStatus() });
+        if (UiLanguages.Current != UiLanguage.Hebrew)
+            foreach (var text in Within<TextBlock>(root).Where(x => x.IsVisible).Select(x => x.Text).Concat(spoken).Where(Hebrew).Distinct()) problems.Add($"left in Hebrew: \"{Short(text)}\"");
+        if (Window.GetWindow(root) is { } window && (window.FlowDirection != UiText.Flow || !window.Language.GetEquivalentCulture().Equals(UiLanguages.Culture)))
+            problems.Add($"the window is {window.FlowDirection} and {window.Language}");
+    }
+
     private static string Short(string text) => text.Length <= 60 ? text : text[..60] + "…";
 
     // ------------------------------------------------------------------ contrast
@@ -215,7 +242,7 @@ public static class AccessibilityAudit
     // ------------------------------------------------------------------ order
 
     /// <summary>In every panel, the parts that Tab enters one after the other must also stand one after the other:
-    /// from top to bottom, and from right to left on one line.</summary>
+    /// from top to bottom, and on one line as the language is read.</summary>
     private static void Order(UIElement root, List<string> problems)
     {
         foreach (var panel in Within<Panel>(root).Append(root as Panel).OfType<Panel>().Where(x => x.IsVisible))
@@ -242,6 +269,10 @@ public static class AccessibilityAudit
 
     private static bool IsStop(UIElement x) => x is not Window && x.IsVisible && x.IsEnabled && x.Focusable && KeyboardNavigation.GetIsTabStop(x) && x is not (ScrollBar or Thumb)
         && KeyboardNavigation.GetTabNavigation(x) != KeyboardNavigationMode.None;
+
+    /// <summary>The arrow to the next icon in a row, and the one back: as the language is read.</summary>
+    public static Key NextKey => UiLanguages.RightToLeft ? Key.Left : Key.Right;
+    public static Key PreviousKey => UiLanguages.RightToLeft ? Key.Right : Key.Left;
 
     /// <summary>One real key: down and up, through WPF's input system, to the focused element.</summary>
     public static void Press(Key key)
@@ -275,8 +306,8 @@ public static class AccessibilityAudit
             var focused = inRoot && at is FrameworkElement { FocusVisualStyle: null } ? Picture(at) : null;
             if (inRoot && at is ListBoxItem item && ItemsControl.ItemsControlFromItemContainer(item) is { Items.Count: > 1 } list)
             {
-                // The icons stand in rows from right to left: the next one is on the left, and from the last one back to the right.
-                var (there, back) = list is not AppIconList ? (Key.Down, Key.Up) : list.ItemContainerGenerator.IndexFromContainer(item) < list.Items.Count - 1 ? (Key.Left, Key.Right) : (Key.Right, Key.Left);
+                // The icons stand in rows, in Hebrew from right to left: from the last one the way is back.
+                var (there, back) = list is not AppIconList ? (Key.Down, Key.Up) : list.ItemContainerGenerator.IndexFromContainer(item) < list.Items.Count - 1 ? (NextKey, PreviousKey) : (PreviousKey, NextKey);
                 Press(there);
                 if (Keyboard.FocusedElement is not ListBoxItem || Keyboard.FocusedElement == at) problems.Add($"the arrows do not move in the list from {Label(at)}");
                 Press(back);

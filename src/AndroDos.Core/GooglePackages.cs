@@ -24,12 +24,12 @@ public sealed class GooglePackagesException(GoogleRefusal reason, IReadOnlyList<
             var names = string.Join(", ", files);
             return reason switch
             {
-                GoogleRefusal.Missing => $"בתיקייה חסרים קבצים שהגרסה הזאת צריכה: {names}.",
-                GoogleRefusal.Changed => $"הקובץ {names} אינו זהה לקובץ שהגרסה הזאת מכירה. ייתכן שזו גרסה אחרת, או שהקובץ נפגם בהעתקה.",
-                GoogleRefusal.Signer => $"הקובץ {names} אינו חתום בחתימה של Google שהגרסה הזאת מכירה.",
-                GoogleRefusal.Package => $"הקובץ {names} אינו החבילה או הגרסה הרשומה עבורו.",
-                GoogleRefusal.NotX64 => $"הקובץ {names} מיועד למעבד אחר, ולא למחשב הזה (x86_64).",
-                _ => "אי אפשר לשמור את הקבצים בתוך תיקייה של קוד המקור.",
+                GoogleRefusal.Missing => Strings.GoogleFilesMissing(names),
+                GoogleRefusal.Changed => Strings.GoogleFileDiffers(names),
+                GoogleRefusal.Signer => Strings.GoogleFileSigner(names),
+                GoogleRefusal.Package => Strings.GoogleFilePackage(names),
+                GoogleRefusal.NotX64 => Strings.GoogleFileProcessor(names),
+                _ => Strings.GoogleInsideSource,
             };
         }
     }

@@ -20,7 +20,7 @@ public partial class WorksReportDialog : Window
     public sealed record FieldRow(string Label, string Value)
     {
         /// <summary>The row as a screen reader says it.</summary>
-        public override string ToString() => Label + ": " + (Value.Length == 0 ? "ריק" : Value);
+        public override string ToString() => Label + ": " + (Value.Length == 0 ? Strings.FieldEmpty : Value);
     }
 
     private readonly WorksReport report;
@@ -31,7 +31,7 @@ public partial class WorksReportDialog : Window
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
         report = WorksReport.Create(app, mark, WorksReport.WindowsBuild(), ManagerVersion(), engineVersion);
-        DialogTitleText.Text = $"דיווח שהאפליקציה עובדת — {app.DisplayName}";
+        DialogTitleText.Text = Strings.WorksTitleFor(app.DisplayName);
         FieldsList.ItemsSource = Rows(report);
         PayloadTextBox.Text = report.ToJson();
         WindowFit.Apply(this);
@@ -51,15 +51,15 @@ public partial class WorksReportDialog : Window
 
     public static IReadOnlyList<FieldRow> Rows(WorksReport report) =>
     [
-        new("שם האפליקציה", report.AppLabel),
-        new("מזהה חבילה", report.AppPackage),
-        new("מספר גרסה (versionCode)", report.VersionCode),
-        new("שם גרסה (versionName)", report.VersionName),
-        new("טביעת אצבע של החותם (SHA-256)", report.SignerSha256),
-        new("הסימון שלך", report.Mark == "works" ? "works (עובד טוב)" : "partial (עובד חלקית)"),
-        new("גרסת Windows", report.Windows),
-        new("גרסת מנהל AndroDos", report.ManagerVersion),
-        new("גרסת מנוע AndroDos", report.EngineVersion),
+        new(Strings.FieldAppName, report.AppLabel),
+        new(Strings.FieldPackage, report.AppPackage),
+        new(Strings.FieldVersionCode, report.VersionCode),
+        new(Strings.FieldVersionName, report.VersionName),
+        new(Strings.FieldSigner, report.SignerSha256),
+        new(Strings.SourceYourMark, report.Mark == "works" ? Strings.FieldMarkWorks : Strings.FieldMarkPartial),
+        new(Strings.FieldWindows, report.Windows),
+        new(Strings.FieldManager, report.ManagerVersion),
+        new(Strings.FieldEngine, report.EngineVersion),
     ];
 
     private async void Send_Click(object sender, RoutedEventArgs e)
@@ -78,14 +78,14 @@ public partial class WorksReportDialog : Window
                 throw new InvalidOperationException("HTTP " + (int)response.StatusCode + (text.Length > 200 ? "" : ": " + text));
             }
             sent = true;
-            ShowResult(true, "תודה! הדיווח נשלח לצוות AndroDos. הוא יעזור לעדכן את רשימת התאימות.");
-            CloseButton.Content = "סגור";
+            ShowResult(true, Strings.WorksThanks);
+            CloseButton.Content = Strings.Close;
             CloseButton.ClearValue(System.Windows.Automation.AutomationProperties.HelpTextProperty);
             CloseButton.Focus();
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
-            ShowResult(false, "השליחה לא הצליחה, ושום דבר לא נשמר. אפשר לנסות שוב מאוחר יותר. פרטים: " + error.Message);
+            ShowResult(false, Strings.WorksSendFailed(error.Message));
             SendButton.IsEnabled = true;
         }
     }

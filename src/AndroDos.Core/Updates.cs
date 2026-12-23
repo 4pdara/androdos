@@ -20,7 +20,7 @@ public static class Product
 
     public static string Display(string versionName) =>
         ProductVersion.TryParse(versionName, out var v)
-            ? $"{v.Major}.{v.Minor}.{v.Patch}" + (v.Beta is { } beta ? $" בטא {beta}" : "")
+            ? v.Beta is { } beta ? Strings.VersionBeta($"{v.Major}.{v.Minor}.{v.Patch}", beta) : $"{v.Major}.{v.Minor}.{v.Patch}"
             : versionName;
 }
 

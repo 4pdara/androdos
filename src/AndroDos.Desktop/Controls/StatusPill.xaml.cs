@@ -1,16 +1,18 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using AndroDos.Core;
 using AndroDos.Desktop.Models;
 
 namespace AndroDos.Desktop.Controls;
 
 /// <summary>
 /// Accessible status badge that always pairs a unique geometric icon shape with an
-/// explicit Hebrew label and dynamic high-contrast-safe theme brushes.
+/// explicit label and dynamic high-contrast-safe theme brushes.
 /// </summary>
 public partial class StatusPill : UserControl
 {
@@ -30,7 +32,11 @@ public partial class StatusPill : UserControl
     {
         InitializeComponent();
         ApplyVisual();
+        // Its own words follow the language too. Weak: pills come and go with the cards.
+        PropertyChangedEventManager.AddHandler(UiText.Shared, OnLanguageChanged, string.Empty);
     }
+
+    private void OnLanguageChanged(object? sender, PropertyChangedEventArgs e) => ApplyVisual();
 
     public StatusPillKind Kind
     {
@@ -63,12 +69,12 @@ public partial class StatusPill : UserControl
     {
         var (bgKey, borderKey, fgKey, defaultLabel) = Kind switch
         {
-            StatusPillKind.Works => ("StatusWorksBgBrush", "StatusWorksBorderBrush", "StatusWorksFgBrush", "עובד"),
-            StatusPillKind.Partial => ("StatusPartialBgBrush", "StatusPartialBorderBrush", "StatusPartialFgBrush", "עובד חלקית"),
-            StatusPillKind.Broken => ("StatusBrokenBgBrush", "StatusBrokenBorderBrush", "StatusBrokenFgBrush", "לא עובד"),
-            StatusPillKind.Running => ("StatusRunningBgBrush", "StatusRunningBorderBrush", "StatusRunningFgBrush", "פועל כעת"),
-            StatusPillKind.Info => ("StatusInfoBgBrush", "StatusInfoBorderBrush", "StatusInfoFgBrush", "מידע"),
-            _ => ("StatusUntestedBgBrush", "StatusUntestedBorderBrush", "StatusUntestedFgBrush", "לא נבדק עדיין")
+            StatusPillKind.Works => ("StatusWorksBgBrush", "StatusWorksBorderBrush", "StatusWorksFgBrush", Strings.StatusWorks),
+            StatusPillKind.Partial => ("StatusPartialBgBrush", "StatusPartialBorderBrush", "StatusPartialFgBrush", Strings.StatusPartial),
+            StatusPillKind.Broken => ("StatusBrokenBgBrush", "StatusBrokenBorderBrush", "StatusBrokenFgBrush", Strings.StatusBroken),
+            StatusPillKind.Running => ("StatusRunningBgBrush", "StatusRunningBorderBrush", "StatusRunningFgBrush", Strings.StatusRunning),
+            StatusPillKind.Info => ("StatusInfoBgBrush", "StatusInfoBorderBrush", "StatusInfoFgBrush", Strings.StatusInfo),
+            _ => ("StatusUntestedBgBrush", "StatusUntestedBorderBrush", "StatusUntestedFgBrush", Strings.StatusUntested)
         };
 
         PillBorder.SetResourceReference(Border.BackgroundProperty, bgKey);

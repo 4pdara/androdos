@@ -68,12 +68,12 @@ public sealed class LibraryService(AppPaths paths,
         {
             await using var stateLock = await StateLock.AcquireAsync(paths, token);
             var arm64 = EngineSupportsArm64(EngineCommands.EnsureConfigured(Settings, engine));
-            Status?.Invoke("בודק את קובץ האפליקציה…");
+            Status?.Invoke(Strings.LibraryChecking);
             ApkIdentity identity;
             string digest;
             if (AppBundles.IsBundle(source))
             {
-                Status?.Invoke("פותח את החבילה, בוחר את החלקים למחשב הזה ומאמת את החתימות…");
+                Status?.Invoke(Strings.LibraryCheckingBundle);
                 try { bundle = await AppBundles.OpenAsync(source, paths.Staging, BundleOptions with { Arm64 = arm64 }, verify, token); }
                 catch (InvalidDataException e)
                 {
@@ -93,7 +93,7 @@ public sealed class LibraryService(AppPaths paths,
             {
                 snapshot = await ApkFiles.SnapshotAsync(source, paths, token);
                 digest = await ApkFiles.HashAsync(snapshot, token);
-                Status?.Invoke("מאמת חתימה וזהות…");
+                Status?.Invoke(Strings.LibraryVerifying);
                 try { identity = await verify(snapshot, token); }
                 catch (Exception e) when (e is InvalidDataException or IOException or System.Security.Cryptography.CryptographicException)
                 {
@@ -140,7 +140,7 @@ public sealed class LibraryService(AppPaths paths,
             if (existing is not null) catalog.Remove(existing);
             catalog.Add(app);
             JsonFiles.Save(paths.CatalogFile, catalog);
-            Status?.Invoke("האפליקציה נוספה לספרייה");
+            Status?.Invoke(Strings.LibraryAdded);
             return app;
         }
         finally
@@ -216,8 +216,8 @@ public sealed class LibraryService(AppPaths paths,
         launches.Add(process);
         var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
         Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular
-            ? "נשלחה בקשת פתיחה. הצלחת ההרצה תלויה בתאימות האפליקציה."
-            : "נשלחה בקשת פתיחה. מנוע ההרצה המותקן עדיין לא תומך בגודל חלון לכל אפליקציה, ולכן היא תיפתח בחלון רגיל. כדאי לעדכן את המנוע.");
+            ? Strings.LibraryLaunchAsked
+            : Strings.LibraryLaunchOldEngine);
         return new(process, name, completion);
     }
     private async Task<int> MonitorLaunchAsync(Process process, string log)
@@ -243,7 +243,7 @@ public sealed class LibraryService(AppPaths paths,
             try { await Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(10)); }
             catch (TimeoutException) { }
             JsonFiles.Save(log + ".exit.json", new ProblemReport.LaunchExit(process.ExitCode, DateTimeOffset.UtcNow));
-            if (process.ExitCode != 0) Status?.Invoke("מנוע ההרצה נסגר עם שגיאה. פרטים ביומן המקומי.");
+            if (process.ExitCode != 0) Status?.Invoke(Strings.LibraryEngineFailed);
             return process.ExitCode;
         }
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { return -1; }

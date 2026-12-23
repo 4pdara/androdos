@@ -35,12 +35,12 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     /// <summary>The list tests exact versions: a newer one says so instead of claiming it was tested.</summary>
     public StatusPillKind PillKind => !testedThisVersion ? tested is null ? StatusPillKind.NotTested : StatusPillKind.Info
         : tested!.Status == CompatStatus.Works ? StatusPillKind.Works : StatusPillKind.Partial;
-    public string PillText => !testedThisVersion ? tested is null ? "לא נבדק עדיין" : "גרסה קודמת נבדקה"
-        : tested!.Status == CompatStatus.Works ? "נבדק ועובד" : "עובד חלקית";
+    public string PillText => !testedThisVersion ? tested is null ? Strings.StatusUntested : Strings.PillOlderTested
+        : tested!.Status == CompatStatus.Works ? Strings.StatusTestedWorks : Strings.StatusPartial;
 
     public StoreAction Action => installed is null ? StoreAction.Install : app.VersionCode > installed.Identity.VersionCode && app.Signer == installed.Identity.Signers ? StoreAction.Update : StoreAction.Open;
     public bool IsInstalled => installed is not null;
-    public string InstalledText => Action == StoreAction.Update ? "עדכון זמין" : "מותקן";
+    public string InstalledText => Action == StoreAction.Update ? Strings.PillUpdate : Strings.PillInstalled;
     /// <summary>What is being done with this app now ("ממתין בתור", "מוריד… 24%"), or null: its button does something.</summary>
     public string? Job
     {
@@ -53,10 +53,10 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
         }
     }
     public bool IsIdle => job is null;
-    public string ActionText => job ?? Action switch { StoreAction.Install => "התקנה", StoreAction.Update => "עדכון", _ => "פתח" };
+    public string ActionText => job ?? Action switch { StoreAction.Install => Strings.ButtonInstall, StoreAction.Update => Strings.ButtonUpdate, _ => Strings.Open };
     public string ActionName => $"{ActionText}: {app.Name}";
     /// <summary>What the card shows besides the name, for a screen reader that stands on its button.</summary>
-    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, "גרסה " + Version, Size, "F-Droid" }.Where(x => x.Length > 0));
+    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, Strings.VersionNamed(Version), Size, "F-Droid" }.Where(x => x.Length > 0));
     public override string ToString() => Name;
     public string ActionId => "Store-" + app.Package;
 
@@ -180,15 +180,15 @@ public partial class StoreView : UserControl
         var cards = found.Take(shown).Select(x => new StoreCard(x.App, installed.GetValueOrDefault(x.App.Package),
             x.Exact ?? known.GetValueOrDefault((x.App.Package, x.App.Signer)), x.Exact is not null) { Job = JobOf(x.App.Package) }).ToList();
         Cards.ItemsSource = cards;
-        ResultsTitle.Text = found.Count == 0 ? "" : words.Length == 0 && group is null && onlyTested ? $"מומלצות ({found.Count})" : $"{found.Count:N0} אפליקציות";
+        ResultsTitle.Text = found.Count == 0 ? "" : words.Length == 0 && group is null && onlyTested ? Strings.StoreRecommended(found.Count) : Strings.StoreAppCount(found.Count);
         EmptyText.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyText.Text = onlyTested ? "לא נמצאו אפליקציות שנבדקו. אפשר לכבות את הסינון ולחפש בכל האפליקציות; ייתכן שחלקן לא יעבדו." : "לא נמצאו אפליקציות.";
+        EmptyText.Text = onlyTested ? Strings.StoreNoneTested : Strings.StoreNone;
         MoreButton.Visibility = found.Count > shown ? Visibility.Visible : Visibility.Collapsed;
         var updates = StoreService.Updates(catalog, library);
         UpdatesPanel.Visibility = updates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        UpdatesTitle.Text = $"עדכונים זמינים ({updates.Count})";
-        UpdatesText.Text = string.Join("\n", updates.Select(x => $"{x.Offered.Name}: מגרסה {x.Installed.Identity.VersionName} לגרסה {x.Offered.Version}"));
-        SourceText.Text = $"מקור: F-Droid • עודכן ב־{FormatHelper.FormatHebrewDate(catalog.Fetched)}";
+        UpdatesTitle.Text = Strings.StoreUpdatesTitle(updates.Count);
+        UpdatesText.Text = string.Join("\n", updates.Select(x => Strings.StoreUpdateLine(x.Offered.Name, x.Installed.Identity.VersionName, x.Offered.Version)));
+        SourceText.Text = Strings.StoreSourceLine(FormatHelper.FormatDate(catalog.Fetched));
         IconsWanted?.Invoke(cards);
     }
 

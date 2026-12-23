@@ -61,20 +61,20 @@ public partial class SettingsView : UserControl
             if (configured)
             {
                 EngineStatusPill.Kind = StatusPillKind.Works;
-                EngineStatusPill.CustomText = "מוגדר";
+                EngineStatusPill.CustomText = Strings.EngineSet;
                 ClearEngineError();
             }
             else if (string.IsNullOrWhiteSpace(currentEngineFolder))
             {
                 EngineStatusPill.Kind = StatusPillKind.NotTested;
-                EngineStatusPill.CustomText = "לא הוגדר";
+                EngineStatusPill.CustomText = Strings.EngineNotSet;
                 ClearEngineError();
             }
             else
             {
                 EngineStatusPill.Kind = StatusPillKind.Broken;
-                EngineStatusPill.CustomText = "חבילה לא שלמה";
-                ShowEngineError("התיקייה שנבחרה אינה חבילת מנוע שלמה. ודאו שהיא כוללת AndroDos.Engine.exe, runtime\\, framework.jar ו־framework.jar.sha256.");
+                EngineStatusPill.CustomText = Strings.EngineIncomplete;
+                ShowEngineError(Strings.EngineIncompleteText);
             }
 
             GpuAutoRadio.IsChecked = prefs.Graphics == GraphicsPreference.GpuAuto;
@@ -89,40 +89,32 @@ public partial class SettingsView : UserControl
             var appCount = library.Apps.Count;
             var dataBytes = FormatHelper.GetDirectorySizeBytes(currentDataRoot);
             var freeSpace = FormatHelper.GetDriveFreeSpaceSummary(currentDataRoot);
-            StorageUsageText.Text = string.IsNullOrEmpty(freeSpace)
-                ? $"{FormatHelper.FormatBytes(dataBytes)} בשימוש על ידי {appCount} אפליקציות"
-                : $"{FormatHelper.FormatBytes(dataBytes)} בשימוש על ידי {appCount} אפליקציות • {freeSpace}";
+            StorageUsageText.Text = Strings.StorageUsed(FormatHelper.FormatBytes(dataBytes), appCount) + (string.IsNullOrEmpty(freeSpace) ? "" : " • " + freeSpace);
 
             DefaultStorageSwitch.IsChecked = prefs.DefaultStoragePermission;
             DefaultNetworkSwitch.IsChecked = prefs.DefaultNetworkPermission;
 
-            LanguageCombo.SelectedIndex = prefs.Language switch
-            {
-                "en" => 1,
-                "fr" => 2,
-                _ => 0
-            };
+            LanguageCombo.SelectedIndex = (int)UiLanguages.Current;
 
             AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
-            UpdatesCaptionText.Text = $"הגרסה שלך: {Product.DisplayVersion}. " + (prefs.AutoUpdatesEnabled
-                ? "התוכנה בודקת פעם ביום אם יש גרסה חדשה. ההתקנה תמיד רק באישור שלך."
-                : "הבדיקה האוטומטית כבויה. אפשר לבדוק בלחיצה.");
+            UpdatesCaptionText.Text = Strings.YourVersion(Product.DisplayVersion, prefs.AutoUpdatesEnabled ? Strings.UpdatesAutoText : Strings.UpdatesManualText);
 
             MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
-            MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? $"פעיל, גרסה {Core.MicroG.Version}." : "כבוי. לא הורד דבר.";
+            MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? Strings.MicroGOnVersion(Core.MicroG.Version) : Strings.MicroGOff;
             GooglePanel.Visibility = library.Google.Offered ? Visibility.Visible : Visibility.Collapsed;
             GoogleSwitch.IsChecked = library.Settings.Google && library.Google.Installed;
-            GoogleStatusText.Text = GoogleSwitch.IsChecked == true ? "פעיל." : "כבוי.";
+            GoogleStatusText.Text = GoogleSwitch.IsChecked == true ? Strings.GoogleOn : Strings.GoogleOff;
 
             CompatListSwitch.IsChecked = prefs.CompatibilityListEnabled;
             var compat = new CompatCache(library.Paths);
             var list = compat.Load();
             CompatListStatusText.Text = !prefs.CompatibilityListEnabled
-                ? "ההורדה כבויה. לא נשלחות בקשות לשרת."
+                ? Strings.CompatListIsOff
                 : list is null
-                    ? "עדיין לא הורדה רשימה."
-                    : $"הרשימה עודכנה ב־{list.Updated} ({list.Entries.Count} רשומות)" +
-                      (compat.Current.LastSuccessUtc is { } at ? $", הורדה ב־{FormatHelper.FormatHebrewDate(at)}." : ".");
+                    ? Strings.CompatListNoneYet
+                    : compat.Current.LastSuccessUtc is { } at
+                        ? Strings.CompatListStateAnd(UiFormat.Day(list.Updated), list.Entries.Count, FormatHelper.FormatDate(at))
+                        : Strings.CompatListState(UiFormat.Day(list.Updated), list.Entries.Count);
         }
         finally
         {
@@ -156,7 +148,7 @@ public partial class SettingsView : UserControl
     {
         var picker = new OpenFolderDialog
         {
-            Title = "בחר את תיקיית חבילת מנוע AndroDos"
+            Title = Strings.ChooseEngineDialog
         };
         if (picker.ShowDialog(Window.GetWindow(this)) == true)
         {
@@ -178,7 +170,7 @@ public partial class SettingsView : UserControl
         }
         catch (Exception error)
         {
-            StatusMessage?.Invoke("לא ניתן לפתוח את התיקייה: " + error.Message);
+            StatusMessage?.Invoke(Strings.FolderNotOpenedReason(error.Message));
         }
     }
 
@@ -250,7 +242,7 @@ public partial class SettingsView : UserControl
     public bool MicroGSwitchRendered => MicroGSwitch.IsVisible;
     public bool MicroGSwitchOn => MicroGSwitch.IsChecked == true;
     public void BringMicroGIntoView() => MicroGLabel.BringIntoView(new Rect(0, -60, 10, 260));
-    public void ShowMicroGProgress(double part) => Announcer.Progress(MicroGStatusText, $"מוריד את microG… {part:P0}", part);
+    public void ShowMicroGProgress(double part) => Announcer.Progress(MicroGStatusText, Strings.MicroGDownloading(UiFormat.Percent(part)), part);
 
     private void InstallUpdate_Click(object sender, RoutedEventArgs e) => UpdateInstallRequested?.Invoke();
 
@@ -266,7 +258,7 @@ public partial class SettingsView : UserControl
         CheckUpdatesButton.IsEnabled = true;
         UpdateStatusText.Visibility = Visibility.Collapsed;
         if (offer is null) return;
-        UpdateOfferTitle.Text = $"גרסה {Product.Display(offer.Version)} זמינה";
+        UpdateOfferTitle.Text = Strings.UpdateAvailable(Product.Display(offer.Version));
         UpdateOfferNotes.Text = offer.Notes;
     }
 
@@ -284,7 +276,7 @@ public partial class SettingsView : UserControl
         UpdateProgress.Visibility = Visibility.Visible;
         UpdateProgress.Value = part;
         UpdateStatusText.Visibility = Visibility.Visible;
-        Announcer.Progress(UpdateStatusText, $"מוריד את העדכון… {part:P0}", part);
+        Announcer.Progress(UpdateStatusText, Strings.UpdateDownloading(UiFormat.Percent(part)), part);
     }
 
     private void ExportDiagnostics_Click(object sender, RoutedEventArgs e) => ExportDiagnosticsRequested?.Invoke();

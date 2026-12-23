@@ -1,15 +1,16 @@
 <Window x:Class="AndroDos.Desktop.Dialogs.ReleaseNotesDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="AndroDos — רשימת השינויים"
+        xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
+        Title="{l:Text ChangesWindowTitle}"
         Width="600"
         Height="560"
         MinWidth="440"
         MinHeight="360"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
-        FlowDirection="RightToLeft"
-        xml:lang="he-IL"
+        FlowDirection="{DynamicResource UiFlow}"
+        Language="{DynamicResource UiLanguage}"
         Background="{DynamicResource BgElevatedBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
@@ -39,7 +40,7 @@
                   FocusVisualStyle="{StaticResource SmallFocusVisualStyle}"
                   VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled"
-                  AutomationProperties.Name="רשימת השינויים">
+                  AutomationProperties.Name="{l:Text Changes}">
       <StackPanel x:Name="VersionsPanel" Margin="24,4,24,20" />
     </ScrollViewer>
 
@@ -50,17 +51,17 @@
             Padding="24,14">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
         <Button x:Name="ReleaseNotesCloseButton"
-                Content="סגור"
+                Content="{l:Text Close}"
                 Style="{StaticResource PrimarySmallButtonStyle}"
                 IsDefault="True"
                 Click="Close_Click"
-                AutomationProperties.Name="סגור את רשימת השינויים" />
+                AutomationProperties.Name="{l:Text ChangesCloseWindowName}" />
         <Button x:Name="AllVersionsButton"
-                Content="כל הגרסאות"
+                Content="{l:Text ChangesAll}"
                 Style="{StaticResource SecondarySmallButtonStyle}"
                 Margin="10,0,0,0"
                 Click="AllVersions_Click"
-                AutomationProperties.Name="הצג את השינויים בכל הגרסאות" />
+                AutomationProperties.Name="{l:Text ChangesAllName}" />
       </StackPanel>
     </Border>
   </Grid>

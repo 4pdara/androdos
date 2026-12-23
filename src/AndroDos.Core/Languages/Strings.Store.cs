@@ -1,0 +1,192 @@
+namespace AndroDos.Core;
+
+/// <summary>The texts of AndroDos: the store. Hebrew, English, French.</summary>
+public static partial class Strings
+{
+    public static string StoreSearchHint => T(
+        "חיפוש אפליקציה או מפתח...",
+        "Search for an app or a developer...",
+        "Rechercher une application ou un développeur...");
+    public static string StoreSearchName => T("חיפוש אפליקציות בחנות", "Search apps in the store", "Rechercher des applications dans la boutique");
+    public static string Categories => T("קטגוריות", "Categories", "Catégories");
+    public static string CategoryAllName => T("הכל: כל הקטגוריות", "All: every category", "Toutes : toutes les catégories");
+    public static string CategoryCommunicationName => T("קטגוריה: תקשורת", "Category: Communication", "Catégorie : Communication");
+    public static string CategoryCommunication => T("תקשורת", "Communication", "Communication");
+    public static string CategoryToolsName => T("קטגוריה: כלים", "Category: Tools", "Catégorie : Outils");
+    public static string CategoryTools => T("כלים", "Tools", "Outils");
+    public static string CategoryMediaName => T("קטגוריה: תמונות ווידאו", "Category: Photos and video", "Catégorie : Photos et vidéo");
+    public static string CategoryMedia => T("תמונות ווידאו", "Photos and video", "Photos et vidéo");
+    public static string CategoryNavigationName => T("קטגוריה: ניווט", "Category: Navigation", "Catégorie : Navigation");
+    public static string CategoryNavigation => T("ניווט", "Navigation", "Navigation");
+    public static string CategoryGamesName => T("קטגוריה: משחקים", "Category: Games", "Catégorie : Jeux");
+    public static string CategoryGames => T("משחקים", "Games", "Jeux");
+    public static string TestedOnly => T(
+        "רק אפליקציות שנבדקו ב־AndroDos",
+        "Only apps tested in AndroDos",
+        "Seulement les applications testées dans AndroDos");
+    public static string StoreSource => T("מקור: F-Droid", "Source: F-Droid", "Source : F-Droid");
+    public static string Refresh => T("רענן", "Refresh", "Actualiser");
+    public static string RefreshStoreName => T("רענן את רשימת החנות", "Refresh the store’s list", "Actualiser la liste de la boutique");
+    public static string StoreWelcome => T(
+        "אפליקציות חופשיות, ישר מ־F-Droid",
+        "Free apps, straight from F-Droid",
+        "Des applications libres, directement de F-Droid");
+    public static string StoreWelcomeText => T(
+        "החנות מציגה אפליקציות קוד פתוח מהמאגר הציבורי F-Droid. כשהיא נפתחת, התוכנה מורידה את הרשימה מ־f-droid.org (כ־25 מגה־בייט, פעם ביום לכל היותר). כל קובץ נבדק מול החתימה של F-Droid ושל המפתח לפני ההתקנה.",
+        "The store shows open source apps from the public F-Droid repository. When it opens, AndroDos downloads the list from f-droid.org (about 25 megabytes, at most once a day). Every file is checked against the signatures of F-Droid and of the developer before it is installed.",
+        "La boutique présente des applications open source du dépôt public F-Droid. À son ouverture, AndroDos télécharge la liste depuis f-droid.org (environ 25 mégaoctets, au plus une fois par jour). Chaque fichier est comparé aux signatures de F-Droid et du développeur avant l’installation.");
+    public static string StoreWelcomePrivacy => T(
+        "F-Droid הוא פרויקט עצמאי שלא קשור ל־AndroDos. השרת שלו רואה את כתובת ה־IP שלך, כמו כל אתר. אנחנו לא מקבלים מידע על מה שאתה מחפש או מתקין.",
+        "F-Droid is an independent project, not related to AndroDos. Its server sees your IP address, as every website does. We receive nothing about what you search for or install.",
+        "F-Droid est un projet indépendant, sans lien avec AndroDos. Son serveur voit votre adresse IP, comme tout site web. Nous ne recevons rien sur ce que vous recherchez ou installez.");
+    public static string OpenStore => T("פתח את החנות", "Open the store", "Ouvrir la boutique");
+    public static string StoreUpdatesText => T(
+        "אותה חתימה של המפתח, נבדק לפני ההתקנה. לעדכון, לחץ על הכפתור בכרטיס האפליקציה.",
+        "Signed by the same developer key, checked before installation. To update, press the button on the app’s card.",
+        "Même signature du développeur, vérifiée avant l’installation. Pour mettre à jour, cliquez sur le bouton de la carte de l’application.");
+    public static string StoreListName => T("אפליקציות בחנות", "Apps in the store", "Applications de la boutique");
+    public static string ShowMore => T("הצג עוד", "Show more", "Afficher plus");
+    public static string StoreFetching => T(
+        "מביא את רשימת האפליקציות מ־F-Droid…",
+        "Getting the list of apps from F-Droid…",
+        "Récupération de la liste des applications auprès de F-Droid…");
+    public static string StoreFetchingPart(object? percent) => T(
+        $"מביא את רשימת האפליקציות מ־F-Droid… {percent}",
+        $"Getting the list of apps from F-Droid… {percent}",
+        $"Récupération de la liste des applications auprès de F-Droid… {percent}");
+    public static string StoreSorting => T("בודק ומסדר את הרשימה…", "Checking and sorting the list…", "Vérification et tri de la liste…");
+    public static string StoreBadSignature => T(
+        "הרשימה שהתקבלה לא תואמת לחתימה של F-Droid, ולכן לא נעשה בה שימוש.",
+        "The list we received does not match F-Droid’s signature, so it was not used.",
+        "La liste reçue ne correspond pas à la signature de F-Droid ; elle n’a donc pas été utilisée.");
+    public static string StoreNoConnection => T(
+        "לא הצלחנו להגיע ל־F-Droid. בדוק את החיבור לאינטרנט ונסה שוב.",
+        "We could not reach F-Droid. Check the internet connection and try again.",
+        "Impossible de joindre F-Droid. Vérifiez la connexion Internet et réessayez.");
+    public static string StoreAsksInternet => T(
+        "האפליקציה מבקשת גישה לאינטרנט.",
+        "The app asks for access to the internet.",
+        "L’application demande l’accès à Internet.");
+    public static string StoreFDroidNotes(object? notes) => T($"F-Droid מציין: {notes}", $"F-Droid notes: {notes}", $"F-Droid indique : {notes}");
+    public static string StoreNotTested => T(
+        "האפליקציה עוד לא נבדקה ב־AndroDos, וייתכן שלא תעבוד.",
+        "The app has not been tested in AndroDos yet and may not work.",
+        "L’application n’a pas encore été testée dans AndroDos et pourrait ne pas fonctionner.");
+    public static string StoreWillWait => T(
+        "הורדה אחרת כבר פעילה. האפליקציה תיכנס לתור ותותקן אחריה.",
+        "Another download is in progress. The app will join the queue and be installed after it.",
+        "Un autre téléchargement est en cours. L’application sera mise en file d’attente et installée ensuite.");
+    public static string StoreUpdateTitle(object? app) => T($"לעדכן את {app}?", $"Update {app}?", $"Mettre à jour {app} ?");
+    public static string StoreInstallTitle(object? app) => T($"להתקין את {app}?", $"Install {app}?", $"Installer {app} ?");
+    public static string Update => T("עדכן", "Update", "Mettre à jour");
+    public static string StoreWaiting => T("ממתין בתור", "Waiting in the queue", "En file d’attente");
+    public static string StoreDownloadingShort(object? percent) => T($"מוריד… {percent}", $"Downloading… {percent}", $"Téléchargement… {percent}");
+    public static string StoreInstalling(object? app) => T(
+        $"בודק ומתקין את {app}…",
+        $"Checking and installing {app}…",
+        $"Vérification et installation de {app}…");
+    public static string StoreInstallingShort => T("מתקין…", "Installing…", "Installation…");
+    public static string StoreCancelled(object? app) => T(
+        $"ההורדה של {app} בוטלה.",
+        $"The download of {app} was cancelled.",
+        $"Le téléchargement de {app} est annulé.");
+    public static string StoreNoEngine => T(
+        "מנוע ההרצה עוד לא מוגדר. אפשר להגדיר אותו בהגדרות.",
+        "The engine is not set up yet. You can set it up in Settings.",
+        "Le moteur n’est pas encore configuré. Vous pouvez le faire dans les Paramètres.");
+    public static string StoreFileFailed => T(
+        "הקובץ לא עבר את הבדיקה, ולכן לא הותקן.",
+        "The file did not pass the check, so it was not installed.",
+        "Le fichier n’a pas réussi la vérification ; il n’a donc pas été installé.");
+    public static string StoreServerDown => T(
+        "השרת של F-Droid לא זמין כרגע. נסה שוב בעוד כמה דקות.",
+        "F-Droid’s server is not available right now. Try again in a few minutes.",
+        "Le serveur de F-Droid n’est pas disponible pour le moment. Réessayez dans quelques minutes.");
+    public static string AntiAds => T("יש בה פרסומות.", "It contains advertising.", "Elle contient de la publicité.");
+    public static string AntiTracking => T(
+        "היא עוקבת אחרי הפעילות שלך או מדווחת עליה.",
+        "It tracks or reports your activity.",
+        "Elle suit votre activité ou la communique.");
+    public static string AntiNonFreeNet => T(
+        "היא תלויה בשירות רשת לא חופשי.",
+        "It depends on a network service that is not free software.",
+        "Elle dépend d’un service en ligne non libre.");
+    public static string AntiTetheredNet => T(
+        "היא תלויה בשרת מסוים שאי אפשר להחליף.",
+        "It depends on one particular server that cannot be replaced.",
+        "Elle dépend d’un serveur précis, impossible à remplacer.");
+    public static string AntiNonFreeAdd => T(
+        "היא מציעה תוספות לא חופשיות.",
+        "It offers add-ons that are not free software.",
+        "Elle propose des compléments non libres.");
+    public static string AntiNonFreeDep => T(
+        "היא צריכה אפליקציה לא חופשית אחרת.",
+        "It needs another app that is not free software.",
+        "Elle a besoin d’une autre application non libre.");
+    public static string AntiNonFreeAssets => T(
+        "חלק מהתוכן שלה לא חופשי.",
+        "Some of its content is not free.",
+        "Une partie de son contenu n’est pas libre.");
+    public static string AntiNoSource => T(
+        "קוד המקור שלה כבר לא מתפרסם.",
+        "Its source code is no longer published.",
+        "Son code source n’est plus publié.");
+    public static string AntiVulnerability => T(
+        "ידועה בה פרצת אבטחה.",
+        "It has a known security hole.",
+        "Elle présente une faille de sécurité connue.");
+    public static string AntiNsfw => T(
+        "יש בה תוכן שלא מתאים לכולם.",
+        "It has content that is not suitable for everyone.",
+        "Son contenu ne convient pas à tout le monde.");
+    public static string AntiUpstreamNonFree => T(
+        "המקור שלה כולל חלקים לא חופשיים.",
+        "Its source includes parts that are not free software.",
+        "Son code d’origine comprend des parties non libres.");
+    public static string AntiOldSignature => T(
+        "היא חתומה בשיטה ישנה.",
+        "It is signed with an old method.",
+        "Elle est signée avec une méthode ancienne.");
+    public static string PillOlderTested => T("גרסה קודמת נבדקה", "Earlier version tested", "Version précédente testée");
+    public static string PillUpdate => T("עדכון זמין", "Update available", "Mise à jour disponible");
+    public static string PillInstalled => T("מותקן", "Installed", "Installée");
+    public static string ButtonInstall => T("התקנה", "Install", "Installer");
+    public static string ButtonUpdate => T("עדכון", "Update", "Mettre à jour");
+    public static string StoreRecommended(object? count) => T($"מומלצות ({count})", $"Recommended ({count})", $"Recommandées ({count})");
+    public static string StoreNoneTested => T(
+        "לא נמצאו אפליקציות שנבדקו. אפשר לכבות את הסינון ולחפש בכל האפליקציות; ייתכן שחלקן לא יעבדו.",
+        "No tested apps were found. You can turn the filter off and search all the apps; some may not work.",
+        "Aucune application testée trouvée. Vous pouvez désactiver le filtre et chercher parmi toutes les applications ; certaines pourraient ne pas fonctionner.");
+    public static string StoreNone => T("לא נמצאו אפליקציות.", "No apps were found.", "Aucune application trouvée.");
+    public static string StoreUpdatesTitle(object? count) => T(
+        $"עדכונים זמינים ({count})",
+        $"Updates available ({count})",
+        $"Mises à jour disponibles ({count})");
+    public static string StoreUpdateLine(object? app, object? old, object? version) => T(
+        $"{app}: מגרסה {old} לגרסה {version}",
+        $"{app}: from version {old} to version {version}",
+        $"{app} : de la version {old} à la version {version}");
+    public static string StoreSourceLine(object? date) => T(
+        $"מקור: F-Droid • עודכן ב־{date}",
+        $"Source: F-Droid • updated on {date}",
+        $"Source : F-Droid • mise à jour le {date}");
+
+    public static string StoreErrorOldList(object? error) => T($"{error} מוצגת הרשימה הקודמת.", $"{error} The previous list is shown.", $"{error} La liste précédente est affichée.");
+    public static string StoreAppLine(object? version, object? size, string licence) => T(
+        $"גרסה {version}, {size}, מ־F-Droid. רישיון: {(licence.Length > 0 ? licence : "לא צוין")}.",
+        $"Version {version}, {size}, from F-Droid. Licence: {(licence.Length > 0 ? licence : "not stated")}.",
+        $"Version {version}, {size}, de F-Droid. Licence : {(licence.Length > 0 ? licence : "non précisée")}.");
+    /// <param name="waiting">How many more apps wait in the queue.</param>
+    public static string StoreDownloading(object? app, object? percent, object? size, int waiting) => T(
+        $"מוריד את {app}… {percent} מתוך {size}" + (waiting switch { 0 => "", 1 => " (עוד אחת ממתינה בתור)", var n => $" (עוד {n} ממתינות בתור)" }),
+        $"Downloading {app}… {percent} of {size}" + (waiting switch { 0 => "", 1 => " (one more is waiting)", var n => $" ({n} more are waiting)" }),
+        $"Téléchargement de {app}… {percent} sur {size}" + (waiting switch { 0 => "", 1 => " (une autre en attente)", var n => $" ({n} autres en attente)" }));
+    public static string StoreInstalled(object? app) => T($"{app} הותקנה. היא נמצאת במסך \"אפליקציות\".", $"{app} was installed. It is on the “Apps” screen.", $"{app} est installée. Elle se trouve sur l’écran « Applications ».");
+    public static string StoreUpdated(object? app) => T($"{app} עודכנה. היא נמצאת במסך \"אפליקציות\".", $"{app} was updated. It is on the “Apps” screen.", $"{app} est à jour. Elle se trouve sur l’écran « Applications ».");
+    public static string StoreNotInstalled(object? app) => T($"{app}: האפליקציה לא הותקנה", $"{app}: the app was not installed", $"{app} : l’application n’est pas installée");
+    public static string StoreNotUpdated(object? app) => T($"{app}: העדכון לא הותקן", $"{app}: the update was not installed", $"{app} : la mise à jour n’est pas installée");
+    public static string StoreAppCount(int count) => T(
+        $"{UiFormat.Number(count)} אפליקציות",
+        count == 1 ? "1 app" : $"{UiFormat.Number(count)} apps",
+        count == 1 ? "1 application" : $"{UiFormat.Number(count)} applications");
+}

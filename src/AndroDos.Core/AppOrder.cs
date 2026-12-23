@@ -95,24 +95,24 @@ public static class AppSortText
 {
     public static string Key(AppSortKey key) => key switch
     {
-        AppSortKey.Installed => "תאריך התקנה",
-        AppSortKey.LastUsed => "שימוש אחרון",
-        AppSortKey.Size => "גודל",
-        _ => "שם"
+        AppSortKey.Installed => Strings.SortInstalled,
+        AppSortKey.LastUsed => Strings.SortUsed,
+        AppSortKey.Size => Strings.SortSize,
+        _ => Strings.SortName
     };
 
     public static string Direction(AppSort sort) => (sort.Key, sort.Descending) switch
     {
-        (AppSortKey.Name, false) => "מא׳ עד ת׳",
-        (AppSortKey.Name, true) => "מת׳ עד א׳",
-        (AppSortKey.Size, true) => "מהגדול לקטן",
-        (AppSortKey.Size, false) => "מהקטן לגדול",
-        (_, true) => "מהחדש לישן",
-        _ => "מהישן לחדש"
+        (AppSortKey.Name, false) => Strings.SortNameUp,
+        (AppSortKey.Name, true) => Strings.SortNameDown,
+        (AppSortKey.Size, true) => Strings.SortSizeDown,
+        (AppSortKey.Size, false) => Strings.SortSizeUp,
+        (_, true) => Strings.SortDateDown,
+        _ => Strings.SortDateUp
     };
 
     /// <summary>What a screen reader says when the order changes.</summary>
-    public static string Changed(AppSort sort) => $"הרשימה מסודרת לפי {Key(sort.Key)}, {Direction(sort)}.";
+    public static string Changed(AppSort sort) => Strings.SortChanged(Key(sort.Key), Direction(sort));
 }
 
 public static partial class AppUse

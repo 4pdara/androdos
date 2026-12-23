@@ -1,16 +1,17 @@
 <Window x:Class="AndroDos.Desktop.Dialogs.WorksReportDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
         xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
-        Title="AndroDos — דיווח שהאפליקציה עובדת"
+        Title="{l:Text WorksWindowTitle}"
         Width="640"
         Height="720"
         MinWidth="500"
         MinHeight="480"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
-        FlowDirection="RightToLeft"
-        xml:lang="he-IL"
+        FlowDirection="{DynamicResource UiFlow}"
+        Language="{DynamicResource UiLanguage}"
         Background="{DynamicResource BgElevatedBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
@@ -35,12 +36,12 @@
         </Grid.ColumnDefinitions>
         <StackPanel Margin="0,0,12,0">
           <TextBlock x:Name="DialogTitleText"
-                     Text="דיווח שהאפליקציה עובדת"
+                     Text="{l:Text WorksTitle}"
                      TextWrapping="Wrap"
                      Style="{StaticResource TitleSectionTextStyle}"
                      AutomationProperties.HeadingLevel="Level1" />
           <TextBlock x:Name="DialogCaption"
-                     Text="השליחה היא בחירה שלך. זה כל מה שיישלח, בדיוק כפי שמוצג כאן, ורק אחרי שתלחצו על &quot;שלח דיווח&quot;."
+                     Text="{l:Text WorksIntro}"
                      TextWrapping="Wrap"
                      Style="{StaticResource CaptionTextStyle}"
                      Margin="0,3,0,0" />
@@ -53,8 +54,8 @@
                 VerticalAlignment="Top"
                 IsCancel="True"
                 Click="Close_Click"
-                ToolTip="סגור (Esc)"
-                AutomationProperties.Name="סגור את חלון הדיווח">
+                ToolTip="{l:Text CloseEscTip}"
+                AutomationProperties.Name="{l:Text WorksCloseWindowName}">
           <Viewbox Width="14" Height="14" FlowDirection="LeftToRight">
             <Path Data="{StaticResource IconClose}"
                   Width="24"
@@ -107,7 +108,7 @@
           </Grid>
         </Border>
 
-        <TextBlock Text="מה יישלח"
+        <TextBlock Text="{l:Text WorksWhatIsSent}"
                    Style="{StaticResource BodyStrongTextStyle}"
                    AutomationProperties.HeadingLevel="Level2"
                    Margin="0,0,0,8" />
@@ -121,7 +122,7 @@
                 Margin="0,0,0,12">
           <ItemsControl x:Name="FieldsList"
                         Focusable="False"
-                        AutomationProperties.Name="השדות שיישלחו בדיווח">
+                        AutomationProperties.Name="{l:Text WorksFieldsName}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Grid Margin="0,5"
@@ -141,7 +142,7 @@
                              FontSize="12.5"
                              TextWrapping="Wrap"
                              FlowDirection="LeftToRight"
-                             TextAlignment="Right" />
+                             TextAlignment="{DynamicResource UiTechnicalAlignment}" />
                 </Grid>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -149,8 +150,7 @@
         </Border>
 
         <TextBlock Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,0,0,14">
-          <Run Text="לא נשלחים: " FontWeight="Bold" />
-          <Run Text="יומנים, קבצים, קובץ ה־APK, נתוני האפליקציה, שם המשתמש, שם המחשב, ושום מזהה שלך או של המחשב." />
+          <Run Text="{l:Text WorksNotSent}" FontWeight="Bold" /><Run Text="{l:Text WorksNotSentText}" />
         </TextBlock>
 
         <!-- Where it goes, how long it is kept, privacy policy link -->
@@ -177,25 +177,24 @@
             </Viewbox>
             <StackPanel Grid.Column="1">
               <TextBlock Foreground="{DynamicResource StatusInfoFgBrush}" FontSize="13.5" TextWrapping="Wrap">
-                <Run Text="לאן זה הולך: " FontWeight="Bold" />
-                <Run Text="דרך שרת של AndroDos אצל Cloudflare אל מאגר פרטי של AndroDos ב־GitHub (שניהם מחוץ לישראל). כתובת ה־IP שלך לא נשמרת. הדיווח משמש רק כדי לדעת אילו אפליקציות עובדות ולעדכן את רשימת התאימות, ונמחק אחרי 12 חודשים לכל המאוחר." />
+                <Run Text="{l:Text WorksWhereTo}" FontWeight="Bold" /><Run Text="{l:Text WorksWhereToText}" />
               </TextBlock>
-              <Button Content="קראו את מדיניות הפרטיות"
+              <Button Content="{l:Text ReadPrivacyPolicy}"
                       Style="{StaticResource LinkButtonStyle}"
                       HorizontalAlignment="Left"
                       Margin="0,6,0,0"
                       Click="OpenPrivacyPolicy_Click"
-                      AutomationProperties.Name="קראו את מדיניות הפרטיות" />
+                      AutomationProperties.Name="{l:Text ReadPrivacyPolicy}" />
             </StackPanel>
           </Grid>
         </Border>
 
         <!-- The request body exactly as sent -->
-        <Expander x:Name="JsonExpander" AutomationProperties.Name="התוכן המדויק שיישלח (JSON)" IsExpanded="True" Margin="0,0,0,4">
+        <Expander x:Name="JsonExpander" AutomationProperties.Name="{l:Text WorksExact}" IsExpanded="True" Margin="0,0,0,4">
           <Expander.Header>
             <StackPanel>
-              <TextBlock Text="התוכן המדויק שיישלח (JSON)" FontWeight="SemiBold" FontSize="13.5" />
-              <TextBlock Text="זה גוף הבקשה כפי שהוא, בלי שום תוספת" Style="{StaticResource CaptionTextStyle}" FontSize="12" />
+              <TextBlock Text="{l:Text WorksExact}" FontWeight="SemiBold" FontSize="13.5" />
+              <TextBlock Text="{l:Text WorksExactText}" Style="{StaticResource CaptionTextStyle}" FontSize="12" />
             </StackPanel>
           </Expander.Header>
           <TextBox x:Name="PayloadTextBox"
@@ -212,7 +211,7 @@
                    VerticalScrollBarVisibility="Auto"
                    Height="150"
                    Padding="12,10"
-                   AutomationProperties.Name="התוכן המדויק שיישלח, בפורמט JSON" />
+                   AutomationProperties.Name="{l:Text WorksExactName}" />
         </Expander>
       </StackPanel>
     </ScrollViewer>
@@ -231,23 +230,23 @@
           </Grid.ColumnDefinitions>
           <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Button x:Name="SendButton"
-                    Content="שלח דיווח"
+                    Content="{l:Text WorksSend}"
                     Style="{StaticResource PrimaryButtonStyle}"
                     Margin="0,0,8,4"
                     Click="Send_Click"
-                    ToolTip="שולח לצוות AndroDos את מה שמוצג למעלה בלבד."
-                    AutomationProperties.Name="שלח דיווח לצוות AndroDos" />
+                    ToolTip="{l:Text WorksSendTip}"
+                    AutomationProperties.Name="{l:Text WorksSendName}" />
           </WrapPanel>
           <Button Grid.Column="1"
                   x:Name="CloseButton"
-                  Content="ביטול"
+                  Content="{l:Text Cancel}"
                   Style="{StaticResource SubtleButtonStyle}"
                   IsCancel="True"
                   VerticalAlignment="Center"
                   Margin="12,0,0,4"
                   Click="Close_Click" />
         </Grid>
-        <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
+        <TextBlock Text="{l:Text Copyright}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="{l:Text Copyright}" />
       </StackPanel>
     </Border>
   </Grid>

@@ -83,7 +83,7 @@ public partial class MainWindow
         if (runningAppIds.Contains(installed.Id))
         {
             ComeForward();
-            StatusText.Text = $"האפליקציה \"{installed.DisplayName}\" כבר פתוחה.";
+            StatusText.Text = Strings.AppAlreadyOpen(installed.DisplayName);
         }
         else
         {

@@ -34,22 +34,22 @@ public partial class MainWindow
     {
         if (updateBusy) return;
         updateBusy = true;
-        if (asked) SettingsPage.ShowUpdateStatus("בודק אם יש גרסה חדשה…");
+        if (asked) SettingsPage.ShowUpdateStatus(Strings.UpdateChecking);
         try
         {
             var offer = await Updates.CheckAsync(Product.VersionName);
             prefs.LastUpdateCheckUtc = DateTimeOffset.UtcNow;
             prefsStore.Save(prefs);
             ShowUpdateOffer(offer);
-            if (offer is null) SettingsPage.ShowUpdateStatus("זו הגרסה העדכנית ביותר.");
-            else if (!asked) StatusText.Text = $"גרסה חדשה זמינה: {Product.Display(offer.Version)}.";
+            if (offer is null) SettingsPage.ShowUpdateStatus(Strings.UpdateNone);
+            else if (!asked) StatusText.Text = Strings.UpdateFound(Product.Display(offer.Version));
         }
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or OperationCanceledException or UnauthorizedAccessException)
         {
             // A manifest that is not signed by AndroDos is never offered; the check just fails.
             if (asked) SettingsPage.ShowUpdateStatus(e is InvalidDataException
-                ? "התשובה משרת העדכונים לא תקינה, ולכן לא הוצע עדכון. אפשר לנסות שוב מאוחר יותר."
-                : "לא הצלחנו להגיע לשרת העדכונים. בדוק את החיבור לאינטרנט ונסה שוב.");
+                ? Strings.UpdateBadAnswer
+                : Strings.UpdateNoConnection);
         }
         finally { updateBusy = false; }
     }
@@ -58,7 +58,7 @@ public partial class MainWindow
     {
         updateOffer = offer;
         SidebarUpdateButton.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
-        if (offer is not null) SidebarUpdateText.Text = "עדכון לגרסה " + Product.Display(offer.Version);
+        if (offer is not null) SidebarUpdateText.Text = Strings.UpdateTo(Product.Display(offer.Version));
         SettingsPage.ShowUpdateOffer(offer);
     }
 
@@ -73,19 +73,19 @@ public partial class MainWindow
         if (updateBusy || updateOffer is not { } offer) return;
         if (AppsAreRunning())
         {
-            AppMessageDialog.ShowInfo(this, "יש אפליקציות פתוחות", "העדכון מחליף גם את המנוע שמריץ אותן. סגור את כל האפליקציות שפתחת ב־AndroDos ונסה שוב.");
+            AppMessageDialog.ShowInfo(this, Strings.UpdateAppsOpen, Strings.UpdateAppsOpenText);
             return;
         }
-        if (!AppMessageDialog.Confirm(this, "עדכון לגרסה " + Product.Display(offer.Version),
-                $"יורד קובץ של {Services.FormatHelper.FormatBytes(offer.Bytes)}. בסוף ההורדה AndroDos ייסגר, יתעדכן וייפתח שוב. האפליקציות והנתונים שלך נשארים כמו שהם.",
-                "הורד ועדכן", "לא עכשיו")) return;
+        if (!AppMessageDialog.Confirm(this, Strings.UpdateTo(Product.Display(offer.Version)),
+                Strings.UpdateConfirmText(Services.FormatHelper.FormatBytes(offer.Bytes)),
+                Strings.DownloadAndUpdate, Strings.NotNow)) return;
         updateBusy = true;
         try
         {
             SettingsPage.ShowUpdateProgress(0);
             var file = await Updates.DownloadAsync(offer, new Progress<double>(SettingsPage.ShowUpdateProgress));
-            if (AppsAreRunning()) throw new InvalidOperationException("נפתחה אפליקציה בזמן ההורדה. סגור אותה ונסה שוב; הקובץ כבר ירד.");
-            SettingsPage.ShowUpdateStatus("מתקין את העדכון…");
+            if (AppsAreRunning()) throw new InvalidOperationException(Strings.UpdateAppOpened);
+            SettingsPage.ShowUpdateStatus(Strings.UpdateInstalling);
             await Task.Run(() => UpdateClient.StartSetup(file, offer).Dispose());
             Application.Current.Shutdown(0);
         }
@@ -93,12 +93,12 @@ public partial class MainWindow
                                       or OperationCanceledException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             SettingsPage.ShowUpdateOffer(offer);
-            SettingsPage.ShowUpdateStatus("העדכון לא הותקן. הגרסה הנוכחית ממשיכה לעבוד.");
-            AppMessageDialog.ShowError(this, "העדכון לא הותקן", e switch
+            SettingsPage.ShowUpdateStatus(Strings.UpdateKeptOld);
+            AppMessageDialog.ShowError(this, Strings.UpdateNotInstalled, e switch
             {
-                InvalidDataException => "הקובץ שירד אינו זהה לקובץ שחתום על ידי AndroDos, ולכן לא הופעל. אפשר לנסות שוב.",
+                InvalidDataException => Strings.UpdateWrongFile,
                 InvalidOperationException => e.Message,
-                _ => "ההורדה או ההתקנה נקטעה. בדוק את החיבור לאינטרנט ואת המקום הפנוי בדיסק, ונסה שוב.",
+                _ => Strings.UpdateInterrupted,
             }, e.Message);
         }
         finally { updateBusy = false; }

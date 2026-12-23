@@ -21,6 +21,8 @@ public partial class AppsView : UserControl
     private StatusFilterKind activeFilter = StatusFilterKind.All;
     private ManagedApp? crashedApp;
     private ManagedApp? worksPromptApp;
+    private (LaunchFailure? Failure, bool SuggestBroken) crash;
+    private AppMark worksPromptMark;
 
     public AppsView()
     {
@@ -116,12 +118,13 @@ public partial class AppsView : UserControl
     public void ShowCrashBanner(ManagedApp app, LaunchFailure? failure, bool suggestBroken = false)
     {
         crashedApp = app;
+        crash = (failure, suggestBroken);
         CrashBannerTitle.Text = failure is null
-            ? $"האפליקציה \"{app.DisplayName}\" נסגרה בלי שנפתח לה חלון"
-            : $"האפליקציה \"{app.DisplayName}\" נסגרה באופן לא צפוי";
-        CrashBannerBody.Text = (failure is null ? "" : $"{failure.Text} (סוג התקלה: \u2066{failure.Code}\u2069)\n") + (suggestBroken
-            ? "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), ליצור דוח תקלה שיעזור לנו לתקן את הבעיה, או לסמן אותה כ״לא עובד״ ברשימה שלך."
-            : "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), או ליצור דוח תקלה שיעזור לנו לתקן את הבעיה.");
+            ? Strings.ClosedNoWindowTitle(app.DisplayName)
+            : Strings.CrashTitle(app.DisplayName);
+        CrashBannerBody.Text = (failure is null ? "" : Strings.CrashReason(failure.Text, failure.Code)) + (suggestBroken
+            ? Strings.CrashAdviceMark
+            : Strings.CrashAdvice);
         CrashMarkBrokenButton.Visibility = suggestBroken ? Visibility.Visible : Visibility.Collapsed;
         CrashBanner.Visibility = Visibility.Visible;
     }
@@ -136,7 +139,8 @@ public partial class AppsView : UserControl
     public void ShowWorksPrompt(ManagedApp app, AppMark mark)
     {
         worksPromptApp = app;
-        WorksPromptTitle.Text = $"סימנת את \"{app.DisplayName}\" כ״{CompatibilityText.MarkLabel(mark)}״";
+        worksPromptMark = mark;
+        WorksPromptTitle.Text = Strings.YouMarked(app.DisplayName, CompatibilityText.MarkLabel(mark));
         WorksPromptBanner.Visibility = Visibility.Visible;
     }
 
@@ -144,6 +148,14 @@ public partial class AppsView : UserControl
     {
         worksPromptApp = null;
         WorksPromptBanner.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The language changed: what was written here by code, again. The cards are drawn again with the library.</summary>
+    public void ShowLanguage()
+    {
+        ShowArrangement();
+        if (crashedApp is { } crashed) ShowCrashBanner(crashed, crash.Failure, crash.SuggestBroken);
+        if (worksPromptApp is { } prompted) ShowWorksPrompt(prompted, worksPromptMark);
     }
 
     private void UpdateCounts()
@@ -159,8 +171,8 @@ public partial class AppsView : UserControl
         CountPartialText.Text = $" ({partial})";
         CountBrokenText.Text = $" ({broken})";
         CountUntestedText.Text = $" ({untested})";
-        foreach (var (chip, words, count) in new[] { (ChipAll, "הכל", total), (ChipWorks, "עובד", works), (ChipPartial, "חלקי", partial), (ChipBroken, "לא עובד", broken), (ChipUntested, "לא נבדק עדיין", untested) })
-            System.Windows.Automation.AutomationProperties.SetName(chip, $"{words} ({count}), סינון לפי מצב");
+        foreach (var (chip, words, count) in new[] { (ChipAll, Strings.FilterAll, total), (ChipWorks, Strings.FilterWorks, works), (ChipPartial, Strings.FilterPartial, partial), (ChipBroken, Strings.FilterBroken, broken), (ChipUntested, Strings.FilterUntested, untested) })
+            System.Windows.Automation.AutomationProperties.SetName(chip, Strings.FilterChipName(words, count));
 
         var hasApps = total > 0;
         SearchBox.IsEnabled = hasApps;
@@ -210,11 +222,11 @@ public partial class AppsView : UserControl
         if (list.Count == 0)
         {
             EmptySearchTitle.Text = string.IsNullOrEmpty(query)
-                ? "אין אפליקציות במצב התאימות שנבחר"
-                : $"לא נמצאו אפליקציות התואמות ל־\"{query}\"";
+                ? Strings.NoAppsInFilter
+                : Strings.NoAppsForQuery(query);
             EmptySearchSubtitle.Text = activeFilter == StatusFilterKind.All
-                ? "אפשר לנקות את שדה החיפוש כדי להציג את כל האפליקציות."
-                : $"סינון פעיל: \"{FilterLabel(activeFilter)}\". אפשר לנקות את החיפוש והסינון כדי להציג את כל האפליקציות.";
+                ? Strings.NoAppsForQueryText
+                : Strings.FilterActive(FilterLabel(activeFilter));
             EmptySearchPanel.Visibility = Visibility.Visible;
         }
         else
@@ -225,11 +237,11 @@ public partial class AppsView : UserControl
 
     private static string FilterLabel(StatusFilterKind kind) => kind switch
     {
-        StatusFilterKind.Works => "עובד",
-        StatusFilterKind.Partial => "חלקי",
-        StatusFilterKind.Broken => "לא עובד",
-        StatusFilterKind.NotTested => "לא נבדק עדיין",
-        _ => "הכל"
+        StatusFilterKind.Works => Strings.FilterWorks,
+        StatusFilterKind.Partial => Strings.FilterPartial,
+        StatusFilterKind.Broken => Strings.FilterBroken,
+        StatusFilterKind.NotTested => Strings.FilterUntested,
+        _ => Strings.FilterAll
     };
 
     private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
@@ -372,37 +384,39 @@ public partial class AppsView : UserControl
     {
         if (sender is not Button { Tag: AppCardItem item } button) return;
         var menu = new ContextMenu { Style = (Style)FindResource("AppContextMenuStyle"), PlacementTarget = button, Placement = PlacementMode.Bottom };
-        AddMarks(menu, item, "");
+        AddMarks(menu, item, amongOthers: false);
         button.ContextMenu = menu;
         menu.IsOpen = true;
     }
 
-    /// <param name="prefix">What stands before each mark where the menu has other actions too.</param>
-    private void AddMarks(ContextMenu menu, AppCardItem item, string prefix)
+    /// <param name="amongOthers">The menu has other actions too: each mark says that it is one.</param>
+    private void AddMarks(ContextMenu menu, AppCardItem item, bool amongOthers)
     {
         foreach (var mark in new[] { AppMark.Works, AppMark.Partial, AppMark.Broken })
         {
             var current = item.UserMark == mark;
-            var entry = MenuEntry(prefix + CompatibilityText.MarkLabel(mark), mark switch
+            var label = CompatibilityText.MarkLabel(mark);
+            var text = amongOthers ? Strings.MarkMenu(label) : label;
+            var entry = MenuEntry(text, mark switch
             {
                 AppMark.Works => "IconStatusWorks",
                 AppMark.Partial => "IconStatusPartial",
                 _ => "IconStatusBroken"
             }, current);
-            System.Windows.Automation.AutomationProperties.SetName(entry,
-                (prefix.Length > 0 ? prefix + CompatibilityText.MarkLabel(mark) : $"סמן את {item.DisplayName} כ״{CompatibilityText.MarkLabel(mark)}״") + (current ? " (הסימון הנוכחי)" : ""));
+            var name = amongOthers ? text : Strings.MarkAsNamed(item.DisplayName, label);
+            System.Windows.Automation.AutomationProperties.SetName(entry, current ? Strings.NamedCurrentMark(name) : name);
             entry.Click += (_, _) => MarkRequested?.Invoke(item.App, mark);
             menu.Items.Add(entry);
         }
-        var clear = MenuEntry("נקה סימון", "IconClose", false);
+        var clear = MenuEntry(Strings.ClearMark, "IconClose", false);
         clear.IsEnabled = item.UserMark is not null;
-        System.Windows.Automation.AutomationProperties.SetName(clear, $"נקה סימון של {item.DisplayName}");
+        System.Windows.Automation.AutomationProperties.SetName(clear, Strings.ClearMarkNamed(item.DisplayName));
         clear.Click += (_, _) => MarkRequested?.Invoke(item.App, null);
         menu.Items.Add(clear);
         if (item.UserMark is AppMark.Works or AppMark.Partial)
         {
-            var report = MenuEntry("שלח דיווח \"עובד\"…", "IconUploadTray", false);
-            System.Windows.Automation.AutomationProperties.SetName(report, $"שלח דיווח \"עובד\" עבור {item.DisplayName}");
+            var report = MenuEntry(Strings.SendWorksMenu, "IconUploadTray", false);
+            System.Windows.Automation.AutomationProperties.SetName(report, Strings.SendWorksNamed(item.DisplayName));
             report.Click += (_, _) => WorksReportRequested?.Invoke(item.App);
             menu.Items.Add(report);
         }
@@ -429,7 +443,7 @@ public partial class AppsView : UserControl
             var box = Box(check, 13);
             box.Margin = new Thickness(10, 0, 0, 0);
             row.Children.Add(box);
-            row.Children.Add(new TextBlock { Text = " (נוכחי)", VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Normal });
+            row.Children.Add(new TextBlock { Text = " " + Strings.MenuCurrent, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.Normal });
         }
         item.Header = row;
         return item;

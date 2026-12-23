@@ -154,7 +154,7 @@ public partial class MainWindow
         // Made-up apps: nothing is run and nothing is sent.
         var sample = new ApkIdentity("org.example.app", 12, "1.2", new string('a', 64), 3, "x86_64", 24, 35, true);
         ManagedApp Sample(int i, string name, AppMark? mark) => new(new string((char)('0' + i), 32), sample with { Package = sample.Package + i }, EngineKind.AndroDos, new string((char)('0' + i), 64), name, DateTimeOffset.UtcNow.AddDays(-i), Mark: mark);
-        var samples = new[] { Sample(1, "ראשונה", AppMark.Works), Sample(2, "שנייה", AppMark.Broken), Sample(3, "שלישית", null), Sample(4, "Markor", AppMark.Partial) };
+        var samples = new[] { Sample(1, Strings.SampleFirst, AppMark.Works), Sample(2, Strings.SampleSecond, AppMark.Broken), Sample(3, Strings.SampleThird, null), Sample(4, "Markor", AppMark.Partial) };
         JsonFiles.Save(library.Paths.CatalogFile, samples.ToList());
         runningAppIds.Add(samples[0].Id);
         RefreshAll();
@@ -175,7 +175,7 @@ public partial class MainWindow
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
         DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
         await AuditAsync("app details", this, DetailsPage);
-        await AuditDialogAsync("remove an app", Named<Button>(DetailsPage, "RemoveButton"), () => AppMessageDialog.ConfirmDestructive(this, "הסרת \"ראשונה\"", "להסיר את האפליקציה ולמחוק את הנתונים שלה?", "כן, הסר ומחק"),
+        await AuditDialogAsync("remove an app", Named<Button>(DetailsPage, "RemoveButton"), () => AppMessageDialog.ConfirmDestructive(this, Strings.SampleRemoveTitle, Strings.SampleRemoveText, Strings.ConfirmRemoveAndDelete),
             starts: x => x is Button { IsCancel: true });
         await AuditDialogAsync("problem report", Named<Button>(DetailsPage, "ReportButton"), () => OpenReportDialog(samples[0]),
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); });
@@ -193,7 +193,7 @@ public partial class MainWindow
         await AuditAsync("install, a file that was refused", this, InstallPage);
         InstallPage.ShowVerifying("app.apk");
         await AuditAsync("install, while a file is checked", this, InstallPage);
-        InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", "אפליקציה", "חבילה של 3 חלקים");
+        InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", Strings.SampleApp, () => Strings.SampleBundle);
         await ExpectFocusAsync("install, after the check", x => Inside(x, InstallPage));
         await AuditAsync("install, before it is added", this, InstallPage);
         InstallPage.Reset();
@@ -201,21 +201,21 @@ public partial class MainWindow
         ShowStorePage();
         await Task.Delay(200);
         await AuditAsync("store, first visit", this, StorePage);
-        var offered = Enumerable.Range(1, 70).Select(i => new StoreApp("org.example.store" + i, "אפליקציה " + i, "תיאור קצר של האפליקציה.", "מפתח לדוגמה", StoreGroup.Tools, "Apache-2.0", "", "1." + i, i,
+        var offered = Enumerable.Range(1, 70).Select(i => new StoreApp("org.example.store" + i, Strings.SampleAppNumber(i), Strings.SampleSummary, Strings.SampleDeveloper, StoreGroup.Tools, "Apache-2.0", "", "1." + i, i,
             5_000_000, "/x.apk", new string('0', 64), new string('a', 64), 24, 35, true, "2026-12-01", null, null, [])).ToList();
         StorePage.Bind(new StoreCatalog(1, "", DateTimeOffset.UtcNow, offered), [samples[0] with { Identity = offered[1].Identity with { VersionCode = 1 } }], CompatList.Parse(
             "{\"schema\":\"androdos-compat/1\",\"updated\":\"2026-12-21\",\"entries\":[" + string.Join(",", offered.Take(65).Select(x =>
             $"{{\"package\":\"{x.Package}\",\"versionCode\":{{\"min\":{x.VersionCode},\"max\":{x.VersionCode}}},\"signerSha256\":\"{x.Signer}\",\"status\":\"works\",\"source\":\"ci\",\"updated\":\"2026-12-21\"}}")) + "]}"));
-        StorePage.ShowStatus("לא הצלחנו להגיע ל־F-Droid. מוצגת הרשימה הקודמת.");
-        ShowDownload("מוריד את אפליקציה 3… 24% מתוך 14 MB", 0.24, canCancel: true);
-        StorePage.SetJob(offered[2].Package, "מוריד… 24%");
+        StorePage.ShowStatus(Strings.SampleStoreError);
+        ShowDownload(Strings.SampleDownloading, 0.24, canCancel: true);
+        StorePage.SetJob(offered[2].Package, Strings.SampleDownloadingShort);
         await AuditAsync("store", this, StorePage);
         await AuditAsync("status bar", this, (UIElement)DownloadPanel.Parent, isPage: false);
-        for (var part = 0.25; part <= 0.5; part += 0.01) ShowDownload($"מוריד את אפליקציה 3… {part:P0} מתוך 14 MB", part, canCancel: true);
+        for (var part = 0.25; part <= 0.5; part += 0.01) ShowDownload(Strings.SampleDownloadingPart(UiFormat.Percent(part)), part, canCancel: true);
         await SettleAsync();
         DownloadCancelButton.Focus();
         StorePage.SetJob(offered[2].Package, null);
-        EndDownload("ההורדה של אפליקציה 3 בוטלה.");
+        EndDownload(Strings.SampleCancelled);
         await ExpectFocusAsync("after a download was cancelled", x => Inside(x, MainPane));
         StorePage.ShowStatus(null);
         Named<Button>(StorePage, "MoreButton").Focus();
@@ -224,9 +224,9 @@ public partial class MainWindow
 
         ShowSettingsPage();
         await ExpectFocusAsync("settings", x => Inside(x, SettingsPage));
-        ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", "דוגמה לבדיקה:\n• שיפור ראשון", "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));
-        SettingsPage.ShowEngineError("התיקייה שנבחרה אינה חבילת מנוע שלמה.");
-        SettingsPage.ShowUpdateStatus("זו הגרסה העדכנית ביותר.");
+        ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", Strings.SampleNotes, "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));
+        SettingsPage.ShowEngineError(Strings.SampleEngineError);
+        SettingsPage.ShowUpdateStatus(Strings.UpdateNone);
         await AuditAsync("settings", this, SettingsPage);
         Named<Button>(SettingsPage, "InstallUpdateButton").Focus();
         SettingsPage.ShowUpdateProgress(0.1);
@@ -242,10 +242,10 @@ public partial class MainWindow
         await AuditDialogAsync("list of changes", Named<Button>(SettingsPage, "ReleaseNotesButton"), OpenReleaseNotes);
         await AuditDialogAsync("changes after an update", Named<Button>(SettingsPage, "ReleaseNotesButton"),
             () => new ReleaseNotesDialog(ReleaseHistory.AfterUpdate(ReleaseHistory.All, null, Product.VersionName, usedBefore: true)) { Owner = this }.ShowDialog());
-        await AuditDialogAsync("an error", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.ShowError(this, "העדכון לא הותקן", "ההורדה נקטעה. אפשר לנסות שוב.", "HTTP 503"),
+        await AuditDialogAsync("an error", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.ShowError(this, Strings.UpdateNotInstalled, Strings.SampleUpdateError, "HTTP 503"),
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); }, starts: x => x is Button { IsDefault: true });
-        await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, "להתקין?", "גרסה 1.2, מ־F-Droid.", "התקן", "ביטול"), starts: x => x is Button { IsDefault: true });
-        SettingsPage.ShowUpdateStatus("בודק אם יש גרסה חדשה…");
+        await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, Strings.SampleInstallTitle, Strings.SampleInstallText, Strings.Install, Strings.Cancel), starts: x => x is Button { IsDefault: true });
+        SettingsPage.ShowUpdateStatus(Strings.UpdateChecking);
         await SettleAsync();
 
         // The smallest window (760x560), as on a screen at 200%.
@@ -276,7 +276,7 @@ public partial class MainWindow
         ShowSettingsPage();
         await AuditAsync("settings with large text", this, SettingsPage);
         await AuditDialogAsync("problem report with large text", NavReport, () => OpenReportDialog(samples[0]));
-        await AuditDialogAsync("a deletion with large text", NavReport, () => AppMessageDialog.ConfirmDestructive(this, "הסרת \"ראשונה\"", string.Join(' ', Enumerable.Repeat("להסיר את האפליקציה ולמחוק את הנתונים שלה?", 12)), "כן, הסר ומחק"));
+        await AuditDialogAsync("a deletion with large text", NavReport, () => AppMessageDialog.ConfirmDestructive(this, Strings.SampleRemoveTitle, string.Join(' ', Enumerable.Repeat(Strings.SampleRemoveText, 12)), Strings.ConfirmRemoveAndDelete));
     }
 
     /// <summary>What the user does on a card must leave the focus on it, although the cards are drawn again.</summary>
@@ -304,7 +304,7 @@ public partial class MainWindow
         await AuditMenuAsync("the mark menu", On<Button>(samples[0], "AppMarkButton"));
         await AuditMenuAsync("the menu of an app", On<Button>(samples[0], "AppMoreButton"));
         AppsPage.FocusSearchBox();
-        Named<TextBox>(AppsPage, "SearchBox").Text = "אין כזו";
+        Named<TextBox>(AppsPage, "SearchBox").Text = Strings.SampleNothing;
         await AuditAsync("library, nothing found", this, AppsPage);
         Named<Button>(AppsPage, "ClearFiltersButton").Focus();
         AccessibilityAudit.Press(Key.Enter);
@@ -354,7 +354,7 @@ public partial class MainWindow
         await AuditAsync("apps as icons", this, AppsPage);
         ListBoxItem Tile(ManagedApp app) => (ListBoxItem)AppsPage.CardFor(app.Id)!;
         Tile(samples[2]).Focus();
-        foreach (var (key, app) in new[] { (Key.Left, samples[1]), (Key.Left, samples[3]), (Key.Right, samples[1]), (Key.End, samples[0]), (Key.Home, samples[2]) })
+        foreach (var (key, app) in new[] { (AccessibilityAudit.NextKey, samples[1]), (AccessibilityAudit.NextKey, samples[3]), (AccessibilityAudit.PreviousKey, samples[1]), (Key.End, samples[0]), (Key.Home, samples[2]) })
         {
             AccessibilityAudit.Press(key);
             await ExpectFocusAsync($"{key} in the icons", x => OnTile(x, app));
@@ -369,7 +369,7 @@ public partial class MainWindow
         // Enter opens the app; there is no engine here, so what opens is the message about it.
         await AuditDialogAsync("an app that does not open", Tile(samples[1]), () => AccessibilityAudit.Press(Key.Enter), starts: x => x is Button { IsDefault: true });
 
-        var many = Enumerable.Range(1, 200).Select(i => new AppCardItem(samples[0] with { Id = i.ToString("x32"), DisplayName = "אפליקציה עם שם ארוך מאוד " + i }, CompatibilityOf(samples[0]), null, "א", i % 6, "5 MB", i < 4, i % 9 == 0)).ToList();
+        var many = Enumerable.Range(1, 200).Select(i => new AppCardItem(samples[0] with { Id = i.ToString("x32"), DisplayName = Strings.SampleLongName + i }, CompatibilityOf(samples[0]), null, Strings.SampleShortName, i % 6, "5 MB", i < 4, i % 9 == 0)).ToList();
         var time = System.Diagnostics.Stopwatch.StartNew();
         AppsPage.SetData(many, engineConfigured: true);
         UpdateLayout();

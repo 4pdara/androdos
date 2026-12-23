@@ -31,8 +31,9 @@ public partial class OpenSourceLicencesDialog : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            LicenceText.FlowDirection = FlowDirection.RightToLeft;
-            LicenceText.Text = "אי אפשר לקרוא את קובץ הרישיונות. הקובץ " + OpenSourceNotices.FileName + " אמור להיות בתיקייה של AndroDos; התקנה מחדש מחזירה אותו.\n\n" + error.Message;
+            LicenceText.SetResourceReference(FlowDirectionProperty, UiText.FlowKey);
+            LicenceText.SetResourceReference(LanguageProperty, UiText.LanguageKey);
+            LicenceText.Text = Strings.LicencesUnreadable(OpenSourceNotices.FileName, error.Message);
             OpenFileButton.IsEnabled = File.Exists(NoticesFile);
             Loaded += (_, _) => LicenceText.Focus();
         }
@@ -57,7 +58,7 @@ public partial class OpenSourceLicencesDialog : Window
         LicenceText.Text = notices.Read(component);
         LicenceText.CaretIndex = 0;
         LicenceText.ScrollToHome();
-        AutomationProperties.SetName(LicenceText, "פרטי הרכיב ונוסח הרישיון: " + component.Name);
+        AutomationProperties.SetName(LicenceText, Strings.LicencesTextFor(component.Name));
     }
 
     private void OpenFile_Click(object sender, RoutedEventArgs e)
@@ -65,7 +66,7 @@ public partial class OpenSourceLicencesDialog : Window
         try { Process.Start(new ProcessStartInfo(NoticesFile) { UseShellExecute = true }); }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException)
         {
-            AppMessageDialog.ShowError(this, "לא ניתן לפתוח את הקובץ", "הקובץ נמצא כאן:\n" + NoticesFile, error.Message);
+            AppMessageDialog.ShowError(this, Strings.FileNotOpened, Strings.FileIsHere(NoticesFile), error.Message);
         }
     }
 

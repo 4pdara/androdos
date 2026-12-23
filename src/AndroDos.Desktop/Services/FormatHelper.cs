@@ -10,28 +10,18 @@ namespace AndroDos.Desktop.Services;
 /// </summary>
 public static class FormatHelper
 {
-    public static string FormatBytes(long bytes)
-    {
-        if (bytes < 0) return "0 B";
-        if (bytes < 1024) return bytes.ToString(CultureInfo.InvariantCulture) + " B";
-        var kb = bytes / 1024.0;
-        if (kb < 1024) return kb.ToString("0.#", CultureInfo.InvariantCulture) + " KB";
-        var mb = kb / 1024.0;
-        if (mb < 1024) return mb.ToString("0.#", CultureInfo.InvariantCulture) + " MB";
-        var gb = mb / 1024.0;
-        return gb.ToString("0.##", CultureInfo.InvariantCulture) + " GB";
-    }
+    public static string FormatBytes(long bytes) => UiFormat.Bytes(bytes);
 
     public static string GetFileSizeText(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return "גודל לא זמין";
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return Strings.SizeUnknown;
         try
         {
             return FormatBytes(new FileInfo(path).Length);
         }
         catch
         {
-            return "גודל לא זמין";
+            return Strings.SizeUnknown;
         }
     }
 
@@ -47,7 +37,7 @@ public static class FormatHelper
             var drive = new DriveInfo(root);
             if (!drive.IsReady) return string.Empty;
             var label = root.TrimEnd('\\');
-            return $"{FormatBytes(drive.AvailableFreeSpace)} פנויים בכונן {label}";
+            return Strings.FreeOnDrive(FormatBytes(drive.AvailableFreeSpace), label);
         }
         catch
         {
@@ -81,15 +71,14 @@ public static class FormatHelper
         return string.Join(Environment.NewLine, formatted);
     }
 
-    public static string FormatHebrewDate(DateTimeOffset date) =>
-        date.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+    public static string FormatDate(DateTimeOffset date) => UiFormat.Date(date);
 
     /// <summary>What to say about an app built for ARM only, which runs translated.</summary>
-    public const string TranslatedNote = "ניסיוני: האפליקציה בנויה למעבדי ARM בלבד. AndroDos מתרגם אותה בזמן הריצה, ולכן היא עלולה לפעול לאט יותר, וחלק מהאפליקציות האלה עוד לא נפתחות.";
+    public static string TranslatedNote => Strings.ArmWarning;
 
     public static string DescribeAbis(string? abis)
     {
-        if (string.IsNullOrWhiteSpace(abis)) return "Java / Kotlin בלבד (ללא קוד native)";
+        if (string.IsNullOrWhiteSpace(abis)) return Strings.JavaOnly;
         return abis;
     }
 }

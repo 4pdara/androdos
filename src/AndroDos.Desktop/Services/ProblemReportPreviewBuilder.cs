@@ -80,7 +80,7 @@ public static class ProblemReportPreviewBuilder
                     {
                         logsBuilder.Append(text.AsSpan(0, Math.Max(0, remaining)));
                         logsBuilder.AppendLine();
-                        logsBuilder.AppendLine($"[התצוגה המקדימה קוצרה — הקובץ המלא יישמר בתוך ארכיון ה-ZIP ({FormatHelper.FormatBytes(text.Length)})]");
+                        logsBuilder.AppendLine(Strings.PreviewShortened(FormatHelper.FormatBytes(text.Length)));
                     }
                     else
                     {
@@ -91,7 +91,7 @@ public static class ProblemReportPreviewBuilder
 
             if (logsBuilder.Length == 0)
             {
-                logsBuilder.AppendLine("(אין עדיין יומני הרצה מקומיים לאפליקציה זו)");
+                logsBuilder.AppendLine(Strings.PreviewNoLogs);
             }
 
             return new ProblemReportDraft
@@ -145,7 +145,7 @@ public static class ProblemReportPreviewBuilder
 
         var result = sb.ToString().Trim();
         return string.IsNullOrEmpty(result)
-            ? "(לא סומן אף פריט לכלול בדוח. סמנו לפחות פריט אחד למעלה.)"
+            ? Strings.PreviewNothing
             : result;
     }
 

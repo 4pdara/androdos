@@ -32,7 +32,7 @@ public partial class ReportProblemDialog : Window
             NoAppsPanel.Visibility = Visibility.Visible;
             ReportFormPanel.Visibility = Visibility.Collapsed;
             FooterPrimaryButtons.Visibility = Visibility.Collapsed;
-            CloseButton.Content = "סגור";
+            CloseButton.Content = Strings.Close;
             FocusKeeper.ForDialog(this, () => FocusKeeper.First(NoAppsPanel));
             return;
         }
@@ -55,7 +55,7 @@ public partial class ReportProblemDialog : Window
     private void LoadDraftForApp(ManagedApp app)
     {
         selectedApp = app;
-        DialogTitleText.Text = $"דיווח תקלה — {app.DisplayName}";
+        DialogTitleText.Text = Strings.ReportTitleFor(app.DisplayName);
         SavedResultBanner.Visibility = Visibility.Collapsed;
         lastSavedPath = null;
 
@@ -69,23 +69,23 @@ public partial class ReportProblemDialog : Window
             {
                 AppSectionJson = "{}",
                 EnvSectionJson = "{}",
-                LogsPreviewText = "לא ניתן לטעון תצוגה מקדימה: " + error.Message
+                LogsPreviewText = Strings.ReportPreviewFailed(error.Message)
             };
         }
 
         var info = app.Identity;
         AppSizeText.Text = FormatHelper.FormatBytes(currentDraft.AppSectionBytes);
         AppDetailsSummaryText.Text =
-            $"מזהה חבילה ({info.Package}), גרסה {(string.IsNullOrWhiteSpace(info.VersionName) ? info.VersionCode.ToString() : info.VersionName)}, שיטת חתימה v{info.Scheme}, וגישת רשת ({(info.Internet ? "מבוקשת" : "לא מבוקשת")}).";
+            Strings.ReportAppLine(info.Package, string.IsNullOrWhiteSpace(info.VersionName) ? info.VersionCode.ToString() : info.VersionName, info.Scheme, info.Internet);
 
         EnvSizeText.Text = FormatHelper.FormatBytes(currentDraft.EnvSectionBytes);
         EnvDetailsSummaryText.Text =
-            $"{Environment.OSVersion}, ארכיטקטורה {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, מנוע {app.Engine}.";
+            Strings.ReportSystemLine(Environment.OSVersion, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture, app.Engine);
 
         LogsSizeText.Text = FormatHelper.FormatBytes(currentDraft.LogsTotalBytes);
         LogsTitleText.Text = currentDraft.LaunchCount == 0
-            ? "יומן מנוקה (אין עדיין הרצות מוקלטות לאפליקציה זו)"
-            : $"יומן מקוצר ומנוקה ({currentDraft.CrashCount} מתוך {currentDraft.LaunchCount} ההרצות האחרונות הסתיימו בשגיאה)";
+            ? Strings.ReportLogsNone
+            : Strings.ReportLogsSome(currentDraft.CrashCount, currentDraft.LaunchCount);
 
         RefreshPreview();
     }
@@ -117,7 +117,7 @@ public partial class ReportProblemDialog : Window
         var picker = new SaveFileDialog
         {
             Filter = "Problem report (*.zip)|*.zip",
-            Title = viaSendButton ? "שמירת דוח תקלה מקומי (.zip)" : "שמור דוח תקלה לקובץ (.zip)",
+            Title = viaSendButton ? Strings.ReportSaveDialog : Strings.ReportSaveToFile,
             FileName = $"androdos-report-{selectedApp.Identity.Package}-{DateTime.Now:yyyyMMdd-HHmm}.zip"
         };
         if (picker.ShowDialog(this) != true) return;
@@ -136,17 +136,17 @@ public partial class ReportProblemDialog : Window
             lastSavedPath = saved;
             if (viaSendButton) OpenGitHubIssue(selectedApp, saved);
             SavedResultText.Text = viaSendButton
-                ? $"הדוח נשמר ב־{Path.GetFileName(saved)}. בדפדפן נפתח טופס דיווח בגיטהאב של AndroDos: גררו אליו את הקובץ ושלחו. הדף ציבורי, ושום דבר לא נשלח בלי שתלחצו שם על שליחה."
-                : $"דוח התקלה נשמר בהצלחה בקובץ {Path.GetFileName(saved)} ללא שליחה לרשת.";
+                ? Strings.ReportSavedAndPage(Path.GetFileName(saved))
+                : Strings.ReportSaved(Path.GetFileName(saved));
             SavedResultBanner.Visibility = Visibility.Visible;
-            CloseButton.Content = "סגור";
+            CloseButton.Content = Strings.Close;
         }
         catch (Exception error)
         {
             AppMessageDialog.ShowError(
                 this,
-                "לא ניתן לשמור את דוח התקלה",
-                "אירעה שגיאה בעת יצירת קובץ ה־ZIP.",
+                Strings.ReportNotSaved,
+                Strings.ReportNotSavedText,
                 error.Message);
         }
     }
@@ -159,18 +159,8 @@ public partial class ReportProblemDialog : Window
     {
         var note = Redactor.ForCurrentUser(library.Paths).Apply(NoteBox.Text ?? string.Empty).Trim();
         if (note.Length > 1500) note = note[..1500] + "…";
-        var title = $"[בטא] בעיה ב־{app.DisplayName} ({app.Identity.Package})";
-        var body = string.Join("\n", new[]
-        {
-            "**אפליקציה:** " + app.DisplayName,
-            "**חבילה:** `" + app.Identity.Package + "` גרסה " + app.Identity.VersionName,
-            "**Windows:** " + Environment.OSVersion.VersionString,
-            "",
-            "**מה קרה:**",
-            note.Length > 0 ? note : "(לא נכתב)",
-            "",
-            "צרפו כאן את הקובץ " + Path.GetFileName(savedZip) + " (גררו אותו לתיבה). הדף ציבורי: אל תכתבו בו פרטים אישיים.",
-        });
+        var title = Strings.IssueTitle(app.DisplayName, app.Identity.Package);
+        var body = Strings.IssueBody(app.DisplayName, app.Identity.Package, app.Identity.VersionName, Environment.OSVersion.VersionString, note, Path.GetFileName(savedZip));
         var url = "https://github.com/4pdara/androdos/issues/new?labels=beta-report&title=" +
                   Uri.EscapeDataString(title) + "&body=" + Uri.EscapeDataString(body);
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
@@ -227,9 +217,9 @@ public partial class ReportProblemDialog : Window
                 Failed(ReportSending.Explain((int)response.StatusCode), "HTTP " + (int)response.StatusCode + ": " + Trim(body, 300));
                 return;
             }
-            SavedResultText.Text = $"הדוח נשלח לצוות AndroDos. מספר הדוח: {id}. הוא נשמר 90 יום ומשמש רק לתיקון התקלה.";
+            SavedResultText.Text = Strings.ReportSentNumber(id);
             SavedResultBanner.Visibility = Visibility.Visible;
-            CloseButton.Content = "סגור";
+            CloseButton.Content = Strings.Close;
         }
         catch (Exception error)
         {
@@ -242,8 +232,8 @@ public partial class ReportProblemDialog : Window
         }
         void Failed(string reason, string details)
         {
-            AppMessageDialog.ShowError(this, "השליחה לא הצליחה",
-                reason + "\nאפשר גם לשמור את הדוח לקובץ ולשלוח אותו דרך דף הדיווח בגיטהאב.", details);
+            AppMessageDialog.ShowError(this, Strings.SendFailed,
+                Strings.SendFailedText(reason), details);
             SaveLocalZip(viaSendButton: true);
         }
         static string Trim(string value, int max) => value.Length > max ? value[..max] : value;
@@ -278,17 +268,17 @@ public partial class ReportProblemDialog : Window
         {
             Filter = "JSON report (*.json)|*.json",
             FileName = "androdos-diagnostics.json",
-            Title = "שמור דוח אבחון מערכת"
+            Title = Strings.DiagnosticsSaveDialog
         };
         if (picker.ShowDialog(this) != true) return;
         try
         {
             var file = library.ExportDiagnostics(picker.FileName);
-            AppMessageDialog.ShowInfo(this, "דוח האבחון נשמר", $"הדוח נשמר במחשב שלך:\n{file}");
+            AppMessageDialog.ShowInfo(this, Strings.DiagnosticsSaved, Strings.DiagnosticsSavedText(file));
         }
         catch (Exception error)
         {
-            AppMessageDialog.ShowError(this, "שגיאה בשמירת דוח אבחון", "לא ניתן לשמור את הקובץ.", error.Message);
+            AppMessageDialog.ShowError(this, Strings.DiagnosticsFailed, Strings.FileNotSaved, error.Message);
         }
     }
 

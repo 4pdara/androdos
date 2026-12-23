@@ -80,8 +80,9 @@ public partial class AppDetailsView : UserControl
                 : $"{info.VersionName} ({info.VersionCode})";
             var apkSize = FormatHelper.GetFileSizeText(apkPath);
             SizeMeta.Text = apkSize;
-            InstalledDateMeta.Text = $"הותקנה ב־{FormatHelper.FormatHebrewDate(app.InstalledAt)}"
-                + (app.FirstImportedAt is null ? "" : $", עודכנה ב־{FormatHelper.FormatHebrewDate(app.ImportedAt)}");
+            InstalledDateMeta.Text = app.FirstImportedAt is null
+                ? Strings.InstalledOn(FormatHelper.FormatDate(app.InstalledAt))
+                : Strings.InstalledAndUpdatedOn(FormatHelper.FormatDate(app.InstalledAt), FormatHelper.FormatDate(app.ImportedAt));
 
             var icon = iconLoader.TryLoadIcon(app, paths);
             if (icon is not null)
@@ -105,12 +106,12 @@ public partial class AppDetailsView : UserControl
 
             var explanation = compatibility.Origin switch
             {
-                CompatOrigin.User => $"סימנת את האפליקציה כ״{CompatibilityText.Label(compatibility)}״. הסימון שלך גובר על רשימת התאימות, ואפשר לשנות או לנקות אותו כאן.",
+                CompatOrigin.User => Strings.CompatYours(CompatibilityText.Label(compatibility)),
                 CompatOrigin.List when compatibility.Entry?.Source == CompatSource.Ci =>
-                    $"לפי רשימת התאימות של AndroDos (עודכנה {compatibility.Entry.Updated}): \"{CompatibilityText.Label(compatibility)}\". הגרסה והחותם של קובץ ה־APK שלך זהים לאלה שנבדקו בבדיקות האוטומטיות.",
+                    Strings.CompatTested(UiFormat.Day(compatibility.Entry.Updated), CompatibilityText.Label(compatibility)),
                 CompatOrigin.List =>
-                    $"לפי רשימת התאימות של AndroDos (עודכנה {compatibility.Entry?.Updated}): \"{CompatibilityText.Label(compatibility)}\", לפי דיווחים של משתמשים על אותה אפליקציה ואותו חותם.",
-                _ => "לאפליקציה זו אין עדיין נתוני תאימות מאומתים ב־AndroDos ולכן היא מסומנת כ״לא נבדק עדיין״. אחרי שתנסו אותה, אפשר לסמן כאן איך היא עובדת. אם נתקלתם בבעיה, אפשר ליצור דוח תקלה."
+                    Strings.CompatReports(UiFormat.Day(compatibility.Entry?.Updated), CompatibilityText.Label(compatibility)),
+                _ => Strings.CompatNone
             };
             CompatibilityExplanationText.Text = InstallRefusals.IsTranslated(info.Abis)
                 ? explanation + " " + FormatHelper.TranslatedNote
@@ -118,15 +119,15 @@ public partial class AppDetailsView : UserControl
 
             if (info.Internet)
             {
-                NetworkPermCaption.Text = "האפליקציה ביקשה android.permission.INTERNET במניפסט, ולכן מקבלת גישת רשת בתוך AppContainer.";
+                NetworkPermCaption.Text = Strings.NetworkAskedText;
                 NetworkPermPill.Kind = StatusPillKind.Info;
-                NetworkPermPill.CustomText = "מופעל (לפי מניפסט)";
+                NetworkPermPill.CustomText = Strings.NetworkOnByManifest;
             }
             else
             {
-                NetworkPermCaption.Text = "האפליקציה אינה מבקשת גישה לרשת במניפסט — Windows חוסם כל גישה לאינטרנט.";
+                NetworkPermCaption.Text = Strings.NetworkNotAskedText;
                 NetworkPermPill.Kind = StatusPillKind.Works;
-                NetworkPermPill.CustomText = "חסום";
+                NetworkPermPill.CustomText = Strings.Blocked;
             }
 
             BindWindowMode(app.WindowMode, windowPlacementSaved);
@@ -140,13 +141,13 @@ public partial class AppDetailsView : UserControl
             };
 
             var dataBytes = AppSizes.Data(currentDataPath, 5000);
-            DataFolderLabel.Text = $"תיקיית נתוני האפליקציה ({apkSize} APK • {FormatHelper.FormatBytes(dataBytes)} נתונים מקומיים)";
+            DataFolderLabel.Text = Strings.DataFolderText(apkSize, FormatHelper.FormatBytes(dataBytes));
             DataFolderPathText.Text = currentDataPath;
 
             KvPackageText.Text = info.Package;
             KvSdkText.Text = $"SDK {info.MinSdk} / SDK {info.TargetSdk}";
             KvAbiText.Text = FormatHelper.DescribeAbis(info.Abis);
-            KvSignatureEngineText.Text = $"{(info.Scheme == 1 ? "חתימת JAR ישנה (v1)" : $"APK Signature Scheme v{info.Scheme}")} • מנוע {app.Engine}";
+            KvSignatureEngineText.Text = Strings.SchemeAndEngine(info.Scheme == 1 ? Strings.SchemeJar : $"APK Signature Scheme v{info.Scheme}", app.Engine);
 
             SignerShaText.Text = FormatHelper.FormatSha256(info.Signers);
             ApkShaText.Text = FormatHelper.FormatSha256(app.Sha256);
@@ -188,8 +189,8 @@ public partial class AppDetailsView : UserControl
             NotificationsDeniedRadio.IsChecked = open && decision == DeviceDecision.Denied;
             NotificationsAskRadio.Visibility = asks ? Visibility.Visible : Visibility.Collapsed;
             NotificationAccessChoices.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            NotificationAccessCaption.Text = decision is null ? "לא ניתן לקרוא את ההחלטה השמורה."
-                : !open ? "האפליקציה הזו לא מבקשת להציג התראות, ולכן הן חסומות."
+            NotificationAccessCaption.Text = decision is null ? Strings.DecisionNotRead
+                : !open ? Strings.NotificationsNotAsked
                 : NotificationExplanation(decision.Value);
         }
         finally { syncing = before; }
@@ -197,9 +198,9 @@ public partial class AppDetailsView : UserControl
 
     private static string NotificationExplanation(DeviceDecision decision) => decision switch
     {
-        DeviceDecision.Allowed => "האפליקציה יכולה להציג התראות ב־Windows כשהיא פועלת. אפשר לכבות גם בהגדרות ההתראות של Windows.",
-        DeviceDecision.Denied => "האפליקציה לא מציגה התראות ב־Windows.",
-        _ => "אין התראות עד שתחליטו: AndroDos ישאל כשהאפליקציה תבקש."
+        DeviceDecision.Allowed => Strings.NotificationsAllowedText,
+        DeviceDecision.Denied => Strings.NotificationsBlockedText,
+        _ => Strings.NotificationsAskText
     };
 
     private void NotificationRadio_Checked(object sender, RoutedEventArgs e)
@@ -233,8 +234,8 @@ public partial class AppDetailsView : UserControl
                 row.Allowed.IsChecked = wanted && decision == DeviceDecision.Allowed;
                 row.Denied.IsChecked = wanted && decision == DeviceDecision.Denied;
                 row.Choices.Visibility = wanted ? Visibility.Visible : Visibility.Collapsed;
-                row.Caption.Text = !known ? "לא ניתן לקרוא את ההחלטה השמורה."
-                    : !wanted ? "האפליקציה הזו לא מבקשת גישה, ולכן היא חסומה."
+                row.Caption.Text = !known ? Strings.DecisionNotRead
+                    : !wanted ? Strings.DeviceNotAsked
                     : DeviceExplanation(decision);
             }
         }
@@ -243,9 +244,9 @@ public partial class AppDetailsView : UserControl
 
     private static string DeviceExplanation(DeviceDecision decision) => decision switch
     {
-        DeviceDecision.Allowed => "מותר כשהאפליקציה פועלת. אפשר לבטל בכל רגע, והביטול חל מהשימוש הבא.",
-        DeviceDecision.Denied => "חסום, והאפליקציה לא תישאל שוב.",
-        _ => "חסום עד שתחליטו: AndroDos ישאל בפעם הראשונה שהאפליקציה תבקש."
+        DeviceDecision.Allowed => Strings.DeviceAllowedText,
+        DeviceDecision.Denied => Strings.DeviceBlockedText,
+        _ => Strings.DeviceAskText
     };
 
     private (RadioButton Ask, RadioButton Allowed, RadioButton Denied, WrapPanel Choices, TextBlock Caption) DeviceRow(AppDevice device) => device switch
@@ -285,18 +286,18 @@ public partial class AppDetailsView : UserControl
         WindowFullScreenRadio.IsChecked = mode == AppWindowMode.FullScreen;
         WindowModeExplanationText.Text = WindowModeExplanation(mode);
         WindowPlacementText.Text = placementSaved
-            ? "שמרנו את הגודל והמיקום שנתתם לחלון, והם ישוחזרו בפתיחה הבאה במצב הזה."
-            : "אם תשנו את גודל החלון או תזיזו אותו, הפתיחה הבאה תשחזר את הגודל והמיקום.";
+            ? Strings.WindowKept
+            : Strings.WindowNotKept;
         ResetWindowButton.IsEnabled = placementSaved;
     }
 
     public static string WindowModeExplanation(AppWindowMode mode) => mode switch
     {
-        AppWindowMode.Phone => "טלפון: חלון לאורך בגודל 412 על 915 dp, כמו טלפון נפוץ.",
-        AppWindowMode.Tablet => "טאבלט: חלון לרוחב בגודל 1280 על 800 dp.",
-        AppWindowMode.Regular => "חלון רגיל: 1280 על 800 dp, במקום ש־Windows בוחרת, כמו בגרסאות הקודמות.",
-        AppWindowMode.FullScreen => "מסך מלא: כל המסך, בלי מסגרת. סוגרים את האפליקציה עם Alt+F4.",
-        _ => "אוטומטי: האפליקציה נפתחת בחלון בגודל טלפון. משחק או אפליקציה שנעולים לתצוגה לרוחב נפתחים בגודל טלפון לרוחב, ואפליקציה שנועדה רק לטאבלטים נפתחת בחלון רגיל."
+        AppWindowMode.Phone => Strings.WindowPhoneText,
+        AppWindowMode.Tablet => Strings.WindowTabletText,
+        AppWindowMode.Regular => Strings.WindowRegularText,
+        AppWindowMode.FullScreen => Strings.WindowFullText,
+        _ => Strings.WindowAutoText
     };
 
     /// <summary>For the smoke run: the window mode choices and the reset control are on screen.</summary>
@@ -329,13 +330,13 @@ public partial class AppDetailsView : UserControl
     {
         if (currentApp is null || string.IsNullOrWhiteSpace(currentDataPath)) return;
         var dataBytes = AppSizes.Data(currentDataPath, 5000);
-        DataFolderLabel.Text = $"תיקיית נתוני האפליקציה ({SizeMeta.Text} APK • {FormatHelper.FormatBytes(dataBytes)} נתונים מקומיים)";
+        DataFolderLabel.Text = Strings.DataFolderText(SizeMeta.Text, FormatHelper.FormatBytes(dataBytes));
     }
 
     private void UpdatePinVisual(bool isPinned)
     {
         PinToggle.IsChecked = isPinned;
-        PinToggleLabel.Text = isPinned ? "מוצמד לראש הרשימה" : "הצמד לראש הרשימה";
+        PinToggleLabel.Text = isPinned ? Strings.PinnedToTop : Strings.PinTip;
     }
 
     private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
@@ -424,7 +425,7 @@ public partial class AppDetailsView : UserControl
         }
         catch (Exception error)
         {
-            StatusMessage?.Invoke("לא ניתן לפתוח את תיקיית הנתונים: " + error.Message);
+            StatusMessage?.Invoke(Strings.DataFolderNotOpened(error.Message));
         }
     }
 
@@ -448,7 +449,7 @@ public partial class AppDetailsView : UserControl
         if (!string.IsNullOrWhiteSpace(SignerShaText.Text))
         {
             Clipboard.SetText(SignerShaText.Text);
-            StatusMessage?.Invoke("טביעת האצבע של החותם הועתקה ללוח.");
+            StatusMessage?.Invoke(Strings.SignerCopied);
         }
     }
 
@@ -457,7 +458,7 @@ public partial class AppDetailsView : UserControl
         if (!string.IsNullOrWhiteSpace(ApkShaText.Text))
         {
             Clipboard.SetText(ApkShaText.Text);
-            StatusMessage?.Invoke("מזהה ה־SHA-256 של קובץ ה־APK הועתק ללוח.");
+            StatusMessage?.Invoke(Strings.ApkDigestCopied);
         }
     }
 }

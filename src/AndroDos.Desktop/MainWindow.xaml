@@ -1,16 +1,17 @@
 <Window x:Class="AndroDos.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
+        xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
+        xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
         xmlns:views="clr-namespace:AndroDos.Desktop.Views"
-        Title="AndroDos — אנדרודוס"
+        Title="{l:Text MainWindowTitle}"
         Width="1180"
         Height="760"
         MinWidth="760"
         MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        FlowDirection="RightToLeft"
-        xml:lang="he-IL"
+        FlowDirection="{DynamicResource UiFlow}"
+        Language="{DynamicResource UiLanguage}"
         Background="{DynamicResource BgCanvasBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="{StaticResource UiFontFamily}"
@@ -26,7 +27,7 @@
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
 
-    <!-- Right Sidebar Navigation & System Status (RTL Column 0) -->
+    <!-- Sidebar: Navigation & System Status (column 0: at the right in Hebrew, at the left in English and French) -->
     <Border x:Name="SidebarPanel"
             Grid.Column="0"
             Background="{DynamicResource BgNavBrush}"
@@ -55,7 +56,7 @@
                    Height="38"
                    FlowDirection="LeftToRight"
                    RenderOptions.BitmapScalingMode="HighQuality"
-                   AutomationProperties.Name="סמל AndroDos" />
+                   AutomationProperties.Name="{l:Text LogoName}" />
           </Border>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="AndroDos"
@@ -71,7 +72,7 @@
                     Padding="7,1"
                     Margin="7,0,0,0"
                     VerticalAlignment="Center">
-              <TextBlock Text="בטא"
+              <TextBlock Text="{l:Text Beta}"
                          FontSize="12"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource AccentSoftFgBrush}" />
@@ -89,10 +90,10 @@
                          IsChecked="True"
                          Margin="0,0,0,6"
                          Click="NavApps_Click"
-                         ToolTip="אפליקציות מותקנות (Ctrl+1)"
-                         AutomationProperties.Name="אפליקציות"
+                         ToolTip="{l:Text NavAppsTip}"
+                         AutomationProperties.Name="{l:Text NavApps}"
                          AutomationProperties.AutomationId="LibraryNav">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="18" Height="18" Margin="0,0,11,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconApps}"
                         Width="24"
@@ -103,11 +104,11 @@
                         StrokeEndLineCap="Round"
                         StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="אפליקציות"
+                <TextBlock Text="{l:Text NavApps}"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                            FontSize="14.5"
                            FontWeight="SemiBold" />
-              </StackPanel>
+              </DockPanel>
             </RadioButton>
 
             <RadioButton x:Name="NavStore"
@@ -115,10 +116,10 @@
                          Style="{StaticResource NavRadioButtonStyle}"
                          Margin="0,0,0,6"
                          Click="NavStore_Click"
-                         ToolTip="חנות (Ctrl+4)"
-                         AutomationProperties.Name="חנות"
+                         ToolTip="{l:Text NavStoreTip}"
+                         AutomationProperties.Name="{l:Text NavStore}"
                          AutomationProperties.AutomationId="StoreNav">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="18" Height="18" Margin="0,0,11,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconStore}"
                         Width="24"
@@ -129,11 +130,11 @@
                         StrokeEndLineCap="Round"
                         StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="חנות"
+                <TextBlock Text="{l:Text NavStore}"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                            FontSize="14.5"
                            FontWeight="SemiBold" />
-              </StackPanel>
+              </DockPanel>
             </RadioButton>
 
             <RadioButton x:Name="NavInstall"
@@ -141,10 +142,10 @@
                          Style="{StaticResource NavRadioButtonStyle}"
                          Margin="0,0,0,6"
                          Click="NavInstall_Click"
-                         ToolTip="התקנת קובץ APK (Ctrl+2 או Ctrl+O)"
-                         AutomationProperties.Name="התקנת APK"
+                         ToolTip="{l:Text NavInstallTip}"
+                         AutomationProperties.Name="{l:Text InstallApk}"
                          AutomationProperties.AutomationId="InstallNav">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="18" Height="18" Margin="0,0,11,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconInstallApk}"
                         Width="24"
@@ -155,11 +156,11 @@
                         StrokeEndLineCap="Round"
                         StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="התקנת APK"
+                <TextBlock Text="{l:Text InstallApk}"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                            FontSize="14.5"
                            FontWeight="SemiBold" />
-              </StackPanel>
+              </DockPanel>
             </RadioButton>
 
             <RadioButton x:Name="NavSettings"
@@ -167,10 +168,10 @@
                          Style="{StaticResource NavRadioButtonStyle}"
                          Margin="0,0,0,6"
                          Click="NavSettings_Click"
-                         ToolTip="הגדרות (Ctrl+3 או Ctrl+,)"
-                         AutomationProperties.Name="הגדרות"
+                         ToolTip="{l:Text NavSettingsTip}"
+                         AutomationProperties.Name="{l:Text NavSettings}"
                          AutomationProperties.AutomationId="SettingsNav">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="18" Height="18" Margin="0,0,11,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconSettings}"
                         Width="24"
@@ -181,21 +182,21 @@
                         StrokeEndLineCap="Round"
                         StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="הגדרות"
+                <TextBlock Text="{l:Text NavSettings}"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                            FontSize="14.5"
                            FontWeight="SemiBold" />
-              </StackPanel>
+              </DockPanel>
             </RadioButton>
 
             <Button x:Name="NavReport"
                     Style="{StaticResource NavActionButtonStyle}"
                     Margin="0,0,0,10"
                     Click="NavReport_Click"
-                    ToolTip="דיווח תקלה (Ctrl+R)"
-                    AutomationProperties.Name="דיווח תקלה"
+                    ToolTip="{l:Text NavReportTip}"
+                    AutomationProperties.Name="{l:Text ReportProblem}"
                     AutomationProperties.AutomationId="ReportNav">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <DockPanel VerticalAlignment="Center">
                 <Viewbox Width="18" Height="18" Margin="0,0,11,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconBug}"
                         Width="24"
@@ -206,11 +207,11 @@
                         StrokeEndLineCap="Round"
                         StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock Text="דיווח תקלה"
+                <TextBlock Text="{l:Text ReportProblem}"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                            FontSize="14.5"
                            FontWeight="SemiBold" />
-              </StackPanel>
+              </DockPanel>
             </Button>
           </StackPanel>
         </ScrollViewer>
@@ -225,7 +226,7 @@
                   Padding="12,10"
                   Margin="0,0,0,8">
             <StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,7" VerticalAlignment="Center">
+              <DockPanel Margin="0,0,0,7" VerticalAlignment="Center">
                 <Viewbox Width="14" Height="14" Margin="0,0,6,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconMonitor}"
                         Width="24"
@@ -235,15 +236,15 @@
                         StrokeStartLineCap="Round"
                         StrokeEndLineCap="Round" />
                 </Viewbox>
-                <TextBlock Text="מצב המערכת" FontSize="12.5" FontWeight="Bold" AutomationProperties.HeadingLevel="Level2" />
-              </StackPanel>
+                <TextBlock Text="{l:Text SystemStatus}" FontSize="12.5" FontWeight="Bold" AutomationProperties.HeadingLevel="Level2" />
+              </DockPanel>
 
               <Grid Margin="0,0,0,3">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="בידוד:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="{l:Text SystemIsolation}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
                 <TextBlock Grid.Column="1" Text="AppContainer" FontSize="12" FontWeight="SemiBold" FlowDirection="LeftToRight" HorizontalAlignment="Right" />
               </Grid>
 
@@ -252,8 +253,8 @@
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="מנוע:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                <TextBlock x:Name="SysEngineValue" Grid.Column="1" Text="לא הוגדר" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                <TextBlock Text="{l:Text SystemEngine}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock x:Name="SysEngineValue" Grid.Column="1" Text="{l:Text NotSet}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
               </Grid>
 
               <Grid Margin="0,0,0,3">
@@ -261,8 +262,8 @@
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="גרפיקה:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                <TextBlock x:Name="SysGraphicsValue" Grid.Column="1" Text="GPU אוטומטי" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                <TextBlock Text="{l:Text SystemGraphics}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock x:Name="SysGraphicsValue" Grid.Column="1" Text="{l:Text GpuAutomatic}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
               </Grid>
 
               <Grid Margin="0,0,0,3">
@@ -270,8 +271,8 @@
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="עדכונים:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                <TextBlock x:Name="SysUpdatesValue" Grid.Column="1" Text="אוטומטיים" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                <TextBlock Text="{l:Text SystemUpdates}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock x:Name="SysUpdatesValue" Grid.Column="1" Text="{l:Text UpdatesAutomatic}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
               </Grid>
 
               <Grid>
@@ -279,8 +280,8 @@
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="שירותי גוגל:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
-                <TextBlock x:Name="SysGoogleValue" Grid.Column="1" Text="לא כלולים" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                <TextBlock Text="{l:Text SystemGoogle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock x:Name="SysGoogleValue" Grid.Column="1" Text="{l:Text GoogleNotIncluded}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
               </Grid>
             </StackPanel>
           </Border>
@@ -292,7 +293,7 @@
                   CornerRadius="{StaticResource RadiusNav}"
                   Padding="12,8"
                   Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <DockPanel VerticalAlignment="Center">
               <Viewbox Width="16" Height="16" Margin="0,0,9,0" FlowDirection="LeftToRight">
                 <Path Data="{StaticResource IconShieldCheck}"
                       Width="24"
@@ -303,11 +304,11 @@
                       StrokeEndLineCap="Round"
                       StrokeLineJoin="Round" />
               </Viewbox>
-              <TextBlock Text="ארגז חול פעיל"
+              <TextBlock Text="{l:Text SandboxActive}"
                          FontSize="13"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource StatusWorksFgBrush}" />
-            </StackPanel>
+            </DockPanel>
           </Border>
 
           <!-- No Google Services Notice -->
@@ -317,7 +318,7 @@
                   CornerRadius="{StaticResource RadiusNav}"
                   Padding="12,8"
                   Margin="0,0,0,8">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <DockPanel VerticalAlignment="Center">
               <Viewbox Width="16" Height="16" Margin="0,0,9,0" FlowDirection="LeftToRight">
                 <Path Data="{StaticResource IconInfo}"
                       Width="24"
@@ -327,11 +328,11 @@
                       StrokeStartLineCap="Round"
                       StrokeEndLineCap="Round" />
               </Viewbox>
-              <TextBlock x:Name="GoogleNoticeText" Text="ללא שירותי גוגל"
+              <TextBlock x:Name="GoogleNoticeText" Text="{l:Text WithoutGoogle}"
                          FontSize="13"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource TextSecondaryBrush}" />
-            </StackPanel>
+            </DockPanel>
           </Border>
 
           <!-- A newer signed version was found (MainWindow.Updates.cs) -->
@@ -347,13 +348,13 @@
 
           <!-- Version & Legal Links (IS 5568 Reg. 35e & Privacy Law Amendment 13) -->
           <TextBlock x:Name="VersionText"
-                     Text="גרסה"
+                     Text="{l:Text Version}"
                      FontSize="12"
                      Foreground="{DynamicResource TextMutedBrush}"
                      TextAlignment="Center"
                      Margin="0,2,0,4" />
 
-          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות."
+          <TextBlock Text="{l:Text Copyright}"
                      FontSize="12"
                      Foreground="{DynamicResource TextMutedBrush}"
                      TextAlignment="Center"
@@ -361,21 +362,21 @@
                      Margin="0,0,0,4" />
 
           <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
-            <Button Content="הצהרת נגישות"
+            <Button Content="{l:Text AccessibilityStatement}"
                     Style="{StaticResource MutedLinkButtonStyle}"
                     Click="SidebarAccessibility_Click"
-                    AutomationProperties.Name="פתח הצהרת נגישות" />
+                    AutomationProperties.Name="{l:Text OpenAccessibilityStatement}" />
             <TextBlock Text="•" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0" />
-            <Button Content="מדיניות פרטיות"
+            <Button Content="{l:Text PrivacyPolicy}"
                     Style="{StaticResource MutedLinkButtonStyle}"
                     Click="SidebarPrivacy_Click"
-                    AutomationProperties.Name="פתח מדיניות פרטיות" />
+                    AutomationProperties.Name="{l:Text OpenPrivacyPolicy}" />
           </WrapPanel>
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- Left Main Content Pane (RTL Column 1) -->
+    <!-- Main Content Pane (column 1) -->
     <Grid x:Name="MainPane" Grid.Column="1" Background="{DynamicResource BgCanvasBrush}">
       <Grid.RowDefinitions>
         <RowDefinition Height="*" />
@@ -399,7 +400,7 @@
               Padding="24,7">
         <StackPanel>
           <ProgressBar x:Name="BusyBar"
-                       AutomationProperties.Name="הפעולה מתבצעת"
+                       AutomationProperties.Name="{l:Text Working}"
                        Height="3"
                        IsIndeterminate="True"
                        Visibility="Collapsed"
@@ -409,18 +410,18 @@
                        BorderThickness="0" />
           <!-- A download from the store: seen on every screen, until it ends -->
           <DockPanel x:Name="DownloadPanel" LastChildFill="True" Margin="0,3,0,3" Visibility="Collapsed">
-            <Button x:Name="DownloadCancelButton" DockPanel.Dock="Right" Content="ביטול ההורדה" Margin="20,0,0,0" VerticalAlignment="Center"
+            <Button x:Name="DownloadCancelButton" DockPanel.Dock="Right" Content="{l:Text CancelDownload}" Margin="20,0,0,0" VerticalAlignment="Center"
                     Style="{StaticResource SecondaryButtonStyle}" Click="CancelDownload_Click" AutomationProperties.AutomationId="StoreCancelButton" />
             <StackPanel VerticalAlignment="Center">
               <TextBlock x:Name="DownloadText" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"
                          AutomationProperties.AutomationId="DownloadText" />
               <ProgressBar x:Name="DownloadBar" Height="6" Maximum="1" Margin="0,6,0,0" Foreground="{DynamicResource AccentPrimaryBrush}"
                            Background="{DynamicResource BgSubtleBrush}" BorderThickness="0"
-                           AutomationProperties.AutomationId="DownloadBar" AutomationProperties.Name="התקדמות ההורדה" />
+                           AutomationProperties.AutomationId="DownloadBar" AutomationProperties.Name="{l:Text DownloadProgress}" />
             </StackPanel>
           </DockPanel>
           <TextBlock x:Name="StatusText"
-                     Text="מוכן"
+                     Text="{l:Text Ready}"
                      FontSize="12.5"
                      Foreground="{DynamicResource TextSecondaryBrush}"
                      AutomationProperties.AutomationId="StatusText"

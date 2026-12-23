@@ -80,7 +80,7 @@ public partial class MainWindow
         Announcer.EndProgress(DownloadText);
         StorePage.SetBusy(false);
         if (!string.IsNullOrEmpty(message)) StatusText.Text = message;
-        else if (StatusText.Text.Length == 0) StatusText.Text = "מוכן";
+        else if (StatusText.Text.Length == 0) StatusText.Text = Strings.Ready;
     }
 
     /// <summary>The download is inside the window's visible area.</summary>
@@ -105,14 +105,14 @@ public partial class MainWindow
         try
         {
             StorePage.ShowStatus(null);
-            ShowDownload("מביא את רשימת האפליקציות מ־F-Droid…", 0);
+            ShowDownload(Strings.StoreFetching, 0);
             storeCatalog = await Store.RefreshAsync(DateTimeOffset.UtcNow, force,
-                new Progress<double>(part => { if (storeBusy) ShowDownload(part < 1 ? $"מביא את רשימת האפליקציות מ־F-Droid… {part:P0}" : "בודק ומסדר את הרשימה…", part); }));
+                new Progress<double>(part => { if (storeBusy) ShowDownload(part < 1 ? Strings.StoreFetchingPart(UiFormat.Percent(part)) : Strings.StoreSorting, part); }));
         }
         catch (Exception e) when (IsStoreFailure(e))
         {
-            message = (e is InvalidDataException ? "הרשימה שהתקבלה לא תואמת לחתימה של F-Droid, ולכן לא נעשה בה שימוש." : "לא הצלחנו להגיע ל־F-Droid. בדוק את החיבור לאינטרנט ונסה שוב.")
-                + (storeCatalog is null ? "" : " מוצגת הרשימה הקודמת.");
+            message = e is InvalidDataException ? Strings.StoreBadSignature : Strings.StoreNoConnection;
+            if (storeCatalog is not null) message = Strings.StoreErrorOldList(message);
         }
         finally
         {
@@ -130,15 +130,15 @@ public partial class MainWindow
         var app = card.App;
         if (StorePage.JobOf(app.Package) is not null) return;
         var update = card.Action == StoreAction.Update;
-        var lines = new List<string> { $"גרסה {app.Version}, {FormatHelper.FormatBytes(app.Bytes)}, מ־F-Droid. רישיון: {(app.License.Length > 0 ? app.License : "לא צוין")}." };
-        if (app.Internet) lines.Add("האפליקציה מבקשת גישה לאינטרנט.");
-        lines.AddRange(app.Notes.Select(StoreNotes.Explain).OfType<string>().Select(x => "F-Droid מציין: " + x));
-        if (card.PillKind == Models.StatusPillKind.NotTested) lines.Add("האפליקציה עוד לא נבדקה ב־AndroDos, וייתכן שלא תעבוד.");
+        var lines = new List<string> { Strings.StoreAppLine(app.Version, FormatHelper.FormatBytes(app.Bytes), app.License) };
+        if (app.Internet) lines.Add(Strings.StoreAsksInternet);
+        lines.AddRange(app.Notes.Select(StoreNotes.Explain).OfType<string>().Select(x => Strings.StoreFDroidNotes(x)));
+        if (card.PillKind == Models.StatusPillKind.NotTested) lines.Add(Strings.StoreNotTested);
         if (app.Translated) lines.Add(FormatHelper.TranslatedNote);
-        if (storeBusy) lines.Add("הורדה אחרת כבר פעילה. האפליקציה תיכנס לתור ותותקן אחריה.");
-        if (!AppMessageDialog.Confirm(this, (update ? "לעדכן את " : "להתקין את ") + app.Name + "?", string.Join("\n", lines), update ? "עדכן" : "התקן", "ביטול")) return;
+        if (storeBusy) lines.Add(Strings.StoreWillWait);
+        if (!AppMessageDialog.Confirm(this, update ? Strings.StoreUpdateTitle(app.Name) : Strings.StoreInstallTitle(app.Name), string.Join("\n", lines), update ? Strings.Update : Strings.Install, Strings.Cancel)) return;
         storeQueue.Enqueue(card);
-        StorePage.SetJob(app.Package, "ממתין בתור");
+        StorePage.SetJob(app.Package, Strings.StoreWaiting);
         await InstallQueuedAsync();
     }
 
@@ -161,29 +161,28 @@ public partial class MainWindow
         void Show(double part)
         {
             if (!storeBusy || download.IsCancellationRequested) return;
-            var waiting = storeQueue.Count switch { 0 => "", 1 => " (עוד אחת ממתינה בתור)", var n => $" (עוד {n} ממתינות בתור)" };
-            ShowDownload($"מוריד את {app.Name}… {part:P0} מתוך {FormatHelper.FormatBytes(app.Bytes)}{waiting}", part, canCancel: true);
-            StorePage.SetJob(app.Package, $"מוריד… {part:P0}");
+            ShowDownload(Strings.StoreDownloading(app.Name, UiFormat.Percent(part), FormatHelper.FormatBytes(app.Bytes), storeQueue.Count), part, canCancel: true);
+            StorePage.SetJob(app.Package, Strings.StoreDownloadingShort(UiFormat.Percent(part)));
         }
         try
         {
             Show(0);
             file = await Store.DownloadAsync(app, new Progress<double>(part => { if (downloading) Show(part); }), download.Token);
             downloading = false;
-            ShowDownload($"בודק ומתקין את {app.Name}…", 1);
-            StorePage.SetJob(app.Package, "מתקין…");
+            ShowDownload(Strings.StoreInstalling(app.Name), 1);
+            StorePage.SetJob(app.Package, Strings.StoreInstallingShort);
             var added = await library.ImportAsync(file, EngineKind.AndroDos, card.Installed?.DisplayName ?? app.Name);
-            message = $"{added.DisplayName} {(update ? "עודכנה" : "הותקנה")}. היא נמצאת במסך \"אפליקציות\".";
+            message = update ? Strings.StoreUpdated(added.DisplayName) : Strings.StoreInstalled(added.DisplayName);
         }
-        catch (OperationCanceledException) when (download.IsCancellationRequested) { message = $"ההורדה של {app.Name} בוטלה."; }
+        catch (OperationCanceledException) when (download.IsCancellationRequested) { message = Strings.StoreCancelled(app.Name); }
         catch (Exception e) when (IsStoreFailure(e) || e is InvalidOperationException)
         {
             failure = (e switch
             {
-                InvalidOperationException => "מנוע ההרצה עוד לא מוגדר. אפשר להגדיר אותו בהגדרות.",
-                InvalidDataException => "הקובץ לא עבר את הבדיקה, ולכן לא הותקן.",
-                HttpRequestException { StatusCode: >= System.Net.HttpStatusCode.InternalServerError } => "השרת של F-Droid לא זמין כרגע. נסה שוב בעוד כמה דקות.",
-                _ => "ההורדה נכשלה. בדוק את החיבור לאינטרנט ואת המקום הפנוי בדיסק, ונסה שוב.",
+                InvalidOperationException => Strings.StoreNoEngine,
+                InvalidDataException => Strings.StoreFileFailed,
+                HttpRequestException { StatusCode: >= System.Net.HttpStatusCode.InternalServerError } => Strings.StoreServerDown,
+                _ => Strings.DownloadFailed,
             }, e.Message);
         }
         finally
@@ -198,7 +197,7 @@ public partial class MainWindow
             StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
         }
         // Still busy while the message is open: the next app starts after it.
-        if (failure is { } f) AppMessageDialog.ShowError(this, $"{app.Name}: {(update ? "העדכון לא הותקן" : "האפליקציה לא הותקנה")}", f.Text, f.Detail);
+        if (failure is { } f) AppMessageDialog.ShowError(this, update ? Strings.StoreNotUpdated(app.Name) : Strings.StoreNotInstalled(app.Name), f.Text, f.Detail);
         storeBusy = false;
     }
 
@@ -227,18 +226,18 @@ public static class StoreNotes
 {
     public static string? Explain(string name) => name switch
     {
-        "Ads" => "יש בה פרסומות.",
-        "Tracking" => "היא עוקבת אחרי הפעילות שלך או מדווחת עליה.",
-        "NonFreeNet" => "היא תלויה בשירות רשת לא חופשי.",
-        "TetheredNet" => "היא תלויה בשרת מסוים שאי אפשר להחליף.",
-        "NonFreeAdd" => "היא מציעה תוספות לא חופשיות.",
-        "NonFreeDep" => "היא צריכה אפליקציה לא חופשית אחרת.",
-        "NonFreeAssets" => "חלק מהתוכן שלה לא חופשי.",
-        "NoSourceSince" => "קוד המקור שלה כבר לא מתפרסם.",
-        "KnownVuln" => "ידועה בה פרצת אבטחה.",
-        "NSFW" => "יש בה תוכן שלא מתאים לכולם.",
-        "UpstreamNonFree" => "המקור שלה כולל חלקים לא חופשיים.",
-        "DisabledAlgorithm" => "היא חתומה בשיטה ישנה.",
+        "Ads" => Strings.AntiAds,
+        "Tracking" => Strings.AntiTracking,
+        "NonFreeNet" => Strings.AntiNonFreeNet,
+        "TetheredNet" => Strings.AntiTetheredNet,
+        "NonFreeAdd" => Strings.AntiNonFreeAdd,
+        "NonFreeDep" => Strings.AntiNonFreeDep,
+        "NonFreeAssets" => Strings.AntiNonFreeAssets,
+        "NoSourceSince" => Strings.AntiNoSource,
+        "KnownVuln" => Strings.AntiVulnerability,
+        "NSFW" => Strings.AntiNsfw,
+        "UpstreamNonFree" => Strings.AntiUpstreamNonFree,
+        "DisabledAlgorithm" => Strings.AntiOldSignature,
         _ => null,
     };
 }

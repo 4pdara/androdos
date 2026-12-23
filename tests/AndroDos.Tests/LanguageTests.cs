@@ -1,0 +1,254 @@
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using AndroDos.Core;
+
+/// <summary>Hebrew, English and French: every text in all three, with the same values in it, and no text of one language
+/// left in the code or the XAML. That a text of <see cref="Strings"/> has three languages is checked by the compiler.</summary>
+static class LanguageTests
+{
+    private const BindingFlags Everything = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
+    private static readonly UiLanguage[] Languages = [UiLanguage.Hebrew, UiLanguage.English, UiLanguage.French];
+
+    // Names and words that are the same in every language, as they stand in XAML.
+    private static readonly HashSet<string> SameEverywhere = ["AndroDos", "AppContainer", "A", "F-Droid", "• F-Droid", "English", "Français",
+        "THIRD-PARTY-NOTICES.txt", "&lt;user&gt;, &lt;machine&gt;, &lt;UserProfile&gt;, &lt;AndroDos&gt;"];
+
+    public static void Add(Action<string, Func<Task>> test)
+    {
+        void Check(string name, Action run) => test("languages: " + name, () =>
+        {
+            try { run(); }
+            finally { UiLanguages.Use(UiLanguage.Hebrew); }
+            return Task.CompletedTask;
+        });
+
+        Check("every text exists in Hebrew, English and French, and each is in its own language", TextsAreInTheirLanguage);
+        Check("a text with values shows the same values in every language", ValuesAreTheSame);
+        Check("XAML names only texts that exist, and every text is used", NamesExist);
+        Check("no text is left in one language in the code or the XAML", NothingIsLeft);
+        Check("until the user chooses, Windows decides; a saved choice stays", ChoiceOfLanguage);
+        Check("sizes, percents, dates and counts as each language writes them", Formats);
+    }
+
+    private static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
+    private static void None(List<string> wrong) => Assert(wrong.Count == 0, wrong.Count + " wrong:\n  " + string.Join("\n  ", wrong.Take(40)));
+
+    private static bool IsHebrew(char x) => x is >= '\u0590' and <= '\u05ff';
+    private static bool IsLatin(char x) => x is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '\u00c0' and <= '\u017f';
+
+    private static IEnumerable<PropertyInfo> Texts => typeof(Strings).GetProperties(Everything).Where(x => x.PropertyType == typeof(string));
+    private static IEnumerable<MethodInfo> TextsWithValues => typeof(Strings).GetMethods(Everything).Where(x => x.ReturnType == typeof(string) && !x.IsSpecialName);
+
+    private static T In<T>(UiLanguage language, Func<T> text) { UiLanguages.Use(language); return text(); }
+
+    private static void TextsAreInTheirLanguage()
+    {
+        var wrong = new List<string>();
+        void Look(string name, string[] said)
+        {
+            string he = said[0], en = said[1], fr = said[2];
+            var own = name.StartsWith("Language", StringComparison.Ordinal);  // "עברית" is the word for Hebrew in every language
+            if (said.Any(string.IsNullOrWhiteSpace)) wrong.Add(name + ": empty");
+            if (!own && en.Any(IsHebrew)) wrong.Add(name + ": Hebrew in English: " + en);
+            if (!own && fr.Any(IsHebrew)) wrong.Add(name + ": Hebrew in French: " + fr);
+            if (!he.Any(IsHebrew) && he.Any(IsLatin) && he != en) wrong.Add(name + ": no Hebrew in: " + he);
+            if (he.Any(IsHebrew) && !own && !en.Any(IsLatin)) wrong.Add(name + ": no English in: " + en);
+            if (en != fr && en.Split(' ').Length > 4 && Similar(en, fr)) wrong.Add(name + ": French as the English: " + fr);
+            foreach (var (code, text) in new[] { ("en", en), ("fr", fr) })
+            {
+                if (Regex.IsMatch(text, @"(?<!^)(?<!\n)[ \u00a0]{2,}\S")) wrong.Add($"{name} ({code}): two spaces: {text}");
+                if (text.Contains('\'') && !text.Contains("\\'")) wrong.Add($"{name} ({code}): a straight apostrophe: {text}");
+                // A Hebrew prefix is written together with the word that follows it ("ל־" before a name): the others need a space.
+                if (Edge(text, true) != Edge(he, true) || Edge(text, false) != (he[^1] is '\u05be' ? " " : Edge(he, false))) wrong.Add($"{name} ({code}): other spaces or lines at the ends than in Hebrew");
+            }
+            if (!name.EndsWith("Filter", StringComparison.Ordinal) && Regex.IsMatch(fr, @"[a-z\u00c0-\u017f»)]([;?!]|:(?![/\\]))(?!\w)")) wrong.Add(name + ": French without a space before the sign: " + fr);
+        }
+        foreach (var text in Texts) Look(text.Name, [.. Languages.Select(x => In(x, () => (string)text.GetValue(null)!))]);
+        foreach (var text in TextsWithValues) Look(text.Name, [.. Languages.Select(x => In(x, () => Say(text, 5)))]);
+        None(wrong);
+    }
+
+    private static bool Similar(string a, string b) => a.Split(' ').Intersect(b.Split(' ')).Count() > a.Split(' ').Length * 0.8;
+    private static string Edge(string text, bool start) => start ? text[..^text.TrimStart().Length] : text[text.TrimEnd().Length..].Replace('\u00a0', ' ');
+
+    /// <summary>The text with a value that can be found again in place of each argument.</summary>
+    private static string Say(MethodInfo text, int count) => (string)text.Invoke(null, [.. text.GetParameters().Select((x, i) => Value(x, i, count))])!;
+
+    private static object? Value(ParameterInfo parameter, int index, int count)
+    {
+        var type = Nullable.GetUnderlyingType(parameter.ParameterType) ?? parameter.ParameterType;
+        return type == typeof(int) ? count
+            : type == typeof(long) ? 5_000_000L * (index + 1)
+            : type == typeof(double) ? 0.5
+            : type == typeof(bool) ? true
+            : type == typeof(DateOnly) ? new DateOnly(2026, 12, 23)
+            : type == typeof(DateTimeOffset) ? new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero)
+            : type.IsEnum ? Enum.GetValues(type).GetValue(0)
+            : "\u2039" + index + "\u203a";
+    }
+
+    private static void ValuesAreTheSame()
+    {
+        var wrong = new List<string>();
+        foreach (var text in TextsWithValues)
+            foreach (var count in new[] { 0, 1, 2, 5, 21, 1234 })
+            {
+                var said = Languages.Select(x => In(x, () => Say(text, count))).ToArray();
+                string Values(string x) => string.Join(" ", Regex.Matches(x, "\u2039\\d\u203a").Select(y => y.Value).Distinct().Order());
+                if (said.Select(Values).Distinct().Count() > 1) wrong.Add($"{text.Name}: other values: {string.Join(" | ", said)}");
+                // One and two of something may be words; more is a number everywhere or nowhere.
+                if (count > 2 && said.Select(x => Regex.IsMatch(x, count == 1234 ? "1[,.\u00a0]?234" : $@"(?<!\d){count}(?!\d)")).Distinct().Count() > 1)
+                    wrong.Add($"{text.Name}: the number {count} is not in every language: {string.Join(" | ", said)}");
+            }
+        None(wrong);
+    }
+
+    private static void NamesExist()
+    {
+        var known = Texts.Select(x => x.Name).ToHashSet();
+        var used = new HashSet<string>();
+        var wrong = new List<string>();
+        foreach (var file in Sources("*.xaml"))
+            foreach (Match name in Regex.Matches(File.ReadAllText(file), @"\{\w+:Text\s+([^}\s]*)\s*\}"))
+            {
+                used.Add(name.Groups[1].Value);
+                if (!known.Contains(name.Groups[1].Value)) wrong.Add($"{Path.GetFileName(file)}: no text {name.Groups[1].Value}");
+            }
+        foreach (var file in Sources("*.cs"))
+            foreach (Match name in Regex.Matches(File.ReadAllText(file), @"\bStrings\.(\w+)|nameof\(\w+\.(\w+)\)")) used.Add(name.Groups[1].Value);
+        // Strings calls some of its own texts.
+        var own = string.Join("\n", TextFiles().Select(File.ReadAllText));
+        foreach (var name in known.Concat(TextsWithValues.Select(x => x.Name)).Distinct())
+            if (!used.Contains(name) && Regex.Matches(own, $@"\b{name}\b").Count < 2) wrong.Add("nothing shows the text " + name);
+        None(wrong);
+    }
+
+    private static void NothingIsLeft()
+    {
+        var wrong = new List<string>();
+        foreach (var file in Sources("*.cs"))
+        {
+            var name = Path.GetFileName(file);
+            if (name == "LegalTexts.cs") continue;  // the Hebrew documents themselves; LegalTexts.en.cs and .fr.cs beside it
+            var code = File.ReadAllText(file);
+            foreach (var (line, text) in WithoutComments(code))
+                if (text.Any(IsHebrew) || Regex.IsMatch(text, @"""[^""]*\\u05[d-eD-E]")) wrong.Add($"{name}:{line}: {text.Trim()}");
+        }
+        foreach (var file in Sources("*.xaml"))
+        {
+            var name = Path.GetFileName(file);
+            var xaml = Regex.Replace(File.ReadAllText(file), "<!--.*?-->", x => new string('\n', x.Value.Count(y => y == '\n')), RegexOptions.Singleline);
+            var number = 0;
+            foreach (var line in xaml.Split('\n'))
+            {
+                number++;
+                if (line.Any(IsHebrew)) wrong.Add($"{name}:{number}: {line.Trim()}");
+                foreach (Match shown in Regex.Matches(line, @"(?<![\w.])(Text|Content|Header|ToolTip|Title|Placeholder|AutomationProperties\.(?:Name|HelpText)|\w+:\w+\.Placeholder|CustomText)=""([^""{][^""]*)"""))
+                    if (shown.Groups[2].Value.Count(IsLatin) > 0 && !SameEverywhere.Contains(shown.Groups[2].Value.Trim())) wrong.Add($"{name}:{number}: {shown.Value}");
+                if (Regex.Match(line, @">([^<>{}]*[A-Za-z]{2}[^<>{}]*)</(?!sys:|s:|x:|FontFamily|Color|Geometry|PathGeometry|StreamGeometry)") is { Success: true } inner && !SameEverywhere.Contains(inner.Groups[1].Value.Trim()))
+                    wrong.Add($"{name}:{number}: {inner.Value}");
+            }
+        }
+        None(wrong);
+    }
+
+    private static void ChoiceOfLanguage()
+    {
+        UiLanguage Windows(string culture) => UiLanguages.Of(System.Globalization.CultureInfo.GetCultureInfo(culture));
+        Assert(Windows("he-IL") == UiLanguage.Hebrew && Windows("fr-CA") == UiLanguage.French && Windows("en-GB") == UiLanguage.English, "Windows' language");
+        Assert(Windows("de-DE") == UiLanguage.English && Windows("ar-SA") == UiLanguage.English, "any other Windows gets English");
+        // The settings of everyone who used AndroDos before the languages say "he": they keep Hebrew on a Windows in English.
+        Assert(UiLanguages.Choose("he", UiLanguage.English) == UiLanguage.Hebrew, "a saved language stays");
+        Assert(UiLanguages.Choose(null, UiLanguage.French) == UiLanguage.French && UiLanguages.Choose("xx", UiLanguage.English) == UiLanguage.English, "none chosen: Windows");
+        foreach (var language in Languages) Assert(UiLanguages.Parse(UiLanguages.Code(language)) == language, "the code of a language");
+        var told = 0;
+        void Told() => told++;
+        UiLanguages.Changed += Told;
+        try
+        {
+            UiLanguages.Use(UiLanguage.French);
+            UiLanguages.Use(UiLanguage.French);
+        }
+        finally { UiLanguages.Changed -= Told; }
+        Assert(told == 1 && UiLanguages.CurrentCode == "fr" && !UiLanguages.RightToLeft, "told once of a change");
+    }
+
+    private static void Formats()
+    {
+        string All(Func<string> text) => string.Join(" | ", Languages.Select(x => In(x, text)));
+        void Same(string expected, string got) => Assert(expected == got.Replace('\u00a0', '_'), $"expected {expected}, got {got}");
+        Same("0 B | 0 B | 0_o", All(() => UiFormat.Bytes(0)));
+        Same("1.5 KB | 1.5 KB | 1,5_Ko", All(() => UiFormat.Bytes(1536)));
+        Same("12 MB | 12 MB | 12_Mo", All(() => UiFormat.Bytes(12 << 20)));
+        Same("2.25 GB | 2.25 GB | 2,25_Go", All(() => UiFormat.Bytes(9L << 28)));
+        Same("24% | 24% | 24_%", All(() => UiFormat.Percent(0.24)));
+        Same("03.12.2026 | 3 Dec 2026 | 03/12/2026", All(() => UiFormat.Date(new DateOnly(2026, 12, 3))));
+        Same("2026-12-03 | 3 Dec 2026 | 03/12/2026", All(() => UiFormat.Day("2026-12-03")));
+        Same("1,250 | 1,250 | 1_250", All(() => UiFormat.Number(1250)));
+        Assert(In(UiLanguage.French, () => UiFormat.One(0) && UiFormat.One(1) && !UiFormat.One(2)) && In(UiLanguage.English, () => !UiFormat.One(0) && UiFormat.One(1)), "one or several");
+    }
+
+    // ---- The source files ----
+
+    private static readonly string Repository = FindRepository();
+
+    private static string FindRepository()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (Directory.Exists(Path.Combine(folder.FullName, "src", "AndroDos.Core"))) return folder.FullName;
+        throw new Exception("These tests read the source files, and run from inside the repository.");
+    }
+
+    private static IEnumerable<string> TextFiles() => Directory.GetFiles(Path.Combine(Repository, "src", "AndroDos.Core", "Languages"), "Strings*.cs");
+
+    /// <summary>The source files of the program, without the texts themselves and what a build wrote.</summary>
+    private static List<string> Sources(string pattern)
+    {
+        var found = Directory.EnumerateFiles(Path.Combine(Repository, "src"), pattern, SearchOption.AllDirectories)
+            .Where(x => !Regex.IsMatch(x, @"[\\/](obj|bin|Languages)[\\/]")).ToList();
+        Assert(found.Count > 10, "the source files are not where the test looks");
+        return found;
+    }
+
+    /// <summary>The lines of C# code without their comments. A // inside a text is not a comment.</summary>
+    private static List<(int Line, string Text)> WithoutComments(string code)
+    {
+        var kept = new StringBuilder();
+        for (var i = 0; i < code.Length;)
+        {
+            int End(string mark, int from) { var at = code.IndexOf(mark, from, StringComparison.Ordinal); return at < 0 ? code.Length : at + mark.Length; }
+            if (code[i] == '/' && i + 1 < code.Length && code[i + 1] == '/') { i = Math.Max(i, End("\n", i) - 1); if (code[i] != '\n') break; kept.Append('\n'); i++; continue; }
+            if (code[i] == '/' && i + 1 < code.Length && code[i + 1] == '*')
+            {
+                var end = End("*/", i + 2);
+                kept.Append('\n', code[i..end].Count(x => x == '\n'));
+                i = end;
+                continue;
+            }
+            if (code[i] == '\'' && Regex.Match(code[i..Math.Min(code.Length, i + 12)], @"^'(\\.[^']*|[^\\'])'") is { Success: true } letter)
+            {
+                kept.Append(letter.Value);
+                i += letter.Length;
+                continue;
+            }
+            if (code[i] == '"')
+            {
+                int end;
+                if (code.AsSpan(i).StartsWith("\"\"\"")) end = End("\"\"\"", i + 3);
+                else
+                {
+                    var verbatim = i > 0 && (code[i - 1] == '@' || (i > 1 && code[i - 1] == '$' && code[i - 2] == '@'));
+                    end = i + 1;
+                    while (end < code.Length && code[end] != '"') end += !verbatim && code[end] == '\\' ? 2 : 1;
+                    end = Math.Min(code.Length, end + 1);
+                }
+                kept.Append(code, i, end - i);
+                i = end;
+                continue;
+            }
+            kept.Append(code[i++]);
+        }
+        return [.. kept.ToString().Split('\n').Select((x, n) => (n + 1, x))];
+    }
+}

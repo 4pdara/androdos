@@ -22,36 +22,31 @@ public partial class MainWindow
             {
                 library.SaveSettings(library.Settings with { MicroG = false });
                 await Task.Run(library.MicroG.Remove);
-                StatusText.Text = "microG כבוי. הקבצים שלו נמחקו.";
+                StatusText.Text = Strings.MicroGOffDone;
                 return;
             }
             if (library.Settings.Google)
             {
-                AppMessageDialog.ShowInfo(this, "שירותי Google פעילים", "microG ושירותי Google לא יכולים לפעול יחד. כבה את שירותי Google ונסה שוב.");
+                AppMessageDialog.ShowInfo(this, Strings.GoogleIsOn, Strings.MicroGNotWithGoogle);
                 return;
             }
             if (!library.EngineConfigured() || !library.EngineSupportsMicroG(EngineBundle.Open(library.Settings.EngineBundle)))
             {
-                AppMessageDialog.ShowInfo(this, "צריך מנוע חדש יותר", "מנוע ההרצה המותקן עדיין לא תומך ב־microG. עדכן את AndroDos ונסה שוב.");
+                AppMessageDialog.ShowInfo(this, Strings.NewerEngineNeeded, Strings.MicroGOldEngine);
                 return;
             }
-            if (!AppMessageDialog.Confirm(this, "להפעיל את microG?",
-                    "microG הוא פרויקט קוד פתוח עצמאי שמחליף חלק משירותי Google. הוא לא של Google ולא של AndroDos.\n\n" +
-                    $"• יורדים {FormatHelper.FormatBytes(MicroG.TotalBytes)} מהאתר של microG, והחתימה נבדקת.\n" +
-                    "• אפליקציות יראו את microG במקום Google Play Services, כולל התעודה שהן מחפשות. חלק מהן יתחילו לעבוד, ולא כולן.\n" +
-                    "• microG עשוי לפנות לשרתים של Google, למשל כשאפליקציה מבקשת התראות.\n" +
-                    "• אין אישור מכשיר (Play Integrity ו־SafetyNet), ולכן אפליקציות בנק ותשלום שדורשות אותו לא יעבדו.\n\n" +
-                    "אפשר לכבות בכל רגע. השינוי חל על אפליקציות שתפתח מעכשיו.", "הורד והפעל", "ביטול")) return;
+            if (!AppMessageDialog.Confirm(this, Strings.MicroGTurnOnTitle,
+                    Strings.MicroGTurnOnText(FormatHelper.FormatBytes(MicroG.TotalBytes)), Strings.DownloadAndTurnOn, Strings.Cancel)) return;
             SettingsPage.ShowMicroGProgress(0);
             await library.MicroG.InstallAsync(new Progress<double>(SettingsPage.ShowMicroGProgress));
             library.SaveSettings(library.Settings with { MicroG = true });
-            StatusText.Text = "microG פעיל.";
+            StatusText.Text = Strings.MicroGOnDone;
         }
         catch (Exception e) when (e is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException or InvalidOperationException)
         {
-            AppMessageDialog.ShowError(this, "microG לא הופעל", e is InvalidDataException
-                ? "הקובץ שירד אינו הקובץ החתום של microG, ולכן נמחק."
-                : "ההורדה נכשלה. בדוק את החיבור לאינטרנט ואת המקום הפנוי בדיסק, ונסה שוב.", e.Message);
+            AppMessageDialog.ShowError(this, Strings.MicroGNotTurnedOn, e is InvalidDataException
+                ? Strings.MicroGWrongFile
+                : Strings.DownloadFailed, e.Message);
         }
         finally
         {

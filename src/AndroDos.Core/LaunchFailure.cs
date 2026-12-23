@@ -21,15 +21,15 @@ public sealed record LaunchFailure(FailureKind Kind, string Code, string? Compon
     /// <summary>One sentence for the user.</summary>
     public string Text => Kind switch
     {
-        FailureKind.MissingFeature => "האפליקציה ביקשה יכולת של אנדרואיד שעדיין חסרה ב־AndroDos.",
-        FailureKind.Memory => "לא נשאר לאפליקציה מספיק זיכרון.",
-        FailureKind.Storage => "אין מספיק מקום פנוי בכונן.",
-        FailureKind.AppError => "הייתה שגיאה בקוד של האפליקציה בזמן שרצה.",
-        FailureKind.NativeCrash => Component is null ? "רכיב פנימי קרס בזמן שהאפליקציה רצה." : $"רכיב פנימי של האפליקציה קרס ({Component}).",
-        FailureKind.NativeAbort => Component is null ? "רכיב פנימי של האפליקציה זיהה תקלה ועצר אותה." : $"רכיב פנימי של האפליקציה ({Component}) זיהה תקלה ועצר אותה.",
-        FailureKind.ClosedItself => "האפליקציה סגרה את עצמה בלי לומר למה. אפליקציות מסוימות, למשל של בנקים, עושות זאת במכשיר שהן לא מכירות.",
-        FailureKind.NotStarted => "AndroDos לא הצליח להפעיל את האפליקציה.",
-        _ => "הסיבה לא נרשמה ביומן.",
+        FailureKind.MissingFeature => Strings.FailureMissingApi,
+        FailureKind.Memory => Strings.FailureMemory,
+        FailureKind.Storage => Strings.FailureDisk,
+        FailureKind.AppError => Strings.FailureAppCode,
+        FailureKind.NativeCrash => Component is null ? Strings.FailureNative : Strings.FailureNativeIn(Component),
+        FailureKind.NativeAbort => Component is null ? Strings.FailureAbort : Strings.FailureAbortIn(Component),
+        FailureKind.ClosedItself => Strings.FailureSelfClosed,
+        FailureKind.NotStarted => Strings.FailureStart,
+        _ => Strings.FailureUnknown,
     };
 
     public static LaunchFailure Read(AppPaths paths, string log, int exitCode) => Find(CrashSummary.Tail(paths, log) ?? "", exitCode);
@@ -66,16 +66,16 @@ public static class ReportSending
 {
     public static string Explain(int status) => status switch
     {
-        413 => "הדוח גדול מדי לשליחה.",
-        429 => "נשלחו כמה דוחות ברצף. אפשר לנסות שוב בעוד דקה.",
-        >= 500 => "שירות הדוחות לא זמין כרגע. אפשר לנסות שוב בעוד כמה דקות.",
-        _ => "שירות הדוחות לא קיבל את הדוח.",
+        413 => Strings.RelayTooLarge,
+        429 => Strings.RelayTooMany,
+        >= 500 => Strings.RelayUnavailable,
+        _ => Strings.RelayRefused,
     };
 
     public static string Explain(Exception error) => error switch
     {
-        OperationCanceledException => "שירות הדוחות לא ענה בתוך דקה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.",
-        HttpRequestException => "לא היה אפשר להתחבר לשירות הדוחות. כדאי לבדוק את החיבור לאינטרנט, ואם יש במחשב סינון או חומת אש, שהם לא חוסמים את AndroDos.",
-        _ => "הדוח לא נשלח.",
+        OperationCanceledException => Strings.RelayTimeout,
+        HttpRequestException => Strings.RelayNoConnection,
+        _ => Strings.RelayNotSent,
     };
 }

@@ -27,6 +27,9 @@ public partial class App : Application
         }
 
         var root = Value("--root");
+        // --language he|en|fr: for the display checks; nothing is kept. Before the first window or message.
+        UiLanguages.Use(UiLanguages.Parse(Value("--language")) ?? UiLanguages.Choose(new DesktopPreferencesStore(new AppPaths(root)).Load().ChosenLanguage, UiLanguages.Windows));
+        Controls.UiText.Attach(this);
         var normalizedRoot = Path.GetFullPath(root ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AndroDos"));
         var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedRoot.ToUpperInvariant())));
@@ -37,7 +40,7 @@ public partial class App : Application
         {
             // The AndroDos that is open takes the file, or shows its window. While it starts or closes it may not answer yet.
             if (Task.Run(() => OpenRequests.SendAsync(channel, file, TimeSpan.FromSeconds(10))).Result) { Shutdown(); return; }
-            MessageBox.Show("AndroDos כבר פתוח עבור הספרייה הזו.", "AndroDos", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Strings.AlreadyOpen, "AndroDos", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
         }
@@ -48,8 +51,8 @@ public partial class App : Application
             {
                 AppMessageDialog.ShowError(
                     MainWindow,
-                    "אירעה שגיאה בלתי צפויה",
-                    "הפעולה נקטעה עקב תקלה מקומית. אפשר להמשיך לעבוד או לשמור דוח אבחון.",
+                    Strings.UnexpectedError,
+                    Strings.UnexpectedErrorText,
                     error.Exception.ToString());
             }
             catch

@@ -53,10 +53,10 @@ public partial class AppsView
 
     private void ShowArrangement()
     {
-        var text = "מיון: " + AppSortText.Key(sort.Key);
+        var text = Strings.SortLabel(AppSortText.Key(sort.Key));
         SortLabel.Text = text;
         SortGlyph.Data = (Geometry)FindResource(sort.Descending ? "IconSortDown" : "IconSortUp");
-        AutomationProperties.SetName(SortButton, $"{text}, {AppSortText.Direction(sort)}. לחצו כדי לשנות");
+        AutomationProperties.SetName(SortButton, Strings.SortButtonName(text, AppSortText.Direction(sort)));
         LookCardsRadio.IsChecked = look == AppsLook.Cards;
         LookIconsRadio.IsChecked = look == AppsLook.Icons;
     }
@@ -93,12 +93,12 @@ public partial class AppsView
         void Add(string text, string spoken, string icon, bool current, AppSort choice)
         {
             var entry = MenuEntry(text, icon, current);
-            AutomationProperties.SetName(entry, spoken + (current ? " (נוכחי)" : ""));
+            AutomationProperties.SetName(entry, current ? Strings.NamedCurrent(spoken) : spoken);
             entry.Click += (_, _) => Choose(choice);
             menu.Items.Add(entry);
         }
         foreach (var key in Enum.GetValues<AppSortKey>())
-            Add(AppSortText.Key(key), "מיון לפי " + AppSortText.Key(key), key switch
+            Add(AppSortText.Key(key), Strings.SortByKey(AppSortText.Key(key)), key switch
             {
                 AppSortKey.Installed => "IconInstallApk",
                 AppSortKey.LastUsed => "IconRefresh",
@@ -109,7 +109,7 @@ public partial class AppsView
         foreach (var descending in sort.Key == AppSortKey.Name ? new[] { false, true } : [true, false])
         {
             var choice = sort with { Descending = descending };
-            Add(AppSortText.Direction(choice), "סדר " + AppSortText.Direction(choice), descending ? "IconSortDown" : "IconSortUp", choice == sort, choice);
+            Add(AppSortText.Direction(choice), Strings.SortOrder(AppSortText.Direction(choice)), descending ? "IconSortDown" : "IconSortUp", choice == sort, choice);
         }
         SortButton.ContextMenu = menu;
         menu.IsOpen = true;
@@ -134,16 +134,16 @@ public partial class AppsView
             entry.Click += (_, _) => action();
             menu.Items.Add(entry);
         }
-        Add("פתח", "IconStatusRunning", () => LaunchRequested?.Invoke(item.App));
-        Add("פרטי אפליקציה", "IconInfo", () => DetailsRequested?.Invoke(item.App));
-        Add(item.IsPinned ? "הסר הצמדה מראש הרשימה" : "הצמד לראש הרשימה", "IconPin", () => PinToggled?.Invoke(item.App, !item.IsPinned));
+        Add(Strings.Open, "IconStatusRunning", () => LaunchRequested?.Invoke(item.App));
+        Add(Strings.AppDetails, "IconInfo", () => DetailsRequested?.Invoke(item.App));
+        Add(item.IsPinned ? Strings.UnpinFromTop : Strings.PinTip, "IconPin", () => PinToggled?.Invoke(item.App, !item.IsPinned));
         menu.Items.Add(new Separator());
-        AddMarks(menu, item, "סימון: ");
+        AddMarks(menu, item, amongOthers: true);
         menu.Items.Add(new Separator());
-        Add("דווח על תקלה", "IconStatusPartial", () => ReportRequested?.Invoke(item.App));
-        Add("העתקת קבצים מהמחשב לאפליקציה…", "IconCopy", () => CopyFilesRequested?.Invoke(item.App));
-        Add("פתיחת תיקיית הקבצים של האפליקציה", "IconFolder", () => OpenFilesRequested?.Invoke(item.App));
-        Add("הסר מהספרייה", "IconTrash", () => RemoveRequested?.Invoke(item.App), "DangerMenuItemStyle");
+        Add(Strings.ReportAProblem, "IconStatusPartial", () => ReportRequested?.Invoke(item.App));
+        Add(Strings.CopyFilesToApp, "IconCopy", () => CopyFilesRequested?.Invoke(item.App));
+        Add(Strings.OpenAppFilesFolder, "IconFolder", () => OpenFilesRequested?.Invoke(item.App));
+        Add(Strings.RemoveFromLibrary, "IconTrash", () => RemoveRequested?.Invoke(item.App), "DangerMenuItemStyle");
         tile.ContextMenu = menu;
         menu.IsOpen = true;
     }

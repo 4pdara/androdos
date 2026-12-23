@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using AndroDos.Core;
 using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Services;
 
@@ -71,21 +72,21 @@ public partial class AppMessageDialog : Window
 
     public static void ShowInfo(Window? owner, string title, string message)
     {
-        var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, "סגור");
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, Strings.Close);
         ConfigureOwner(dialog, owner);
         dialog.ShowDialog();
     }
 
     public static void ShowError(Window? owner, string title, string message, string? technicalDetails = null)
     {
-        var dialog = new AppMessageDialog(title, message, AppDialogTone.Error, "סגור", technicalDetails: technicalDetails);
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Error, Strings.Close, technicalDetails: technicalDetails);
         ConfigureOwner(dialog, owner);
         dialog.ShowDialog();
     }
 
-    public static bool ConfirmDestructive(Window? owner, string title, string message, string confirmLabel = "כן, הסר")
+    public static bool ConfirmDestructive(Window? owner, string title, string message, string? confirmLabel = null)
     {
-        var dialog = new AppMessageDialog(title, message, AppDialogTone.Destructive, confirmLabel, "ביטול");
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Destructive, confirmLabel ?? Strings.ConfirmRemove, Strings.Cancel);
         ConfigureOwner(dialog, owner);
         return dialog.ShowDialog() == true;
     }

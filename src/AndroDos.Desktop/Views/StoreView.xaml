@@ -1,6 +1,7 @@
 <UserControl x:Class="AndroDos.Desktop.Views.StoreView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
              xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
              xmlns:views="clr-namespace:AndroDos.Desktop.Views"
              SizeChanged="OnViewSizeChanged">
@@ -81,30 +82,30 @@
   <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel x:Name="ScrolledPage" Margin="24,20,24,24">
       <StackPanel x:Name="Head" SizeChanged="Head_SizeChanged">
-      <TextBlock Text="חנות" Style="{StaticResource TitlePageTextStyle}" Margin="0,0,0,14" />
+      <TextBlock Text="{l:Text NavStore}" Style="{StaticResource TitlePageTextStyle}" Margin="0,0,0,14" />
       <StackPanel x:Name="Filters" Visibility="Collapsed">
         <WrapPanel VerticalAlignment="Center">
           <Grid Width="300" Margin="0,0,12,8">
             <TextBox x:Name="SearchBox"
                      Style="{StaticResource AppTextBoxStyle}"
                      Padding="36,8,12,8"
-                     controls:TextBoxHelper.Placeholder="חיפוש אפליקציה או מפתח..."
+                     controls:TextBoxHelper.Placeholder="{l:Text StoreSearchHint}"
                      TextChanged="Search_TextChanged"
-                     AutomationProperties.Name="חיפוש אפליקציות בחנות"
+                     AutomationProperties.Name="{l:Text StoreSearchName}"
                      AutomationProperties.AutomationId="StoreSearchBox" />
             <Viewbox Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False" FlowDirection="LeftToRight">
               <Path Data="{StaticResource IconSearch}" Width="24" Height="24" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
             </Viewbox>
           </Grid>
-          <WrapPanel VerticalAlignment="Center" AutomationProperties.Name="קטגוריות">
+          <WrapPanel VerticalAlignment="Center" AutomationProperties.Name="{l:Text Categories}">
             <RadioButton x:Name="GroupAll"
                          GroupName="StoreGroupChips"
                          Style="{StaticResource FilterChipRadioStyle}"
                          Tag="" IsChecked="True"
                          Margin="0,0,7,8"
                          Checked="Group_Checked"
-                         AutomationProperties.Name="הכל: כל הקטגוריות">
-              <TextBlock Text="הכל" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+                         AutomationProperties.Name="{l:Text CategoryAllName}">
+              <TextBlock Text="{l:Text FilterAll}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
             </RadioButton>
             <RadioButton x:Name="GroupCommunication"
                          GroupName="StoreGroupChips"
@@ -112,8 +113,8 @@
                          Tag="Communication"
                          Margin="0,0,7,8"
                          Checked="Group_Checked"
-                         AutomationProperties.Name="קטגוריה: תקשורת">
-              <TextBlock Text="תקשורת" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+                         AutomationProperties.Name="{l:Text CategoryCommunicationName}">
+              <TextBlock Text="{l:Text CategoryCommunication}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
             </RadioButton>
             <RadioButton x:Name="GroupTools"
                          GroupName="StoreGroupChips"
@@ -121,8 +122,8 @@
                          Tag="Tools"
                          Margin="0,0,7,8"
                          Checked="Group_Checked"
-                         AutomationProperties.Name="קטגוריה: כלים">
-              <TextBlock Text="כלים" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+                         AutomationProperties.Name="{l:Text CategoryToolsName}">
+              <TextBlock Text="{l:Text CategoryTools}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
             </RadioButton>
             <RadioButton x:Name="GroupMedia"
                          GroupName="StoreGroupChips"
@@ -130,8 +131,8 @@
                          Tag="Media"
                          Margin="0,0,7,8"
                          Checked="Group_Checked"
-                         AutomationProperties.Name="קטגוריה: תמונות ווידאו">
-              <TextBlock Text="תמונות ווידאו" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+                         AutomationProperties.Name="{l:Text CategoryMediaName}">
+              <TextBlock Text="{l:Text CategoryMedia}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
             </RadioButton>
             <RadioButton x:Name="GroupNavigation"
                          GroupName="StoreGroupChips"
@@ -139,8 +140,8 @@
                          Tag="Navigation"
                          Margin="0,0,7,8"
                          Checked="Group_Checked"
-                         AutomationProperties.Name="קטגוריה: ניווט">
-              <TextBlock Text="ניווט" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+                         AutomationProperties.Name="{l:Text CategoryNavigationName}">
+              <TextBlock Text="{l:Text CategoryNavigation}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
             </RadioButton>
             <RadioButton x:Name="GroupGames"
                          GroupName="StoreGroupChips"
@@ -148,8 +149,8 @@
                          Tag="Games"
                          Margin="0,0,7,8"
                          Checked="Group_Checked"
-                         AutomationProperties.Name="קטגוריה: משחקים">
-              <TextBlock Text="משחקים" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
+                         AutomationProperties.Name="{l:Text CategoryGamesName}">
+              <TextBlock Text="{l:Text CategoryGames}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="13" FontWeight="SemiBold" />
             </RadioButton>
           </WrapPanel>
         </WrapPanel>
@@ -161,11 +162,11 @@
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
           <CheckBox x:Name="TestedOnlySwitch" IsChecked="True" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
-                    Checked="Tested_Changed" Unchecked="Tested_Changed" AutomationProperties.Name="רק אפליקציות שנבדקו ב־AndroDos" />
-          <TextBlock Grid.Column="1" Text="רק אפליקציות שנבדקו ב־AndroDos" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+                    Checked="Tested_Changed" Unchecked="Tested_Changed" AutomationProperties.Name="{l:Text TestedOnly}" />
+          <TextBlock Grid.Column="1" Text="{l:Text TestedOnly}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock x:Name="SourceText" Text="מקור: F-Droid" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,10,0" />
-            <Button x:Name="RefreshButton" Content="רענן" Style="{StaticResource SecondarySmallButtonStyle}" Click="Refresh_Click" AutomationProperties.Name="רענן את רשימת החנות" />
+            <TextBlock x:Name="SourceText" Text="{l:Text StoreSource}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <Button x:Name="RefreshButton" Content="{l:Text Refresh}" Style="{StaticResource SecondarySmallButtonStyle}" Click="Refresh_Click" AutomationProperties.Name="{l:Text RefreshStoreName}" />
           </StackPanel>
         </Grid>
       </StackPanel>
@@ -174,12 +175,12 @@
       <!-- Before the first visit: nothing is requested until the user agrees -->
       <Border x:Name="WelcomePanel" Style="{StaticResource CardBorderStyle}" Visibility="Collapsed">
         <StackPanel>
-          <TextBlock Text="אפליקציות חופשיות, ישר מ־F-Droid" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock Text="{l:Text StoreWelcome}" Style="{StaticResource TitleSectionTextStyle}" />
           <TextBlock TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
-                     Text="החנות מציגה אפליקציות קוד פתוח מהמאגר הציבורי F-Droid. כשהיא נפתחת, התוכנה מורידה את הרשימה מ־f-droid.org (כ־25 מגה־בייט, פעם ביום לכל היותר). כל קובץ נבדק מול החתימה של F-Droid ושל המפתח לפני ההתקנה." />
+                     Text="{l:Text StoreWelcomeText}" />
           <TextBlock Style="{StaticResource CaptionTextStyle}" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
-                     Text="F-Droid הוא פרויקט עצמאי שלא קשור ל־AndroDos. השרת שלו רואה את כתובת ה־IP שלך, כמו כל אתר. אנחנו לא מקבלים מידע על מה שאתה מחפש או מתקין." />
-          <Button x:Name="StartStoreButton" Content="פתח את החנות" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="Refresh_Click" />
+                     Text="{l:Text StoreWelcomePrivacy}" />
+          <Button x:Name="StartStoreButton" Content="{l:Text OpenStore}" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="Refresh_Click" />
         </StackPanel>
       </Border>
 
@@ -188,14 +189,14 @@
           <StackPanel>
             <TextBlock x:Name="UpdatesTitle" Style="{StaticResource TitleSectionTextStyle}" />
             <TextBlock x:Name="UpdatesText" TextWrapping="Wrap" Margin="0,6,0,0" />
-            <TextBlock Text="אותה חתימה של המפתח, נבדק לפני ההתקנה. לעדכון, לחץ על הכפתור בכרטיס האפליקציה." Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+            <TextBlock Text="{l:Text StoreUpdatesText}" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
           </StackPanel>
         </Border>
 
         <TextBlock x:Name="ResultsTitle" Style="{StaticResource TitleSectionTextStyle}" controls:Announcer.Live="Polite" />
         <TextBlock x:Name="EmptyText" controls:Announcer.Live="Polite" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,10,0,0" />
 
-        <ItemsControl x:Name="Cards" Margin="-7,6,-7,0" AutomationProperties.Name="אפליקציות בחנות" AutomationProperties.AutomationId="StoreList">
+        <ItemsControl x:Name="Cards" Margin="-7,6,-7,0" AutomationProperties.Name="{l:Text StoreListName}" AutomationProperties.AutomationId="StoreList">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <UniformGrid Columns="{Binding GridColumns, RelativeSource={RelativeSource AncestorType=UserControl}}" VerticalAlignment="Top" />
@@ -252,7 +253,7 @@
                   <StackPanel Grid.Row="1" Margin="0,12,0,12">
                     <TextBlock Text="{Binding AuthorLine}" Style="{StaticResource CaptionTextStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                     <WrapPanel Margin="0,2,0,0">
-                      <TextBlock Text="גרסה " Style="{StaticResource CaptionTextStyle}" />
+                      <TextBlock Text="{l:Text VersionLabel}" Style="{StaticResource CaptionTextStyle}" />
                       <TextBlock Text="{Binding Version}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
                       <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
                       <TextBlock Text="{Binding Size}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
@@ -266,7 +267,7 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Button x:Name="MoreButton" Content="הצג עוד" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="More_Click" />
+        <Button x:Name="MoreButton" Content="{l:Text ShowMore}" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="More_Click" />
       </StackPanel>
 
     </StackPanel>

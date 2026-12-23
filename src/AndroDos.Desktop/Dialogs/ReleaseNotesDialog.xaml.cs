@@ -22,8 +22,8 @@ public partial class ReleaseNotesDialog : Window
         if (updated is null) ShowAll();
         else
         {
-            ReleaseNotesTitle.Text = "AndroDos עודכן לגרסה " + Product.DisplayVersion;
-            ReleaseNotesCaption.Text = "מה חדש. אפשר לחזור לרשימה הזו מההגדרות, תחת \"שפה ועדכונים\".";
+            ReleaseNotesTitle.Text = Strings.UpdatedTo(Product.DisplayVersion);
+            ReleaseNotesCaption.Text = Strings.UpdatedText;
             Show(updated);
             AllVersionsButton.Visibility = updated.Count < ReleaseHistory.All.Count ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -38,8 +38,8 @@ public partial class ReleaseNotesDialog : Window
 
     internal void ShowAll()
     {
-        ReleaseNotesTitle.Text = "רשימת השינויים";
-        ReleaseNotesCaption.Text = $"מה השתנה בכל גרסה של AndroDos. הגרסה שלך: {Product.DisplayVersion}.";
+        ReleaseNotesTitle.Text = Strings.ChangesTitle;
+        ReleaseNotesCaption.Text = Strings.ChangesTitleText(Product.DisplayVersion);
         Show(ReleaseHistory.All);
         AllVersionsButton.Visibility = Visibility.Collapsed;
     }
@@ -49,7 +49,7 @@ public partial class ReleaseNotesDialog : Window
         VersionsPanel.Children.Clear();
         foreach (var version in versions)
         {
-            var heading = new TextBlock { Text = "גרסה " + Product.Display(version.Version), Margin = new Thickness(0, 16, 0, 4), TextWrapping = TextWrapping.Wrap };
+            var heading = new TextBlock { Text = Strings.VersionNamed(Product.Display(version.Version)), Margin = new Thickness(0, 16, 0, 4), TextWrapping = TextWrapping.Wrap };
             heading.SetResourceReference(StyleProperty, "TitleCardTextStyle");
             AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
             VersionsPanel.Children.Add(heading);
