@@ -43,6 +43,8 @@
 #include <mutex>
 #include <thread>
 
+#include "host_audio_sink.h"
+
 #include <jni.h>
 extern "C" void AndroDosMediaHostInit();
 extern "C" JavaVM* AndroDosMediaJavaVm();   // jni/media_jni.cpp (null in the reference tool)
@@ -55,7 +57,7 @@ namespace android {
 
 // The player's AudioSink (audio_output.cpp in the engine; the reference tool
 // gives its own).
-sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session);
+sp<HostAudioSink> AndroDosCreateAudioSink(audio_session_t session);
 // The recorder (jni/media_recorder.cpp in the engine; none in the reference tool).
 sp<IMediaRecorder> AndroDosCreateMediaRecorder(const content::AttributionSourceState& client);
 // The retriever (retriever/metadata_retriever.cpp in the engine; none in the reference tool).
@@ -150,6 +152,7 @@ public:
             Mutex::Autolock lock(mLock);
             player = mPlayer;
             mPlayer.clear();
+            mSink.clear();
             playing(false);
         }
         if (player != nullptr) {
@@ -292,6 +295,7 @@ public:
     status_t setAudioStreamType(audio_stream_type_t type) override {
         Mutex::Autolock lock(mLock);
         mStreamType = type;
+        if (mSink != nullptr) mSink->setAudioStreamType(type);
         return OK;
     }
     status_t setLooping(int loop) override {
@@ -302,11 +306,18 @@ public:
         Mutex::Autolock lock(mLock);
         mLeftVolume = left;
         mRightVolume = right;
+        if (mSink != nullptr) mSink->setVolume(left, right);
         return OK;
     }
     status_t setAuxEffectSendLevel(float) override { return OK; }   // no audio effects
     status_t attachAuxEffect(int effectId) override { return effectId ? BAD_VALUE : OK; }
     status_t setParameter(int key, const Parcel& request) override {
+        // MediaPlayerService::Client::setAudioAttributes_l: the first value is
+        // the usage (AudioAttributes.writeToParcel).
+        if (key == KEY_PARAMETER_AUDIO_ATTRIBUTES) {
+            request.setDataPosition(0);
+            return setAudioStreamType(streamOf(static_cast<audio_usage_t>(request.readInt32())));
+        }
         sp<MediaPlayerBase> player = current();
         return player != nullptr ? player->setParameter(key, request) : UNKNOWN_ERROR;
     }
@@ -405,6 +416,19 @@ private:
 #endif
     }
 
+    // The stream of a usage (audio policy's default strategies), as far as a player asks.
+    static audio_stream_type_t streamOf(audio_usage_t usage) {
+        switch (usage) {
+            case AUDIO_USAGE_ALARM: return AUDIO_STREAM_ALARM;
+            case AUDIO_USAGE_NOTIFICATION_TELEPHONY_RINGTONE: return AUDIO_STREAM_RING;
+            case AUDIO_USAGE_NOTIFICATION:
+            case AUDIO_USAGE_NOTIFICATION_COMMUNICATION_REQUEST:
+            case AUDIO_USAGE_NOTIFICATION_COMMUNICATION_INSTANT:
+            case AUDIO_USAGE_NOTIFICATION_COMMUNICATION_DELAYED:
+            case AUDIO_USAGE_NOTIFICATION_EVENT: return AUDIO_STREAM_NOTIFICATION;
+            default: return AUDIO_STREAM_MUSIC;
+        }
+    }
     sp<MediaPlayerBase> current() {
         Mutex::Autolock lock(mLock);
         return mPlayer;
@@ -418,10 +442,17 @@ private:
         if (player->initCheck() != OK) return nullptr;
         player->setNotifyCallback(new Listener(this));
         // MediaPlayerService::Client::createPlayer: a software player gets the AudioSink.
+        sp<HostAudioSink> sink;
         if (!player->hardwareOutput()) {
-            static_cast<MediaPlayerInterface*>(player.get())->setAudioSink(AndroDosCreateAudioSink(mAudioSessionId));
+            sink = AndroDosCreateAudioSink(mAudioSessionId);
+            static_cast<MediaPlayerInterface*>(player.get())->setAudioSink(sink);
         }
         Mutex::Autolock lock(mLock);
+        mSink = sink;
+        if (sink != nullptr) {
+            sink->setAudioStreamType(mStreamType);
+            sink->setVolume(mLeftVolume, mRightVolume);
+        }
         mPlayer = player;
         return player;
     }
@@ -429,6 +460,7 @@ private:
     Mutex mLock;
     sp<IMediaPlayerClient> mClient;
     sp<MediaPlayerBase> mPlayer;
+    sp<HostAudioSink> mSink;
     audio_session_t mAudioSessionId;
     audio_stream_type_t mStreamType = AUDIO_STREAM_MUSIC;
     float mLeftVolume = 1.0f, mRightVolume = 1.0f;
