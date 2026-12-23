@@ -97,10 +97,11 @@ public final class HostActivityManager extends IActivityManager.Default {
     /**
      * System content providers: {@code settings}, the shared-storage
      * documents ({@code com.android.externalstorage.documents}) and
-     * {@code media} (no index), and {@code downloads}
-     * ({@link HostDownloadProvider}). Each is created on first use with the system
-     * context, as system_server and the system apps host them, and handed out
-     * like any external provider (no reference counting needed).
+     * {@code media} (no index), {@code downloads}
+     * ({@link HostDownloadProvider}) and the calendar ({@link HostCalendar}).
+     * Each is created on first use with the system context, as system_server
+     * and the system apps host them, and handed out like any external provider (no
+     * reference counting needed).
      */
     @Override
     public ContentProviderHolder getContentProvider(IApplicationThread caller, String callingPackage,
@@ -108,6 +109,11 @@ public final class HostActivityManager extends IActivityManager.Default {
         HostLog.record("activity.getContentProvider " + name);
         if (userId != 0 || name == null) {
             return null;
+        }
+        // Not under PROVIDERS: while it is made it asks for the settings.
+        ContentProviderHolder calendar = HostCalendar.AUTHORITY.equals(name) ? HostCalendar.holder() : null;
+        if (calendar != null) {
+            return calendar;
         }
         android.content.ContentProvider provider;
         synchronized (PROVIDERS) {

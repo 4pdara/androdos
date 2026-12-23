@@ -109,6 +109,7 @@ Components
 - Apache Commons Compress android-16.0.0_r1: Apache-2.0
 - Apache Commons Math android-16.0.0_r1: Apache-2.0 AND BSD-3-Clause
 - Apache HttpClient android-16.0.0_r1: Apache-2.0
+- Android's calendar provider and recurrence library android-16.0.0_r1: Apache-2.0
 - Brotli decoder android-16.0.0_r1: MIT
 - cbor-java android-16.0.0_r1: Apache-2.0
 - Chromium network stack classes (Cronet, jni_zero) android-16.0.0_r1: BSD-3-Clause
@@ -1996,6 +1997,24 @@ Copyright lines:
 
 Licence texts:
   T152  apache-http NOTICE
+
+=== COMPONENT calendar-provider | Android's calendar provider and recurrence library ===
+
+Name:      Android's calendar provider and recurrence library
+Version:   android-16.0.0_r1
+Licence:   Apache-2.0 (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/boot/CalendarProvider.jar (CalendarProvider2.java with two log lines changed,
+           and AndroDos' own class HostedCalendarProvider)
+Source:    https://android.googlesource.com/platform/packages/providers/CalendarProvider/+/77bed8f978646fc416a7d90f9e97485421961641
+           https://android.googlesource.com/platform/frameworks/opt/calendar/+/0a8f0578813b86ea2e37dd3ad02723d7eae08301
+           https://android.googlesource.com/platform/frameworks/ex/+/06933c05c643430497ea48c713db04c0feb70d2e
+
+Copyright lines:
+  Copyright (C) The Android Open Source Project
+
+Licence texts:
+  T060  Apache License 2.0, as in AOSP build/soong/licenses/LICENSE
 
 === COMPONENT brotli | Brotli decoder ===
 

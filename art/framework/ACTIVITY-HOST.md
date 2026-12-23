@@ -192,6 +192,8 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
   (`ANDRODOS_APP_COMPAT_CONFIG files= changes= target_sdk= disabled=
   loggable=`; the product run's test requires it for the fixture, target 35).
   Before, every change was on for every app.
+  Code that asks about its caller (`CompatChanges` with a UID or a package) gets
+  the same list from the service `platform_compat` (CALENDAR-HOST.md).
 - **The app ends its own process.** Native `exit_group` (round 6) and, since
   round 10, Java's `System.exit`/`Runtime.exit` (ART's exit hook, the
   runtime's `exit` option, which `JVM_Exit` calls after the shutdown hooks)

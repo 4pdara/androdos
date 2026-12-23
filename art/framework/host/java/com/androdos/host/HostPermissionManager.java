@@ -85,6 +85,9 @@ final class HostPermissionManager extends IPermissionManager.Default {
         if (HostPermissions.notifications(permissionName, android.os.Process.myUid()) && HostNotifications.unasked()) {
             return Context.PERMISSION_REQUEST_STATE_REQUESTABLE;
         }
+        if (HostPermissions.calendar(permissionName, android.os.Process.myUid())) {
+            return Context.PERMISSION_REQUEST_STATE_REQUESTABLE;
+        }
         String device = HostPermissions.device(permissionName, android.os.Process.myUid());
         return device != null && HostDeviceAccess.UNASKED.equals(HostDeviceAccess.check(device))
                 ? Context.PERMISSION_REQUEST_STATE_REQUESTABLE : Context.PERMISSION_REQUEST_STATE_UNREQUESTABLE;

@@ -28,7 +28,8 @@ import java.util.List;
  * <p>For the microphone, location, camera and Bluetooth the Windows user is asked, once
  * per app and device, in the engine's own dialog ({@link HostDeviceAccess}),
  * and in the same way for notifications ({@link HostNotifications});
- * the answer reaches the app when the user gave it. Every other request is
+ * the answer reaches the app when the user gave it. The calendar permissions of
+ * its manifest are given by the request itself ({@link HostCalendar}). Every other request is
  * answered at once with the host's own policy ({@link HostPermissions}), as
  * the controller answers for a
  * permission whose state is already decided. Each requested permission gets
@@ -178,6 +179,9 @@ final class HostPermissionRequest {
             int[] results = new int[names.length];
             StringBuilder answered = new StringBuilder();
             for (int i = 0; i < names.length; i++) {
+                if (HostPermissions.calendar(names[i], Process.myUid())) {
+                    HostCalendar.grant(names[i]);
+                }
                 results[i] = HostPermissions.check(names[i], Process.myUid());
                 answered.append(' ').append(names[i]).append('=').append(results[i] == PackageManager.PERMISSION_GRANTED ? "granted" : "denied");
             }

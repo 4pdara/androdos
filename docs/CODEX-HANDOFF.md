@@ -79,7 +79,9 @@ Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of be
   with SIGTRAP). Checks `ndk_own_pages`, `own_pages` (`samples/native/own_pages.h`). Its protection may still refuse; it is not to be bypassed.
 - **An app ends about a second after its last screen** when its threads only rest (it was always 20 seconds; Fossify Clock's log).
 - **A start by an activity-alias's name** (WhatsApp, `ClassNotFoundException` for `TextAndDirectChatDeepLink`).
-- **Calendar** (reports #19, Etar: "new event" says permission denied): an Android calendar for each app; an agent writes it in its own worktree.
+- **Calendar** (report #19, Etar): Android's own calendar provider for each app (`art/framework/CALENDAR-HOST.md`; new build step and jar). Etar 1.0.59
+  made an offline calendar and an event under Wine; the check `calendar_run` waits for Windows. In Etar the user first adds "יומן לא מקוון".
+  For the list of changes and the policy: events stay in the app's data on this PC and go with the app (do not promise that an app with network access keeps them).
 
 **Not ours, found in the owner's reports:** Lightning's search suggestions are gibberish in Hebrew because Google answers windows-1255 and Lightning
 always reads UTF-8 (another suggestion engine in its settings helps). WhatsApp refuses to register a number: its log shows

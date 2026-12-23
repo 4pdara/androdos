@@ -32,7 +32,9 @@ import java.util.Set;
  * Windows user's decision for this app ({@link HostDeviceAccess}). There is one
  * decision for location: an app that requests only the coarse permission holds
  * only that one. POST_NOTIFICATIONS is the user's decision too
- * ({@link HostNotifications}). Every other
+ * ({@link HostNotifications}). READ_CALENDAR and WRITE_CALENDAR are held from
+ * the app's first request on: the calendars behind them are its own
+ * ({@link HostCalendar}). Every other
  * runtime permission (contacts, calls, messages...) is denied until the host
  * implements what it guards, and what only the system's own apps get is denied;
  * the Windows AppContainer stays the real boundary either way. URI permissions hold
@@ -71,6 +73,8 @@ final class HostPermissions {
     }
     private static final Object LOCK = new Object();
     private static final Set<String> granted = new HashSet<>();
+    /** What the manifest requests of the calendar's two, which the app holds once it asked ({@link HostCalendar}). */
+    private static final Set<String> calendar = new HashSet<>();
     /** What the manifest requests of the devices the user decides about. */
     private static final Set<String> devices = new HashSet<>();
     private static final Set<String> authorities = new HashSet<>();
@@ -91,6 +95,7 @@ final class HostPermissions {
                     || parsed.applicationInfo.targetSdkVersion < Build.VERSION_CODES.TIRAMISU;
             granted.clear();
             devices.clear();
+            calendar.clear();
             authorities.clear();
             Map<String, Integer> levels = HostSystemApps.platformLevels();
             Set<String> own = new HashSet<>();
@@ -102,6 +107,8 @@ final class HostPermissions {
                     devices.add(permission);
                 } else if (POLICY.contains(permission) || own.contains(permission) && HostSystemApps.level(permission) == null || HostSystemApps.grantsClient(permission, parsed) || installed(levels.get(permission), old)) {
                     granted.add(permission);
+                } else if (HostCalendar.guards(permission)) {
+                    calendar.add(permission);
                 }
             }
             for (PackageParser.Provider p : parsed.providers) {
@@ -144,6 +151,13 @@ final class HostPermissions {
         }
     }
 
+    /** Whether this is a calendar permission the app's manifest requests and that it holds from its first request on. */
+    static boolean calendar(String permission, int callerUid) {
+        synchronized (LOCK) {
+            return callerUid == uid && calendar.contains(permission);
+        }
+    }
+
     /** Whether this is the app's permission to show notifications, which the user decides about. */
     static boolean notifications(String permission, int callerUid) {
         synchronized (LOCK) {
@@ -159,6 +173,7 @@ final class HostPermissions {
         synchronized (LOCK) {
             result = new HashSet<>(granted);
             decided = new HashSet<>(devices);
+            decided.addAll(calendar);
             own = uid;
         }
         decided.add(HostNotifications.PERMISSION);
@@ -178,6 +193,9 @@ final class HostPermissions {
         }
         if (notifications(permission, callerUid)) {
             return HostNotifications.enabled();
+        }
+        if (calendar(permission, callerUid) && HostCalendar.granted(permission)) {
+            return true;
         }
         String device = device(permission, callerUid);
         if (device != null) {
