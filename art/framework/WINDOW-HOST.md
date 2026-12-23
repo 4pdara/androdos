@@ -185,6 +185,19 @@ MessageQueue; the queue's Windows event wakes the Looper (the qualified
 `framework_queue.cpp` wait) and the original `dispatchInputEvent` runs.
 `finishInputEvent` acknowledges each event back to the dispatcher.
 
+## A window that reaches past the screen
+
+Windows sometimes cuts the first paint of a window that was just shown at the
+edge of the screen. The desktop keeps the window's picture and asks for no
+paint when it is moved into sight, so the rest stayed white until the app drew
+again. Seen in gate 51367308583 (windows-2025, a 1280x800 client on a 1024x768
+screen: 1016x737 were painted in three runs in a row, and the next frame was
+whole; "Restored state not shown"). A window painted with GDI whose first paint
+finds part of it off the screen is painted once more 250 ms later, and again, up
+to eight times, while Windows still cuts it (`repaint_whole`,
+`ANDRODOS_WINDOW_PAINT=cut|whole` in the log). The runners' small screen stays:
+it is what tests this.
+
 ## Back
 
 A phone has a Back button or gesture outside the app; a PC has none, and many

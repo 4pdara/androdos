@@ -1477,7 +1477,9 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     int swipe_across=0,swipe_along=0;DWORD swipe_time=0;bool swipe_fine=false,swipe_started=false,swipe_done=false;
     // The Back button in its title bar (back_button.h), and whether
     // kBackButtonMessage is on its way.
-    HWND back_button=nullptr;bool back_pending=false,back_restyle=false,painted=false;};
+    HWND back_button=nullptr;bool back_pending=false,back_restyle=false,painted=false;
+    // Whole paints asked for since a first one that Windows cut at the screen's edge (repaint_whole).
+    int whole_paints=0;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr,ime_editor=nullptr;
@@ -1629,6 +1631,33 @@ void back_button_later(HWND window,bool restyle) {
     auto* entry=entry_of(window);if(!entry)return;
     entry->back_restyle=entry->back_restyle || restyle;
     if(!entry->back_pending)entry->back_pending=PostMessageW(window,kBackButtonMessage,0,0)!=FALSE;
+}
+// Windows can cut the first paint of a window that was just shown at the edge
+// of the screen. The desktop keeps the window's picture whole and asks for no
+// paint when it is moved into sight, so what was cut would stay white until the
+// app draws again: the window is painted once more a moment later, and again
+// while the paint is still cut (a few times: some desktops always cut).
+// Windows whose pictures the GPU shows are never painted here.
+constexpr UINT_PTR kWholePaintTimer=1;constexpr int kWholePaints=8;
+bool reaches_off_screen(HWND window) {
+    RECT client{};if(!GetClientRect(window,&client))return false;
+    MapWindowPoints(window,nullptr,reinterpret_cast<POINT*>(&client),2);
+    struct Seen{RECT client;long long area;} seen{client,0};
+    EnumDisplayMonitors(nullptr,&client,[](HMONITOR,HDC,LPRECT monitor,LPARAM data)->BOOL{
+        auto* to=reinterpret_cast<Seen*>(data);RECT part{};
+        if(IntersectRect(&part,monitor,&to->client))to->area+=static_cast<long long>(part.right-part.left)*(part.bottom-part.top);
+        return TRUE;},reinterpret_cast<LPARAM>(&seen));
+    return seen.area<static_cast<long long>(client.right-client.left)*(client.bottom-client.top);
+}
+void repaint_whole(HWND window,const RECT& painted) {
+    auto* entry=entry_of(window);if(!entry || entry->gpu)return;
+    if(entry->painted?entry->whole_paints==0:!reaches_off_screen(window))return;
+    RECT client{};GetClientRect(window,&client);
+    const bool cut=painted.right-painted.left<client.right || painted.bottom-painted.top<client.bottom;
+    if(!entry->painted || cut)
+        std::fprintf(stderr,"ANDRODOS_WINDOW_PAINT=%s %ldx%ld of %ldx%ld\n",cut?"cut":"whole",painted.right-painted.left,painted.bottom-painted.top,client.right,client.bottom),std::fflush(stderr);
+    if(entry->painted && (!cut || entry->whole_paints>=kWholePaints)){entry->whole_paints=0;return;}
+    if(SetTimer(window,kWholePaintTimer,250,nullptr))++entry->whole_paints;
 }
 // The desktop closes the window: the host finishes the activity (the original
 // pause/stop/destroy), as Back or finish() would. Called on this thread
@@ -2400,9 +2429,11 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_RBUTTONUP:send_secondary(window,1,lparam);if(auto* entry=entry_of(window);GetCapture()==window && !(entry && entry->pressed))ReleaseCapture();return 0;
     case WM_CAPTURECHANGED:if(auto* entry=entry_of(window)){if(entry->pressed)send_touch(window,3,0);if(entry->secondary)send_secondary(window,3,0);}return 0;
     case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)timed_paint(window,dc);EndPaint(window,&paint);
+        repaint_whole(window,paint.rcPaint);
         if(auto* entry=entry_of(window);entry && !entry->painted){entry->painted=true;back_button_later(window,true);}
         return 0;}
     case WM_PRINTCLIENT:cpu_paint(window);paint_layer(window,reinterpret_cast<HDC>(wparam),true);return 0;
+    case WM_TIMER:if(wparam!=kWholePaintTimer)break;KillTimer(window,kWholePaintTimer);InvalidateRect(window,nullptr,FALSE);return 0;
     case WM_ERASEBKGND:return 1;
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
     case WM_MOUSELEAVE:hover_exit(window);return 0;
