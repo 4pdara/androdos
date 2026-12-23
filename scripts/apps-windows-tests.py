@@ -66,6 +66,10 @@ From outside:
   sound, and an alarm that rings while the window is closed: its notification with
   Windows' alarm scenario, its button, and its screen when the app is opened. That a
   person hears it, and how Windows shows the notification, is not tested here.
+- a calendar app twice (art/framework/CALENDAR-HOST.md): the permission before and
+  after the request, a calendar on the device, events, a weekly one over a change of
+  the clock with changed occurrences, days, search, an observer; the second run finds
+  them and gets the reminder of the first.
 """
 import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
@@ -105,6 +109,8 @@ DEVICE_WORDS = {'microphone': ('microphone', 'במיקרופון'), 'camera': ('
 
 NOTICE_CHECKS = ['notices_unasked', 'notices_closed', 'notices_allowed', 'notices_posted', 'notices_updated', 'notices_clicked', 'notices_dismissed',
                  'notices_end', 'notices_off']
+CALENDAR_CHECKS = ['unasked', 'granted', 'empty', 'local', 'event', 'weekly', 'days', 'search', 'observer', 'entity', 'reminder_set']
+CALENDAR_AGAIN = ['kept_permission', 'reminded', 'kept']
 SW_MINIMIZE = 6
 
 
@@ -1006,6 +1012,46 @@ def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         (files / 'sound').unlink(missing_ok=True)
 
 
+def calendar_run(engine, runtime, apk, framework, root, files, ui, out, result, need, again):
+    """A calendar app (CALENDAR-HOST.md): the first run writes everything, the second finds it and gets a reminder nothing asked for."""
+    name = 'again' if again else 'first'
+    record = result.setdefault('calendar', {})[name] = {}
+    for flag in ('textures', 'devices', 'notices', 'clips', 'backs', 'away', 'sound', 'pad', 'apps.txt'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'calendar').write_text('again' if again else '')
+    store = files.parent / '.androdos'
+    need(again == (store / 'calendar/calendar.db').is_file() == (store / 'calendar-permissions.txt').is_file(), 'calendar %s: what is kept before it' % name)
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    try:
+        window = ui.window(420)
+        need(window and wait(lambda: said('cal_end') or proc.poll() is not None, 180) and said('cal_end'), 'calendar %s: it did not end' % name)
+        report = record['report'] = pick.read_report(files / 'apps.txt')
+        if window and proc.poll() is None:
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        for check in CALENDAR_AGAIN if again else CALENDAR_CHECKS:
+            need(report.get('cal_' + check) == 'ok', 'calendar %s: %s: %r' % (name, check, report.get('cal_' + check)))
+        if again:
+            reminder = report.get('cal_reminder') or ''
+            need(reminder.startswith('MARK later late_ms='), 'calendar: the reminder of the run before: %r' % reminder)
+        else:
+            need(wait(lambda: said('cal_changed') == 'content://com.android.calendar', 5), 'calendar: the app was not told of a change: %r' % said('cal_changed'))
+        stderr = output.get('stderr', '')
+        need('MARK' not in stderr and 'someone@example.com' not in stderr, 'calendar %s: what is in an event is in the engine\'s log' % name)
+        need(proc.returncode == 0, 'the calendar %s run ended with %r' % (name, proc.returncode))
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / ('calendar-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'calendar').unlink(missing_ok=True)
+
+
 class Tray:
     """An app in the background as Windows and the manager know it: the engine's window for its icon, the icon itself,
     and the events that open and end the app (engine/src/background.cpp; AppBackground in AndroDos.Core)."""
@@ -1627,6 +1673,8 @@ def main():
             pad_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, gpu)
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
+        for again in (False, True):
+            calendar_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, again)
         background_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         alarms_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         stderr = output.get('stderr', '')

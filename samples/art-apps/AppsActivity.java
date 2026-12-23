@@ -144,6 +144,11 @@ public class AppsActivity extends Activity {
             Sounds.start(this);
             return;
         }
+        File calendar = new File(getFilesDir(), "calendar");  // the runs of a calendar app: the second finds what the first left
+        if (calendar.exists()) {
+            Calendars.start(this, calendar.length() > 0);
+            return;
+        }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
             Notices.start(this);
             return;
@@ -201,6 +206,8 @@ public class AppsActivity extends Activity {
             Notices.result(this, request, results);
         } else if (request == Microphone.REQUEST) {
             Microphone.result(this, results);
+        } else if (request == Calendars.REQUEST) {
+            Calendars.result(this, names, results);
         } else {
             Devices.result(this, request, results);
         }
