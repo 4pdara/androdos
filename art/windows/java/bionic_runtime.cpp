@@ -616,6 +616,14 @@ void sleep_ns(int64_t ns) {
     if(SetWaitableTimer(timer,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(timer,INFINITE);else Sleep(static_cast<DWORD>((ns+999999)/1000000));
     CloseHandle(timer);
 }
+// ---- waits that a signal ends (see "signals to another thread")
+struct Interrupted {};                    // leaves a system call that waits: -EINTR, or the call starts again
+thread_local bool t_interruptible=false;  // inside a system call of app code
+struct InterruptibleScope {bool before=t_interruptible;InterruptibleScope(){t_interruptible=true;}~InterruptibleScope(){t_interruptible=before;}};
+bool signal_waiting();
+void interruption_point(){if(t_interruptible && signal_waiting())throw Interrupted{};}
+std::atomic<bool> g_cross_signals{false};  // the app sends signals between its threads: waits outside this layer are short
+int socket_slice_ms(){return g_cross_signals?20:1000;}
 
 // ------------------------------------------------------------------ readiness
 // Every in-process object (channel, counter, listener, lock) that changes state bumps one
@@ -636,6 +644,7 @@ uint64_t ready_generation(){std::lock_guard<std::mutex> guard(g_ready_lock);retu
 bool wait_change(uint64_t seen,int64_t deadline_ns) {
     std::unique_lock<std::mutex> lock(g_ready_lock);
     while(g_ready_gen==seen) {
+        interruption_point();
         if(deadline_ns<0){g_ready_cv.wait_for(lock,std::chrono::seconds(1));continue;}
         const int64_t left=deadline_ns-to_ns(monotonic());
         if(left<=0)return false;
@@ -770,7 +779,8 @@ int64_t channel_write(File& f,Channel& c,int s,const uint8_t* data,size_t n,bool
         if(put)notify_ready();  // (a writer that waits would otherwise wake itself again and again)
         if(served)dns_service(c);
         if(done==n)return static_cast<int64_t>(n);
-        if(nonblocking || !wait_change(seen,deadline))return done?static_cast<int64_t>(done):-kEAGAIN;
+        try {if(nonblocking || !wait_change(seen,deadline))return done?static_cast<int64_t>(done):-kEAGAIN;}
+        catch(const Interrupted&) {if(done)return static_cast<int64_t>(done);throw;}
     }
 }
 void channel_close(Channel& c,int s){{std::lock_guard<std::mutex> guard(c.lock);c.closed[s]=true;++c.arrivals[0];++c.arrivals[1];}notify_ready();}
@@ -915,7 +925,8 @@ void from_win_address(const sockaddr* a,int a_length,void* address,uint32_t* len
 short wait_socket(SOCKET s,short events,int64_t deadline_ns) {
     for(;;) {
         WSAPOLLFD p{};p.fd=s;p.events=events;
-        const int ms=remaining_ms(deadline_ns,1000);
+        interruption_point();
+        const int ms=remaining_ms(deadline_ns,socket_slice_ms());
         const int r=WSAPoll(&p,1,ms);
         if(r>0)return p.revents;
         if(r<0)return POLLERR;
@@ -942,7 +953,8 @@ int64_t socket_recv(File& f,const IoVecL* iov,size_t count,int flags,void* from,
             const int e=WSAGetLastError();
             if(e!=WSAEWOULDBLOCK)return got?static_cast<int64_t>(got):-wsa_errno(e);
             if(nonblocking)return got?static_cast<int64_t>(got):-kEAGAIN;
-            if(!(wait_socket(f.sock,POLLRDNORM,deadline)))return got?static_cast<int64_t>(got):-kEAGAIN;
+            try {if(!(wait_socket(f.sock,POLLRDNORM,deadline)))return got?static_cast<int64_t>(got):-kEAGAIN;}
+            catch(const Interrupted&) {if(got)return static_cast<int64_t>(got);throw;}
         }
         return static_cast<int64_t>(got);
     }
@@ -1308,7 +1320,8 @@ int64_t poll_evaluate(std::vector<PollItem>& items,PollRound& round) {
 bool poll_block(PollRound& round,uint64_t seen,int64_t deadline) {
     if(deadline>=0 && to_ns(monotonic())>=deadline)return false;
     if(!round.sockets.empty()) {
-        const int ms=round.inprocess?std::min(5,remaining_ms(deadline,5)):remaining_ms(deadline,1000);
+        interruption_point();
+        const int ms=round.inprocess?std::min(5,remaining_ms(deadline,5)):remaining_ms(deadline,socket_slice_ms());
         for(auto& p:round.sockets)p.revents=0;
         WSAPoll(round.sockets.data(),static_cast<ULONG>(round.sockets.size()),ms);
         return true;
@@ -1332,10 +1345,14 @@ int64_t timeout_of(const LinuxTimespec* t) {
     return to_ns(*t);
 }
 // A temporary signal mask for the call (ppoll, pselect6, epoll_pwait).
+// A signal that ends the call is delivered with it; the handler's return brings the old one back.
+thread_local uint64_t t_mask_before=0;thread_local bool t_mask_replaced=false;
+void replace_mask(uint64_t mask){if(!t_mask_replaced){t_mask_before=t_sigmask;t_mask_replaced=true;}t_sigmask=mask&~((1ull<<8)|(1ull<<18));}
+void restore_mask(){if(t_mask_replaced){t_sigmask=t_mask_before;t_mask_replaced=false;}}
 struct MaskScope {
-    uint64_t saved;bool active;
-    MaskScope(const uint64_t* mask):saved(t_sigmask),active(mask!=nullptr){if(active)t_sigmask=*mask&~((1ull<<8)|(1ull<<18));}
-    ~MaskScope(){if(active)t_sigmask=saved;}
+    bool active;int unwinding=std::uncaught_exceptions();
+    MaskScope(const uint64_t* mask):active(mask!=nullptr){if(active)replace_mask(*mask);}
+    ~MaskScope(){if(active && std::uncaught_exceptions()==unwinding)restore_mask();}
 };
 int64_t do_ppoll(LinuxPollfd* fds,uint64_t count,const LinuxTimespec* timeout,const uint64_t* mask) {
     if(count>kMaxFds)return -kEINVAL;
@@ -2183,6 +2200,7 @@ int64_t device_rw(File& f,void* buffer,size_t count,bool write,const int64_t* of
 }
 
 // ------------------------------------------------------------------ futex
+struct FutexScope {FutexScope(uint32_t* address);~FutexScope();};  // where this thread waits, for a signal's sender
 // FUTEX_WAIT/WAKE (with the private flag, bitset forms and absolute timeouts) over
 // WaitOnAddress/WakeByAddress*. Waking returns 0 (Windows does not count woken waiters;
 // bionic does not use the count).
@@ -2202,6 +2220,10 @@ int64_t futex(uint32_t* address,int64_t op,uint32_t value,const LinuxTimespec* t
         }
         uint32_t expected=value;
         if(__atomic_load_n(address,__ATOMIC_SEQ_CST)!=expected)return -kEAGAIN;
+        // A signal ends the wait as a wake-up without a reason, which every futex user must expect:
+        // whether a real one came at the same time cannot be told, and it must not be lost.
+        FutexScope scope(address);
+        if(signal_waiting())return 0;
         if(!WaitOnAddress(address,&expected,sizeof expected,ms))return GetLastError()==ERROR_TIMEOUT?-kETIMEDOUT:-kEINTR;
         return 0;
     }
@@ -2249,7 +2271,9 @@ struct CloneStart {uint64_t child_rsp,resume;void* tls;int* child_tid;uint64_t f
 constexpr uint64_t kCLONE_VM=0x100,kCLONE_FS=0x200,kCLONE_FILES=0x400,kCLONE_SIGHAND=0x800,kCLONE_THREAD=0x10000,kCLONE_SETTLS=0x80000,
     kCLONE_PARENT_SETTID=0x100000,kCLONE_CHILD_CLEARTID=0x200000,kCLONE_CHILD_SETTID=0x1000000,kCLONE_VFORK=0x4000;
 void forget_waiter(int tid);
+void end_target();
 [[noreturn]] void finish_child(void* raw) {
+    end_target();
     forget_waiter(static_cast<int>(GetCurrentThreadId()));
     auto* record=static_cast<ThreadRecord*>(raw);
     // Back on this thread's own Windows stack: restore its bounds, then release the bionic
@@ -2338,7 +2362,7 @@ int64_t do_clone(uint64_t flags,uint64_t child_stack,int* parent_tid,int* child_
 //    the signal), with the ucontext of the system call's return. Default actions end the
 //    process (128+N, logged) or are ignored, as Linux's defaults. SIGPIPE starts ignored, as in
 //    every Android app process (inherited from the zygote).
-//  - Signals to other threads of the process are not delivered (-ENOSYS, logged).
+//  - Signals to other threads of the process: "signals to another thread" below.
 const char* signal_name(int64_t s) {
     static const char* names[]={"0","SIGHUP","SIGINT","SIGQUIT","SIGILL","SIGTRAP","SIGABRT","SIGBUS","SIGFPE","SIGKILL","SIGUSR1","SIGSEGV",
         "SIGUSR2","SIGPIPE","SIGALRM","SIGTERM","SIGSTKFLT","SIGCHLD","SIGCONT","SIGSTOP","SIGTSTP","SIGTTIN","SIGTTOU","SIGURG","SIGXCPU",
@@ -2355,7 +2379,7 @@ struct LinuxSigcontext {uint64_t r8,r9,r10,r11,r12,r13,r14,r15,rdi,rsi,rbp,rbx,r
 static_assert(sizeof(LinuxSigcontext)==256,"struct sigcontext (x86_64)");
 struct LinuxUcontext {uint64_t flags,link;LinuxStackT stack;LinuxSigcontext mc;uint64_t sigmask;};
 static_assert(sizeof(LinuxUcontext)==304,"the kernel's struct ucontext (x86_64)");
-thread_local uint64_t t_pending=0;thread_local int32_t t_pending_code[65];thread_local int32_t t_pending_pid[65];
+thread_local uint64_t t_pending=0,t_from_other=0;thread_local int32_t t_pending_code[65];thread_local int32_t t_pending_pid[65];
 std::atomic<uint32_t> g_delivered{0};
 bool default_ignored(int64_t sig){return sig==17 || sig==18 || sig==23 || sig==28;}  // SIGCHLD, SIGCONT, SIGURG, SIGWINCH
 // Where the app's native code was: the addresses on this thread's stack that follow a call
@@ -2386,7 +2410,7 @@ void log_arm64_backtrace(const adr_arm64::State& s);  // bionic_arm64.inc
 KernelSigaction action_of(int64_t sig){std::lock_guard<std::mutex> guard(g_signal_lock);return g_actions[sig];}
 // The mask while a handler runs, and SA_RESETHAND.
 uint64_t enter_handler(int64_t sig,const KernelSigaction& a) {
-    const uint64_t old=t_sigmask;
+    const uint64_t old=t_mask_replaced?t_mask_before:t_sigmask;t_mask_replaced=false;
     t_sigmask|=(a.mask|((a.flags&kSA_NODEFER)?0:sigbit(sig)))&~(sigbit(9)|sigbit(19));
     if(a.flags&kSA_RESETHAND){std::lock_guard<std::mutex> guard(g_signal_lock);g_actions[sig].handler=0;g_actions[sig].flags&=~kSA_SIGINFO;}
     return old;
@@ -2398,7 +2422,7 @@ void log_delivery(int64_t sig,int32_t code,const char* how) {
     if(n<=16 || n%1000==0)logf("ANDRODOS_BIONIC_SIGNAL delivered %s code=%d to the app's handler (%s) count=%u",signal_name(sig),code,how,n);
 }
 // A synchronous fault as Linux reports it: the signal, si_code, si_addr, trapno and err.
-struct FaultSignal {int sig=0;int32_t code=0;uint64_t addr=0,trapno=0,err=0,cr2=0;bool after_insn=false;};
+struct FaultSignal {int sig=0;int32_t code=0;uint64_t addr=0,trapno=0,err=0,cr2=0;bool after_insn=false,sent=false,avx=false;};
 FaultSignal fault_signal(const EXCEPTION_RECORD& r,const CONTEXT& c) {
     FaultSignal s;const uint64_t pc=c.Rip;
     switch(r.ExceptionCode) {
@@ -2450,6 +2474,7 @@ void fill_mcontext(LinuxSigcontext& m,const CONTEXT& c) {
 // only records the fault (thread-local) and continues the thread at a trampoline with rsp below
 // the frame's place; the dispatcher's frames are dead by then, and the trampoline writes the
 // frame (adr_bionic_fill_signal_frame) and enters the app's handler on it.
+constexpr uint32_t kXstateMagic=0x46505853,kXstateSize=512+64+256;
 struct PendingFault {CONTEXT context;FaultSignal signal;KernelSigaction action;bool altstack;uint64_t frame,fp;};
 thread_local PendingFault t_fault;
 extern "C" void adr_bionic_signal_trampoline();
@@ -2484,13 +2509,19 @@ extern "C" void adr_bionic_fill_signal_frame() {
     std::memset(uc,0,sizeof *uc);std::memset(si,0,sizeof *si);
     uc->flags=6;uc->stack=altstack_state(c.Rsp);fill_mcontext(uc->mc,c);
     if(s.after_insn)uc->mc.rip+=1;
+    if(s.avx) {  // the upper halves of ymm0-15 lie above the FXSAVE area, as XSAVE writes them (redirect)
+        auto* sw=reinterpret_cast<uint32_t*>(fp+464);
+        sw[0]=kXstateMagic;sw[1]=kXstateSize+4;sw[2]=7;sw[3]=0;sw[4]=kXstateSize;*reinterpret_cast<uint32_t*>(fp+kXstateSize)=0x46505845;
+        uc->flags|=1;  // UC_FP_XSTATE
+    }
     uc->mc.err=s.err;uc->mc.trapno=s.trapno;uc->mc.cr2=s.cr2;uc->mc.fpstate=fp;
     uc->sigmask=enter_handler(s.sig,p.action);uc->mc.oldmask=uc->sigmask;
-    si->signo=s.sig;si->code=s.code;si->u.addr=s.addr;
+    si->signo=s.sig;si->code=s.code;
+    if(s.sent){si->u.kill.pid=static_cast<int32_t>(GetCurrentProcessId());si->u.kill.uid=kAppUid;}else si->u.addr=s.addr;
     *reinterpret_cast<uint64_t*>(frame)=p.action.restorer;
     auto* load=reinterpret_cast<uint64_t*>(frame-32);
     load[0]=p.action.handler;load[1]=static_cast<uint64_t>(s.sig);load[2]=reinterpret_cast<uint64_t>(si);load[3]=reinterpret_cast<uint64_t>(uc);
-    log_delivery(s.sig,s.code,p.altstack?"fault, sigaltstack":"fault");
+    log_delivery(s.sig,s.code,s.sent?"from another thread":p.altstack?"fault, sigaltstack":"fault");
 }
 asm(R"(
     .text
@@ -2517,7 +2548,7 @@ int64_t send_self(int64_t nr,int64_t sig,int32_t code) {
     if(a.handler==0 && !(t_sigmask&sigbit(sig))) {
         char how[64];std::snprintf(how,sizeof how,"raised by app native code (%s)",syscall_name(nr));default_fatal(sig,how);
     }
-    t_pending|=sigbit(sig);t_pending_code[sig]=code;t_pending_pid[sig]=static_cast<int32_t>(GetCurrentProcessId());
+    t_pending|=sigbit(sig);t_from_other&=~sigbit(sig);t_pending_code[sig]=code;t_pending_pid[sig]=static_cast<int32_t>(GetCurrentProcessId());
     return 0;
 }
 // A write to a pipe or socket whose reader is gone: SIGPIPE to the thread (unless MSG_NOSIGNAL).
@@ -2552,12 +2583,14 @@ void forget_waiter(int tid) {
     if(!g_waited_signals.erase(tid))return;
     g_sent_signals.erase(std::remove_if(g_sent_signals.begin(),g_sent_signals.end(),[&](const SentSignal& s){return s.tid==tid;}),g_sent_signals.end());
 }
+void take_sent();
 int64_t do_sigtimedwait(uint64_t set,LinuxSiginfo* info,const LinuxTimespec* timeout) {
     const int64_t ns=timeout_of(timeout);if(ns==-kEINVAL-1000000)return -kEINVAL;
     const int64_t deadline=deadline_after(ns);const int self=static_cast<int>(GetCurrentThreadId());
     LinuxSiginfo got{};
     for(;;) {
         const uint64_t seen=ready_generation();
+        take_sent();
         if(const uint64_t own=t_pending&set) {  // a signal the thread sent itself while it was blocked
             const int64_t sig=__builtin_ctzll(own)+1;t_pending&=~sigbit(sig);
             got.signo=static_cast<int32_t>(sig);got.code=t_pending_code[sig];got.u.kill.pid=t_pending_pid[sig];got.u.kill.uid=kAppUid;
@@ -2639,6 +2672,7 @@ adr_bionic_call_handler:
     ret
 )");
 
+#include "bionic_signals.inc"
 // ------------------------------------------------------------------ the dispatcher
 LONG CALLBACK vectored_handler(EXCEPTION_POINTERS* info) {
     if(own_code_fault(info)==EXCEPTION_CONTINUE_EXECUTION)return EXCEPTION_CONTINUE_EXECUTION;
@@ -2665,7 +2699,7 @@ void deliver_pending(SyscallFrame* f,int64_t result) {
         alignas(64) uint8_t fx[512];asm volatile("fxsave %0":"=m"(fx));std::memset(fx+464,0,48);m.fpstate=reinterpret_cast<uint64_t>(fx);
         const bool altstack=(a.flags&kSA_ONSTACK) && !(t_altstack.flags&kSS_DISABLE) && !on_altstack(rsp);
         uc.sigmask=enter_handler(sig,a);m.oldmask=uc.sigmask;
-        log_delivery(sig,si.code,altstack?"self, sigaltstack":"self");
+        log_delivery(sig,si.code,(t_from_other&sigbit(sig))?"from another thread":altstack?"self, sigaltstack":"self");
         adr_bionic_call_handler(a.handler,sig,&si,&uc,altstack?t_altstack.sp+t_altstack.size:0);
         t_sigmask=uc.sigmask&~(sigbit(9)|sigbit(19));  // as rt_sigreturn: the mask of the ucontext
     }
@@ -2683,6 +2717,8 @@ void deliver_pending(SyscallFrame* f,int64_t result) {
     c.EFlags=(c.EFlags&~kFix)|(static_cast<uint32_t>(m.eflags)&kFix);
     if(m.fpstate){std::memcpy(&c.FltSave,reinterpret_cast<const void*>(m.fpstate),512);c.MxCsr=c.FltSave.MxCsr&0xffff;c.FltSave.MxCsr=c.MxCsr;}
     t_sigmask=uc->sigmask&~(sigbit(9)|sigbit(19));
+    if(m.fpstate && *reinterpret_cast<const uint32_t*>(m.fpstate+464)==kXstateMagic)
+        asm volatile("xrstor64 (%0)"::"r"(m.fpstate),"a"(4),"d"(0):"memory");  // the upper halves only; what follows leaves them
     RtlRestoreContext(&c,nullptr);
     die("rt_sigreturn: the context could not be restored");
 }
@@ -3681,14 +3717,14 @@ int64_t dispatch(SyscallFrame* f) {
     case 35: {  // nanosleep
         const auto* req=ptr<const LinuxTimespec>(a1);if(!req)return -kEFAULT;
         if(req->nsec<0 || req->nsec>=1000000000 || req->sec<0)return -kEINVAL;
-        sleep_ns(to_ns(*req));if(a2)*ptr<LinuxTimespec>(a2)={0,0};return 0;
+        sleep_app(to_ns(*req),ptr<LinuxTimespec>(a2));return 0;
     }
     case 230: {  // clock_nanosleep
         const auto* req=ptr<const LinuxTimespec>(a3);if(!req)return -kEFAULT;
         if(req->nsec<0 || req->nsec>=1000000000)return -kEINVAL;
         LinuxTimespec now;if(int64_t r=clock_now(a1,now))return r;
         int64_t ns=to_ns(*req);if(a2&1)ns-=to_ns(now);  // TIMER_ABSTIME
-        sleep_ns(ns);if(a4 && !(a2&1))*ptr<LinuxTimespec>(a4)={0,0};return 0;
+        sleep_app(ns,(a2&1)?nullptr:ptr<LinuxTimespec>(a4));return 0;
     }
     case 98: {  // getrusage
         if(!a2)return -kEFAULT;
@@ -3751,7 +3787,7 @@ int64_t dispatch(SyscallFrame* f) {
         if(a3)*ptr<uint64_t>(a3)=old;
         return 0;
     }
-    case 127:if(a2!=8)return -kEINVAL;if(a1)*ptr<uint64_t>(a1)=t_pending;return 0;  // rt_sigpending: this thread's (nothing is pending process-wide)
+    case 127:if(a2!=8)return -kEINVAL;take_sent();if(a1)*ptr<uint64_t>(a1)=t_pending;return 0;  // rt_sigpending: this thread's (nothing is pending process-wide)
     case 131: {  // sigaltstack
         const uint64_t rsp=user_rsp_of(f);
         if(a2)*ptr<LinuxStackT>(a2)=altstack_state(rsp);
@@ -3781,8 +3817,14 @@ int64_t dispatch(SyscallFrame* f) {
          const KernelSigaction a=action_of(sig);
          if(a.handler==1 || (a.handler==0 && default_ignored(sig)))return 0;
          if(a.handler==0)default_fatal(sig,"sent to another thread by app native code");
-         char what[80];std::snprintf(what,sizeof what,"signal=%lld (%s) to another thread's handler",static_cast<long long>(sig),signal_name(sig));
+         if(send_to_thread(static_cast<DWORD>(nr==200?a1:a2),sig,nr==297?(a4?ptr<const LinuxSiginfo>(a4)->code:-1):-6))return 0;
+         char what[80];std::snprintf(what,sizeof what,"signal=%lld (%s) to a thread that never called the kernel",static_cast<long long>(sig),signal_name(sig));
          return unimplemented(nr,what);}
+    case 130:  // rt_sigsuspend: ends with a handler's return, always -EINTR
+        if(a2!=8)return -kEINVAL;
+        if(!a1)return -kEFAULT;
+        replace_mask(*ptr<const uint64_t>(a1));
+        for(;;)wait_change(ready_generation(),-1);
     case 128:  // rt_sigtimedwait
         if(a4!=8)return -kEINVAL;
         if(!a1)return -kEFAULT;
@@ -3863,7 +3905,7 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     if(adr_arm64::active()) {
         // The table's functions are host code, which the guest may call as they are; its init and
         // attach functions are the guest's.
-        adr_arm64::set_kernel({&arm64_system_call,&arm64_stopped,&arm64_fatal});
+        adr_arm64::set_kernel({&arm64_system_call,&arm64_stopped,&arm64_fatal,&arm64_deliver_pending,&end_target});
         init=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(init));attach=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(attach));
         if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
     } else if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
@@ -4037,9 +4079,17 @@ extern "C" int64_t adr_bionic_syscall(void* frame) noexcept {
     static const bool trace=[]{wchar_t v[4]{};return GetEnvironmentVariableW(L"ANDRODOS_BIONIC_TRACE",v,4)==1 && v[0]==L'1';}();
     auto* f=static_cast<adr_bionic::SyscallFrame*>(frame);
     int64_t result;
-    try {result=adr_bionic::dispatch(f);}
-    catch(...) {result=-adr_bionic::kENOMEM;}
-    if(adr_bionic::t_pending & ~adr_bionic::t_sigmask)adr_bionic::deliver_pending(f,result);
+    adr_bionic::self_target();
+    for(;;) {
+        bool interrupted=false;
+        try {adr_bionic::InterruptibleScope scope;result=adr_bionic::dispatch(f);}
+        catch(const adr_bionic::Interrupted&) {result=-adr_bionic::kEINTR;interrupted=true;}
+        catch(...) {result=-adr_bionic::kENOMEM;}
+        const bool ready=adr_bionic::signal_waiting();
+        const bool again=interrupted && (!ready || adr_bionic::starts_again(f->nr));
+        if(ready)adr_bionic::deliver_pending(f,result);
+        if(!again)break;
+    }
     if(trace)std::fprintf(stderr,"ANDRODOS_BIONIC_TRACE tid=%lu %s(0x%llx, 0x%llx, 0x%llx, 0x%llx) = %lld\n",GetCurrentThreadId(),adr_bionic::syscall_name(f->nr),
         static_cast<unsigned long long>(f->rdi),static_cast<unsigned long long>(f->rsi),static_cast<unsigned long long>(f->rdx),static_cast<unsigned long long>(f->r10),
         static_cast<long long>(result));

@@ -96,9 +96,15 @@ public:
     void run(AndroDosArmState& s, AndroDosArmStop& out) {
         load(s);
         stop = {};
+        owner.store(&s, std::memory_order_seq_cst);  // before the flag is read: see api_interrupt
         for (;;) {
+            if (__atomic_exchange_n(&s.interrupt, 0, __ATOMIC_SEQ_CST)) {
+                stop.kind = ADR_ARM_STOP_INTERRUPT;
+                break;
+            }
             const HaltReason reason = jit->Run();
             jit->ClearHalt(HaltReason::UserDefined1);
+            jit->ClearHalt(HaltReason::UserDefined2);
             jit->ClearHalt(HaltReason::MemoryAbort);
             (void)reason;
             if (stop.kind) break;
@@ -109,6 +115,7 @@ public:
             jit->SetPC(stop.address);
         }
         if (stop.kind == ADR_ARM_STOP_ILLEGAL || stop.kind == ADR_ARM_STOP_BREAKPOINT || stop.execute) jit->SetPC(stop.address);
+        owner.store(nullptr, std::memory_order_seq_cst);
         save(s);
         out = stop;
     }
@@ -199,6 +206,7 @@ public:
 
     std::unique_ptr<A64::Jit> jit;
     std::atomic<bool> busy{false};
+    std::atomic<AndroDosArmState*> owner{nullptr};  // whose code it runs now
 
 private:
     AndroDosArmStop stop{};
@@ -390,7 +398,17 @@ void api_statistics(uint32_t* caches, uint64_t* runs) {
     if (caches) *caches = g_cpu_count.load();
     if (runs) *runs = g_runs.load();
 }
-constexpr AndroDosArmApi kApi = {ADR_ARM_API_VERSION, sizeof(AndroDosArmApi), api_run, api_invalidate, api_in_translated_code, api_statistics};
+// The flag is what counts; the halt only ends a run that is under way. One that lands after the run
+// ended, or on another state's, costs that run one turn of its loop.
+void api_interrupt(AndroDosArmState* state) {
+    __atomic_store_n(&state->interrupt, 1, __ATOMIC_SEQ_CST);
+    const uint32_t count = g_cpu_count.load(std::memory_order_acquire);
+    for (uint32_t i = 0; i < count; ++i) {
+        Cpu* cpu = g_cpus[i].load(std::memory_order_acquire);
+        if (cpu->owner.load(std::memory_order_seq_cst) == state) cpu->jit->HaltExecution(HaltReason::UserDefined2);
+    }
+}
+constexpr AndroDosArmApi kApi = {ADR_ARM_API_VERSION, sizeof(AndroDosArmApi), api_run, api_invalidate, api_in_translated_code, api_statistics, api_interrupt};
 
 void Cpu::InstructionCacheOperationRaised(A64::InstructionCacheOperation op, VAddr address) {
     if (op == A64::InstructionCacheOperation::InvalidateByVAToPoU) api_invalidate(untag(address) & ~uint64_t{63}, 64);

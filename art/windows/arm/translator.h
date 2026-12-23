@@ -20,6 +20,7 @@ typedef struct AndroDosArmState {
     uint64_t v[64];  // V0..V31, low half first
     uint32_t fpcr, fpsr, pstate;
     uint32_t cpu;    // the translated-code cache this state ran on last (a hint; 0 at first)
+    uint32_t interrupt, reserved;  // set by interrupt(), cleared when a run ends with ADR_ARM_STOP_INTERRUPT
 } AndroDosArmState;
 
 enum {
@@ -27,7 +28,8 @@ enum {
     ADR_ARM_STOP_HOST_CALL = 2,   // address: a host function the guest branched to; pc: the same
     ADR_ARM_STOP_FAULT = 3,       // address, write, execute: a data or instruction access that failed; pc: exact
     ADR_ARM_STOP_ILLEGAL = 4,     // pc: an undefined instruction, or one this module does not implement
-    ADR_ARM_STOP_BREAKPOINT = 5   // pc: a BRK
+    ADR_ARM_STOP_BREAKPOINT = 5,  // pc: a BRK
+    ADR_ARM_STOP_INTERRUPT = 6    // another thread asked for it (interrupt); pc: the next instruction
 };
 typedef struct AndroDosArmStop {
     uint32_t kind, number;
@@ -53,9 +55,11 @@ typedef struct AndroDosArmApi {
     // True while the calling thread executes translated code (for other exception handlers).
     int (*in_translated_code)(uint64_t host_pc);
     void (*statistics)(uint32_t* caches, uint64_t* runs);
+    // Any thread: the state's run, this one or the next, ends soon with ADR_ARM_STOP_INTERRUPT. The state must exist.
+    void (*interrupt)(AndroDosArmState* state);
 } AndroDosArmApi;
 
-enum { ADR_ARM_API_VERSION = 1 };
+enum { ADR_ARM_API_VERSION = 2 };
 // Once per process. NULL (with a logged reason) when the configuration does not match.
 typedef const AndroDosArmApi* (*AndroDosArmStartFunction)(const AndroDosArmConfig* config);
 

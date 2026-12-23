@@ -146,6 +146,7 @@ thread_local Thread* t_thread=nullptr;
 DWORD g_thread_exit=FLS_OUT_OF_INDEXES;
 void WINAPI thread_exit(void* raw) {
     auto* t=static_cast<Thread*>(raw);if(!t)return;
+    if(g_kernel.thread_ends)g_kernel.thread_ends();
     if(t->stack)VirtualFree(t->stack,0,MEM_RELEASE);
     if(t==t_thread)t_thread=nullptr;
     delete t;
@@ -208,6 +209,7 @@ void run(Thread& t,uint64_t return_sp) {
             adr_arm64_call_host(stop.address,&t.s,readable_words(sp));
             t.s.pc=back;t.s.x[30]=back;t.s.sp=sp;break;
         }
+        case ADR_ARM_STOP_INTERRUPT:g_kernel.interrupted(t.s);break;
         default:g_kernel.stopped(t.s,stop);
         }
     }
@@ -226,6 +228,7 @@ bool active(){return g_api.load(std::memory_order_acquire)!=nullptr;}
 bool requested(){static const bool value=[]{wchar_t v[12]{};return GetEnvironmentVariableW(L"ANDRODOS_APP_ABI",v,12)==9 && !std::wcscmp(v,L"arm64-v8a");}();return value;}
 void set_kernel(const Kernel& kernel){g_kernel=kernel;}
 State& state(){return thread().s;}
+void interrupt(State* s){if(const auto* api=g_api.load(std::memory_order_acquire))api->interrupt(s);}
 void thread_stack(uintptr_t& low,uintptr_t& high) {
     Thread& t=thread();
     if(!t.stack) {

@@ -449,7 +449,7 @@ reported on standard error with its number and name):
 | 127 | rt_sigpending | implemented | this thread's pending self-directed signals |
 | 128 | rt_sigtimedwait | implemented | signals of a POSIX timer, of tgkill by another thread, and the thread's own |
 | 129 | rt_sigqueueinfo | -ENOSYS (logged) |  |
-| 130 | rt_sigsuspend | -ENOSYS (logged) |  |
+| 130 | rt_sigsuspend | implemented | |
 | 131 | sigaltstack | implemented | used by SA_ONSTACK delivery; EPERM while on it |
 | 135 | personality | -ENOSYS (logged) |  |
 | 137 | statfs | implemented | the volume of the path (FileFsFullSizeInformation); f_type ext4 |
@@ -885,8 +885,16 @@ Delivery to the app's handlers, as the kernel does it:
   and delivered as the system call ends, or when `rt_sigprocmask` unblocks
   them; `rt_sigpending` reports them. A broken pipe raises SIGPIPE (not with
   MSG_NOSIGNAL). SIGPIPE starts ignored, as in every Android app process.
-- Not yet: signals to another thread of the process (-ENOSYS, logged),
-  sigsuspend, sigtimedwait, signalfd, timers; the red zone of the faulting
+- Signals to another thread of the process (`bionic_signals.inc`; Boehm's garbage
+  collector in Unity's IL2CPP and Mono stops every thread with one, and waits in
+  `sigsuspend`): a wait in a system call ends (a futex as woken; the others with
+  EINTR, or from the start with SA_RESTART), translated arm64 code stops between two
+  blocks, and x86_64 code is suspended and continued in the handler with every register
+  (upper ymm halves and the red zone too). A thread in host code (Java, a driver) takes
+  the signal when it comes back; if it waits there without end, it does not. AVX-512
+  registers are not kept. Test: `samples/native/stop_threads.h`, in both test apps.
+- Not yet: signalfd; the red zone of a function that faulted (not of one that a signal
+  stopped)
   function is not kept when the handler returns (Windows' dispatcher has
   written below rsp by then), and AVX state above the FXSAVE area is not part
   of the ucontext.

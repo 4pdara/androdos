@@ -46,6 +46,8 @@
 #include <thread>
 #include <vector>
 
+#include "../../native/stop_threads.h"
+
 #if !defined(__aarch64__)
 #error This fixture is for arm64-v8a only
 #endif
@@ -576,7 +578,8 @@ ARM(void, check)(JNIEnv* env, jclass, jobject activity, jstring report, jstring 
     const std::pair<const char*, std::function<std::string()>> checks[] = {
         {"jni_calls", [&] { return jni_calls(env, activity); }}, {"jni_threads", [&] { return jni_threads(env, activity); }},
         {"cpp", cpp}, {"threads", threads}, {"atomics", atomics}, {"neon", neon}, {"files", [&] { return files(cache); }}, {"sockets", sockets},
-        {"signals", signals}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
+        {"signals", signals},
+        {"stop_threads", [] { return std::string(stop_threads()); }}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
     for (const auto& [name, run] : checks) say(name, "%s", run().c_str());
 }
 ARM(jstring, createPicture)(JNIEnv* env, jclass) {
