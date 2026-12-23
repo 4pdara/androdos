@@ -45,6 +45,11 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   that one gate carries all of it. A real touchpad only the owner can try. 
   Gate 51346267185 (31b3dca) was stopped before any test: Ubuntu's mirror stalled while the fixtures were
   built. The next gate carries the languages too, so they are part of beta 11.
+  That gate is 51348864974 (74f723e): the WebView gate failed on windows-2025, the cause is being read
+  with `diagnose_only` (run 51356104308; one gate on an existing build, minutes instead of an hour).
+- **The languages on Windows**: windows.yml 51353719325 (4bdbfab) is green on both hosts: every screen in
+  Hebrew, English and French (names, contrast, focus, cut texts, the switch), Setup in each language and
+  the file menus that follow it. Cards in a row: as many as the measured words need (`NeededCardWidth`).
 - Next: full gate, installer with 40 minutes, main, pins, beta 11; then the apps above on the owner's PC.
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)
