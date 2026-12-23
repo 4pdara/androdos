@@ -76,9 +76,10 @@ internal static class FrenchLegalTexts
         • Quand il est actif, une application peut l’amener à contacter les serveurs de Google, par exemple pour s’inscrire aux notifications. Google reçoit alors l’adresse IP et les détails de la demande, selon sa propre politique de confidentialité.
         • Pour le désactiver : Paramètres → « Services Google ». Les fichiers de microG sont supprimés ; ses données dans chaque application sont supprimées avec l’application.
 
-        8. La boutique (ajouté le 22 décembre 2026)
+        8. La boutique (ajouté le 22 décembre 2026, mis à jour le 24 décembre 2026)
         • La boutique présente des applications de F-Droid, un dépôt indépendant de logiciels libres. Seulement après que vous avez cliqué sur « Ouvrir la boutique », et quand vous y entrez, le logiciel télécharge depuis f-droid.org la liste (au plus une fois par jour), les icônes affichées et les applications que vous installez.
         • F-Droid voit votre adresse IP, la version d’AndroDos et les fichiers que vous avez téléchargés, comme tout site web. Nous ne recevons pas ces informations.
+        • Depuis le 24 décembre 2026, la boutique présente aussi des applications d’IzzyOnDroid, un autre dépôt indépendant d’applications open source, et télécharge de la même façon depuis apt.izzysoft.de. Lui aussi voit votre adresse IP, la version d’AndroDos et les fichiers que vous avez téléchargés. Nous ne recevons pas ces informations.
         • La recherche et le filtrage se font uniquement sur votre ordinateur. Si vous n’entrez pas dans la boutique, aucune demande n’est envoyée.
 
         9. Micro, position, caméra et Bluetooth (seulement si vous l’autorisez ; ajouté le 22 décembre 2026, mis à jour le 23 décembre 2026)

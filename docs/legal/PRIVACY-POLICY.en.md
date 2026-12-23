@@ -71,6 +71,7 @@ The program does not include Google services and passes no information to them. 
 ## The app store (added on 22 December 2026; the Hebrew text was approved by a lawyer on the same day, according to the owner)
 - **What happens:** the store shows apps from F-Droid, an independent repository of free software. Before it is opened for the first time, the program explains this and waits for you to press a button. After that, when you enter the store, it downloads from f-droid.org the list of apps (at most once a day) and the icons that are shown, and when you install an app, its file too.
 - **What F-Droid sees:** your IP address, the version of AndroDos and which files you downloaded, like any website. We do not receive this information.
+- **IzzyOnDroid (added on 24 December 2026):** From 24 December 2026 the store also shows apps from IzzyOnDroid, another independent repository of open source apps, and downloads from apt.izzysoft.de in the same way. It too sees your IP address, the version of AndroDos and the files you downloaded. We do not receive this information.
 - **What is not sent:** searching and filtering are done on your computer. Your search words, your list of apps or any identifier are not sent.
 - **Why:** to show and install apps that you chose. If you do not enter the store, no request is sent.
 

@@ -24,21 +24,21 @@ public static partial class Strings
         "רק אפליקציות שנבדקו ב־AndroDos",
         "Only apps tested in AndroDos",
         "Seulement les applications testées dans AndroDos");
-    public static string StoreSource => T("מקור: F-Droid", "Source: F-Droid", "Source : F-Droid");
+    public static string StoreSource => T("מקורות: F-Droid, IzzyOnDroid", "Sources: F-Droid, IzzyOnDroid", "Sources : F-Droid, IzzyOnDroid");
     public static string Refresh => T("רענן", "Refresh", "Actualiser");
     public static string RefreshStoreName => T("רענן את רשימת החנות", "Refresh the store’s list", "Actualiser la liste de la boutique");
     public static string StoreWelcome => T(
-        "אפליקציות חופשיות, ישר מ־F-Droid",
-        "Free apps, straight from F-Droid",
-        "Des applications libres, directement de F-Droid");
+        "אפליקציות קוד פתוח, במקום אחד",
+        "Open source apps, in one place",
+        "Des applications open source, au même endroit");
     public static string StoreWelcomeText => T(
-        "החנות מציגה אפליקציות קוד פתוח מהמאגר הציבורי F-Droid. כשהיא נפתחת, התוכנה מורידה את הרשימה מ־f-droid.org (כ־25 מגה־בייט, פעם ביום לכל היותר). כל קובץ נבדק מול החתימה של F-Droid ושל המפתח לפני ההתקנה.",
-        "The store shows open source apps from the public F-Droid repository. When it opens, AndroDos downloads the list from f-droid.org (about 25 megabytes, at most once a day). Every file is checked against the signatures of F-Droid and of the developer before it is installed.",
-        "La boutique présente des applications open source du dépôt public F-Droid. À son ouverture, AndroDos télécharge la liste depuis f-droid.org (environ 25 mégaoctets, au plus une fois par jour). Chaque fichier est comparé aux signatures de F-Droid et du développeur avant l’installation.");
+        "החנות מציגה אפליקציות קוד פתוח משני מאגרים ציבוריים, F-Droid ו־IzzyOnDroid, וכל אפליקציה מופיעה בה פעם אחת. כשהיא נפתחת, התוכנה מורידה את הרשימות מ־f-droid.org ומ־apt.izzysoft.de (כ־40 מגה־בייט, פעם ביום לכל היותר). כל קובץ נבדק מול החתימה של המאגר ושל המפתח לפני ההתקנה.",
+        "The store shows open source apps from two public repositories, F-Droid and IzzyOnDroid, and lists each app once. When it opens, AndroDos downloads the lists from f-droid.org and apt.izzysoft.de (about 40 megabytes, at most once a day). Every file is checked against the signatures of the repository and of the developer before it is installed.",
+        "La boutique présente des applications open source de deux dépôts publics, F-Droid et IzzyOnDroid, chacune une seule fois. À son ouverture, AndroDos télécharge les listes depuis f-droid.org et apt.izzysoft.de (environ 40 mégaoctets, au plus une fois par jour). Chaque fichier est comparé aux signatures du dépôt et du développeur avant l’installation.");
     public static string StoreWelcomePrivacy => T(
-        "F-Droid הוא פרויקט עצמאי שלא קשור ל־AndroDos. השרת שלו רואה את כתובת ה־IP שלך, כמו כל אתר. אנחנו לא מקבלים מידע על מה שאתה מחפש או מתקין.",
-        "F-Droid is an independent project, not related to AndroDos. Its server sees your IP address, as every website does. We receive nothing about what you search for or install.",
-        "F-Droid est un projet indépendant, sans lien avec AndroDos. Son serveur voit votre adresse IP, comme tout site web. Nous ne recevons rien sur ce que vous recherchez ou installez.");
+        "F-Droid ו־IzzyOnDroid הם פרויקטים עצמאיים שלא קשורים ל־AndroDos. השרתים שלהם רואים את כתובת ה־IP שלך, כמו כל אתר. אנחנו לא מקבלים מידע על מה שאתה מחפש או מתקין.",
+        "F-Droid and IzzyOnDroid are independent projects, not related to AndroDos. Their servers see your IP address, as every website does. We receive nothing about what you search for or install.",
+        "F-Droid et IzzyOnDroid sont des projets indépendants, sans lien avec AndroDos. Leurs serveurs voient votre adresse IP, comme tout site web. Nous ne recevons rien sur ce que vous recherchez ou installez.");
     public static string OpenStore => T("פתח את החנות", "Open the store", "Ouvrir la boutique");
     public static string StoreUpdatesText => T(
         "אותה חתימה של המפתח, נבדק לפני ההתקנה. לעדכון, לחץ על הכפתור בכרטיס האפליקציה.",
@@ -47,27 +47,30 @@ public static partial class Strings
     public static string StoreListName => T("אפליקציות בחנות", "Apps in the store", "Applications de la boutique");
     public static string ShowMore => T("הצג עוד", "Show more", "Afficher plus");
     public static string StoreFetching => T(
-        "מביא את רשימת האפליקציות מ־F-Droid…",
-        "Getting the list of apps from F-Droid…",
-        "Récupération de la liste des applications auprès de F-Droid…");
+        "מביא את רשימת האפליקציות…",
+        "Getting the list of apps…",
+        "Récupération de la liste des applications…");
     public static string StoreFetchingPart(object? percent) => T(
-        $"מביא את רשימת האפליקציות מ־F-Droid… {percent}",
-        $"Getting the list of apps from F-Droid… {percent}",
-        $"Récupération de la liste des applications auprès de F-Droid… {percent}");
+        $"מביא את רשימת האפליקציות… {percent}",
+        $"Getting the list of apps… {percent}",
+        $"Récupération de la liste des applications… {percent}");
     public static string StoreSorting => T("בודק ומסדר את הרשימה…", "Checking and sorting the list…", "Vérification et tri de la liste…");
-    public static string StoreBadSignature => T(
-        "הרשימה שהתקבלה לא תואמת לחתימה של F-Droid, ולכן לא נעשה בה שימוש.",
-        "The list we received does not match F-Droid’s signature, so it was not used.",
-        "La liste reçue ne correspond pas à la signature de F-Droid ; elle n’a donc pas été utilisée.");
-    public static string StoreNoConnection => T(
-        "לא הצלחנו להגיע ל־F-Droid. בדוק את החיבור לאינטרנט ונסה שוב.",
-        "We could not reach F-Droid. Check the internet connection and try again.",
-        "Impossible de joindre F-Droid. Vérifiez la connexion Internet et réessayez.");
+    public static string StoreBadSignature(object? source) => T(
+        $"הרשימה שהתקבלה לא תואמת לחתימה של {source}, ולכן לא נעשה בה שימוש.",
+        $"The list we received does not match the signature of {source}, so it was not used.",
+        $"La liste reçue ne correspond pas à la signature de {source} ; elle n’a donc pas été utilisée.");
+    public static string StoreNoConnection(object? source) => T(
+        $"לא הצלחנו להגיע ל־{source}. בדוק את החיבור לאינטרנט ונסה שוב.",
+        $"We could not reach {source}. Check the internet connection and try again.",
+        $"Impossible de joindre {source}. Vérifiez la connexion Internet et réessayez.");
     public static string StoreAsksInternet => T(
         "האפליקציה מבקשת גישה לאינטרנט.",
         "The app asks for access to the internet.",
         "L’application demande l’accès à Internet.");
-    public static string StoreFDroidNotes(object? notes) => T($"F-Droid מציין: {notes}", $"F-Droid notes: {notes}", $"F-Droid indique : {notes}");
+    public static string StoreSourceNotes(object? source, object? notes) => T(
+        $"{source} מציין: {notes}",
+        $"{source} notes: {notes}",
+        $"{source} indique : {notes}");
     public static string StoreNotTested => T(
         "האפליקציה עוד לא נבדקה ב־AndroDos, וייתכן שלא תעבוד.",
         "The app has not been tested in AndroDos yet and may not work.",
@@ -98,10 +101,10 @@ public static partial class Strings
         "הקובץ לא עבר את הבדיקה, ולכן לא הותקן.",
         "The file did not pass the check, so it was not installed.",
         "Le fichier n’a pas réussi la vérification ; il n’a donc pas été installé.");
-    public static string StoreServerDown => T(
-        "השרת של F-Droid לא זמין כרגע. נסה שוב בעוד כמה דקות.",
-        "F-Droid’s server is not available right now. Try again in a few minutes.",
-        "Le serveur de F-Droid n’est pas disponible pour le moment. Réessayez dans quelques minutes.");
+    public static string StoreServerDown(object? source) => T(
+        $"השרת של {source} לא זמין כרגע. נסה שוב בעוד כמה דקות.",
+        $"The server of {source} is not available right now. Try again in a few minutes.",
+        $"Le serveur de {source} n’est pas disponible pour le moment. Réessayez dans quelques minutes.");
     public static string AntiAds => T("יש בה פרסומות.", "It contains advertising.", "Elle contient de la publicité.");
     public static string AntiTracking => T(
         "היא עוקבת אחרי הפעילות שלך או מדווחת עליה.",
@@ -127,6 +130,18 @@ public static partial class Strings
         "חלק מהתוכן שלה לא חופשי.",
         "Some of its content is not free.",
         "Une partie de son contenu n’est pas libre.");
+    public static string AntiSourceArchived => T(
+        "המפתח סגר את הפרויקט, ולא צפויים לה עדכונים.",
+        "Its developer has closed the project; no more updates are expected.",
+        "Son développeur a clos le projet ; plus aucune mise à jour n’est prévue.");
+    public static string AntiNonFreeComp => T(
+        "יש בה רכיבים לא חופשיים.",
+        "It includes components that are not free software.",
+        "Elle comprend des composants non libres.");
+    public static string AntiDebuggable => T(
+        "היא נבנתה כגרסה לבדיקת מפתחים, שמוגנת פחות.",
+        "It was built for debugging and is less protected.",
+        "Elle a été compilée pour le débogage et est moins protégée.");
     public static string AntiNoSource => T(
         "קוד המקור שלה כבר לא מתפרסם.",
         "Its source code is no longer published.",
@@ -166,16 +181,17 @@ public static partial class Strings
         $"{app}: מגרסה {old} לגרסה {version}",
         $"{app}: from version {old} to version {version}",
         $"{app} : de la version {old} à la version {version}");
-    public static string StoreSourceLine(object? date) => T(
-        $"מקור: F-Droid • עודכן ב־{date}",
-        $"Source: F-Droid • updated on {date}",
-        $"Source : F-Droid • mise à jour le {date}");
+    public static string StoreSourceLine(object? sources, object? date) => T(
+        $"מקורות: {sources} • עודכן ב־{date}",
+        $"Sources: {sources} • updated on {date}",
+        $"Sources : {sources} • mise à jour le {date}");
 
+    public static string StoreErrorOthers(object? error) => T($"{error} מוצגות האפליקציות משאר המקורות.", $"{error} The apps of the other sources are shown.", $"{error} Les applications des autres sources sont affichées.");
     public static string StoreErrorOldList(object? error) => T($"{error} מוצגת הרשימה הקודמת.", $"{error} The previous list is shown.", $"{error} La liste précédente est affichée.");
-    public static string StoreAppLine(object? version, object? size, string licence) => T(
-        $"גרסה {version}, {size}, מ־F-Droid. רישיון: {(licence.Length > 0 ? licence : "לא צוין")}.",
-        $"Version {version}, {size}, from F-Droid. Licence: {(licence.Length > 0 ? licence : "not stated")}.",
-        $"Version {version}, {size}, de F-Droid. Licence : {(licence.Length > 0 ? licence : "non précisée")}.");
+    public static string StoreAppLine(object? source, object? version, object? size, string licence) => T(
+        $"גרסה {version}, {size}, מ־{source}. רישיון: {(licence.Length > 0 ? licence : "לא צוין")}.",
+        $"Version {version}, {size}, from {source}. Licence: {(licence.Length > 0 ? licence : "not stated")}.",
+        $"Version {version}, {size}, de {source}. Licence : {(licence.Length > 0 ? licence : "non précisée")}.");
     /// <param name="waiting">How many more apps wait in the queue.</param>
     public static string StoreDownloading(object? app, object? percent, object? size, int waiting) => T(
         $"מוריד את {app}… {percent} מתוך {size}" + (waiting switch { 0 => "", 1 => " (עוד אחת ממתינה בתור)", var n => $" (עוד {n} ממתינות בתור)" }),

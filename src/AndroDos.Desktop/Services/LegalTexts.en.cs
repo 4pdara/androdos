@@ -76,9 +76,10 @@ internal static class EnglishLegalTexts
         • While it is on, an app can make it contact Google’s servers, for example to register for notifications. Google then receives the IP address and the details of the request, under its own privacy policy.
         • How to turn it off: Settings → “Google services”. The files of microG are deleted; the data it has inside each app is deleted with the app.
 
-        8. The store (added on 22 December 2026)
+        8. The store (added on 22 December 2026, updated on 24 December 2026)
         • The store shows apps from F-Droid, an independent repository of free software. Only after you have pressed “Open the store”, and when you enter it, the program downloads from f-droid.org the list (at most once a day), the icons that are shown and the apps that you install.
         • F-Droid sees your IP address, the version of AndroDos and the files you downloaded, like any website. We do not receive this information.
+        • From 24 December 2026 the store also shows apps from IzzyOnDroid, another independent repository of open source apps, and downloads from apt.izzysoft.de in the same way. It too sees your IP address, the version of AndroDos and the files you downloaded. We do not receive this information.
         • Searching and filtering are done on your computer only. If you do not enter the store, no request is sent.
 
         9. Microphone, location, camera and Bluetooth (only if you allow it; added on 22 December 2026, updated on 23 December 2026)

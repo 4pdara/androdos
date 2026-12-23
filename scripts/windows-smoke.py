@@ -394,7 +394,11 @@ try:
     assert bought["Sha256"] == offered["Sha256"] and bought["Identity"]["Signers"] == offered["Signer"], (offered, bought)
     assert (root / "apks" / (offered["Sha256"] + ".apk")).stat().st_size == offered["Bytes"]
     command("store", "install", "org.example.not.there", success=False)
-    summary["store"] = {"apps": refreshed["Apps"], "timestamp": refreshed["Timestamp"], "installed": offered["Package"], "version": offered["Version"]}
+    # The second source: its own signed list, and an app that only it has.
+    assert not refreshed["Failed"] and refreshed["Sources"]["izzy"] > 900 and refreshed["Apps"] < sum(refreshed["Sources"].values()), refreshed
+    second = command("store", "install", "moe.henry_zhr.force_dark")
+    assert json.loads(second.stdout)["Identity"]["Package"] == "moe.henry_zhr.force_dark", second.stdout
+    summary["store"] = {"apps": refreshed["Apps"], "sources": refreshed["Sources"], "timestamp": refreshed["Timestamp"], "installed": offered["Package"], "version": offered["Version"]}
     # All three languages before it fails: a run on Windows tells everything it found.
     summary["accessibility"], problems = {}, []
     for x in LANGUAGES:

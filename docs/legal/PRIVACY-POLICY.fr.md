@@ -71,6 +71,7 @@ Le logiciel ne comprend pas les services Google et ne leur transmet aucune infor
 ## La boutique d’applications (ajouté le 22 décembre 2026 ; texte en hébreu approuvé par un avocat le même jour, selon le propriétaire)
 - **Ce qui se passe :** la boutique présente des applications de F-Droid, un dépôt indépendant de logiciels libres. Avant la première ouverture, le logiciel l’explique et attend votre clic. Ensuite, quand vous entrez dans la boutique, il télécharge depuis f-droid.org la liste des applications (au plus une fois par jour) et les icônes affichées, et quand vous installez une application, également son fichier.
 - **Ce que voit F-Droid :** votre adresse IP, la version d’AndroDos et les fichiers que vous avez téléchargés, comme tout site web. Nous ne recevons pas ces informations.
+- **IzzyOnDroid (ajouté le 24 décembre 2026) :** Depuis le 24 décembre 2026, la boutique présente aussi des applications d’IzzyOnDroid, un autre dépôt indépendant d’applications open source, et télécharge de la même façon depuis apt.izzysoft.de. Lui aussi voit votre adresse IP, la version d’AndroDos et les fichiers que vous avez téléchargés. Nous ne recevons pas ces informations.
 - **Ce qui n’est pas envoyé :** la recherche et le filtrage se font sur votre ordinateur. Ni les mots recherchés, ni la liste de vos applications, ni aucun identifiant ne sont envoyés.
 - **Pourquoi :** pour présenter et installer les applications que vous avez choisies. Si vous n’entrez pas dans la boutique, aucune demande n’est envoyée.
 

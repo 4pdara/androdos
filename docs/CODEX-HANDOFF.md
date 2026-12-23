@@ -67,6 +67,11 @@ Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of be
   menu (`AppFiles.ClearCache`; data is not cleared under an open window); "פועל כעת" goes with the app's last screen
   (`ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed`), not with the end of its engine up to 20 seconds later.
 
+- **Store:** IzzyOnDroid is the second source, in the same list, each app once (`docs/STORE.md`). On 24 December the real lists gave 6,048 apps
+  after 481 duplicates went; an app was downloaded and matched the signed list on Linux; the installation waits for `windows.yml`. An agent
+  writes APKPure's and APKMirror's sites inside the store (one search row after the results); **APKMirror stays out of a release until the whole
+  signed permission was seen** (only its top part was).
+
 ## 24 December 2026: beta 14 (engine), written, not run on Windows
 
 - **Signals between threads** (1f25e6d): AstroWings4 and every game with the Boehm collector. Checks `ndk_stop_threads`, `stop_threads`.

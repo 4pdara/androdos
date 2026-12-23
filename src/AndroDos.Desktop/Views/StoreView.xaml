@@ -257,7 +257,7 @@
                       <TextBlock Text="{Binding Version}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
                       <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
                       <TextBlock Text="{Binding Size}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
-                      <TextBlock Text=" • F-Droid" Style="{StaticResource CaptionTextStyle}" />
+                      <TextBlock Text="{Binding SourceText}" Style="{StaticResource CaptionTextStyle}" />
                     </WrapPanel>
                   </StackPanel>
                   <Button Grid.Row="2" Content="{Binding ActionText}" IsEnabled="{Binding IsIdle}" Style="{StaticResource PrimarySmallButtonStyle}" HorizontalAlignment="Left"

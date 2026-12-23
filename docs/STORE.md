@@ -1,8 +1,21 @@
 # The store
 
-Approved design: `docs/ui/mockups/10-store.html`. Source now: **F-Droid**
-only. APKMirror waits for its written permission; no site that repackages or
-fetches Google Play files is used.
+Approved design: `docs/ui/mockups/10-store.html`. Sources now:
+**F-Droid** and, since 24 December 2026, **IzzyOnDroid** (`StoreSource` in `Store.cs`), in one list
+in which each app is once. No site that repackages or fetches Google Play files without its owner's permission is used.
+
+- **IzzyOnDroid** has F-Droid's index format; its certificate is pinned (3bf0d6ab…, as apt.izzysoft.de publishes it). Its files are
+  the developers' own builds. Each source has its own kept list; one that does not answer leaves the other's apps, and the store says which it was.
+- **One listing for each app** (`StoreService.OnePerApp`): the same package comes from the source whose key signed the installed app, else the
+  one AndroDos was tested with, else one with x86_64 code, else F-Droid. The same name and source code under two package names is one app too.
+
+**Sources decided by the owner on 24 December 2026:** F-Droid, IzzyOnDroid, APKPure and APKMirror, in the one store there is, each app once.
+No other store for now (Aptoide, Uptodown and the rest).
+
+**APKMirror (24 December 2026).** The owner has a permission document dated 17 December 2026. Its top part, seen here, allows a catalog in
+AndroDos: search and listing (name, icon, version, description) with attribution and a link to the APKMirror page, and download on the user's
+request straight from APKMirror to the user's PC; AndroDos may not host, mirror or redistribute APKs, and keeps the signature checks. The rest of the
+terms and the signature were not in the picture: **they have to be seen before a release has it.** It names no technical way (API).
 
 **Next source, asked by the owner on 24 December 2026: APKPure.** The owner says they have its permission in writing and that it
 covers everything; the text was not seen here. No official API was given and the site refuses programs (403), so the first form is the site
@@ -26,7 +39,7 @@ cost the user their Google account, and its code is GPLv3.
   are in the compatibility list. "נבדק ועובד" is said only of the exact version
   tested; a newer one says "גרסה קודמת נבדקה".
 - **Network**: nothing before the user's first click in the store. Then the
-  index (about 25 MB compressed) at most once a day, on entering the store,
+  indexes (about 40 MB) at most once a day, on entering the store,
   and icons of the cards shown. Search is local. A server error (F-Droid
   answers "502 Bad Gateway" now and then) or a broken connection is tried
   again twice, after 2 and 6 seconds; then the user is told which of them it was.
@@ -41,6 +54,6 @@ cost the user their Google account, and its code is GPLv3.
 - F-Droid's anti-features are shown in the language of AndroDos before installing, with the
   license and whether the app asks for the network.
 - **Tests**: AndroDos.Tests (F-Droid's real signed entry, changed parts, index
-  rules, downloads); windows-smoke.py renders the page (light, dark) and
+  rules, downloads, one listing for each app over two sources); windows-smoke.py renders the page (light, dark) and
   installs an app from the real F-Droid with the CLI's `store` commands,
   which are the same code.

@@ -28,6 +28,8 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     public string Summary => app.ShownSummary;
     public string Version => app.Version;
     public string Size => FormatHelper.FormatBytes(app.Bytes);
+    public string SourceName => StoreSource.Of(app).Name;
+    public string SourceText => " • " + SourceName;
     public string AuthorLine => string.Join(" • ", new[] { app.Author, app.License }.Where(x => x.Length > 0));
     public string MonogramLetter => StringInfo.GetNextTextElement(app.ShownName).ToUpperInvariant();
     public int PaletteIndex => app.Package.Sum(c => c) % 6;
@@ -56,7 +58,7 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     public string ActionText => job ?? Action switch { StoreAction.Install => Strings.ButtonInstall, StoreAction.Update => Strings.ButtonUpdate, _ => Strings.Open };
     public string ActionName => $"{ActionText}: {app.ShownName}";
     /// <summary>What the card shows besides the name, for a screen reader that stands on its button.</summary>
-    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, Strings.VersionNamed(Version), Size, "F-Droid" }.Where(x => x.Length > 0));
+    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, Strings.VersionNamed(Version), Size, SourceName }.Where(x => x.Length > 0));
     public override string ToString() => Name;
     public string ActionId => "Store-" + app.Package;
 
@@ -102,6 +104,7 @@ public partial class StoreView : UserControl
     public void Bind(StoreCatalog? next, IReadOnlyList<ManagedApp> apps, CompatList? compatibility, bool translates = false)
     {
         if (next is not null && !translates) next = next with { Apps = [.. next.Apps.Where(x => !x.Translated)] };
+        if (next is not null) next = next with { Apps = StoreService.OnePerApp(next.Apps, apps, compatibility) };
         (catalog, library, tested) = (next, apps, compatibility);
         WelcomePanel.Visibility = next is null ? Visibility.Visible : Visibility.Collapsed;
         CatalogPanel.Visibility = Filters.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
@@ -188,7 +191,7 @@ public partial class StoreView : UserControl
         UpdatesPanel.Visibility = updates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdatesTitle.Text = Strings.StoreUpdatesTitle(updates.Count);
         UpdatesText.Text = string.Join("\n", updates.Select(x => Strings.StoreUpdateLine(x.Offered.ShownName, x.Installed.Identity.VersionName, x.Offered.Version)));
-        SourceText.Text = Strings.StoreSourceLine(FormatHelper.FormatDate(catalog.Fetched));
+        SourceText.Text = Strings.StoreSourceLine(string.Join(", ", StoreSource.All.Except(catalog.Missing).Select(x => x.Name)), FormatHelper.FormatDate(catalog.Fetched));
         IconsWanted?.Invoke(cards);
     }
 

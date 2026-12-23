@@ -187,6 +187,24 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     Directory.CreateDirectory(Path.GetDirectoryName(picture)!);
     File.WriteAllBytes(picture, [1]);
     Assert(service.KeptIcon(pictured, app.Identity) == picture && service.KeptIcon(pictured, app.Identity with { Signers = new string('b', 64) }) is null, "the kept icon");
+    // Two sources: each app once, and the key of the installed app decides which source updates it.
+    var developer = new string('e', 64);
+    var theirs = app with { Source = "izzy", Signer = developer, VersionCode = 9 };
+    StoreApp Shown1(IReadOnlyList<ManagedApp> own, params StoreApp[] all) => StoreService.OnePerApp(all, own, null).Single();
+    Assert(Shown1([], theirs, app).Source == "fdroid" && Shown1([Owned(4, developer)], app, theirs) is { Source: "izzy", VersionCode: 9 } && Shown1([Owned(4, app.Signer)], app, theirs).Source == "fdroid", "one listing for each package");
+    Assert(Shown1([], app, app with { Source = "izzy", VersionCode = 6 }) is { Source: "izzy", VersionCode: 6 } && Shown1([], app with { Translated = true }, theirs).Source == "izzy", "the same key: the newer version; else the one that is not translated");
+    // The same app under another package name; another app of the same name stays.
+    var code = app with { SourceCode = "https://example.org/Notes" };
+    var twin = code with { Source = "izzy", Package = "org.example.notes.fdroid", SourceCode = "https://example.org/notes.git" };
+    Assert(StoreService.OnePerApp([code, twin], [], null).Single() == code && StoreService.OnePerApp([code, twin with { SourceCode = "https://example.org/other" }], [], null).Count == 2, "twins");
+    Assert(StoreService.Updates(pictured with { Apps = [app, theirs] }, [Owned(4, developer)]).Single().Offered.Source == "izzy", "the update of the same key");
+    // One source that does not answer leaves the other's apps, and says so.
+    var both = new StoreService(new AppPaths(Path.Combine(temporary, "store-two")), (url, _) => url.StartsWith("https://apt.izzysoft.de/") ? throw new HttpRequestException("no", null, System.Net.HttpStatusCode.NotFound)
+        : throw new InvalidOperationException(url));
+    Directory.CreateDirectory(both.Folder);
+    File.WriteAllText(Path.Combine(both.Folder, "catalog.json"), System.Text.Json.JsonSerializer.Serialize(new StoreCatalog(1, "x", DateTimeOffset.UtcNow, [app])));
+    Assert(both.Load() is { Missing: [{ Id: "izzy" }], Apps.Count: 1 }, "a list of one source");
+    Assert(await both.RefreshAsync(DateTimeOffset.UtcNow) is { Failed: [{ Source.Id: "izzy" }], Missing.Count: 1, Apps.Count: 1 }, "one source did not answer");
     Assert(StoreService.Updates(service.Load(), [Owned(4, app.Signer), Owned(5, app.Signer), Owned(4, new string('c', 64))]).Single().Installed.Identity.VersionCode == 4, "updates only for the same signer");
 });
 Test("microG: off by default, pinned files only, passed to an engine that knows its rules", async () =>
