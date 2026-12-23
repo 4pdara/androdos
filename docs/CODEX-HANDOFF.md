@@ -42,6 +42,11 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - **Relay**: `readForm` also reads the reports of older managers (deployed with the marks).
 - **Store**: a server that goes silent for a minute is retried like any other failed download (e5210af). windows.yml
   51389238505 is green on both hosts: screens and accessibility in three languages, Setup, the real store.
+- **Next, after beta 11: Bluetooth** (owner, 23 December). Today apps are told that there is none (no feature, no
+  adapter). Plan: Windows' Bluetooth through the broker outside the sandbox, with a permission question as for the camera
+  and the microphone (DEVICE-ACCESS.md); first BLE (scan, GATT), then classic (RFCOMM). CI has no radio: a simulated device
+  there, and a real one on the owner's PC. Check too that sound goes on when Bluetooth headphones are connected or taken
+  away while an app plays: the mixer (`audio_flinger.cpp`) does not open its output again after an error.
 - **Reports are gone over every week** (owner, 23 December): a scheduled task on the owner's account, Sundays 10:23
   Israel time, reads the marks and the problem reports, fixes on its own branch and sends the owner a summary. It never
   publishes, merges, deploys, or closes reports. Two trial runs of its access passed on 23 December.
