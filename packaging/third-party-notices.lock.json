@@ -2801,7 +2801,7 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/boot/CalendarProvider.jar (CalendarProvider2.java with one log line changed, and AndroDos' own class HostedCalendarProvider)",
+   "where": "runtime/boot/CalendarProvider.jar (CalendarProvider2.java with two log lines changed, and AndroDos' own class HostedCalendarProvider)",
    "files": [
     "runtime/boot/CalendarProvider.jar"
    ],

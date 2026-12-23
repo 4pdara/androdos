@@ -5,7 +5,7 @@ A calendar app reads and writes its events through it (art/framework/CALENDAR-HO
 The original sources, pinned by calendar-inputs.lock.json, and AndroDos' small host class in
 art/framework/calendar/java are compiled against the source-built boot jars and the audited
 Framework class jar, and converted by the pinned D8. Left out: the provider's debug screens and
-its upgrade receiver. One line is changed: a failed insert does not write the event into the log.
+its upgrade receiver. Two lines are changed: a refused event is not written into the log.
 The jar is not on the boot class path: the engine stages it at /system/framework, and
 HostCalendar gives it a class loader of its own.
 """
@@ -23,8 +23,9 @@ REQUIRED = ('Lcom/android/providers/calendar/CalendarProvider2;', 'Lcom/android/
 OWN = ROOT / 'art/framework/calendar/java'
 # Debug screens with resources, which this jar has none of, and the receiver of a device's own update.
 LEFT_OUT = {'CalendarDebug.java', 'CalendarDebugActivity.java', 'CalendarDebugReceiver.java', 'CalendarUpgradeReceiver.java'}
-LOGGED = 'Log.w(TAG, "Values: " + values);'
-UNLOGGED = 'dumpEventNoPII(values);'
+# The original's two places that write what is in an event into the log, whatever the log's level.
+LOG_LINES = {'Log.w(TAG, "Values: " + values);': 'dumpEventNoPII(values);',
+             'Log.i(TAG, bob.toString());': 'Log.i(TAG, "An event is not complete: " + values.keySet());'}
 
 
 def require(ok, message):
@@ -82,10 +83,12 @@ def main():
                 continue
             if file.name == 'CalendarProvider2.java':
                 text = file.read_text(encoding='utf-8')
-                require(text.count(LOGGED) == 1, 'The line that logs a failed insert changed')
+                for line, instead in LOG_LINES.items():
+                    require(text.count(line) == 1, 'A line that logs an event changed: ' + line)
+                    text = text.replace(line, instead)
                 file = out / 'changed/com/android/providers/calendar/CalendarProvider2.java'
                 file.parent.mkdir(parents=True)
-                file.write_text(text.replace(LOGGED, UNLOGGED), encoding='utf-8')
+                file.write_text(text, encoding='utf-8')
             java.append(file)
         java += sorted((sources / 'source/frameworks/opt/calendar/src').rglob('*.java')) + sorted((sources / 'source/frameworks/ex').rglob('*.java'))
         own = sorted(OWN.rglob('*.java'))

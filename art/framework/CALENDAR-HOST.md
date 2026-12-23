@@ -16,8 +16,9 @@ with a class loader of its own, since apps bring some of the same classes
 (`com.android.calendarcommon2`). An engine without the jar behaves as before:
 no provider, and the permissions stay refused.
 
-One line of the original is changed at build time: a failed insert wrote the
-whole event into the log, and now writes which fields it had. What differs in
+Two lines of the original are changed at build time: a refused event was written
+into the log with its times or whole, and now only the names of its fields are.
+What differs in
 an app's process is in `HostedCalendarProvider` (art/framework/calendar/java):
 
 - its files are in the app's data, and the app is the only receiver of its
@@ -44,8 +45,8 @@ would be refused.
 
 `.androdos/calendar/calendar.db` in the app's data folder on this PC. It starts
 empty, no other app sees it, nothing sends it anywhere, and it is deleted with
-the app or its data. The log has no title, place, guest or address of a calendar's
-event from the host or the provider at the default level. SQLite's own message
+the app or its data. At the default log level neither the host nor the provider
+writes an event's title, place, guests or times into the log. SQLite's own message
 about a failed insert (a full disk) can have the values, as on a phone.
 
 ## The permission
