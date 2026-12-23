@@ -232,6 +232,8 @@ and was re-qualified with the whole gate green in run 47697993980 at a09a97a
 (`docs/validation/windows-markor-m2-requalified-2026-12-06.json`). Before
 those runs this section read "implemented, not yet qualified on Windows".
 
+- **Main thread.** The engine's first thread, with 8 MB of stack as on Android (`/STACK` in `engine/CMakeLists.txt`);
+  with Windows' 1 MB the nested screens of Waze ended in `StackOverflowError` (check `main_stack`).
 - **Task.** `HostTask` keeps the app's back stack, as ActivityTaskManagerService
   does for one task. `startActivity` resolves only the app's own activities
   through the host package manager (intent filters, aliases). A start by the

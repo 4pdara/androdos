@@ -79,6 +79,8 @@ Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of be
   with SIGTRAP). Checks `ndk_own_pages`, `own_pages` (`samples/native/own_pages.h`). Its protection may still refuse; it is not to be bypassed.
 - **An app ends about a second after its last screen** when its threads only rest (it was always 20 seconds; Fossify Clock's log).
 - **A start by an activity-alias's name** (WhatsApp, `ClassNotFoundException` for `TextAndDirectChatDeepLink`).
+- **Waze** (report #22, `StackOverflowError: stack size 984KB`): an app's main thread had Windows' 1 MB of stack instead of Android's 8. About 840 frames,
+  each layout inside another, no endless recursion. More may follow in Waze after this. Check `main_stack`.
 - **Calendar** (report #19, Etar): Android's own calendar provider for each app (`art/framework/CALENDAR-HOST.md`; new build step and jar). Etar 1.0.59
   made an offline calendar and an event under Wine; the check `calendar_run` waits for Windows. In Etar the user first adds "יומן לא מקוון".
   For the list of changes and the policy: events stay in the app's data on this PC and go with the app (do not promise that an app with network access keeps them).

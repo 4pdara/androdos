@@ -247,6 +247,24 @@ public class AppsActivity extends Activity {
         }, 500);
     }
 
+    /** The main thread has 8 MB of stack, as on a phone. What the overflow says is ART's own measure. */
+    private static String mainStack() {
+        try {
+            return "no overflow at " + deeper(1);
+        } catch (StackOverflowError e) {
+            java.util.regex.Matcher said = java.util.regex.Pattern.compile("stack size (\\d+)(KB|MB)").matcher(String.valueOf(e.getMessage()));
+            if (!said.find()) {
+                return "said " + e.getMessage();
+            }
+            long size = Long.parseLong(said.group(1)) * ("MB".equals(said.group(2)) ? 1024 : 1);
+            return size >= 7 * 1024 ? "ok" : size + " KB";
+        }
+    }
+
+    private static int deeper(int depth) {
+        return depth == Integer.MAX_VALUE ? depth : deeper(depth + 1) + 1;
+    }
+
     private void step(int number) {
         switch (number) {
             case 0:
@@ -255,6 +273,7 @@ public class AppsActivity extends Activity {
                 startActivity(new Intent(this, ThroughActivity.class));
                 break;
             case 2:
+                record(this, "main_stack", mainStack());
                 startActivity(new Intent().setClassName(this, "com.androdos.appsfixture.SecondName"));
                 break;
             case 3:
