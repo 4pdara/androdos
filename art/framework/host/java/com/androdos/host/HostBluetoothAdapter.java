@@ -2,14 +2,10 @@
 package com.androdos.host;
 
 import android.app.PendingIntent;
-import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothGatt;
-import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.IBluetooth;
-import android.bluetooth.IBluetoothA2dp;
-import android.bluetooth.IBluetoothHeadset;
+import android.bluetooth.IBluetoothSocketManager;
 import android.bluetooth.OobData;
 import android.content.AttributionSource;
 import android.os.Binder;
@@ -24,8 +20,8 @@ import java.util.List;
  * Host side of {@code IBluetooth}, the adapter while it is on
  * (art/framework/BLUETOOTH-HOST.md), after Android 16's AdapterService. The
  * devices are the ones paired in Windows; pairing asks the user in the engine.
- * Only what Windows' Low Energy client gives is here: advertising, classic
- * Bluetooth and the audio profiles answer as absent or not connected.
+ * What the PC cannot do for an app (advertising, server sockets, LE Audio)
+ * answers as absent.
  */
 final class HostBluetoothAdapter extends IBluetooth.Default {
     static final String DESCRIPTOR = "android.bluetooth.IBluetooth";
@@ -33,8 +29,6 @@ final class HostBluetoothAdapter extends IBluetooth.Default {
 
     private final Binder binder = new Binder(DESCRIPTOR);
     private final HostBluetooth bluetooth;
-    private final IBinder a2dp = new Media().asBinder();
-    private final IBinder headset = new Calls().asBinder();
 
     HostBluetoothAdapter(HostBluetooth bluetooth) {
         this.bluetooth = bluetooth;
@@ -101,19 +95,20 @@ final class HostBluetoothAdapter extends IBluetooth.Default {
     @Override
     public boolean startDiscovery(AttributionSource source) {
         HostBluetooth.needScan();
-        return false;
+        return bluetooth.startLooking();
     }
 
     @Override
     public boolean cancelDiscovery(AttributionSource source) {
         HostBluetooth.needScan();
+        bluetooth.stopLooking();
         return true;
     }
 
     @Override
     public boolean isDiscovering(AttributionSource source) {
         HostBluetooth.needScan();
-        return false;
+        return bluetooth.looking();
     }
 
     /** Filters, and batches of results, are the host's work ({@link HostBluetoothScan}). */
@@ -189,7 +184,7 @@ final class HostBluetoothAdapter extends IBluetooth.Default {
     @Override
     public boolean createBond(BluetoothDevice device, int transport, AttributionSource source) {
         HostBluetooth.needConnect();
-        return bluetooth.createBond(address(device));
+        return bluetooth.createBond(address(device), transport);
     }
 
     @Override
@@ -244,19 +239,19 @@ final class HostBluetoothAdapter extends IBluetooth.Default {
     @Override
     public int getRemoteClass(BluetoothDevice device, AttributionSource source) {
         HostBluetooth.needConnect();
-        return BluetoothClass.Device.Major.UNCATEGORIZED;
+        return bluetooth.deviceClass(address(device));
     }
 
     @Override
     public List<ParcelUuid> getRemoteUuids(BluetoothDevice device, AttributionSource source) {
         HostBluetooth.needConnect();
-        return null;
+        return bluetooth.uuids(address(device));
     }
 
     @Override
     public boolean fetchRemoteUuids(BluetoothDevice device, int transport, AttributionSource source) {
         HostBluetooth.needConnect();
-        return false;
+        return bluetooth.fetchUuids(address(device), transport);
     }
 
     @Override
@@ -268,8 +263,15 @@ final class HostBluetoothAdapter extends IBluetooth.Default {
     @Override
     public int getConnectionState(BluetoothDevice device, AttributionSource source) {
         HostBluetooth.needConnect();
-        return bluetooth.gatt.connected().contains(address(device)) ? BluetoothDevice.CONNECTION_STATE_CONNECTED
-                : BluetoothDevice.CONNECTION_STATE_DISCONNECTED;
+        long address = address(device);
+        return bluetooth.gatt.connected().contains(address) || bluetooth.sockets.connected().contains(address) || bluetooth.audio.of(address) != 0
+                ? BluetoothDevice.CONNECTION_STATE_CONNECTED : BluetoothDevice.CONNECTION_STATE_DISCONNECTED;
+    }
+
+    @Override
+    public int getProfileConnectionState(int profile, AttributionSource source) {
+        HostBluetooth.needConnect();
+        return bluetooth.audio.state(profile);
     }
 
     @Override
@@ -295,66 +297,20 @@ final class HostBluetoothAdapter extends IBluetooth.Default {
         bluetooth.gatt.disconnectAll(source);
     }
 
-    /** Sound goes to where Windows plays it; to an app no headset is connected. */
+    /** Sound goes to where Windows plays it; the profiles tell which headphones are connected. */
     @Override
     public IBinder getProfile(int profile) {
-        return profile == BluetoothProfile.A2DP ? a2dp : profile == BluetoothProfile.HEADSET ? headset : null;
+        return bluetooth.audio.proxy(profile);
+    }
+
+    @Override
+    public IBluetoothSocketManager getSocketManager() {
+        return bluetooth.sockets;
     }
 
     @Override
     public int startRfcommListener(String name, ParcelUuid uuid, PendingIntent intent, AttributionSource source) {
         HostBluetooth.needConnect();
         return BluetoothStatusCodes.RFCOMM_LISTENER_FAILED_TO_CREATE_SERVER_SOCKET;
-    }
-
-    private static final class Media extends IBluetoothA2dp.Default {
-        private final Binder binder = new Binder("android.bluetooth.IBluetoothA2dp");
-
-        Media() {
-            binder.attachInterface(this, "android.bluetooth.IBluetoothA2dp");
-        }
-
-        @Override
-        public IBinder asBinder() {
-            return binder;
-        }
-
-        @Override
-        public List<BluetoothDevice> getConnectedDevices(AttributionSource source) {
-            return Collections.emptyList();
-        }
-
-        @Override
-        public List<BluetoothDevice> getDevicesMatchingConnectionStates(int[] states, AttributionSource source) {
-            return Collections.emptyList();
-        }
-    }
-
-    private static final class Calls extends IBluetoothHeadset.Default {
-        private final Binder binder = new Binder("android.bluetooth.IBluetoothHeadset");
-
-        Calls() {
-            binder.attachInterface(this, "android.bluetooth.IBluetoothHeadset");
-        }
-
-        @Override
-        public IBinder asBinder() {
-            return binder;
-        }
-
-        @Override
-        public List<BluetoothDevice> getConnectedDevices(AttributionSource source) {
-            return Collections.emptyList();
-        }
-
-        @Override
-        public List<BluetoothDevice> getDevicesMatchingConnectionStates(int[] states, AttributionSource source) {
-            return Collections.emptyList();
-        }
-
-        @Override
-        public int getAudioState(BluetoothDevice device, AttributionSource source) {
-            return 10;  // BluetoothHeadset.STATE_AUDIO_DISCONNECTED
-        }
     }
 }

@@ -18,12 +18,20 @@ final class HostBluetoothSource {
     static final int BONDED = 4;
     static final int PAIR = 5;
     static final int TURN_ON = 6;
+    static final int LOOK = 7;
+    static final int STOP_LOOKING = 8;
+    static final int DETAILS = 9;
+    static final int AUDIO = 10;
     static final int CONNECT = 16;
     static final int DISCONNECT = 17;
     static final int DISCOVER = 18;
     static final int READ = 19;
     static final int WRITE = 20;
     static final int NOTIFY = 21;
+    static final int OPEN_SOCKET = 32;
+    static final int WRITE_SOCKET = 33;
+    static final int MORE_SOCKET = 34;
+    static final int CLOSE_SOCKET = 35;
 
     // Events.
     static final int STATE = 1;
@@ -32,6 +40,10 @@ final class HostBluetoothSource {
     static final int BONDED_LIST = 4;
     static final int BOND = 5;
     static final int TURNED_ON = 6;
+    static final int FOUND = 7;
+    static final int LOOK_ENDED = 8;
+    static final int DETAILS_LIST = 9;
+    static final int AUDIO_LIST = 10;
     static final int CONNECTED = 16;
     static final int DISCONNECTED = 17;
     static final int SERVICES = 18;
@@ -40,6 +52,10 @@ final class HostBluetoothSource {
     static final int NOTIFIED = 21;
     static final int MTU = 22;
     static final int SERVICES_CHANGED = 23;
+    static final int SOCKET_OPENED = 32;
+    static final int SOCKET_DATA = 33;
+    static final int SOCKET_TAKEN = 34;
+    static final int SOCKET_CLOSED = 35;
 
     static final int ON = 1;
     static final int OFF = 2;
@@ -47,6 +63,7 @@ final class HostBluetoothSource {
     static final int REFUSED = 4;
 
     static final int LOW_ENERGY = 1;
+    static final int CLASSIC = 2;
 
     static final int CONNECTABLE = 1;
     static final int SCANNABLE = 2;
@@ -57,6 +74,8 @@ final class HostBluetoothSource {
     static final int SCAN_FAILED = 2;
 
     static final int UNKNOWN_TYPE = 2;
+    /** Instead of an address type: the device is meant as a classic one. */
+    static final int CLASSIC_TYPE = 3;
     static final int CHARACTERISTIC = 0;
     static final int DESCRIPTOR = 1;
     /** The most a characteristic or descriptor holds. */
@@ -103,6 +122,25 @@ final class HostBluetoothSource {
 
     static boolean notify(int id, int handle, boolean on) {
         return send(frame(NOTIFY, id, 3).putShort((short) handle).put(flag(on)).array());
+    }
+
+    /** The class and services of a classic device; {@code fresh}: the device is asked. */
+    static boolean details(long address, boolean fresh) {
+        return send(frame(DETAILS, 0, 10).putLong(address).put((byte) CLASSIC_TYPE).put(flag(fresh)).array());
+    }
+
+    /** {@code channel} 0: the one of the service. */
+    static boolean openSocket(int id, long address, boolean secure, int channel, java.util.UUID uuid) {
+        return send(frame(OPEN_SOCKET, id, 26).putLong(address).put(flag(secure)).put((byte) channel).order(ByteOrder.BIG_ENDIAN)
+                .putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits()).array());
+    }
+
+    static boolean writeSocket(int id, byte[] data, int size) {
+        return send(frame(WRITE_SOCKET, id, size).put(data, 0, size).array());
+    }
+
+    static boolean moreSocket(int id, int bytes) {
+        return send(frame(MORE_SOCKET, id, 4).putInt(bytes).array());
     }
 
     private static byte flag(boolean value) {
