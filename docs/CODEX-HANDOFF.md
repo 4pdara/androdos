@@ -44,6 +44,18 @@
   on both hosts. Identity checked in the files and the pictures: icon, AndroDos, 0.2.0-beta.9 /
   0.2.0.9, publisher AndroDos.
 - The MediaPlayer gate decides the job again (69d51e2): the third full gate in a row passed.
+- **Beta 10**: branch run 51302105974 and main run 51304036133 green on both hosts (Setup
+  `07d5d8a7...`, zip `4b51500f...`, sources archive `c5f96306...`); identity seen in the pictures
+  of 51304036133 (icon of Setup and exe, name, 0.2.0 beta 10, (c) line). Published by
+  release-alpha.yml from main at the commit that adds these lines.
+- **Owner's PC, beta 9, 23 December** (opened from their own manager; pictures of each window):
+  Telegram (phone number screen), Gmail (first screen), AntennaPod, Organic Maps, K-9 and VLC open and
+  stay open; first frames after 1.9 to 3.2 s (6.2 s the first time after the update). Open
+  problems: YouTube (a patched build, 21.50.524-EXTENDED) ends with UnsatisfiedLinkError for a
+  native of BlocksRuntimeProxy$CppProxy; Docs ends without a window ("The provider doesn't
+  support UTC", then ProxyLaunchActivity finishes); Block Blast's protection library ends the
+  process (exit_group(-1)); Angry Birds has only 32-bit libraries (x86, armeabi-v7a), which the
+  engine does not run; VLC shows its television screens in the phone window.
 - **The owner says the lawyer approved the drafts (23 December); do not ask again.** Beta 10 (manager
   only, the engine stays 0.2.0.9 with its two hours of stability): the approved wording is in the
   policy, the statement and LegalTexts.cs; the release carries the source archive
