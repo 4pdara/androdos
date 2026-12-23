@@ -278,6 +278,8 @@ public static class FDroidIndex
 public sealed class StoreService(AppPaths paths, Func<string, CancellationToken, Task<Stream>>? open = null, string certificate = FDroidIndex.Certificate)
 {
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);
+    /// <summary>A server that sends nothing for this long is asked again; replaceable in tests.</summary>
+    public TimeSpan IdleLimit { get; init; } = TimeSpan.FromSeconds(60);
     /// <summary>The waits before a file is asked for again when the server or the connection failed for a moment; replaceable in tests.</summary>
     public IReadOnlyList<TimeSpan> RetryWaits { get; init; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(6)];
     private static readonly Lazy<HttpClient> Http = new(() =>
@@ -382,7 +384,8 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
     }
 
-    // From the start again after a failure that can pass: F-Droid answers "502 Bad Gateway" now and then. A file that
+    // From the start again after a failure that can pass: F-Droid answers "502 Bad Gateway" now and then,
+    // or stops in the middle of a file (nothing for a minute: IdleLimit). A file that
     // does not match what was signed, an answer that says no (404) and a computer without a network are final. An icon
     // (exact: false) is asked for once.
     private async Task CopyAsync(string name, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact = true)
@@ -401,6 +404,7 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         HttpRequestException { StatusCode: { } status } => (int)status >= 500 || status is System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.TooManyRequests,
         HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError or HttpRequestError.NameResolutionError } => false,
         HttpRequestException or HttpIOException or IOException { InnerException: System.Net.Sockets.SocketException } => true,
+        OperationCanceledException => true,  // not by the user (CopyAsync asked): the server went silent
         _ => false,
     };
 
@@ -408,7 +412,7 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
     private async Task CopyOnceAsync(string name, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact)
     {
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
-        idle.CancelAfter(TimeSpan.FromSeconds(60));
+        idle.CancelAfter(IdleLimit);
         await using var input = await open(FDroidIndex.Repository + name, idle.Token);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var chunk = new byte[1 << 16];
@@ -416,7 +420,7 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         int read;
         while ((read = await input.ReadAsync(chunk, idle.Token)) > 0)
         {
-            idle.CancelAfter(TimeSpan.FromSeconds(60));
+            idle.CancelAfter(IdleLimit);
             total += read;
             if (total > limit) throw new InvalidDataException("The repository sent more than it signed: " + name);
             hash.AppendData(chunk, 0, read);

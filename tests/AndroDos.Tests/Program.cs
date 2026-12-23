@@ -154,6 +154,17 @@ Test("store: the index gives each app's newest version this engine runs; downloa
         Assert(asked == asks && got is null == failures >= asks && (got is null || File.ReadAllBytes(got).SequenceEqual(good)), $"{status} {failures} times: asked {asked}");
         if (got is not null) File.Delete(got);
     }
+    // A server that goes silent in the middle of the file is asked again; the user who gives up is not made to wait.
+    var silent = 0;
+    using var giveUp = new CancellationTokenSource();
+    StoreService Silent(int times, TimeSpan limit) => new(paths, (_, _) => Task.FromResult<Stream>(++silent <= times ? new SilentStream(good.AsSpan(0, 100).ToArray()) : new MemoryStream(good)))
+        { RetryWaits = [TimeSpan.Zero, TimeSpan.Zero], IdleLimit = limit };
+    var after = await Silent(2, TimeSpan.FromMilliseconds(50)).DownloadAsync(app);
+    Assert(silent == 3 && File.ReadAllBytes(after).SequenceEqual(good), $"a silent server was asked {silent} times");
+    File.Delete(after);
+    silent = 0; giveUp.CancelAfter(50);
+    try { await Silent(9, TimeSpan.FromMinutes(1)).DownloadAsync(app, null, giveUp.Token); Assert(false, "went on after the user gave up"); } catch (OperationCanceledException) { }
+    Assert(silent == 1, "asked again after the user gave up");
     served = Apk(5, "arm64-v8a");
     await Reject(() => service.DownloadAsync(app));
     // The right digest, but a signer the index does not name.
@@ -1796,6 +1807,16 @@ sealed class FakeVerifier(ApkIdentity verification)
 }
 
 /// <summary>A download whose connection breaks after some bytes.</summary>
+/// <summary>Sends what it has and then nothing, until the reader gives up.</summary>
+sealed class SilentStream(byte[] bytes) : MemoryStream(bytes)
+{
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+    {
+        var read = await base.ReadAsync(buffer, token);
+        if (read == 0) await Task.Delay(Timeout.Infinite, token);
+        return read;
+    }
+}
 sealed class BrokenStream(byte[] start) : MemoryStream(start)
 {
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default) =>
