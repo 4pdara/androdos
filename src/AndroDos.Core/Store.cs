@@ -313,11 +313,18 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         catch { File.Delete(target); throw; }
     }
 
+    /// <summary>The icon of an installed app if this computer has it already, from the store; nothing is requested.</summary>
+    public string? KeptIcon(StoreCatalog catalog, ApkIdentity installed) =>
+        catalog.Apps.FirstOrDefault(x => x.Package == installed.Package && x.Signer == installed.Signers) is { Icon: not null, IconSha256: not null } app
+        && Regex.IsMatch(app.IconSha256, @"^[0-9a-f]{64}\z") && IconFile(app) is var file && File.Exists(file) ? file : null;
+
+    private string IconFile(StoreApp app) => Path.Combine(Folder, "icons", app.IconSha256 + Path.GetExtension(app.Icon));
+
     /// <summary>The app's icon file (kept), or null when there is none or it does not match the index.</summary>
     public async Task<string?> IconAsync(StoreApp app, CancellationToken token = default)
     {
         if (app.Icon is null || app.IconSha256 is null || !Regex.IsMatch(app.IconSha256, @"^[0-9a-f]{64}\z")) return null;
-        var file = Path.Combine(Folder, "icons", app.IconSha256 + Path.GetExtension(app.Icon));
+        var file = IconFile(app);
         if (File.Exists(file)) return file;
         try
         {

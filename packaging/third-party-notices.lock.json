@@ -13,7 +13,15 @@
   "ולגבי הרכיב הזה הוא קודם לרישיון של AndroDos. כל נוסח רישיון מופיע פעם אחת, בסוף הקובץ.",
   "",
   "Android is a trademark of Google LLC. The names of the components and of their owners are used only",
-  "to say what is in the product."
+  "to say what is in the product.",
+  "",
+  "The complete source code of the components under the GNU GPL, GNU LGPL, MPL and FDK AAC licences, with",
+  "the changes of AndroDos to them, is in the file AndroDos-<version>-third-party-sources.tar.gz beside",
+  "this version on the releases page of AndroDos, free of charge.",
+  "",
+  "קוד המקור המלא של הרכיבים שברישיונות GNU GPL, GNU LGPL, MPL ו-FDK AAC, כולל השינויים של AndroDos",
+  "בהם, נמצא בקובץ AndroDos-<version>-third-party-sources.tar.gz לצד הגרסה הזו בעמוד הגרסאות של",
+  "AndroDos, ללא תשלום."
  ],
  "components": [
   {

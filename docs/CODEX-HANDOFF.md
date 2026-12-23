@@ -44,10 +44,14 @@
   on both hosts. Identity checked in the files and the pictures: icon, AndroDos, 0.2.0-beta.9 /
   0.2.0.9, publisher AndroDos.
 - The MediaPlayer gate decides the job again (69d51e2): the third full gate in a row passed.
+- **The owner says the lawyer approved the drafts (23 December); do not ask again.** Beta 10 (manager
+  only, the engine stays 0.2.0.9 with its two hours of stability): the approved wording is in the
+  policy, the statement and LegalTexts.cs; the release carries the source archive
+  (SOURCES_SHA256 in release-alpha.yml, from the desktop run's artifact); the library shows the store's icon for
+  an app whose own file has none that can be shown (StoreService.KeptIcon).
 - **Next**: the owner's PC (WhatsApp, Telegram, YouTube, Gmail, Block Blast, Organic Maps' voice)
   with beta 9; the in-app update offer for beta 9 needs their PC's signing key and their word.
-  Waiting on others: the letter to Google, the lawyer's answer on the drafts and the source archive
-  (SOURCES_SHA256), the manual accessibility pass.
+  Waiting on others: the letter to Google, the manual accessibility pass.
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 

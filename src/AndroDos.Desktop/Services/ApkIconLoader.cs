@@ -20,8 +20,11 @@ public sealed class ApkIconLoader
     private const int Pixels = 192;
     private readonly Dictionary<string, ImageSource?> cache = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Another picture of an app whose file holds none that can be shown (the store's).</summary>
+    public Func<ManagedApp, ImageSource?>? Otherwise { get; set; }
+
     public ImageSource? TryLoadIcon(ManagedApp app, AppPaths paths) =>
-        TryLoadIcon(app.Sha256, paths.Apk(app.Sha256), (app.Splits ?? []).Select(paths.Apk).ToList());
+        TryLoadIcon(app.Sha256, paths.Apk(app.Sha256), (app.Splits ?? []).Select(paths.Apk).ToList()) ?? Otherwise?.Invoke(app);
 
     public ImageSource? TryLoadIcon(string cacheKey, string apkPath, IReadOnlyList<string>? splits = null)
     {

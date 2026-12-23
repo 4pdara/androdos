@@ -157,6 +157,13 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     await Reject(() => service.RefreshAsync(DateTimeOffset.UtcNow));
     Assert(service.Load()!.Apps.Single() is { VersionCode: 5, Name: "פתקים" }, "the kept catalog");
     ManagedApp Owned(long version, string signer) => new(new string('1', 32), app.Identity with { VersionCode = version, Signers = signer }, EngineKind.AndroDos, new string('0', 64), "x", DateTimeOffset.UtcNow);
+    // The store's kept icon, for the installed app of the same signer only.
+    var pictured = new StoreCatalog(1, "x", DateTimeOffset.UtcNow, [app with { Icon = "/x/icon.png", IconSha256 = new string('d', 64) }]);
+    Assert(service.KeptIcon(pictured, app.Identity) is null);
+    var picture = Path.Combine(service.Folder, "icons", new string('d', 64) + ".png");
+    Directory.CreateDirectory(Path.GetDirectoryName(picture)!);
+    File.WriteAllBytes(picture, [1]);
+    Assert(service.KeptIcon(pictured, app.Identity) == picture && service.KeptIcon(pictured, app.Identity with { Signers = new string('b', 64) }) is null, "the kept icon");
     Assert(StoreService.Updates(service.Load(), [Owned(4, app.Signer), Owned(5, app.Signer), Owned(4, new string('c', 64))]).Single().Installed.Identity.VersionCode == 4, "updates only for the same signer");
 });
 Test("microG: off by default, pinned files only, passed to an engine that knows its rules", async () =>

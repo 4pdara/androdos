@@ -28,8 +28,33 @@ public partial class MainWindow
         catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
+    private readonly Dictionary<string, System.Windows.Media.ImageSource> storeIconsOfApps = new(StringComparer.Ordinal);
+    private bool storeCatalogAsked;
+
+    /// <summary>The store's kept icon for an app whose own file has none that can be shown. The kept catalog is read once,
+    /// in the background, and the library is shown again when it is there; nothing is requested.</summary>
+    private System.Windows.Media.ImageSource? StoreIconOf(ManagedApp app)
+    {
+        if (storeIconsOfApps.TryGetValue(app.Sha256, out var known)) return known;
+        if (storeCatalog is { } catalog)
+            return Store.KeptIcon(catalog, app.Identity) is { } file && StoreView.LoadIcon(file) is { } icon ? storeIconsOfApps[app.Sha256] = icon : null;
+        if (!storeCatalogAsked && !smokeRun)
+        {
+            storeCatalogAsked = true;
+            _ = ReadKeptCatalogAsync();
+        }
+        return null;
+    }
+
+    private async Task ReadKeptCatalogAsync()
+    {
+        storeCatalog ??= await Task.Run(Store.Load);
+        if (storeCatalog is not null && !busy) RefreshAll();
+    }
+
     private void WireStore()
     {
+        iconLoader.Otherwise = StoreIconOf;
         StorePage.RefreshRequested += async () => await RefreshStoreAsync(force: true);
         StorePage.ActionRequested += async card => await StoreActionAsync(card);
         StorePage.IconsWanted += cards => _ = LoadStoreIconsAsync(cards);
