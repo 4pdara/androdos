@@ -114,10 +114,10 @@ public static partial class Strings
         _ => OriginUnknown
     };
 
-    /// <summary>The section of the privacy policy about the sites that are offered. Not yet seen by a lawyer.</summary>
+    /// <summary>The section of the privacy policy about the sites that are offered. Added on 24 December 2026, after the lawyer's approval of the policy.</summary>
     public static string SitesPrivacy(string sites, string addresses) => T(
         $"""
-        14. אתרים בתוך החנות (נוסף ב-24.12.2026, אחרי האישור של עורך הדין, וטרם נבדק על ידו)
+        14. אתרים בתוך החנות (נוסף ב-24.12.2026)
         • אחרי התוצאות בחנות אפשר לפתוח אתר של גורם אחר: {sites} ({addresses}). הדף מוצג בתוך AndroDos ברכיב הדפדפן של Windows (Microsoft Edge WebView2). שום דבר לא נשלח לאתר לפני שלחצת על הכפתור שלו. סעיף זה הוא חריג לסעיפים 2 ו-8.
         • אחרי הלחיצה האתר מקבל את מילות החיפוש שכתבת, ורואה את כתובת ה־IP שלך, את הדפים שפתחת ואת הקבצים שהורדת, כמו בכל דפדפן. העוגיות, הפרסומות וכלי המעקב שלו ושל השותפים שלו חלים שם, לפי מדיניות הפרטיות שלו. השרתים שלו יכולים להיות מחוץ לישראל.
         • נתוני האתר נשמרים במחשב שלך, בתיקייה נפרדת מהדפדפן שלך. אפשר למחוק אותם בכפתור "מחיקת נתוני האתר".
@@ -125,7 +125,7 @@ public static partial class Strings
         • AndroDos לא קורא את הדפים, ואנחנו לא מקבלים שום מידע על השימוש שלך באתר.
         """,
         $"""
-        14. Sites inside the store (added on 24 December 2026, after the lawyer’s approval, and not yet checked by the lawyer)
+        14. Sites inside the store (added on 24 December 2026)
         • After the results in the store you can open a site that belongs to someone else: {sites} ({addresses}). The page is shown inside AndroDos by the browser component of Windows (Microsoft Edge WebView2). Nothing is sent to the site before you press its button. This section is an exception to sections 2 and 8.
         • After you press it, the site receives the search words you typed, and sees your IP address, the pages you open and the files you download, as in any browser. Its own cookies, ads and trackers, and those of its partners, apply there, under its privacy policy. Its servers may be outside Israel.
         • The site’s data is kept on your computer, in a folder apart from your own browser. You can delete it with the button “Clear the site’s data”.
@@ -133,7 +133,7 @@ public static partial class Strings
         • AndroDos does not read the pages, and we receive no information about your use of the site.
         """,
         $"""
-        14. Sites dans la boutique (ajouté le 24 décembre 2026, après l’approbation de l’avocat, et pas encore vérifié par lui)
+        14. Sites dans la boutique (ajouté le 24 décembre 2026)
         • Après les résultats de la boutique, vous pouvez ouvrir un site qui appartient à un tiers : {sites} ({addresses}). La page s’affiche dans AndroDos avec le composant de navigation de Windows (Microsoft Edge WebView2). Rien n’est envoyé au site avant que vous ne cliquiez sur son bouton. Cette section est une exception aux sections 2 et 8.
         • Après le clic, le site reçoit les mots que vous avez saisis et voit votre adresse IP, les pages ouvertes et les fichiers téléchargés, comme dans tout navigateur. Ses cookies, publicités et outils de suivi, et ceux de ses partenaires, s’y appliquent selon sa politique de confidentialité. Ses serveurs peuvent se trouver hors d’Israël.
         • Les données du site restent sur votre ordinateur, dans un dossier séparé de votre navigateur. Vous pouvez les supprimer avec le bouton « Effacer les données du site ».

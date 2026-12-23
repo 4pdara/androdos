@@ -6,7 +6,9 @@
   minutes of stability: run 51460534238. **Next:** `pin_windows` values into windows.yml on main, windows.yml on main, identity in pictures, pins in
   release-alpha.yml, docs-only commit, publish, then see that the job `offer` signed and opened the update (its first real run).
 - **Beta 13:** full gate 51460369613 at e8ec5d3; the program: 51458757401 at cddb654. The runs before it (51451559059 at 13b3a72, 51459275556) are not its evidence.
-- **Store:** APKPure's and APKMirror's sites are written by a helper; merge, windows.yml, then a beta.
+- **Sites in the store** (docs/STORE.md, "Sites inside the store"): merged. APKPure on, APKMirror off by its switch in `SiteRecord` until its whole signed
+  permission was seen. WebView2 shows the site, AndroDos takes only app files and checks them. Never run on Windows or on the real sites: the search
+  addresses and file domains are from memory (`SiteStore.cs`); the owner tries them in beta 13.
 
 ## 23 December 2026, evening: beta 12 (engine 0.2.0.11), being tested on Windows
 
