@@ -134,6 +134,14 @@ void check_acl(HANDLE handle, const std::wstring& user, bool readers) {
     if (!good || capability != readers) throw std::runtime_error("another ACL");
 }
 
+// The copy used last stays (clean). The exact time: by the usual clock, which moves every 16 ms, a copy
+// made right after another was refused could look no newer than that one.
+void used_now(HANDLE in_use) {
+    FILETIME now{};
+    GetSystemTimePreciseAsFileTime(&now);
+    SetFileTime(in_use, nullptr, nullptr, &now);
+}
+
 // A file of the copy: no other program may write, delete or rename it while it is open.
 Handle hold_file(const fs::path& path) {
     for (int attempt = 0;; ++attempt) {
@@ -376,9 +384,7 @@ void SharedRuntime::use(const fs::path& copy, const RuntimeCopyPlan& plan) {
         if (row == rows.end() || row->second.bytes != file.bytes || row->second.sha256 != file.sha256)
             throw std::runtime_error("changed file " + file.path.substr(file.path.rfind('/') + 1));
     }
-    FILETIME now{};
-    GetSystemTimeAsFileTime(&now);
-    SetFileTime(in_use_.get(), nullptr, nullptr, &now);  // the copy used last stays (clean)
+    used_now(in_use_.get());
 }
 
 std::vector<SharedRuntime::Row> SharedRuntime::hold(const std::wstring& user, std::vector<std::string>& directories) {
@@ -448,6 +454,7 @@ void SharedRuntime::make(const RuntimeCopyPlan& plan) {
             if (attempt == 40) fail("cannot finish the copy", GetLastError());
             Sleep(50);  // a virus scanner reads it
         }
+        used_now(in_use_.get());
         made_ = true;
     } catch (...) {
         release();

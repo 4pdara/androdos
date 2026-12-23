@@ -14,11 +14,13 @@ samples/art-location/** text eol=lf
 samples/art-microg/** text eol=lf
 samples/art-native-activity/** text eol=lf
 samples/art-old/** text eol=lf
+samples/art-arm64/** text eol=lf
 samples/art-split/** text eol=lf
 samples/art-system/** text eol=lf
 art/windows/java/managed/** text eol=lf
 # Lockfile digests must be identical in Linux builders and Windows validators.
 art/framework/*.lock.json text eol=lf
+art/windows/arm/** text eol=lf
 art/framework/system/*.xml text eol=lf
 # The licence texts are compared by SHA-256, and are shipped as they are.
 packaging/THIRD-PARTY-NOTICES.txt text eol=lf

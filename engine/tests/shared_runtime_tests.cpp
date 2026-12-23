@@ -172,7 +172,7 @@ void copy_tests(const fs::path& root, const fs::path& source, const std::wstring
         SharedRuntime::clean(root);
         require(copies(root) == 1, std::string("the changed copy is removed: ") + what);
         const SharedRuntime good(plan);
-        require(!good.made(), std::string("the new copy is good: ") + what);
+        require(!good.made(), std::string("the new copy is good: ") + what + ": " + good.refused());
     };
     changed("one byte, with the old size and time", "changed file framework.jar", [](const fs::path& folder) {
         const auto file = folder / L"boot/framework.jar";

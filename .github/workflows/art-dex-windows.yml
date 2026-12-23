@@ -189,6 +189,9 @@ jobs:
             artifacts/windows-resource-apk/old/*.log
             artifacts/windows-resource-apk/old/*.apk
             artifacts/windows-resource-apk/old/set
+            artifacts/windows-resource-apk/arm64/report.json
+            artifacts/windows-resource-apk/arm64/*.log
+            artifacts/windows-resource-apk/arm64/*.apk
             artifacts/windows-resource-apk/native-activity/report.json
             artifacts/windows-resource-apk/native-activity/*.log
             artifacts/windows-resource-apk/native-activity/*.apk
