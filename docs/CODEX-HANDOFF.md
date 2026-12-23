@@ -1,5 +1,22 @@
 # AndroDos — handoff to Codex
 
+## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
+
+The owner saw 2 to 12 seconds before an app's window. About 2.4 of 3 seconds in CI passed before
+the VM started: each run copied, hashed and protected the whole runtime (380 MB) for itself, and
+each system app's process did so too. Now `DATA_ROOT\.runtime` has one read-only copy for all apps
+and runs, checked whole at each start; design, requirements and tests: engine/SHARED-RUNTIME.md.
+- `ANDRODOS_START_TIMES` in each app's log splits the start into its stages. Ask for the owner's
+  log before optimizing further.
+- Apps get one more capability (AndroDos' own, read access to that copy). The proof has
+  `runtime_shared`.
+- **Not yet run on Windows.** Written and built with MinGW; run under wine with a stand-in for
+  AppContainer and without ACLs: an app alone, with system processes, two apps at once, an update
+  while an app ran, a copy that could not be started. Everything about ACLs and the capability is
+  proven only by the new ctest `shared-runtime` and the Framework gate on Windows. Look at both
+  before a release.
+- The first start after an update makes the copy and is slower than the ones after it.
+
 ## 22 December 2026: for beta 9, the order of the apps and the icon grid
 
 The owner asked to order the apps list by installation date, name and more, and for small

@@ -54,6 +54,8 @@ GNU versions; probe mode retains its earlier fail-closed version policy.
 - Per-run AppContainer profiles, restricted file DACLs and low labels,
   no network capabilities (since A7, `run-app --internet` grants `internetClient` to an app that requests INTERNET), an explicit inherited-handle list and an
   environment allowlist.
+- `run-app` runs from one read-only copy of the runtime for all apps of a data folder, checked
+  whole at every start, and logs where the start's time went: [SHARED-RUNTIME.md](SHARED-RUNTIME.md).
 - Suspended child creation, parent-side token SID verification, assignment
   to a kill-on-close job with one-process and memory limits, then resume.
 - Timeouts, guest crashes and invalid guest input are errors. There is no

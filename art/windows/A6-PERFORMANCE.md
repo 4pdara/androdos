@@ -207,8 +207,8 @@ Estimated 40-60 working days to M-c.
     `boot/boot-image.sha256` names the SHA-256 of each of the 9 jars and the
     SHA-256 and size of each of the 27 files. The engine hashes the staged jars
     (the Framework by the digest the caller verified), copies each image file
-    with its hash checked into `boot/x86_64` of the run's read-only runtime copy
-    and sets `ANDRODOS_BOOT_IMAGE=1` for the child. Anything missing or
+    with its hash checked into `boot/x86_64` of the read-only runtime copy
+    (since beta 9 one for all runs, `engine/SHARED-RUNTIME.md`) and sets `ANDRODOS_BOOT_IMAGE=1` for the child. Anything missing or
     different: no image, `ANDRODOS_BOOT_IMAGE_STAGE=rejected <reason>`, and the
     app runs interpreted (`-Xint`) as before.
   - Run: with the image, RunApp passes `-Ximage:boot/boot.art` and the
