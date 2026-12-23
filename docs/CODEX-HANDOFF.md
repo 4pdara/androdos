@@ -18,7 +18,8 @@
   microG stays off by default, its attestation services stay removed, the device's identity and the install source stay true.
   To settle in it: the pinned microG has its device registration off, so sign-in and push need a switch the user agrees to; its waits
   for Google need a time limit and a message; apps load microG's map code into their own process.
-- **Gaps found in our own code on 24 December 2026** (proposals, the owner decides): (1) apps trust only Android's own certificate list
+- **Gaps found in our own code on 24 December 2026.** Order agreed with the owner: beta 12 and 13; shared microG together with (2);
+  (1) before a wide release; (3); then (5) and (4). (1) apps trust only Android's own certificate list
   (`sandbox.cpp`, `cacerts`) and know nothing of Windows' certificates or proxy, so behind a filter that signs HTTPS itself they
   probably have no network (not tried); (2) a sign-in that an app opens in the Windows browser has no way back into the app;
   (3) memory is committed when it is reserved (`memmap/backend.cpp`), about 1.1 GB per app, more than it uses; (4) install sessions
