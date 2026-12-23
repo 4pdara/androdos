@@ -191,6 +191,7 @@ def main():
                     ('vm/ndk_android.cpp',REPO/'art/windows/java/ndk_android.cpp',native_flags),  # libandroid's functions outside app_native.cpp
                     ('vm/ndk_net.cpp',REPO/'art/windows/java/ndk_net.cpp',native_flags),  # libandroid's multinetwork API
                     ('vm/ndk_log.cpp',REPO/'art/windows/java/ndk_log.cpp',native_flags),  # liblog, libsync, libnativehelper
+                    ('vm/ndk_buffer.cpp',REPO/'art/windows/java/ndk_buffer.cpp',native_flags),  # AHardwareBuffer, HardwareBuffer
                     ('vm/bionic_runtime.cpp',REPO/'art/windows/java/bionic_runtime.cpp',native_flags),  # A4: the original libc's system call layer
                     ('vm/guest_proc.cpp',REPO/'art/windows/java/guest_proc.cpp',native_flags),  # /proc/self/maps, status, cpuinfo...
                     ('vm/guest_environment.cpp',REPO/'art/windows/java/guest_environment.cpp',native_flags)]  # the app's environment (Java and native)

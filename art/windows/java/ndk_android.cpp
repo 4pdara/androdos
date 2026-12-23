@@ -369,7 +369,7 @@ void* AndroDosNdkSymbol(const char* name) noexcept {
     if(!name)return nullptr;
     if(void* address=AdrNdkFind(kEntries,name))return address;
     if(void* address=AndroDosNdkNetSymbol(name))return address;
-    return nullptr;
+    return AndroDosNdkBufferSymbol(name);
 }
 
 // libmediandk.so is the media codec module's (art/framework/windows/mediacodec); without that

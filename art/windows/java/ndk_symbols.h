@@ -28,5 +28,6 @@ template<size_t N> void* AdrNdkFind(const AdrNdkEntry (&entries)[N],const char* 
     return nullptr;
 }
 void* AndroDosNdkNetSymbol(const char* name) noexcept;  // ndk_net.cpp: multinetwork.h
+void* AndroDosNdkBufferSymbol(const char* name) noexcept;  // ndk_buffer.cpp: hardware_buffer.h
 void* AndroDosNdkSyncSymbol(const char* name) noexcept;  // ndk_log.cpp: libsync.so
 void* AndroDosNdkHelperSymbol(const char* name) noexcept;  // ndk_log.cpp: libnativehelper.so

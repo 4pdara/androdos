@@ -1,5 +1,6 @@
 package com.androdos.appsfixture;
 
+import android.hardware.HardwareBuffer;
 import android.os.SharedMemory;
 import android.system.ErrnoException;
 
@@ -9,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** The NDK's system libraries, called from native code (jni/ndk.c). */
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
-        "shared_memory"};
+        "shared_memory", "hardware_buffer"};
 
     private Ndk() {
     }
@@ -30,6 +31,11 @@ final class Ndk {
                 return services();
             case "shared_memory":
                 return sharedMemory();
+            case "hardware_buffer":
+                try (HardwareBuffer buffer = HardwareBuffer.create(5, 3, HardwareBuffer.RGBA_8888, 1,
+                        HardwareBuffer.USAGE_CPU_READ_OFTEN | HardwareBuffer.USAGE_CPU_WRITE_OFTEN)) {
+                    return buffer.getWidth() == 5 && buffer.getId() != 0 ? buffer(buffer) : "HardwareBuffer.create";
+                }
             default:
                 return "no check " + name;
         }
@@ -61,4 +67,6 @@ final class Ndk {
     private static native String services();
 
     private static native String memory(SharedMemory memory);
+
+    private static native String buffer(HardwareBuffer buffer);
 }

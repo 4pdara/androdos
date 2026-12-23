@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <android/choreographer.h>
 #include <android/file_descriptor_jni.h>
+#include <android/hardware_buffer.h>
+#include <android/hardware_buffer_jni.h>
 #include <android/log.h>
 #include <android/looper.h>
 #include <android/multinetwork.h>
@@ -218,4 +220,44 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_memory(JNIEnv* env,j
     if(!right)FAIL("Java's bytes");
     fd=memfd_create("memory",MFD_CLOEXEC);if(fd<0 || ftruncate(fd,5000) || write(fd,"abc",3)!=3 || lseek(fd,0,SEEK_END)!=5000)FAIL("memfd %d",errno);
     close(fd);return NULL;
+}
+
+// buffer: a HardwareBuffer of 5x3 RGBA pixels for the processor.
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_buffer(JNIEnv* env,jclass c,jobject buffer) {
+    (void)c;
+    AHardwareBuffer_Desc d={.width=5,.height=3,.layers=1,.format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+        .usage=AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN|AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN},found;
+    AHardwareBuffer* b=NULL;
+    if(!AHardwareBuffer_isSupported(&d))FAIL("not supported");
+    int r=AHardwareBuffer_allocate(&d,&b);if(r || !b)FAIL("allocate %d",r);
+    AHardwareBuffer_describe(b,&found);
+    if(found.width!=5 || found.height!=3 || found.stride<5 || found.format!=d.format || found.usage!=d.usage)FAIL("describe %ux%u stride %u",found.width,found.height,found.stride);
+    uint8_t* pixels=NULL;
+    if((r=AHardwareBuffer_lock(b,AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,-1,NULL,(void**)&pixels)) || !pixels)FAIL("lock %d",r);
+    for(uint32_t y=0;y<3;++y)for(uint32_t x=0;x<20;++x)pixels[y*found.stride*4+x]=(uint8_t)(y*20+x);
+    int32_t fence=5;if(AHardwareBuffer_unlock(b,&fence) || fence!=-1)FAIL("unlock %d",fence);
+    // To another owner over a socket: the same memory.
+    int ends[2];if(socketpair(AF_UNIX,SOCK_STREAM,0,ends))FAIL("socketpair %d",errno);
+    AHardwareBuffer* other=NULL;
+    if((r=AHardwareBuffer_sendHandleToUnixSocket(b,ends[0])))FAIL("send %d",r);
+    if((r=AHardwareBuffer_recvHandleFromUnixSocket(ends[1],&other)) || !other)FAIL("receive %d",r);
+    close(ends[0]);close(ends[1]);
+    uint64_t first=0,second=0;AHardwareBuffer_getId(b,&first);AHardwareBuffer_getId(other,&second);
+    AHardwareBuffer_release(b);
+    AHardwareBuffer_Planes planes;
+    if((r=AHardwareBuffer_lockPlanes(other,AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,-1,NULL,&planes)) || planes.planeCount!=1 || planes.planes[0].rowStride!=found.stride*4)FAIL("lockPlanes %d",r);
+    r=((uint8_t*)planes.planes[0].data)[2*planes.planes[0].rowStride+19];
+    AHardwareBuffer_unlock(other,NULL);AHardwareBuffer_release(other);
+    if(r!=59 || !first || first!=second)FAIL("the received pixels: %d",r);
+    d.usage|=AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;b=NULL;
+    if(AHardwareBuffer_isSupported(&d)!=!AHardwareBuffer_allocate(&d,&b))FAIL("a GPU buffer: support and allocation differ");
+    if(b)AHardwareBuffer_release(b);
+    b=AHardwareBuffer_fromHardwareBuffer(env,buffer);if(!b)FAIL("fromHardwareBuffer");
+    AHardwareBuffer_describe(b,&found);if(found.width!=5 || found.height!=3)FAIL("Java's buffer %ux%u",found.width,found.height);
+    jobject again=AHardwareBuffer_toHardwareBuffer(env,b);if(!again)FAIL("toHardwareBuffer");
+    const jclass type=(*env)->GetObjectClass(env,again);
+    r=(*env)->CallIntMethod(env,again,(*env)->GetMethodID(env,type,"getHeight","()I"));
+    (*env)->CallVoidMethod(env,again,(*env)->GetMethodID(env,type,"close","()V"));
+    if(r!=3)FAIL("Java's second buffer %d",r);
+    return NULL;
 }
