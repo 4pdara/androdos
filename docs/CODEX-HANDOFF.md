@@ -47,6 +47,10 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   and the microphone (DEVICE-ACCESS.md); first BLE (scan, GATT), then classic (RFCOMM). CI has no radio: a simulated device
   there, and a real one on the owner's PC. Check too that sound goes on when Bluetooth headphones are connected or taken
   away while an app plays: the mixer (`audio_flinger.cpp`) does not open its output again after an error.
+- **After Bluetooth: background work** (owner, 23 December). Closing the window ends the app, and its alarms and jobs with
+  it (`HostAlarmManager`, `HostJobScheduler`), so no message or reminder comes. To design first: what stays running or
+  wakes the app at its time, a switch for each app, the memory it costs, starting with Windows, and how the user sees and
+  stops what runs. Other gaps the owner was shown, not decided: game controllers, HEVC, OBB, contacts, sensors, Vulkan.
 - **Reports are gone over every week** (owner, 23 December): a scheduled task on the owner's account, Sundays 10:23
   Israel time, reads the marks and the problem reports, fixes on its own branch and sends the owner a summary. It never
   publishes, merges, deploys, or closes reports. Two trial runs of its access passed on 23 December.
