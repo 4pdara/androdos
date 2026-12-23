@@ -163,14 +163,6 @@
       "composed": true,
       "steps": [
         {
-          "name": "close-changes",
-          "click": [
-            866,
-            753
-          ],
-          "wait": 6
-        },
-        {
           "name": "new-game",
           "click": [
             640,
@@ -338,7 +330,7 @@
         {
           "name": "get-started",
           "click": [
-            1200,
+            78,
             760
           ],
           "wait": 6,

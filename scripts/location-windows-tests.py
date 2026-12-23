@@ -51,7 +51,7 @@ def expected(name):
     """What the app must report, by run; the windows run is judged in run()."""
     if name == 'denied':
         return {'before': 'refused', 'fine': 'false', 'coarse': 'false', 'after': 'refused'}
-    rows = dict(FACTS, before='refused' if name == 'allowed' else None, fine='false' if name == 'coarse' else 'true', coarse='true', removed='quiet')
+    rows = dict(FACTS, before='refused' if name == 'allowed' else 'held', fine='false' if name == 'coarse' else 'true', coarse='true', removed='quiet')
     if name == 'off':
         rows.update(enabled='false false', setting='0', switched='-gps', current='null', updates='none', intent='none', passive='none', known='none')
     elif name in ('allowed', 'coarse'):

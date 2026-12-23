@@ -97,7 +97,10 @@ static void report_jit() {
     char dump[2]{};
     if(jit.enabled && GetEnvironmentVariableA("ANDRODOS_JIT_CODE_DUMP",dump,2)==1 && dump[0]=='1'){
         uint64_t bodies=0,bytes=0;
-        if(AndroDosJitCodeDump("..\\first\\androdos-jit-code.bin",&bodies,&bytes))
+        // The engine names the app's data directory from here (ANDROID_DATA): the
+        // working directory is a copy of the runtime that the apps share.
+        char data[1024]{};const DWORD length=GetEnvironmentVariableA("ANDROID_DATA",data,sizeof(data));
+        if(length>0 && length<sizeof(data) && AndroDosJitCodeDump((std::string(data)+"/androdos-jit-code.bin").c_str(),&bodies,&bytes))
             std::fprintf(stderr,"ANDRODOS_JIT_CODE_DUMP bodies=%llu bytes=%llu\n",static_cast<unsigned long long>(bodies),static_cast<unsigned long long>(bytes));
         else std::fputs("ANDRODOS_JIT_CODE_DUMP failed\n",stderr);
     }

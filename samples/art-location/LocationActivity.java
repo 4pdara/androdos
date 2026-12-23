@@ -88,7 +88,9 @@ public class LocationActivity extends Activity {
         manager = getSystemService(LocationManager.class);
         main.postDelayed(new Runnable() {
             @Override public void run() {
-                say("before", refused());
+                // An app that holds the permission from an earlier run asks nothing here: a
+                // position could arrive before facts() reads the last one known.
+                say("before", held(COARSE) ? "held" : refused());
                 // The host's records keep intents; this one carries a position.
                 getPackageManager().resolveActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:" + LATITUDE + "," + LONGITUDE)), 0);
                 requestPermissions(has(FINE) ? new String[] {FINE, COARSE} : new String[] {COARSE}, 1);
