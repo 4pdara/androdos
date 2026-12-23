@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "media_video", "surface_control", "critical", "stop_threads"};
+        "media_audio", "media_images", "media_video", "surface_control", "critical", "stop_threads", "own_pages"};
 
     private Ndk() {
     }
@@ -29,6 +29,8 @@ final class Ndk {
     private static native boolean register();
 
     private static native String stopThreads();
+
+    private static native String ownPages();
 
     private static String critical() {
         if (!register()) {
@@ -54,6 +56,8 @@ final class Ndk {
         switch (name) {
             case "trace":
                 return trace();
+            case "own_pages":
+                return ownPages();
             case "stop_threads":
                 return stopThreads();
             case "critical":

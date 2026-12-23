@@ -46,6 +46,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../native/own_pages.h"
 #include "../../native/stop_threads.h"
 
 #if !defined(__aarch64__)
@@ -71,6 +72,7 @@ __attribute__((format(printf, 2, 3))) void say(const char* name, const char* for
 }
 #define NEED(condition) do { if (!(condition)) return std::string("line ") + std::to_string(__LINE__) + ": " #condition; } while (0)
 const std::string kOk = "ok";
+std::string right(const char* wrong) { return *wrong ? wrong : kOk; }  // of samples/native
 
 // ------------------------------------------------------------------ Java from native code
 std::string jni_calls(JNIEnv* env, jobject activity) {
@@ -579,7 +581,7 @@ ARM(void, check)(JNIEnv* env, jclass, jobject activity, jstring report, jstring 
         {"jni_calls", [&] { return jni_calls(env, activity); }}, {"jni_threads", [&] { return jni_threads(env, activity); }},
         {"cpp", cpp}, {"threads", threads}, {"atomics", atomics}, {"neon", neon}, {"files", [&] { return files(cache); }}, {"sockets", sockets},
         {"signals", signals},
-        {"stop_threads", [] { return std::string(stop_threads()); }}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
+        {"stop_threads", [] { return right(stop_threads()); }}, {"own_pages", [] { return right(own_pages()); }}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
     for (const auto& [name, run] : checks) say(name, "%s", run().c_str());
 }
 ARM(jstring, createPicture)(JNIEnv* env, jclass) {

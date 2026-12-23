@@ -34,6 +34,8 @@
       </intent-filter>
     </activity-alias>
     <activity android:name="com.androdos.appsfixture.SecondActivity" />
+    <!-- A name no class has: the screen is started through it, as WhatsApp starts its links. -->
+    <activity-alias android:name="com.androdos.appsfixture.SecondName" android:targetActivity="com.androdos.appsfixture.SecondActivity" android:exported="false" />
     <activity android:name="com.androdos.appsfixture.ThroughActivity" android:taskAffinity="com.androdos.appsfixture.through" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="com.androdos.appsfixture.Away$Over" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <service android:name="com.androdos.appsfixture.Notices" android:foregroundServiceType="specialUse" android:exported="false" />

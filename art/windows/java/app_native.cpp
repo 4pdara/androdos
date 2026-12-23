@@ -1667,6 +1667,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             raw->phdr=reinterpret_cast<const Elf64_Phdr*>(at(ph.p_vaddr+header.e_phoff-ph.p_offset));
     }
     raw->phnum=header.e_phnum;
+    if(original_mode())adr_bionic::register_library(reinterpret_cast<uintptr_t>(raw->base),reinterpret_cast<uintptr_t>(raw->base)+raw->span);
     // IFUNC resolvers (libc.so's memset) run once the code is rewritten and executable.
     if(arm_mode() && !raw->ifuncs.empty())adr_bionic::ensure_thread();
     for(const auto& f:raw->ifuncs)*f.where=reinterpret_cast<uint64_t>(ifunc_value(reinterpret_cast<void*>(f.resolver)))+f.addend;

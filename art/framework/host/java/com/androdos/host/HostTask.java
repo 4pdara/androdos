@@ -425,7 +425,9 @@ final class HostTask {
             ActivityInfo target = HostActivityLauncher.packages().getActivityInfo(
                     new ComponentName(info.packageName, info.targetActivity), 0, 0);
             if (target != null) {
-                info = target;
+                // The intent keeps the alias's name, so ActivityThread takes the class from here.
+                info = new ActivityInfo(target);
+                info.targetActivity = target.name;
             }
         }
         if (HostPackageManager.isHome(info)) {

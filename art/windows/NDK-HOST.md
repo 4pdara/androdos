@@ -350,7 +350,7 @@ reported on standard error with its number and name):
 | 3 | close | implemented |  |
 | 5 | fstat | implemented | Windows file information; fd 0-2 as character devices |
 | 8 | lseek | implemented | directories: rewind only |
-| 9 | mmap | implemented | anonymous: reserve, commit, MAP_FIXED(_NOREPLACE) inside own mappings, top-down; files: views at any page-aligned offset, pages past the end of the file raise SIGBUS (MAP_FIXED refused, logged) |
+| 9 | mmap | implemented | anonymous: reserve, commit, MAP_FIXED(_NOREPLACE) inside own mappings and over the pages of a loaded library (packed with UPX: Anker soundcore; `samples/native/own_pages.h`), top-down; files: views at any page-aligned offset, pages past the end of the file raise SIGBUS; MAP_FIXED of a file gives a copy of its pages (a shared writable one is refused, logged) |
 | 10 | mprotect | implemented | commits reserved pages on demand |
 | 11 | munmap | implemented | partial: decommit; whole: release; own stack: after the thread left it |
 | 12 | brk | -ENOSYS (logged) |  |

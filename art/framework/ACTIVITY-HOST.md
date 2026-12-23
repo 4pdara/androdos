@@ -232,7 +232,9 @@ those runs this section read "implemented, not yet qualified on Windows".
 
 - **Task.** `HostTask` keeps the app's back stack, as ActivityTaskManagerService
   does for one task. `startActivity` resolves only the app's own activities
-  through the host package manager (intent filters, aliases). Other intents
+  through the host package manager (intent filters, aliases). A start by the
+  name of an alias runs its target, and the intent keeps the alias's name, as
+  on a device (the fixture opens its second screen that way). Other intents
   are unresolved, so the app gets `ActivityNotFoundException`. The order
   follows a device: the top activity pauses, then the next one launches or
   resumes, then covered activities stop (not under translucent or floating
@@ -467,7 +469,10 @@ those runs this section read "implemented, not yet qualified on Windows".
 - **Process end.** Android kills a finished app's process; run-app does the
   same when non-daemon threads are still running after the app closed
   (`threads_left` in the proof), and when none is (`process_ended`): a
-  daemon thread in native code would return into a destroyed VM. The
+  daemon thread in native code would return into a destroyed VM. Before that
+  the app gets up to 20 seconds to finish what it is doing; when all threads that are
+  left rest in the same place for one second, as the idle threads of a pool do,
+  it ends then. The
   fixture's runs require no thread left and, with
   `ANDRODOS_APP_DESTROY_VM=1`, the VM destroyed.
 

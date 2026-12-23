@@ -248,7 +248,7 @@ public class AppsActivity extends Activity {
                 startActivity(new Intent(this, ThroughActivity.class));
                 break;
             case 2:
-                startActivity(new Intent(this, SecondActivity.class));
+                startActivity(new Intent().setClassName(this, "com.androdos.appsfixture.SecondName"));
                 break;
             case 3:
                 toast();

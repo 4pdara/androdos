@@ -1746,19 +1746,7 @@ public final class HostActivityLauncher {
             pool.shutdown();
             pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
         }
-        long deadline = android.os.SystemClock.uptimeMillis() + 20_000;
-        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
-            Thread t = e.getKey();
-            if (t != self && t.isAlive() && !t.isDaemon()) {
-                // Reported after the host-call list, so straight to the diagnostics.
-                System.err.println("ANDRODOS_ACTIVITY_THREAD_WAIT=" + t.getName() + " at "
-                        + java.util.Arrays.toString(e.getValue()));
-                long wait = deadline - android.os.SystemClock.uptimeMillis();
-                if (wait > 0) {
-                    t.join(wait);
-                }
-            }
-        }
+        awaitWork(self);
         for (Thread t : Thread.getAllStackTraces().keySet()) {
             if (t != self && t.isAlive() && !t.isDaemon()) {
                 left.add(t.getName());
@@ -1769,6 +1757,63 @@ public final class HostActivityLauncher {
         }
         HostLog.record("launcher.shutdownThreads left=" + left);
         return left;
+    }
+
+    /** How long the app's own threads may go on after its last activity, and how long they must all rest before it ends sooner. */
+    private static final long WORK_MILLIS = 20_000;
+    private static final long REST_MILLIS = 1_000;
+
+    /**
+     * Until the app's own threads ended, or none of them works any more: a pool's idle workers wait
+     * for a task for good, and Android would not wait for them either. A thread rests while it is in
+     * the same place, asleep or waiting; one that saves something moves on, and keeps the app here.
+     */
+    private static void awaitWork(Thread self) throws InterruptedException {
+        long now = android.os.SystemClock.uptimeMillis();
+        long end = now + WORK_MILLIS;
+        long still = now;
+        java.util.Map<Thread, StackTraceElement[]> before = working(self);
+        while (!before.isEmpty() && now < end && now - still < REST_MILLIS) {
+            Thread.sleep(100);
+            java.util.Map<Thread, StackTraceElement[]> after = working(self);
+            now = android.os.SystemClock.uptimeMillis();
+            if (!resting(before, after)) {
+                still = now;
+            }
+            before = after;
+        }
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : before.entrySet()) {
+            // Reported after the host-call list, so straight to the diagnostics.
+            System.err.println("ANDRODOS_ACTIVITY_THREAD_WAIT=" + e.getKey().getName() + " at "
+                    + java.util.Arrays.toString(e.getValue()));
+        }
+    }
+
+    private static java.util.Map<Thread, StackTraceElement[]> working(Thread self) {
+        java.util.Map<Thread, StackTraceElement[]> found = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            Thread t = e.getKey();
+            if (t != self && t.isAlive() && !t.isDaemon()) {
+                found.put(t, e.getValue());
+            }
+        }
+        return found;
+    }
+
+    /** Whether no thread of the second look moved since the first; a new one did. */
+    private static boolean resting(java.util.Map<Thread, StackTraceElement[]> before, java.util.Map<Thread, StackTraceElement[]> after) {
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : after.entrySet()) {
+            Thread.State state = e.getKey().getState();
+            StackTraceElement[] then = before.get(e.getKey());
+            StackTraceElement[] now = e.getValue();
+            // In native code (no wait that Java knows of): at rest too, when it stays in the same call.
+            boolean waits = state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING || state == Thread.State.BLOCKED
+                    || now.length == 0 || now[0].isNativeMethod();
+            if (!waits || then == null || !java.util.Arrays.equals(then, now)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int threadsLeft;

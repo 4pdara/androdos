@@ -309,6 +309,7 @@ enum class OwnPage : uint8_t {written,  // writable: the original bytes, or the 
 struct OwnState {OwnPage page;uint8_t turns;};
 CodeHooks g_code_hooks{};std::recursive_mutex g_own_lock;std::vector<CodeImage> g_images;std::map<uintptr_t,OwnState> g_own_pages;
 std::atomic<bool> g_own_any{false};
+std::map<uintptr_t,uintptr_t>& g_libraries=*new std::map<uintptr_t,uintptr_t>;  // the images of loaded libraries: start, end
 constexpr uint8_t kMaxTurns=16;
 const CodeImage* image_of(uintptr_t address) {
     for(const auto& i:g_images)if(address>=i.start && address<i.end)return &i;
@@ -3067,19 +3068,50 @@ int64_t memory_file(HANDLE handle,uint64_t size,int allowed,bool cloexec) {
     auto f=std::make_shared<File>();f->handle=handle;f->status=kO_RDWR;f->guest="/memfd:";f->memory=allowed;
     return install(std::move(f),cloexec);
 }
+// MAP_FIXED over pages of one mapping or of one loaded library: they become fresh zero pages, or a
+// copy of the file's (private, or never written through this mapping). A packed library (UPX)
+// puts its own code and data back this way, in its own place. -ENODEV: no such range.
+int64_t do_mprotect(uintptr_t address,size_t length,int prot);
+int64_t replace_pages(uintptr_t address,size_t size,int prot,HANDLE file,uint64_t offset) {
+    std::lock_guard<std::recursive_mutex> own(g_own_lock);
+    auto library=g_libraries.upper_bound(address);
+    const bool in_library=library!=g_libraries.begin() && address+size<=(--library)->second;
+    {
+        std::lock_guard<std::mutex> guard(g_memory_lock);
+        const auto it=region_of(address);
+        if(!in_library && (it==g_regions.end() || it->second.view || address+size>it->first+it->second.size))return -kENODEV;
+    }
+    for(const CodeImage& image:g_images) {  // the loader's changes of this code go with it
+        const uintptr_t from=std::max(address,image.start),to=std::min(address+size,image.end);
+        if(from<to)if(const int64_t r=protect_own_code(image,from,to,kPROT_READ|kPROT_WRITE))return r;
+    }
+    {
+        std::lock_guard<std::mutex> guard(g_memory_lock);
+        if(!fresh_pages(address,size,kPROT_READ|kPROT_WRITE))return -kENOMEM;
+    }
+    for(uint64_t done=0;file && done<size;) {  // past the file's end: zeros
+        OVERLAPPED at{};at.Offset=static_cast<DWORD>(offset+done);at.OffsetHigh=static_cast<DWORD>((offset+done)>>32);
+        DWORD got=0;
+        if(!ReadFile(file,reinterpret_cast<void*>(address+done),static_cast<DWORD>(std::min<uint64_t>(size-done,1u<<30)),&got,&at)) {
+            if(const DWORD e=GetLastError();e!=ERROR_HANDLE_EOF)return -linux_error(e);
+            break;
+        }
+        if(!got)break;
+        done+=got;
+    }
+    return prot==(kPROT_READ|kPROT_WRITE)?0:do_mprotect(address,size,prot);
+}
 int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,int64_t offset) {
     if(!length || (offset&(kPage-1)))return -kEINVAL;
     const size_t size=round_up(length,kPage);
     if(flags&kMAP_ANONYMOUS) {
+        if((flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE))==kMAP_FIXED && !(address&(kPage-1)))
+            if(const int64_t r=replace_pages(address,size,prot,nullptr,0);r!=-kENODEV)return r?r:static_cast<int64_t>(address);
         std::lock_guard<std::mutex> guard(g_memory_lock);
         if(flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE)) {
             if(address&(kPage-1))return -kEINVAL;
             auto it=region_of(address);
-            if(it!=g_regions.end() && !it->second.view && address+size<=it->first+it->second.size) {
-                if(flags&kMAP_FIXED_NOREPLACE)return -kEEXIST;
-                if(!fresh_pages(address,size,prot))return -kENOMEM;
-                return static_cast<int64_t>(address);
-            }
+            if(it!=g_regions.end() && (flags&kMAP_FIXED_NOREPLACE))return -kEEXIST;
             if(it!=g_regions.end() || ((flags&kMAP_FIXED) && region_of(address+size-1)!=g_regions.end()))
                 return unsupported_option(9,"MAP_FIXED across mappings at",static_cast<int64_t>(address),-kEINVAL);
             void* p=VirtualAlloc(reinterpret_cast<void*>(address),size,MEM_RESERVE|(prot?MEM_COMMIT:0),protection(prot));
@@ -3091,11 +3123,16 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
         if(!p)return -kENOMEM;
         g_regions[reinterpret_cast<uintptr_t>(p)]={size,false,nullptr};return reinterpret_cast<int64_t>(p);
     }
-    if(flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE))return unsupported_option(9,"MAP_FIXED file mapping at",static_cast<int64_t>(address),-kEINVAL);
     Slot s=slot_of(fd);if(!s.file || s.file->directory)return -kEBADF;
     const bool write=prot&kPROT_WRITE,shared=flags&kMAP_SHARED;
     if(write && shared && (s.file->status&kO_ACCMODE)==0)return -kEACCES;
     if(shared && s.file->memory>=0 && (prot&7&~s.file->memory))return -kEPERM;
+    if(flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE)) {
+        // A copy of the file's pages: what is written to the file later does not show.
+        if((flags&kMAP_FIXED) && !(flags&kMAP_FIXED_NOREPLACE) && !(address&(kPage-1)) && s.file->kind==Kind::file && !(write && shared))
+            if(const int64_t r=replace_pages(address,size,prot,s.file->handle,static_cast<uint64_t>(offset));r!=-kENODEV)return r?r:static_cast<int64_t>(address);
+        return unsupported_option(9,"MAP_FIXED file mapping at",static_cast<int64_t>(address),-kEINVAL);
+    }
     if(s.file->kind==Kind::device && s.file->device==kPropertyDevice) {
         // The property area (above): a view of its section, from its start.
         const auto& area=property_area();
@@ -3951,6 +3988,9 @@ void register_code(uintptr_t start,uintptr_t end) {
     g_code_start[n].store(start,std::memory_order_relaxed);g_code_end[n].store(end,std::memory_order_relaxed);g_code_count.store(n+1,std::memory_order_release);
 }
 void set_code_hooks(const CodeHooks& hooks){g_code_hooks=hooks;}
+void register_library(uintptr_t start,uintptr_t end) {
+    std::lock_guard<std::recursive_mutex> guard(g_own_lock);g_libraries[start]=end;
+}
 void register_code_image(uintptr_t start,uintptr_t end,void* library) {
     std::lock_guard<std::recursive_mutex> guard(g_own_lock);
     if(g_code_hooks.claim)g_images.push_back({start,end,library});

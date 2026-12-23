@@ -49,6 +49,9 @@ void register_code(uintptr_t start,uintptr_t end);
 struct CodeHooks {void (*release)(void* library,uintptr_t from,uintptr_t to);bool (*claim)(void* library,uintptr_t from,uintptr_t to);};
 void set_code_hooks(const CodeHooks& hooks);
 void register_code_image(uintptr_t start,uintptr_t end,void* library);
+// The whole image of a loaded library, a reservation of the loader's: mmap with MAP_FIXED may
+// replace its pages, as a library packed with UPX does with its own.
+void register_library(uintptr_t start,uintptr_t end);
 // The netd DNS proxy client (libnetd_client.so's dnsOpenProxy, which the loader gives libc): a
 // descriptor of the app's native code connected to the in-process proxy, or -1.
 int dns_open_proxy();

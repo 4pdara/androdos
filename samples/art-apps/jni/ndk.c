@@ -270,6 +270,12 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_stopThreads(JNIEnv* 
     (void)c;const char* wrong=stop_threads();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
 }
 
+// own_pages: a library that replaces its own pages, as packed ones do.
+#include "../../native/own_pages.h"
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_ownPages(JNIEnv* env,jclass c) {
+    (void)c;const char* wrong=own_pages();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
 // critical: native methods that get their Java arguments alone.
 JNIEXPORT jlong JNICALL Java_com_androdos_appsfixture_Ndk_found(jlong first,jlong second){return first*3+second;}
 static jlong registered(jlong first,jint second,jdouble third){return first+2LL*second+(jlong)(third*2);}

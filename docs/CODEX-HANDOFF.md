@@ -61,6 +61,28 @@ Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of be
   `replace_file.hpp` (Wikipedia), and the keys on an app's own number pad (3ca9d00 of the fixes session, merged). None of it
   has run on Windows before that gate.
 
+- **Also for beta 13, in the program only** (none of it run on Windows before `windows.yml` at this head): an app that opens
+  comes in front of the program (`AppWindow.cs`; the engine shows its window without activating it); a click on the app's name in
+  its page copies it; **clear cache** and **clear data** in the app's page, in the right-click menu of its icon and in the card's More
+  menu (`AppFiles.ClearCache`; data is not cleared under an open window); "פועל כעת" goes with the app's last screen
+  (`ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed`), not with the end of its engine up to 20 seconds later.
+
+## 24 December 2026: beta 14 (engine), written, not run on Windows
+
+- **Signals between threads** (1f25e6d): AstroWings4 and every game with the Boehm collector. Checks `ndk_stop_threads`, `stop_threads`.
+- **mmap with MAP_FIXED over a loaded library's own pages** (report #20, Anker soundcore: libexec.so packed with UPX got ENOMEM and ended
+  with SIGTRAP). Checks `ndk_own_pages`, `own_pages` (`samples/native/own_pages.h`). Its protection may still refuse; it is not to be bypassed.
+- **An app ends about a second after its last screen** when its threads only rest (it was always 20 seconds; Fossify Clock's log).
+- **A start by an activity-alias's name** (WhatsApp, `ClassNotFoundException` for `TextAndDirectChatDeepLink`).
+- **Calendar** (reports #19, Etar: "new event" says permission denied): an Android calendar for each app; an agent writes it in its own worktree.
+
+**Not ours, found in the owner's reports:** Lightning's search suggestions are gibberish in Hebrew because Google answers windows-1255 and Lightning
+always reads UTF-8 (another suggestion engine in its settings helps). WhatsApp refuses to register a number: its log shows
+`CustomRegistrationBlockActivity` after Play Integrity could not be asked; it is not to be forged. WhatsApp's first screen is
+"link as a companion device" in phone and in tablet windows alike (logs of 23 December, 22:30 and 22:40 UTC), so not because of the window's size;
+most likely because a PC has no telephone (no telephony feature, no SIM). That is true, so it stays; linking by QR code is WhatsApp's own
+way for such devices and was not tried yet.
+
 ## 23 December 2026, night: the fixes session's one fix (3ca9d00, merged; its branch may be deleted, this session cannot do it: GitHub, Branches; faults are reported in the development session again)
 
 - **The PC's keys on a number pad of the app's own** (owner's report on Fossify Calculator 1.4.0, beta 11). The app has no code
