@@ -449,7 +449,8 @@ def back_fixture(engine, runtime, apk, framework, root, out, ui, languages, dire
         record['under_the_pointer'] = under.value
         need(under.value.startswith('Chrome_'), 'the pointer is over %r, not over the page' % under.value)
         need(state() == (0, 0, '3'), 'before any input: %r' % (state(),))  # the page's own events did nothing
-        need(set(read_files(files).get('visible') or []) == {'undefined undefined 0'}, 'the page sees %r' % read_files(files).get('visible'))
+        # window.chrome.webview is there in every WebView2, whatever the settings: it is not ours.
+        need(set(read_files(files).get('visible') or []) == {'undefined 0'}, 'the page sees %r' % read_files(files).get('visible'))
         # Fingers to the right turn the wheel to the left: negative.
         back, forward = (30, -30) if direction == 'rtl' else (-30, 30)
         step('swipe back', swipe('plain', back, 14), 1, 0, '2')

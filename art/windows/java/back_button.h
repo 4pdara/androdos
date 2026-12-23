@@ -198,6 +198,9 @@ inline LRESULT CALLBACK procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         if(GetForegroundWindow()!=button->owner)SetForegroundWindow(button->owner);
         SetCapture(window);button->pressed=button->inside=true;draw(*button);return 0;
     case WM_LBUTTONUP:{
+        // Where it is let go, also when no move came before it.
+        RECT client{};GetClientRect(window,&client);const POINT at{static_cast<short>(LOWORD(lparam)),static_cast<short>(HIWORD(lparam))};
+        button->inside=PtInRect(&client,at)!=FALSE;
         const bool press=button->pressed && button->inside;
         button->pressed=false;if(GetCapture()==window)ReleaseCapture();
         draw(*button);if(press)button->press(button->owner);
