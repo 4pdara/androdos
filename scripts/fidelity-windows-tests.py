@@ -81,8 +81,9 @@ class DisplayScale:
         ctypes.memmove(packet, (-4).to_bytes(4, 'little', signed=True) + (24).to_bytes(4, 'little') + self.source() + relative.to_bytes(4, 'little', signed=True), 24)
         return self.user.DisplayConfigSetDeviceInfo(packet)
 
-    def raise_resolution(self):
-        """The largest mode of the primary display, applied for this session only (not saved)."""
+    def raise_resolution(self, room=None):
+        """The largest mode of the primary display, or the smallest with that room
+        (width, height), applied for this session only (not saved)."""
         class DEVMODEW(ctypes.Structure):
             _fields_ = [('name', ctypes.c_wchar * 32), ('spec', ctypes.c_ushort), ('driver', ctypes.c_ushort), ('size', ctypes.c_ushort),
                         ('extra', ctypes.c_ushort), ('fields', ctypes.c_uint32), ('x', ctypes.c_long), ('y', ctypes.c_long),
@@ -97,7 +98,9 @@ class DisplayScale:
             if not self.user.EnumDisplaySettingsW(None, i, ctypes.byref(mode)):
                 break
             i += 1
-            if mode.bits >= 32 and (best is None or mode.width * mode.height > best.width * best.height):
+            if mode.bits < 32 or room and (mode.width < room[0] or mode.height < room[1]):
+                continue
+            if best is None or (mode.width * mode.height < best.width * best.height if room else mode.width * mode.height > best.width * best.height):
                 best = mode
         if best is None:
             return None

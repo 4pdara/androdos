@@ -99,6 +99,9 @@ def png(bmp):
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, abs(height), 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(rows), 6)) + chunk(b'IEND', b'')
 
 
+# The screen a 1280x800 window fits on with its frame and the taskbar.
+SCREEN_ROOM = (1360, 900)
+
 # A trickling f-droid.org connection never trips urlopen's per-operation
 # timeout: each URL has an overall deadline and a minimum rate, then the next
 # listed URL (archive, mirror) is tried; the last URL gets a longer deadline.
@@ -366,6 +369,18 @@ def main():
     def save():
         (out / 'report.json').write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
+    # The runners' desktop is 1024x768, and the desktop composes sometimes the
+    # whole of a GPU window that is larger and sometimes only the part on the
+    # screen (gate 51357888714: Open Surge's pause menu was outside the picture).
+    # With room for the whole window the pictures show, and the steps' changes
+    # measure, all of it.
+    screen = load('fidelity_windows_tests', 'scripts/fidelity-windows-tests.py').DisplayScale()
+    result['screen_before'] = [screen.user.GetSystemMetrics(0), screen.user.GetSystemMetrics(1)]
+    if result['screen_before'][0] < SCREEN_ROOM[0] or result['screen_before'][1] < SCREEN_ROOM[1]:
+        result['screen_raised'] = screen.raise_resolution(SCREEN_ROOM)
+        time.sleep(3)
+    result['screen'] = [screen.user.GetSystemMetrics(0), screen.user.GetSystemMetrics(1)]
+    print(json.dumps({k: v for k, v in result.items() if k.startswith('screen')}), flush=True)
     try:
         result['system_font_files'] = len(tests.stage_system_fonts(system, font_apk))
         tests.stage_system_bionic(system, Path(a.bionic).resolve())
@@ -385,6 +400,7 @@ def main():
             save()
         result['passed'] = all(r['passed'] for r in result['apps'])
     finally:
+        screen.restore_resolution()
         shutil.rmtree(system, ignore_errors=True)
         for name in ['libEGL.dll', 'libGLESv2.dll']:
             (runtime / name).unlink(missing_ok=True)
