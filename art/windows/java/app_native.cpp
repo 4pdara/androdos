@@ -1985,7 +1985,8 @@ ANDRODOS_BIONIC_MATH(ANDRODOS_MATH_WRAP)
 // shadow JNIEnv/JavaVM: { System V table, the real pointer }. Every entry
 // point ART calls (Java_* found by dlsym, JNI_OnLoad, RegisterNatives
 // methods) is reached through a thunk that swaps the real JNIEnv/JavaVM for
-// its shadow before jumping to the library's function.
+// its shadow before jumping to the library's function (@CriticalNative methods
+// get no JNIEnv, and nothing is swapped).
 namespace {
 struct ShadowEnv {const void* table;JNIEnv* real;};
 struct ShadowVm {const void* table;JavaVM* real;};
@@ -2013,6 +2014,20 @@ extern "C" SYSV JavaVM* adr_shadow_vm(JavaVM* real) {
     if(!slot)slot=new ShadowVm{sysv_vm_table,real};
     return reinterpret_cast<JavaVM*>(slot);
 }
+// A native method's first argument is the thread's JNIEnv, except for a @CriticalNative one: ART
+// passes it the method's own arguments alone (YouTube's UpbArena.jniFuse(long, long)), and
+// whatever is in rdi then belongs to the app and stays as it is. The method may be called by
+// address from compiled code, so the thunk decides by what it gets, not by how it was made.
+extern "C" SYSV void* adr_entry_env(void* first) {
+    thread_local void* known=nullptr;  // this thread's JNIEnv
+    if(first && first!=known) {
+        JavaVM* vm=nullptr;jsize count=0;void* env=nullptr;
+        if(JNI_GetCreatedJavaVMs(&vm,1,&count)==JNI_OK && count && vm->GetEnv(&env,JNI_VERSION_1_6)==JNI_OK)known=env;
+    }
+    if(first && first==known)return adr_shadow_env(static_cast<JNIEnv*>(first));
+    if(original_mode())adr_bionic::ensure_thread();
+    return first;
+}
 // Entry swaps (System V): rdi holds the real JNIEnv/JavaVM, r11 the target.
 // All argument registers and the stack arguments stay as ART passed them.
 #define ADR_SWAP_ENTRY(name,lookup) \
@@ -2028,7 +2043,7 @@ extern "C" SYSV JavaVM* adr_shadow_vm(JavaVM* real) {
         "  addq $184, %rsp\n  movq %rax, %rdi\n  jmp *%r11\n");
 extern "C" void adr_env_entry();
 extern "C" void adr_vm_entry();
-ADR_SWAP_ENTRY(adr_env_entry,adr_shadow_env)
+ADR_SWAP_ENTRY(adr_env_entry,adr_entry_env)
 ADR_SWAP_ENTRY(adr_vm_entry,adr_shadow_vm)
 // Generic table adapter (System V in, Windows out) for functions with up to
 // six integer/pointer arguments and no floating-point ones: eax holds the

@@ -1073,3 +1073,8 @@ Checks `bitmap_parcel` and `media_router` of `samples/art-apps`.
 ## Text to speech
 
 In a file of its own: [SPEECH-HOST.md](SPEECH-HOST.md).
+
+## Which device plays (`getAudioDevicesForAttributes`)
+
+`HostAudioService` answers with one device: the first output, or for voice the communication device. The default answer was null,
+which Media3 (ExoPlayer) does not expect: every stream ended in an error. Check: `audio_devices` in the apps fixture.

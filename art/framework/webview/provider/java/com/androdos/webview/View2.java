@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Picture;
 import android.graphics.Rect;
@@ -30,6 +31,7 @@ import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewRootImpl;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
@@ -375,6 +377,9 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                     WebView2Native.command(id, WebView2Native.OP_BOUNDS, 0, null, null, null, g, null, window[0]);
                 }
             }
+        }
+        if (shown) {
+            updateBackground();
         }
     }
 
@@ -1962,8 +1967,80 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
 
     @Override public boolean requestChildRectangleOnScreen(View child, Rect rect, boolean immediate) { return false; }
     @Override public void setBackgroundColor(int color) {
-        send(WebView2Native.OP_BACKGROUND, 0, null, null, null, new int[] {color}, null);
+        background = color;
+        updateBackground();
     }
+
+    /** What the app asked for behind the page (Android's default is white), and what the page's window has. */
+    private int background = Color.WHITE, shownBackground = Color.WHITE;
+    private Bitmap pixel;
+
+    /**
+     * Behind a page without a background of its own is the WebView's colour, and
+     * where that is transparent the views under it (AntennaPod's show notes). The
+     * page is a window of Windows' over the app's, and what Windows keeps under a
+     * window that draws nothing is an old picture: the page gets the colour the
+     * view's parents have there instead.
+     */
+    private void updateBackground() {
+        int color = background;
+        if (Color.alpha(color) != 255) {
+            if (!webView.isAttachedToWindow()) {
+                return;  // updateBounds comes back here when it has a place
+            }
+            color = over(color, behind());
+        }
+        if (color != shownBackground) {
+            shownBackground = color;
+            send(WebView2Native.OP_BACKGROUND, 0, null, null, null, new int[] {color}, null);
+        }
+    }
+
+    /** The backgrounds of the window and of the view's parents, one over the other, at the view's middle. */
+    private int behind() {
+        List<View> parents = new ArrayList<>();
+        for (ViewParent parent = webView.getParent(); parent instanceof View; parent = parent.getParent()) {
+            parents.add(0, (View) parent);
+        }
+        int[] at = new int[2];
+        webView.getLocationInWindow(at);
+        int x = at[0] + webView.getWidth() / 2, y = at[1] + webView.getHeight() / 2;
+        int color = Color.WHITE;
+        if (pixel == null) {
+            pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+        }
+        Canvas canvas = new Canvas(pixel);
+        for (View parent : parents) {
+            Drawable drawable = parent.getBackground();
+            if (drawable == null) {
+                continue;
+            }
+            if (drawable.getBounds().isEmpty()) {  // not drawn yet
+                drawable.setBounds(0, 0, parent.getWidth(), parent.getHeight());
+            }
+            pixel.eraseColor(Color.TRANSPARENT);
+            parent.getLocationInWindow(at);
+            int saved = canvas.save();
+            canvas.translate(at[0] - x, at[1] - y);
+            try {
+                drawable.draw(canvas);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "A background that is drawn only by the GPU: " + e);
+            }
+            canvas.restoreToCount(saved);
+            color = over(pixel.getPixel(0, 0), color);
+        }
+        return color;
+    }
+
+    /** {@code top} over the opaque {@code bottom}. */
+    private static int over(int top, int bottom) {
+        int a = Color.alpha(top);
+        return Color.rgb((Color.red(top) * a + Color.red(bottom) * (255 - a) + 127) / 255,
+                (Color.green(top) * a + Color.green(bottom) * (255 - a) + 127) / 255,
+                (Color.blue(top) * a + Color.blue(bottom) * (255 - a) + 127) / 255);
+    }
+
     @Override public void setLayerType(int layerType, Paint paint) {}
     @Override public void preDispatchDraw(Canvas canvas) {}
     @Override public void onStartTemporaryDetach() {}

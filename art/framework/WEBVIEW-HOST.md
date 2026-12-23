@@ -952,3 +952,11 @@ Honest limits of the provider as gated; none is hidden by a check.
   in each run (`signatures=unavailable`).
 - **Windows client editions, ARM64 and a hardware GPU** are not proven
   (runners: Windows Server 2022 and 2025 x64, WARP).
+
+## A page with a transparent background
+
+The page is a child window of WebView2 and cannot be blended with the app's picture below it: Windows left old pixels
+there (AntennaPod's notes). `View2.updateBackground` mixes a background colour that is not opaque with what is behind the
+view's middle (the backgrounds of the view's parents and of the window) and gives the result to the page and to its host window,
+which paints it before the first frame. **Limit:** only a colour comes through, not a picture or a view behind the page.
+Check: `transparent_composed` in `scripts/webview-windows-tests.py`.

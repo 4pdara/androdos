@@ -400,11 +400,54 @@ public final class WebViewActivity extends Activity {
                 web.evaluateJavascript("window.kept+' '+(ticks>20)+' '+document.visibilityState", new ValueCallback<String>() {
                     @Override public void onReceiveValue(String value) {
                         record("covered_page", value + " shown=" + web.isShown());
-                        writeFile("done.txt", "done");
+                        transparentPage();
                     }
                 });
             }
         }, 2000);
+    }
+
+    /**
+     * Another screen in the same window, with a page that has no background: what is seen behind it
+     * is this screen's colour, not the screen before (AntennaPod's show notes).
+     */
+    private void transparentPage() {
+        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
+        screen.setBackgroundColor(Color.rgb(96, 64, 160));
+        android.widget.FrameLayout half = new android.widget.FrameLayout(this);
+        half.setBackgroundColor(Color.argb(0x80, 0, 255, 0));
+        final WebView page = new WebView(this);
+        page.setBackgroundColor(Color.TRANSPARENT);
+        page.setWebViewClient(new WebViewClient() {
+            private boolean seen;
+
+            @Override public void onPageFinished(WebView view, String url) {
+                if (seen) {
+                    return;
+                }
+                seen = true;
+                main.postDelayed(new Runnable() {
+                    private int waited;
+
+                    @Override public void run() {
+                        if (waited == 0) {
+                            int[] at = new int[2];
+                            page.getLocationInWindow(at);
+                            record("transparent", (at[0] + page.getWidth() / 2) + " " + (at[1] + page.getHeight() / 2));
+                        }
+                        if (++waited < 60 && !new java.io.File(getFilesDir(), "transparent-seen").exists()) {
+                            main.postDelayed(this, 500);
+                        } else {
+                            writeFile("done.txt", "done");
+                        }
+                    }
+                }, 2000);
+            }
+        });
+        half.addView(page);
+        screen.addView(half);
+        setContentView(screen);
+        page.loadDataWithBaseURL("https://127.0.0.1", "<body><p>Show notes</p></body>", "text/html", "utf-8", "about:blank");
     }
 
     private void finishRun() {

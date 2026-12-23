@@ -416,6 +416,20 @@ public class AppsActivity extends Activity {
                 return count >= 3 ? null : count + " segments";
             }
         });
+        check("audio_devices", new Check() {
+            // Media3 (ExoPlayer) asks where its sound will be heard before it plays anything (AntennaPod).
+            @Override public String run() throws Exception {
+                android.media.AudioManager manager = getSystemService(android.media.AudioManager.class);
+                int outputs = manager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).length;
+                for (int usage : new int[] {android.media.AudioAttributes.USAGE_MEDIA, android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION}) {
+                    int heard = manager.getAudioDevicesForAttributes(new android.media.AudioAttributes.Builder().setUsage(usage).build()).size();
+                    if (heard != Math.min(1, outputs)) {
+                        return heard + " devices of " + outputs + " for usage " + usage;
+                    }
+                }
+                return null;
+            }
+        });
         check("native_text", new Check() {
             @Override public String run() throws Exception {
                 return Natives.text();

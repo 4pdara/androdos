@@ -263,3 +263,12 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_buffer(JNIEnv* env,j
     if(r!=3)FAIL("Java's second buffer %d",r);
     return NULL;
 }
+
+// critical: native methods that get their Java arguments alone.
+JNIEXPORT jlong JNICALL Java_com_androdos_appsfixture_Ndk_found(jlong first,jlong second){return first*3+second;}
+static jlong registered(jlong first,jint second,jdouble third){return first+2LL*second+(jlong)(third*2);}
+static jint nothing(void){return 7;}
+JNIEXPORT jboolean JNICALL Java_com_androdos_appsfixture_Ndk_register(JNIEnv* env,jclass c) {
+    const JNINativeMethod methods[]={{"registered","(JID)J",(void*)registered},{"nothing","()I",(void*)nothing}};
+    return (*env)->RegisterNatives(env,c,methods,2)==JNI_OK;
+}

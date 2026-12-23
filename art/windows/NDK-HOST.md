@@ -60,6 +60,8 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    Every entry point ART calls (`Java_*` found by `dlsym`, `JNI_OnLoad`,
    methods given to `RegisterNatives`) is reached through a thunk that swaps
    the real `JNIEnv`/`JavaVM` for its shadow.
+   A `@CriticalNative` method gets neither `JNIEnv` nor class: its first argument may be a
+   number, so the thunk replaces it only when it is this thread's real `JNIEnv` (check `ndk_critical`).
 4. **Thread pointer.** NDK code reads the stack-protector canary at
    `%fs:0x28` (bionic's TLS slot). Windows x64 has no settable FS base, so the
    loader rewrites each such instruction in the library's executable

@@ -32,13 +32,36 @@ Memory of the small fixture off the screen: 233 to 238 MB working set after 5 an
 - **Beta 12 is merged from e4b352b plus later docs only**: the engine sources after it (replace_file.hpp) are not in the tested engine.
 - Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
 
-## 24 December 2026: beta 13, full gate 51446997731 at 7b7c6f2 running
+## 24 December 2026: beta 13
+
+Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of beta 13 starts again with them.
+
+- **YouTube and every app with `@CriticalNative`** (report #15): such a native gets no `JNIEnv`, but the entry thunk swapped its
+  first argument for the shadow table, so `UpbArena.jniFuse(JJ)` crashed in `libgoogle3.so`. `adr_entry_env` swaps it only when it is
+  this thread's real `JNIEnv`. Check `ndk_critical`. More may follow in YouTube after this.
+- **AntennaPod, streaming** (every Media3 player): `getDevicesForAttributes` answered null. Check `audio_devices`.
+- **AntennaPod, notes over the screen before** (every WebView with a transparent background): the page's window is a real child
+  window and cannot show what is behind it. It gets the colour that is behind its middle (WEBVIEW-HOST.md). Check `transparent_composed`.
+- **Logs** (owner: they stay full, for finding faults, but personal details must not stay in them): `LogPrivacy.cs` covers mail
+  addresses, passwords, tokens, cookies, the query of web addresses, phone and card numbers and positions as each line is
+  written, and in reports; the logs go after 14 days (when the program opens) and with their app. Policy and settings say so.
+- **Installing what is installed** (owner's report, Bank Hapoalim): the same file is not installed again, the program offers to open
+  the app; another file of the same version asks before it replaces. Another version installs as before.
+- **Gmail closes on Back** (report #10): no crash. Gmail itself finished its first screens, so Back closes the last one.
+- **VLC in its television view** (report #16): VLC keeps `tv_ui=true` in its own settings since beta 5, when AndroDos had no
+  touchscreen; the engine now answers touchscreen yes, leanback no. The owner turns it off in VLC, or removes and installs it.
+- **AstroWings4** (report #17, Unity 2019, ARM, IL2CPP): `pthread_kill failed at suspend`. Its garbage collector stops the other
+  threads with a signal (SIGPWR) and waits in `sigsuspend`; signals to another thread are not delivered (NDK-HOST.md). It concerns
+  every game with the Boehm collector. **Next engine work, after beta 13's gate starts.**
+- For the list of changes (Hebrew): צלילי שעון מעורר, צלצול והתראה; בחירת צליל; ויקיפדיה; "אפשר להקליד מהמקלדת במחשבונים ובמסכי קוד שיש בהם רק
+  כפתורים. Enter הוא ="; YouTube; הזרמה והערות פרק ב-AntennaPod; פרטיות היומנים; אפליקציה שכבר מותקנת לא מותקנת שוב. The known
+  limits "no alarm sound" and Wikipedia go.
 
 - In it, besides beta 12: the device's sounds, the sound picker, answers to Settings pages and alarms (`art/framework/SOUNDS-HOST.md`),
   `replace_file.hpp` (Wikipedia), and the keys on an app's own number pad (3ca9d00 of the fixes session, merged). None of it
-  has run on Windows before this gate. The run before it, 51446709948, was cancelled to put the number pad in.
+  has run on Windows before that gate.
 
-## 23 December 2026, night: the fixes session's one fix (3ca9d00, merged; its branch is deleted, faults are reported in the development session again)
+## 23 December 2026, night: the fixes session's one fix (3ca9d00, merged; its branch may be deleted, this session cannot do it: GitHub, Branches; faults are reported in the development session again)
 
 - **The PC's keys on a number pad of the app's own** (owner's report on Fossify Calculator 1.4.0, beta 11). The app has no code
   for keys, so on a phone with a keyboard it does nothing either; beta 11 delivers the keys and the app leaves them. Now

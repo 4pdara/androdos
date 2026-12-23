@@ -303,6 +303,7 @@ struct View {
     bool visible = false;
     std::vector<RECT> cover;  // the app's own windows over the page, in the activity's window
     bool modal = false, covered = false;
+    COLORREF background = RGB(255, 255, 255);  // behind the page; its window has it before the page draws
     bool intercept_all = false, ask_navigation = false;
     // The app's own loads whose NavigationStarting has not come yet, oldest
     // first: they never go to shouldOverrideUrlLoading. One for each load: an
@@ -373,7 +374,17 @@ View* view_of(int32_t id) {
 
 void park(HWND host);
 LRESULT CALLBACK host_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
-    if (message == WM_ERASEBKGND) return 1;
+    if (message == WM_ERASEBKGND) {
+        // Windows keeps what the activity's window had there until something is drawn.
+        for (const auto& [id, view] : g_views) if (view->host == window && !view->hidden_service) {
+            RECT client{};
+            GetClientRect(window, &client);
+            SetDCBrushColor(reinterpret_cast<HDC>(w), view->background);
+            FillRect(reinterpret_cast<HDC>(w), &client, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            break;
+        }
+        return 1;
+    }
     if (message == kParkMessage) { park(window); return 1; }
     return DefWindowProcW(window, message, w, l);
 }
@@ -1400,6 +1411,10 @@ void run(const AdwMessage& m) {
         view->ask_navigation = m.int_count > 1 && m.ints[1] != 0;
         return;
     }
+    if (m.kind == ADW_OP_BACKGROUND && m.int_count > 0) {
+        view->background = RGB((m.ints[0] >> 16) & 0xFF, (m.ints[0] >> 8) & 0xFF, m.ints[0] & 0xFF);
+        if (view->host && !view->hidden_service) InvalidateRect(view->host, nullptr, TRUE);
+    }
     if (!view->ready) { view->queued.push_back(Owned::of(m)); return; }
     ICoreWebView2* webview = view->webview.get();
     switch (m.kind) {
@@ -1503,8 +1518,8 @@ void run(const AdwMessage& m) {
         if (m.int_count > 0 && SUCCEEDED(view->controller->QueryInterface(IID_ICoreWebView2Controller2, controller2.out_void()))) {
             const uint32_t argb = static_cast<uint32_t>(m.ints[0]);
             COREWEBVIEW2_COLOR color{static_cast<BYTE>(argb >> 24), static_cast<BYTE>(argb >> 16), static_cast<BYTE>(argb >> 8), static_cast<BYTE>(argb)};
-            // WebView2 accepts only opaque or fully transparent backgrounds.
-            if (color.A != 0) color.A = 255;
+            // View2 sends the colour as it is seen, over what is behind the view.
+            color.A = 255;
             controller2->put_DefaultBackgroundColor(color);
         }
         return;
