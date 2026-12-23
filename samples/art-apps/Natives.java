@@ -121,15 +121,20 @@ final class Natives {
         return got.equals("2 12.5 34.0 " + now + " a 20x10") ? null : got;
     }
 
-    static String libcore() throws Exception {
+    static String libcore(Context context) throws Exception {
         StringBuilder wrong = new StringBuilder();
         if (System.console() != null) {
             wrong.append("a console; ");
         }
+        // By default they belong in /.java (user.home is empty), which no app can write on a device either:
+        // an app that uses them names a folder of its own first.
+        File home = new File(context.getFilesDir(), "java preferences");
+        home.mkdirs();
+        System.setProperty("java.util.prefs.userRoot", home.getPath());
         Preferences preferences = Preferences.userRoot().node("androdos");
         preferences.put("key", "value");
         preferences.flush();
-        if (!"value".equals(preferences.get("key", null))) {
+        if (!"value".equals(preferences.get("key", null)) || !new File(home, ".java/.userPrefs/androdos/prefs.xml").isFile()) {
             wrong.append("no preference; ");
         }
         try {

@@ -1431,11 +1431,33 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                             parts.length > 0 ? parts[0] : "", length);
                 }
                 return;
+            case WebView2Native.EVENT_NAVIGATE:
+                navigate(ints != null && ints.length > 0 ? ints[0] : 0);
+                return;
             case WebView2Native.EVENT_PROCESS_FAILED:
                 Log.w(TAG, "WebView2 process failed: kind=" + (ints != null && ints.length > 0 ? ints[0] : -1));
                 return;
             default:
                 return;
+        }
+    }
+
+    /**
+     * The user went back or forward over the page (a swipe on the touchpad,
+     * the mouse's side buttons, a key): the app's Back or Forward, as over the
+     * rest of its window. Back is always the app's: it goes a page back when
+     * the app says so. Android has no Forward button, so few apps know the
+     * key: when this one does not, the page goes forward if it can.
+     */
+    private void navigate(int what) {
+        try {
+            Object untaken = Class.forName("com.androdos.host.HostWebViewRuntime").getMethod("navigate", View.class, long.class, int.class)
+                    .invoke(null, webView, place, what);
+            if (Boolean.TRUE.equals(untaken) && canGoForward()) {
+                goForward();
+            }
+        } catch (ReflectiveOperationException | LinkageError e) {
+            Log.w(TAG, "Back or Forward over the page: " + e);
         }
     }
 

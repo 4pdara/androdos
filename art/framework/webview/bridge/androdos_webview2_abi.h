@@ -110,6 +110,9 @@ enum {
     // id; s1 url; s2 message; s3 a prompt's default text; ints[0] 1 alert, 2 confirm, 3 prompt,
     // 4 beforeunload. The page waits for ADW_OP_DIALOG
     ADW_EVENT_DIALOG = 19,
+    // The user went back or forward over the page. ints[0]: 1 Back, 2 Forward (keys, the mouse's side
+    // buttons); a swipe on the touchpad: 3 fingers to the right, 4 fingers to the left
+    ADW_EVENT_NAVIGATE = 20,
 };
 
 #ifdef __cplusplus

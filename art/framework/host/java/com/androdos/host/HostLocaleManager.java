@@ -38,6 +38,20 @@ final class HostLocaleManager extends ILocaleManager.Default {
     private static native String[] nativeWindowsLanguages();
 
     /**
+     * The direction of Back and Forward in the apps' windows, from the
+     * language the apps are given (framework_surface.cpp): the Back button's
+     * arrow and the two directions of a touchpad swipe.
+     */
+    private static native boolean nativeNavigation(boolean rightToLeft, boolean hebrew);
+
+    /** Whether Back is to the right (a right-to-left interface). */
+    private static boolean backToTheRight;
+
+    static boolean backToTheRight() {
+        return backToTheRight;
+    }
+
+    /**
      * The device's locale list, as Settings' language list sets it on a
      * phone: the Windows user's display languages, in their order. A Hebrew
      * Windows gives he-IL (Android's iw/he), so layout follows Hebrew's
@@ -49,10 +63,13 @@ final class HostLocaleManager extends ILocaleManager.Default {
         String[] names = windows != null && windows.length > 1
                 ? java.util.Arrays.copyOfRange(windows, 1, windows.length) : new String[0];
         LocaleList locales = fromWindows(names);
+        boolean rightToLeft = android.text.TextUtils.getLayoutDirectionFromLocale(locales.get(0))
+                == android.view.View.LAYOUT_DIRECTION_RTL;
         System.err.print("ANDRODOS_LOCALES source=" + source + " windows=" + String.join(";", names)
                 + " android=" + locales.toLanguageTags()
-                + " layout=" + (android.text.TextUtils.getLayoutDirectionFromLocale(locales.get(0))
-                        == android.view.View.LAYOUT_DIRECTION_RTL ? "rtl" : "ltr") + "\n");  // one write
+                + " layout=" + (rightToLeft ? "rtl" : "ltr") + "\n");  // one write
+        backToTheRight = nativeNavigation(rightToLeft, "iw".equals(locales.get(0).getLanguage())
+                || "he".equals(locales.get(0).getLanguage()));
         return locales;
     }
 

@@ -5,3 +5,4 @@
 • Quand une application se ferme toute seule, le logiciel indique la raison
 • L’envoi d’un rapport de problème depuis le logiciel fonctionne de nouveau
 • Retirer une application supprime toujours toutes ses données, même si un fichier était utilisé à ce moment-là
+• Chaque fenêtre a un bouton « Retour » dans sa barre de titre, et un balayage à deux doigts sur le pavé tactile permet de revenir en arrière ou d’avancer, y compris dans les pages web (en français : vers la droite pour revenir, vers la gauche pour avancer ; en hébreu, l’inverse)

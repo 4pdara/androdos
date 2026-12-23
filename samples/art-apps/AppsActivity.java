@@ -115,6 +115,10 @@ public class AppsActivity extends Activity {
             Microphone.start(this, microphone.length() > 0);
             return;
         }
+        if (new File(getFilesDir(), "backs").exists()) {  // the sixth runs
+            Backs.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
             Notices.start(this);
             return;
@@ -398,7 +402,7 @@ public class AppsActivity extends Activity {
         });
         check("native_libcore", new Check() {
             @Override public String run() throws Exception {
-                return Natives.libcore();
+                return Natives.libcore(AppsActivity.this);
             }
         });
         check("native_metadata", new Check() {

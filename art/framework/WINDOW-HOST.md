@@ -185,6 +185,64 @@ MessageQueue; the queue's Windows event wakes the Looper (the qualified
 `framework_queue.cpp` wait) and the original `dispatchInputEvent` runs.
 `finishInputEvent` acknowledges each event back to the dispatcher.
 
+## Back
+
+A phone has a Back button or gesture outside the app; a PC has none, and many
+apps draw no arrow of their own. In beta 9 only Escape, Alt+Left, the mouse's
+side buttons and a swipe went back, and the swipe went the wrong way in
+Hebrew. The ways back now, in every app:
+
+- **A button in the title bar**, beside Windows' own caption buttons, in every
+  window that has a title bar (`art/windows/java/back_button.h`). Windows
+  draws the title bar, so the button is a small window that the app's window
+  owns: it is where `DWMWA_CAPTION_BUTTON_BOUNDS` says Windows' buttons begin,
+  as high as they are and as wide as one of them, so it has the right size at
+  every scale; it follows the window, and is hidden while the window is hidden,
+  minimized, full screen or too narrow. It shows only the arrow and, under the
+  pointer, a shade; the title bar's own colour stays behind it. The arrow is
+  black, white on a dark accent colour, grey while the window is inactive, and
+  has the system's colours in a contrast theme. Only where a long title
+  reaches under it is its background filled. It is made of Windows' own
+  `Button` class with the name "חזור" ("Back" in a left-to-right interface),
+  which a screen reader finds and presses; its tooltip names the key,
+  "חזור (Esc)". It never takes the focus and is not in the taskbar or Alt+Tab;
+  the keyboard's way to it is Escape.
+- **Two fingers sideways on the touchpad.** Fingers to the right are Back and
+  to the left Forward; where the interface is right-to-left they change
+  places, as in Chromium (`gesture_nav_simple.cc`). Windows sends the movement
+  as `WM_MOUSEHWHEEL`. A swipe counts after two notches of movement
+  (240 units) that is clearly sideways, once until the fingers rest. A driver
+  that sends whole notches only needs five, so a wheel tilted once does
+  nothing. Something under the pointer that can itself scroll that way when
+  the swipe starts keeps it (`HostWindowSession.scrolls`): a view, or a node
+  of a Jetpack Compose screen. A line of text without a movement method does
+  not count: it reports a range and never scrolls. Over a web page the page
+  decides (WEBVIEW-HOST.md, "Back and Forward").
+- **Forward** is `KEYCODE_FORWARD`. An app that does not know it does nothing.
+
+Every way sends `KEYCODE_BACK` to the window with the input focus, so Back
+closes a dialog or a menu first, as on a phone. A dialog is composited into its
+activity's window and needs no button of its own; one that gets a desktop
+window, before its activity has one, has the button as any window.
+
+**Direction.** One rule for the arrow, the swipe and the swipe over a page: the
+first language the apps are given (`HostLocaleManager`: Hebrew and Arabic are
+right-to-left). If the user chose English or French for AndroDos itself, the
+manager starts the engine with `ANDRODOS_NAVIGATION_DIRECTION=ltr` and it is
+left-to-right also on a Hebrew Windows (`LibraryService.NavigationDirection`;
+Hebrew there is only the default and says nothing). The engine forwards `ltr`
+and `rtl` and nothing else. The apps' own language does not change. The log
+says `ANDRODOS_BACK_DIRECTION=<ltr|rtl> source=<language|controller>`, and for
+each swipe `ANDRODOS_SWIPE=<back|forward> fingers=<right|left> taken=<0|1>`.
+
+Gate: `scripts/apps-windows-tests.py` in Hebrew, in English, and in Hebrew with
+the manager's `ltr`: swipes as wheel messages in both directions, fine and
+coarse, over text and over a list that scrolls sideways; the button's place
+beside Windows' buttons, its name, its press, the focus, and moving,
+minimizing and maximizing the window. **Not tested by any machine:** real
+fingers on a real touchpad (what the driver makes of them), other scales than
+the runner's 100%, a second monitor, contrast themes and a real screen reader.
+
 ## Acceptance (Windows 2022 and 2025)
 
 - The signed `ResourceActivity` window appears with its text and button drawn

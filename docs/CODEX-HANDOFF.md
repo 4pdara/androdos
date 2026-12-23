@@ -34,6 +34,15 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception
   (a missing `AndroidCharacter.getMirror`). To be tried again on the owner's PC with beta 11. If a
   bank then refuses on purpose, it is documented and not worked around.
+- **First full gate** 51324712682 (d82b518): every beta 11 fix passed on Windows (time zone, a library
+  of a library, the covered WebView, services, battery). One check failed and was wrong: java.util.prefs
+  belongs in `/.java` (user.home is empty), which no app can write on a device either; the fixture now
+  names its own folder, as apps that use it do. Installer run 51335577792 (16f29a6) is green with the
+  double clicks.
+- **One APK on the disk** (owner's question): `place_library_apk`, ACTIVITY-HOST.md. Not yet run on Windows.
+- **Back** (owner, 23 December): swipes are mirrored in Hebrew as in Chrome, a Back button in the title
+  bar (59101e1). Written, not yet run on Windows; run 51340878830 was stopped while still building, so
+  that one gate carries all of it. A real touchpad only the owner can try. **English and French** (decided 6 December, never done): being written, beta 12.
 - Next: full gate, installer with 40 minutes, main, pins, beta 11; then the apps above on the owner's PC.
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)
@@ -191,6 +200,7 @@ owner publishes.
 | Playing PC files in VLC | manager: "העתקת קבצים מהמחשב לאפליקציה…" |
 | Removing an app keeps its data | the manager deletes the app's data and APK copy |
 | Store progress, touchpad scrolling, Back and Forward, engine icon | done |
+| No way back in an app without an arrow (beta 9) | the swipe is mirrored in Hebrew, also works over web pages, and every title bar has a Back button (WINDOW-HOST.md, "Back") |
 
 New in the gate: the app patterns gate (scripts/apps-windows-tests.py) and, on
 request, `app_reported` (docs/APP-COMPATIBILITY.md, "Reported apps").

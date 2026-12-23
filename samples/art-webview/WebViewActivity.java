@@ -49,6 +49,7 @@ public final class WebViewActivity extends Activity {
     private WebView decoder;
     private final java.util.List<String> overridden = new java.util.ArrayList<>();
     private LinearLayout root;
+    private PageBacks backs;
 
     synchronized void record(String key, String value) {
         try (FileOutputStream out = openFileOutput("webview.txt", MODE_APPEND)) {
@@ -72,6 +73,10 @@ public final class WebViewActivity extends Activity {
         deleteFile("webview.txt");
         deleteFile("done.txt");
         deleteFile("geometry.txt");
+        if (new java.io.File(getFilesDir(), "backs").exists()) {  // the runs for Back and Forward
+            backs = new PageBacks(this);
+            return;
+        }
         run = getSharedPreferences("fixture", MODE_PRIVATE).getInt("runs", 0) + 1;
         getSharedPreferences("fixture", MODE_PRIVATE).edit().putInt("runs", run).commit();
         record("run", String.valueOf(run));
@@ -371,6 +376,11 @@ public final class WebViewActivity extends Activity {
     }
 
     private boolean covering, stopped;
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return backs != null && backs.key(event) || super.dispatchKeyEvent(event);
+    }
 
     @Override
     protected void onStop() {

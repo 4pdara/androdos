@@ -5,3 +5,4 @@
 • When an app closes by itself, the program says why
 • Sending a problem report from the program works again
 • Removing an app always deletes all of its data, even if a file was in use during the removal
+• Every window has a “Back” button in its title bar, and a two-finger swipe on the touchpad goes back and forward, also in web pages (in English: right goes back, left goes forward; in Hebrew the other way round)

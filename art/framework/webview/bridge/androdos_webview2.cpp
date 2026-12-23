@@ -45,6 +45,7 @@
 
 #include "WebView2.h"
 #include "androdos_webview2_abi.h"
+#include "swipe_script.h"
 
 namespace {
 
@@ -341,7 +342,7 @@ struct View {
     std::set<UINT64> cancelled;
     std::map<int64_t, std::wstring> scripts;  // provider id -> WebView2 script id
     std::vector<int64_t> scripts_waiting_removal;
-    Com<ICoreWebView2DevToolsProtocolEventReceiver> console_receiver, exception_receiver;
+    Com<ICoreWebView2DevToolsProtocolEventReceiver> console_receiver, exception_receiver, navigation_receiver;
     double scale = 1.0;
 };
 
@@ -678,6 +679,68 @@ void subscribe_console(View& view) {
     devtools(view, L"Runtime.enable", L"{}");
 }
 
+// Back and Forward made over the page (swipe_script.h): the binding and the
+// script exist only in a world of their own, which the page cannot reach.
+void subscribe_navigation(View& view) {
+    Com<ICoreWebView2DevToolsProtocolEventReceiver> receiver;
+    if (FAILED(view.webview->GetDevToolsProtocolEventReceiver(L"Runtime.bindingCalled", receiver.out())) || !receiver) return;
+    const int32_t id = view.id;
+    EventRegistrationToken token{};
+    auto* handler = callback<ICoreWebView2DevToolsProtocolEventReceivedEventHandler>(IID_ICoreWebView2DevToolsProtocolEventReceivedEventHandler,
+        [id](ICoreWebView2*, ICoreWebView2DevToolsProtocolEventReceivedEventArgs* args) -> HRESULT {
+            LPWSTR raw = nullptr;
+            if (FAILED(args->get_ParameterObjectAsJson(&raw))) return S_OK;
+            std::wstring json = take(raw);
+            std::erase(json, L' ');
+            if (json.find(L"\"name\":\"" ADW_SWIPE_BINDING L"\"") == std::wstring::npos) return S_OK;
+            int32_t what = 0;
+            if (json.find(L"\"payload\":\"back\"") != std::wstring::npos) what = 1;
+            else if (json.find(L"\"payload\":\"forward\"") != std::wstring::npos) what = 2;
+            else if (json.find(L"\"payload\":\"left\"") != std::wstring::npos) what = 3;  // the content would go left: fingers to the right
+            else if (json.find(L"\"payload\":\"right\"") != std::wstring::npos) what = 4;
+            if (what) emit(id, ADW_EVENT_NAVIGATE, 0, nullptr, nullptr, nullptr, {what});
+            return S_OK;
+        });
+    receiver->add_DevToolsProtocolEventReceived(handler, &token);
+    handler->Release();
+    view.navigation_receiver = receiver;
+    devtools(view, L"Runtime.addBinding", L"{\"name\":\"" ADW_SWIPE_BINDING L"\",\"executionContextName\":\"" ADW_SWIPE_WORLD L"\"}");
+    std::wstring script;
+    for (const wchar_t* c = kSwipeScript; *c; ++c) {
+        if (*c == L'\n') script += L"\\n";
+        else { if (*c == L'"' || *c == L'\\') script += L'\\'; script += *c; }
+    }
+    // Scripts for new documents run only while the Page domain is enabled.
+    devtools(view, L"Page.enable", L"{}");
+    devtools(view, L"Page.addScriptToEvaluateOnNewDocument",
+             (L"{\"source\":\"" + script + L"\",\"worldName\":\"" ADW_SWIPE_WORLD L"\",\"runImmediately\":true}").c_str());
+}
+// The keyboard is Edge's once the user clicked in the page: Escape (the app's
+// Back, as in the rest of the window), Alt with an arrow and a keyboard's own
+// Back and Forward keys still go to the app, not to Edge's history.
+void subscribe_keys(View& view) {
+    const int32_t id = view.id;
+    EventRegistrationToken token{};
+    auto* handler = callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(IID_ICoreWebView2AcceleratorKeyPressedEventHandler,
+        [id](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* args) -> HRESULT {
+            COREWEBVIEW2_KEY_EVENT_KIND kind{};
+            UINT key = 0;
+            COREWEBVIEW2_PHYSICAL_KEY_STATUS status{};
+            if (FAILED(args->get_KeyEventKind(&kind)) || FAILED(args->get_VirtualKey(&key)) || FAILED(args->get_PhysicalKeyStatus(&status))) return S_OK;
+            const bool system = kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
+            if (!system && kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN) return S_OK;
+            int32_t what = 0;
+            if ((!system && key == VK_ESCAPE) || key == VK_BROWSER_BACK || (system && status.IsMenuKeyDown && key == VK_LEFT)) what = 1;
+            else if (key == VK_BROWSER_FORWARD || (system && status.IsMenuKeyDown && key == VK_RIGHT)) what = 2;
+            if (!what) return S_OK;
+            args->put_Handled(TRUE);
+            if (!status.WasKeyDown) emit(id, ADW_EVENT_NAVIGATE, 0, nullptr, nullptr, nullptr, {what});
+            return S_OK;
+        });
+    view.controller->add_AcceleratorKeyPressed(handler, &token);
+    handler->Release();
+}
+
 void hook(View& view) {
     EventRegistrationToken token{};
     const int32_t id = view.id;
@@ -868,6 +931,9 @@ void hook(View& view) {
             settings4->put_IsGeneralAutofillEnabled(FALSE);
             settings4->put_IsPasswordAutosaveEnabled(FALSE);
         }
+        // A sideways swipe is the app's (ADW_EVENT_NAVIGATE), never Edge's own step in its history.
+        Com<ICoreWebView2Settings6> settings6;
+        if (SUCCEEDED(settings->QueryInterface(IID_ICoreWebView2Settings6, settings6.out_void()))) settings6->put_IsSwipeNavigationEnabled(FALSE);
     }
     Com<ICoreWebView2Controller3> controller3;
     if (SUCCEEDED(view.controller->QueryInterface(IID_ICoreWebView2Controller3, controller3.out_void()))) {
@@ -875,6 +941,7 @@ void hook(View& view) {
         if (SUCCEEDED(controller3->get_RasterizationScale(&scale)) && scale > 0) view.scale = scale;
     }
     subscribe_console(view);
+    if (!view.hidden_service) { subscribe_navigation(view); subscribe_keys(view); }
 }
 
 void create_view(const AdwMessage& m) {
@@ -963,6 +1030,7 @@ void close_view(View& view) {
     view.webview.reset();
     view.console_receiver.reset();
     view.exception_receiver.reset();
+    view.navigation_receiver.reset();
     if (view.host && view.host != g_service_window) DestroyWindow(view.host);
     view.host = nullptr;
     for (auto it = g_requests.begin(); it != g_requests.end();) {
