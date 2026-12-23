@@ -5,9 +5,9 @@
 - **Beta 8 is commit 5d7ecf3** (the branch went on to beta 9 after it). Its full gate 51234057699
   is green on both hosts, the MediaPlayer reports included: the first of the three full green runs in
   a row for the video goal. On main since 4e7c9fd (same tree). Engine installer with 40 minutes of
-  stability: 51252365488 (running). Then: pins (windows.yml), desktop run on main, identity
-  screenshots, release pins, a docs-only commit, publish (the owner approved publishing every version
-  that passes).
+  stability: 51252365488, green on both hosts. Desktop run on main with that Setup: 51262130362
+  (running). Then: identity screenshots, release pins, a docs-only commit, publish (the owner
+  approved publishing every version that passes).
 - Gate 51215869231 (739ddc4) failed on both hosts in one step only, the Framework probe; the
   MediaPlayer, recording, speech, system apps, regression and reported apps were green. Cause: the
   test app's own network check waits two seconds when there is no network, and outlived the runtime
@@ -30,7 +30,8 @@
     the runtime, which the shared copy moved. The dump now goes to ANDROID_DATA.
   - Location gate, windows-2022: the coarse run raced its own first question; the fixture asks
     nothing it already holds.
-  All fixed in e47a8ae. Second full gate, with the ARM matrix: 51251449856 (running).
+  All fixed in e47a8ae. Second full gate 51251449856 (running): its ARM
+  matrix, all seven apps, is green on both hosts.
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 
