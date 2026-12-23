@@ -705,6 +705,54 @@ public class AppsActivity extends Activity {
                 return failed.length() == 0 ? null : failed.toString();
             }
         });
+        check("normal_permissions", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.permissions(AppsActivity.this);
+            }
+        });
+        check("battery_state", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.battery(AppsActivity.this);
+            }
+        });
+        check("phone_listeners", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.phoneListeners(AppsActivity.this);
+            }
+        });
+        check("own_process", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.ownProcess(AppsActivity.this);
+            }
+        });
+        check("other_packages", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.otherPackages(AppsActivity.this);
+            }
+        });
+        check("setting_values", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.settingValues(AppsActivity.this);
+            }
+        });
+        check("storage_volumes", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.storageVolumes(AppsActivity.this);
+            }
+        });
+        check("audio_mode", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.audioMode(AppsActivity.this);
+            }
+        });
+        check("job_scheduled", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.schedule(AppsActivity.this);
+            }
+        });
+        // These record "two_binders" and "download" when they end, the job above "job".
+        DeviceAnswers.bind(getApplicationContext());
+        DeviceAnswers.download(getApplicationContext());
         check("features", new Check() {
             @Override public String run() {
                 int gl = getSystemService(ActivityManager.class).getDeviceConfigurationInfo().reqGlEsVersion;
