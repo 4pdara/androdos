@@ -27,7 +27,12 @@
    click on the same file, with AndroDos open, opens the app at once in the
    same AndroDos. The same for the bundle, whose file is not kept. With
    AndroDos closed, the click on an installed app's file shows only the app.
-6. Uninstalling AndroDos removes the manager, the engine program files and what
+6. Setup's language is that of Windows, and what it writes into Windows follows
+   the language of AndroDos: the file menus are in the language of Windows after
+   the first Setup, in French and in Hebrew after a Setup in those languages, in
+   the language AndroDos itself is in after it was open, and stay in Hebrew when
+   Setup runs again, in English, for a user whose settings say Hebrew.
+7. Uninstalling AndroDos removes the manager, the engine program files and what
    Setup told Windows about app files, and keeps the app data.
 Writes OUTPUT/combined-setup.json with passed.
 """
@@ -145,6 +150,30 @@ def app_menu(extension):
         return None
 
 
+# What Setup and AndroDos call things: the file menu, the kind of file, and the start of the button that installs and opens.
+WORDS = {
+    'he': ('פתח ב-AndroDos', 'אפליקציית Android', 'ופתח'),
+    'en': ('Open in AndroDos', 'Android app', 'and open'),
+    'fr': ('Ouvrir dans AndroDos', 'Application Android', 'et ouvrir'),
+}
+
+
+def windows_language():
+    """The language of Windows as Setup and AndroDos take it: Hebrew, French, and English for any other."""
+    return {0x0d: 'he', 0x0c: 'fr'}.get(ctypes.WinDLL('kernel32').GetUserDefaultUILanguage() & 0x3ff, 'en')
+
+
+def file_words():
+    """(the menu of each kind of app file, what Windows calls such a file)"""
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Classes\AndroDos.App') as key:
+        return [(app_menu(e) or (None,))[0] for e in APP_FILES], winreg.QueryValue(key, None)
+
+
+def require_words(language, when):
+    menus, kind = file_words()
+    require(menus == [WORDS[language][0]] * len(APP_FILES) and kind == WORDS[language][1], '%s: the file menus are not in %s: %r %r' % (when, language, menus, kind))
+
+
 def script_of(name):
     spec = importlib.util.spec_from_file_location(name.replace('-', '_'), Path(__file__).resolve().parent / (name + '.py'))
     module = importlib.util.module_from_spec(spec)
@@ -152,8 +181,8 @@ def script_of(name):
     return module
 
 
-def open_from_windows(files, manager_exe, library, out):
-    """The step of app files opened from Windows. files: (file, the app's package). Returns the report."""
+def open_from_windows(files, manager_exe, library, out, language):
+    """The step of app files opened from Windows. files: (file, the app's package); language: the one AndroDos is in. Returns the report."""
     store = script_of('store-windows-tests')
     base = store.base
     require(not base.processes(manager_exe), 'AndroDos is open before the first double click')
@@ -196,7 +225,7 @@ def open_from_windows(files, manager_exe, library, out):
                 manager = min(base.processes(manager_exe))
                 require(ui('press', 'FirstRunContinueButton'), 'the first-run screen')
             said = lambda: ui('text', 'ConfirmInstallButton', 0)
-            require(base.wait(lambda: 'ופתח' in (said() or '') and ui('text', 'SummaryPackageText', 0) == package, 90), 'The file is not shown for approval: %r' % said())
+            require(base.wait(lambda: WORDS[language][2] in (said() or '') and ui('text', 'SummaryPackageText', 0) == package, 90), 'The file is not shown for approval: %r' % said())
             catalog = library / 'apps.json'
             require(not app_windows() and package not in (catalog.read_text(encoding='utf-8') if catalog.is_file() else ''), 'Something was installed or run before the user agreed')
             ps('picture.ps1', '-Process', manager, '-Path', out / ('open-%d-review.png' % index))
@@ -258,7 +287,15 @@ def main():
         shell32 = ctypes.WinDLL('shell32')
         icons = {p.name: shell32.ExtractIconExW(str(p), -1, None, None, 0) for p in (manager_exe, Path(a.setup))}
         require(icons[manager_exe.name] >= 1 and icons[Path(a.setup).name] >= 1, 'Missing icon resources: %r' % icons)
-        report['steps'].append({'step': 'install', 'seconds': round(time.time() - started, 1), 'engine_files': len(manifest['files']), 'icons': icons})
+        spoken = windows_language()
+        require_words(spoken, 'After Setup on a Windows in ' + spoken)
+
+        def setup_again(log, *more):
+            """Setup over what is installed, as an update runs it."""
+            again = subprocess.run([a.setup, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / log), *more], timeout=900)
+            require(again.returncode == 0 and manager_exe.is_file() and entry(ENGINE_ID, 'DisplayVersion') == a.engine_version, 'Setup over an installed AndroDos (%s): exit %d' % (log, again.returncode))
+
+        report['steps'].append({'step': 'install', 'windows_language': spoken, 'seconds': round(time.time() - started, 1), 'engine_files': len(manifest['files']), 'icons': icons})
 
         # The product's identity: name, version, publisher, rights and icon, one and the same everywhere Windows shows them.
         version = re.search(r'AndroDos-Setup-(.+)-x64\.exe$', Path(a.setup).name).group(1)
@@ -361,14 +398,32 @@ def main():
                 'The bundle did not run through the installed engine: %r' % summary)
         report['steps'].append({'step': 'apks bundle imported by the manager and run with its splits through the installed engine', **summary})
 
+        # The file menus in each language of Setup. Hebrew is last: its words are checked below with the command.
+        library = local / 'AndroDos'
+        require(not (library / 'desktop-ui.json').exists(), 'The user has settings before AndroDos was open')
+        for language in ('en', 'fr', 'he'):
+            setup_again('setup-%s.log' % language, '/LANG=' + language)
+            require_words(language, 'After Setup in ' + language)
         given = {e: opens_with(e) for e in APP_FILES}
         require(all(g and Path(g).resolve() == manager_exe.resolve() for g in given.values()), 'Windows opens app files with: %r' % given)
         menus = {e: app_menu(e) for e in APP_FILES}
         require(all(m and m[0] == 'פתח ב-AndroDos' and m[1].lower() == '"%s" "%%1"' % str(manager_exe).lower() for m in menus.values()), 'The file menus: %r' % menus)
         clicked = bundle_dir / 'אפליקציה לבדיקה.apk'
         clicked.write_bytes(Path(a.fixture).read_bytes())
-        opened = open_from_windows([(clicked, app['Identity']['Package']), (bundle, 'com.androdos.splitfixture')], manager_exe, local / 'AndroDos', out)
+        opened = open_from_windows([(clicked, app['Identity']['Package']), (bundle, 'com.androdos.splitfixture')], manager_exe, library, out, spoken)
         report['steps'].append({'step': 'app files opened from Windows by a double click', 'opens_with': given, 'opened': opened})
+
+        # AndroDos was open: it is in the language of Windows, and so are the menus that Setup had written in Hebrew.
+        require_words(spoken, 'After AndroDos was open')
+        # Whoever used AndroDos in Hebrew has this in the settings, also from a version without a choice: it stays after an
+        # update on a Windows in another language.
+        saved = library / 'desktop-ui.json'
+        preferences = json.loads(saved.read_text(encoding='utf-8-sig'))
+        require(preferences.get('Language') is None, 'AndroDos saved a language that nobody chose: %r' % preferences.get('Language'))
+        saved.write_text(json.dumps({**preferences, 'Language': 'he'}, indent=2, ensure_ascii=False), encoding='utf-8')
+        setup_again('setup-update.log', '/LANG=en')
+        require_words('he', 'After an update for a user of Hebrew')
+        report['steps'].append({'step': 'the file menus follow the language', 'windows': spoken, 'setup': ['en', 'fr', 'he'], 'kept_for_hebrew_settings': True})
 
         uninstaller = manager_dir / 'unins000.exe'
         proc = subprocess.run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / 'uninstall.log')], timeout=600)

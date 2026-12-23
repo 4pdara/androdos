@@ -24,6 +24,31 @@ WizardStyle=modern
 UninstallDisplayIcon={app}\AndroDos.exe
 SetupIconFile=..\src\AndroDos.Desktop\Assets\AndroDos.ico
 ChangesAssociations=yes
+ShowLanguageDialog=no
+UsePreviousLanguage=no
+[Languages]
+; The language of Windows; another one than these gets the first.
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "he"; MessagesFile: "compiler:Languages\Hebrew.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+[CustomMessages]
+en.InstallingEngine=Installing the AndroDos engine...
+he.InstallingEngine=מתקין את מנוע AndroDos...
+fr.InstallingEngine=Installation du moteur AndroDos...
+en.EngineFailed=The AndroDos engine was not installed (code %1). You can run Setup again.
+he.EngineFailed=התקנת המנוע של AndroDos נכשלה (קוד %1). אפשר להריץ את ההתקנה שוב.
+fr.EngineFailed=L’installation du moteur AndroDos a échoué (code %1). Vous pouvez relancer l’installation.
+en.OpenAndroDos=Open AndroDos
+he.OpenAndroDos=פתח את AndroDos
+fr.OpenAndroDos=Ouvrir AndroDos
+; What stays in Windows after Setup: in the language of AndroDos (InAndroDosLanguage), the same words as in
+; src/AndroDos.Core/Languages (OpenInAndroDos, AppFileKind), which AndroDos keeps up to date when its language changes.
+FileMenu_en=Open in AndroDos
+FileMenu_he=פתח ב-AndroDos
+FileMenu_fr=Ouvrir dans AndroDos
+FileKind_en=Android app
+FileKind_he=אפליקציית Android
+FileKind_fr=Application Android
 [Files]
 Source: "..\artifacts\desktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef EngineSetup
@@ -33,34 +58,34 @@ Source: "{#EngineSetup}"; DestDir: "{tmp}"; DestName: "AndroDos-Engine-Setup.exe
 ; App files (AndroDos.Core OpenRequests): a double click opens them in AndroDos where the user has not chosen another
 ; program (Windows keeps that choice, and Setup does not touch it), "Open with" offers AndroDos, and the file's own
 ; menu has "open in AndroDos" whatever opens it by default. All of it is this user's, and uninstalling removes it.
-Root: HKCU; Subkey: "Software\Classes\AndroDos.App"; ValueType: string; ValueData: "אפליקציית Android"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AndroDos.App"; ValueType: string; ValueData: "{code:InAndroDosLanguage|FileKind}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\AndroDos.App\DefaultIcon"; ValueType: string; ValueData: "{app}\AndroDos.exe,0"
 Root: HKCU; Subkey: "Software\Classes\AndroDos.App\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "AndroDos"
 Root: HKCU; Subkey: "Software\Classes\AndroDos.App\shell\open\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.apk"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.apk')
 Root: HKCU; Subkey: "Software\Classes\.apk\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apk\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apk\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "{code:InAndroDosLanguage|FileMenu}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apk\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apk\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.apks"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.apks')
 Root: HKCU; Subkey: "Software\Classes\.apks\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apks\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apks\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "{code:InAndroDosLanguage|FileMenu}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apks\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apks\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.apkm"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.apkm')
 Root: HKCU; Subkey: "Software\Classes\.apkm\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apkm\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apkm\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "{code:InAndroDosLanguage|FileMenu}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apkm\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apkm\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.xapk"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.xapk')
 Root: HKCU; Subkey: "Software\Classes\.xapk\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xapk\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xapk\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "{code:InAndroDosLanguage|FileMenu}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xapk\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xapk\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
 [Icons]
 Name: "{group}\AndroDos"; Filename: "{app}\AndroDos.exe"
 [Run]
-Filename: "{app}\AndroDos.exe"; Description: "Open AndroDos"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AndroDos.exe"; Description: "{cm:OpenAndroDos}"; Flags: nowait postinstall skipifsilent
 #ifdef EngineSetup
 [UninstallRun]
 Filename: "{localappdata}\Programs\AndroDos Engine\unins000.exe"; Parameters: "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"; Flags: skipifdoesntexist waituntilterminated; RunOnceId: "AndroDosEngine"
@@ -74,14 +99,14 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    WizardForm.StatusLabel.Caption := 'מתקין את מנוע AndroDos...';
+    WizardForm.StatusLabel.Caption := CustomMessage('InstallingEngine');
     if not Exec(ExpandConstant('{tmp}\AndroDos-Engine-Setup.exe'),
       '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="' + ExpandConstant('{tmp}\androdos-engine-setup.log') + '"',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
     begin
       EngineFailed := True;
       Log('Engine setup failed: ' + IntToStr(ResultCode));
-      SuppressibleMsgBox('התקנת המנוע של AndroDos נכשלה (קוד ' + IntToStr(ResultCode) + '). אפשר להריץ את ההתקנה שוב.', mbError, MB_OK, IDOK);
+      SuppressibleMsgBox(FmtMessage(CustomMessage('EngineFailed'), [IntToStr(ResultCode)]), mbError, MB_OK, IDOK);
     end;
   end;
 end;
@@ -102,6 +127,25 @@ var
 begin
   if (CurStep = ssDone) and WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1') then
     Exec(ExpandConstant('{app}\AndroDos.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
+// The words for the file menus: the language the user chose in AndroDos (its settings file, also of an older version,
+// which has "he"), else the language of Setup.
+function InAndroDosLanguage(Name: String): String;
+var
+  Saved: AnsiString;
+  Settings, Language: String;
+begin
+  Language := ActiveLanguage;
+  if LoadStringFromFile(ExpandConstant('{localappdata}\AndroDos\desktop-ui.json'), Saved) then
+  begin
+    Settings := String(Saved);
+    StringChangeEx(Settings, ' ', '', True);
+    if Pos('"Language":"he"', Settings) > 0 then Language := 'he'
+    else if Pos('"Language":"en"', Settings) > 0 then Language := 'en'
+    else if Pos('"Language":"fr"', Settings) > 0 then Language := 'fr';
+  end;
+  Result := CustomMessage(Name + '_' + Language);
 end;
 
 // Whether nothing opens this kind of file by default yet, for this user or for the computer (or AndroDos does, in an

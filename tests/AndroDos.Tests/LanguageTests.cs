@@ -28,6 +28,7 @@ static class LanguageTests
         Check("XAML names only texts that exist, and every text is used", NamesExist);
         Check("no text is left in one language in the code or the XAML", NothingIsLeft);
         Check("each legal document has its translations, paragraph by paragraph, which say that the Hebrew text binds", LegalTranslations);
+        Check("Setup has every text in every language, and calls things as AndroDos does", SetupTexts);
         Check("until the user chooses, Windows decides; a saved choice stays", ChoiceOfLanguage);
         Check("sizes, percents, dates and counts as each language writes them", Formats);
     }
@@ -202,6 +203,45 @@ static class LanguageTests
         var banner = Languages.Select(x => In(x, () => AndroDos.Desktop.Services.LegalTexts.DraftBannerText)).ToArray();
         if (!banner[1].StartsWith("This is a translation. The binding text is the Hebrew one", StringComparison.Ordinal) || !banner[2].StartsWith("Ceci est une traduction. Seul le texte en hébreu", StringComparison.Ordinal))
             wrong.Add("the program does not say that the texts are translations");
+        None(wrong);
+    }
+
+    private static void SetupTexts()
+    {
+        var wrong = new List<string>();
+        foreach (var file in new[] { "androdos.iss", "androdos-engine.iss" })
+        {
+            var script = File.ReadAllText(Path.Combine(Repository, "packaging", file)).ReplaceLineEndings("\n");
+            var languages = Regex.Matches(script, @"^Name: ""(\w+)""; MessagesFile:", RegexOptions.Multiline).Select(x => x.Groups[1].Value).ToArray();
+            // The first is the one for a Windows in another language.
+            if (!languages.SequenceEqual(["en", "he", "fr"])) wrong.Add(file + ": the languages are " + string.Join(", ", languages));
+            var said = new Dictionary<string, string>();
+            foreach (Match text in Regex.Matches(script, @"^(?:(en|he|fr)\.(\w+)|(\w+)_(en|he|fr))=(.*)$", RegexOptions.Multiline))
+                said[(text.Groups[2].Value + text.Groups[3].Value) + "." + text.Groups[1].Value + text.Groups[4].Value] = text.Groups[5].Value;
+            foreach (var name in said.Keys.Select(x => x[..x.IndexOf('.')]).Distinct())
+            {
+                string Of(string code) => said.GetValueOrDefault(name + "." + code, "");
+                if (new[] { "he", "en", "fr" }.Any(x => Of(x).Length == 0)) { wrong.Add($"{file}: {name} is not in every language"); continue; }
+                if (!Of("he").Any(IsHebrew) || Of("en").Any(IsHebrew) || Of("fr").Any(IsHebrew) || Of("en") == Of("fr")) wrong.Add($"{file}: {name} is not in its own language");
+                if (new[] { "he", "en", "fr" }.Select(x => string.Join(" ", Regex.Matches(Of(x), "%[0-9n]").Select(y => y.Value).Order())).Distinct().Count() > 1) wrong.Add($"{file}: {name} has other values");
+            }
+            // What is not a text for the user: the owner's rights in the file's properties, and comments.
+            var number = 0;
+            foreach (var line in script.Split('\n'))
+            {
+                number++;
+                if (line.Any(IsHebrew) && !Regex.IsMatch(line, @"^(he\.\w+|\w+_he)=|^AppCopyright=|^\s*(;|//)")) wrong.Add($"{file}:{number}: {line.Trim()}");
+            }
+            foreach (Match asked in Regex.Matches(script, @"CustomMessage\('(\w+)'\)|\{cm:(\w+)\}|InAndroDosLanguage\|(\w+)"))
+                if (!said.ContainsKey(asked.Groups[1].Value + asked.Groups[2].Value + asked.Groups[3].Value + ".he")) wrong.Add($"{file}: no text for {asked.Value}");
+            if (file != "androdos.iss") continue;
+            foreach (var language in Languages)
+            {
+                var code = UiLanguages.Code(language);
+                if (said.GetValueOrDefault("FileMenu." + code) != In(language, () => Strings.OpenInAndroDos)) wrong.Add($"the file menu ({code}) is another one than in AndroDos");
+                if (said.GetValueOrDefault("FileKind." + code) != In(language, () => Strings.AppFileKind)) wrong.Add($"the kind of file ({code}) is another one than in AndroDos");
+            }
+        }
         None(wrong);
     }
 

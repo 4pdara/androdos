@@ -2,7 +2,7 @@
 ; AndroDos Engine installer for Windows x64 (M6 release candidate,
 ; docs/INSTALLER.md). Built and signed in CI by scripts/installer/installer-build.py
 ; from the owner bundle of a qualified gate job; never edited by hand per build.
-; Saved as UTF-8 with a byte-order mark (Hebrew text).
+; Saved as UTF-8 with a byte-order mark (Hebrew and French text).
 ;
 ; Per user, no administrator: the program in %LOCALAPPDATA%\Programs\AndroDos Engine,
 ; the apps' data in %LOCALAPPDATA%\AndroDos Engine (with the apps' AppContainer
@@ -51,6 +51,17 @@ UninstallDisplayIcon={uninstallexe}
 ; the payload: ISCC /Sandrodos=<signtool command with $f> (installer-build.py).
 SignTool=androdos
 SignedUninstaller=yes
+ShowLanguageDialog=no
+UsePreviousLanguage=no
+[Languages]
+; The language of Windows; another one than these gets the first.
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "he"; MessagesFile: "compiler:Languages\Hebrew.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+[CustomMessages]
+en.DeleteData=Also delete the apps' data?%nChoose No to keep it for a later install.
+he.DeleteData=למחוק גם את נתוני האפליקציות?%nבחר "לא" כדי לשמור אותם להתקנה הבאה.
+fr.DeleteData=Supprimer aussi les données des applications ?%nChoisissez « Non » pour les conserver en vue d’une prochaine installation.
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\runtime"
@@ -134,9 +145,7 @@ begin
     else if HasParam('/KEEPDATA') or UninstallSilent() then
       DeleteData := False
     else
-      DeleteData := MsgBox('Also delete the apps'' data (' + DataRoot() + ')?' + #13#10 +
-        'Choose No to keep it for a later install.' + #13#10#13#10 +
-        'למחוק גם את נתוני האפליקציות?' + #13#10 + 'בחר "לא" כדי לשמור אותם להתקנה הבאה.',
+      DeleteData := MsgBox(CustomMessage('DeleteData') + #13#10#13#10 + DataRoot(),
         mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
   end;
   if CurUninstallStep = usPostUninstall then
