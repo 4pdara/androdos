@@ -8,7 +8,11 @@
 //
 // These describe this implementation's API/ABI, not a certified Android
 // device. In particular no build fingerprint, security patch claim or Google
-// property.
+// property. Its names say what it is, AndroDos, never another maker's device
+// (Build.MANUFACTURER, BRAND, MODEL...: apps show and report them, and read
+// them without a check for "unknown"). The heap limits are the runtime's
+// -Xmx (framework_probe.cpp), which ActivityManager.getMemoryClass tells
+// apps; image caches are sized by it (16 MB without them).
 #pragma once
 #include <cstddef>
 #include "device_time_zone.hpp"
@@ -25,8 +29,18 @@ inline constexpr SystemProperty kSystemProperties[]={
     {"ro.product.cpu.abilist","x86_64"},
     {"ro.product.cpu.abilist64","x86_64"},
     {"ro.product.cpu.abilist32",""},
+    {"persist.sys.timezone","windows"},  // Windows' time zone (device_time_zone.cpp)
+    {"ro.build.version.release_or_codename","16"},
+    {"ro.build.version.release_or_preview_display","16"},
+    {"ro.product.manufacturer","AndroDos"},
+    {"ro.product.brand","AndroDos"},
+    {"ro.product.model","AndroDos"},
+    {"ro.product.name","androdos"},
+    {"ro.product.device","androdos"},
+    {"ro.product.board","androdos"},
     {"ro.hardware","androdos"},
-    {"persist.sys.timezone","windows"}  // Windows' time zone (device_time_zone.cpp)
+    {"dalvik.vm.heapgrowthlimit","384m"},
+    {"dalvik.vm.heapsize","384m"}
 };
 // The app's code is arm64-v8a, translated (guest_arm64.hpp): that is the ABI it sees.
 inline const char* system_property_value(const SystemProperty& p,bool arm64) {

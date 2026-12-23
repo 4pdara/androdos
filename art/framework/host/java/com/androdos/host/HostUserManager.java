@@ -85,4 +85,26 @@ final class HostUserManager extends IUserManager.Default {
         HostLog.record("user.getProfileParent " + userId);
         return null;
     }
+
+    /** None, never null: the original UserManager hands the bundle to the app. */
+    @Override
+    public android.os.Bundle getUserRestrictions(int userId) {
+        return new android.os.Bundle();
+    }
+
+    /** No administrator configures the apps. */
+    @Override
+    public android.os.Bundle getApplicationRestrictions(String packageName) {
+        return new android.os.Bundle();
+    }
+
+    @Override
+    public android.os.Bundle getApplicationRestrictionsForUser(String packageName, int userId) {
+        return new android.os.Bundle();
+    }
+
+    @Override
+    public boolean isAdminUser(int userId) {
+        return owner(userId);
+    }
 }

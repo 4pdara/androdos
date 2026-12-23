@@ -24,7 +24,7 @@ import java.io.File;
 final class HostStorageStats extends IStorageStatsManager.Default {
     static final String DESCRIPTOR = "android.app.usage.IStorageStatsManager";
     static final String SERVICE = "storagestats";
-    private static final long CACHE_QUOTA = 64L * 1024 * 1024;  // StorageStatsService's default
+    static final long CACHE_QUOTA = 64L * 1024 * 1024;  // StorageStatsService's default
     private final Binder binder = new Binder(DESCRIPTOR);
     private final ApplicationInfo app;
 
@@ -130,7 +130,7 @@ final class HostStorageStats extends IStorageStatsManager.Default {
     }
 
     /** Bytes of a file or of everything under a directory; links are not followed, what vanishes counts nothing. */
-    private static long size(File at) {
+    static long size(File at) {
         try {
             StructStat stat = Os.lstat(at.getPath());
             if (!OsConstants.S_ISDIR(stat.st_mode)) {

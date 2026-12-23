@@ -4,14 +4,19 @@ package com.androdos.host;
 import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.content.pm.ParceledListSlice;
+import android.content.pm.PermissionGroupInfo;
+import android.content.pm.PermissionInfo;
 import android.content.pm.permission.SplitPermissionInfoParcelable;
 import android.os.Binder;
 import android.os.IBinder;
 import android.permission.IPermissionManager;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Host side of {@code IPermissionManager} ({@code permissionmgr}). The original
@@ -77,5 +82,57 @@ final class HostPermissionManager extends IPermissionManager.Default {
         String device = HostPermissions.device(permissionName, android.os.Process.myUid());
         return device != null && HostDeviceAccess.UNASKED.equals(HostDeviceAccess.check(device))
                 ? Context.PERMISSION_REQUEST_STATE_REQUESTABLE : Context.PERMISSION_REQUEST_STATE_UNREQUESTABLE;
+    }
+
+    // The definitions: the platform's, then those of the packages this process knows.
+
+    @Override
+    public PermissionInfo getPermissionInfo(String permissionName, String packageName, int flags) {
+        PermissionInfo platform = HostSystemApps.platformPermissions().get(permissionName);
+        return platform != null ? new PermissionInfo(platform) : HostActivityLauncher.packages().permission(permissionName);
+    }
+
+    /** Null for a group nobody defines, which is NameNotFoundException for the app. */
+    @Override
+    public ParceledListSlice queryPermissionsByGroup(String groupName, int flags) {
+        List<PermissionInfo> found = new ArrayList<>();
+        for (PermissionInfo permission : HostSystemApps.platformPermissions().values()) {
+            if (Objects.equals(groupName, permission.group)) {
+                found.add(new PermissionInfo(permission));
+            }
+        }
+        for (PermissionInfo permission : HostActivityLauncher.packages().permissions()) {
+            if (Objects.equals(groupName, permission.group)) {
+                found.add(permission);
+            }
+        }
+        return found.isEmpty() && groupName != null && !HostSystemApps.platformGroups().containsKey(groupName) ? null : new ParceledListSlice<>(found);
+    }
+
+    @Override
+    public PermissionGroupInfo getPermissionGroupInfo(String groupName, int flags) {
+        PermissionGroupInfo group = HostSystemApps.platformGroups().get(groupName);
+        return group == null ? null : new PermissionGroupInfo(group);
+    }
+
+    @Override
+    public ParceledListSlice getAllPermissionGroups(int flags) {
+        List<PermissionGroupInfo> groups = new ArrayList<>();
+        for (PermissionGroupInfo group : HostSystemApps.platformGroups().values()) {
+            groups.add(new PermissionGroupInfo(group));
+        }
+        return new ParceledListSlice<>(groups);
+    }
+
+    /** Which permissions of an app the user could restrict: none here. */
+    @Override
+    public List<String> getAllowlistedRestrictedPermissions(String packageName, int flags, int userId) {
+        return new ArrayList<>();
+    }
+
+    /** No permission is taken from an unused app. */
+    @Override
+    public boolean isAutoRevokeExempted(String packageName, int userId) {
+        return true;
     }
 }

@@ -254,4 +254,23 @@ final class HostNotificationManager extends INotificationManager.Default {
     public synchronized void deleteNotificationChannelGroup(String pkg, String groupId) {
         groups.remove(groupId);
     }
+
+    /** Do not disturb is off; this is the platform's default policy for it (calls and messages of anyone). */
+    @Override
+    public android.app.NotificationManager.Policy getNotificationPolicy(String pkg) {
+        return new android.app.NotificationManager.Policy(android.app.NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+                | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS
+                | android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA, android.app.NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                android.app.NotificationManager.Policy.PRIORITY_SENDERS_ANY);
+    }
+
+    @Override
+    public android.app.NotificationManager.Policy getConsolidatedNotificationPolicy() {
+        return getNotificationPolicy(null);
+    }
+
+    @Override
+    public java.util.List<String> getEnabledNotificationListenerPackages() {
+        return new java.util.ArrayList<>();
+    }
 }

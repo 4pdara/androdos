@@ -21,7 +21,8 @@ public class ThroughActivity extends Activity {
             AppsActivity.record(this, "through", "shown");
             getWindow().getDecorView().postDelayed(new Runnable() {
                 @Override public void run() {
-                    finish();
+                    finishAffinity();  // its own affinity (the manifest): the first screen stays
+                    AppsActivity.record(ThroughActivity.this, "finish_affinity", isFinishing() ? "ok" : "not finishing");
                 }
             }, 4000);
         }

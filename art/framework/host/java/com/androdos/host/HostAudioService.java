@@ -2,11 +2,16 @@
 package com.androdos.host;
 
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.media.AudioRecordingConfiguration;
 import android.media.AudioSystem;
 import android.media.IAudioFocusDispatcher;
+import android.media.IAudioModeDispatcher;
 import android.media.IAudioService;
+import android.media.ICommunicationDeviceDispatcher;
+import android.media.IPlaybackConfigDispatcher;
 import android.media.IRecordingConfigDispatcher;
 import android.media.PlayerBase;
 import android.media.audiopolicy.IAudioPolicyCallback;
@@ -31,7 +36,7 @@ import java.util.List;
  * <li>audio focus: a focus stack of this app's own requests, with loss and
  * gain dispatched to the original AudioManager focus dispatcher as
  * MediaFocusControl does; there is no other Android app to share it with;</li>
- * <li>ringer mode normal, audio mode normal, music activity from the host
+ * <li>ringer mode normal, the audio mode and call output the app set, music activity from the host
  * audio server (AudioSystem.isStreamActive);</li>
  * <li>the microphone's mute, and the app's own recordings with their
  * callbacks ({@link HostMicrophone}).</li>
@@ -50,7 +55,15 @@ final class HostAudioService extends IAudioService.Default {
     private final int[] volume = new int[MAX_STREAM_VOLUME.length];
     private final boolean[] muted = new boolean[MAX_STREAM_VOLUME.length];
     private int nextPlayerId = 1;
-    private int ringerMode = AudioManager.RINGER_MODE_NORMAL;
+    private static final int RINGER_MODE = AudioManager.RINGER_MODE_NORMAL;
+    private int ringerMode = RINGER_MODE;
+    private int mode = AudioSystem.MODE_NORMAL;
+    /** The output the app chose for a call, or 0: the default. */
+    private int communicationDevice;
+    private final java.util.Map<Integer, AudioPlaybackConfiguration> players = new java.util.TreeMap<>();
+    private final List<IPlaybackConfigDispatcher> playbackCallbacks = new ArrayList<>();
+    private final List<IAudioModeDispatcher> modeCallbacks = new ArrayList<>();
+    private final List<ICommunicationDeviceDispatcher> deviceCallbacks = new ArrayList<>();
 
     /** One audio focus request (MediaFocusControl's FocusRequester). */
     private static final class Focus {
@@ -103,6 +116,9 @@ final class HostAudioService extends IAudioService.Default {
     public int trackPlayer(PlayerBase.PlayerIdCard pic) {
         synchronized (lock) {
             int piid = nextPlayerId++;
+            if (pic != null) {
+                players.put(piid, new AudioPlaybackConfiguration(pic, piid, android.os.Process.myUid(), android.os.Process.myPid()));
+            }
             HostLog.record("audio.trackPlayer piid=" + piid);
             return piid;
         }
@@ -111,16 +127,85 @@ final class HostAudioService extends IAudioService.Default {
     @Override
     public void playerEvent(int piid, int event, int[] deviceIds) {
         HostLog.record("audio.playerEvent piid=" + piid + " event=" + event);
+        synchronized (lock) {
+            AudioPlaybackConfiguration player = players.get(piid);
+            if (player == null || !player.handleStateEvent(event, deviceIds == null ? new int[0] : deviceIds)) {
+                return;
+            }
+        }
+        playbackChanged();
     }
 
     @Override
     public void releasePlayer(int piid) {
         HostLog.record("audio.releasePlayer piid=" + piid);
+        synchronized (lock) {
+            AudioPlaybackConfiguration player = players.remove(piid);
+            if (player == null || !player.isActive()) {
+                return;
+            }
+        }
+        playbackChanged();
     }
 
     @Override
     public void playerAttributes(int piid, AudioAttributes attributes) {
         HostLog.record("audio.playerAttributes piid=" + piid);
+        synchronized (lock) {
+            AudioPlaybackConfiguration player = players.get(piid);
+            if (player != null) {
+                player.handleAudioAttributesEvent(attributes);
+            }
+        }
+    }
+
+    /** The players that play now, without what tells one app about another's (PlaybackActivityMonitor). */
+    @Override
+    public List<AudioPlaybackConfiguration> getActivePlaybackConfigurations() {
+        List<AudioPlaybackConfiguration> active = new ArrayList<>();
+        synchronized (lock) {
+            for (AudioPlaybackConfiguration player : players.values()) {
+                if (player.isActive()) {
+                    active.add(AudioPlaybackConfiguration.anonymizedCopy(player));
+                }
+            }
+        }
+        return active;
+    }
+
+    @Override
+    public void registerPlaybackCallback(IPlaybackConfigDispatcher callback) {
+        synchronized (lock) {
+            unregisterPlaybackCallback(callback);
+            if (callback != null) {
+                playbackCallbacks.add(callback);
+            }
+        }
+    }
+
+    @Override
+    public void unregisterPlaybackCallback(IPlaybackConfigDispatcher callback) {
+        synchronized (lock) {
+            for (int i = playbackCallbacks.size() - 1; callback != null && i >= 0; i--) {
+                if (playbackCallbacks.get(i).asBinder() == callback.asBinder()) {
+                    playbackCallbacks.remove(i);
+                }
+            }
+        }
+    }
+
+    private void playbackChanged() {
+        List<IPlaybackConfigDispatcher> told;
+        synchronized (lock) {
+            told = new ArrayList<>(playbackCallbacks);
+        }
+        for (IPlaybackConfigDispatcher callback : told) {
+            try {
+                callback.dispatchPlaybackConfigChange(getActivePlaybackConfigurations(), false);
+            } catch (RemoteException e) {
+                HostLog.record("audio.playback " + e);
+            }
+        }
     }
 
     @Override
@@ -265,9 +350,140 @@ final class HostAudioService extends IAudioService.Default {
         return mode >= AudioManager.RINGER_MODE_SILENT && mode <= AudioManager.RINGER_MODE_NORMAL;
     }
 
+    /** The ringer mode, which no app changes here. */
+    static int ringer() {
+        return RINGER_MODE;
+    }
+
+    // The mode and the output of a call: kept as the app sets them, so that a
+    // calling app finds what it asked for. The PC's default output plays all
+    // the same.
+
     @Override
     public int getMode() {
-        return AudioSystem.MODE_NORMAL;
+        synchronized (lock) {
+            return mode;
+        }
+    }
+
+    @Override
+    public void setMode(int wanted, IBinder callback, String callingPackage) {
+        if (!HostPermissions.holds(android.Manifest.permission.MODIFY_AUDIO_SETTINGS, android.os.Process.myUid())
+                || wanted == AudioSystem.MODE_IN_CALL) {
+            HostLog.record("audio.setMode " + wanted + " refused");  // ignored without an exception, as AudioService does
+            return;
+        }
+        List<IAudioModeDispatcher> told;
+        int now;
+        synchronized (lock) {
+            now = wanted == AudioSystem.MODE_CURRENT ? mode : wanted;
+            if (now < AudioSystem.MODE_NORMAL || now >= AudioSystem.NUM_MODES || now == mode) {
+                return;
+            }
+            mode = now;
+            told = new ArrayList<>(modeCallbacks);
+        }
+        HostLog.record("audio.setMode " + now);
+        for (IAudioModeDispatcher dispatcher : told) {
+            try {
+                dispatcher.dispatchAudioModeChanged(now);
+            } catch (RemoteException e) {
+                HostLog.record("audio.mode " + e);
+            }
+        }
+    }
+
+    @Override
+    public void registerModeDispatcher(IAudioModeDispatcher dispatcher) {
+        synchronized (lock) {
+            modeCallbacks.add(dispatcher);
+        }
+    }
+
+    @Override
+    public void unregisterModeDispatcher(IAudioModeDispatcher dispatcher) {
+        synchronized (lock) {
+            modeCallbacks.remove(dispatcher);
+        }
+    }
+
+    /** The sound outputs a call can use: the PC's speaker or headset. */
+    @Override
+    public int[] getAvailableCommunicationDeviceIds() {
+        AudioDeviceInfo[] outputs = AudioManager.getDevicesStatic(AudioManager.GET_DEVICES_OUTPUTS);
+        int[] ids = new int[outputs == null ? 0 : outputs.length];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = outputs[i].getId();
+        }
+        return ids;
+    }
+
+    @Override
+    public boolean setCommunicationDevice(IBinder callback, int portId, android.content.AttributionSource source) {
+        boolean known = portId == 0;
+        for (int id : getAvailableCommunicationDeviceIds()) {
+            known |= id == portId;
+        }
+        if (!known) {
+            throw new IllegalArgumentException("invalid portID " + portId);
+        }
+        List<ICommunicationDeviceDispatcher> told;
+        synchronized (lock) {
+            if (communicationDevice == portId) {
+                return true;
+            }
+            communicationDevice = portId;
+            told = new ArrayList<>(deviceCallbacks);
+        }
+        for (ICommunicationDeviceDispatcher dispatcher : told) {
+            try {
+                dispatcher.dispatchCommunicationDeviceChanged(getCommunicationDevice());
+            } catch (RemoteException e) {
+                HostLog.record("audio.communicationDevice " + e);
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public int getCommunicationDevice() {
+        synchronized (lock) {
+            if (communicationDevice != 0) {
+                return communicationDevice;
+            }
+        }
+        int[] ids = getAvailableCommunicationDeviceIds();
+        return ids.length == 0 ? 0 : ids[0];
+    }
+
+    @Override
+    public void registerCommunicationDeviceDispatcher(ICommunicationDeviceDispatcher dispatcher) {
+        synchronized (lock) {
+            deviceCallbacks.add(dispatcher);
+        }
+    }
+
+    @Override
+    public void unregisterCommunicationDeviceDispatcher(ICommunicationDeviceDispatcher dispatcher) {
+        synchronized (lock) {
+            deviceCallbacks.remove(dispatcher);
+        }
+    }
+
+    private boolean speakerphone;
+
+    @Override
+    public void setSpeakerphoneOn(IBinder callback, boolean on, android.content.AttributionSource source) {
+        synchronized (lock) {
+            speakerphone = on;
+        }
+    }
+
+    @Override
+    public boolean isSpeakerphoneOn() {
+        synchronized (lock) {
+            return speakerphone;
+        }
     }
 
     // ------------------------------------------------------------- recording

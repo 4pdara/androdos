@@ -13,10 +13,12 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
 import android.content.pm.ParceledListSlice;
+import android.content.pm.PermissionInfo;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.os.Binder;
+import android.os.Build;
 import android.os.IBinder;
 
 import java.util.ArrayList;
@@ -61,6 +63,9 @@ final class HostPackageManager extends IPackageManager.Default {
     private final ApplicationInfo placed;
     private final HostWebViewProvider webview;
     private boolean certified;
+    /** The platform itself, a package on every device ({@code framework-res}). */
+    private static final String PLATFORM = "android";
+    private final HostInstallSessions installer = new HostInstallSessions();
 
     /**
      * {@code placed} is the launcher's ApplicationInfo with the engine's paths
@@ -332,6 +337,9 @@ final class HostPackageManager extends IPackageManager.Default {
         if (HostTextToSpeech.PACKAGE.equals(packageName)) {
             return HostTextToSpeech.applicationInfo();
         }
+        if (PLATFORM.equals(packageName)) {
+            return platform();
+        }
         HostPackage system = other(packageName);
         if (system != null) {
             return system.applicationInfo(flags);
@@ -364,6 +372,14 @@ final class HostPackageManager extends IPackageManager.Default {
         if (HostTextToSpeech.PACKAGE.equals(packageName)) {
             return HostTextToSpeech.packageInfo(flags);
         }
+        if (PLATFORM.equals(packageName)) {
+            PackageInfo info = new PackageInfo();
+            info.packageName = PLATFORM;
+            info.versionName = Build.VERSION.RELEASE;
+            info.setLongVersionCode(Build.VERSION.SDK_INT);
+            info.applicationInfo = platform();
+            return info;
+        }
         HostPackage system = other(packageName);
         if (system != null) {
             return system.packageInfo(flags);
@@ -374,7 +390,10 @@ final class HostPackageManager extends IPackageManager.Default {
         if ((flags & (PackageManager.GET_SIGNATURES | PackageManager.GET_SIGNING_CERTIFICATES)) != 0) {
             certificates();
         }
-        PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | MATCH_BOTH), 0L, 0L,
+        long updated = new java.io.File(placed.sourceDir).lastModified();  // the manager wrote it when it installed the app
+        long first = new java.io.File(new java.io.File(placed.dataDir, ".androdos"), "android_id").lastModified();  // kept across updates
+        PackageInfo info = PackageParser.generatePackageInfo(parsed, new int[0], (int) (flags | MATCH_BOTH),
+                first == 0 ? updated : Math.min(first, updated), updated,
                 HostPermissions.held(), states, 0);
         if (info == null) {
             return null;
@@ -404,7 +423,7 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public InstallSourceInfo getInstallSourceInfo(String packageName, int userId) {
         HostLog.record("package.getInstallSourceInfo " + packageName);
-        return ours(packageName) || provider(packageName) || HostTextToSpeech.PACKAGE.equals(packageName) ? new InstallSourceInfo(null, null, null, null) : null;
+        return ours(packageName) || provider(packageName) || HostTextToSpeech.PACKAGE.equals(packageName) || PLATFORM.equals(packageName) ? new InstallSourceInfo(null, null, null, null) : null;
     }
 
     @Override
@@ -414,6 +433,9 @@ final class HostPackageManager extends IPackageManager.Default {
         }
         if (HostTextToSpeech.PACKAGE.equals(packageName)) {
             return HostTextToSpeech.uid();
+        }
+        if (PLATFORM.equals(packageName)) {
+            return android.os.Process.SYSTEM_UID;
         }
         HostPackage system = other(packageName);
         if (system != null) {
@@ -463,7 +485,8 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public boolean isPackageAvailable(String packageName, int userId) {
-        return ours(packageName) || provider(packageName) || other(packageName) != null || HostTextToSpeech.PACKAGE.equals(packageName);
+        return ours(packageName) || provider(packageName) || other(packageName) != null || HostTextToSpeech.PACKAGE.equals(packageName)
+                || PLATFORM.equals(packageName);
     }
 
     /** The app's activity as PackageParser resolved it, for the host's own reports (not an app call). */
@@ -700,6 +723,10 @@ final class HostPackageManager extends IPackageManager.Default {
             found = new ArrayList<>();
             found.add(HostPermissionRequest.resolveInfo(applicationInfo(0)));
         }
+        if (found.isEmpty() && home(intent)) {
+            found = new ArrayList<>();
+            found.add(home());
+        }
         return found;
     }
 
@@ -793,12 +820,17 @@ final class HostPackageManager extends IPackageManager.Default {
         return names != null && hasSigningCertificate(names[0], certificate, type);
     }
 
-    /** In a system app's process, every package it knows; an app is not told of others. */
+    /**
+     * What a device tells every app: the app itself, and the packages of the
+     * system that are visible to all of them (the platform, the WebView
+     * provider, the text to speech engine, system apps). In a system app's
+     * process also the apps it serves.
+     */
     @Override
     public ParceledListSlice getInstalledPackages(long flags, int userId) {
         List<PackageInfo> list = new ArrayList<>();
-        if (HostRemote.user() == 0) {
-            return new ParceledListSlice<>(list);
+        for (String name : visible()) {
+            list.add(getPackageInfo(name, flags, userId));
         }
         list.add(getPackageInfo(placed.packageName, flags, userId));
         for (HostPackage other : others()) {
@@ -810,8 +842,8 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ParceledListSlice getInstalledApplications(long flags, int userId) {
         List<ApplicationInfo> list = new ArrayList<>();
-        if (HostRemote.user() == 0) {
-            return new ParceledListSlice<>(list);
+        for (String name : visible()) {
+            list.add(getApplicationInfo(name, flags, userId));
         }
         list.add(applicationInfo(flags));
         for (HostPackage other : others()) {
@@ -833,5 +865,202 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public int checkUidPermission(String permName, int uid) {
         return HostPermissions.check(permName, uid);
+    }
+
+    /** The packages of the system besides {@link #others}. */
+    private List<String> visible() {
+        List<String> names = new ArrayList<>();
+        names.add(PLATFORM);
+        if (webview != null) {
+            names.add(HostWebViewProvider.PACKAGE);
+        }
+        names.add(HostTextToSpeech.PACKAGE);
+        return names;
+    }
+
+    private static ApplicationInfo platform() {
+        ApplicationInfo info = new ApplicationInfo();
+        info.packageName = PLATFORM;
+        info.processName = "system";
+        info.uid = android.os.Process.SYSTEM_UID;
+        info.flags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_HAS_CODE | ApplicationInfo.FLAG_PERSISTENT | ApplicationInfo.FLAG_INSTALLED;
+        info.enabled = true;
+        info.targetSdkVersion = Build.VERSION.SDK_INT;
+        info.minSdkVersion = Build.VERSION.SDK_INT;
+        info.compileSdkVersion = Build.VERSION.SDK_INT;
+        info.sourceDir = HostSystemApps.FRAMEWORK;
+        info.publicSourceDir = HostSystemApps.FRAMEWORK;
+        info.dataDir = "/data/system";
+        info.labelRes = com.android.internal.R.string.android_system_label;
+        return info;
+    }
+
+    private static boolean home(Intent intent) {
+        return intent != null && intent.getComponent() == null && intent.getPackage() == null
+                && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME);
+    }
+
+    /**
+     * The Home screen, which apps look up without a null check and start to go
+     * to the background. No launcher is installed: the answer is the platform's
+     * resolver, as on a device whose user chose none. {@link HostTask} starts
+     * nothing for it.
+     */
+    private static ResolveInfo home() {
+        ActivityInfo info = new ActivityInfo();
+        info.packageName = PLATFORM;
+        info.name = "com.android.internal.app.ResolverActivity";
+        info.applicationInfo = platform();
+        info.processName = info.applicationInfo.processName;
+        info.exported = true;
+        info.enabled = true;
+        ResolveInfo resolved = new ResolveInfo();
+        resolved.activityInfo = info;
+        resolved.isDefault = true;
+        resolved.match = IntentFilter.MATCH_CATEGORY_EMPTY | IntentFilter.MATCH_ADJUSTMENT_NORMAL;
+        return resolved;
+    }
+
+    static boolean isHome(ActivityInfo info) {
+        return info != null && PLATFORM.equals(info.packageName);
+    }
+
+    /** No default is chosen. */
+    @Override
+    public ComponentName getHomeActivities(List<ResolveInfo> candidates) {
+        candidates.addAll(resolve(parsed.activities, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), null,
+                PackageManager.GET_META_DATA, 0));
+        return null;
+    }
+
+    @Override
+    public android.content.pm.IPackageInstaller getPackageInstaller() {
+        return installer;
+    }
+
+    /** No supplementary groups; null for an unknown package (NameNotFoundException). */
+    @Override
+    public int[] getPackageGids(String packageName, long flags, int userId) {
+        return isPackageAvailable(packageName, userId) ? new int[0] : null;
+    }
+
+    @Override
+    public int getTargetSdkVersion(String packageName) {
+        ApplicationInfo info = getApplicationInfo(packageName, 0, 0);
+        return info == null ? -1 : info.targetSdkVersion;
+    }
+
+    /** Null when the asking package is unknown (NameNotFoundException). */
+    @Override
+    public boolean[] canPackageQuery(String source, String[] targets, int userId) {
+        if (!isPackageAvailable(source, userId)) {
+            return null;
+        }
+        boolean[] result = new boolean[targets.length];
+        for (int i = 0; i < targets.length; i++) {
+            if (!isPackageAvailable(targets[i], userId)) {
+                return null;
+            }
+            result[i] = true;
+        }
+        return result;
+    }
+
+    /** What answers permission requests ({@link HostPermissionRequest}) is part of the platform here. */
+    @Override
+    public String getPermissionControllerPackageName() {
+        return PLATFORM;
+    }
+
+    @Override
+    public String getServicesSystemSharedLibraryPackageName() {
+        return PLATFORM;
+    }
+
+    @Override
+    public String getSharedSystemSharedLibraryPackageName() {
+        return PLATFORM;
+    }
+
+    /** No shared library an app could ask for with uses-library. */
+    @Override
+    public String[] getSystemSharedLibraryNames() {
+        return new String[0];
+    }
+
+    @Override
+    public ParceledListSlice getSharedLibraries(String packageName, long flags, int userId) {
+        return new ParceledListSlice<>(new ArrayList<android.content.pm.SharedLibraryInfo>());
+    }
+
+    @Override
+    public List<android.content.pm.ModuleInfo> getInstalledModules(int flags) {
+        return new ArrayList<>();
+    }
+
+    @Override
+    public ParceledListSlice getPackagesHoldingPermissions(String[] permissions, long flags, int userId) {
+        List<PackageInfo> list = new ArrayList<>();
+        for (String permission : permissions) {
+            if (HostPermissions.holds(permission, placed.uid)) {
+                list.add(getPackageInfo(placed.packageName, flags, userId));
+                break;
+            }
+        }
+        return new ParceledListSlice<>(list);
+    }
+
+    /** The permissions the packages this process knows define. */
+    List<PermissionInfo> permissions() {
+        List<PermissionInfo> result = new ArrayList<>();
+        for (PackageParser.Permission p : parsed.permissions) {
+            result.add(definition(p));
+        }
+        for (HostPackage other : others()) {
+            for (PackageParser.Permission p : other.parsed.permissions) {
+                result.add(definition(p));
+            }
+        }
+        return result;
+    }
+
+    private static PermissionInfo definition(PackageParser.Permission p) {
+        PermissionInfo info = PackageParser.generatePermissionInfo(p, PackageManager.GET_META_DATA);
+        info.flags |= PermissionInfo.FLAG_INSTALLED;
+        return info;
+    }
+
+    PermissionInfo permission(String name) {
+        for (PermissionInfo info : permissions()) {
+            if (info.name.equals(name)) {
+                return info;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The hosts of the package's web links, each as not verified
+     * (DomainVerificationUserState.DOMAIN_STATE_NONE); null for a package not
+     * known here.
+     */
+    java.util.Map<String, Integer> webHosts(String packageName) {
+        HostPackage other = ours(packageName) ? null : other(packageName);
+        if (other == null && !ours(packageName)) {
+            return null;
+        }
+        java.util.Map<String, Integer> hosts = new java.util.TreeMap<>();
+        for (PackageParser.Activity activity : (other == null ? parsed : other.parsed).activities) {
+            for (PackageParser.ActivityIntentInfo filter : activity.intents) {
+                if (filter.handlesWebUris(false)) {
+                    for (String host : filter.getHostsList()) {
+                        if (!host.isEmpty() && !"*".equals(host)) {
+                            hosts.put(host, android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_NONE);
+                        }
+                    }
+                }
+            }
+        }
+        return hosts;
     }
 }

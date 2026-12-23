@@ -13,10 +13,9 @@ import com.android.internal.app.IBatteryStats;
  * matrix run 49181225572). The host keeps no battery statistics: every
  * statistics call is accepted and records nothing. The registry needs the
  * battery property registrar ({@code batteryproperties}) as well (run
- * 49236705704): {@link Properties} answers every property as not found
- * (healthd's NAME_NOT_FOUND), so BatteryManager's properties read as
- * unsupported (Integer.MIN_VALUE / Long.MIN_VALUE), as on a device without a
- * battery.
+ * 49236705704): {@link Properties} answers from {@link HostBattery}, and a
+ * property that is not known as not found (healthd's NAME_NOT_FOUND), which
+ * BatteryManager reads as unsupported (Integer.MIN_VALUE / Long.MIN_VALUE).
  */
 final class HostBatteryStats extends IBatteryStats.Default {
     static final String DESCRIPTOR = "com.android.internal.app.IBatteryStats";
@@ -32,11 +31,25 @@ final class HostBatteryStats extends IBatteryStats.Default {
         return binder;
     }
 
-    /** {@code IBatteryPropertiesRegistrar} ({@code batteryproperties}): no property is known. */
+    @Override
+    public boolean isCharging() {
+        return HostBattery.charging();
+    }
+
+    @Override
+    public long computeChargeTimeRemaining() {
+        return -1;  // not known
+    }
+
+    @Override
+    public long computeBatteryTimeRemaining() {
+        return -1;
+    }
+
+    /** {@code IBatteryPropertiesRegistrar} ({@code batteryproperties}). */
     static final class Properties extends android.os.IBatteryPropertiesRegistrar.Default {
         static final String DESCRIPTOR = "android.os.IBatteryPropertiesRegistrar";
         static final String SERVICE = "batteryproperties";
-        private static final int NAME_NOT_FOUND = -2;
         private final Binder binder = new Binder(DESCRIPTOR);
 
         Properties() {
@@ -50,7 +63,7 @@ final class HostBatteryStats extends IBatteryStats.Default {
 
         @Override
         public int getProperty(int id, android.os.BatteryProperty property) {
-            return NAME_NOT_FOUND;
+            return HostBattery.property(id, property);
         }
     }
 }
