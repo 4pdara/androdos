@@ -85,13 +85,13 @@ private:
         return error == WSAEACCES ? kInsufficientAuthentication : error == WSAETIMEDOUT ? kConnectTimeout : kError;
     }
     // Until the socket can be written to (or did not connect), or read from. false: stop.
-    bool wait(std::stop_token stop, bool write) const {
+    bool wait(std::stop_token stop, bool room) const {
         while (!stop.stop_requested()) {
             fd_set ready{}, failed{};
             ready.fd_count = failed.fd_count = 1;
             ready.fd_array[0] = failed.fd_array[0] = socket_;
             timeval time{0, 100'000};
-            const int count = select(0, write ? nullptr : &ready, write ? &ready : nullptr, &failed, &time);
+            const int count = select(0, room ? nullptr : &ready, room ? &ready : nullptr, &failed, &time);
             if (count) return count > 0;
         }
         return false;

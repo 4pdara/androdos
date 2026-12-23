@@ -388,13 +388,13 @@ struct Findings {
         fresh.push_back(device);
         changed.notify_all();
     }
-    void update(const enumeration::DeviceInformationUpdate& update) {
+    void update(const enumeration::DeviceInformationUpdate& change) {
         const std::lock_guard<std::mutex> hold(lock);
-        const auto found = known.find(update.Id());
+        const auto found = known.find(change.Id());
         if (found == known.end()) return;
         const winrt::hstring name = found->second.Name();
         const bool was_nearby = nearby(found->second);
-        found->second.Update(update);
+        found->second.Update(change);
         // A stronger or weaker signal alone is no news.
         if ((found->second.Name() == name && nearby(found->second) == was_nearby) || fresh.size() > 2000) return;
         fresh.push_back(found->second);
