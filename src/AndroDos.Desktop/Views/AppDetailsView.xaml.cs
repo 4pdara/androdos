@@ -72,7 +72,7 @@ public partial class AppDetailsView : UserControl
             currentPaths = paths;
 
             AppNameTitle.Text = app.DisplayName;
-            AutomationProperties.SetName(CopyNameButton, app.DisplayName);
+            System.Windows.Automation.AutomationProperties.SetName(CopyNameButton, app.DisplayName);
             var status = CompatibilityText.StatusOf(compatibility);
             StatusBadge.Kind = CompatibilityText.PillOf(status);
             StatusBadge.CustomText = CompatibilityText.Label(compatibility);
