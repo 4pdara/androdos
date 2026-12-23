@@ -49,7 +49,7 @@ public static partial class Strings
         "The folder of the AndroDos engine is not set yet. Choose the engine folder in Settings before you install and run apps.",
         "Le dossier du moteur AndroDos n’est pas encore configuré. Choisissez-le dans les Paramètres avant d’installer et d’ouvrir des applications.");
     public static string SetEngineInSettings => T("הגדר מנוע בהגדרות", "Set up the engine in Settings", "Configurer le moteur dans les Paramètres");
-    public static string SearchAppsHint => T("חיפוש אפליקציות...", "Search apps...", "Rechercher une application...");
+    public static string SearchAppsHint => T("חיפוש אפליקציות...", "Search apps...", "Rechercher...");
     public static string SearchAppsTip => T(
         "חיפוש לפי שם אפליקציה או מזהה חבילה (Ctrl+F)",
         "Search by app name or package name (Ctrl+F)",

@@ -362,12 +362,12 @@
                      Margin="0,0,0,4" />
 
           <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
-            <Button Content="{l:Text AccessibilityStatement}"
+            <Button Content="{l:Text SidebarAccessibility}"
                     Style="{StaticResource MutedLinkButtonStyle}"
                     Click="SidebarAccessibility_Click"
                     AutomationProperties.Name="{l:Text OpenAccessibilityStatement}" />
             <TextBlock Text="•" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0" />
-            <Button Content="{l:Text PrivacyPolicy}"
+            <Button Content="{l:Text SidebarPrivacy}"
                     Style="{StaticResource MutedLinkButtonStyle}"
                     Click="SidebarPrivacy_Click"
                     AutomationProperties.Name="{l:Text OpenPrivacyPolicy}" />

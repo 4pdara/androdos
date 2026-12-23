@@ -19,6 +19,9 @@ public static partial class Strings
     public static string NavSettings => T("הגדרות", "Settings", "Paramètres");
     public static string NotSet => T("לא הוגדר", "Not set", "Non configuré");
     public static string GpuAutomatic => T("GPU אוטומטי", "Automatic GPU", "GPU automatique");
+    // Side by side at the foot of the sidebar: short enough for one line.
+    public static string SidebarAccessibility => T("הצהרת נגישות", "Accessibility", "Accessibilité");
+    public static string SidebarPrivacy => T("מדיניות פרטיות", "Privacy", "Confidentialité");
     public static string AccessibilityStatement => T("הצהרת נגישות", "Accessibility statement", "Déclaration d’accessibilité");
     public static string OpenAccessibilityStatement => T(
         "פתח הצהרת נגישות",

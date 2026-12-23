@@ -31,6 +31,7 @@ public partial class MainWindow
         {
             ShowLanguage(language);
             var others = texts.Where(x => x.Key != language).SelectMany(x => x.Value).Where(x => !texts[language].Contains(x)).ToHashSet();
+            others.Remove("AndroDos");  // the name is the same in every language; only the Hebrew title of the window adds to it
             var (count, left) = (0, new List<string>());
             foreach (var (page, show) in new (string, Action)[] { ("settings", ShowSettingsPage), ("install", ShowInstallPage), ("store", ShowStorePage), ("library", ShowAppsPage) })
             {
