@@ -6,7 +6,7 @@ public static partial class Strings
     public static string StoreSearchHint => T(
         "חיפוש אפליקציה או מפתח...",
         "Search for an app or a developer...",
-        "Rechercher une application ou un développeur...");
+        "Application ou développeur...");
     public static string StoreSearchName => T("חיפוש אפליקציות בחנות", "Search apps in the store", "Rechercher des applications dans la boutique");
     public static string Categories => T("קטגוריות", "Categories", "Catégories");
     public static string CategoryAllName => T("הכל: כל הקטגוריות", "All: every category", "Toutes : toutes les catégories");
