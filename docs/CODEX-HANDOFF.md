@@ -8,7 +8,7 @@
 - **Beta 13:** full gate 51460369613 at e8ec5d3; the program: 51458757401 at cddb654. The runs before it (51451559059 at 13b3a72, 51459275556) are not its evidence.
 - **Beta 13's sites in the store:** `windows.yml` 51461659255 and 51463004476 failed in the new check: a second download was
   denied without a word (fixed, 8b85401), then the check itself did not wait for the browser to forget its last click (6bed099).
-  Running: 51464111144.
+  Running: 51464111144 (passed on windows-2025).
 - **After beta 13 (owner's decision, 24 December 2026): Google account sign-in and push notifications through microG.**
   Today microG runs inside each app (`MICROG-HOST.md` "Limits"): no sign-in screen, no push, nothing shared. Plan:
   1. microG as a system app in its own process (`SYSTEM-APPS.md` version 2): one account and one push connection for all apps.
@@ -16,7 +16,13 @@
      an app that is closed (with the background work of beta 12).
   3. A fixture for each on both hosts. A real sign-in is the owner's to do.
   microG stays off by default, its attestation services stay removed, the device's identity and the install source stay true.
-  Later candidates, not decided: install sessions from a store app that runs in AndroDos, `BiometricPrompt` through Windows Hello.
+  To settle in it: the pinned microG has its device registration off, so sign-in and push need a switch the user agrees to; its waits
+  for Google need a time limit and a message; apps load microG's map code into their own process.
+- **Gaps found in our own code on 24 December 2026** (proposals, the owner decides): (1) apps trust only Android's own certificate list
+  (`sandbox.cpp`, `cacerts`) and know nothing of Windows' certificates or proxy, so behind a filter that signs HTTPS itself they
+  probably have no network (not tried); (2) a sign-in that an app opens in the Windows browser has no way back into the app;
+  (3) memory is committed when it is reserved (`memmap/backend.cpp`), about 1.1 GB per app, more than it uses; (4) install sessions
+  from a store app that runs in AndroDos; (5) `BiometricPrompt` through Windows Hello, as a weak sensor only.
 - **Sites in the store** (docs/STORE.md, "Sites inside the store"): merged. APKPure on, APKMirror off by its switch in `SiteRecord` until its whole signed
   permission was seen. WebView2 shows the site, AndroDos takes only app files and checks them. Never run on Windows or on the real sites: the search
   addresses and file domains are from memory (`SiteStore.cs`); the owner tries them in beta 13.
