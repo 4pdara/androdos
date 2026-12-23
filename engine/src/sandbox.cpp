@@ -1285,6 +1285,15 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         stage(source / L"boot/org.apache.http.legacy.jar", runtime / L"system/framework/org.apache.http.legacy.jar",
             "Apache HTTP library", 4 * 1024 * 1024);
     }
+    // Android's calendar provider (scripts/calendar-provider-build.py), which the
+    // host gives a class loader of its own (CALENDAR-HOST.md), not a boot jar.
+    if (framework_probe && fs::is_regular_file(source / L"boot/CalendarProvider.jar")) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/framework"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        stage(source / L"boot/CalendarProvider.jar", runtime / L"system/framework/CalendarProvider.jar",
+            "calendar provider", 4 * 1024 * 1024);
+    }
     const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
     if (resource_probe) {
         const auto destination = runtime / L"AndroDosFrameworkResources.dll";
