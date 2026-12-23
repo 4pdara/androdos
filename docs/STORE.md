@@ -17,11 +17,37 @@ AndroDos: search and listing (name, icon, version, description) with attribution
 request straight from APKMirror to the user's PC; AndroDos may not host, mirror or redistribute APKs, and keeps the signature checks. The rest of the
 terms and the signature were not in the picture: **they have to be seen before a release has it.** It names no technical way (API).
 
-**Next source, asked by the owner on 24 December 2026: APKPure.** The owner says they have its permission in writing and that it
-covers everything; the text was not seen here. No official API was given and the site refuses programs (403), so the first form is the site
-itself inside the store, where the user browses and AndroDos takes over at the download. Unofficial clients and ways round its bot check are not used. A file from it needs, besides a valid signature, a
-comparison with the app's known signing key where there is one. **Aurora Store is not used:** it has no approval from Google, using it can
+**APKPure (24 December 2026).** For apps that APKMirror does not have. The owner says they have its permission in writing and that it
+covers everything; the text was not seen here. No official API was given and the site refuses programs (403). **Aurora Store is not used:** it has no approval from Google, using it can
 cost the user their Google account, and its code is GPLv3.
+
+## Sites inside the store
+
+`SiteRecord` in `src/AndroDos.Core/SiteStore.cs` is the list: name, home page, domains, search address, and one switch for each site.
+**APKPure is on, APKMirror is off** until its whole permission was seen. What is off is shown nowhere: not in the row, not in the
+privacy policy (`LegalTexts.PrivacyWith`). Turning one on also means a paragraph in `docs/legal/PRIVACY-POLICY.*.md`; a test asks for it.
+
+- **One row after the results**: "Search 'words' in: APKPure". It stands out when nothing was found. A click opens the site's own search
+  for those words in a page of the store (`SiteStoreView`, Microsoft Edge WebView2). Back returns to the results as they were left.
+- **AndroDos does not read the pages** and does not fetch anything itself: no scraping, no changed browser name, nothing that gets round a
+  check against robots. The user browses; AndroDos takes over at the download. The site is named and the page's address is shown.
+- **Written from memory, not confirmed**: the two search addresses, and the domains APKPure's files come from (pureapk.com, winudf.com).
+  All are in `SiteRecord`. Only a run on the real sites shows that searching, the checks against robots and downloading work there.
+- **What stays inside**: https on the site's own domains. Another site opens in the user's own browser, only after a click. Other schemes,
+  windows without a click, permissions (location, camera, notifications), sign-in windows and bad certificates are refused.
+  A redirect to another address goes on only until it shows whether it is a file; a page from there is not shown.
+- **Files**: .apk, .xapk, .apks and .apkm, by the last ending of a cleaned name. A download without a click in the last 30 seconds asks
+  first. The file is kept in `staging\site-…`, shown in the status bar with cancel, then goes to the same page as a file the user
+  chose, and is deleted after the installation, a refusal or another file, and at the next start.
+- **Where it came from** (`SignerCheck`): the key is compared with the installed app's and with known ones. IzzyOnDroid's files have the
+  developers' own keys, so another key is a warning. F-Droid signs most of its apps itself, so another key than its own says nothing.
+  With nothing to compare, the page says that the origin could not be checked.
+- **Data**: `web\<site>` in the program's folder, apart from the user's browser, with a button that clears it. Nothing is created or
+  requested before the click. Nothing of the site runs after its page was left, except until a download ends.
+- **Tests**: AndroDos.Tests (addresses, names, folders, keys, switches); windows-smoke.py runs the real WebView2 against a small server on
+  the same computer (`--site-output`, `--site-address`, which takes only http://127.0.0.1). No site is contacted.
+
+## F-Droid and IzzyOnDroid
 
 - **Trust** (`src/AndroDos.Core/Store.cs`). `entry.jar` is verified with
   F-Droid's pinned repository certificate (43238d51…); it names
