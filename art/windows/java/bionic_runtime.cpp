@@ -2114,7 +2114,7 @@ int device_of(const char* path) {
     if(!std::strcmp(path,"/dev/zero"))return 2;
     if(!std::strcmp(path,"/dev/urandom") || !std::strcmp(path,"/dev/random"))return 3;
     if(!std::strcmp(path,"/dev/__properties__"))return kPropertyDevice;
-    if(!std::strncmp(path,"/proc/",6) && adr_proc::text(path,nullptr))return kProcDevice;
+    if(adr_proc::made(path) && adr_proc::text(path,nullptr))return kProcDevice;
     return 0;
 }
 void fill_proc_stat(LinuxStat* out) {  // a regular file of no size, 0444, as procfs reports it

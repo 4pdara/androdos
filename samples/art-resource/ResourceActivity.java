@@ -293,6 +293,13 @@ public final class ResourceActivity extends android.app.Activity {
         final String CHECK_HOST = "connectivitycheck.gstatic.com";
         Thread network = new Thread(new Runnable() {
             @Override public void run() {
+                // What the system says of the network (connectivity.txt), before using it.
+                String state = ConnectivityProbe.run(ResourceActivity.this, CHECK_HOST);
+                try (java.io.FileOutputStream out = openFileOutput("connectivity.txt", MODE_PRIVATE)) {
+                    out.write(state.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } catch (java.io.IOException e) {
+                    // Recorded only when the app can write its own files.
+                }
                 StringBuilder result = new StringBuilder();
                 try {
                     java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(CHECK_HOST);

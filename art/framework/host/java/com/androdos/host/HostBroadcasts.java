@@ -82,9 +82,43 @@ final class HostBroadcasts {
             }
             HostLog.record("broadcast.register " + filter.countActions() + " actions");
         }
-        // No sticky broadcasts exist (no battery or connectivity state is
-        // published), so a registration returns none.
-        return null;
+        // The one sticky broadcast is the network's state (no battery state is
+        // published): a registration returns it, and its receiver gets it.
+        if (filter == null || !filter.hasAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)) {
+            return null;
+        }
+        Intent state = HostConnectivityManager.state();
+        if (receiver != null) {
+            toReceivers(java.util.Collections.singletonList(receiver), state, true);
+        }
+        return state;
+    }
+
+    /** The system's sticky broadcast, changed: to the run-time receivers alone, as Android sends this one since 7. */
+    static void sticky(Intent intent) {
+        List<IIntentReceiver> targets = new ArrayList<>();
+        synchronized (LOCK) {
+            for (Registration r : registered) {
+                if (r.filter.hasAction(intent.getAction())) {
+                    targets.add(r.receiver);
+                }
+            }
+        }
+        toReceivers(targets, intent, false);
+    }
+
+    private static void toReceivers(List<IIntentReceiver> targets, Intent intent, boolean initial) {
+        IApplicationThread thread = HostActivityLauncher.applicationThread();
+        for (IIntentReceiver receiver : targets) {
+            try {
+                if (thread != null) {
+                    thread.scheduleRegisteredReceiver(receiver, new Intent(intent), 0, null, null,
+                            false, initial, true, 0, ActivityManager.PROCESS_STATE_TOP, Process.SYSTEM_UID, "android");
+                }
+            } catch (RemoteException e) {
+                HostLog.record("broadcast.receiver " + e);
+            }
+        }
     }
 
     static void unregister(IIntentReceiver receiver) {

@@ -148,7 +148,18 @@ void uptime(std::string& out){const auto ms=GetTickCount64();add(out,"%llu.%02ll
 
 void set_process_name(const std::string& name){std::lock_guard<std::mutex> hold(name_lock);if(!name.empty())process_name()=name;}
 
+bool made(const char* guest) {return !std::strncmp(guest,"/proc/",6) || !std::strncmp(guest,"/sys/devices/system/cpu/",24);}
 bool text(const std::string& guest,std::string* out) {
+    if(guest.compare(0,24,"/sys/devices/system/cpu/")==0) {
+        // The processors as apps count them; no frequencies (cpufreq), as on a device without them.
+        const std::string name=guest.substr(24);
+        if(name!="present" && name!="possible" && name!="online" && name!="kernel_max")return false;
+        if(out) {
+            const unsigned long last=processors()-1;
+            out->clear();if(name=="kernel_max")add(*out,"%lu\n",std::max(last,31ul));else if(last)add(*out,"0-%lu\n",last);else add(*out,"0\n");
+        }
+        return true;
+    }
     if(guest.compare(0,6,"/proc/")!=0)return false;
     struct Made {const char* name;void (*make)(std::string&);};
     static constexpr Made kSystem[]={{"cpuinfo",cpuinfo},{"meminfo",meminfo},{"uptime",uptime},

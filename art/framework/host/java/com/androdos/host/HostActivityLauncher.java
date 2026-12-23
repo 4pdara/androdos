@@ -407,6 +407,12 @@ public final class HostActivityLauncher {
             // PowerManager exists only when thermalservice is published too (SystemServiceRegistry).
             HostServiceManager.register(HostThermalService.SERVICE, new HostThermalService().asBinder());
             HostServiceManager.register(HostLauncherApps.SERVICE, new HostLauncherApps(app.packageName).asBinder());
+            // Services every device has whose missing manager ended apps (Gmail, YouTube on beta 7).
+            HostServiceManager.register(HostNetworkStats.SERVICE, new HostNetworkStats(app.uid).asBinder());
+            HostServiceManager.register(HostUsageStats.SERVICE, new HostUsageStats(app.packageName).asBinder());
+            HostServiceManager.register(HostStorageStats.SERVICE, new HostStorageStats(app).asBinder());
+            HostServiceManager.register(HostGameManager.SERVICE, new HostGameManager(app).asBinder());
+            HostSmallServices.register();
             HostServiceManager.register(HostBatteryStats.SERVICE, new HostBatteryStats().asBinder());
             HostServiceManager.register(HostBatteryStats.Properties.SERVICE, new HostBatteryStats.Properties().asBinder());
             HostServiceManager.register(HostAccountManager.SERVICE, new HostAccountManager().asBinder());

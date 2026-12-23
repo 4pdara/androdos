@@ -82,7 +82,7 @@ final class HostPackageManager extends IPackageManager.Default {
      * what the system configuration declares: a pointer that is delivered as
      * touch (the configuration says TOUCHSCREEN_FINGER; without the feature apps
      * such as VLC take the PC for a television), both orientations, a sound
-     * output, and Wi-Fi, turned off ({@link HostWifiManager}). Location when
+     * output, and Wi-Fi (the PC's network, {@link HostWifiManager}). Location when
      * the engine offers the PC's ({@link HostLocationManager}), but no GPS
      * receiver. A microphone while Windows has one ({@link HostMicrophone}).
      * A webcam is asked about only when an app asks ({@link HostCamera}).
