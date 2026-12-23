@@ -37,6 +37,12 @@
   passes showed only the menu. Fixed in the test (the key is held, the shares are higher); on that
   same build the ARM matrix then passed on both hosts, all seven apps, CPU and GPU (51284754875; its
   "windows" jobs stop at the owner bundle, which a run without resource_probe cannot assemble).
+- **Beta 9 is ready to publish**: engine run 51268839568 (0.2.0.9, two hours of stability, all
+  thresholds met on both hosts). Desktop run 51293584643 stopped on both hosts at the store test
+  while F-Droid answered 502 now and then; the store now tries again (docs/STORE.md) and the test
+  says what the manager told the user. The branch run 51296932105 and main's 51299196045 are green
+  on both hosts. Identity checked in the files and the pictures: icon, AndroDos, 0.2.0-beta.9 /
+  0.2.0.9, publisher AndroDos.
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 
