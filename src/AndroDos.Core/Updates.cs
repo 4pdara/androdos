@@ -148,7 +148,15 @@ public static class Ed25519
 }
 
 /// <summary>What the signed manifest offers.</summary>
-public sealed record UpdateOffer(string Version, string Published, string Notes, string FileName, long Bytes, string Sha256);
+public sealed record UpdateOffer(string Version, string Published, string Notes, string FileName, long Bytes, string Sha256)
+{
+    /// <summary>The notes in English and French: in manifests from beta 12 on.</summary>
+    public string? EnglishNotes { get; init; }
+    public string? FrenchNotes { get; init; }
+
+    /// <summary>What changes, in the language of AndroDos; in Hebrew where the manifest has no other.</summary>
+    public string NotesToShow => UiLanguages.Pick(Notes, EnglishNotes ?? Notes, FrenchNotes ?? Notes);
+}
 
 /// <summary>The update manifest as the relay serves it (GET /v1/update): the payload's exact bytes and an Ed25519
 /// signature over them. The relay and the network are not trusted: only the owner's key makes an offer valid.</summary>
@@ -178,12 +186,17 @@ public static class UpdateManifest
             var offer = document.RootElement;
             var file = offer.GetProperty("file");
             var result = new UpdateOffer(Text(offer, "version"), Text(offer, "published"), Text(offer, "notes"),
-                Text(file, "name"), file.GetProperty("bytes").GetInt64(), Text(file, "sha256"));
+                Text(file, "name"), file.GetProperty("bytes").GetInt64(), Text(file, "sha256"))
+            {
+                // Beside the Hebrew "notes", which is all that a manager up to beta 11 knows.
+                EnglishNotes = offer.TryGetProperty("notes_en", out _) ? Text(offer, "notes_en") : null,
+                FrenchNotes = offer.TryGetProperty("notes_fr", out _) ? Text(offer, "notes_fr") : null
+            };
             var name = SetupName.Match(result.FileName);
             if (Text(offer, "product") != "AndroDos" || !ProductVersion.TryParse(result.Version, out _)
                 || !name.Success || name.Groups[1].Value != result.Version
                 || !DateOnly.TryParseExact(result.Published, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-                || result.Notes.Length > 4000 || result.Bytes is <= 0 or > MaxFileBytes
+                || result.Notes.Length > 4000 || result.EnglishNotes?.Length > 4000 || result.FrenchNotes?.Length > 4000 || result.Bytes is <= 0 or > MaxFileBytes
                 || !Regex.IsMatch(result.Sha256, @"^[0-9a-f]{64}\z", RegexOptions.CultureInvariant))
                 throw new InvalidDataException("The signed update manifest holds unexpected values.");
             return result;

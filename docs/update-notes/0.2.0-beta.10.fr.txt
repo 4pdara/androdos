@@ -1,0 +1,3 @@
+• La politique de confidentialité et la déclaration d’accessibilité ont été mises à jour : copies de fichiers dans le dossier Téléchargements, enregistrement vidéo, lecture de texte à voix haute, date de la dernière ouverture de chaque application et contenu du rapport de problème. Rien de nouveau n’est envoyé
+• Le code source des composants open source accompagne désormais chaque version, sur la page des versions
+• Une application de la boutique qui n’avait pas d’icône dans la bibliothèque affiche celle de la boutique, au lieu d’une lettre

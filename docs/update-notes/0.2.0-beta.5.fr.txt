@@ -1,0 +1,6 @@
+• Boutique : des applications libres de F-Droid, installées et mises à jour en un clic
+• Les mises à jour d’AndroDos depuis le logiciel
+• Ouvrir des fichiers de l’ordinateur dans les applications
+• Une taille de fenêtre par application : téléphone, tablette, normale ou plein écran
+• microG, pour ceux qui l’activent dans les Paramètres
+• Des corrections, dont l’installation des versions récentes de YouTube

@@ -2,8 +2,8 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <!-- SignedCms: the PKCS #7 block of a JAR (v1) signature. Part of .NET (MIT), and already in the desktop runtime. -->
   <ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" /></ItemGroup>
-  <!-- The list of changes that the manager shows (ReleaseHistory.cs). ".he" is no culture here: no satellite assembly. -->
-  <ItemGroup><EmbeddedResource Include="../../docs/update-notes/*.he.txt" LogicalName="update-notes/%(Filename)%(Extension)" WithCulture="false" /></ItemGroup>
+  <!-- The list of changes that the manager shows (ReleaseHistory.cs), in three languages. ".he" is no culture here: no satellite assembly. -->
+  <ItemGroup><EmbeddedResource Include="../../docs/update-notes/*.txt" LogicalName="update-notes/%(Filename)%(Extension)" WithCulture="false" /></ItemGroup>
   <!-- Which Google packages this version accepts (GooglePackages.cs); an empty list: none, and nothing is shown. -->
   <ItemGroup><EmbeddedResource Include="../../art/google/gms-inputs.lock.json" LogicalName="gms-inputs.lock.json" /></ItemGroup>
 </Project>

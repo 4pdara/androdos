@@ -1,0 +1,15 @@
+• Les applications comme Telegram reçoivent l’état réel du réseau de l’ordinateur. Jusqu’ici, on leur disait qu’il n’y avait pas de réseau, et elles l’attendaient sans fin
+• Il est possible d’installer WhatsApp depuis son site officiel
+• Filmer avec le son dans les applications, après avoir autorisé la caméra et le micro
+• Les applications lisent du texte à voix haute avec les voix de Windows, par exemple les indications dans les cartes
+• Une correction pour les applications qui déchiffrent leur propre code au démarrage et se fermaient aussitôt
+• Les vidéos démarrent sans arrêt, image et son ensemble dès le premier instant
+• Tout le logiciel est confortable au clavier et avec un lecteur d’écran : ordre, noms, titres et annonces
+• Le contraste élevé et le texte agrandi s’affichent sans rien couper
+• Le choix « Rendu logiciel » dans les détails de l’application agit vraiment sur l’application
+• La liste des applications peut être triée par nom, date d’installation, dernière utilisation ou taille, dans les deux sens
+• Les applications peuvent s’afficher en petites icônes avec le nom en dessous, comme sur l’écran d’accueil d’un téléphone, et revenir aux cartes en un clic
+• Ajout de parties d’Android que YouTube cherchait au démarrage sans les trouver
+• D’autres applications et jeux qui se fermaient aussitôt trouvent maintenant les parties d’Android dont ils ont besoin
+• D’autres applications et jeux peuvent lire du son et des vidéos, ouvrir des images et dessiner du texte par des moyens qui n’étaient pas pris en charge
+• Dans la boutique, la recherche et les filtres restent en haut pendant le défilement

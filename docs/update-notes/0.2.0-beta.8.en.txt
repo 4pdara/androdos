@@ -1,0 +1,15 @@
+• Apps such as Telegram get the computer’s real network state. Until now they were told that there was no network, and waited for it forever
+• You can install WhatsApp from its official website
+• Recording video with sound in apps, once you allow the camera and the microphone
+• Apps read text aloud with the Windows voices, for example directions in maps
+• A fix for apps that decrypt their own code when they start and used to close at once
+• Videos start without stopping, with picture and sound together from the first moment
+• The whole program is comfortable with the keyboard and with a screen reader: order, names, headings and announcements
+• High contrast and larger text are shown without anything cut off
+• The “Software rendering” choice in the app’s details really affects the app
+• You can sort the list of apps by name, installation date, last use or size, in both directions
+• You can show the apps as small icons with the name below, as on a phone’s home screen, and go back to cards with one press
+• Added parts of Android that YouTube looked for when starting and did not find
+• More apps and games that used to close at once now find the parts of Android they need
+• More apps and games can play sound and video, open pictures and draw text in ways that were not supported before
+• In the store, the search and the filters stay at the top while you scroll

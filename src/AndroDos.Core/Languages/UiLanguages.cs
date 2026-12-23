@@ -56,6 +56,9 @@ public static class UiLanguages
         _ => en
     };
 
+    /// <summary>A text of a language from outside <see cref="Strings"/> (the lists of changes), as it is shown.</summary>
+    public static string Written(string text, UiLanguage language) => language == UiLanguage.French ? FrenchSpaces(text) : text;
+
     // French has a space before : ; ? ! and inside « », and a line must not break there. Written as ordinary spaces in Strings.
     private static string FrenchSpaces(string text) => text
         .Replace(" :", "\u00a0:").Replace(" ;", "\u00a0;").Replace(" ?", "\u00a0?").Replace(" !", "\u00a0!").Replace("« ", "«\u00a0").Replace(" »", "\u00a0»").Replace(" %", "\u00a0%");

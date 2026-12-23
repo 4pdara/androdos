@@ -1,0 +1,9 @@
+• Save to your computer: “Save as” in apps opens the Windows save window
+• Links open in your Windows browser, after you confirm
+• Copy files from your computer to an app, for example films to VLC
+• Apps open in a phone-sized window (you can change this for each app)
+• Emoji, symbols and Arabic are shown properly
+• The progress of a download from the store is always in view, with a queue and a way to cancel
+• Removing an app also deletes its data
+• A problem report fills itself in, and is sent only when you press the button
+• Many crashes and hangs fixed

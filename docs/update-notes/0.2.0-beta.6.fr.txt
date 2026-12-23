@@ -1,0 +1,9 @@
+• Enregistrer sur l’ordinateur : « Enregistrer sous » dans les applications ouvre la fenêtre d’enregistrement de Windows
+• Les liens s’ouvrent dans votre navigateur Windows, après confirmation
+• Copier des fichiers de l’ordinateur vers une application, par exemple des films vers VLC
+• Les applications s’ouvrent dans une fenêtre de la taille d’un téléphone (réglable pour chaque application)
+• Les émojis, les symboles et l’arabe s’affichent correctement
+• La progression d’un téléchargement de la boutique est toujours visible, avec une file d’attente et la possibilité d’annuler
+• Retirer une application supprime aussi ses données
+• Un rapport de problème se remplit tout seul, et n’est envoyé que si vous cliquez
+• De nombreux plantages et blocages corrigés

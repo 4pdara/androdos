@@ -1,0 +1,10 @@
+• Micro, caméra et position pour les applications : AndroDos demande la première fois, et vous pouvez changer d’avis dans les détails de l’application
+• Les notifications des applications apparaissent comme des notifications Windows, tant que l’application est ouverte
+• Copier et coller du texte entre les applications et Windows
+• Il est possible d’installer d’anciennes applications signées uniquement avec l’ancienne méthode
+• Les messages et les questions des pages web s’affichent dans les applications
+• Des applications qui affichent des PDF, et des applications écrites entièrement en code natif
+• Les fichiers qu’une application enregistre arrivent d’eux-mêmes dans le dossier Téléchargements de Windows, sous AndroDos, dans un dossier par application
+• Le bouton droit ouvre un menu copier-coller dans les champs de texte
+• Quand une application se ferme, la raison est indiquée, et le rapport de problème est plus petit
+• La liste des nouveautés s’ouvre après chaque mise à jour, et se retrouve dans les Paramètres

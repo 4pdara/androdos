@@ -1,0 +1,5 @@
+• Apps built only for ARM processors, like those of most phones, now open on an ordinary PC too. AndroDos translates them while they run, so heavy games may be slower
+• 369 apps built only for ARM were added to the store
+• Apps open faster. The first opening after an update is still slower than the ones after it
+• When F-Droid’s server does not answer for a moment, the store tries again by itself instead of cancelling the installation
+• A fix for a rare fault that closed an app when a part of Windows did not answer in time

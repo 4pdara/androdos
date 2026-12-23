@@ -45,10 +45,12 @@ def public_key(key):
     return base64.b64encode(der[-32:]).decode()
 
 
-def build(version, published, notes, setup):
-    """The payload's exact bytes for one Setup file."""
+def build(version, published, notes, setup, notes_en=None, notes_fr=None):
+    """The payload's exact bytes for one Setup file. "notes" is Hebrew, as managers up to beta 11 expect it; they
+    ignore the other two, which later managers show when their language is English or French."""
     setup = Path(setup)
-    return json.dumps({'product': 'AndroDos', 'version': version, 'published': published, 'notes': notes,
+    translated = {name: text for name, text in (('notes_en', notes_en), ('notes_fr', notes_fr)) if text}
+    return json.dumps({'product': 'AndroDos', 'version': version, 'published': published, 'notes': notes, **translated,
                        'file': {'name': 'AndroDos-Setup-%s-x64.exe' % version, 'bytes': setup.stat().st_size,
                                 'sha256': hashlib.sha256(setup.read_bytes()).hexdigest()}}, ensure_ascii=False).encode('utf-8')
 
@@ -81,7 +83,9 @@ def main():
             'release-alpha.yml does not pin %s; update this checkout of main first' % a.tag)
     accepted = re.search(r'ProductKeys = \[([^\]]*)\]', (ROOT / 'src/AndroDos.Core/Updates.cs').read_text(encoding='utf-8')).group(1)
     require('"%s"' % public_key(a.key) in accepted, 'this is not the key the manager accepts')
-    notes = (ROOT / 'docs/update-notes' / (version + '.he.txt')).read_text(encoding='utf-8').strip()
+    notes, english, french = ((ROOT / 'docs/update-notes' / ('%s.%s.txt' % (version, language))).read_text(encoding='utf-8').strip()
+                              for language in ('he', 'en', 'fr'))
+    require(max(map(len, (notes, english, french))) <= 4000, 'the notes are longer than the manager accepts')
     token = Path(a.token_file).read_text(encoding='utf-8-sig').strip()
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run(['gh', 'release', 'download', a.tag, '--repo', '4pdara/androdos', '--pattern', name, '--dir', folder], check=True)
@@ -92,7 +96,7 @@ def main():
         subprocess.run([a.wrangler, 'r2', 'object', 'put', '%s/updates/files/%s' % (BUCKET, name), '--file', str(setup),
                         '--content-type', 'application/octet-stream', '--remote'], check=True,
                        env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false', 'WRANGLER_HIDE_BANNER': 'true'})
-        envelope = sign(build(version, datetime.date.today().isoformat(), notes, setup), a.key)
+        envelope = sign(build(version, datetime.date.today().isoformat(), notes, setup, english, french), a.key)
     agent = {'User-Agent': 'AndroDos/publish-update'}
     with urllib.request.urlopen(urllib.request.Request(RELAY + '/v1/update/file/' + name, headers=agent), timeout=600) as r:
         h = hashlib.sha256()

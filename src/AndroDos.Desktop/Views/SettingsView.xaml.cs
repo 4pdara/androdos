@@ -259,7 +259,7 @@ public partial class SettingsView : UserControl
         UpdateStatusText.Visibility = Visibility.Collapsed;
         if (offer is null) return;
         UpdateOfferTitle.Text = Strings.UpdateAvailable(Product.Display(offer.Version));
-        UpdateOfferNotes.Text = offer.Notes;
+        UpdateOfferNotes.Text = offer.NotesToShow;
     }
 
     public void ShowUpdateStatus(string text)

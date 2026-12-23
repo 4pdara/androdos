@@ -1,0 +1,10 @@
+• Microphone, camera and location for apps: AndroDos asks the first time, and you can change your decision in the app’s details
+• Apps’ notifications appear as Windows notifications, as long as the app is open
+• Copy and paste text between apps and Windows
+• You can install old apps that are signed only in the old way
+• Messages and questions from web pages inside apps are shown
+• Apps that show PDF files, and apps written entirely in native code
+• Files that an app saves reach the Downloads folder of Windows by themselves, under AndroDos, in a folder for each app
+• The right mouse button opens a copy and paste menu in text fields
+• When an app closes, you are told what happened, and the problem report is smaller
+• The list of changes opens after every update, and you can also see it in Settings

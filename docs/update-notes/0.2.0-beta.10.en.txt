@@ -1,0 +1,3 @@
+• The privacy policy and the accessibility statement were updated: copies of files in the Downloads folder, recording video, reading text aloud, when each app was last opened, and what a problem report contains. Nothing new is sent
+• From now on the source code of the open source components comes with every version, on the releases page
+• An app from the store that had no icon in the library shows its icon from the store, instead of a letter

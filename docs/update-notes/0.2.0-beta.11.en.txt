@@ -1,0 +1,7 @@
+• Double-clicking an APK file opens it in AndroDos, and the right-click menu has “Open in AndroDos”
+• The time in apps is the computer’s time. Until now every app saw Greenwich time
+• A web page inside an app no longer disappears after another screen covered it (for example an article in Wikipedia)
+• Apps that closed as soon as they opened, because the engine did not find part of their code, should open now (YouTube, for example)
+• When an app closes by itself, the program says why
+• Sending a problem report from the program works again
+• Removing an app always deletes all of its data, even if a file was in use during the removal

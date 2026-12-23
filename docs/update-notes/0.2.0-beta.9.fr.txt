@@ -1,0 +1,5 @@
+• Les applications conçues uniquement pour les processeurs ARM, comme ceux de la plupart des téléphones, s’ouvrent maintenant aussi sur un PC ordinaire. AndroDos les traduit pendant qu’elles tournent ; les jeux exigeants peuvent donc être plus lents
+• 369 applications conçues uniquement pour ARM ont été ajoutées à la boutique
+• Les applications s’ouvrent plus vite. La première ouverture après une mise à jour reste plus lente que les suivantes
+• Quand le serveur de F-Droid ne répond pas un instant, la boutique réessaie d’elle-même au lieu d’annuler l’installation
+• Une correction pour un défaut rare qui fermait une application quand un composant de Windows ne répondait pas à temps

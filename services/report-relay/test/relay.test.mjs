@@ -327,7 +327,7 @@ test("PUT /v1/compat needs the admin token and stores a valid list; GET serves i
 const b64 = (bytes) => Buffer.from(bytes).toString("base64");
 const updateKeys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
 const updatePublic = b64(await crypto.subtle.exportKey("raw", updateKeys.publicKey));
-const offer = { product: "AndroDos", version: "0.2.0-beta.6", published: "2026-12-22", notes: "x",
+const offer = { product: "AndroDos", version: "0.2.0-beta.6", published: "2026-12-22", notes: "x", notes_en: "x", notes_fr: "x",
   file: { name: "AndroDos-Setup-0.2.0-beta.6-x64.exe", bytes: 5, sha256: "a".repeat(64) } };
 
 async function signed(value = offer, keys = updateKeys) {

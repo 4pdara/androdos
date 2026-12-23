@@ -1,0 +1,6 @@
+• Store: free apps from F-Droid, installed and updated with one press
+• Updates of AndroDos from inside the program
+• Open files from your computer inside apps
+• A window size for each app: phone, tablet, regular or full screen
+• microG, for those who turn it on in Settings
+• Fixes, including installing recent versions of YouTube

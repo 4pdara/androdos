@@ -1,0 +1,7 @@
+• Un double-clic sur un fichier APK l’ouvre dans AndroDos, et le menu du clic droit propose « Ouvrir dans AndroDos »
+• L’heure dans les applications est celle de l’ordinateur. Jusqu’ici, chaque application voyait l’heure de Greenwich
+• Une page web dans une application ne disparaît plus après qu’un autre écran l’a recouverte (par exemple un article de Wikipédia)
+• Les applications qui se fermaient dès l’ouverture, parce que le moteur ne trouvait pas une partie de leur code, devraient maintenant s’ouvrir (YouTube, par exemple)
+• Quand une application se ferme toute seule, le logiciel indique la raison
+• L’envoi d’un rapport de problème depuis le logiciel fonctionne de nouveau
+• Retirer une application supprime toujours toutes ses données, même si un fichier était utilisé à ce moment-là

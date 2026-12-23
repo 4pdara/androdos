@@ -274,6 +274,14 @@ Test("the list of changes has this version and is shown once after an update", (
     var all = ReleaseHistory.All;
     Assert(all[0].Version == Product.VersionName && all[0].Changes.Count > 0, "docs/update-notes has no file for this version");
     Assert(all.Select(x => x.Version).SequenceEqual(all.Select(x => x.Version).OrderByDescending(x => { ProductVersion.TryParse(x, out var v); return v; })), "newest first");
+    foreach (var language in new[] { UiLanguage.English, UiLanguage.French })
+    {
+        UiLanguages.Use(language);
+        var translated = ReleaseHistory.All;
+        UiLanguages.Use(UiLanguage.Hebrew);
+        Assert(translated.Select(x => (x.Version, x.Changes.Count)).SequenceEqual(all.Select(x => (x.Version, x.Changes.Count))), language + ": a list of changes is missing, or has other lines than the Hebrew one");
+        Assert(translated.All(x => x.Changes.All(c => !c.Any(y => y is >= '\u0590' and <= '\u05ff'))), language + ": Hebrew in a list of changes");
+    }
     Assert(all.Any(x => x.Version == "0.2.0-beta.5") && all.All(x => x.Changes.All(c => c.Length > 0 && !c.StartsWith('•'))));
     ReleaseNotes[] made = [.. new[] { "0.2.0", "0.2.0-beta.10", "0.2.0-beta.9", "0.2.0-beta.8" }.Select(v => ReleaseHistory.Parse(v, "\uFEFF• one\r\n\r\n• two\r\n"))];
     Assert(made[0].Changes.SequenceEqual(["one", "two"]));
@@ -359,6 +367,24 @@ Test("only a manifest signed with an accepted key is an offer", async () =>
         (UpdateTestEnvelope.Replace("\"payload\": \"ey", "\"payload\": \"ez"), [UpdateTestKey]), (new string(' ', UpdateManifest.MaxBytes + 1), [UpdateTestKey]),
     })
         await Reject(() => { UpdateManifest.Parse(text, keys); return Task.CompletedTask; });
+});
+// The same with notes in three languages, and another key made for this test and thrown away.
+const string UpdateLanguagesKey = "Zm8vrxFiLuc7zLuHNB9d2k0hY3FjXc1A0w9jz4nowg4=";
+const string UpdateLanguagesEnvelope = """{"schema": "androdos-update/1", "payload": "eyJwcm9kdWN0IjogIkFuZHJvRG9zIiwgInZlcnNpb24iOiAiMC4yLjAtYmV0YS45OSIsICJwdWJsaXNoZWQiOiAiMjAyNi0xMi0yMyIsICJub3RlcyI6ICLXkdeT15nXp9eUOiDXqdec15XXqSDXqdek15XXqiIsICJub3Rlc19lbiI6ICJUZXN0OiB0aHJlZSBsYW5ndWFnZXMiLCAibm90ZXNfZnIiOiAiRXNzYWkgOiB0cm9pcyBsYW5ndWVzIiwgImZpbGUiOiB7Im5hbWUiOiAiQW5kcm9Eb3MtU2V0dXAtMC4yLjAtYmV0YS45OS14NjQuZXhlIiwgImJ5dGVzIjogMTAwMDAwLCAic2hhMjU2IjogImQ5NmJhYjZhNTVlZTMyNmJhMjA2ZGQ0YTg1YTZlOTVlMTQzNjBkN2ZhYmJmNDQ4ZjAzZTY4OWMyNDM4MmI3ZDAifX0=", "signature": "zAdMxw0fLFNVIrAvN0i7Hnigr71GOEVmzwA5UsT46clVJnabEWf2pBV7vzHJrxfESkjkceIOKEw8RYMR591IBQ=="}""";
+Test("the notes of an offer are in the user's language, and Hebrew where the manifest has no other", () =>
+{
+    string Notes(string envelope, string key)
+    {
+        var offer = UpdateManifest.Parse(envelope, [key]);
+        var said = new List<string>();
+        foreach (var language in new[] { UiLanguage.English, UiLanguage.French, UiLanguage.Hebrew }) { UiLanguages.Use(language); said.Add(offer.NotesToShow); }
+        return string.Join('|', said);
+    }
+    var both = Notes(UpdateLanguagesEnvelope, UpdateLanguagesKey);
+    Assert(both == "Test: three languages|Essai\u00a0: trois langues|בדיקה: שלוש שפות", both);
+    var hebrew = Notes(UpdateTestEnvelope, UpdateTestKey).Split('|');
+    Assert(hebrew.Distinct().Count() == 1 && hebrew[0].StartsWith("בדיקה"));
+    return Task.CompletedTask;
 });
 Test("the test update source is only ever this computer", () =>
 {
