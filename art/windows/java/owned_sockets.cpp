@@ -70,7 +70,7 @@ struct Socket {
     int family=AF_INET;
     std::atomic<bool> nonblocking{false};
     std::shared_ptr<Local> local;int side=0;  // a pipe's ends
-    void* unix_end=nullptr;std::atomic<bool> hung_up{false};  // an AF_UNIX socket of the runtime
+    void* unix_end=nullptr;std::atomic<bool> hung_up{false},read_ended{false};  // an AF_UNIX socket of the runtime
     bool in_process() const {return local || unix_end;}
     void close_local() {
         if(unix_end && !hung_up.exchange(true))unix_sockets()->hang_up(unix_end);
@@ -182,9 +182,11 @@ jshort local_events(Socket& s,jshort events) {
 }
 // An in-process end of either kind. A call that a close on another thread ended answers EBADF.
 int unix_result(Socket& s,int64_t result){return s.hung_up?-kEBADF:static_cast<int>(result);}
+// One that shutdown ended is at the end of the stream, also when the close came before it was back.
+int read_result(Socket& s,int64_t result){const int n=unix_result(s,result);return n==-kEBADF && s.read_ended?0:n;}
 int end_read(Socket& s,char* data,int count,bool dont_wait,bool peek,jint timeout_ms=0) {
     if(s.local)return local_read(s,data,count,dont_wait || s.nonblocking,peek,timeout_ms);
-    return unix_result(s,unix_sockets()->receive(s.unix_end,data,static_cast<size_t>(std::max(count,0)),(dont_wait?kLinuxMsgDontWait:0)|(peek?kMSG_PEEK:0),nullptr,0,nullptr,nullptr));
+    return read_result(s,unix_sockets()->receive(s.unix_end,data,static_cast<size_t>(std::max(count,0)),(dont_wait?kLinuxMsgDontWait:0)|(peek?kMSG_PEEK:0),nullptr,0,nullptr,nullptr));
 }
 int end_write(Socket& s,const char* data,int count,bool dont_wait) {
     if(s.local)return local_write(s,data,count,dont_wait || s.nonblocking);
@@ -196,7 +198,11 @@ jshort end_events(Socket& s,jshort events) {
     return static_cast<jshort>(unix_sockets()->events(s.unix_end)&static_cast<uint32_t>((events&0xffff)|kPOLLERR|kPOLLHUP|kPOLLNVAL));
 }
 int end_shutdown(Socket& s,jint how) {
-    if(!s.local)return unix_result(s,unix_sockets()->shutdown(s.unix_end,how));
+    if(!s.local) {
+        const int n=unix_result(s,unix_sockets()->shutdown(s.unix_end,how));
+        if(n>=0 && how!=kSHUT_WR)s.read_ended=true;
+        return n;
+    }
     {std::lock_guard<std::mutex> guard(s.local->lock);
      if(how!=kSHUT_WR)s.local->read_shut[s.side]=true;
      if(how!=kSHUT_RD)s.local->write_shut[s.side]=true;}
@@ -1375,7 +1381,7 @@ constexpr int kMaxLocalDescriptors=64;
 // inboundFileDescriptors.
 int local_receive(JNIEnv* env,jobject impl,Socket& s,char* data,int count) {
     int fds[kMaxLocalDescriptors],got=0,flags=0;
-    int n=unix_result(s,unix_sockets()->receive(s.unix_end,data,static_cast<size_t>(count),0,fds,kMaxLocalDescriptors,&got,&flags));
+    int n=read_result(s,unix_sockets()->receive(s.unix_end,data,static_cast<size_t>(count),0,fds,kMaxLocalDescriptors,&got,&flags));
     if(n==-kEPIPE)n=0;
     if(got>0) {
         int made=0;auto type=env->FindClass("java/io/FileDescriptor");auto constructor=type?env->GetMethodID(type,"<init>","()V"):nullptr;
