@@ -58,7 +58,9 @@ file is the app's own, where the app writes it.
   (`engine/tests/desktop_tests.cpp`); `DeviceAccess.cs` is the manager's copy.
   Both open the file exclusively and wait up to half a second for each other.
 - **Question.** Windows' own message box, shown by the engine's process: Yes,
-  No, Cancel, No is the default, on top, right to left in Hebrew. It names the
+  No, Cancel, No is the default, on top, right to left in Hebrew. The text and
+  the buttons are in the language of AndroDos (`ANDRODOS_UI_LANGUAGE`: he, en or
+  fr, from the manager), or of Windows when a manager does not give one. It names the
   device, the app's name and its package. The name comes from
   `DATA_ROOT\APP_ID\app-name.txt` (name, then package), which the manager writes
   before each launch; without it the data folder's name is shown. Control and

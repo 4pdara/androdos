@@ -31,6 +31,7 @@
 #include "desktop_request.h"
 #include "desktop_text.h"
 #include "device_access.h"
+#include "ui_language.h"
 #include <objbase.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -80,8 +81,6 @@ BOOL CALLBACK close_window(HWND window, LPARAM) {
     PostMessageW(window, WM_CLOSE, 0, 0);
     return TRUE;
 }
-
-bool hebrew() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW; }
 
 // AndroDos and, when it is in front, the title of the app's window (its name).
 std::wstring app_title(DWORD app) {
@@ -243,13 +242,12 @@ std::string DesktopRequests::speech(const std::string& arguments) {
 // address is this one, whatever the app sent.
 std::string DesktopRequests::settings(const std::string& page) {
     if (page != "speech") return "failed";
-    const std::wstring text = hebrew()
-        ? L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05EA \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D3\u05D9\u05D1\u05D5\u05E8 \u05E9\u05DC Windows, "
-          L"\u05E9\u05D1\u05D4\u05DF \u05DE\u05D5\u05E1\u05D9\u05E4\u05D9\u05DD \u05E7\u05D5\u05DC\u05D5\u05EA.\n\n\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA\u05DF?"
-        : L"The app asks to open Windows' speech settings, where voices are added.\n\nOpen them?";
-    const UINT direction = hebrew() ? MB_RTLREADING | MB_RIGHT : 0;
-    if (MessageBoxW(nullptr, text.c_str(), app_title(app_process_).c_str(),
-                    MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST | direction) != IDYES)
+    const std::wstring text = ui_text(ui_language(),
+        L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05EA \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D3\u05D9\u05D1\u05D5\u05E8 \u05E9\u05DC Windows, "
+        L"\u05E9\u05D1\u05D4\u05DF \u05DE\u05D5\u05E1\u05D9\u05E4\u05D9\u05DD \u05E7\u05D5\u05DC\u05D5\u05EA.\n\n\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA\u05DF?",
+        L"The app asks to open Windows' speech settings, where voices are added.\n\nOpen them?",
+        L"L\u2019application demande \u00E0 ouvrir les param\u00E8tres vocaux de Windows, o\u00F9 l\u2019on ajoute des voix.\n\nLes ouvrir\u00A0?");
+    if (ui_message_box(text, app_title(app_process_), MB_YESNO | MB_ICONQUESTION) != IDYES)
         return "declined";
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"ms-settings:speech", nullptr, nullptr, SW_SHOWNORMAL)) > 32 ? "opened" : "failed";
 }
@@ -259,13 +257,15 @@ std::string DesktopRequests::link(const std::string& url) {
     const std::wstring address(url.begin(), url.end());  // printable ASCII
     const std::wstring shown = address.size() > 300 ? address.substr(0, 300) + L"\u2026" : address;
     // The address on a line of its own, left to right.
-    const std::wstring text = hebrew()
-        ? L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05E4\u05EA\u05D5\u05D7 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05D1\u05D3\u05E4\u05D3\u05E4\u05DF:\n\n\u202A" + shown +
-              L"\u202C\n\n\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA\u05D5?"
-        : L"The app asks to open a link in your browser:\n\n" + shown + L"\n\nOpen it?";
-    const UINT direction = hebrew() ? MB_RTLREADING | MB_RIGHT : 0;
-    if (MessageBoxW(nullptr, text.c_str(), app_title(app_process_).c_str(),
-                    MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST | direction) != IDYES)
+    const UiLanguage language = ui_language();
+    const std::wstring text = ui_text(language,
+        L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05E4\u05EA\u05D5\u05D7 \u05E7\u05D9\u05E9\u05D5\u05E8 \u05D1\u05D3\u05E4\u05D3\u05E4\u05DF:\n\n\u202A",
+        L"The app asks to open a link in your browser:\n\n",
+        L"L\u2019application demande \u00E0 ouvrir un lien dans votre navigateur\u00A0:\n\n") + shown + ui_text(language,
+        L"\u202C\n\n\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA\u05D5?",
+        L"\n\nOpen it?",
+        L"\n\nL\u2019ouvrir\u00A0?");
+    if (ui_message_box(text, app_title(app_process_), MB_YESNO | MB_ICONQUESTION) != IDYES)
         return "declined";
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", address.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32 ? "opened" : "failed";
 }

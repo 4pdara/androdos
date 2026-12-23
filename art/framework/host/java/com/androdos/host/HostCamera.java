@@ -180,6 +180,8 @@ final class HostCamera {
         String language = Locale.getDefault().getLanguage();
         HostToast.show("iw".equals(language) || "he".equals(language)
                 ? "Windows חוסם את המצלמה. אפשר לשנות זאת בהגדרות Windows, תחת פרטיות ואבטחה, מצלמה"
+                : "fr".equals(language)
+                ? "Windows bloque la caméra. Vous pouvez changer cela dans les Paramètres de Windows, sous Confidentialité et sécurité, Caméra"
                 : "Windows blocks the camera. You can change this in Windows Settings, under Privacy & security, Camera");
     }
 }

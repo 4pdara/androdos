@@ -301,16 +301,25 @@ final class HostDesktop {
     static String text(String key) {
         String language = Locale.getDefault().getLanguage();
         boolean hebrew = "iw".equals(language) || "he".equals(language);
+        boolean french = "fr".equals(language);
         switch (key) {
-            case "saved": return hebrew ? "הקובץ נשמר" : "File saved";
-            case "kept": return hebrew ? "הקובץ נשמר בהורדות של המחשב, בתיקייה:" : "Saved in this PC's Downloads, in the folder:";
-            case "not-kept": return hebrew ? "הקובץ נשמר באפליקציה, אבל ההעתקה להורדות של המחשב נכשלה" : "Saved in the app, but it could not be copied to this PC's Downloads";
-            case "copied": return hebrew ? "הטקסט הועתק" : "Text copied";
-            case "no-link": return hebrew ? "לא ניתן לפתוח את הקישור" : "The link cannot be opened";
-            case "nothing": return hebrew ? "אין אפליקציה שיכולה לבצע את הפעולה" : "No app can do this";
-            case "failed": return hebrew ? "הפעולה נכשלה" : "This did not work";
-            case "app-settings": return hebrew ? "את ההרשאות משנים ב‑AndroDos, בפרטי האפליקציה" : "Change permissions in AndroDos, in the app's details";
-            case "settings": return hebrew ? "ההגדרה הזו לא קיימת ב‑AndroDos" : "AndroDos does not have this setting";
+            case "saved": return hebrew ? "הקובץ נשמר" : french ? "Fichier enregistré" : "File saved";
+            case "kept": return hebrew ? "הקובץ נשמר בהורדות של המחשב, בתיקייה:"
+                    : french ? "Enregistré dans les Téléchargements de ce PC, dans le dossier\u00a0:"
+                    : "Saved in this PC's Downloads, in the folder:";
+            case "not-kept": return hebrew ? "הקובץ נשמר באפליקציה, אבל ההעתקה להורדות של המחשב נכשלה"
+                    : french ? "Enregistré dans l’application, mais la copie vers les Téléchargements de ce PC a échoué"
+                    : "Saved in the app, but it could not be copied to this PC's Downloads";
+            case "copied": return hebrew ? "הטקסט הועתק" : french ? "Texte copié" : "Text copied";
+            case "no-link": return hebrew ? "לא ניתן לפתוח את הקישור" : french ? "Impossible d’ouvrir le lien" : "The link cannot be opened";
+            case "nothing": return hebrew ? "אין אפליקציה שיכולה לבצע את הפעולה" : french ? "Aucune application ne peut faire cela" : "No app can do this";
+            case "failed": return hebrew ? "הפעולה נכשלה" : french ? "L’opération a échoué" : "This did not work";
+            case "app-settings": return hebrew ? "את ההרשאות משנים ב‑AndroDos, בפרטי האפליקציה"
+                    : french ? "Modifiez les autorisations dans AndroDos, dans les détails de l’application"
+                    : "Change permissions in AndroDos, in the app's details";
+            case "settings": return hebrew ? "ההגדרה הזו לא קיימת ב‑AndroDos"
+                    : french ? "Ce réglage n’existe pas dans AndroDos"
+                    : "AndroDos does not have this setting";
             default: return key;
         }
     }

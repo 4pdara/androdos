@@ -7,6 +7,7 @@
 // (src/AndroDos.Core/DeviceAccess.cs).
 #include "device_access.h"
 #include "desktop_text.h"
+#include "ui_language.h"
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -69,18 +70,26 @@ LRESULT CALLBACK hold_yes(int code, WPARAM window, LPARAM parameter) {
     return CallNextHookEx(nullptr, code, window, parameter);
 }
 
+// "The app asks to use this PC's <device>: ... Allow it? ..."
 std::wstring question(const std::wstring& app, Device device) {
     const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4"};
     const wchar_t* const english[] = {L"microphone", L"location", L"camera"};
+    const wchar_t* const french[] = {L"le micro", L"la position", L"la cam\u00E9ra"};
     const size_t i = static_cast<size_t>(device);
-    if (PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_HEBREW)
+    switch (ui_language()) {
+    case UiLanguage::Hebrew:
+        return L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 " + std::wstring(hebrew[i]) +
+            L" \u05E9\u05DC \u05D4\u05DE\u05D7\u05E9\u05D1:\n\n" + app +
+            L"\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
+            L"\u05D1\u2011AndroDos, \u05D1\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4. \u05D1\u05D9\u05D8\u05D5\u05DC: \u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5.";
+    case UiLanguage::French:
+        return L"Cette application demande \u00E0 utiliser " + std::wstring(french[i]) + L" de ce PC\u00A0:\n\n" + app +
+            L"\n\nL\u2019autoriser\u00A0? Oui et Non sont conserv\u00E9s, et vous pouvez changer d\u2019avis dans AndroDos, "
+            L"dans les d\u00E9tails de l\u2019application. Annuler\u00A0: pas maintenant.";
+    default:
         return L"This app asks to use this PC's " + std::wstring(english[i]) + L":\n\n" + app +
             L"\n\nAllow it? Yes and No are kept, and you can change them in AndroDos, in the app's details. Cancel: not now.";
-    // "The app asks to use this PC's <device>: ... Allow it? ..."
-    return L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05D4\u05E9\u05EA\u05DE\u05E9 " + std::wstring(hebrew[i]) +
-        L" \u05E9\u05DC \u05D4\u05DE\u05D7\u05E9\u05D1:\n\n" + app +
-        L"\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
-        L"\u05D1\u2011AndroDos, \u05D1\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4. \u05D1\u05D9\u05D8\u05D5\u05DC: \u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5.";
+    }
 }
 
 }  // namespace
@@ -106,9 +115,7 @@ std::wstring app_name(const std::filesystem::path& home) {
 int ask_user(const std::wstring& text, const std::wstring& title) {
     yes_held = false;
     const HHOOK hook = SetWindowsHookExW(WH_CBT, hold_yes, nullptr, GetCurrentThreadId());
-    const bool rtl = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
-    const int answer = MessageBoxW(nullptr, text.c_str(), title.c_str(),
-                                   MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST | (rtl ? MB_RTLREADING | MB_RIGHT : 0));
+    const int answer = ui_message_box(text, title, MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION);
     if (hook) UnhookWindowsHookEx(hook);
     return answer;
 }

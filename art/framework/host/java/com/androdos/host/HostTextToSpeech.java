@@ -146,7 +146,8 @@ final class HostTextToSpeech extends ITextToSpeechManager.Default {
 
     static String label() {
         String language = Locale.getDefault().getLanguage();
-        return "iw".equals(language) || "he".equals(language) ? "הקולות של Windows" : "Windows voices";
+        return "iw".equals(language) || "he".equals(language) ? "הקולות של Windows"
+                : "fr".equals(language) ? "Voix de Windows" : "Windows voices";
     }
 
     static ApplicationInfo applicationInfo() {

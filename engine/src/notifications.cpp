@@ -21,6 +21,7 @@
 // engine left, with the app.
 #include "notifications.h"
 #include "device_access.h"
+#include "ui_language.h"
 #include <objbase.h>
 #include <winrt/base.h>
 #include <winrt/Windows.Data.Xml.Dom.h>
@@ -211,15 +212,18 @@ std::string NotificationBroker::ask(const std::wstring& title) {
     const NotificationDecision before = decision();
     if (before != NotificationDecision::Unasked) return before == NotificationDecision::Allowed ? "allowed" : "denied";
     if (dismissed_ >= kMostDismissals) return "denied";
-    const bool hebrew = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_HEBREW;
     // "The app asks to show notifications in Windows: ... Allow it? The answer is
     // kept, and you can change it in AndroDos, in the app's details. Cancel: not now."
-    const std::wstring text = hebrew
-        ? L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D1\u2011Windows:\n\n" + app_name(home_) +
-              L"\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
-              L"\u05D1\u2011AndroDos, \u05D1\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4. \u05D1\u05D9\u05D8\u05D5\u05DC: \u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5."
-        : L"This app asks to show notifications in Windows:\n\n" + app_name(home_) +
-              L"\n\nAllow it? The answer is kept, and you can change it in AndroDos, in the app's details. Cancel: not now.";
+    const UiLanguage language = ui_language();
+    const std::wstring text = ui_text(language,
+        L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05D4\u05E6\u05D9\u05D2 \u05D4\u05EA\u05E8\u05D0\u05D5\u05EA \u05D1\u2011Windows:\n\n",
+        L"This app asks to show notifications in Windows:\n\n",
+        L"Cette application demande \u00E0 afficher des notifications dans Windows\u00A0:\n\n") + app_name(home_) + ui_text(language,
+        L"\n\n\u05DC\u05D0\u05E4\u05E9\u05E8? \u05D4\u05EA\u05E9\u05D5\u05D1\u05D4 \u05E0\u05E9\u05DE\u05E8\u05EA, \u05D5\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E9\u05E0\u05D5\u05EA \u05D0\u05D5\u05EA\u05D4 "
+        L"\u05D1\u2011AndroDos, \u05D1\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4. \u05D1\u05D9\u05D8\u05D5\u05DC: \u05DC\u05D0 \u05E2\u05DB\u05E9\u05D9\u05D5.",
+        L"\n\nAllow it? The answer is kept, and you can change it in AndroDos, in the app's details. Cancel: not now.",
+        L"\n\nL\u2019autoriser\u00A0? La r\u00E9ponse est conserv\u00E9e, et vous pouvez la modifier dans AndroDos, "
+        L"dans les d\u00E9tails de l\u2019application. Annuler\u00A0: pas maintenant.");
     const int answer = ask_user(text, title);
     if (answer != IDYES && answer != IDNO) {
         ++dismissed_;

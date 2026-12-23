@@ -3,6 +3,7 @@
 // and of the file of the user's decisions (engine/src/device_decisions.cpp).
 #include "../src/desktop_text.h"
 #include "../src/device_decisions.h"
+#include "../src/ui_language.h"
 #include <cstdio>
 
 int main() {
@@ -49,6 +50,12 @@ int main() {
     androdos::Device device{};
     expect(androdos::device_from_name("camera", device) && device == androdos::Device::Camera && !androdos::device_from_name("cam", device) &&
                !androdos::device_from_name("", device), "device names");
+    using androdos::UiLanguage;
+    using androdos::ui_language_of;
+    expect(ui_language_of(L"he", 0x09) == UiLanguage::Hebrew && ui_language_of(L"en", 0x0d) == UiLanguage::English && ui_language_of(L"fr", 0x0d) == UiLanguage::French,
+           "the manager's language");
+    expect(ui_language_of(L"", 0x0d) == UiLanguage::Hebrew && ui_language_of(L"", 0x0c) == UiLanguage::French && ui_language_of(L"", 0x07) == UiLanguage::English &&
+               ui_language_of(L"xx", 0x0d) == UiLanguage::Hebrew, "Windows' language without one");
     std::printf("%s\n", failures ? "desktop text: FAILED" : "desktop text: ok");
     return failures ? 1 : 0;
 }
