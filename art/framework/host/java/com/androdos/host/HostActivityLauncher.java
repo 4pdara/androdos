@@ -397,6 +397,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostAuthService.SERVICE, new HostAuthService().asBinder());
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
             HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
+            HostServiceManager.register(HostPlatformCompat.SERVICE, new HostPlatformCompat.Service().asBinder());
             HostNotifications.install(app.targetSdkVersion);
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());
             // M3 app matrix (docs/APP-COMPATIBILITY.md): services real apps ask
@@ -666,6 +667,7 @@ public final class HostActivityLauncher {
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
         HostBackground.start();
+        HostCalendar.started();
         if (interactive()) {
             // Product run: the app's task (back stack, results, close) drives it.
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
