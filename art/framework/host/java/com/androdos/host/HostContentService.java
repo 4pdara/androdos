@@ -119,4 +119,31 @@ final class HostContentService extends IContentService.Default {
             }
         }
     }
+
+    // No sync adapter runs here: lists are empty, never null.
+
+    @Override
+    public android.content.SyncAdapterType[] getSyncAdapterTypes() {
+        return new android.content.SyncAdapterType[0];
+    }
+
+    @Override
+    public android.content.SyncAdapterType[] getSyncAdapterTypesAsUser(int userId) {
+        return getSyncAdapterTypes();
+    }
+
+    @Override
+    public java.util.List<android.content.SyncInfo> getCurrentSyncs() {
+        return new java.util.ArrayList<>();
+    }
+
+    @Override
+    public java.util.List<android.content.SyncInfo> getCurrentSyncsAsUser(int userId) {
+        return getCurrentSyncs();
+    }
+
+    @Override
+    public java.util.List<android.content.PeriodicSync> getPeriodicSyncs(android.accounts.Account account, String authority, android.content.ComponentName name) {
+        return new java.util.ArrayList<>();
+    }
 }
