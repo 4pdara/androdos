@@ -903,6 +903,17 @@ def require_one_process_job(proof,what):
         and not w.get('killed') and w.get('allowed_processes')==0,'%s: the job did not stay at one process: %r'%(what,w))
     return w
 
+def start_record(stderr):
+    """Where the time of one start went and which copy of the runtime it ran
+    from (engine/SHARED-RUNTIME.md): the engine's ANDRODOS_RUNTIME_COPY and
+    ANDRODOS_START_TIMES lines. Recorded, never judged by a time."""
+    import re
+    record={}
+    for key,prefix in (('runtime_copy','ANDRODOS_RUNTIME_COPY '),('start_times','ANDRODOS_START_TIMES ')):
+        lines=[l for l in stderr.splitlines() if l.startswith(prefix)]
+        record[key]={k:v.strip('"') if v.startswith('"') else int(v) if re.fullmatch(r'-?\d+',v) else v
+            for k,v in re.findall(r'(\w+)=("[^"]*"|\S+)',lines[-1])} if lines else None
+    return record
 def jit_record(stderr,data,out,name):
     """A6 M-c: what ART's JIT did in one app process. ART's own code cache report
     (JitCodeCache::Dump, ANDRODOS_JIT_ART lines), the app's methods whose entry
@@ -1208,6 +1219,12 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
     try:
         for number in [1,2,3]:
             if number==3:require(delete_app_profile(profile)==0,'Cannot delete the app profile registration')
+            # Run 3 finds the shared runtime changed (one byte, with the old size and time).
+            changed_copy=number==3
+            if changed_copy:
+                shared=next((root/'.runtime').glob('*/runtime/boot/core-libart.jar'));kept=shared.stat()
+                with open(shared,'r+b') as f:f.seek(kept.st_size//2);byte=f.read(1);f.seek(kept.st_size//2);f.write(bytes([byte[0]^1]))
+                os.utime(shared,ns=(kept.st_atime_ns,kept.st_mtime_ns))
             # A7: run 1 has no network access (no internetClient capability);
             # runs 2 and 3 are granted it (--internet). The app records what
             # its own network check got in network.txt.
@@ -1433,7 +1450,15 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             require(proof['data_existing'] is (number>1) and proof['profile_created'] is (number!=2),'run %d: unexpected profile/data state'%number)
             require(proof.get('internet_capability') is internet,'run %d: unexpected network capability'%number)
             paths=files/'paths.txt';record['paths']=paths.read_text(encoding='utf-8',errors='replace') if paths.exists() else None
-            record['runtime_directory']=str(root/app_id/'runtime');record['short_name_spelling']='~' in str(root)
+            # One copy of the runtime for every app of the data folder, made by the first run and used by the
+            # next ones; a changed file in it is found and the copy made again (run 3, changed_copy above).
+            record.update(start_record(stderr));copy=record['runtime_copy'] or {}
+            require(proof.get('runtime_shared') is True and copy.get('shared')==1,'run %d did not use the shared runtime: %r'%(number,copy))
+            require(copy.get('made')==(1 if number==1 or changed_copy else 0) and copy.get('replaced')==('changed file core-libart.jar' if changed_copy else None),
+                'run %d: the shared runtime was not used, or not made again, as expected: %r'%(number,copy))
+            require((record['start_times'] or {}).get('first_frame_at_ms',-1)>0,'run %d: no start times: %r'%(number,record['start_times']))
+            require(not (root/app_id/'runtime').exists() and len(list((root/'.runtime').iterdir()))==1,'run %d left more than one runtime copy'%number)
+            record['runtime_directory']=str(next((root/'.runtime').glob('*/runtime')));record['short_name_spelling']='~' in str(root)
             # Guest paths: the app's own paths and every log line are free of
             # the user's profile and the host data root (ACTIVITY-HOST.md).
             record['app_paths']=require_guest_paths(stderr,'run %d'%number,host_private_strings(root),app_id)
@@ -1543,6 +1568,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
         # The engine's installed size (runtime directory staged for each app).
         runtime_bytes=sum(f.stat().st_size for f in Path(runtime).rglob('*') if f.is_file())
         print(json.dumps({'resources':{'runtime_mb':round(runtime_bytes/1048576,1),'runs':[r.get('resources') for r in runs]}}),flush=True)
+        print(json.dumps({'start_times':[r.get('start_times') for r in runs]}),flush=True)
         # Runs 2 and 3 start showing the restored count, so their first frame
         # differs from the first run's (the plain greeting).
         require(runs[1]['start_bmp']!=runs[0]['start_bmp'] and runs[2]['start_bmp']!=runs[0]['start_bmp'],'Restored state not shown')

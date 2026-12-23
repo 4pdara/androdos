@@ -40,6 +40,8 @@ struct WebViewRuntime {
 // checks msedgewebview2.exe's Authenticode signature (Microsoft) and its
 // version against kWebViewMinimumVersion.
 WebViewRuntime detect_webview_runtime(bool simulate_missing);
+// The runtime of this run (detect_webview_runtime; ANDRODOS_WEBVIEW_TEST=no-runtime simulates none).
+WebViewRuntime find_webview_runtime();
 
 // The job of one run-app process: starts with one process; widened to
 // kWebViewProcessLimit only when the app asks for WebView (and the runtime is
@@ -47,7 +49,7 @@ WebViewRuntime detect_webview_runtime(bool simulate_missing);
 // msedgewebview2.exe is terminated.
 class WebViewJob {
 public:
-    WebViewJob(HANDLE job, const JOBOBJECT_EXTENDED_LIMIT_INFORMATION& limits, std::wstring app_sid);
+    WebViewJob(HANDLE job, const JOBOBJECT_EXTENDED_LIMIT_INFORMATION& limits, std::wstring app_sid, WebViewRuntime runtime);
     ~WebViewJob();
     WebViewJob(const WebViewJob&) = delete;
     WebViewJob& operator=(const WebViewJob&) = delete;

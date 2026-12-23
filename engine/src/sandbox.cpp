@@ -12,13 +12,16 @@
 #include <array>
 #include <atomic>
 #include <barrier>
+#include <future>
 #include <thread>
 #include <set>
 #include <exception>
+#include <chrono>
 #include <cstring>
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -35,6 +38,7 @@
 #include "location.h"
 #include "file_pick.h"
 #include "microphone.h"
+#include "shared_runtime.h"
 #include "system_host.h"
 
 namespace fs = std::filesystem;
@@ -130,25 +134,6 @@ public:
         deleted = true;
     }
 };
-static void set_acl(const fs::path& path, const std::wstring& user, const std::vector<std::wstring>& apps,
-                    bool writable, bool directory) {
-    const std::wstring inheritance = directory ? L"OICI" : L"";
-    std::wstring sddl = L"D:P(A;" + inheritance + L";FA;;;SY)(A;" + inheritance + L";FA;;;" + user + L")";
-    for (const auto& sid : apps)
-        sddl += L"(A;" + (writable ? inheritance : L"") + L";" + (writable ? L"FA" : L"0x1200a9") + L";;;" + sid + L")";
-    if (writable) sddl += L"S:(ML;" + inheritance + L";NW;;;LW)";
-    PSECURITY_DESCRIPTOR descriptor = nullptr;
-    require(ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr) != FALSE, "Build file ACL");
-    PACL dacl = nullptr, sacl = nullptr; BOOL present = FALSE, defaulted = FALSE;
-    const BOOL d = GetSecurityDescriptorDacl(descriptor, &present, &dacl, &defaulted);
-    const BOOL s = GetSecurityDescriptorSacl(descriptor, &present, &sacl, &defaulted);
-    const auto result = d && s ? SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
-        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION | (writable ? LABEL_SECURITY_INFORMATION : 0),
-        nullptr, nullptr, dacl, writable ? sacl : nullptr) : ERROR_INVALID_SECURITY_DESCR;
-    LocalFree(descriptor);
-    if (result != ERROR_SUCCESS) throw std::runtime_error("Set file ACL failed: " + std::to_string(result));
-}
-
 extern "C" int64_t host_read_file(const char* path, char* buffer, uint64_t capacity) {
     if (!path || !buffer || capacity == 0 || capacity > 4096) return -ERROR_INVALID_PARAMETER;
     const auto name = widen(path);
@@ -245,8 +230,9 @@ static void tls_thread_probe(Image& image, ChildReport& report) {
     report.tls_workers = workers.size(); report.tls_isolation = passed ? 1 : 0;
     report.tls_worker_initial = results[0].tls_initial; report.tls_worker_final = results[0].tls_final;
 }
-static std::wstring option(int argc, wchar_t** argv, const wchar_t* key) {
+static std::wstring option(int argc, wchar_t** argv, const wchar_t* key, bool needed = true) {
     for (int i = 2; i + 1 < argc; ++i) if (std::wcscmp(argv[i], key) == 0) return argv[i + 1];
+    if (!needed) return {};
     throw std::runtime_error("Missing internal engine argument");
 }
 static bool unlisted_canary_handle(HANDLE handle) noexcept {
@@ -414,12 +400,16 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         AddVectoredExceptionHandler(0, art_java_fault_record);
 #endif
         const fs::path apk = option(argc, argv, L"--guest");
-        const auto runtime = apk.parent_path();
+        // run-app from the shared copy: its folder, and from there the app's data.
+        const auto shared_runtime = app ? option(argc, argv, L"--runtime", false) : std::wstring();
+        const auto runtime = shared_runtime.empty() ? apk.parent_path() : fs::path(shared_runtime);
+        const fs::path android_data = shared_runtime.empty() ? L"../first" : option(argc, argv, L"--android-data");
+        const auto class_path = shared_runtime.empty() ? std::string(app ? "app.apk" : "fixture.apk") : narrow(option(argc, argv, L"--class-path"));
         require(SetCurrentDirectoryW(runtime.c_str()) != FALSE, "Set ART runtime directory");
         for (const auto& [name, value] : std::vector<std::pair<std::wstring, fs::path>>{
                 {L"ANDROID_ART_ROOT", L"."}, {L"ANDROID_ROOT", L"."},
                 {L"ANDROID_I18N_ROOT", L"i18n"}, {L"ANDROID_TZDATA_ROOT", L"tzdata"},
-                {L"ANDROID_DATA", L"../first"}, {L"ICU_DATA", L"icu"}})
+                {L"ANDROID_DATA", android_data}, {L"ICU_DATA", L"icu"}})
             require(SetEnvironmentVariableW(name.c_str(), value.c_str()) != FALSE, "Set isolated ART configuration");
         // Map packaged ICU data with Unicode Win32 APIs. ICU's Win32 fallback
         // uses the CRT environment and ANSI CreateFileA, which are unsuitable
@@ -500,7 +490,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
                 process_exit = {&report, report_pipe, &host, &peer};
                 set(&write_process_exit_report, &process_exit);
             }
-            const auto status = run(boot.c_str(), app ? "app.apk" : "fixture.apk", &report.framework);
+            const auto status = run(boot.c_str(), class_path.c_str(), &report.framework);
             if (status != 0) throw std::runtime_error("Windows Framework probe failed at line " +
                 std::to_string(report.framework.failure_line) + ", VM created=" + std::to_string(report.framework.vm_created) +
                 ", Activity class=" + std::to_string(report.framework.activity_class_resolved) +
@@ -667,7 +657,7 @@ static void scan_placement(const std::string& line) {
     last_placement = placement;
 }
 static std::vector<wchar_t> environment(const fs::path& temporary, bool positive_control, bool java = false, bool resources = false, bool app = false,
-                                        const std::vector<std::wstring>& extra = {}) {
+                                        const std::vector<std::wstring>& extra = {}, const std::wstring& android_data = L"../first") {
     std::vector<std::wstring> entries;
     for (const auto name : {L"SystemRoot", L"windir", L"SystemDrive", L"USERPROFILE", L"LOCALAPPDATA", L"APPDATA"}) {
         const auto n = GetEnvironmentVariableW(name, nullptr, 0);
@@ -681,7 +671,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         // CRT and Win32 consumers through the original environment block.
         entries.push_back(L"ANDROID_ART_ROOT=."); entries.push_back(L"ANDROID_ROOT=.");
         entries.push_back(L"ANDROID_I18N_ROOT=i18n"); entries.push_back(L"ANDROID_TZDATA_ROOT=tzdata");
-        entries.push_back(L"ANDROID_DATA=../first"); entries.push_back(L"ICU_DATA=icu");
+        entries.push_back(L"ANDROID_DATA=" + android_data); entries.push_back(L"ICU_DATA=icu");
         if (resources) entries.push_back(L"ANDRODOS_FRAMEWORK_RESOURCES=1");
         if (compiled_test_mode) entries.push_back(L"ANDRODOS_COMPILED_TEST=1");
         if (app && boot_image_mode) entries.push_back(L"ANDRODOS_BOOT_IMAGE=1");
@@ -791,6 +781,50 @@ public:
 // The most a system app's log takes: it runs for as long as any app does, and
 // nobody reads it meanwhile. An app's has no limit.
 static uint64_t stream_limit = UINT64_MAX;
+// Where the time of an app's start goes: one line in its log, once its first
+// frame is there (or, without one, when it ends). Milliseconds only, no paths.
+class StartTimes {
+    using Clock = std::chrono::steady_clock;
+    std::mutex lock_;
+    std::vector<std::pair<const char*, int64_t>> stages_;
+    Clock::time_point begin_ = Clock::now();
+    int64_t before_ = 0;      // the engine's process until this began
+    int64_t child_ = -1;      // the app's process created
+    std::string kind_ = "per-run";
+    int64_t vm_ = -1, frame_ = -1;
+    bool printed_ = false;
+public:
+    StartTimes() {
+        FILETIME created{}, exited{}, kernel{}, user{}, at{};
+        if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return;
+        GetSystemTimeAsFileTime(&at);
+        const auto ticks = [](FILETIME t) { return static_cast<int64_t>((static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime); };
+        before_ = std::max<int64_t>(0, (ticks(at) - ticks(created)) / 10000);
+    }
+    int64_t now() const { return before_ + std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - begin_).count(); }
+    void stage(const char* name, int64_t milliseconds) { std::lock_guard<std::mutex> hold(lock_); stages_.emplace_back(name, milliseconds); }
+    void kind(const std::string& value) { std::lock_guard<std::mutex> hold(lock_); kind_ = value; }
+    void child_created() { std::lock_guard<std::mutex> hold(lock_); child_ = now(); }
+    void line(const std::string& text) {
+        std::lock_guard<std::mutex> hold(lock_);
+        if (vm_ < 0 && text.find("ANDRODOS_BOOT_IMAGE loaded=") != std::string::npos) vm_ = now();
+        if (frame_ < 0 && text.find("ANDRODOS_FIRST_FRAME ") != std::string::npos) frame_ = now();
+    }
+    // The app's process has its VM: whatever happens from here on is the app's own.
+    bool vm_started() { std::lock_guard<std::mutex> hold(lock_); return vm_ >= 0; }
+    void restart() { std::lock_guard<std::mutex> hold(lock_); child_ = vm_ = frame_ = -1; printed_ = false; stages_.emplace_back("retry", 1); }
+    // The line, once: when the first frame is there, or `last`.
+    std::string print(bool last) {
+        std::lock_guard<std::mutex> hold(lock_);
+        if (printed_ || (frame_ < 0 && !last)) return "";
+        printed_ = true;
+        std::string text = "ANDRODOS_START_TIMES runtime=" + kind_ + " engine_ms=" + std::to_string(before_);
+        for (const auto& [name, value] : stages_) text += std::string(" ") + name + (std::strcmp(name, "retry") ? "_ms=" : "=") + std::to_string(value);
+        text += " process_at_ms=" + std::to_string(child_) + " vm_at_ms=" + std::to_string(vm_) + " first_frame_at_ms=" + std::to_string(frame_) + "\n";
+        return text;
+    }
+};
+static std::unique_ptr<StartTimes> start_times;
 // Product run diagnostics: streamed to the controller's stderr as they come
 // (an interactive app runs for as long as the user keeps it open).
 class StreamDrain {
@@ -809,9 +843,11 @@ public:
                     if (stream_limit != UINT64_MAX) stream_limit -= n;
                 } else stream_limit = 0;
                 for (DWORD i = 0; i < n; ++i) {
-                    if (chunk[i] == '\n') { scan_placement(line); line.clear(); }
+                    if (chunk[i] == '\n') { scan_placement(line); if (start_times) start_times->line(line); line.clear(); }
                     else if (line.size() < 1024) line.push_back(chunk[i]);
                 }
+                // Between two lines of the app's.
+                if (start_times && chunk[n - 1] == '\n') { std::cerr << start_times->print(false); std::cerr.flush(); }
             }
             scan_placement(line);
         });
@@ -843,10 +879,19 @@ static uint64_t app_memory_limit_here() {
 }
 // The last run-app child's WebView job (webview_job.cpp), as JSON for the proof.
 static std::string last_webview = "null";
+// What a run from the shared copy of the runtime (engine/SHARED-RUNTIME.md) is told.
+struct SharedRun {
+    fs::path runtime;           // the copy: the app process's working directory
+    std::wstring android_data;  // the app's data, from there
+    std::wstring class_path;    // the guest name of the APK
+};
+// Windows' WebView2 runtime, looked for while the rest of a start goes on (its signature takes a while).
+static std::future<WebViewRuntime> webview_runtime;
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
-                             bool native_activity = false, bool java = false, bool app = false) {
+                             bool native_activity = false, bool java = false, bool app = false, const SharedRun* shared = nullptr) {
     if (app) java = true;
+    const auto runtime = shared ? shared->runtime : guest_file.parent_path();
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE raw_read = nullptr, raw_write = nullptr;
     require(CreatePipe(&raw_read, &raw_write, &inheritable, 4096) != FALSE, "Create report pipe");
@@ -870,15 +915,16 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
         JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
     limits.BasicLimitInformation.ActiveProcessLimit = 1;
-    const bool framework_probe = java && fs::is_regular_file(guest_file.parent_path() / L"boot/framework.jar");
-    const bool resources = framework_probe && fs::is_regular_file(guest_file.parent_path() / L"AndroDosFrameworkResources.dll");
+    const bool framework_probe = java && fs::is_regular_file(runtime / L"boot/framework.jar");
+    const bool resources = framework_probe && fs::is_regular_file(runtime / L"AndroDosFrameworkResources.dll");
     limits.ProcessMemoryLimit = app ? static_cast<SIZE_T>(app_memory_limit_here())
                                     : static_cast<SIZE_T>(framework_probe ? 512 : 256) * 1024 * 1024;
     require(SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)) != FALSE, "Set job limits");
     // run-app: one process until the app asks for WebView; then only the
     // verified WebView2 runtime may join its job (art/framework/WEBVIEW-HOST.md).
     std::unique_ptr<WebViewJob> webview;
-    if (app) { last_webview = "null"; webview = std::make_unique<WebViewJob>(job.get(), limits, profile ? sid_text(profile->sid) : std::wstring()); }
+    if (app) { last_webview = "null"; webview = std::make_unique<WebViewJob>(job.get(), limits, profile ? sid_text(profile->sid) : std::wstring(),
+        webview_runtime.valid() ? webview_runtime.get() : find_webview_runtime()); }
     // run-app: Windows' Open dialog for the app, shown by the engine as the
     // user (file_pick.cpp); own.parent_path() is the app's first\ folder.
     std::unique_ptr<FilePickBroker> picker;
@@ -929,15 +975,23 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (hub) { inherited.push_back(hub_link->from_hub_for_child()); inherited.push_back(hub_link->to_hub_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
-    BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};SID_AND_ATTRIBUTES internet_capability{};
+    BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};
+    std::vector<SID_AND_ATTRIBUTES> granted;
+    struct FreeSids { std::vector<PSID> sids; ~FreeSids() { for (auto sid : sids) LocalFree(sid); } } made_sids;
     if (profile) {
         capabilities.AppContainerSid = profile->sid;
         if (profile->internet) {
             DWORD sid_size = sizeof(internet_sid);
             require(CreateWellKnownSid(WinCapabilityInternetClientSid, nullptr, internet_sid, &sid_size) != FALSE, "Build internetClient capability");
-            internet_capability = {internet_sid, SE_GROUP_ENABLED};
-            capabilities.Capabilities = &internet_capability; capabilities.CapabilityCount = 1;
+            granted.push_back({internet_sid, SE_GROUP_ENABLED});
         }
+        if (shared) {  // reads the shared copy, whose ACL names no app
+            PSID reader = nullptr;
+            require(ConvertStringSidToSidW(runtime_capability_sid().c_str(), &reader) != FALSE, "Build the runtime capability");
+            made_sids.sids.push_back(reader);
+            granted.push_back({reader, SE_GROUP_ENABLED});
+        }
+        if (!granted.empty()) { capabilities.Capabilities = granted.data(); capabilities.CapabilityCount = static_cast<DWORD>(granted.size()); }
         require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &capabilities, sizeof(capabilities), nullptr, nullptr) != FALSE, "Set AppContainer capabilities");
     }
     const auto expected = profile ? sid_text(profile->sid) : L"";
@@ -947,6 +1001,8 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         {L"--unlisted-handle", std::to_wstring(reinterpret_cast<uintptr_t>(unlisted))}};
     for (const auto& [key, value] : values) command += L" " + key + L" " + quote(value);
     if (java) command += L" --report-handle " + std::to_wstring(reinterpret_cast<uintptr_t>(write.get()));
+    if (shared) command += L" --runtime " + quote(shared->runtime.wstring()) + L" --android-data " + quote(shared->android_data) +
+        L" --class-path " + quote(shared->class_path);
     std::vector<std::wstring> extra = webview ? webview->environment() : std::vector<std::wstring>{};
     if (picker) { const auto entries = picker->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (desktop) { const auto entries = desktop->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
@@ -954,7 +1010,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (microphone) { const auto entries = microphone->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (location) { const auto entries = location->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (hub) { const auto entries = hub_link->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
-    auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, extra);
+    auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, extra, shared ? shared->android_data : L"../first");
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = input.get(); startup.StartupInfo.hStdOutput = java ? output_write.get() : write.get(); startup.StartupInfo.hStdError = java ? error_write.get() : write.get();
@@ -965,6 +1021,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         env.data(), own.parent_path().c_str(), &startup.StartupInfo, &info) != FALSE, "Create isolated child");
     Handle process(info.hProcess), thread(info.hThread);
     write.reset(); input.reset(); error_write.reset(); output_write.reset();
+    if (app && start_times) start_times->child_created();
     if (hub) hub_link->started(info.dwProcessId);
     std::unique_ptr<ReportDrain<>> drain;
     std::unique_ptr<ReportDrain<4194304>> diagnostics;
@@ -1016,6 +1073,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         drain->finish();
         if (stream) stream->finish();
         // In the app's log, so a report of an app that ran out of memory shows it.
+        if (app && start_times) std::cerr << start_times->print(true);
         if (app)
             std::cerr << "ANDRODOS_APP_MEMORY limit_mb=" << limits.ProcessMemoryLimit / (1024 * 1024)
                       << " peak_mb=" << last_usage.peak_memory / (1024 * 1024)
@@ -1087,7 +1145,7 @@ static void stage_palette_component(const fs::path& source, const fs::path& dest
 // what they make, and only then stages the provider package for the app
 // (read-only, where the host package manager reads it), so the original
 // PackageParser reads the same v2-signed bytes the build verified.
-static void stage_provider_package(const fs::path& source, const fs::path& destination) {
+static void stage_provider_package(const fs::path& source, const fs::path& destination, std::ostream& log) {
     Handle input(CreateFileW(source.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
     if (!input) throw ElfError("Cannot open the WebView provider package");
@@ -1136,15 +1194,23 @@ static void stage_provider_package(const fs::path& source, const fs::path& desti
     std::ofstream staged(destination, std::ios::binary);
     staged.write(bytes.data() + at, static_cast<std::streamsize>(total));
     if (!staged) throw ElfError("Cannot stage the WebView provider package");
-    std::cerr << "ANDRODOS_WEBVIEW_PROVIDER_PACKAGE staged package=" << package << " records=" << records
+    log << "ANDRODOS_WEBVIEW_PROVIDER_PACKAGE staged package=" << package << " records=" << records
               << " bytes=" << total << " sha256=" << hex << "\n";
 }
 // The ART runtime, Framework and host services staged read-only for one
 // AppContainer SID (the fixture runner and run-app). Returns whether the
 // resource JNI provider was staged.
 static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, const std::wstring& user, const std::wstring& app,
-                              const std::wstring& framework_input, const std::string& framework_sha256) {
+                              const std::wstring& framework_input, const std::string& framework_sha256, std::ostream& log = std::cerr) {
     const bool framework_probe = !framework_input.empty();
+    // The files are copied side by side, once the folders are there (the end of this).
+    std::vector<std::function<void()>> copies;
+    const auto stage = [&](const fs::path& from, const fs::path& to, const std::string& kind, size_t maximum, const std::string* sha256 = nullptr) {
+        copies.push_back([=, &user, &app, pinned = sha256 ? *sha256 : std::string()] {
+            stage_palette_component(from, to, kind, maximum, pinned.empty() ? nullptr : &pinned);
+            set_acl(to, user, {app}, false, false);
+        });
+    };
     fs::create_directories(runtime / L"boot"); fs::create_directories(runtime / L"icu");
     fs::create_directories(runtime / L"i18n/etc/icu"); fs::create_directories(runtime / L"tzdata");
     for (const auto& directory : {runtime, runtime / L"boot", runtime / L"icu", runtime / L"i18n", runtime / L"i18n/etc", runtime / L"i18n/etc/icu", runtime / L"tzdata"})
@@ -1156,23 +1222,19 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         L"boot/core-oj.jar", L"boot/core-libart.jar", L"boot/okhttp.jar", L"boot/bouncycastle.jar",
         L"boot/apache-xml.jar", L"boot/core-icu4j.jar", L"boot/conscrypt.jar", L"icu/icudt76l.dat"};
     for (const auto& relative : files) {
-        stage_palette_component(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
-        set_acl(runtime / relative, user, {app}, false, false);
+        stage(source / relative, runtime / relative, "ART bootstrap", 64 * 1024 * 1024);
     }
     // ICU4J's original AndroidDataFiles loader uses the module layout, while
     // native ICU retains its existing pinned common-data path. Stage identical
     // verified source data for both consumers with read-only AppContainer ACLs.
-    stage_palette_component(source / L"icu/icudt76l.dat", runtime / L"i18n/etc/icu/icudt76l.dat", "ICU Java module data", 64 * 1024 * 1024);
-    set_acl(runtime / L"i18n/etc/icu/icudt76l.dat", user, {app}, false, false);
+    stage(source / L"icu/icudt76l.dat", runtime / L"i18n/etc/icu/icudt76l.dat", "ICU Java module data", 64 * 1024 * 1024);
     if (framework_probe) {
-        stage_palette_component(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
-        set_acl(runtime / L"boot/framework.jar", user, {app}, false, false);
+        stage(framework_input, runtime / L"boot/framework.jar", "Framework candidate", 128 * 1024 * 1024, &framework_sha256);
     }
     // Host services jar: source-built from art/framework/host, its hash checked by
     // the qualification script against the host build report before staging.
     if (framework_probe && fs::is_regular_file(source / L"boot/androdos-host.jar")) {
-        stage_palette_component(source / L"boot/androdos-host.jar", runtime / L"boot/androdos-host.jar", "AndroDos host services", 16 * 1024 * 1024);
-        set_acl(runtime / L"boot/androdos-host.jar", user, {app}, false, false);
+        stage(source / L"boot/androdos-host.jar", runtime / L"boot/androdos-host.jar", "AndroDos host services", 16 * 1024 * 1024);
     }
     // org.apache.http.legacy (scripts/apache-http-build.py): a shared library
     // of apps for API 27 and older and of those that name it, not a boot jar.
@@ -1180,15 +1242,13 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         for (const auto& directory : {runtime / L"system", runtime / L"system/framework"}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
-        stage_palette_component(source / L"boot/org.apache.http.legacy.jar", runtime / L"system/framework/org.apache.http.legacy.jar",
+        stage(source / L"boot/org.apache.http.legacy.jar", runtime / L"system/framework/org.apache.http.legacy.jar",
             "Apache HTTP library", 4 * 1024 * 1024);
-        set_acl(runtime / L"system/framework/org.apache.http.legacy.jar", user, {app}, false, false);
     }
     const bool resource_probe = framework_probe && fs::is_regular_file(source / L"AndroDosFrameworkResources.dll");
     if (resource_probe) {
         const auto destination = runtime / L"AndroDosFrameworkResources.dll";
-        stage_palette_component(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
-        set_acl(destination, user, {app}, false, false);
+        stage(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
     }
     // Android's trusted CA certificates (system/ca-certificates, pinned by
     // cacerts-inputs.lock.json), where Conscrypt reads them
@@ -1208,8 +1268,7 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
             if (!form || !item.is_regular_file() || item.is_symlink() || ++count > 512)
                 throw std::runtime_error("Unexpected CA certificate store entry");
             const auto target = runtime / L"system/etc/security/cacerts" / name;
-            stage_palette_component(item.path(), target, "CA certificate", 64 * 1024);
-            set_acl(target, user, {app}, false, false);
+            stage(item.path(), target, "CA certificate", 64 * 1024);
         }
     }
     // A5 GPU path (art/framework/GPU-HOST.md): ANGLE's libEGL and libGLESv2,
@@ -1217,49 +1276,42 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
     // loads them (only with ANDRODOS_GPU). They load D3D11/DXGI from System32.
     if (resource_probe && fs::is_regular_file(source / L"libEGL.dll") && fs::is_regular_file(source / L"libGLESv2.dll")) {
         for (const auto& relative : {L"libEGL.dll", L"libGLESv2.dll"}) {
-            stage_palette_component(source / relative, runtime / relative, "ANGLE", 32 * 1024 * 1024);
-            set_acl(runtime / relative, user, {app}, false, false);
+            stage(source / relative, runtime / relative, "ANGLE", 32 * 1024 * 1024);
         }
     }
     // Conscrypt's JNI (original BoringSSL and libjavacrypto, built by
     // scripts/conscrypt-windows-build.py): System.loadLibrary("javacrypto")
     // resolves to this file beside the engine.
     if (resource_probe && fs::is_regular_file(source / L"libjavacrypto.so")) {
-        stage_palette_component(source / L"libjavacrypto.so", runtime / L"libjavacrypto.so", "Conscrypt JNI", 64 * 1024 * 1024);
-        set_acl(runtime / L"libjavacrypto.so", user, {app}, false, false);
+        stage(source / L"libjavacrypto.so", runtime / L"libjavacrypto.so", "Conscrypt JNI", 64 * 1024 * 1024);
     }
     // The original framework-connectivity JNI (android.net.NetworkUtils, built
     // by scripts/connectivity-windows-build.py): System.loadLibrary(
     // "framework-connectivity-jni") resolves to this file beside the engine.
     if (resource_probe && fs::is_regular_file(source / L"libframework-connectivity-jni.so")) {
-        stage_palette_component(source / L"libframework-connectivity-jni.so", runtime / L"libframework-connectivity-jni.so", "Connectivity JNI", 16 * 1024 * 1024);
-        set_acl(runtime / L"libframework-connectivity-jni.so", user, {app}, false, false);
+        stage(source / L"libframework-connectivity-jni.so", runtime / L"libframework-connectivity-jni.so", "Connectivity JNI", 16 * 1024 * 1024);
     }
     // The media JNI (art/framework/MEDIA-HOST.md, milestone 2):
     // System.loadLibrary("media_jni") and ("soundpool") resolve to
     // libmedia_jni.so and libsoundpool.so beside the engine, which forward to
     // the media code of the resource provider.
     if (resource_probe && fs::is_regular_file(source / L"libmedia_jni.so")) {
-        stage_palette_component(source / L"libmedia_jni.so", runtime / L"libmedia_jni.so", "media JNI", 1024 * 1024);
-        set_acl(runtime / L"libmedia_jni.so", user, {app}, false, false);
+        stage(source / L"libmedia_jni.so", runtime / L"libmedia_jni.so", "media JNI", 1024 * 1024);
     }
     if (resource_probe && fs::is_regular_file(source / L"libsoundpool.so")) {
-        stage_palette_component(source / L"libsoundpool.so", runtime / L"libsoundpool.so", "SoundPool JNI", 1024 * 1024);
-        set_acl(runtime / L"libsoundpool.so", user, {app}, false, false);
+        stage(source / L"libsoundpool.so", runtime / L"libsoundpool.so", "SoundPool JNI", 1024 * 1024);
     }
     // System.loadLibrary("audioeffect_jni") (android.media.audiofx): forwards
     // to the audio runtime of the resource provider.
     if (resource_probe && fs::is_regular_file(source / L"libaudioeffect_jni.so")) {
-        stage_palette_component(source / L"libaudioeffect_jni.so", runtime / L"libaudioeffect_jni.so", "AudioEffect JNI", 1024 * 1024);
-        set_acl(runtime / L"libaudioeffect_jni.so", user, {app}, false, false);
+        stage(source / L"libaudioeffect_jni.so", runtime / L"libaudioeffect_jni.so", "AudioEffect JNI", 1024 * 1024);
     }
     // PDFium with the JNI of android.graphics.pdf (scripts/pdf-windows-build.py,
     // art/framework/PDF-HOST.md): System.loadLibrary("pdfclient") resolves to
     // this file beside the engine. It reads untrusted documents in the app's
     // own process, inside its AppContainer.
     if (resource_probe && fs::is_regular_file(source / L"libpdfclient.so")) {
-        stage_palette_component(source / L"libpdfclient.so", runtime / L"libpdfclient.so", "PDF JNI", 16 * 1024 * 1024);
-        set_acl(runtime / L"libpdfclient.so", user, {app}, false, false);
+        stage(source / L"libpdfclient.so", runtime / L"libpdfclient.so", "PDF JNI", 16 * 1024 * 1024);
     }
     // Explicit fixed-file mount for the trusted system-font diagnostic. No
     // directory traversal/copy or files chosen by untrusted APK metadata.
@@ -1274,8 +1326,7 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
             font_files.push_back(std::wstring(L"system/fonts/") + font + L"-OFL.txt");
         }
         for (const auto& relative : font_files) {
-            stage_palette_component(source / relative, runtime / relative, "system font profile", 16 * 1024 * 1024);
-            set_acl(runtime / relative, user, {app}, false, false);
+            stage(source / relative, runtime / relative, "system font profile", 16 * 1024 * 1024);
         }
     }
     // The WebView provider (art/framework/WEBVIEW-HOST.md), preinstalled as a
@@ -1292,13 +1343,12 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
                 runtime / L"system/app/AndroDosWebView/lib", runtime / L"system/app/AndroDosWebView/lib/x86_64"}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
-        stage_provider_package(source / L"system/app/AndroDosWebView/AndroDosWebView.adpkg", runtime / L"system/app/AndroDosWebView/AndroDosWebView.apk");
+        stage_provider_package(source / L"system/app/AndroDosWebView/AndroDosWebView.adpkg", runtime / L"system/app/AndroDosWebView/AndroDosWebView.apk", log);
         set_acl(runtime / L"system/app/AndroDosWebView/AndroDosWebView.apk", user, {app}, false, false);
         for (const auto& relative : {L"system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
                 L"system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt"}) {
             if (!fs::is_regular_file(source / relative)) continue;
-            stage_palette_component(source / relative, runtime / relative, "WebView provider", 16 * 1024 * 1024);
-            set_acl(runtime / relative, user, {app}, false, false);
+            stage(source / relative, runtime / relative, "WebView provider", 16 * 1024 * 1024);
         }
     }
     // The original bionic system libraries (built from AOSP source, compared
@@ -1336,9 +1386,9 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         for (const auto& directory : {runtime / L"system", runtime / L"system/lib64", (runtime / library.file).parent_path()}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
-        stage_palette_component(source / library.file, runtime / library.file, library.label, library.maximum, &pinned);
-        set_acl(runtime / library.file, user, {app}, false, false);
+        stage(source / library.file, runtime / library.file, library.label, library.maximum, &pinned);
     }
+    run_parallel(copies.size(), [&](size_t i) { copies[i](); });
     return resource_probe;
 }
 // A6 M-b (art/windows/A6-PERFORMANCE.md): the boot image dex2oat.exe compiled on
@@ -1399,10 +1449,10 @@ static std::string copy_with_sha256(const fs::path& source, const fs::path& dest
     return hex_digest(digest);
 }
 static bool stage_boot_image(const fs::path& source, const fs::path& runtime, const std::wstring& user, const std::wstring& app,
-                             const std::string& framework_sha256) {
+                             const std::string& framework_sha256, std::ostream& log = std::cerr) {
     const auto manifest_path = source / L"boot/boot-image.sha256";
     if (!fs::is_regular_file(manifest_path)) {
-        std::cerr << "ANDRODOS_BOOT_IMAGE_STAGE=absent\n";
+        log << "ANDRODOS_BOOT_IMAGE_STAGE=absent\n";
         return false;
     }
     const auto directory = runtime / L"boot/x86_64";
@@ -1434,6 +1484,8 @@ static bool stage_boot_image(const fs::path& source, const fs::path& runtime, co
         }
         fs::create_directories(directory);
         set_acl(directory, user, {app}, false, true);
+        struct File { std::wstring name; std::string sha256; uint64_t bytes; };
+        std::vector<File> files;
         uint64_t total = 0;
         size_t index = 1 + jars;
         for (size_t i = 0; i < jars; ++i) {
@@ -1449,20 +1501,23 @@ static bool stage_boot_image(const fs::path& source, const fs::path& runtime, co
                 const auto bytes_text = line.substr(5 + 64 + 1, space - (5 + 64 + 1));
                 if (bytes_text.empty() || bytes_text.size() > 10 || !std::all_of(bytes_text.begin(), bytes_text.end(), [](char c) { return c >= '0' && c <= '9'; }))
                     throw std::runtime_error("unexpected size in line " + std::to_string(index - 1));
-                const auto target = directory / (stem + extension);
-                uint64_t size = 0;
-                const auto digest = copy_with_sha256(source / L"boot/x86_64" / (stem + extension), target, 256ull << 20, &size);
-                set_acl(target, user, {app}, false, false);
-                if (digest != line.substr(5, 64) || size != std::stoull(bytes_text)) throw std::runtime_error("changed image file " + name);
-                total += size;
+                files.push_back({stem + extension, line.substr(5, 64), std::stoull(bytes_text)});
+                total += files.back().bytes;
             }
         }
-        std::cerr << "ANDRODOS_BOOT_IMAGE_STAGE=verified files=" << 3 * jars << " bytes=" << total << "\n";
+        run_parallel(files.size(), [&](size_t i) {
+            const auto target = directory / files[i].name;
+            uint64_t size = 0;
+            const auto digest = copy_with_sha256(source / L"boot/x86_64" / files[i].name, target, 256ull << 20, &size);
+            set_acl(target, user, {app}, false, false);
+            if (digest != files[i].sha256 || size != files[i].bytes) throw std::runtime_error("changed image file boot/x86_64/" + narrow(files[i].name));
+        });
+        log << "ANDRODOS_BOOT_IMAGE_STAGE=verified files=" << 3 * jars << " bytes=" << total << "\n";
         return true;
     } catch (const std::exception& error) {
         std::error_code ignored;
         fs::remove_all(directory, ignored);
-        std::cerr << "ANDRODOS_BOOT_IMAGE_STAGE=rejected " << error.what() << "\n";
+        log << "ANDRODOS_BOOT_IMAGE_STAGE=rejected " << error.what() << "\n";
         return false;
     }
 }
@@ -1596,7 +1651,7 @@ static SystemManifest read_system_manifest(const fs::path& folder, const std::st
     return manifest;
 }
 static size_t stage_system_apps(const fs::path& folder, const SystemManifest& manifest, const std::string& manifest_sha256, const fs::path& runtime,
-                                const std::wstring& user, const std::wstring& app) {
+                                const std::wstring& user, const std::wstring& app, std::ostream& log = std::cerr) {
     const auto system_root = runtime / L"system";
     if (!fs::is_directory(system_root)) { fs::create_directory(system_root); set_acl(system_root, user, {app}, false, true); }
     if (!manifest.users.empty()) {
@@ -1615,15 +1670,19 @@ static size_t stage_system_apps(const fs::path& folder, const SystemManifest& ma
             directory /= part;
             if (!fs::is_directory(directory)) { fs::create_directory(directory); set_acl(directory, user, {app}, false, true); }
         }
+        total += entry.bytes;
+    }
+    run_parallel(manifest.entries.size(), [&](size_t i) {
+        const auto& entry = manifest.entries[i];
+        const auto target = system_root / fs::path(widen(entry.path));
         uint64_t size = 0;
         const auto digest = copy_with_sha256(folder / fs::path(widen(entry.path)), target, entry.maximum, &size);
         set_acl(target, user, {app}, false, false);
         if (digest != entry.sha256 || size != entry.bytes) throw ElfError("Changed system apps file: " + entry.path);
-        total += size;
-    }
-    std::cerr << "ANDRODOS_SYSTEM_APPS_STAGED files=" << manifest.entries.size() << " bytes=" << total << " manifest=" << manifest_sha256;
-    if (!manifest.users.empty()) std::cerr << " users=" << manifest.users.size();
-    std::cerr << "\n";
+    });
+    log << "ANDRODOS_SYSTEM_APPS_STAGED files=" << manifest.entries.size() << " bytes=" << total << " manifest=" << manifest_sha256;
+    if (!manifest.users.empty()) log << " users=" << manifest.users.size();
+    log << "\n";
     return manifest.entries.size();
 }
 #endif
@@ -2226,12 +2285,51 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
 }
 
 #if !defined(ANDRODOS_ARM64)
+// The shared copy of the runtime (engine/SHARED-RUNTIME.md) for a run, or why there is none.
+struct SharedChoice { std::unique_ptr<SharedRuntime> runtime; std::string reason; };
+static SharedChoice choose_shared_runtime(const fs::path& source, const std::wstring& framework_input, const std::string& framework_sha256,
+                                          const std::wstring& system_apps, const SystemManifest& manifest, const std::string& system_apps_sha256,
+                                          const fs::path& data_root, const std::wstring& user) {
+    // Tests only: a run's own copy, as when no shared one can be made.
+    wchar_t off[2]{};
+    if (GetEnvironmentVariableW(L"ANDRODOS_SHARED_RUNTIME", off, 2) == 1 && off[0] == L'0') return {nullptr, "turned off"};
+    try {
+        // What the copy is made of. The installed files change with an update only, and then in size or time.
+        std::string text = "androdos-runtime 1\nengine " + copy_with_sha256(executable_path(), {}, 256ull << 20, nullptr) +
+            "\nframework " + framework_sha256 + "\nsystem " + system_apps_sha256 + "\n";
+        describe_folder(source, text);
+        if (!system_apps.empty()) { text += "system apps\n"; describe_folder(fs::absolute(system_apps), text); }
+        std::map<std::string, std::string> pins{{"boot/framework.jar", framework_sha256}};
+        for (const auto& entry : manifest.entries) pins["system/" + entry.path] = entry.sha256;
+        RuntimeCopyPlan plan;
+        plan.data_root = data_root;
+        plan.user = user;
+        plan.key = sha256_text(text);
+        plan.pinned = [pins](const std::string& file) { const auto at = pins.find(file); return at == pins.end() ? std::string() : at->second; };
+        plan.make = [&](const fs::path& folder) {
+            const auto& reader = runtime_capability_sid();
+            std::ostringstream log;
+            stage_art_runtime(source, folder, user, reader, framework_input, framework_sha256, log);
+            // An app may run without a boot image that was changed; a copy for every app is not made of it.
+            if (!stage_boot_image(source, folder, user, reader, framework_sha256, log) && log.str().find("ANDRODOS_BOOT_IMAGE_STAGE=rejected") != std::string::npos)
+                throw std::runtime_error("the boot image was refused");
+            if (!system_apps.empty()) stage_system_apps(fs::absolute(system_apps), manifest, system_apps_sha256, folder, user, reader, log);
+            std::vector<std::string> lines;
+            std::istringstream input(log.str());
+            for (std::string line; std::getline(input, line);) lines.push_back(line);
+            return lines;
+        };
+        return {std::make_unique<SharedRuntime>(plan), ""};
+    } catch (const std::exception& error) { return {nullptr, plain_reason(error)}; }
+}
 // `system_user`: 0 for an app; else the user of the system apps (from 1) whose
 // process this is, which the hub started as its `system_process`.
 static int run_profiled(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
                         const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id_input, bool internet,
                         const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256,
                         const std::wstring& window_mode, uint32_t system_user, uint32_t system_process) {
+    start_times = std::make_unique<StartTimes>();
+    struct EndTimes { ~EndTimes() { start_times.reset(); } } end_times;
     const auto manifest = system_apps.empty() ? SystemManifest{} : [&] {
         if (!fs::is_directory(system_apps)) throw ElfError("The system apps folder does not exist");
         return read_system_manifest(fs::absolute(system_apps), system_apps_sha256);
@@ -2250,6 +2348,7 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     if (framework_sha256.size() != 64 || !std::all_of(framework_sha256.begin(), framework_sha256.end(),
             [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }))
         throw ElfError("Expected the SHA256 of the audited Framework");
+    webview_runtime = std::async(std::launch::async, find_webview_runtime);
     const auto source = fs::absolute(runtime_input), data_root = fs::absolute(data_root_input);
     const auto apks = system_user ? std::vector<std::pair<fs::path, std::wstring>>{} : app_apks(apk_input, splits);
     fs::create_directories(data_root);
@@ -2285,43 +2384,82 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
         fs::create_directory(installed / app_id);
         set_acl(installed / app_id, user, {sid}, false, true);
     }
-    struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
-    stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
-    const bool boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
-    // System apps from a pinned folder (art/framework/SYSTEM-APPS.md), at /system.
-    const size_t system_files = system_apps.empty() ? 0 : stage_system_apps(fs::absolute(system_apps), manifest, system_apps_sha256, runtime, user, sid);
-    // The app's class path APK: base.apk (with no base.apk, the first APK:
-    // the original PackageManager refuses such a set before any app code runs).
-    const auto apk = runtime / L"app.apk";
-    if (system_user) {
-        // The system user's main package is installed from /system (HostActivityLauncher).
+    start_times->stage("prepare", start_times->now());
+    // The runtime: the copy all apps share, looked for and checked while the
+    // app's own APKs are copied. Without one: a copy of this run's own, below.
+    auto choosing = std::async(std::launch::async, [&] {
+        const auto begin = start_times->now();
+        auto choice = choose_shared_runtime(source, framework_input, framework_sha256, system_apps, manifest, system_apps_sha256, data_root, user);
+        start_times->stage("runtime", start_times->now() - begin);
+        return choice;
+    });
+    // The APKs at their guest paths, read-only (/data/app/<id>/base.apk, and
+    // split_*.apk beside it). With no base.apk, the first APK is the class
+    // path's: the original PackageManager refuses such a set before any app
+    // code runs.
+    const auto copying = start_times->now();
+    for (const auto& [from, name] : apks) {
+        const auto placed = installed / app_id / name;
+        stage_palette_component(from, placed, from == apks.front().first ? "app APK" : "split APK", 512 * 1024 * 1024);
+        set_acl(placed, user, {sid}, false, false);
+    }
+    start_times->stage("apks", start_times->now() - copying);
+    if (apks.size() > 1) std::cerr << "ANDRODOS_APP_APKS=" << apks.size() << "\n";
+    // The class path's APK: the app's first, or for a system user its main
+    // package's, installed from /system (HostActivityLauncher).
+    const auto class_path = [&] {
+        if (!system_user) return "/data/app/" + narrow(app_id) + "/" + narrow(apks.front().second);
         const auto first_package = std::find_if(manifest.packages.begin(), manifest.packages.end(), [&](const auto& p) { return p.user == system_user; });
         const auto entry = std::find_if(manifest.entries.begin(), manifest.entries.end(), [&](const auto& e) {
             return e.path.compare(0, first_package->directory.size() + 1, first_package->directory + "/") == 0; });
-        const auto staged = runtime / L"system" / fs::path(widen(entry->path));
-        if (!CreateHardLinkW(apk.c_str(), staged.c_str(), nullptr)) stage_palette_component(staged, apk, "system APK", 512 * 1024 * 1024);
-    } else stage_palette_component(apks.front().first, apk, "app APK", 512 * 1024 * 1024);
-    set_acl(apk, user, {sid}, false, false);
-    // The same file at the app's guest APK path: a hard link (no second copy),
-    // or a read-only copy where the volume has no hard links. Split APKs
-    // beside it, read-only (/data/app/<id>/split_*.apk).
-    for (size_t i = 0; i < apks.size(); ++i) {
-        const auto placed = installed / app_id / apks[i].second;
-        if (i == 0 && CreateHardLinkW(placed.c_str(), apk.c_str(), nullptr)) continue;
-        stage_palette_component(apks[i].first, placed, i == 0 ? "app APK" : "split APK", 512 * 1024 * 1024);
-        set_acl(placed, user, {sid}, false, false);
+        return "/system/" + entry->path;
+    }();
+    const auto apk_in = [&](const fs::path& folder) {
+        return system_user ? folder / fs::path(widen(class_path.substr(1))) : installed / app_id / apks.front().second;
+    };
+    bool boot_image = false;
+    const size_t system_files = manifest.entries.size();
+    struct RuntimeCopy { fs::path path; ~RuntimeCopy() { std::error_code error; fs::remove_all(path, error); } } copy{runtime};
+    const auto stage_own = [&] {
+        const auto begin = start_times->now();
+        stage_art_runtime(source, runtime, user, sid, framework_input, framework_sha256);
+        boot_image = stage_boot_image(source, runtime, user, sid, framework_sha256);
+        // System apps from a pinned folder (art/framework/SYSTEM-APPS.md), at /system.
+        if (!system_apps.empty()) stage_system_apps(fs::absolute(system_apps), manifest, system_apps_sha256, runtime, user, sid);
+        // The class path's APK beside the runtime: a hard link (no second copy),
+        // or a read-only copy where the volume has no hard links.
+        const auto apk = runtime / L"app.apk", placed = apk_in(runtime);
+        if (!CreateHardLinkW(apk.c_str(), placed.c_str(), nullptr)) stage_palette_component(placed, apk, "app APK", 512 * 1024 * 1024);
+        set_acl(apk, user, {sid}, false, false);
+        start_times->kind("per-run");
+        start_times->stage("own_runtime", start_times->now() - begin);
+    };
+    auto shared = choosing.get();
+    if (shared.runtime) {
+        for (const auto& line : shared.runtime->lines()) {
+            boot_image |= line.compare(0, 34, "ANDRODOS_BOOT_IMAGE_STAGE=verified") == 0;
+            std::cerr << line << "\n";
+        }
+        std::cerr << "ANDRODOS_RUNTIME_COPY shared=1 made=" << (shared.runtime->made() ? 1 : 0) << " files=" << shared.runtime->files()
+            << " bytes=" << shared.runtime->bytes();
+        if (!shared.runtime->refused().empty()) std::cerr << " replaced=\"" << shared.runtime->refused() << "\"";
+        std::cerr << "\n";
+        start_times->kind(shared.runtime->made() ? "made" : "shared");
+    } else {
+        std::cerr << "ANDRODOS_RUNTIME_COPY shared=0 reason=\"" << shared.reason << "\"\n";
+        stage_own();
     }
-    if (apks.size() > 1) std::cerr << "ANDRODOS_APP_APKS=" << apks.size() << "\n";
     // An isolation control: a file of the user's next to the app's data.
     const auto host = root / L"host-canary.txt";
     { std::ofstream file(host); file << "AndroDos host canary"; }
     set_acl(host, user, {}, false, false);
     std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
         << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
-    boot_image_mode = boot_image;
     struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); window_mode_value.clear(); hub_link.reset(); } } reset_boot_image_mode;
     app_id_mode = data_id;
-    if (!manifest.users.empty()) {
+    const auto connect_hub = [&] {
+        if (manifest.users.empty()) return;
+        const auto begin = start_times->now();
         const auto start_hub = [&] {
             fs::create_directories(system_folder(data_root));
             const auto log = system_folder(data_root) / L"hub.log";
@@ -2342,7 +2480,8 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
             std::cerr << "ANDRODOS_SYSTEM_HOST unavailable reason=\"" << error.what() << "\"\n";
         }
         if (system_user) stream_limit = 16u << 20;
-    }
+        start_times->stage("hub", start_times->now() - begin);
+    };
     // The window mode, with the placement the user gave the window in it on
     // an earlier run; the placement the app reports this run replaces it.
     const auto placement_file = root / L"window-placement.txt";
@@ -2355,7 +2494,33 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
         window_mode_value += L"," + std::to_wstring(saved.x) + L"," + std::to_wstring(saved.y) + L"," + std::to_wstring(saved.width) + L"," +
             std::to_wstring(saved.height) + L"," + std::to_wstring(saved.dpi);
     { std::lock_guard<std::mutex> hold(placement_lock); last_placement = {}; }
-    const auto report = run_child(runtime / L"AndroDos.Engine.exe", apk, data / L"own.txt", host, host, &profile, nullptr, false, true, true);
+    const auto run = [&] {
+        boot_image_mode = boot_image;
+        if (!shared.runtime)
+            return run_child(runtime / L"AndroDos.Engine.exe", runtime / L"app.apk", data / L"own.txt", host, host, &profile, nullptr, false, true, true);
+        const auto& folder = shared.runtime->folder();
+        // DATA_ROOT\.runtime\<copy>\runtime
+        const SharedRun from{folder, L"../../../" + (system_user ? system_folder(data_root).filename().wstring() + L"/" : std::wstring()) + app_id + L"/first",
+            widen(class_path)};
+        return run_child(folder / L"AndroDos.Engine.exe", apk_in(folder), data / L"own.txt", host, host, &profile, nullptr, false, true, true, &from);
+    };
+    connect_hub();
+    const auto report = [&] {
+        try { return run(); }
+        catch (const std::exception&) {
+            std::cerr << start_times->print(true);
+            // Once the VM ran, how it ended is the app's own doing.
+            if (!shared.runtime || start_times->vm_started()) throw;
+        }
+        std::cerr << "ANDRODOS_RUNTIME_COPY shared=0 reason=\"the app did not start from the shared copy\"\n";
+        shared.runtime.reset();
+        start_times->restart();
+        stage_own();
+        connect_hub();
+        return run();
+    }();
+    const bool from_shared = shared.runtime != nullptr;
+    shared.runtime.reset();
     WindowPlacement reported;
     { std::lock_guard<std::mutex> hold(placement_lock); reported = last_placement; }
     if (!window_mode.empty() && reported.valid) write_placement(placement_file, kept_mode, reported);
@@ -2382,9 +2547,11 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
         << ",\"system_processes\":" << manifest.users.size()
         << ",\"webview\":" << last_webview
         << ",\"boot_image\":" << (boot_image ? "true" : "false")
+        << ",\"runtime_shared\":" << (from_shared ? "true" : "false")
         << ",\"peak_memory_bytes\":" << last_usage.peak_memory << ",\"peak_working_set_bytes\":" << last_usage.peak_working_set
         << ",\"cpu_user_ms\":" << last_usage.cpu_user_ms
-        << ",\"cpu_kernel_ms\":" << last_usage.cpu_kernel_ms << ",\"wall_ms\":" << last_usage.wall_ms << "}\n";
+        << ",\"cpu_kernel_ms\":" << last_usage.cpu_kernel_ms << ",\"wall_ms\":" << last_usage.wall_ms << "}\n" << std::flush;
+    SharedRuntime::clean(data_root);  // what an update left, once no run uses it
     return passed ? 0 : 1;
 }
 #endif

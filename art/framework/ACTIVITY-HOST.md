@@ -268,8 +268,9 @@ those runs this section read "implemented, not yet qualified on Windows".
   `getFilesDir().getAbsolutePath()`, `getCanonicalPath()`) was the host path,
   with the Windows user's name in it (Markor's log on the owner's PC showed
   it). Now the app sees only guest paths: `sourceDir` and `publicSourceDir`
-  are `/data/app/<APP_ID>/base.apk` (the engine hard-links the staged APK to
-  `first/app/<APP_ID>/base.apk`, read-only for the app), `dataDir` is
+  are `/data/app/<APP_ID>/base.apk` (the engine stages the APK as
+  `first/app/<APP_ID>/base.apk`, read-only for the app; the runtime directory is
+  one for all apps, `engine/SHARED-RUNTIME.md`), `dataDir` is
   `/data/user/0/<APP_ID>` and `nativeLibraryDir` `/data/user/0/<APP_ID>/lib`;
   the shared storage stays `/storage/emulated/0` (`/data/media/0`). The
   engine passes the checked app id as `ANDRODOS_APP_ID`. Data an earlier
