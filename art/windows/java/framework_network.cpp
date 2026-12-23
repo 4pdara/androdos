@@ -127,9 +127,15 @@ void network_await(JNIEnv*, jclass, jint millis) {
     if (const HANDLE event = changed()) WaitForSingleObject(event, most); else Sleep(most);
 }
 
+// static void wake(): the thread in await returns now.
+void network_wake(JNIEnv*, jclass) {
+    if (const HANDLE event = changed()) SetEvent(event);
+}
+
 JNINativeMethod network_methods[] = {
     MAKE_JNI_NATIVE_METHOD("read", "([[B[[B)I", network_read),
     MAKE_JNI_NATIVE_METHOD("await", "(I)V", network_await),
+    MAKE_JNI_NATIVE_METHOD("wake", "()V", network_wake),
 };
 }  // namespace
 
