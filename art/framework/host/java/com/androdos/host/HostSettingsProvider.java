@@ -27,7 +27,11 @@ import java.util.TreeMap;
  * display brightness of def_screen_brightness (102 of 255) in manual mode
  * (def_screen_brightness_automatic_mode false). The brightness-reading apps
  * (Aves, through Flutter's screen brightness plugin) need it: an unset
- * screen_brightness throws SettingNotFoundException. An app may not write
+ * screen_brightness throws SettingNotFoundException. The same holds for what
+ * {@link #defaults} lists: the settings apps read most, whose getters throw or
+ * return null when they are unset. They say what is so here: no developer
+ * options and no adb, no airplane mode, a set-up device in ring mode without a
+ * battery saver. An app may not write
  * system settings through this path: {@code PUT_*} and {@code DELETE_*} are
  * refused.
  *
@@ -69,7 +73,29 @@ final class HostSettingsProvider extends ContentProvider {
         secure.put(android.provider.Settings.Secure.TTS_DEFAULT_SYNTH, HostTextToSpeech.PACKAGE);
         secure.put(android.provider.Settings.Secure.TTS_DEFAULT_RATE, "100");
         secure.put(android.provider.Settings.Secure.TTS_DEFAULT_PITCH, "100");
+        defaults(global, "adb_enabled", "0", "development_settings_enabled", "0", "airplane_mode_on", "0",
+                "airplane_mode_radios", "cell,bluetooth,uwb,wifi,wimax", "auto_time", "1", "auto_time_zone", "1", "wifi_on", "1",
+                "bluetooth_on", "0", "mobile_data", "0", "data_roaming", "0", "device_provisioned", "1", "device_name", "AndroDos",
+                "window_animation_scale", "1.0", "transition_animation_scale", "1.0", "animator_duration_scale", "1.0",
+                "mode_ringer", "2", "zen_mode", "0", "low_power", "0", "stay_on_while_plugged_in", "0",
+                "heads_up_notifications_enabled", "1", "always_finish_activities", "0", "wifi_sleep_policy", "2");
+        defaults(secure, "accessibility_enabled", "0", "touch_exploration_enabled", "0", "speak_password", "0",
+                "high_text_contrast_enabled", "0", "accessibility_display_inversion_enabled", "0",
+                "accessibility_display_daltonizer_enabled", "0", "user_setup_complete", "1", "install_non_market_apps", "1",
+                "long_press_timeout", "400", "multi_press_timeout", "300",
+                "navigation_mode", "0", "lock_screen_show_notifications", "1", "lock_screen_allow_private_notifications", "1",
+                "screensaver_enabled", "0", "mock_location", "0");
+        defaults(system, "accelerometer_rotation", "1", "user_rotation", "0", "font_scale", "1.0", "screen_off_timeout", "60000",
+                "haptic_feedback_enabled", "1", "vibrate_when_ringing", "0", "sound_effects_enabled", "0", "dtmf_tone", "0",
+                "lockscreen_sounds_enabled", "0", "show_password", "1",
+                "auto_caps", "1", "auto_punctuate", "1", "auto_replace", "1", "pointer_speed", "0");
         return true;
+    }
+
+    private static void defaults(Map<String, String> table, String... namesAndValues) {
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            table.put(namesAndValues[i], namesAndValues[i + 1]);
+        }
     }
 
     @Override
