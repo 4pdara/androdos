@@ -89,6 +89,31 @@ file is the app's own, where the app writes it.
   open to choice only for a device the app requests. `AndroDos.Cli device ID
   [microphone|location|camera allowed|denied|ask]` does the same.
 
+## Off the screen
+
+An app whose window is closed and that goes on (BACKGROUND-HOST.md), or whose
+window is minimised (WINDOW-HOST.md, "Minimising"), has less than the user's Yes
+gives. The engine decides it, where the devices are read (`device_usable`), and
+sees for itself whether the app is off the screen (`in_background`: it hid the
+app, or every window of the app is in the taskbar):
+
+- the camera gives no pictures; the preview goes on when the app is back;
+- the microphone and the location go on only when they were in use as the app
+  left (a call, a recording, navigation). Once such a use ends, or if there was
+  none, a new one is refused until the app is on the screen again. The microphone has
+  three seconds of grace, for an app that closes and opens it between two parts.
+
+Since Android 9 an app that is not visible loses the camera and the microphone,
+unless it runs a foreground service of that type. Here such a service changes
+nothing: only the app could tell the engine of it, and the engine does not take
+the app's word. So the microphone is kept for every use that had begun, and the
+camera for none: a video call goes on with its sound. A window behind another
+window is on the screen.
+
+The permission itself stays held, as on Android, so the app is not told of a No
+that the user never gave. An app whose location was refused so hears nothing
+until it asks again with its window open.
+
 ## Tests
 
 - `engine/tests/desktop_tests.cpp` (file and names), `tests/AndroDos.Tests`

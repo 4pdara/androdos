@@ -135,6 +135,8 @@ public sealed class AppPaths
     public string DeviceAccess(ManagedApp app) => Path.Combine(Data(app), "device-access.txt");
     /// <summary>The user's decision about the app's notifications (<see cref="AppNotifications"/>).</summary>
     public string Notifications(ManagedApp app) => Path.Combine(Data(app), "notifications.txt");
+    /// <summary>What the X of the app's window does (<see cref="AppBackground"/>).</summary>
+    public string Background(ManagedApp app) => Path.Combine(Data(app), "background.txt");
     /// <summary>The app's name and package for the engine's questions (<see cref="Core.DeviceAccess.WriteName"/>).</summary>
     public string EngineAppName(ManagedApp app) => Path.Combine(Data(app), "app-name.txt");
 }

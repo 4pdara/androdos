@@ -552,18 +552,6 @@ final class HostServiceRecords {
         }
     }
 
-    /** Whether a service of the app runs in the foreground. */
-    static boolean inForeground() {
-        synchronized (LOCK) {
-            for (Record r : records) {
-                if (r.foreground) {
-                    return true;
-                }
-            }
-            return false;
-        }
-    }
-
     /** startForeground and stopForeground (id 0), with the service's notification. */
     static void foreground(IBinder token, int id, Notification notification, int flags) {
         int before;

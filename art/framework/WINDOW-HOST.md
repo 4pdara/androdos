@@ -156,6 +156,12 @@ screen.
 Window size changes from the user (resize, maximize) come back as
 `IWindow.resized` with new frames, as on a device.
 
+The X (`WM_CLOSE`) ends the app, or hides its windows and leaves it running
+behind an icon in the notification area when its user chose that:
+[BACKGROUND-HOST.md](BACKGROUND-HOST.md). A click on Close in the bar of a
+full-screen window sends the same message, and so does the menu of the taskbar
+button of a minimised one.
+
 ## Frame clock
 
 `DisplayEventReceiver.nativeScheduleVsync` arms one vsync for the receiver's
@@ -275,8 +281,15 @@ minimising is what the Home button is on a phone:
   taskbar, the caption button, the system menu, Win+Down, Win+M, another program
   and `Activity.moveTaskToBack` alike. If the app has more than one desktop
   window they go and come together. The log says
-  `ANDRODOS_WINDOW_TASK=<minimized|shown>`. Anything else that takes the app off
-  the screen can call `desktopAway` as well.
+  `ANDRODOS_WINDOW_TASK=<minimized|shown>`.
+- **One state, two ways into it.** A task is on the screen, in the taskbar, or
+  hidden behind its icon in the notification area (`HostTask.Place`; for the
+  windows `TaskPlace` in framework_surface.cpp). For the app the last two are
+  the same: `HostTask.leave` stops the activities in both. The X of a window
+  that is in the taskbar only changes the place: no second `onStop`. Opened from
+  there the app is on the screen again and not minimised: one `onResume`.
+  A hidden task has no window that could be minimised, so `moveTaskToBack` and
+  what the desktop says of its windows change nothing.
 - A stopped activity's window goes when another activity covers it. One that
   stopped with the task keeps its window (`parked`), else it would have no
   taskbar button, with its last picture until the app draws again. The app's
@@ -284,15 +297,27 @@ minimising is what the Home button is on a phone:
 - `moveTaskToBack` minimises the window without `onUserLeaveHint`: the app
   decided, not the user. Called before there is a window, the first one opens
   minimised.
-- An activity that the app starts from there, an intent for one of its activities
-  and a click on its notification bring the window back. **Different from
-  Android 10 and later,** which refuses most starts from the background.
-- While it is minimised the process is not in the foreground for the app itself
-  (`HostProcessInfo`): `IMPORTANCE_FOREGROUND_SERVICE` with a service in the
-  foreground, else `IMPORTANCE_CACHED`. Nothing is killed or frozen: services,
-  threads and sound go on.
-- **Different from a phone:** an activity with `noHistory` stays;
-  `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)` is not sent; a change of density while
+- **What the app starts from there** waits in the task and is in front when the
+  user returns, once however often a `singleTop` or `singleTask` activity was
+  started. Android does this for an app on the Recents screen, which the taskbar
+  is here; it refuses a start only when the task is gone from there, as a hidden
+  app's is (BACKGROUND-HOST.md). It comes to the screen at once, and brings the
+  window back, for ten seconds after the app itself went (`moveTaskToBack`) or
+  the user clicked its notification, and when another process with a window
+  starts it. Android counts its ten seconds from the last activity that the app
+  opened or closed.
+- The process is not in the foreground for the app itself (`HostProcessInfo.state`,
+  for `getRunningAppProcesses`, `getMyMemoryState` and `getUidProcessState`):
+  a foreground service, a service, or a cached process. Nothing is killed or
+  frozen: services, threads and sound go on.
+- **Memory:** `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)` once the last activity
+  stopped, once per leaving, as Android does for every app whose screen is gone.
+  `TRIM_MEMORY_BACKGROUND` comes only to a hidden app: one in the taskbar is
+  likely to be back soon.
+- **Devices:** the camera gives no pictures; the microphone and the location go
+  on only when they were in use (DEVICE-ACCESS.md, "Off the screen").
+- **Different from a phone:** a minimised activity with `noHistory` stays, since its
+  window is what the user opens the app with (a hidden one ends); a change of density while
   minimised reaches the activity when it is shown again; the Home intent leaves
   the window where it is.
 

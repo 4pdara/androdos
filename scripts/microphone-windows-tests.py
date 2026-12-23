@@ -10,7 +10,8 @@ Runs:
   recording. The app asks, this script answers Yes, and then AudioRecord must
   give the tone exactly (16-bit, float, bytes; blocking and not), with its
   positions, timestamp and routed device, and MediaRecorder an AAC file (MP4
-  and 3GP) that decodes to the tone. The permission is taken back while the
+  and 3GP) that decodes to the tone. Its window is minimised while the app
+  records: the recording goes on (DEVICE-ACCESS.md). The permission is taken back while the
   app records: silence. The app is closed while it records: the engine must
   stop that recording, and every other one.
 - real: allowed before, without the tone: the PC's own microphone, or none (a
@@ -66,7 +67,10 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, failures):
                 need(dialogs.gone(box, 30), 'the question stayed open')
         need(wait(lambda: said('microphone_end') or not alive(), 240) and said('microphone_end'), 'the app did not finish its list')
         if name == 'tone' and alive():
-            need(said('silenced') is None, 'silence before the permission was taken back')
+            dialogs.user.ShowWindow(h, 6)  # SW_MINIMIZE
+            time.sleep(3)
+            need(dialogs.user.IsIconic(h) and said('silenced') is None, 'silence before the permission was taken back, or the window was not minimised')
+            dialogs.user.ShowWindow(h, 9)  # SW_RESTORE
             (home / 'device-access.txt').write_bytes(b'microphone=denied\n')  # as the manager writes it
             need(wait(lambda: said('silenced') or not alive(), 30) and said('silenced'), 'the recording went on after the permission was taken back')
         time.sleep(1)

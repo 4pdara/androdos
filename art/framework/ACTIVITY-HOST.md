@@ -456,6 +456,8 @@ those runs this section read "implemented, not yet qualified on Windows".
   receivers. See "What every phone answers" below for the sticky ones.
   The fixture requires `alarm=true main=true same=true creator=true`
   (run 47739414800, both hosts).
+  Alarms live as long as the app's process: they end with its window, or go on
+  in the background when its user chose that (BACKGROUND-HOST.md).
 - **AndroidKeyStore.** `HostKeystore` serves keystore2
   (`android.system.keystore2.IKeystoreService/default`) to the original
   AndroidKeyStore provider: per-app software keys (AES, HMAC, EC, RSA) with
@@ -578,8 +580,10 @@ An app's notifications are Windows notifications.
   sends `contentIntent` as SystemUI does (then `FLAG_AUTO_CANCEL`), or
   `deleteIntent`. `HostTask` delivers `onNewIntent` to a running activity by
   launch mode and flags; the app's own launch intent only brings it forward.
-  The app gets notifications only while it runs, and at its end they are gone:
-  nothing would answer a click.
+  The app gets notifications only while it runs (with a window, or in the
+  background: BACKGROUND-HOST.md), and at its end they are gone: nothing would
+  answer a click. A click on one of an app in the background brings its window
+  back.
 - **Permission.** As on Android: an app for API 32 or older may show them until
   its user says no; one for API 33 or newer asks (`POST_NOTIFICATIONS`), in the
   message box of DEVICE-ACCESS.md. The answer is kept in
@@ -695,7 +699,7 @@ nothing here answers for attestation or certification.
   `onRebind` when it asked for it.
 - **Jobs** (`HostJobScheduler`): run by latency, deadline, network, period and
   backoff, with work items, `cancel` and `onStopJob`. They live as long as the
-  process, also persisted ones (WorkManager schedules its own again at start).
+  process, in the background too (BACKGROUND-HOST.md), also persisted ones (WorkManager schedules its own again at start).
   Jobs for a content change or an idle device stay pending.
 - **Downloads** (`HostDownloadProvider`, authority `downloads`): the original
   `DownloadManager` over a list in the app's own data (`.androdos/downloads.db`),

@@ -351,7 +351,7 @@ void LocationBroker::serve() {
         if (changed && source) working = tell(*changed);
         if (fix && source) {
             last = GetTickCount64();
-            if (!device_allowed(home_, Device::Location)) {
+            if (!device_usable(home_, Device::Location, true)) {
                 close_source("refused");
                 working = tell(wire::kRefused);
             } else {
@@ -372,13 +372,14 @@ void LocationBroker::serve() {
             continue;
         }
         // Listen: opened anew, also with the same values, so that a first position comes at once.
+        const bool in_use = source != nullptr;
         source.reset();
         {
             std::lock_guard<std::mutex> hold(inbox_->lock);
             inbox_->fix.reset();  // of the one before
             inbox_->state.reset();
         }
-        if (!device_allowed(home_, Device::Location)) {
+        if (!device_usable(home_, Device::Location, in_use)) {
             working = tell(wire::kRefused);
             continue;
         }

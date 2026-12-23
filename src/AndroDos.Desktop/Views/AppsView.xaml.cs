@@ -130,6 +130,38 @@ public partial class AppsView : UserControl
         CrashBanner.Visibility = Visibility.Visible;
     }
 
+    /// <summary>The user opens or ends an app that runs in the background.</summary>
+    public event Action<ManagedApp>? BackgroundOpenRequested;
+    public event Action<ManagedApp>? BackgroundCloseRequested;
+
+    /// <summary>The badges of the apps that run, and the list of those in the background (without a window).</summary>
+    public void ShowRunning(Func<string, bool> runs, IReadOnlySet<string> background)
+    {
+        foreach (var item in allItems)
+        {
+            item.IsRunning = runs(item.App.Id);
+            item.InBackground = background.Contains(item.App.Id);
+        }
+        var listed = allItems.Where(x => x.InBackground).OrderBy(x => x.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // The same apps keep their row, and with it the focus.
+        if (BackgroundList.ItemsSource is not IEnumerable<AppCardItem> shown || !shown.SequenceEqual(listed)) BackgroundList.ItemsSource = listed;
+        BackgroundStrip.Visibility = listed.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>For the smoke run: the apps in the list of what runs in the background.</summary>
+    public string BackgroundText => BackgroundStrip.IsVisible ? string.Join(", ", BackgroundList.Items.OfType<AppCardItem>().Select(x => x.DisplayName)) : "";
+    public FrameworkElement BackgroundStripElement => BackgroundStrip;
+
+    private void BackgroundOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AppCardItem item) BackgroundOpenRequested?.Invoke(item.App);
+    }
+
+    private void BackgroundClose_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AppCardItem item) BackgroundCloseRequested?.Invoke(item.App);
+    }
+
     public void ClearCrashBanner()
     {
         crashedApp = null;

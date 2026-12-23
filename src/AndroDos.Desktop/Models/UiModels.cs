@@ -47,6 +47,7 @@ public enum StatusPillKind
     Broken,
     NotTested,
     Running,
+    Background,
     Info
 }
 
@@ -115,6 +116,7 @@ public sealed class AppCardItem : INotifyPropertyChanged
 {
     private bool isPinned;
     private bool isRunning;
+    private bool inBackground;
     private AppSort shownSort;
 
     public AppCardItem(
@@ -215,6 +217,25 @@ public sealed class AppCardItem : INotifyPropertyChanged
         }
     }
 
+    /// <summary>It runs and its window is closed.</summary>
+    public bool InBackground
+    {
+        get => inBackground;
+        set
+        {
+            if (inBackground == value) return;
+            inBackground = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(RunningKind));
+            OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(IconDetails));
+            OnPropertyChanged(nameof(IconToolTip));
+        }
+    }
+    public StatusPillKind RunningKind => InBackground ? StatusPillKind.Background : StatusPillKind.Running;
+    public string BackgroundRowName => Strings.BackgroundRowName(DisplayName);
+    public string CloseAutomationName => Strings.CloseNamed(DisplayName);
+
     public string OpenAutomationName => Strings.OpenNamed(DisplayName);
     public string DetailsAutomationName => Strings.DetailsNamed(DisplayName);
     public string ReportAutomationName => Strings.ReportNamed(DisplayName);
@@ -222,7 +243,7 @@ public sealed class AppCardItem : INotifyPropertyChanged
     /// <summary>The same when pinned: a screen reader adds "pressed" or "not pressed" by itself.</summary>
     public string PinAutomationName => Strings.PinNamed(DisplayName);
     /// <summary>What the card shows besides the name, for a screen reader that stands on it.</summary>
-    public string Details => string.Join(", ", new[] { IsRunning ? Strings.StatusRunning : "", StatusText, Strings.VersionNamed(VersionText), ApkSizeText, SortNote }.Where(x => x.Length > 0));
+    public string Details => string.Join(", ", new[] { !IsRunning ? "" : InBackground ? Strings.StatusInBackground : Strings.StatusRunning, StatusText, Strings.VersionNamed(VersionText), ApkSizeText, SortNote }.Where(x => x.Length > 0));
     /// <summary>The same for an app shown as an icon, where the pin has no button of its own.</summary>
     public string IconDetails => IsPinned ? Strings.PinnedNamed(Details) : Details;
     public string IconToolTip => DisplayName + "\n" + IconDetails;

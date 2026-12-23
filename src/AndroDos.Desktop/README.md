@@ -16,6 +16,7 @@ WPF desktop frontend (`net10.0-windows`) implementing the approved UI specificat
 | Order of the apps (name, installation date, last use, size) and the icon grid; the order itself is Core's `AppOrder.cs` | `Views/AppsView.Arrange.cs`, `Controls/AppIconList.cs`, `MainWindow.Arrange.cs` |
 | Install APK (3-step flow, pre-install signature verification, note for apps that run translated from ARM, invalid-signature error) | `Views/InstallApkView.xaml`, `Views/InstallApkView.xaml.cs` |
 | App Details (hero, compatibility status, permissions, per-app graphics, AppContainer folder, SHA-256) | `Views/AppDetailsView.xaml`, `Views/AppDetailsView.xaml.cs` |
+| What the X of an app's window does, the list of what runs in the background, Open and Close; the choice itself is Core's `AppBackground.cs` | `MainWindow.Background.cs`, `Views/AppsView.xaml`, `Views/AppDetailsView.xaml` |
 | Settings (engine bundle folder + inline validation, graphics, theme, storage, default permissions, language, updates, diagnostics, legal links) | `Views/SettingsView.xaml`, `Views/SettingsView.xaml.cs` |
 | First Run welcome screen | `Views/FirstRunView.xaml`, `Views/FirstRunView.xaml.cs` |
 | Report a Problem dialog (per-item checkboxes, live cleaned preview from Core's `ProblemReport`, privacy policy link, local ZIP save; never uploads) | `Dialogs/ReportProblemDialog.xaml`, `Dialogs/ReportProblemDialog.xaml.cs`, `Services/ProblemReportPreviewBuilder.cs` |

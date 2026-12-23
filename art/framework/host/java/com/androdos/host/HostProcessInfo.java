@@ -40,18 +40,24 @@ final class HostProcessInfo {
             out.processName = app.processName != null ? app.processName : app.packageName;
             out.pkgList = new String[] {app.packageName};
         }
-        out.importance = ActivityManager.RunningAppProcessInfo.procStateToImportance(state());
+        int state = state();
+        out.importance = ActivityManager.RunningAppProcessInfo.procStateToImportance(state);
         out.importanceReasonCode = ActivityManager.RunningAppProcessInfo.REASON_UNKNOWN;
-        out.processState = state();
-        out.isFocused = !HostTask.inBack();
+        out.processState = state;
+        out.isFocused = state == ActivityManager.PROCESS_STATE_TOP;
         out.flags = ActivityManager.RunningAppProcessInfo.FLAG_HAS_ACTIVITIES;
     }
 
-    /** The app's process state (ActivityManager.PROCESS_STATE_*). */
+    /** ActivityManager's PROCESS_STATE_ of the app: on the screen, or what keeps it when it is minimised or hidden. */
     static int state() {
-        return !HostTask.inBack() ? ActivityManager.PROCESS_STATE_TOP
-                : HostServiceRecords.inForeground() ? ActivityManager.PROCESS_STATE_FOREGROUND_SERVICE
-                : ActivityManager.PROCESS_STATE_LAST_ACTIVITY;
+        if (!HostTask.inBack()) {
+            return ActivityManager.PROCESS_STATE_TOP;
+        }
+        int state = ActivityManager.PROCESS_STATE_LAST_ACTIVITY;
+        for (ActivityManager.RunningServiceInfo service : HostServiceRecords.describe(Integer.MAX_VALUE)) {
+            state = Math.min(state, service.foreground ? ActivityManager.PROCESS_STATE_FOREGROUND_SERVICE : ActivityManager.PROCESS_STATE_SERVICE);
+        }
+        return state;
     }
 
     /** The memory /proc/meminfo tells of. */

@@ -19,9 +19,9 @@ import java.util.List;
 
 /**
  * Host side of {@code IAlarmManager} ({@code alarm}). Alarms are kept while
- * the app's process runs (AndroDos runs an app while its window is open, so
- * an alarm outlives neither; as after a force stop, the app sets them again
- * on its next start). Every alarm is delivered exactly at its time on the
+ * the app's process runs: while its window is open, and after that when its
+ * user keeps it in the background ({@link HostBackground}); as after a force
+ * stop, the app sets them again on its next start. Every alarm is delivered exactly at its time on the
  * main thread: through its listener ({@code OnAlarmListener}) or by sending
  * its pending intent ({@link HostBroadcasts}); repeating alarms repeat at
  * their interval. Setting an alarm for the same pending intent or listener

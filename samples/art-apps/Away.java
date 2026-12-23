@@ -4,7 +4,9 @@ package com.androdos.appsfixture;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Application;
+import android.content.ComponentCallbacks2;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -19,7 +21,8 @@ import android.widget.TextView;
  * by scripts/apps-windows-tests.py. "life" is what its activities were told so
  * far, "drawn" how often the first one drew again after it was resumed. Keys: M
  * moves the task to the back, N does and opens a see-through screen from there
- * two seconds later, O opens it now. Back is counted ("backs").
+ * two seconds later, L opens it in two seconds, O now. Back is counted
+ * ("backs"), and onTrimMemory's levels are in "trims".
  */
 public final class Away {
     private static final StringBuilder life = new StringBuilder();
@@ -27,6 +30,7 @@ public final class Away {
     private static boolean draws;
     private static int drawn;
     private static int backs;
+    private static String trims = "";
 
     private Away() {}
 
@@ -66,6 +70,14 @@ public final class Away {
             @Override public void onActivitySaveInstanceState(Activity a, Bundle state) {}
             @Override public void onActivityDestroyed(Activity a) { told(a, "destroy"); }
         });
+        activity.getApplication().registerComponentCallbacks(new ComponentCallbacks2() {
+            @Override public void onTrimMemory(int level) {
+                trims += (trims.isEmpty() ? "" : ",") + level;
+                AppsActivity.record(activity, "trims", trims);
+            }
+            @Override public void onConfigurationChanged(Configuration now) {}
+            @Override public void onLowMemory() {}
+        });
         TextView view = new TextView(activity) {
             @Override protected void onDraw(Canvas canvas) {
                 super.onDraw(canvas);
@@ -91,12 +103,12 @@ public final class Away {
                 if (code == KeyEvent.KEYCODE_M || code == KeyEvent.KEYCODE_N) {
                     AppsActivity.record(activity, "moved", String.valueOf(activity.moveTaskToBack(true)));
                 }
-                if (code == KeyEvent.KEYCODE_N || code == KeyEvent.KEYCODE_O) {
+                if (code == KeyEvent.KEYCODE_N || code == KeyEvent.KEYCODE_L || code == KeyEvent.KEYCODE_O) {
                     main.postDelayed(new Runnable() {
                         @Override public void run() {
                             activity.startActivity(new Intent(activity, Over.class));
                         }
-                    }, code == KeyEvent.KEYCODE_N ? 2000 : 0);
+                    }, code == KeyEvent.KEYCODE_O ? 0 : 2000);
                 }
                 AppsActivity.record(activity, "key", String.valueOf(code));
                 return false;

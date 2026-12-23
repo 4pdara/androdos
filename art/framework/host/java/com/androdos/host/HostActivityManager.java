@@ -353,7 +353,7 @@ public final class HostActivityManager extends IActivityManager.Default {
         return HostServiceRecords.describe(maxNum);
     }
 
-    /** For the app itself (HostProcessInfo.state). */
+    /** For the app itself ({@link HostProcessInfo#state}). */
     @Override
     public int getUidProcessState(int uid, String callingPackage) {
         return HostPermissions.ownUid(uid) ? HostProcessInfo.state() : android.app.ActivityManager.PROCESS_STATE_NONEXISTENT;

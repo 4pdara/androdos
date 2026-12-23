@@ -654,6 +654,47 @@
         </StackPanel>
       </Border>
 
+      <!-- What the X of the app's window does (the engine reads it at each closing), and Close while it is in the background -->
+      <Border x:Name="BackgroundCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{l:Text BackgroundTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{l:Text KeepRunning}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <CheckBox x:Name="KeepRunningSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="KeepRunningSwitch_Changed"
+                      Unchecked="KeepRunningSwitch_Changed"
+                      AutomationProperties.AutomationId="DetailsKeepRunning"
+                      AutomationProperties.Name="{l:Text KeepRunning}"
+                      AutomationProperties.HelpText="{l:Text KeepRunningHelp}" />
+          </Grid>
+          <TextBlock x:Name="KeepRunningText"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,6,0,0"
+                     controls:Announcer.Live="Polite" />
+          <Grid x:Name="BackgroundNowRow" Visibility="Collapsed" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <controls:StatusPill Kind="Background" HorizontalAlignment="Left" />
+            <Button x:Name="BackgroundCloseButton"
+                    Grid.Column="1"
+                    Content="{l:Text Close}"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Click="BackgroundClose_Click"
+                    AutomationProperties.AutomationId="DetailsBackgroundClose" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- Sandbox, Storage & Signature Technical Details -->
       <Border Style="{StaticResource CardBorderStyle}">
         <StackPanel>

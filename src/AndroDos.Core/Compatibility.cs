@@ -332,6 +332,8 @@ public static class CrashSummary
 public static class LaunchOutcomes
 {
     public const string FirstFrameLine = "ANDRODOS_FIRST_FRAME";
+    /// <summary>A run that found the app running and opened its window (engine/src/sandbox.cpp, AppRun).</summary>
+    public const string OpenedRunningLine = "ANDRODOS_APP_RUN=opened the running app";
 
     public static LaunchOutcome Read(AppPaths paths, string log, int exitCode)
     {
@@ -342,7 +344,7 @@ public static class LaunchOutcomes
             if (!File.Exists(stderr) || new FileInfo(stderr).Length == 0) return LaunchOutcome.Unknown;
             using var reader = new StreamReader(new FileStream(stderr, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
             while (reader.ReadLine() is { } line)
-                if (line.Contains(FirstFrameLine, StringComparison.Ordinal)) return LaunchOutcome.Ran;
+                if (line.Contains(FirstFrameLine, StringComparison.Ordinal) || line.StartsWith(OpenedRunningLine, StringComparison.Ordinal)) return LaunchOutcome.Ran;
             return LaunchOutcome.NoWindow;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return LaunchOutcome.Unknown; }

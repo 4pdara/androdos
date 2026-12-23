@@ -59,6 +59,7 @@ bool AndroDosInputSendFocus(AndroDosInputTarget*,bool);
 bool AndroDosInputSendMouse(AndroDosInputTarget*,int32_t,int32_t,int64_t,int64_t,float,float,float,float);
 bool AndroDosInputSendKey(AndroDosInputTarget*,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t);
 int64_t AndroDosUptimeNanos();
+bool AndroDosWindowThreadPost(void (*fn)(void*),void* arg);
 // A5 GPU presentation (art/framework/GPU-HOST.md), provided by the resource
 // module (gpu_present.cpp) when ANDRODOS_GPU is set: each window's frames go
 // through an EGLSurface over its HWND (ANGLE, Direct3D 11) instead of GDI.
@@ -1717,9 +1718,16 @@ void client_resized(HWND window,int width,int height) {
 }
 // Minimising (WINDOW-HOST.md "Minimising"): the app is one task, so its windows
 // are minimised and shown again together, and the task pauses and stops, or
-// resumes, with them (HostWindowSession.desktopAway). task_away: they are, or
-// the app asked for it before it had a window.
-std::atomic<bool> task_away{false};
+// resumes, with them (HostWindowSession.desktopAway). kTaskMinimized: they are, or
+// the app asked for it before it had a window. kTaskHidden: the app is in the
+// background (BACKGROUND-HOST.md, compositor_background) and none is on the
+// screen or in the taskbar; its windows are then neither minimised nor shown.
+enum TaskPlace{kTaskShown,kTaskMinimized,kTaskHidden};
+std::atomic<int> task_place{kTaskShown};
+bool place_task(bool away) {
+    for(int now=task_place.load();now!=kTaskHidden;)if(task_place.compare_exchange_weak(now,away?kTaskMinimized:kTaskShown))return true;
+    return false;
+}
 void report_away(bool away) {
     static bool reported=false;  // window thread
     if(reported==away || !vm || !session_class || !session_away)return;
@@ -1733,7 +1741,7 @@ void report_away(bool away) {
 }
 // Every window on the screen (or in the taskbar) becomes what the task is.
 void follow_task(HWND first,bool away) {
-    task_away=away;
+    if(!place_task(away))return;
     std::vector<HWND> windows{first};
     for(HWND next=GetWindow(first,GW_HWNDFIRST);next;next=GetWindow(next,GW_HWNDNEXT))if(next!=first && entry_of(next))windows.push_back(next);
     for(HWND window:windows)
@@ -1741,9 +1749,9 @@ void follow_task(HWND first,bool away) {
 }
 // WM_SIZE: the user, the desktop or follow_task minimised a window or showed it again.
 void task_sized(HWND window,bool minimized) {
-    if(!IsWindowVisible(window))return;
+    if(!IsWindowVisible(window) || task_place.load()==kTaskHidden)return;
     if(auto* entry=entry_of(window);entry && minimized)androdos_bar::close(entry->full_screen_bar);
-    if(task_away.load()!=minimized)follow_task(window,minimized);
+    if((task_place.load()==kTaskMinimized)!=minimized)follow_task(window,minimized);
     report_away(minimized);
 }
 // Per-monitor DPI awareness (v2) and the window's desktop identity. The
@@ -2402,16 +2410,58 @@ void release_web_views(HWND window) {
     }
     for(HWND host:hosts)SendMessageW(host,WM_APP+41,0,0);
 }
+// An app in the background (art/framework/BACKGROUND-HOST.md) has no window on the screen, whatever its
+// layers do. Its windows stay, hidden, as those of a minimised app do, and come back as they were, in front:
+// the engine let this process take the foreground when the user opened the app. If none is left, the
+// next one comes where the last one was.
+std::atomic<bool> comes_forward{false};
+bool was_maximized=false;  // window thread
+void leave_screen(void*) {
+    std::vector<HWND> shown;
+    for(auto& entry:windows_on_thread()) {
+        androdos_bar::close(entry.full_screen_bar);
+        if(IsWindowVisible(entry.window))shown.push_back(entry.window);
+    }
+    OwnPositioning own;
+    for(HWND window:shown) {
+        WINDOWPLACEMENT placement{};placement.length=sizeof(placement);
+        was_maximized=IsZoomed(window) || (IsIconic(window) && GetWindowPlacement(window,&placement) && (placement.flags&WPF_RESTORETOMAXIMIZED));
+        RECT outer{};
+        if(!was_maximized && !IsIconic(window) && GetWindowRect(window,&outer)) {
+            std::lock_guard<std::mutex> hold(plan_lock);
+            if(!window_plan.fullscreen){window_plan.placed=true;window_plan.x=outer.left;window_plan.y=outer.top;}
+        }
+        ShowWindow(window,SW_HIDE);
+    }
+}
+bool layer_shown(HWND window) {
+    auto layer=layer_of(window);if(!layer)return false;
+    std::lock_guard<std::mutex> hold(compositor);return !(layer->state_flags&kHidden) && layer->buffer;
+}
+void return_to_screen(void*) {
+    std::vector<HWND> windows;
+    for(const auto& entry:windows_on_thread())if(!IsWindowVisible(entry.window) && layer_shown(entry.window))windows.push_back(entry.window);
+    OwnPositioning own;
+    for(HWND window:windows)ShowWindow(window,IsIconic(window)?SW_RESTORE:IsZoomed(window)?SW_SHOWMAXIMIZED:SW_SHOW);
+    if(!windows.empty() && comes_forward.exchange(false))SetForegroundWindow(windows.back());
+    report_away(false);  // the host knows; the next time is told again
+}
+bool show_returning(HWND window) {
+    if(!comes_forward.exchange(false))return false;
+    ShowWindow(window,was_maximized?SW_SHOWMAXIMIZED:SW_SHOWNORMAL);SetForegroundWindow(window);
+    return true;
+}
 LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
     case kFrameMessage:{
         // Shown while the layer is shown and has a buffer (the window manager
         // shows the layer once the window has drawn), hidden otherwise.
-        auto layer=layer_of(window);bool visible=false;
-        if(layer){std::lock_guard<std::mutex> hold(compositor);visible=!(layer->state_flags&kHidden) && layer->buffer;}
+        const int place=task_place.load();
+        const bool visible=place!=kTaskHidden && layer_shown(window);
         OwnPositioning own;  // showing is not a move
         if(visible && !IsWindowVisible(window)) {
-            ShowWindow(window,task_away.load()?SW_SHOWMINNOACTIVE:SW_SHOWNOACTIVATE);
+            if(place==kTaskMinimized)ShowWindow(window,SW_SHOWMINNOACTIVE);
+            else if(!show_returning(window))ShowWindow(window,SW_SHOWNOACTIVATE);
             // A system app's screen (UIDs below the apps' 10600, engine/src/sandbox.cpp): the app that
             // opened it allowed it to come forward (HostDesktop.allowForeground). Else Windows refuses.
             if(AndroDosAppUid()>=10500 && AndroDosAppUid()<10600)SetForegroundWindow(window);
@@ -2925,7 +2975,7 @@ jboolean compositor_navigate(JNIEnv*,jclass,jlong window,jboolean forward) {
 }
 // HostCompositor.minimize: the app's windows go to the taskbar, or come back (follow_task).
 void compositor_minimize(JNIEnv* env,jclass,jobject surface_control,jboolean away) {
-    task_away=away!=JNI_FALSE;
+    if(!place_task(away!=JNI_FALSE))return;
     if(!surface_control)return;  // none yet: the first one is shown that way
     auto* layer=layer_from_java(env,surface_control);if(!layer)return;
     if(HWND window=layer->state->window.load())PostMessageW(window,kTaskMessage,away,0);
@@ -3010,7 +3060,14 @@ jlongArray compositor_input_counts(JNIEnv* env,jclass,jobject surface_control) {
     auto result=env->NewLongArray(3);if(result)env->SetLongArrayRegion(result,0,3,values);
     return result;
 }
+// HostCompositor.background: the app's windows leave the screen, or may come back.
+void compositor_background(JNIEnv*,jclass,jboolean on) {
+    comes_forward=!on;
+    task_place=on?kTaskHidden:kTaskShown;
+    AndroDosWindowThreadPost(on?leave_screen:return_to_screen,nullptr);
+}
 JNINativeMethod compositor_methods[]={
+    MAKE_JNI_NATIVE_METHOD("background","(Z)V",compositor_background),
     MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
     MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
     MAKE_JNI_NATIVE_METHOD("setIdentity","(Landroid/view/SurfaceControl;Ljava/lang/String;[II[II)Z",compositor_set_identity),
