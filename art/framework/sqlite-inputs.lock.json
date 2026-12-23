@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Original SQLite and its Framework JNI (A3 data persistence); a source snapshot is not build or runtime proof.",
+  "purpose": "Original SQLite and its Framework JNI (A3 data persistence), and the small core/jni units compiled beside it (windows-core-jni.patch); a source snapshot is not build or runtime proof.",
   "archives": [
     {
       "project": "platform/external/sqlite",
@@ -97,6 +97,38 @@
       "destination": "frameworks/base/core/jni/include/android_runtime/Log.h",
       "bytes": 1369,
       "sha256": "3be76ba0ce72021a2f06a9af20200d92bc5093a9bd38f0893913bff5fe4d1b48"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_content_res_ObbScanner.cpp",
+      "destination": "frameworks/base/core/jni/android_content_res_ObbScanner.cpp",
+      "bytes": 3296,
+      "sha256": "d97fcd79fc4cec066343e773229cee83ad99ea99b90c1e72d631068b07d5c115"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_text_AndroidCharacter.cpp",
+      "destination": "frameworks/base/core/jni/android_text_AndroidCharacter.cpp",
+      "bytes": 7291,
+      "sha256": "bc4c6d6cc3f1ff4fb10c875835200668c4a8a5b9872a16951077a66c984b9506"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/android_util_CharsetUtils.cpp",
+      "destination": "frameworks/base/core/jni/android_util_CharsetUtils.cpp",
+      "bytes": 2640,
+      "sha256": "0eadd36c6991d684811ef5f276c7b39003a71f25eb45e8f863cd093397a86270"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "core/jni/com_android_internal_util_ArrayUtils.cpp",
+      "destination": "frameworks/base/core/jni/com_android_internal_util_ArrayUtils.cpp",
+      "bytes": 4335,
+      "sha256": "31904768ef5e7b14d4ddf89623b385234c2caf6042c9918ad253ca611c4ba6bf"
     }
   ]
 }

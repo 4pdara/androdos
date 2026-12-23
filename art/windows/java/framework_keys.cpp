@@ -7,8 +7,7 @@
 // literals with escapes, none, fallback and replace), behaviors searched
 // newest first with matchesMetaState's exact CTRL/ALT/META rule, the default
 // number property, getMatch, findKey for getEvents, and overlays. Maps come
-// from .kcm text (the host loads the original Virtual.kcm); they are not
-// parceled yet (the Parcel natives stay unregistered).
+// from .kcm text (the host loads the original Virtual.kcm).
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -20,6 +19,7 @@
 #include <new>
 #include <string>
 #include <vector>
+#include "framework_parcel.h"
 
 int64_t AndroDosUptimeNanos();
 namespace androdos::input {int32_t next_event_id();}
@@ -315,7 +315,35 @@ void apply_overlay(JNIEnv* env,jclass,jlong ptr,jstring,jstring contents) {
     if(!p->map){p->map=std::make_unique<Map>();p->map->type=kFull;}
     for(auto& [code,key]:overlay.keys)p->map->keys[code]=key;
 }
+// Parcels: the device, and its map as numbers (the byte layout is this engine's).
+void write_map(JNIEnv* env,jclass,jlong ptr,jobject parcel) {
+    androdos_parcel::Data data(env,parcel);if(!data)return;
+    const auto* p=peer(ptr);const Map* map=p?p->map.get():nullptr;
+    const int32_t head[]={p?p->device:0,map?1:0,map?map->type:0,map?static_cast<int32_t>(map->keys.size()):0};data.write(head);
+    if(map)for(const auto& [code,key]:map->keys) {
+        const int32_t numbers[]={code,key.label,key.number,static_cast<int32_t>(key.behaviors.size())};data.write(numbers);
+        for(const auto& b:key.behaviors){const int32_t values[]={b.meta,b.character,b.fallback,b.replacement};data.write(values);}
+    }
+}
+jlong read_map(JNIEnv* env,jclass,jobject parcel) {
+    androdos_parcel::Data data(env,parcel);int32_t head[4]{};if(!data || !data.read(head))return 0;
+    auto p=std::make_unique<Peer>();p->device=head[0];
+    if(head[1]) {
+        p->map=std::make_unique<Map>();p->map->type=head[2];
+        for(int32_t i=0;i<head[3];++i) {
+            int32_t numbers[4]{};if(!data.read(numbers))return 0;
+            auto& key=p->map->keys[numbers[0]];key.label=static_cast<char16_t>(numbers[1]);key.number=static_cast<char16_t>(numbers[2]);
+            for(int32_t j=0;j<numbers[3];++j) {
+                int32_t values[4]{};if(!data.read(values))return 0;
+                key.behaviors.push_back({values[0],static_cast<char16_t>(values[1]),values[2],values[3]});
+            }
+        }
+    }
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(p.release()));
+}
 JNINativeMethod map_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeWriteToParcel","(JLandroid/os/Parcel;)V",write_map),
+    MAKE_JNI_NATIVE_METHOD("nativeReadFromParcel","(Landroid/os/Parcel;)J",read_map),
     MAKE_JNI_NATIVE_METHOD("nativeObtainEmptyKeyCharacterMap","(I)Landroid/view/KeyCharacterMap;",obtain_empty),
     MAKE_JNI_NATIVE_METHOD("nativeDispose","(J)V",dispose),
     MAKE_JNI_NATIVE_METHOD("nativeGetCharacter","(JII)C",get_character),

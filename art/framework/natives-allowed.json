@@ -1,0 +1,870 @@
+{
+ "missing": [
+  {
+   "class": "com/android/server/*",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/graphics/GraphicsStatsService",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/hardware/SerialPort",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/hardware/location/ActivityRecognitionHardware",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/hardware/radio/RadioManager",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/os/UEventObserver",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/os/storage/StorageManager",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/service/dataloader/DataLoaderService",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/view/InputEventSender",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/view/CompositionSamplingListener",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/view/TunnelModeEnabledListener",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/view/SurfaceControlActivePictureListener",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/view/SurfaceControlHdrLayerInfoListener",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/window/ScreenCapture",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/window/WindowInfosListener",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "com/android/internal/content/F2fsUtils",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "com/android/internal/content/om/OverlayConfig",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "com/android/internal/os/Kernel*",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "com/android/internal/os/Long*MultiStateCounter",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "com/android/internal/security/VerityUtils",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/hardware/camera2/impl/CameraExtensionJpegProcessor",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "com/google/security/cryptauth/*",
+   "reason": "Only the system server uses these; AndroDos has none (services are Java in the app's process)."
+  },
+  {
+   "class": "android/app/backup/*",
+   "reason": "Backup agents run only when the system's backup service binds one."
+  },
+  {
+   "class": "com/android/internal/os/Zygote",
+   "methods": [
+    "nativeAddUsapTableEntry",
+    "nativeAllowFileAcrossFork",
+    "nativeAllowFilesOpenedByPreload",
+    "nativeBlockSigTerm",
+    "nativeBoostUsapPriority",
+    "nativeEmptyUsapPool",
+    "nativeForkAndSpecialize",
+    "nativeForkApp",
+    "nativeForkSystemServer",
+    "nativeGetUsapPipeFDs",
+    "nativeGetUsapPoolCount",
+    "nativeGetUsapPoolEventFD",
+    "nativeInitNativeState",
+    "nativeInstallSeccompUidGidFilter",
+    "nativeMarkOpenedFilesBeforePreload",
+    "nativeParseSigChld",
+    "nativePreApplicationInit",
+    "nativeRemoveUsapTableEntry",
+    "nativeSpecializeAppProcess",
+    "nativeUnblockSigTerm"
+   ],
+   "reason": "The zygote and app process start: AndroDos starts the app itself."
+  },
+  {
+   "class": "com/android/internal/os/Zygote*",
+   "reason": "The zygote and app process start: AndroDos starts the app itself."
+  },
+  {
+   "class": "dalvik/system/ZygoteHooks",
+   "reason": "The zygote and app process start: AndroDos starts the app itself."
+  },
+  {
+   "class": "dalvik/system/NativeStart",
+   "reason": "The zygote and app process start: AndroDos starts the app itself."
+  },
+  {
+   "class": "com/android/internal/os/RuntimeInit",
+   "reason": "The zygote and app process start: AndroDos starts the app itself."
+  },
+  {
+   "class": "com/android/internal/content/NativeLibraryHelper",
+   "reason": "Installing packages: the engine does it (NativeLibraryHelper is hidden, the package manager's)."
+  },
+  {
+   "class": "android/os/BinderProxy",
+   "reason": "Every binder here is a Java object of this process (HostRemoteBinder for another's); no BinderProxy is made."
+  },
+  {
+   "class": "android/os/HidlMemory",
+   "reason": "HIDL and vendor interfaces: hidden, and getService says there is no such service (absent_features.cpp)."
+  },
+  {
+   "class": "android/os/HidlSupport",
+   "reason": "HIDL and vendor interfaces: hidden, and getService says there is no such service (absent_features.cpp)."
+  },
+  {
+   "class": "android/os/HwBinder",
+   "methods": [
+    "configureRpcThreadpool",
+    "joinRpcThreadpool",
+    "native_report_sysprop_change",
+    "registerService",
+    "setTrebleTestingOverride",
+    "transact"
+   ],
+   "reason": "HIDL and vendor interfaces: hidden, and getService says there is no such service (absent_features.cpp)."
+  },
+  {
+   "class": "android/os/Hw*",
+   "reason": "HIDL and vendor interfaces: hidden, and getService says there is no such service (absent_features.cpp)."
+  },
+  {
+   "class": "android/os/Vintf*",
+   "reason": "HIDL and vendor interfaces: hidden, and getService says there is no such service (absent_features.cpp)."
+  },
+  {
+   "class": "android/system/virtualmachine/*",
+   "reason": "Protected virtual machines: hasSystemFeature is false."
+  },
+  {
+   "class": "android/media/tv/tuner/*",
+   "reason": "TV tuner hardware: a system API behind a permission."
+  },
+  {
+   "class": "android/hardware/usb/UsbDeviceConnection",
+   "reason": "USB and MTP devices: UsbManager lists none, so none is opened (UsbRequest needs an open connection)."
+  },
+  {
+   "class": "android/hardware/usb/UsbRequest",
+   "reason": "USB and MTP devices: UsbManager lists none, so none is opened (UsbRequest needs an open connection)."
+  },
+  {
+   "class": "android/mtp/*",
+   "reason": "USB and MTP devices: UsbManager lists none, so none is opened (UsbRequest needs an open connection)."
+  },
+  {
+   "class": "android/filterfw/*",
+   "reason": "filterfw: hidden since Android 5, its users are gone."
+  },
+  {
+   "class": "android/net/connectivity/*",
+   "reason": "The Chromium network stack of HttpEngine: its library is not provided, so HttpEngine fails to load it; a gap for apps that use it."
+  },
+  {
+   "class": "android/renderscript/RenderScript",
+   "methods": [
+    "nContextDeinitToClient",
+    "nContextGetErrorMessage",
+    "nContextGetUserMessage",
+    "nContextInitToClient",
+    "nContextPeekMessage",
+    "nDeviceDestroy",
+    "nDeviceSetConfig",
+    "rsnAllocationAdapterCreate",
+    "rsnAllocationAdapterOffset",
+    "rsnAllocationCopyFromBitmap",
+    "rsnAllocationCopyToBitmap",
+    "rsnAllocationCreateBitmapBackedAllocation",
+    "rsnAllocationCreateFromBitmap",
+    "rsnAllocationCreateTyped",
+    "rsnAllocationCubeCreateFromBitmap",
+    "rsnAllocationData1D",
+    "rsnAllocationData2D",
+    "rsnAllocationData3D",
+    "rsnAllocationElementData",
+    "rsnAllocationElementRead",
+    "rsnAllocationGenerateMipmaps",
+    "rsnAllocationGetByteBuffer",
+    "rsnAllocationGetSurface",
+    "rsnAllocationGetType",
+    "rsnAllocationIoReceive",
+    "rsnAllocationIoSend",
+    "rsnAllocationRead",
+    "rsnAllocationRead1D",
+    "rsnAllocationRead2D",
+    "rsnAllocationRead3D",
+    "rsnAllocationResize1D",
+    "rsnAllocationSetSurface",
+    "rsnAllocationSetupBufferQueue",
+    "rsnAllocationShareBufferQueue",
+    "rsnAllocationSyncAll",
+    "rsnAssignName",
+    "rsnClosureCreate",
+    "rsnClosureSetArg",
+    "rsnClosureSetGlobal",
+    "rsnContextBindProgramFragment",
+    "rsnContextBindProgramRaster",
+    "rsnContextBindProgramStore",
+    "rsnContextBindProgramVertex",
+    "rsnContextBindRootScript",
+    "rsnContextBindSampler",
+    "rsnContextDestroy",
+    "rsnContextDump",
+    "rsnContextFinish",
+    "rsnContextPause",
+    "rsnContextResume",
+    "rsnContextSendMessage",
+    "rsnContextSetCacheDir",
+    "rsnContextSetPriority",
+    "rsnContextSetSurface",
+    "rsnContextSetSurfaceTexture",
+    "rsnElementCreate",
+    "rsnElementCreate2",
+    "rsnElementGetNativeData",
+    "rsnElementGetSubElements",
+    "rsnFileA3DCreateFromAsset",
+    "rsnFileA3DCreateFromAssetStream",
+    "rsnFileA3DCreateFromFile",
+    "rsnFileA3DGetEntryByIndex",
+    "rsnFileA3DGetIndexEntries",
+    "rsnFileA3DGetNumIndexEntries",
+    "rsnFontCreateFromAsset",
+    "rsnFontCreateFromAssetStream",
+    "rsnFontCreateFromFile",
+    "rsnGetName",
+    "rsnInvokeClosureCreate",
+    "rsnMeshCreate",
+    "rsnMeshGetIndexCount",
+    "rsnMeshGetIndices",
+    "rsnMeshGetVertexBufferCount",
+    "rsnMeshGetVertices",
+    "rsnObjDestroy",
+    "rsnProgramBindConstants",
+    "rsnProgramBindSampler",
+    "rsnProgramBindTexture",
+    "rsnProgramFragmentCreate",
+    "rsnProgramRasterCreate",
+    "rsnProgramStoreCreate",
+    "rsnProgramVertexCreate",
+    "rsnSamplerCreate",
+    "rsnScriptBindAllocation",
+    "rsnScriptCCreate",
+    "rsnScriptFieldIDCreate",
+    "rsnScriptForEach",
+    "rsnScriptGetVarD",
+    "rsnScriptGetVarF",
+    "rsnScriptGetVarI",
+    "rsnScriptGetVarJ",
+    "rsnScriptGetVarV",
+    "rsnScriptGroup2Create",
+    "rsnScriptGroup2Execute",
+    "rsnScriptGroupCreate",
+    "rsnScriptGroupExecute",
+    "rsnScriptGroupSetInput",
+    "rsnScriptGroupSetOutput",
+    "rsnScriptIntrinsicBLAS_BNNM",
+    "rsnScriptIntrinsicBLAS_Complex",
+    "rsnScriptIntrinsicBLAS_Double",
+    "rsnScriptIntrinsicBLAS_Single",
+    "rsnScriptIntrinsicBLAS_Z",
+    "rsnScriptIntrinsicCreate",
+    "rsnScriptInvoke",
+    "rsnScriptInvokeIDCreate",
+    "rsnScriptInvokeV",
+    "rsnScriptKernelIDCreate",
+    "rsnScriptReduce",
+    "rsnScriptSetTimeZone",
+    "rsnScriptSetVarD",
+    "rsnScriptSetVarF",
+    "rsnScriptSetVarI",
+    "rsnScriptSetVarJ",
+    "rsnScriptSetVarObj",
+    "rsnScriptSetVarV",
+    "rsnScriptSetVarVE",
+    "rsnTypeCreate",
+    "rsnTypeGetNativeData"
+   ],
+   "reason": "RenderScript: RenderScript.create throws RSRuntimeException first (absent_features.cpp), no script or allocation exists."
+  },
+  {
+   "class": "android/media/MediaDrm",
+   "methods": [
+    "closeSessionNative",
+    "decryptNative",
+    "encryptNative",
+    "getConnectedHdcpLevel",
+    "getKeyRequestNative",
+    "getLogMessages",
+    "getMaxHdcpLevel",
+    "getMaxSessionCount",
+    "getMetricsNative",
+    "getOfflineLicenseKeySetIds",
+    "getOfflineLicenseState",
+    "getOpenSessionCount",
+    "getPropertyByteArray",
+    "getPropertyString",
+    "getProvisionRequestNative",
+    "getSecureStop",
+    "getSecureStopIds",
+    "getSecureStops",
+    "getSecurityLevel",
+    "openSessionNative",
+    "provideKeyResponse",
+    "provideProvisionResponseNative",
+    "queryKeyStatus",
+    "releaseSecureStops",
+    "removeAllSecureStops",
+    "removeKeys",
+    "removeOfflineLicense",
+    "removeSecureStop",
+    "requiresSecureDecoder",
+    "restoreKeys",
+    "setCipherAlgorithmNative",
+    "setMacAlgorithmNative",
+    "setPlaybackId",
+    "setPropertyByteArray",
+    "setPropertyString",
+    "signNative",
+    "signRSANative",
+    "verifyNative"
+   ],
+   "reason": "No object exists: native_setup throws UnsupportedSchemeException (absent_features.cpp)."
+  },
+  {
+   "class": "android/media/MediaCrypto",
+   "methods": [
+    "requiresSecureDecoderComponent",
+    "setMediaDrmSession"
+   ],
+   "reason": "No object exists: native_setup throws UnsupportedSchemeException (absent_features.cpp)."
+  },
+  {
+   "class": "android/media/MediaDescrambler",
+   "methods": [
+    "native_descramble",
+    "native_setup"
+   ],
+   "reason": "No object exists: native_setup throws UnsupportedSchemeException (absent_features.cpp)."
+  },
+  {
+   "class": "android/media/MediaSync",
+   "methods": [
+    "createInputSurface",
+    "getPlaybackParams",
+    "getSyncParams",
+    "native_flush",
+    "native_getPlayTimeForPendingAudioFrames",
+    "native_getTimestamp",
+    "native_setAudioTrack",
+    "native_setPlaybackParams",
+    "native_setSurface",
+    "native_setSyncParams",
+    "native_updateQueuedAudioData"
+   ],
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/media/ImageWriter",
+   "methods": [
+    "cancelImage",
+    "nativeAttachAndQueueGraphicBuffer",
+    "nativeAttachAndQueueImage",
+    "nativeClose",
+    "nativeDequeueInputImage",
+    "nativeQueueInputImage"
+   ],
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/media/ImageWriter*",
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/media/audiofx/AudioEffect",
+   "methods": [
+    "native_command",
+    "native_getEnabled",
+    "native_getParameter",
+    "native_hasControl",
+    "native_setEnabled",
+    "native_setParameter"
+   ],
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/media/audiofx/Visualizer",
+   "methods": [
+    "native_getCaptureSize",
+    "native_getEnabled",
+    "native_getFft",
+    "native_getMeasurementMode",
+    "native_getPeakRms",
+    "native_getSamplingRate",
+    "native_getScalingMode",
+    "native_getWaveForm",
+    "native_setCaptureSize",
+    "native_setEnabled",
+    "native_setMeasurementMode",
+    "native_setPeriodicCapture",
+    "native_setScalingMode"
+   ],
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/hardware/camera2/DngCreator",
+   "methods": [
+    "nativeSetDescription",
+    "nativeSetGpsTags",
+    "nativeSetOrientation",
+    "nativeSetThumbnail",
+    "nativeWriteImage",
+    "nativeWriteInputStream"
+   ],
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/graphics/Movie",
+   "methods": [
+    "duration",
+    "height",
+    "isOpaque",
+    "nDraw",
+    "nativeDestructor",
+    "setTime",
+    "width"
+   ],
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/os/PerformanceHintManager",
+   "methods": [
+    "nativeCloseSession",
+    "nativeCreateSession",
+    "nativeGetThreadIds",
+    "nativeReportActualWorkDuration",
+    "nativeSendHint",
+    "nativeSetPreferPowerEfficiency",
+    "nativeSetThreads",
+    "nativeUpdateTargetWorkDuration"
+   ],
+   "reason": "No object exists: the constructor fails (absent_features.cpp, audio_runtime.cpp)."
+  },
+  {
+   "class": "android/media/audiofx/SourceDefaultEffect",
+   "reason": "System APIs for the default effects."
+  },
+  {
+   "class": "android/media/audiofx/StreamDefaultEffect",
+   "reason": "System APIs for the default effects."
+  },
+  {
+   "class": "android/media/FaceDetector",
+   "reason": "FaceDetector's library (libFFTEm) is not in the pinned sources; a gap for apps that still use it."
+  },
+  {
+   "class": "android/media/DecoderCapabilities",
+   "reason": "Hidden, for MediaRecorder's and MediaPlayer's own processes; the public CamcorderProfile and MediaCodecList are served."
+  },
+  {
+   "class": "android/media/EncoderCapabilities",
+   "reason": "Hidden, for MediaRecorder's and MediaPlayer's own processes; the public CamcorderProfile and MediaCodecList are served."
+  },
+  {
+   "class": "android/media/MediaHTTPConnection",
+   "reason": "Hidden, for MediaRecorder's and MediaPlayer's own processes; the public CamcorderProfile and MediaCodecList are served."
+  },
+  {
+   "class": "android/media/RemoteDisplay",
+   "reason": "Hidden, for MediaRecorder's and MediaPlayer's own processes; the public CamcorderProfile and MediaCodecList are served."
+  },
+  {
+   "class": "android/media/ResampleInputStream",
+   "reason": "Hidden, for MediaRecorder's and MediaPlayer's own processes; the public CamcorderProfile and MediaCodecList are served."
+  },
+  {
+   "class": "android/media/audio/common/AidlConversion",
+   "reason": "Hidden, for MediaRecorder's and MediaPlayer's own processes; the public CamcorderProfile and MediaCodecList are served."
+  },
+  {
+   "class": "android/media/audiopolicy/AudioVolumeGroup",
+   "reason": "Hidden, for MediaRecorder's and MediaPlayer's own processes; the public CamcorderProfile and MediaCodecList are served."
+  },
+  {
+   "class": "android/content/res/ResourceTimer",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/graphics/FontFamily",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/graphics/GraphicBuffer",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/text/Hyphenator",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/util/MemoryIntArray",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/security/Scrypt",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/view/InputApplicationHandle",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/view/InputWindowHandle",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/provider/internal/*",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "com/android/internal/util/*",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "com/android/internal/os/FuseAppLoop",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "org/brotli/wrapper/*",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "jdk/internal/vm/Continuation",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "sun/misc/Version",
+   "reason": "Hidden: no public API of an app's process calls it."
+  },
+  {
+   "class": "android/os/PerfettoTrackEventExtra*",
+   "reason": "Perfetto SDK tracing: only when its flag is on, and it is off."
+  },
+  {
+   "class": "android/ddm/DdmHandleNativeHeap",
+   "reason": "DDMS' native heap report: no debugger protocol for it."
+  },
+  {
+   "class": "android/hardware/HardwareBuffer",
+   "methods": [
+    "nCreateFromGraphicBuffer"
+   ],
+   "reason": "Takes a hidden GraphicBuffer."
+  },
+  {
+   "class": "android/hardware/display/DisplayManagerGlobal",
+   "methods": [
+    "nSignalNativeCallbacks"
+   ],
+   "reason": "Only for native listeners of the NDK's choreographer, hidden."
+  },
+  {
+   "class": "android/view/Surface",
+   "methods": [
+    "nativeAttachAndQueueBufferWithColorSpace"
+   ],
+   "reason": "Hidden; takes a buffer for the system's own surfaces."
+  },
+  {
+   "class": "android/view/SurfaceControl",
+   "methods": [
+    "nativeAddWindowInfosReportedListener",
+    "nativeBootFinished",
+    "nativeClearAnimationFrameStats",
+    "nativeClearBootDisplayMode",
+    "nativeClearContentFrameStats",
+    "nativeGetAnimationFrameStats",
+    "nativeGetBootDisplayModeSupport",
+    "nativeGetCompositionDataspaces",
+    "nativeGetContentFrameStats",
+    "nativeGetDefaultApplyToken",
+    "nativeGetDesiredDisplayModeSpecs",
+    "nativeGetDisplayBrightnessSupport",
+    "nativeGetDisplayDecorationSupport",
+    "nativeGetDisplayNativePrimaries",
+    "nativeGetDisplayedContentSample",
+    "nativeGetDisplayedContentSamplingAttributes",
+    "nativeGetDynamicDisplayInfo",
+    "nativeGetGPUContextPriority",
+    "nativeGetMaxPictureProfiles",
+    "nativeGetOverlaySupport",
+    "nativeGetProtectedContentSupport",
+    "nativeGetStalledTransactionInfo",
+    "nativeGetStaticDisplayInfo",
+    "nativeMirrorSurface",
+    "nativeNotifyShutdown",
+    "nativeRemoveCurrentInputFocus",
+    "nativeSetActiveColorMode",
+    "nativeSetAutoLowLatencyMode",
+    "nativeSetBootDisplayMode",
+    "nativeSetColorTransform",
+    "nativeSetDefaultApplyToken",
+    "nativeSetDesiredDisplayModeSpecs",
+    "nativeSetDisplayBrightness",
+    "nativeSetDisplayFlags",
+    "nativeSetDisplayLayerStack",
+    "nativeSetDisplayPowerMode",
+    "nativeSetDisplayProjection",
+    "nativeSetDisplaySize",
+    "nativeSetDisplaySurface",
+    "nativeSetDisplayedContentSamplingEnabled",
+    "nativeSetFocusedWindow",
+    "nativeSetGameContentType",
+    "nativeSetGlobalShadowSettings",
+    "nativeSetInputWindowInfo",
+    "nativeSetLayerStack",
+    "nativeSetPictureProfileId"
+   ],
+   "reason": "For the display manager and the window manager; an app's transactions are served (framework_surface.cpp)."
+  },
+  {
+   "class": "android/media/AudioSystem",
+   "methods": [
+    "addDevicesRoleForCapturePreset",
+    "clearDevicesRoleForCapturePreset",
+    "clearDevicesRoleForStrategy",
+    "clearPreferredMixerAttributes",
+    "createAudioPatch",
+    "getDevicesForAttributes",
+    "getDevicesForRoleAndCapturePreset",
+    "getDevicesForRoleAndStrategy",
+    "getHwOffloadFormatsSupportedForBluetoothMedia",
+    "getMasterBalance",
+    "getMasterMono",
+    "getMaxVolumeIndexForAttributes",
+    "getMinVolumeIndexForAttributes",
+    "getRegisteredPolicyMixes",
+    "getReportedSurroundFormats",
+    "getStreamVolumeIndex",
+    "getSurroundFormats",
+    "getVolumeIndexForAttributes",
+    "handleDeviceConfigChange",
+    "initStreamVolume",
+    "isBluetoothVariableLatencyEnabled",
+    "isSourceActive",
+    "listenForSystemPropertyChange",
+    "nativeGetSoundDose",
+    "nativeGetSpatializer",
+    "native_register_dynamic_policy_callback",
+    "native_register_recording_callback",
+    "native_register_routing_callback",
+    "native_register_vol_range_init_req_callback",
+    "newAudioPlayerId",
+    "newAudioRecorderId",
+    "registerAudioVolumeGroupCallback",
+    "registerPolicyMixes",
+    "releaseAudioPatch",
+    "removeDevicesRoleForCapturePreset",
+    "removeDevicesRoleForStrategy",
+    "removeUidDeviceAffinities",
+    "removeUserIdDeviceAffinities",
+    "setA11yServicesUids",
+    "setActiveAssistantServicesUids",
+    "setAllowedCapturePolicy",
+    "setAssistantServicesUids",
+    "setAudioFlingerBinder",
+    "setAudioHalPids",
+    "setAudioPortConfig",
+    "setBluetoothVariableLatencyEnabled",
+    "setCurrentImeUid",
+    "setDeviceAbsoluteVolumeEnabled",
+    "setDeviceConnectionState",
+    "setDevicesRoleForCapturePreset",
+    "setDevicesRoleForStrategy",
+    "setForceUse",
+    "setLowRamDevice",
+    "setMasterBalance",
+    "setMasterMono",
+    "setMasterMute",
+    "setMasterVolume",
+    "setPhoneState",
+    "setPreferredMixerAttributes",
+    "setRttEnabled",
+    "setStreamVolumeIndex",
+    "setSupportedSystemUsages",
+    "setSurroundFormatEnabled",
+    "setUidDeviceAffinities",
+    "setUserIdDeviceAffinities",
+    "setVibratorInfos",
+    "setVolumeIndexForAttributes",
+    "startAudioSource",
+    "stopAudioSource",
+    "supportsBluetoothVariableLatency",
+    "systemReady",
+    "triggerSystemPropertyUpdate",
+    "unregisterAudioVolumeGroupCallback",
+    "updatePolicyMixes"
+   ],
+   "reason": "Audio policy and device control: the audio service's, behind system permissions."
+  },
+  {
+   "class": "android/os/Process",
+   "methods": [
+    "createProcessGroup",
+    "freezeCgroupUid",
+    "killProcessGroup",
+    "nativePidFdOpen",
+    "removeAllProcessGroups",
+    "sendSignalToProcessGroup",
+    "setProcessFrozen"
+   ],
+   "reason": "Groups, freezing and pidfds: the system server's."
+  },
+  {
+   "class": "java/lang/Package",
+   "methods": [
+    "getSystemPackage0",
+    "getSystemPackages0"
+   ],
+   "reason": "Not registered on a device either (OpenJDK leftovers)."
+  },
+  {
+   "class": "java/util/TimeZone",
+   "methods": [
+    "getSystemGMTOffsetID",
+    "getSystemTimeZoneID"
+   ],
+   "reason": "Not registered on a device either (OpenJDK leftovers)."
+  },
+  {
+   "class": "java/util/jar/JarFile",
+   "methods": [
+    "getMetaInfEntryNames"
+   ],
+   "reason": "Not registered on a device either (OpenJDK leftovers)."
+  },
+  {
+   "class": "java/io/Console",
+   "methods": [
+    "echo"
+   ],
+   "reason": "System.console() is null, so no Console exists."
+  },
+  {
+   "class": "sun/nio/ch/EPoll",
+   "methods": [
+    "epollCtl",
+    "epollWait"
+   ],
+   "reason": "epollCreate throws IOException, no descriptor exists (framework_libcore.cpp)."
+  },
+  {
+   "class": "sun/nio/ch/EPollPort",
+   "methods": [
+    "close0",
+    "drain1",
+    "interrupt",
+    "socketpair"
+   ],
+   "reason": "As EPoll: no port is made."
+  },
+  {
+   "class": "sun/nio/ch/UnixAsynchronousServerSocketChannelImpl",
+   "methods": [
+    "accept0"
+   ],
+   "reason": "As EPoll: no channel is made."
+  },
+  {
+   "class": "sun/nio/ch/UnixAsynchronousSocketChannelImpl",
+   "methods": [
+    "checkConnect"
+   ],
+   "reason": "As EPoll: no channel is made."
+  },
+  {
+   "class": "sun/nio/ch/Net",
+   "methods": [
+    "remoteInetAddress",
+    "remotePort"
+   ],
+   "reason": "Only System.inheritedChannel(), a process started by inetd."
+  },
+  {
+   "class": "sun/nio/ch/UnixDomainSockets",
+   "methods": [
+    "accept0",
+    "bind0",
+    "connect0",
+    "localAddress0",
+    "socket0"
+   ],
+   "reason": "init() says they are not supported (framework_libcore.cpp)."
+  },
+  {
+   "class": "sun/nio/fs/LinuxWatchService",
+   "methods": [
+    "configureBlocking",
+    "inotifyAddWatch",
+    "inotifyRmWatch",
+    "poll",
+    "socketpair"
+   ],
+   "reason": "inotifyInit throws first (framework_libcore.cpp)."
+  },
+  {
+   "class": "sun/nio/fs/UnixNativeDispatcher",
+   "methods": [
+    "dup",
+    "fclose",
+    "fdopendir",
+    "fopen0",
+    "fstatat0",
+    "futimes",
+    "mknod0",
+    "openat0",
+    "renameat0",
+    "unlinkat0"
+   ],
+   "reason": "init() reports no openat/futimes capability, and the callers use the other calls."
+  }
+ ],
+ "uncalled": {}
+}

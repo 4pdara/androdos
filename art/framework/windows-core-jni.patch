@@ -1,0 +1,144 @@
+--- a/android_content_res_ObbScanner.cpp
++++ b/android_content_res_ObbScanner.cpp
+@@ -22,11 +22,13 @@
+ #include <androidfw/ObbFile.h>
+ 
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include "utils/misc.h"
+-#include "android_runtime/AndroidRuntime.h"
+ 
+ #include "core_jni_helpers.h"
++
++int AndroDosOpenGuestFile(const char* path);  // strict_jar.cpp
+ 
+ namespace android {
+ 
+@@ -45,7 +47,10 @@
+     const char* filePath = env->GetStringUTFChars(file, NULL);
+ 
+     sp<ObbFile> obb = new ObbFile();
+-    if (!obb->readFrom(filePath)) {
++    const int fd = AndroDosOpenGuestFile(filePath);
++    const bool found = fd >= 0 && obb->readFrom(fd);
++    if (fd >= 0) close(fd);
++    if (!found) {
+         env->ReleaseStringUTFChars(file, filePath);
+         jniThrowException(env, "java/io/IOException", "Could not read OBB file");
+         return;
+@@ -79,8 +84,7 @@
+  */
+ static const JNINativeMethod gMethods[] = {
+     /* name, signature, funcPtr */
+-    { "getObbInfo_native", "(Ljava/lang/String;Landroid/content/res/ObbInfo;)V",
+-            (void*) android_content_res_ObbScanner_getObbInfo },
++    MAKE_JNI_NATIVE_METHOD("getObbInfo_native", "(Ljava/lang/String;Landroid/content/res/ObbInfo;)V", android_content_res_ObbScanner_getObbInfo),
+ };
+ 
+ int register_android_content_res_ObbScanner(JNIEnv* env)
+--- a/android_text_AndroidCharacter.cpp
++++ b/android_text_AndroidCharacter.cpp
+@@ -18,6 +18,7 @@
+ #define LOG_TAG "AndroidUnicode"
+ 
+ #include <nativehelper/JNIHelp.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/ScopedPrimitiveArray.h>
+ #include "core_jni_helpers.h"
+ #include "utils/misc.h"
+@@ -183,16 +184,11 @@
+ }
+ 
+ static const JNINativeMethod gMethods[] = {
+-	{ "getDirectionalities", "([C[BI)V",
+-        (void*) getDirectionalities },
+-	{ "getEastAsianWidth", "(C)I",
+-        (void*) getEastAsianWidth },
+-	{ "getEastAsianWidths", "([CII[B)V",
+-        (void*) getEastAsianWidths },
+-	{ "mirror", "([CII)Z",
+-        (void*) mirror },
+-	{ "getMirror", "(C)C",
+-        (void*) getMirror }
++	MAKE_JNI_NATIVE_METHOD("getDirectionalities", "([C[BI)V", getDirectionalities),
++	MAKE_JNI_NATIVE_METHOD("getEastAsianWidth", "(C)I", getEastAsianWidth),
++	MAKE_JNI_NATIVE_METHOD("getEastAsianWidths", "([CII[B)V", getEastAsianWidths),
++	MAKE_JNI_NATIVE_METHOD("mirror", "([CII)Z", mirror),
++	MAKE_JNI_NATIVE_METHOD("getMirror", "(C)C", getMirror)
+ };
+ 
+ int register_android_text_AndroidCharacter(JNIEnv* env)
+--- a/android_util_CharsetUtils.cpp
++++ b/android_util_CharsetUtils.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "core_jni_helpers.h"
++#include <nativehelper/jni_macros.h>
+ #include "nativehelper/scoped_primitive_array.h"
+ 
+ namespace android {
+@@ -57,11 +58,9 @@
+ 
+ static const JNINativeMethod methods[] = {
+     // @FastNative
+-    {"toModifiedUtf8Bytes",      "(Ljava/lang/String;IJII)I",
+-            (void*)android_util_CharsetUtils_toModifiedUtf8Bytes},
++    MAKE_JNI_FAST_NATIVE_METHOD("toModifiedUtf8Bytes", "(Ljava/lang/String;IJII)I", android_util_CharsetUtils_toModifiedUtf8Bytes),
+     // @FastNative
+-    {"fromModifiedUtf8Bytes",    "(JII)Ljava/lang/String;",
+-            (void*)android_util_CharsetUtils_fromModifiedUtf8Bytes},
++    MAKE_JNI_FAST_NATIVE_METHOD("fromModifiedUtf8Bytes", "(JII)Ljava/lang/String;", android_util_CharsetUtils_fromModifiedUtf8Bytes),
+ };
+ 
+ int register_android_util_CharsetUtils(JNIEnv *env) {
+--- a/com_android_internal_util_ArrayUtils.cpp
++++ b/com_android_internal_util_ArrayUtils.cpp
+@@ -18,6 +18,7 @@
+ 
+ #include <android-base/logging.h>
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIHelp.h>
+ #include <string.h>
+ #include <unistd.h>
+@@ -26,6 +27,9 @@
+ namespace android {
+ 
+ static size_t GetCacheLineSize() {
++#ifdef _WIN32
++    return 64;  // every x86-64 processor
++#else
+     long size = sysconf(_SC_LEVEL1_DCACHE_LINESIZE);
+     if (size <= 0) {
+         ALOGE("Unable to determine L1 data cache line size. Assuming 32 bytes");
+@@ -35,6 +39,7 @@
+     CHECK((size & (size - 1)) == 0);
+ 
+     return size;
++#endif
+ }
+ 
+ static void CleanCacheLineContainingAddress(const uint8_t* p) {
+@@ -90,6 +95,9 @@
+     memset_explicit(elems, 0, buffer_size);
+ #else
+     memset(elems, 0, buffer_size);
++#ifdef _WIN32
++    asm volatile("" ::"r"(elems) : "memory");  // as memset_explicit: not removed by the compiler
++#endif
+ #endif
+     // Clean the data cache so that the data gets zeroized in main memory right away.  Without this,
+     // it might not be written to main memory until the cache line happens to be evicted.
+@@ -107,8 +115,8 @@
+ }
+ 
+ static const JNINativeMethod sMethods[] = {
+-        {"zeroize", "([B)V", (void*)ZeroizeByteArray},
+-        {"zeroize", "([C)V", (void*)ZeroizeCharArray},
++        MAKE_JNI_NATIVE_METHOD("zeroize", "([B)V", ZeroizeByteArray),
++        MAKE_JNI_NATIVE_METHOD("zeroize", "([C)V", ZeroizeCharArray)
+ };
+ 
+ int register_com_android_internal_util_ArrayUtils(JNIEnv* env) {

@@ -376,6 +376,36 @@ public class AppsActivity extends Activity {
                 return count >= 3 ? null : count + " segments";
             }
         });
+        check("native_text", new Check() {
+            @Override public String run() throws Exception {
+                return Natives.text();
+            }
+        });
+        check("native_drawing", new Check() {
+            @Override public String run() throws Exception {
+                return Natives.drawing();
+            }
+        });
+        check("native_absent", new Check() {
+            @Override public String run() throws Exception {
+                return Natives.absent(AppsActivity.this);
+            }
+        });
+        check("native_parcels", new Check() {
+            @Override public String run() throws Exception {
+                return Natives.parcels();
+            }
+        });
+        check("native_libcore", new Check() {
+            @Override public String run() throws Exception {
+                return Natives.libcore();
+            }
+        });
+        check("native_metadata", new Check() {
+            @Override public String run() throws Exception {
+                return Natives.metadata(AppsActivity.this);
+            }
+        });
         check("region_decoder", new Check() {
             @Override public String run() throws Exception {
                 Bitmap whole = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);

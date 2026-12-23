@@ -13,8 +13,7 @@
 // the queue: Surface.lockCanvas binds it to the original Canvas through the
 // HWUI resource module, and unlockCanvasAndPost queues the frame to the layer
 // in a transaction, through BLASTBufferQueue's sync and pending-transaction
-// rules. Property setters the app process has not been seen to use stay
-// unregistered, so an app that reaches one gets UnsatisfiedLinkError naming it.
+// rules. What stays unregistered, and why, is in art/framework/natives-allowed.json.
 // The engine builds with NOUSER/NOGDI (ART's names collide with them); this
 // unit presents windows, so it alone takes the user and GDI declarations.
 #undef NOUSER
@@ -23,6 +22,8 @@
 #include <jni.h>
 #include "app_uid.h"
 #include "framework_gpu.h"
+#include "framework_parcel.h"
+#include "ndk_symbols.h"
 #include "frame_clock.h"
 #include <nativehelper/jni_macros.h>
 #include <algorithm>
@@ -33,6 +34,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <deque>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -186,7 +188,8 @@ struct Change{std::shared_ptr<LayerState> layer;uint32_t what=0;jint flags=0,mas
 struct Transaction{uint32_t magic=kTransaction;uint64_t id=0;uint64_t merged=0;jlong frame_vsync_id=-1;
     std::vector<Change> changes;std::vector<jobject> committed;  // TransactionCommittedListener global refs
     std::vector<jobject> completed;  // Consumer<TransactionStats> global refs
-    ~Transaction(){for(auto& ref:committed)delete_global(ref);for(auto& ref:completed)delete_global(ref);}};
+    std::vector<jobject> released;  // setBuffer's Consumer<SyncFence> global refs
+    ~Transaction(){for(auto& ref:committed)delete_global(ref);for(auto& ref:completed)delete_global(ref);for(auto& ref:released)delete_global(ref);}};
 template<typename T> T* as(jlong value,uint32_t magic) {
     auto* object=reinterpret_cast<T*>(static_cast<uintptr_t>(value));
     return object && object->magic==magic ? object : nullptr;
@@ -236,6 +239,7 @@ void merge_into(Transaction& target,Transaction& source) {
     source.changes.clear();
     target.committed.insert(target.committed.end(),source.committed.begin(),source.committed.end());source.committed.clear();
     target.completed.insert(target.completed.end(),source.completed.begin(),source.completed.end());source.completed.clear();
+    target.released.insert(target.released.end(),source.released.begin(),source.released.end());source.released.clear();
     target.merged+=source.merged+1;source.merged=0;source.frame_vsync_id=-1;
 }
 void reset(Transaction& transaction) {
@@ -244,6 +248,8 @@ void reset(Transaction& transaction) {
     transaction.committed.clear();
     for(auto& ref:transaction.completed)delete_global(ref);
     transaction.completed.clear();
+    for(auto& ref:transaction.released)delete_global(ref);
+    transaction.released.clear();
     transaction.merged=0;transaction.frame_vsync_id=-1;
 }
 // Commit every change atomically, then tell the committed listeners (the
@@ -345,6 +351,24 @@ void commit(JNIEnv* env,Transaction& transaction) {
     }
 }
 
+// setBuffer's release callbacks: the layer has its own copy of the pixels, so
+// the buffer is free as soon as its transaction is applied (an empty fence).
+void release_buffers(JNIEnv* env,Transaction& transaction) {
+    auto listeners=std::move(transaction.released);transaction.released.clear();
+    for(auto& listener:listeners) {
+        auto fence_type=env->ExceptionCheck()?nullptr:env->FindClass("android/hardware/SyncFence");
+        auto empty=fence_type?env->GetStaticMethodID(fence_type,"createEmpty","()Landroid/hardware/SyncFence;"):nullptr;
+        auto object=empty?env->CallStaticObjectMethod(fence_type,empty):nullptr;
+        auto type=object?env->GetObjectClass(listener):nullptr;
+        auto accept=type?env->GetMethodID(type,"accept","(Ljava/lang/Object;)V"):nullptr;
+        if(accept)env->CallVoidMethod(listener,accept,object);
+        if(type)env->DeleteLocalRef(type);
+        if(object)env->DeleteLocalRef(object);
+        if(fence_type)env->DeleteLocalRef(fence_type);
+        env->DeleteGlobalRef(listener);
+    }
+}
+
 // Every layer made in this process, for the window paint to find the layers
 // composed into a window (compositor held); expired entries are dropped.
 std::vector<std::weak_ptr<LayerState>> layer_registry;
@@ -401,7 +425,7 @@ Layer* layer_or_null(JNIEnv* env,jlong value) {
 }
 void transaction_apply(JNIEnv* env,jclass,jlong value,jboolean,jboolean) {
     auto* transaction=transaction_or_throw(env,value);if(!transaction)return;
-    commit(env,*transaction);
+    commit(env,*transaction);release_buffers(env,*transaction);
 }
 void transaction_merge(JNIEnv* env,jclass,jlong into,jlong from) {
     auto* target=transaction_or_throw(env,into);if(!target)return;
@@ -507,6 +531,72 @@ void set_hint_edges(JNIEnv* env,jclass,jlong t,jlong l,jboolean,jboolean,jboolea
 void set_stretch_effect(JNIEnv* env,jclass,jlong t,jlong l,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat,jfloat) {
     set_property(env,t,l,kHint,[](Change&){});
 }
+void set_luts(JNIEnv* env,jclass,jlong t,jlong l,jfloatArray,jintArray,jintArray,jintArray,jintArray){set_property(env,t,l,kHint,[](Change&){});}
+jfieldID rect_left=nullptr,rect_top=nullptr,rect_right=nullptr,rect_bottom=nullptr;
+// setGeometry(source crop, destination frame, rotation), as the three setters.
+bool read_rect(JNIEnv* env,jobject rect,jint (&out)[4]) {
+    if(!rect)return false;
+    out[0]=env->GetIntField(rect,rect_left);out[1]=env->GetIntField(rect,rect_top);out[2]=env->GetIntField(rect,rect_right);out[3]=env->GetIntField(rect,rect_bottom);
+    return true;
+}
+void set_geometry(JNIEnv* env,jclass,jlong t,jlong l,jobject source,jobject destination,jlong rotation) {
+    static constexpr jint transforms[4]={0,4,3,7};  // Surface.ROTATION_* as a buffer transform (ANATIVEWINDOW_TRANSFORM_ROTATE_*)
+    jint from[4]{},to[4]{};const bool crop=read_rect(env,source,from),frame=read_rect(env,destination,to);
+    set_property(env,t,l,kBufferCrop|kDestination|kBufferTransform,[&](Change& c) {
+        for(int i=0;i<4;++i){c.buffer_crop[i]=crop?static_cast<float>(from[i]):0;c.destination[i]=frame?to[i]:0;}
+        c.buffer_transform=transforms[rotation&3];
+    });
+}
+// setBuffer: a hardware buffer is memory here (ndk_buffer.cpp), copied into the
+// frame. A null buffer, or one of a format with no colours, shows nothing.
+struct BufferDesc {uint32_t width,height,layers,format;uint64_t usage;uint32_t stride,rfu0;uint64_t rfu1;};
+std::shared_ptr<Frame> buffer_frame(JNIEnv* env,jobject buffer) {
+    auto type=env->GetObjectClass(buffer);auto field=env->GetFieldID(type,"mNativeObject","J");env->DeleteLocalRef(type);
+    auto* native=field?reinterpret_cast<void*>(static_cast<uintptr_t>(env->GetLongField(buffer,field))):nullptr;
+    using Describe=__attribute__((sysv_abi)) void (*)(const void*,BufferDesc*);
+    using Lock=__attribute__((sysv_abi)) int (*)(void*,uint64_t,int32_t,const void*,void**);
+    using Unlock=__attribute__((sysv_abi)) int (*)(void*,int32_t*);
+    static const auto describe=reinterpret_cast<Describe>(AndroDosNdkSymbol("AHardwareBuffer_describe"));
+    static const auto lock=reinterpret_cast<Lock>(AndroDosNdkSymbol("AHardwareBuffer_lock"));
+    static const auto unlock=reinterpret_cast<Unlock>(AndroDosNdkSymbol("AHardwareBuffer_unlock"));
+    BufferDesc d{};void* pixels=nullptr;
+    if(!native || !describe || !lock || !unlock)return nullptr;
+    describe(native,&d);
+    if((d.format!=1 && d.format!=2) || d.width>16384 || d.height>16384 || lock(native,0x3,-1,nullptr,&pixels) || !pixels)return nullptr;  // RGBA_8888, RGBX_8888; CPU_READ_OFTEN
+    auto frame=std::make_shared<Frame>();
+    try {
+        frame->pixels.resize(static_cast<size_t>(d.width)*d.height);
+        frame->width=static_cast<jint>(d.width);frame->height=static_cast<jint>(d.height);
+        const auto* from=static_cast<const uint32_t*>(pixels);auto* to=frame->pixels.data();const uint32_t opaque=d.format==2?0xFF000000u:0;
+        for(uint32_t y=0;y<d.height;++y,from+=d.stride)for(uint32_t x=0;x<d.width;++x)
+            *to++=(from[x]&0xFF00FF00u)|((from[x]&0xFF)<<16)|((from[x]>>16)&0xFF)|opaque;
+    } catch(const std::bad_alloc&){frame=nullptr;}
+    unlock(native,nullptr);return frame;
+}
+void set_buffer(JNIEnv* env,jclass,jlong t,jlong l,jobject buffer,jlong,jobject released) {
+    auto frame=buffer?buffer_frame(env,buffer):nullptr;if(env->ExceptionCheck())return;
+    set_property(env,t,l,kBuffer,[&](Change& c){c.buffer=frame;});
+    if(!released || env->ExceptionCheck())return;
+    auto ref=env->NewGlobalRef(released);if(!ref){throw_new(env,"java/lang/OutOfMemoryError","listener");return;}
+    as<Transaction>(t,kTransaction)->released.push_back(ref);
+}
+void unset_buffer(JNIEnv* env,jclass,jlong t,jlong l) {
+    auto* transaction=transaction_or_throw(env,t);if(!transaction)return;
+    auto* layer=layer_or_null(env,l);if(!layer)return;
+    auto& change=change_for(*transaction,layer->state);change.what&=~kBuffer;change.buffer=nullptr;
+}
+// Transaction.setBufferSize and SurfaceControl.resize, applied with the transaction.
+void layer_buffer_size(JNIEnv*,jclass,jlong value,jint width,jint height) {
+    if(auto* layer=as<Layer>(value,kLayer)){std::lock_guard<std::mutex> hold(compositor);layer->state->width=width;layer->state->height=height;}
+}
+// Trusted presentation and jank reports are accepted; this compositor makes
+// none, so their callbacks are never called. The tokens are only not null.
+jlong listener_token(JNIEnv*,jclass,jobject){return 1;}
+jlong jank_token(JNIEnv*,jclass,jlong,jobject){return 1;}
+void listener_ignore(JNIEnv*,jclass,jlong){}
+void jank_remove(JNIEnv*,jclass,jlong,jlong){}
+void presentation_set(JNIEnv* env,jclass,jlong t,jlong l,jlong,jobject){set_property(env,t,l,kHint,[](Change&){});}
+void presentation_clear(JNIEnv* env,jclass,jlong t,jlong l){set_property(env,t,l,kHint,[](Change&){});}
 void transaction_hint(JNIEnv* env,jclass,jlong t){transaction_or_throw(env,t);}
 void transaction_present_time(JNIEnv* env,jclass,jlong t,jlong){transaction_or_throw(env,t);}
 // Transactions from this process carry no privileged state to strip.
@@ -550,8 +640,38 @@ JNINativeMethod fence_methods[]={
 // (a window without a surface yet) is ignored, as in the original JNI.
 void layer_set_transform_hint(JNIEnv*,jclass,jlong value,jint hint){if(auto* layer=as<Layer>(value,kLayer))layer->state->transform_hint=hint;}
 jint layer_get_transform_hint(JNIEnv*,jclass,jlong value){auto* layer=as<Layer>(value,kLayer);return layer?layer->state->transform_hint.load():0;}
+// A SurfaceControl, Surface or Transaction in a Parcel is a reference to it
+// (framework_parcel.h).
+using androdos_parcel::parceled;
+void layer_write(JNIEnv* env,jclass,jlong value,jobject parcel) {
+    auto* layer=as<Layer>(value,kLayer);parceled<LayerState>().write(env,parcel,layer?layer->state:nullptr);
+}
+jlong layer_read(JNIEnv* env,jclass,jobject parcel) {
+    auto state=parceled<LayerState>().read(env,parcel);if(!state)return 0;
+    return handle(new(std::nothrow) Layer{kLayer,std::move(state)});
+}
+void transaction_write(JNIEnv* env,jclass,jlong value,jobject parcel) {
+    auto* transaction=as<Transaction>(value,kTransaction);std::shared_ptr<Transaction> copy;
+    if(transaction) {  // its changes; the listeners stay with the writer
+        copy=std::make_shared<Transaction>();copy->id=transaction->id;copy->changes=transaction->changes;
+    }
+    parceled<Transaction>().write(env,parcel,std::move(copy));
+}
+jlong transaction_read(JNIEnv* env,jclass,jobject parcel) {
+    auto stored=parceled<Transaction>().read(env,parcel);if(env->ExceptionCheck())return 0;
+    const jlong value=transaction_create(env,nullptr);auto* transaction=as<Transaction>(value,kTransaction);
+    if(transaction && stored)transaction->changes=stored->changes;
+    return value;
+}
 jlong jank_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
 jlong presentation_finalizer(JNIEnv*,jclass){return function(&release_nothing);}
+// A SurfaceSession (Magnifier's) is the connection to the one compositor of this process.
+jlong session_create(JNIEnv*,jclass){return 1;}
+void session_destroy(JNIEnv*,jclass,jlong){}
+JNINativeMethod session_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeCreate","()J",session_create),
+    MAKE_JNI_NATIVE_METHOD("nativeDestroy","(J)V",session_destroy)
+};
 JNINativeMethod surface_control_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeCreate","(Landroid/view/SurfaceSession;Ljava/lang/String;IIIIJLandroid/os/Parcel;)J",layer_create),
     MAKE_JNI_NATIVE_METHOD("nativeGetNativeSurfaceControlFinalizer","()J",layer_finalizer),
@@ -586,6 +706,23 @@ JNINativeMethod surface_control_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCommittedListener","(JLandroid/view/SurfaceControl$TransactionCommittedListener;)V",add_committed_listener),
     MAKE_JNI_NATIVE_METHOD("nativeAddTransactionCompletedListener","(JLjava/util/function/Consumer;)V",add_completed_listener),
     // Media milestone 3: SurfaceView's layers.
+    MAKE_JNI_NATIVE_METHOD("nativeWriteToParcel","(JLandroid/os/Parcel;)V",layer_write),
+    MAKE_JNI_NATIVE_METHOD("nativeReadFromParcel","(Landroid/os/Parcel;)J",layer_read),
+    MAKE_JNI_NATIVE_METHOD("nativeWriteTransactionToParcel","(JLandroid/os/Parcel;)V",transaction_write),
+    MAKE_JNI_NATIVE_METHOD("nativeReadTransactionFromParcel","(Landroid/os/Parcel;)J",transaction_read),
+    MAKE_JNI_NATIVE_METHOD("nativeUpdateDefaultBufferSize","(JII)V",layer_buffer_size),
+    MAKE_JNI_NATIVE_METHOD("nativeSetGeometry","(JJLandroid/graphics/Rect;Landroid/graphics/Rect;J)V",set_geometry),
+    MAKE_JNI_NATIVE_METHOD("nativeSetBuffer","(JJLandroid/hardware/HardwareBuffer;JLjava/util/function/Consumer;)V",set_buffer),
+    MAKE_JNI_NATIVE_METHOD("nativeUnsetBuffer","(JJ)V",unset_buffer),
+    MAKE_JNI_NATIVE_METHOD("nativeSetLuts","(JJ[F[I[I[I[I)V",set_luts),
+    MAKE_JNI_NATIVE_METHOD("nativeCreateTpc","(Landroid/view/SurfaceControl$TrustedPresentationCallback;)J",listener_token),
+    MAKE_JNI_NATIVE_METHOD("nativeSetTrustedPresentationCallback","(JJJLandroid/view/SurfaceControl$TrustedPresentationThresholds;)V",presentation_set),
+    MAKE_JNI_NATIVE_METHOD("nativeClearTrustedPresentationCallback","(JJ)V",presentation_clear),
+    MAKE_JNI_NATIVE_METHOD("nativeCreateJankDataListenerWrapper","(JLandroid/view/SurfaceControl$OnJankDataListener;)J",jank_token),
+    MAKE_JNI_NATIVE_METHOD("nativeAddJankDataListener","(J)V",listener_ignore),
+    MAKE_JNI_NATIVE_METHOD("nativeFlushJankData","(J)V",listener_ignore),
+    MAKE_JNI_NATIVE_METHOD("nativeRemoveJankDataListener","(JJ)V",jank_remove),
+    MAKE_JNI_NATIVE_METHOD("nativeSurfaceFlushJankData","(J)V",listener_ignore),
     MAKE_JNI_NATIVE_METHOD("nativeSetPosition","(JJFF)V",set_position),
     MAKE_JNI_NATIVE_METHOD("nativeSetLayer","(JJI)V",set_layer),
     MAKE_JNI_NATIVE_METHOD("nativeSetRelativeLayer","(JJJI)V",set_relative_layer),
@@ -654,7 +791,6 @@ struct QueueHandle{uint32_t magic=kQueue;std::shared_ptr<Queue> queue;};
 struct SurfaceHandle{uint32_t magic=kSurface;std::shared_ptr<Queue> queue;};
 jclass transaction_class=nullptr;jmethodID transaction_ctor=nullptr;
 jclass surface_class=nullptr;jmethodID surface_ctor=nullptr;
-jfieldID rect_left=nullptr,rect_top=nullptr,rect_right=nullptr,rect_bottom=nullptr;
 jfieldID surface_control_native=nullptr;
 jfieldID surface_native_object=nullptr,surface_lock_object=nullptr;  // android.view.Surface mNativeObject, mLock
 
@@ -805,6 +941,42 @@ jlong surface_from_queue(JNIEnv* env,jclass,jlong surface_value,jlong queue_valu
     auto* surface=new(std::nothrow) SurfaceHandle{kSurface,queue->queue};
     if(!surface)throw_new(env,"java/lang/OutOfMemoryError","Surface");
     return handle(surface);
+}
+// Surface.copyFrom and createFrom(SurfaceControl) (a drag shadow's surface): the
+// layer's own queue, one for all its surfaces, of the layer's size.
+std::shared_ptr<Queue> layer_queue(JNIEnv* env,jlong value) {
+    auto* layer=as<Layer>(value,kLayer);
+    if(!layer){throw_new(env,"java/lang/IllegalArgumentException","Unknown SurfaceControl");return nullptr;}
+    static std::mutex lock;static auto* queues=new std::vector<std::weak_ptr<Queue>>;
+    std::lock_guard<std::mutex> hold(lock);
+    queues->erase(std::remove_if(queues->begin(),queues->end(),[](const std::weak_ptr<Queue>& q){return q.expired();}),queues->end());
+    for(auto& weak:*queues)if(auto queue=weak.lock())if(queue->layer==layer->state)return queue;
+    auto queue=std::make_shared<Queue>();queue->name=layer->state->name;queue->layer=layer->state;queue->format=layer->state->format;
+    {std::lock_guard<std::mutex> state(compositor);queue->width=layer->state->width;queue->height=layer->state->height;}
+    queues->push_back(queue);return queue;
+}
+jlong surface_create_from_layer(JNIEnv* env,jclass,jlong layer) {
+    auto queue=layer_queue(env,layer);if(!queue)return 0;
+    auto* surface=new(std::nothrow) SurfaceHandle{kSurface,std::move(queue)};
+    if(!surface)throw_new(env,"java/lang/OutOfMemoryError","Surface");
+    return handle(surface);
+}
+jlong surface_from_layer(JNIEnv* env,jclass,jlong surface_value,jlong layer) {
+    auto queue=layer_queue(env,layer);if(!queue)return 0;
+    auto* current=surface_or_null(surface_value);
+    if(current && current->queue==queue)return surface_value;
+    return surface_create_from_layer(env,nullptr,layer);
+}
+void surface_write(JNIEnv* env,jclass,jlong value,jobject parcel) {
+    auto* surface=surface_or_null(value);parceled<Queue>().write(env,parcel,surface?surface->queue:nullptr);
+}
+// The same surface when it has the parcel's queue; else a new one, and the old is released.
+jlong surface_read(JNIEnv* env,jclass,jlong value,jobject parcel) {
+    auto queue=parceled<Queue>().read(env,parcel);if(env->ExceptionCheck())return value;
+    auto* current=surface_or_null(value);
+    if(current && current->queue==queue)return value;
+    surface_release(env,nullptr,value);
+    return queue?handle(new(std::nothrow) SurfaceHandle{kSurface,std::move(queue)}):0;
 }
 // Lock: bind the back buffer to the Java Canvas and clip it to the dirty
 // rectangle, which is widened to the whole buffer when its contents are new.
@@ -993,6 +1165,10 @@ JNINativeMethod texture_view_methods[]={
 JNINativeMethod surface_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeCreateFromSurfaceTexture","(Landroid/graphics/SurfaceTexture;)J",surface_from_texture),
     MAKE_JNI_NATIVE_METHOD("nativeGetFromBlastBufferQueue","(JJ)J",surface_from_queue),
+    MAKE_JNI_NATIVE_METHOD("nativeCreateFromSurfaceControl","(J)J",surface_create_from_layer),
+    MAKE_JNI_NATIVE_METHOD("nativeGetFromSurfaceControl","(JJ)J",surface_from_layer),
+    MAKE_JNI_NATIVE_METHOD("nativeWriteToParcel","(JLandroid/os/Parcel;)V",surface_write),
+    MAKE_JNI_NATIVE_METHOD("nativeReadFromParcel","(JLandroid/os/Parcel;)J",surface_read),
     MAKE_JNI_NATIVE_METHOD("nativeLockCanvas","(JLandroid/graphics/Canvas;Landroid/graphics/Rect;)J",surface_lock),
     MAKE_JNI_NATIVE_METHOD("nativeUnlockCanvasAndPost","(JLandroid/graphics/Canvas;)V",surface_unlock_post),
     MAKE_JNI_NATIVE_METHOD("nativeRelease","(J)V",surface_release),
@@ -2943,6 +3119,7 @@ bool AndroDosHardwareRendererInstalled(){return hardware_renderer.load();}
 bool AndroDosRegisterFrameworkSurface(JNIEnv* env) {
     if(env->GetJavaVM(&vm)!=JNI_OK || !vm)return false;
     if(!register_class(env,"android/view/SurfaceControl",surface_control_methods,sizeof(surface_control_methods)/sizeof(surface_control_methods[0])))return false;
+    if(!register_class(env,"android/view/SurfaceSession",session_methods,sizeof(session_methods)/sizeof(session_methods[0])))return false;
     if(!register_class(env,"android/graphics/BLASTBufferQueue",queue_methods,sizeof(queue_methods)/sizeof(queue_methods[0])))return false;
     if(!register_class(env,"android/view/Surface",surface_methods,sizeof(surface_methods)/sizeof(surface_methods[0])))return false;
     if(!register_class(env,"android/view/TextureView",texture_view_methods,sizeof(texture_view_methods)/sizeof(texture_view_methods[0])))return false;

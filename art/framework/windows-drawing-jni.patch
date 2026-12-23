@@ -1,0 +1,219 @@
+--- a/PaintFilter.cpp
++++ b/PaintFilter.cpp
+@@ -16,6 +16,7 @@
+ */
+ 
+ #include "GraphicsJNI.h"
++#include <nativehelper/jni_macros.h>
+ 
+ #include "hwui/Paint.h"
+ #include "hwui/PaintFilter.h"
+@@ -57,11 +58,11 @@
+ };
+ 
+ static const JNINativeMethod drawfilter_methods[] = {
+-    {"nativeDestructor", "(J)V", (void*) PaintFilterGlue::finalizer}
++    MAKE_JNI_NATIVE_METHOD("nativeDestructor", "(J)V", PaintFilterGlue::finalizer)
+ };
+ 
+ static const JNINativeMethod paintflags_methods[] = {
+-    {"nativeConstructor","(II)J", (void*) PaintFilterGlue::CreatePaintFlagsFilter}
++    MAKE_JNI_NATIVE_METHOD("nativeConstructor", "(II)J", PaintFilterGlue::CreatePaintFlagsFilter)
+ };
+ 
+ int register_android_graphics_DrawFilter(JNIEnv* env) {
+--- a/YuvToJpegEncoder.h
++++ b/YuvToJpegEncoder.h
+@@ -3,7 +3,9 @@
+ 
+ #include <android/data_space.h>
+ #include <nativehelper/ScopedPrimitiveArray.h>
++#ifndef _WIN32  // no libultrahdr in this build
+ #include <ultrahdr/jpegr.h>
++#endif
+ 
+ extern "C" {
+     #include "jpeglib.h"
+@@ -75,6 +77,7 @@
+             uint8_t* vRows, int rowIndex, int width, int height);
+ };
+ 
++#ifndef _WIN32
+ class P010Yuv420ToJpegREncoder {
+ public:
+     /** Encode YUV data to jpeg/r,  which is output to a stream.
+@@ -120,5 +123,6 @@
+     static ultrahdr::ultrahdr_transfer_function findHdrTransferFunction(JNIEnv* env,
+                                                                         int aDataSpace);
+ };
++#endif
+ 
+ #endif  // _ANDROID_GRAPHICS_YUV_TO_JPEG_ENCODER_H_
+--- a/YuvToJpegEncoder.cpp
++++ b/YuvToJpegEncoder.cpp
+@@ -1,4 +1,5 @@
+ #include "CreateJavaOutputStreamAdaptor.h"
++#include <nativehelper/jni_macros.h>
+ #include "SkStream.h"
+ #include "YuvToJpegEncoder.h"
+ #include <ui/PixelFormat.h>
+@@ -296,6 +297,7 @@
+ }
+ ///////////////////////////////////////////////////////////////////////////////
+ 
++#ifndef _WIN32
+ using namespace ultrahdr;
+ 
+ ultrahdr_color_gamut P010Yuv420ToJpegREncoder::findColorGamut(JNIEnv* env, int aDataSpace) {
+@@ -413,6 +415,7 @@
+ 
+     return true;
+ }
++#endif
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+@@ -445,6 +448,9 @@
+         jint width, jint height, jint quality, jobject jstream,
+         jbyteArray jstorage, jbyteArray jExif,
+         jintArray jHdrStrides, jintArray jSdrStrides) {
++#ifdef _WIN32  // "true if the compression is successful": without libultrahdr it is not
++    return JNI_FALSE;
++#else
+     jbyte* hdr = env->GetByteArrayElements(inHdr, NULL);
+     jbyte* sdr = env->GetByteArrayElements(inSdr, NULL);
+     ScopedByteArrayRO exif(env, jExif);
+@@ -466,14 +472,13 @@
+ 
+     delete strm;
+     return result;
++#endif
+ }
+ ///////////////////////////////////////////////////////////////////////////////
+ 
+ static const JNINativeMethod gYuvImageMethods[] = {
+-    {   "nativeCompressToJpeg",  "([BIII[I[IILjava/io/OutputStream;[B)Z",
+-        (void*)YuvImage_compressToJpeg },
+-    {   "nativeCompressToJpegR",  "([BI[BIIIILjava/io/OutputStream;[B[B[I[I)Z",
+-        (void*)YuvImage_compressToJpegR }
++    MAKE_JNI_NATIVE_METHOD("nativeCompressToJpeg", "([BIII[I[IILjava/io/OutputStream;[B)Z", YuvImage_compressToJpeg),
++    MAKE_JNI_NATIVE_METHOD("nativeCompressToJpegR", "([BI[BIIIILjava/io/OutputStream;[B[B[I[I)Z", YuvImage_compressToJpegR)
+ };
+ 
+ int register_android_graphics_YuvImage(JNIEnv* env)
+--- a/android_graphics_Mesh.cpp
++++ b/android_graphics_Mesh.cpp
+@@ -17,6 +17,7 @@
+ #include <Mesh.h>
+ #include <SkMesh.h>
+ #include <jni.h>
++#include <nativehelper/jni_macros.h>
+ 
+ #include <utility>
+ 
+@@ -184,14 +185,14 @@
+ }
+ 
+ static const JNINativeMethod gMeshMethods[] = {
+-        {"nativeGetFinalizer", "()J", (void*)getMeshFinalizer},
+-        {"nativeMake", "(JILjava/nio/Buffer;ZIIFFFF)J", (void*)make},
+-        {"nativeMakeIndexed", "(JILjava/nio/Buffer;ZIILjava/nio/ShortBuffer;ZIIFFFF)J",
+-         (void*)makeIndexed},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V", (void*)updateFloatArrayUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V", (void*)updateFloatUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[I)V", (void*)updateIntArrayUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V", (void*)updateIntUniforms}};
++        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", getMeshFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nativeMake", "(JILjava/nio/Buffer;ZIIFFFF)J", make),
++        MAKE_JNI_NATIVE_METHOD("nativeMakeIndexed", "(JILjava/nio/Buffer;ZIILjava/nio/ShortBuffer;ZIIFFFF)J", makeIndexed),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V", updateFloatArrayUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V", updateFloatUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[I)V", updateIntArrayUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V", updateIntUniforms)
++};
+ 
+ int register_android_graphics_Mesh(JNIEnv* env) {
+     android::RegisterMethodsOrDie(env, "android/graphics/Mesh", gMeshMethods, NELEM(gMeshMethods));
+--- a/MeshSpecification.cpp
++++ b/MeshSpecification.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include <SkMesh.h>
++#include <nativehelper/jni_macros.h>
+ 
+ #include "GraphicsJNI.h"
+ #include "graphics_jni_helpers.h"
+@@ -126,25 +127,16 @@
+     SkSafeUnref(meshSpec);
+ }
+ 
+-static jlong getMeshSpecificationFinalizer(CRITICAL_JNI_PARAMS) {
++static jlong getMeshSpecificationFinalizer(JNIEnv*, jobject) {
+     return static_cast<jlong>(reinterpret_cast<uintptr_t>(&MeshSpecification_safeUnref));
+ }
+ 
+ static const JNINativeMethod gMeshSpecificationMethods[] = {
+-        {"nativeGetFinalizer", "()J", (void*)getMeshSpecificationFinalizer},
+-        {"nativeMake",
+-         "([Landroid/graphics/MeshSpecification$Attribute;I[Landroid/graphics/"
+-         "MeshSpecification$Varying;"
+-         "Ljava/lang/String;Ljava/lang/String;)J",
+-         (void*)Make},
+-        {"nativeMakeWithCS",
+-         "([Landroid/graphics/MeshSpecification$Attribute;I"
+-         "[Landroid/graphics/MeshSpecification$Varying;Ljava/lang/String;Ljava/lang/String;J)J",
+-         (void*)MakeWithCS},
+-        {"nativeMakeWithAlpha",
+-         "([Landroid/graphics/MeshSpecification$Attribute;I"
+-         "[Landroid/graphics/MeshSpecification$Varying;Ljava/lang/String;Ljava/lang/String;JI)J",
+-         (void*)MakeWithAlpha}};
++        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", getMeshSpecificationFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nativeMake", "([Landroid/graphics/MeshSpecification$Attribute;I[Landroid/graphics/MeshSpecification$Varying;Ljava/lang/String;Ljava/lang/String;)J", Make),
++        MAKE_JNI_NATIVE_METHOD("nativeMakeWithCS", "([Landroid/graphics/MeshSpecification$Attribute;I[Landroid/graphics/MeshSpecification$Varying;Ljava/lang/String;Ljava/lang/String;J)J", MakeWithCS),
++        MAKE_JNI_NATIVE_METHOD("nativeMakeWithAlpha", "([Landroid/graphics/MeshSpecification$Attribute;I[Landroid/graphics/MeshSpecification$Varying;Ljava/lang/String;Ljava/lang/String;JI)J", MakeWithAlpha)
++};
+ 
+ int register_android_graphics_MeshSpecification(JNIEnv* env) {
+     android::RegisterMethodsOrDie(env, "android/graphics/MeshSpecification",
+--- a/RuntimeXfermode.cpp
++++ b/RuntimeXfermode.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include "ColorFilter.h"
++#include <nativehelper/jni_macros.h>
+ #include "GraphicsJNI.h"
+ #include "RuntimeEffectUtils.h"
+ #include "SkBlender.h"
+@@ -108,21 +109,15 @@
+ }
+ 
+ static const JNINativeMethod gRuntimeXfermodeMethods[] = {
+-        {"nativeGetFinalizer", "()J", (void*)RuntimeXfermode_getNativeFinalizer},
+-        {"nativeCreateBlenderBuilder", "(Ljava/lang/String;)J",
+-         (void*)RuntimeXfermode_createBuilder},
+-        {"nativeCreateNativeInstance", "(J)J", (void*)RuntimeXfermode_create},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V",
+-         (void*)RuntimeXfermode_updateFloatArrayUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V",
+-         (void*)RuntimeXfermode_updateFloatUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;[I)V",
+-         (void*)RuntimeXfermode_updateIntArrayUniforms},
+-        {"nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V",
+-         (void*)RuntimeXfermode_updateIntUniforms},
+-        {"nativeUpdateChild", "(JLjava/lang/String;J)V", (void*)RuntimeXfermode_updateChild},
+-        {"nativeUpdateColorFilter", "(JLjava/lang/String;J)V",
+-         (void*)RuntimeXfermode_updateColorFilter},
++        MAKE_JNI_NATIVE_METHOD("nativeGetFinalizer", "()J", RuntimeXfermode_getNativeFinalizer),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateBlenderBuilder", "(Ljava/lang/String;)J", RuntimeXfermode_createBuilder),
++        MAKE_JNI_NATIVE_METHOD("nativeCreateNativeInstance", "(J)J", RuntimeXfermode_create),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[FZ)V", RuntimeXfermode_updateFloatArrayUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;FFFFI)V", RuntimeXfermode_updateFloatUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;[I)V", RuntimeXfermode_updateIntArrayUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateUniforms", "(JLjava/lang/String;IIIII)V", RuntimeXfermode_updateIntUniforms),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateChild", "(JLjava/lang/String;J)V", RuntimeXfermode_updateChild),
++        MAKE_JNI_NATIVE_METHOD("nativeUpdateColorFilter", "(JLjava/lang/String;J)V", RuntimeXfermode_updateColorFilter),
+ };
+ 
+ int register_android_graphics_RuntimeXfermode(JNIEnv* env) {

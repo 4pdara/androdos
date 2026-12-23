@@ -9,6 +9,7 @@
 // that presents windows on Windows. The display runs at 60 Hz (HostDisplayManager).
 #include <windows.h>
 #include <jni.h>
+#include "framework_parcel.h"
 #include <nativehelper/jni_macros.h>
 #include <atomic>
 #include <cstdint>
@@ -76,8 +77,7 @@ JNINativeMethod receiver_methods[]={
 // support (HardwareRenderer reads it for its display information). The
 // display has the composer's default, as android_hardware_OverlayProperties'
 // nCreateDefault makes it: RGBA_8888 buffers in BT.709/sRGB/full range, and
-// mixed colour spaces. Parcels and LUTs are not used in this process; those
-// natives stay unregistered.
+// mixed colour spaces. There are no LUTs.
 constexpr uint32_t kOverlay=0x4f564c59;  // 'OVLY'
 struct Combination{int32_t format,standard,transfer,range;};
 struct Overlay{uint32_t magic=kOverlay;Combination combination;bool mixed_color_spaces;};
@@ -98,7 +98,18 @@ jboolean overlay_supported(JNIEnv*,jclass,jlong value,jint dataspace,jint format
     return c.format==format && c.standard==(dataspace&kStandardMask) && c.transfer==(dataspace&kTransferMask) && c.range==(dataspace&kRangeMask)?JNI_TRUE:JNI_FALSE;
 }
 jobjectArray overlay_luts(JNIEnv*,jclass,jlong){return nullptr;}  // no LUT support
+void overlay_write(JNIEnv* env,jclass,jlong value,jobject parcel) {
+    auto* overlay=overlay_of(value);androdos_parcel::Data data(env,parcel);if(!data)return;
+    data.write(int32_t{overlay!=nullptr});if(overlay){data.write(overlay->combination);data.write(int32_t{overlay->mixed_color_spaces});}
+}
+jlong overlay_read(JNIEnv* env,jclass,jobject parcel) {
+    androdos_parcel::Data data(env,parcel);int32_t there=0,mixed=0;Combination combination{};
+    if(!data || !data.read(there) || !there || !data.read(combination) || !data.read(mixed))return 0;
+    return static_cast<jlong>(reinterpret_cast<uintptr_t>(new(std::nothrow) Overlay{kOverlay,combination,mixed!=0}));
+}
 JNINativeMethod overlay_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nWriteOverlayPropertiesToParcel","(JLandroid/os/Parcel;)V",overlay_write),
+    MAKE_JNI_NATIVE_METHOD("nReadOverlayPropertiesFromParcel","(Landroid/os/Parcel;)J",overlay_read),
     MAKE_JNI_NATIVE_METHOD("nGetDestructor","()J",overlay_destructor),
     MAKE_JNI_NATIVE_METHOD("nCreateDefault","()J",overlay_create_default),
     MAKE_JNI_NATIVE_METHOD("nSupportMixedColorSpaces","(J)Z",overlay_mixed),

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Original sources of the Windows media codec host (milestone 2: Codec2 software audio decoders, extractors, MediaCodec/MediaExtractor/MediaCodecList JNI, SoundPool over libmediandk; milestone 3: Codec2 software video decoders (AVC/libavc, VP8 and VP9/libvpx, AV1/libgav1), the Matroska/WebM extractor (libwebm), MediaMuxer with its MPEG-4, WebM and Ogg writers (libogg) and its JNI, MediaPlayer: libmedia's MediaPlayer client, NuPlayer of libmediaplayerservice with GenericSource, its decoders and renderer, MediaClock, and the MediaPlayer JNI); a source snapshot is not build or runtime proof.",
+  "purpose": "Original sources of the Windows media codec host (milestone 2: Codec2 software audio decoders, extractors, MediaCodec/MediaExtractor/MediaCodecList JNI, SoundPool over libmediandk; milestone 3: Codec2 software video decoders (AVC/libavc, VP8 and VP9/libvpx, AV1/libgav1), the Matroska/WebM extractor (libwebm), MediaMuxer with its MPEG-4, WebM and Ogg writers (libogg) and its JNI, MediaPlayer: libmedia's MediaPlayer client, NuPlayer of libmediaplayerservice with GenericSource, its decoders and renderer, MediaClock, and the MediaPlayer JNI; MediaMetadataRetriever: its client, StagefrightMetadataRetriever, FrameDecoder and the colour converter); a source snapshot is not build or runtime proof.",
   "archives": [
     {
       "project": "platform/frameworks/av",
@@ -1452,6 +1452,86 @@
       "destination": "frameworks/base/media/jni/android_media_VolumeShaper.h",
       "bytes": 9388,
       "sha256": "a5ac815e1af19d821fc657d9034213e80ddd39d177abeee8a04361f8209362bf"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmediaplayerservice/StagefrightMetadataRetriever.cpp",
+      "destination": "frameworks/av/media/libmediaplayerservice/StagefrightMetadataRetriever.cpp",
+      "bytes": 26943,
+      "sha256": "2324dc434e3903f887265708551fe5c02e30b25f05f4295c7ea4903fb7d9ae14"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmediaplayerservice/StagefrightMetadataRetriever.h",
+      "destination": "frameworks/av/media/libmediaplayerservice/StagefrightMetadataRetriever.h",
+      "bytes": 2812,
+      "sha256": "d197c51e67d9fffa82be3cc0364dad4f8dba08547ba58e248d6972bb147ae0d9"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmedia/mediametadataretriever.cpp",
+      "destination": "frameworks/av/media/libmedia/mediametadataretriever.cpp",
+      "bytes": 7262,
+      "sha256": "79d214cd64942a8fd10713811f046c8ee0d3f3f07401c7d6d9e79ec8198531bf"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmedia/CharacterEncodingDetector.cpp",
+      "destination": "frameworks/av/media/libmedia/CharacterEncodingDetector.cpp",
+      "bytes": 19715,
+      "sha256": "6b7bf9ef30529fb05e4677f7519497158d4337cf0555ab03203ef94b521065a8"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmedia/CharacterEncodingDetectorTables.h",
+      "destination": "frameworks/av/media/libmedia/CharacterEncodingDetectorTables.h",
+      "bytes": 52721,
+      "sha256": "2f8f5c71aa3419352fdaf9b9da3b7f261be852ed38e2e3d7849ab842e2e65cbc"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libmedia/StringArray.cpp",
+      "destination": "frameworks/av/media/libmedia/StringArray.cpp",
+      "bytes": 2621,
+      "sha256": "a197effefb2c5384240bad0298ed19a6f6257ad9656a0a1271ccea019704959d"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libstagefright/FrameDecoder.cpp",
+      "destination": "frameworks/av/media/libstagefright/FrameDecoder.cpp",
+      "bytes": 50145,
+      "sha256": "fbe9af31db73925306f8ce743b5f7152cc82f056913465829640059c87ea7ccf"
+    },
+    {
+      "project": "platform/frameworks/av",
+      "commit": "4b2111885ff934799e70eddae2527a9848c3be29",
+      "file": "media/libstagefright/colorconversion/ColorConverter.cpp",
+      "destination": "frameworks/av/media/libstagefright/colorconversion/ColorConverter.cpp",
+      "bytes": 61070,
+      "sha256": "f299440f6fc3920c0cb1c0b2a763c018a1c5473c6cce8f1e04b67d8f4be8d420"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/android_media_MediaMetadataRetriever.cpp",
+      "destination": "frameworks/base/media/jni/android_media_MediaMetadataRetriever.cpp",
+      "bytes": 28380,
+      "sha256": "c4ef79b0467b4daf8dae404a517d8863a7fda6f6d92389d5bf49a927bb8c9918"
+    },
+    {
+      "project": "platform/frameworks/base",
+      "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+      "file": "media/jni/playback_flags.aconfig",
+      "destination": "frameworks/base/media/jni/playback_flags.aconfig",
+      "bytes": 269,
+      "sha256": "96102543aadd0c4697bc47c80cb3f7dfe60f08fd574f862387d77bf17237da16"
     }
   ]
 }

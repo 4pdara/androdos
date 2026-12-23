@@ -54,6 +54,8 @@ int AndroDosAdoptAssetDescriptor(int descriptor) {
 }  // namespace android
 bool AndroDosInstallResourceDiagnostics();
 bool AndroDosRegisterStrictJar(JNIEnv*);
+bool AndroDosRegisterAbsentFeatures(JNIEnv*);
+bool AndroDosRegisterInputTransferToken(JNIEnv*);
 #if defined(ANDRODOS_CPU_GRAPHICS)
 bool AndroDosCheckCpuRaster();
 bool AndroDosRegisterGeometry(JNIEnv*);
@@ -121,6 +123,8 @@ extern "C" __declspec(dllexport) int AndroDosRegisterFrameworkResources(JNIEnv* 
     if(android::register_android_content_XmlBlock(env)!=JNI_OK || env->ExceptionCheck())return 1;
     // Old apps' JAR (v1) signatures (strict_jar.cpp).
     if(!AndroDosRegisterStrictJar(env))return 1;
+    // Device features that are not here answer so (absent_features.cpp); SurfaceControlViewHost's token.
+    if(!AndroDosRegisterAbsentFeatures(env) || !AndroDosRegisterInputTransferToken(env))return 1;
 #if defined(ANDRODOS_SQLITE)
     // A3: original SQLite JNI (sqlite_runtime.cpp).
     if(!AndroDosRegisterSqlite(env))return 1;

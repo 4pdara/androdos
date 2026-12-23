@@ -1,0 +1,94 @@
+--- a/android_media_MediaMetadataRetriever.cpp
++++ b/android_media_MediaMetadataRetriever.cpp
+@@ -30,6 +30,7 @@
+ #include <private/media/VideoFrame.h>
+ 
+ #include "jni.h"
++#include <nativehelper/jni_macros.h>
+ #include <nativehelper/JNIPlatformHelp.h>
+ #include "android_runtime/AndroidRuntime.h"
+ #include "android_media_MediaDataSource.h"
+@@ -586,7 +587,7 @@
+     return array;
+ }
+ 
+-static jobject android_media_MediaMetadataRetriever_extractMetadata(JNIEnv *env, jobject thiz, jint keyCode)
++static jstring android_media_MediaMetadataRetriever_extractMetadata(JNIEnv *env, jobject thiz, jint keyCode)
+ {
+     ALOGV("extractMetadata");
+     sp<MediaMetadataRetriever> retriever = getRetriever(env, thiz);
+@@ -620,7 +621,7 @@
+ // This function gets a field ID, which in turn causes class initialization.
+ // It is called from a static block in MediaMetadataRetriever, which won't run until the
+ // first time an instance of this class is used.
+-static void android_media_MediaMetadataRetriever_native_init(JNIEnv *env)
++static void android_media_MediaMetadataRetriever_native_init(JNIEnv *env, jclass /* the MediaMetadataRetriever class */)
+ {
+     ScopedLocalRef<jclass> clazz(env, env->FindClass(kClassPathName));
+     if (clazz.get() == NULL) {
+@@ -705,48 +706,23 @@
+ 
+ // JNI mapping between Java methods and native methods
+ static const JNINativeMethod nativeMethods[] = {
+-        {
+-            "_setDataSource",
+-            "(Landroid/os/IBinder;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V",
+-            (void *)android_media_MediaMetadataRetriever_setDataSourceAndHeaders
+-        },
+-
+-        {"_setDataSource",   "(Ljava/io/FileDescriptor;JJ)V",
+-                (void *)android_media_MediaMetadataRetriever_setDataSourceFD},
+-        {"_setDataSource",   "(Landroid/media/MediaDataSource;)V",
+-                (void *)android_media_MediaMetadataRetriever_setDataSourceCallback},
+-        {"_getFrameAtTime", "(JIIILandroid/media/MediaMetadataRetriever$BitmapParams;)Landroid/graphics/Bitmap;",
+-                (void *)android_media_MediaMetadataRetriever_getFrameAtTime},
+-        {
+-            "_getImageAtIndex",
+-            "(ILandroid/media/MediaMetadataRetriever$BitmapParams;)Landroid/graphics/Bitmap;",
+-            (void *)android_media_MediaMetadataRetriever_getImageAtIndex
+-        },
+-
+-        {
+-            "getThumbnailImageAtIndex",
+-            "(ILandroid/media/MediaMetadataRetriever$BitmapParams;II)Landroid/graphics/Bitmap;",
+-            (void *)android_media_MediaMetadataRetriever_getThumbnailImageAtIndex
+-        },
+-
+-        {
+-            "_getFrameAtIndex",
+-            "(IILandroid/media/MediaMetadataRetriever$BitmapParams;)Ljava/util/List;",
+-            (void *)android_media_MediaMetadataRetriever_getFrameAtIndex
+-        },
+-
+-        {"nativeExtractMetadata", "(I)Ljava/lang/String;",
+-                (void *)android_media_MediaMetadataRetriever_extractMetadata},
+-        {"getEmbeddedPicture", "(I)[B",
+-                (void *)android_media_MediaMetadataRetriever_getEmbeddedPicture},
+-        {"release",         "()V",
+-                (void *)android_media_MediaMetadataRetriever_release},
+-        {"native_finalize", "()V",
+-                (void *)android_media_MediaMetadataRetriever_native_finalize},
+-        {"native_setup",    "()V",
+-                (void *)android_media_MediaMetadataRetriever_native_setup},
+-        {"native_init",     "()V",
+-                (void *)android_media_MediaMetadataRetriever_native_init},
++        MAKE_JNI_NATIVE_METHOD("_setDataSource", "(Landroid/os/IBinder;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V", android_media_MediaMetadataRetriever_setDataSourceAndHeaders),
++
++        MAKE_JNI_NATIVE_METHOD("_setDataSource", "(Ljava/io/FileDescriptor;JJ)V", android_media_MediaMetadataRetriever_setDataSourceFD),
++        MAKE_JNI_NATIVE_METHOD("_setDataSource", "(Landroid/media/MediaDataSource;)V", android_media_MediaMetadataRetriever_setDataSourceCallback),
++        MAKE_JNI_NATIVE_METHOD("_getFrameAtTime", "(JIIILandroid/media/MediaMetadataRetriever$BitmapParams;)Landroid/graphics/Bitmap;", android_media_MediaMetadataRetriever_getFrameAtTime),
++        MAKE_JNI_NATIVE_METHOD("_getImageAtIndex", "(ILandroid/media/MediaMetadataRetriever$BitmapParams;)Landroid/graphics/Bitmap;", android_media_MediaMetadataRetriever_getImageAtIndex),
++
++        MAKE_JNI_NATIVE_METHOD("getThumbnailImageAtIndex", "(ILandroid/media/MediaMetadataRetriever$BitmapParams;II)Landroid/graphics/Bitmap;", android_media_MediaMetadataRetriever_getThumbnailImageAtIndex),
++
++        MAKE_JNI_NATIVE_METHOD("_getFrameAtIndex", "(IILandroid/media/MediaMetadataRetriever$BitmapParams;)Ljava/util/List;", android_media_MediaMetadataRetriever_getFrameAtIndex),
++
++        MAKE_JNI_NATIVE_METHOD("nativeExtractMetadata", "(I)Ljava/lang/String;", android_media_MediaMetadataRetriever_extractMetadata),
++        MAKE_JNI_NATIVE_METHOD("getEmbeddedPicture", "(I)[B", android_media_MediaMetadataRetriever_getEmbeddedPicture),
++        MAKE_JNI_NATIVE_METHOD("release", "()V", android_media_MediaMetadataRetriever_release),
++        MAKE_JNI_NATIVE_METHOD("native_finalize", "()V", android_media_MediaMetadataRetriever_native_finalize),
++        MAKE_JNI_NATIVE_METHOD("native_setup", "()V", android_media_MediaMetadataRetriever_native_setup),
++        MAKE_JNI_NATIVE_METHOD("native_init", "()V", android_media_MediaMetadataRetriever_native_init),
+ };
+ 
+ // This function only registers the native methods, and is called from

@@ -494,6 +494,8 @@ template<size_t N>bool bind(JNIEnv* env,const char* name,const JNINativeMethod (
 }
 }
 bool AndroDosRegisterFrameworkTrace(JNIEnv*);
+bool AndroDosRegisterFrameworkProcess(JNIEnv*);
+bool AndroDosRegisterFrameworkLibcore(JNIEnv*);
 bool AndroDosRegisterFrameworkSharedMemory(JNIEnv*);
 // SharedMemory and MemoryFile live with the descriptors (owned_files.cpp, in
 // libjavacore.so, which this module does not link).
@@ -541,6 +543,8 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            bind(env,"com/android/internal/os/ClassLoaderFactory",classloader_methods) &&
            bind(env,"android/os/incremental/IncrementalManager",incremental_methods) &&
            AndroDosRegisterFrameworkTrace(env) &&
+           AndroDosRegisterFrameworkProcess(env) &&
+           AndroDosRegisterFrameworkLibcore(env) &&
            AndroDosRegisterFrameworkSharedMemory(env) &&
            AndroDosRegisterFrameworkDisplay(env) &&
            AndroDosRegisterFrameworkParcel(env) &&

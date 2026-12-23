@@ -18,6 +18,7 @@
 #include <ziparchive/zip_archive.h>
 #include <memory>
 #include <string>
+#include "guest_system_mount.hpp"
 
 namespace {
 jclass entry_class = nullptr;
@@ -109,6 +110,19 @@ JNINativeMethod methods[] = {
     MAKE_JNI_NATIVE_METHOD("nativeClose", "(J)V", close_jar),
 };
 }  // namespace
+
+// A C runtime descriptor to read the file of a guest or host path, or -1
+// (ObbScanner: the original opens the path itself).
+int AndroDosOpenGuestFile(const char* path) {
+    const int size = path ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0) : 0;
+    if (size <= 1) return -1;
+    std::wstring wide(static_cast<size_t>(size), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide.data(), size);
+    wide.resize(wide.size() - 1);
+    for (auto& c : wide) if (c == L'/') c = L'\\';
+    if (adr_system_mount::translate(wide) == ERROR_INVALID_NAME) return -1;  // any other name stays as it is
+    return _wopen(wide.c_str(), _O_RDONLY | _O_BINARY);
+}
 
 bool AndroDosRegisterStrictJar(JNIEnv* env) {
     ScopedLocalRef<jclass> entry(env, env->FindClass("java/util/zip/ZipEntry"));

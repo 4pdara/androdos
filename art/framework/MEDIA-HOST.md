@@ -912,10 +912,22 @@ libwebm's PATENTS) are in `packaging/THIRD-PARTY-NOTICES.txt` too.
   (CAMERA-HOST.md, "Recording video"). Extractors: no MPEG-2 TS/PS.
 - MediaPlayer: files and descriptors (and `MediaDataSource`) only; http(s),
   HLS and RTSP fail `prepare`; timed text events carry no data across the
-  in-process service; `MediaSync`, `MediaMetadataRetriever` and
-  `JetPlayer` are absent; a playback speed other than 1 is refused.
+  in-process service; `MediaSync` and `JetPlayer` are absent and say so; a
+  playback speed other than 1 is refused.
 - ExoPlayer/Media3 was not run (it uses MediaCodec with a Surface, the
   path the gate covers, but no Media3 app is in the gate).
+
+## MediaMetadataRetriever (beta 11)
+
+`android.media.MediaMetadataRetriever` is the original JNI, `StagefrightMetadataRetriever`,
+`FrameDecoder` and `ColorConverter` (`media-codec-inputs.lock.json`;
+`windows-media-retriever-jni.patch`, `windows-media-retriever.patch`), over the same
+extractors and codecs. The service's side, album art included, is in this process:
+`windows/mediacodec/retriever/metadata_retriever.cpp`. Files, descriptors and
+`MediaDataSource`; `setDataSource` of an http(s) URL fails (no media HTTP service).
+No HEIC or HEVC, and an HDR picture is not tone-mapped.
+`MediaCodecList::findMatchingCodecs` gives every software codec of the type; one that
+cannot take the format refuses it in `configure`.
 
 ## Camera
 

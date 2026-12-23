@@ -8,8 +8,7 @@
 // (pointer sources take the whole transform, other sources no translation;
 // joystick, position and relative-mouse sources none), values are rounded to
 // 1/1024 after a transform, axes are packed by bit as in BitSet64, split and
-// copy keep libinput's action and history semantics. MotionEvents are not
-// parceled yet (the Parcel natives stay unregistered).
+// copy keep libinput's action and history semantics.
 #define _CRT_RAND_S  // rand_s: event ids are random, as libinput's IdGenerator
 #include <stdlib.h>
 #include <windows.h>
@@ -23,6 +22,7 @@
 #include <new>
 #include <string>
 #include "framework_motion.h"
+#include "framework_parcel.h"
 
 const char* AndroDosKeyCodeLabel(int32_t);
 int32_t AndroDosKeyCodeFromLabel(const char*);
@@ -458,7 +458,47 @@ jint key_code_from_string(JNIEnv* env,jclass,jstring label) {
     return code<0?0:code;
 }
 
+// Parcels: every field in the order of the struct, so an event read back is
+// the event written (the byte layout is this engine's, not libinput's).
+void motion_write(JNIEnv* env,jclass,jlong p,jobject parcel) {
+    androdos_parcel::Data data(env,parcel);if(!data)return;
+    const auto* e=ev(p);
+    if(!e){throw_new(env,"java/lang/RuntimeException","Failed to write MotionEvent parcel.");return;}
+    const int32_t numbers[]={static_cast<int32_t>(e->pointers.size()),static_cast<int32_t>(e->sample_times.size()),e->id,e->device_id,static_cast<int32_t>(e->source),
+        e->display_id,e->action,e->action_button,e->flags,e->edge_flags,e->meta_state,e->button_state,e->classification};
+    const float positions[]={e->x_precision,e->y_precision,e->raw_x_cursor,e->raw_y_cursor};
+    data.write(numbers);data.write(e->transform);data.write(e->raw_transform);data.write(positions);data.write(e->down_time);
+    data.write(e->pointers.data(),e->pointers.size());data.write(e->sample_times.data(),e->sample_times.size());
+    for(const auto& s:e->samples){data.write(s.bits);data.write(s.values);data.write(int32_t{s.resampled});}
+}
+bool motion_read_fields(androdos_parcel::Data& data,MotionEvent& e) {
+    int32_t numbers[13]{};float positions[4]{};
+    if(!data.read(numbers) || numbers[0]<1 || numbers[0]>16 || numbers[1]<1 || numbers[1]>65536)return false;  // MAX_POINTERS, MAX_SAMPLES
+    const auto pointers=static_cast<size_t>(numbers[0]),times=static_cast<size_t>(numbers[1]);
+    e.id=numbers[2];e.device_id=numbers[3];e.source=static_cast<uint32_t>(numbers[4]);e.display_id=numbers[5];e.action=numbers[6];e.action_button=numbers[7];
+    e.flags=numbers[8];e.edge_flags=numbers[9];e.meta_state=numbers[10];e.button_state=numbers[11];e.classification=numbers[12];
+    if(!data.read(e.transform) || !data.read(e.raw_transform) || !data.read(positions) || !data.read(e.down_time))return false;
+    e.x_precision=positions[0];e.y_precision=positions[1];e.raw_x_cursor=positions[2];e.raw_y_cursor=positions[3];
+    e.pointers.resize(pointers);if(!data.read(e.pointers.data(),pointers))return false;
+    e.sample_times.resize(times);if(!data.read(e.sample_times.data(),times))return false;
+    e.samples.clear();
+    for(size_t i=0;i<pointers*times;++i) {  // grown as they are read: a short parcel ends it
+        PointerCoords s;int32_t resampled=0;if(!data.read(s.bits) || !data.read(s.values) || !data.read(resampled))return false;
+        s.resampled=resampled!=0;e.samples.push_back(s);
+    }
+    return true;
+}
+jlong motion_read(JNIEnv* env,jclass,jlong p,jobject parcel) {
+    androdos_parcel::Data data(env,parcel);if(!data)return 0;
+    auto* e=p?ev(p):new MotionEvent;
+    if(motion_read_fields(data,*e))return handle(e);
+    if(!p)delete e;
+    throw_new(env,"java/lang/RuntimeException","Failed to read MotionEvent parcel.");return 0;
+}
+
 JNINativeMethod motion_methods[]={
+    MAKE_JNI_NATIVE_METHOD("nativeWriteToParcel","(JLandroid/os/Parcel;)V",motion_write),
+    MAKE_JNI_NATIVE_METHOD("nativeReadFromParcel","(JLandroid/os/Parcel;)J",motion_read),
     MAKE_JNI_NATIVE_METHOD("nativeInitialize","(JIIIIIIIIIFFFFJJI[Landroid/view/MotionEvent$PointerProperties;[Landroid/view/MotionEvent$PointerCoords;)J",motion_initialize),
     MAKE_JNI_NATIVE_METHOD("nativeDispose","(J)V",motion_dispose),
     MAKE_JNI_NATIVE_METHOD("nativeAddBatch","(JJ[Landroid/view/MotionEvent$PointerCoords;I)V",motion_add_batch),

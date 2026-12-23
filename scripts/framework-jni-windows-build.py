@@ -6,6 +6,8 @@ import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subproc
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 MORE_GRAPHICS=['android_graphics_Color.cpp','Camera.cpp','PathIterator.cpp','BitmapRegionDecoder.cpp','AnimatedImageDrawable.cpp','pdf/PdfDocument.cpp']
+DRAWING=['PaintFilter.cpp','YuvToJpegEncoder.h','YuvToJpegEncoder.cpp','android_graphics_Mesh.cpp','MeshSpecification.cpp','RuntimeXfermode.cpp']
+CORE=['android_content_res_ObbScanner.cpp','android_text_AndroidCharacter.cpp','android_util_CharsetUtils.cpp','com_android_internal_util_ArrayUtils.cpp']
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def read(p):return json.loads(p.read_text())
 def require(v,m):
@@ -155,6 +157,14 @@ def main():
                 proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('more-graphics-patch-check.log' if mode else 'more-graphics-patch.log')).write_text(proc.stdout+proc.stderr)
             for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes})
+            # Mesh, RuntimeXfermode, PaintFlagsDrawFilter and YuvImage: public classes that no View uses either.
+            patch=ROOT/'art/framework/windows-drawing-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
+            require(members==DRAWING,'Unexpected drawing patch members')
+            changes=[{'file':name,'original_sha256':sha(geometry/name)} for name in members]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=geometry,capture_output=True,text=True,check=True);(out/('drawing-patch-check.log' if mode else 'drawing-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(geometry/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
             # Original text layout JNI (StaticLayout line breaking, measured and shaped text).
             patch=ROOT/'art/framework/windows-text-jni.patch';members=re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)
             require(members==['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp'],'Unexpected text patch members')
@@ -210,6 +220,13 @@ def main():
             for row in changes:row['compiled_sha256']=sha(sqlite_jni/row['file'])
             report['patches'].append({'patch_sha256':sha(patch),'files':changes});report['sqlite_requested']=True
             report['sqlite_source_report_sha256']=sha(sqlite/'report.json')
+            # Small core/jni units of the same sources: AndroidCharacter, CharsetUtils, ObbScanner, ArrayUtils.
+            patch=ROOT/'art/framework/windows-core-jni.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==CORE,'Unexpected core JNI patch members')
+            changes=[{'file':name,'original_sha256':sha(sqlite_jni/name)} for name in CORE]
+            for mode in [['--dry-run'],[]]:
+                proc=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=sqlite_jni,capture_output=True,text=True,check=True);(out/('core-patch-check.log' if mode else 'core-patch.log')).write_text(proc.stdout+proc.stderr)
+            for row in changes:row['compiled_sha256']=sha(sqlite_jni/row['file'])
+            report['patches'].append({'patch_sha256':sha(patch),'files':changes})
         media=None;media_jni=None
         require(not a.media or (a.sqlite and graphics),'The audio JNI requires the SQLite profile (its Parcel bridge) and the graphics link (COM)')
         if a.media:
@@ -353,7 +370,7 @@ def main():
             for name in ['audio_track.cpp','audio_record.cpp','audio_runtime.cpp']:entry_flags['windows/'+name]=media_flags
             entry_flags['windows/audio_flinger.cpp']=media_flags+['-UNOGDI','-UNOUSER']  # COM and WASAPI headers
         entries=[('jni/'+name,private/name) for name in ['android_content_res_ApkAssets.cpp','android_util_AssetManager.cpp','android_util_StringBlock.cpp','android_util_XmlBlock.cpp']]
-        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp','strict_jar.cpp']]
+        entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['resource_runtime.cpp','resource_timers.cpp','resource_check.cpp','native_resource_check.cpp','manifest_check.cpp','resources_check.cpp','resource_diagnostics.cpp','strict_jar.cpp','absent_features.cpp','input_transfer_token.cpp']]
         entries.append(('trace-host.cpp',build/'dex/source/system/core/libcutils/trace-host.cpp'))
         # libandroid.so's NDK asset API for apps' ELF libraries: the original
         # native/android/asset_manager.cpp beside the AssetManager JNI it reads,
@@ -416,6 +433,8 @@ def main():
             entries.append(('windows/rendernode_check.cpp',ROOT/'art/framework/windows/rendernode_check.cpp'))
             entries += [('view-graphics/'+name,geometry/name) for name in ['CanvasProperty.cpp', 'ColorFilter.cpp', 'Interpolator.cpp', 'MaskFilter.cpp', 'Path.cpp', 'PathEffect.cpp', 'PathMeasure.cpp', 'Region.cpp', 'RenderEffect.cpp', 'Shader.cpp', 'android_graphics_animation_NativeInterpolatorFactory.cpp', 'android_graphics_animation_RenderNodeAnimator.cpp', 'android_graphics_drawable_VectorDrawable.cpp', 'android_util_PathParser.cpp', 'android_graphics_drawable_AnimatedVectorDrawable.cpp']]
             entries += [('more-graphics/'+name.split('/')[-1],geometry/name) for name in MORE_GRAPHICS]
+            entries += [('more-graphics/'+name,geometry/name) for name in DRAWING if name.endswith('.cpp')]+[('more-graphics/BufferUtils.cpp',geometry/'BufferUtils.cpp')]
+            entries.append(('windows/hardware_buffer_renderer.cpp',ROOT/'art/framework/windows/hardware_buffer_renderer.cpp'))
             # Support unit for Shader and ColorFilter runtime effects (no JNI table).
             entries.append(('view-graphics/RuntimeEffectUtils.cpp',geometry/'RuntimeEffectUtils.cpp'))
             entries += [('text-jni/'+name.split('/')[-1],geometry/name) for name in ['text/GraphemeBreak.cpp','text/LineBreaker.cpp','text/MeasuredText.cpp','text/TextShaper.cpp']]
@@ -432,6 +451,7 @@ def main():
             entries += [('sqlite/'+name,android_sqlite/name) for name in ['sqlite3_android.cpp','PhoneNumberUtils.cpp','OldPhoneNumberUtils.cpp']]
             entries += [('sqlite-jni/'+name.replace('/','_'),sqlite_jni/name) for name in ['android_database_CursorWindow.cpp','android_database_SQLiteCommon.cpp','android_database_SQLiteConnection.cpp','android_database_SQLiteDebug.cpp','android_database_SQLiteGlobal.cpp','android_database_SQLiteRawStatement.cpp','androidfw/CursorWindow.cpp']]
             entries.append(('windows/sqlite_runtime.cpp',ROOT/'art/framework/windows/sqlite_runtime.cpp'))
+            entries += [('jni/'+name,sqlite_jni/name) for name in CORE]
         if a.media:
             entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioRecord.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
             entries.append(('media-jni/AudioParameter.cpp',media/'source/frameworks/av/media/libmediahelper/AudioParameter.cpp'))
