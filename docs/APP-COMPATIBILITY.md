@@ -134,8 +134,17 @@ windows-2025 GPU pass now passes too). Lost: none.
   from pure math in `toZcamLightness`: the next suspect is a host math
   difference, not an input), Open Camera (Camera JNI), Mindustry, Termux,
   SimpleX (arm-only), MuPDF's windows-2025 GPU pass (arm/x86 only).
-  `netstats` is not published: `INetworkStatsService` is a Connectivity
-  module interface with many calls; not small.
+  `netstats` is published since beta 8 (`HostNetworkStats`): counters say
+  UNSUPPORTED, the app's own history is empty, others' is refused.
+- **The network, since beta 8** (`HostNetwork`, `HostConnectivityManager`,
+  `art/windows/java/framework_network.cpp`): until beta 7 every app was told
+  that there is no network, while its sockets worked. Apps that ask first never
+  connected: Telegram turned its spinner for ever after the phone number. Now
+  the PC's network is the device's one network (id 100, `wlan0`, Wi-Fi to the
+  app), with its addresses, metered state and Windows' own check of the
+  internet, and its changes reach callbacks, pending intents and the
+  CONNECTIVITY_ACTION broadcast. Without `--internet` there is none. Checked by
+  `ConnectivityProbe.java` (framework gate) and `Services.java` (app patterns).
 
 ## Stabilisation: whole log lines, the shared-frame pool, software windows (merged at a63375c)
 
