@@ -245,7 +245,13 @@ public partial class SiteStoreView : UserControl
         };
         core.NewWindowRequested += (_, e) => { e.Handled = true; if (browser == web) NewWindow(core, current, e.Uri, e.IsUserInitiated); };
         core.DownloadStarting += (_, e) => { e.Handled = true; if (browser == web) Downloading(browser, current, e); else e.Cancel = true; };
-        core.PermissionRequested += (_, e) => { e.State = CoreWebView2PermissionState.Deny; e.Handled = true; e.SavesInProfile = false; };
+        // Only a second download goes on: Downloading decides about each one, and denied here it would end without a word.
+        core.PermissionRequested += (_, e) =>
+        {
+            e.State = e.PermissionKind == CoreWebView2PermissionKind.MultipleAutomaticDownloads ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+            e.Handled = true;
+            e.SavesInProfile = false;
+        };
         core.ProcessFailed += (_, e) => { if (browser == web) Failed(e); };
         core.ServerCertificateErrorDetected += (_, e) => e.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
         core.BasicAuthenticationRequested += (_, e) => e.Cancel = true;
