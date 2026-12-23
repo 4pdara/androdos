@@ -1,13 +1,17 @@
 # AndroDos — handoff to Codex
 
-## 23 December 2026, evening: beta 12 (engine 0.2.0.11), written, not yet run on Windows
+## 23 December 2026, evening: beta 12 (engine 0.2.0.11), being tested on Windows
 
 Asked for by the owner on 23 December, written by three agents, joined on the branch; checked on Linux and partly under
-Wine only. Beta 11 is on main at 468fa5b and is released from there.
+Wine first. **First full gate 51414713592** (cdd441e): on both hosts Low Energy, the background, minimising and the sound
+did what they should; two steps failed on expectations of their own tests (the apps fixture has five activities now; a
+Bluetooth permission the user has given stays given on a PC without a radio), corrected; the apps gate then passed in
+the quick run 51428392661. Classic Bluetooth was merged after that. **Next:** the full gate at this head, on both hosts.
+Memory of the small fixture off the screen: 233 to 238 MB working set after 5 and 60 s; a real app is still to be measured.
 
 - **Bluetooth Low Energy** (central): a broker in the engine, fourth decision `bluetooth`, contract
   `art/framework/BLUETOOTH-HOST.md`; simulated device `ANDRODOS_BLUETOOTH_TEST`; the "Bluetooth gate" step. Classic
-  (RFCOMM) is being written and is not in it. Bluetooth goes on when the app is off the screen.
+  (RFCOMM client sockets, search, pairing, which paired headphones are connected) is in since the first gate. Bluetooth goes on when the app is off the screen.
 - **Apps in the background** (`art/framework/BACKGROUND-HOST.md`): for each app, the X can leave it running behind an icon in the
   notification area; off by default (`DATA_ROOT\APP_ID\background.txt`). Alarms, jobs and notifications go on while the PC
   is awake. Waking an app that does not run is a design only. The memory has to be measured before the beta (promised to the owner).

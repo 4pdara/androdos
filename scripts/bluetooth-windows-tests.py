@@ -25,7 +25,8 @@ Runs:
 - legacy: an app for Android 11, whose permissions come with the
   installation: the engine asks when it first looks for devices.
 - windows: allowed, with Windows' own Bluetooth. What the runner has is
-  recorded, not required; without a radio it must be as in none.
+  recorded, not required; without a radio it must be as in none, but for the
+  permission, which the user has already given.
 
 Every run must end with a clean close (the proof passed, AppContainer), and
 nothing the engine or the app's process printed may name a device.
@@ -189,7 +190,8 @@ def run(name, engine, runtime, apks, framework, out, ui, dialogs, failures):
         need(has('open source=windows'), 'not Windows\' Bluetooth: %r' % lines)
         if got.get('features') == 'false false':
             need(has('state=none'), 'no features with a radio: %r' % lines)
-            for key, value in NONE.items():
+            # The user's Yes is in the file, and stays theirs without a radio, as on a phone.
+            for key, value in {**NONE, 'scan_permission': 'true', 'connect_permission': 'true'}.items():
                 need(got.get(key) == value, '%s: %r, expected %r' % (key, got.get(key), value))
         else:
             need(got.get('adapter') == 'there there' and got.get('enabled') in ('true 12', 'false 10'), 'not an answer: %r' % got)

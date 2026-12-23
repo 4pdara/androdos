@@ -111,8 +111,9 @@ scan and the search end, every connection and socket closes, and the state says 
 - What ends something (`BluetoothGatt.disconnect()` and `close()`, `stopScan`) needs
   no permission. On a phone taking one back ends the app; here the app goes on, and
   `BluetoothGatt` closes itself when the connection does.
-- On a PC without Bluetooth nobody is asked: the permission is denied, the
-  features are absent and `BluetoothAdapter.getDefaultAdapter()` is null.
+- On a PC without Bluetooth nobody is asked: a request is denied, the
+  features are absent and `BluetoothAdapter.getDefaultAdapter()` is null. A decision
+  the user made before stays, as on a phone.
 
 ## What an app gets
 
@@ -229,8 +230,13 @@ On Linux (23 December 2026):
   with mingw around it, with the simulated devices, Low Energy and classic. All runs of the gate but
   `windows` gave the reports the gate expects.
 
-Not shown yet: the MSVC build, anything on Windows, the AppContainer around it. The
-gate's first run is the evidence to wait for. Hosted runners have no Bluetooth
+On Windows (windows-2022 and windows-2025, runs 51414713592 and 51428392661), Low Energy
+inside the AppContainer, before the classic part was merged: every run with the
+simulated device gave the expected reports, and `windows` found no radio, as it is
+there. The gate still failed: it expected the permission to be missing in `windows`,
+though that run starts with the user's Yes in the file. That expectation was corrected.
+
+Not shown yet: the classic part on Windows (the gate's next run). Hosted runners have no Bluetooth
 radio, so Windows' own Bluetooth and the boxes about pairing need a real PC and a
 real device: finding it, connecting, services, values, notifications, pairing,
 turning on and off, and a device that goes out of reach. For a classic device: that a
