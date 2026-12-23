@@ -230,32 +230,33 @@ public sealed class CompatCache(AppPaths paths)
 }
 
 /// <summary>
-/// The short "works" report the user may send after marking an app "עובד טוב" or "עובד חלקית"
-/// (services/report-relay POST /v1/works). Exactly these fields: no logs, no files, no user or
-/// machine identifiers. The dialog shows <see cref="ToJson"/> as it is sent.
+/// The short report of a mark: "עובד טוב", "עובד חלקית" or "לא עובד" (services/report-relay POST /v1/works).
+/// Sent for every mark once the user agreed (<see cref="MarkReports"/>), or for one mark by a click. Exactly these
+/// fields: no logs, no files, no user or machine identifiers. The dialog shows <see cref="ToJson"/> as it is sent.
 /// </summary>
 public sealed record WorksReport(string AppLabel, string AppPackage, string VersionCode, string VersionName,
-    string SignerSha256, string Mark, string Windows, string ManagerVersion, string EngineVersion)
+    string SignerSha256, string Mark, string Windows, string ManagerVersion, string EngineVersion, string Failure = "")
 {
     public static readonly IReadOnlyDictionary<string, int> Limits = new Dictionary<string, int>
     {
         ["appLabel"] = 120, ["appPackage"] = 200, ["versionCode"] = 19, ["versionName"] = 60, ["signerSha256"] = 649,
-        ["mark"] = 10, ["windows"] = 60, ["managerVersion"] = 40, ["engineVersion"] = 60,
+        ["mark"] = 10, ["windows"] = 60, ["managerVersion"] = 40, ["engineVersion"] = 60, ["failure"] = 120,
     };
 
-    public static WorksReport Create(ManagedApp app, AppMark mark, string windows, string managerVersion, string engineVersion)
+    /// <param name="failure">How the app last failed here (<see cref="MarkReports.LastFailure"/>); left out of a report that the app works.</param>
+    public static WorksReport Create(ManagedApp app, AppMark mark, string windows, string managerVersion, string engineVersion, string failure = "")
     {
-        if (mark == AppMark.Broken) throw new InvalidOperationException("A works report is for \"works\" or \"partial\" only.");
         return new(
             Clip(app.DisplayName, "appLabel"),
             Clip(app.Identity.Package, "appPackage"),
             app.Identity.VersionCode.ToString(CultureInfo.InvariantCulture),
             Clip(app.Identity.VersionName ?? "", "versionName"),
             Clip(app.Identity.Signers.ToLowerInvariant(), "signerSha256"),
-            mark == AppMark.Works ? "works" : "partial",
+            mark switch { AppMark.Works => "works", AppMark.Partial => "partial", _ => "broken" },
             Clip(windows, "windows"),
             Clip(managerVersion, "managerVersion"),
-            Clip(engineVersion, "engineVersion"));
+            Clip(engineVersion, "engineVersion"),
+            mark == AppMark.Works ? "" : Clip(new string(failure.Where(c => char.IsAsciiLetterOrDigit(c) || "_.+$ -".Contains(c)).ToArray()), "failure"));
     }
 
     /// <summary>The Windows version as the report names it, for example "Windows 10.0.26100".</summary>
@@ -266,6 +267,7 @@ public sealed record WorksReport(string AppLabel, string AppPackage, string Vers
         new("appLabel", AppLabel), new("appPackage", AppPackage), new("versionCode", VersionCode),
         new("versionName", VersionName), new("signerSha256", SignerSha256), new("mark", Mark),
         new("windows", Windows), new("managerVersion", ManagerVersion), new("engineVersion", EngineVersion),
+        .. Failure.Length == 0 ? Array.Empty<KeyValuePair<string, string>>() : [new("failure", Failure)],
     ];
 
     public string ToJson() => JsonSerializer.Serialize(Fields().ToDictionary(x => x.Key, x => x.Value),

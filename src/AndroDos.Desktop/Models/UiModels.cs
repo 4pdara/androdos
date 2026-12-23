@@ -90,6 +90,8 @@ public sealed class DesktopPreferences
     /// <summary>Download the compatibility list (at most once a day). Off: no request is made and the
     /// downloaded list is deleted.</summary>
     public bool CompatibilityListEnabled { get; set; } = true;
+    /// <summary>Send every mark to the AndroDos team by itself. Null: the user was not asked yet, and nothing is sent.</summary>
+    public bool? SendMarks { get; set; }
     /// <summary>The order of the installed apps and how they are shown (an unknown value is the default).</summary>
     public AppSort AppSort { get; set; }
     public AppsLook AppsLook { get; set; }

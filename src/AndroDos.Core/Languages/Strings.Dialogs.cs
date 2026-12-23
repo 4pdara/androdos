@@ -137,10 +137,33 @@ public static partial class Strings
         "Save to a file (.zip) instead",
         "Enregistrer dans un fichier (.zip) à la place");
     public static string WorksWindowTitle => T(
-        "AndroDos — דיווח שהאפליקציה עובדת",
-        "AndroDos — Report that an app works",
-        "AndroDos — Signaler une application qui fonctionne");
-    public static string WorksTitle => T("דיווח שהאפליקציה עובדת", "Report that an app works", "Signaler une application qui fonctionne");
+        "AndroDos — שליחת סימון",
+        "AndroDos — Send a mark",
+        "AndroDos — Envoyer un avis");
+    public static string WorksTitle => T(
+        "שליחת הסימון לצוות AndroDos",
+        "Send the mark to the AndroDos team",
+        "Envoyer l’avis à l’équipe AndroDos");
+    public static string MarksAskTitle => T(
+        "לשלוח לנו את הסימונים שלך?",
+        "Send us your marks?",
+        "Nous envoyer vos avis ?");
+    public static string MarksAskIntro => T(
+        "כך נדע אילו אפליקציות עובדות ומה צריך לתקן. אם תאשר, כל סימון (עובד טוב, עובד חלקית או לא עובד) יישלח מעכשיו אוטומטית, וגם הסימונים שכבר עשית. לא נשאל שוב, ואפשר לכבות את זה בכל רגע בהגדרות. זה מה שנשלח, לדוגמה על האפליקציה שסימנת עכשיו:",
+        "This tells us which apps work and what we need to fix. If you agree, every mark (works well, partly works or doesn’t work) is sent automatically from now on, and so are the marks you already made. We won’t ask again, and you can turn it off at any time in Settings. This is what is sent, for example for the app you have just marked:",
+        "Nous saurons ainsi quelles applications fonctionnent et ce qu’il faut corriger. Si vous acceptez, chaque avis (fonctionne bien, fonctionne en partie ou ne fonctionne pas) sera désormais envoyé automatiquement, ainsi que ceux que vous avez déjà donnés. Nous ne reposerons pas la question, et vous pouvez désactiver l’envoi à tout moment dans les paramètres. Voici ce qui est envoyé, par exemple pour l’application que vous venez de marquer :");
+    public static string MarksAskYes => T(
+        "כן, לשלוח אוטומטית",
+        "Yes, send automatically",
+        "Oui, envoyer automatiquement");
+    public static string MarksAskNo => T(
+        "לא לשלוח",
+        "Don’t send",
+        "Ne pas envoyer");
+    public static string MarksAskYesTip => T(
+        "מעכשיו כל סימון יישלח לצוות AndroDos אוטומטית.",
+        "From now on, every mark is sent to the AndroDos team automatically.",
+        "Désormais, chaque avis sera envoyé automatiquement à l’équipe AndroDos.");
     public static string WorksIntro => T(
         "השליחה היא בחירה שלך. זה כל מה שיישלח, בדיוק כפי שמוצג כאן, ורק אחרי שתלחצו על \"שלח דיווח\".",
         "Sending is your choice. This is everything that will be sent, exactly as shown here, and only after you press “Send report”.",
@@ -155,9 +178,9 @@ public static partial class Strings
         "journaux, fichiers, fichier APK, données de l’application, nom d’utilisateur, nom de l’ordinateur, ni aucun identifiant de vous ou de l’ordinateur.");
     public static string WorksWhereTo => T("לאן זה הולך: ", "Where it goes: ", "Destination : ");
     public static string WorksWhereToText => T(
-        "דרך שרת של AndroDos אצל Cloudflare אל מאגר פרטי של AndroDos ב־GitHub (שניהם מחוץ לישראל). כתובת ה־IP שלך לא נשמרת. הדיווח משמש רק כדי לדעת אילו אפליקציות עובדות ולעדכן את רשימת התאימות, ונמחק אחרי 12 חודשים לכל המאוחר.",
-        "through an AndroDos server at Cloudflare to a private AndroDos repository on GitHub (both outside Israel). Your IP address is not stored. The report is used only to know which apps work and to update the compatibility list, and is deleted after 12 months at the latest.",
-        "via un serveur AndroDos chez Cloudflare vers un dépôt privé d’AndroDos sur GitHub (tous deux hors d’Israël). Votre adresse IP n’est pas conservée. Le rapport sert uniquement à savoir quelles applications fonctionnent et à mettre à jour la liste de compatibilité ; il est supprimé au plus tard après 12 mois.");
+        "דרך שרת של AndroDos אצל Cloudflare אל מאגר פרטי של AndroDos ב־GitHub (שניהם מחוץ לישראל). כתובת ה־IP שלך לא נשמרת. הסימון משמש רק כדי לדעת אילו אפליקציות עובדות, לתקן את מה שלא עובד ולעדכן את רשימת התאימות, ונמחק אחרי 12 חודשים לכל המאוחר.",
+        "through an AndroDos server at Cloudflare to a private AndroDos repository on GitHub (both outside Israel). Your IP address is not stored. The mark is used only to know which apps work, to fix what does not and to update the compatibility list, and is deleted after 12 months at the latest.",
+        "via un serveur AndroDos chez Cloudflare vers un dépôt privé d’AndroDos sur GitHub (tous deux hors d’Israël). Votre adresse IP n’est pas conservée. L’avis sert uniquement à savoir quelles applications fonctionnent, à corriger ce qui ne fonctionne pas et à mettre à jour la liste de compatibilité ; il est supprimé au plus tard après 12 mois.");
     public static string WorksExact => T(
         "התוכן המדויק שיישלח (JSON)",
         "The exact content that will be sent (JSON)",
@@ -267,9 +290,9 @@ public static partial class Strings
     public static string FileNotSaved => T("לא ניתן לשמור את הקובץ.", "The file could not be saved.", "Impossible d’enregistrer le fichier.");
     public static string FieldEmpty => T("ריק", "empty", "vide");
     public static string WorksTitleFor(object? app) => T(
-        $"דיווח שהאפליקציה עובדת — {app}",
-        $"Report that the app works — {app}",
-        $"Signaler que l’application fonctionne — {app}");
+        $"שליחת הסימון — {app}",
+        $"Send the mark — {app}",
+        $"Envoyer l’avis — {app}");
     public static string FieldAppName => T("שם האפליקציה", "App name", "Nom de l’application");
     public static string FieldPackage => T("מזהה חבילה", "Package name", "Nom du package");
     public static string FieldVersionCode => T("מספר גרסה (versionCode)", "Version number (versionCode)", "Numéro de version (versionCode)");
@@ -277,13 +300,15 @@ public static partial class Strings
     public static string FieldSigner => T("טביעת אצבע של החותם (SHA-256)", "Signer’s fingerprint (SHA-256)", "Empreinte du signataire (SHA-256)");
     public static string FieldMarkWorks => T("works (עובד טוב)", "works (works well)", "works (fonctionne bien)");
     public static string FieldMarkPartial => T("partial (עובד חלקית)", "partial (partly works)", "partial (fonctionne en partie)");
+    public static string FieldMarkBroken => T("broken (לא עובד)", "broken (doesn’t work)", "broken (ne fonctionne pas)");
+    public static string FieldFailure => T("קוד התקלה האחרונה", "Code of the last failure", "Code de la dernière panne");
     public static string FieldWindows => T("גרסת Windows", "Windows version", "Version de Windows");
     public static string FieldManager => T("גרסת מנהל AndroDos", "AndroDos manager version", "Version du gestionnaire AndroDos");
     public static string FieldEngine => T("גרסת מנוע AndroDos", "AndroDos engine version", "Version du moteur AndroDos");
     public static string WorksThanks => T(
-        "תודה! הדיווח נשלח לצוות AndroDos. הוא יעזור לעדכן את רשימת התאימות.",
-        "Thank you! The report was sent to the AndroDos team. It will help to update the compatibility list.",
-        "Merci ! Le rapport a été envoyé à l’équipe AndroDos. Il aidera à mettre à jour la liste de compatibilité.");
+        "תודה! הסימון נשלח לצוות AndroDos.",
+        "Thank you! The mark was sent to the AndroDos team.",
+        "Merci ! L’avis a été envoyé à l’équipe AndroDos.");
     public static string WorksSendFailed(object? details) => T(
         $"השליחה לא הצליחה, ושום דבר לא נשמר. אפשר לנסות שוב מאוחר יותר. פרטים: {details}",
         $"Sending did not work, and nothing was saved. You can try again later. Details: {details}",

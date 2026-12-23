@@ -212,59 +212,6 @@
         </StackPanel>
       </Border>
 
-      <!-- After the user marks an app "עובד טוב" or "עובד חלקית": an offer to send a short report -->
-      <Border x:Name="WorksPromptBanner"
-              Visibility="Collapsed"
-              Background="{DynamicResource StatusWorksBgBrush}"
-              BorderBrush="{DynamicResource StatusWorksBorderBrush}"
-              BorderThickness="{DynamicResource CardBorderThickness}"
-              CornerRadius="12"
-              Padding="16,14"
-              Margin="0,0,0,16">
-        <StackPanel>
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Viewbox Width="20" Height="20" Margin="0,2,12,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
-              <Path Data="{StaticResource IconStatusWorks}"
-                    Width="24"
-                    Height="24"
-                    Stroke="{DynamicResource StatusWorksFgBrush}"
-                    StrokeThickness="2.1"
-                    StrokeStartLineCap="Round"
-                    StrokeEndLineCap="Round"
-                    StrokeLineJoin="Round" />
-            </Viewbox>
-            <StackPanel Grid.Column="1">
-              <TextBlock x:Name="WorksPromptTitle"
-                         controls:Announcer.Live="Polite"
-                         FontWeight="Bold"
-                         TextWrapping="Wrap"
-                         Foreground="{DynamicResource StatusWorksFgBrush}" />
-              <TextBlock Text="{l:Text WorksPromptText}"
-                         TextWrapping="Wrap"
-                         Foreground="{DynamicResource StatusWorksFgBrush}"
-                         Margin="0,3,0,0"
-                         FontSize="13.5" />
-            </StackPanel>
-          </Grid>
-          <WrapPanel Margin="0,12,0,0">
-            <Button Content="{l:Text WorksPromptSend}"
-                    Style="{StaticResource PrimarySmallButtonStyle}"
-                    Margin="0,0,8,4"
-                    Click="WorksPromptSendButton_Click"
-                    AutomationProperties.Name="{l:Text WorksPromptSendName}" />
-            <Button Content="{l:Text NotNow}"
-                    Style="{StaticResource SubtleSmallButtonStyle}"
-                    Margin="0,0,0,4"
-                    Click="WorksPromptDismissButton_Click"
-                    AutomationProperties.Name="{l:Text WorksPromptDismissName}" />
-          </WrapPanel>
-        </StackPanel>
-      </Border>
-
       <!-- Engine Not Configured Honest Notice -->
       <Border x:Name="EngineNotConfiguredBanner"
               Visibility="Collapsed"

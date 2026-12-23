@@ -83,6 +83,8 @@ def screenshot_ui(name, language="he"):
     # Every card shows its mark control; Settings shows the compatibility list switch.
     assert metadata.get("MarkButtonsRendered") == metadata["LibraryCount"], metadata
     assert metadata.get("CompatListSwitchRendered") is True, metadata
+    # Marks are not sent before the user agreed.
+    assert metadata.get("SendMarks") == "off", metadata
     # The order of the apps (by name until the user chooses) and the icon grid: every app as an icon, then the cards again.
     arranged = metadata["Arrangement"]
     assert plain(arranged["SortName"]).startswith(WORDS[language]["sort"]) and arranged["Icons"] == metadata["LibraryCount"], arranged
@@ -125,7 +127,7 @@ def screenshot_ui(name, language="he"):
 
 
 SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "app details", "remove an app",
-           "problem report", "works report", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
+           "problem report", "works report", "sending marks", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
            "store, first visit", "store", "status bar", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
            "changes after an update", "an error", "a question", "settings in the smallest window", "library in the smallest window",
            "apps as icons in the smallest window", "library with large text", "apps as icons with large text", "settings with large text", "problem report with large text", "a deletion with large text"]

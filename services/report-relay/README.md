@@ -31,8 +31,10 @@ lawyer should check the transfer abroad.
 - `POST /v1/works`: `application/json`, at most 4 KiB, exactly these string
   fields, all required: `appLabel` (120), `appPackage` (200, a package name),
   `versionCode` (digits, 19), `versionName` (60, may be empty), `signerSha256`
-  (lowercase hex, several joined by commas), `mark` (`works` or `partial`),
-  `windows` (60), `managerVersion` (40), `engineVersion` (60). Unknown fields
+  (lowercase hex, several joined by commas), `mark` (`works`, `partial` or
+  `broken`), `windows` (60), `managerVersion` (40), `engineVersion` (60); and,
+  not with `works`, an optional `failure` (120, a code such as
+  `NATIVE-C0000005 libgame.so`). Unknown fields
   and control characters are refused. Same per-client rate limit as reports
   (its own counter). Answers `201 {"result": "opened"}` (a new issue labelled
   `works-report`) or `200 {"result": "commented"}` (a comment on the open issue
@@ -43,9 +45,14 @@ lawyer should check the transfer abroad.
   (at most 4 MiB). Checked with the manager's rules (`AndroDos.Core`
   `CompatList.Parse`) before it is stored; `400` names the first problem.
 
-## Works reports and the compatibility list
+## Marks ("works" reports) and the compatibility list
 
-A "works" report holds only the fields above: no logs, no files, no user or
+The manager sends every mark by itself once the user agreed (asked at the first
+mark, a switch in Settings; `AndroDos.Core` `MarkReports`). `broken` and
+`failure` need the relay of 23 December 2026 or later: an older one answers
+`400`, and the mark stays on the computer until it is accepted.
+
+A report of a mark holds only the fields above: no logs, no files, no user or
 machine identifiers. The issue quotes every value as code (backticks and `|`
 neutralised, `@` followed by a zero-width space, so it cannot mention anyone).
 To add reports for the same package + versionCode + mark to one issue, the

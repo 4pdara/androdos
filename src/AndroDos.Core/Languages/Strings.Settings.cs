@@ -150,6 +150,18 @@ public static partial class Strings
         "הורדת רשימת התאימות פעם ביום",
         "Download the compatibility list once a day",
         "Télécharger la liste de compatibilité une fois par jour");
+    public static string SendMarksSwitch => T(
+        "שליחת הסימונים שלי ל-AndroDos",
+        "Send my marks to AndroDos",
+        "Envoyer mes avis à AndroDos");
+    public static string SendMarksText => T(
+        "כל סימון שלך (עובד טוב, עובד חלקית או לא עובד) נשלח לצוות AndroDos אוטומטית, כדי שנדע מה עובד ומה צריך לתקן. נשלחים: שם האפליקציה, מזהה החבילה, הגרסה והחותם שלה, הסימון, קוד התקלה האחרונה אם הייתה, וגרסאות Windows ו-AndroDos. לא נשלחים יומנים, קבצים, או משהו שמזהה אותך או את המחשב.",
+        "Every mark of yours (works well, partly works or doesn’t work) is sent to the AndroDos team automatically, so that we know what works and what to fix. What is sent: the app’s name, package name, version and signer, the mark, the code of the last failure if there was one, and the versions of Windows and AndroDos. No logs, no files, and nothing that identifies you or the computer.",
+        "Chacun de vos avis (fonctionne bien, fonctionne en partie ou ne fonctionne pas) est envoyé automatiquement à l’équipe AndroDos, pour que nous sachions ce qui fonctionne et ce qu’il faut corriger. Sont envoyés : le nom de l’application, son package, sa version et son signataire, l’avis, le code de la dernière panne s’il y en a eu une, et les versions de Windows et d’AndroDos. Aucun journal, aucun fichier, rien qui vous identifie ou identifie l’ordinateur.");
+    public static string SendMarksSwitchName => T(
+        "שליחת הסימונים שלי ל-AndroDos אוטומטית",
+        "Send my marks to AndroDos automatically",
+        "Envoyer automatiquement mes avis à AndroDos");
     public static string GoogleLimitsTitle => T(
         "שירותי גוגל ומגבלות הבטא",
         "Google services and the limits of the beta",

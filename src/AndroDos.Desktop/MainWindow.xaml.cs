@@ -100,6 +100,7 @@ public partial class MainWindow : Window
             // After the window is on the screen: the dialog is centred on it.
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await FinishRemovalsAsync();
+            SendMarksSoon(TimeSpan.FromSeconds(20));
             Loaded += async (_, _) => await NameAppsAsync();
             Loaded += async (_, _) => await TakeLastUseFromLogsAsync();
         }
@@ -208,6 +209,7 @@ public partial class MainWindow : Window
         SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;
         SettingsPage.UpdateInstallRequested += async () => await InstallUpdateAsync();
         SettingsPage.CompatibilityListChanged += OnCompatibilityListChanged;
+        SettingsPage.SendMarksChanged += OnSendMarksChanged;
         SettingsPage.LanguageChanged += OnLanguageChanged;
         SettingsPage.DefaultPermissionsChanged += OnDefaultPermissionsChanged;
         SettingsPage.ExportDiagnosticsRequested += ExportDiagnostics;
@@ -290,6 +292,8 @@ public partial class MainWindow : Window
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
         FirstRunOverlay.BindPreferences(prefs);
 
+        AppsPage.MarksSentAlone = prefs.SendMarks == true;
+
         // Update sidebar System Status card
         SysEngineValue.Text = configured ? Strings.EngineSet : Strings.EngineNotSet;
         SysGraphicsValue.Text = prefs.Graphics == GraphicsPreference.SoftwareCpu ? Strings.GraphicsSoftwareShort : Strings.GraphicsAutoShort;
@@ -314,6 +318,7 @@ public partial class MainWindow : Window
                     GetAppGraphicsOverride(latest.Id),
                     CompatibilityOf(latest),
                     library.HasWindowPlacement(latest));
+                ShowMarkSending(latest);
             }
             else
             {
@@ -399,6 +404,7 @@ public partial class MainWindow : Window
             GetAppGraphicsOverride(app.Id),
             CompatibilityOf(app),
             library.HasWindowPlacement(app));
+        ShowMarkSending(app);
         ShowPage(DetailsPage);
     }
 
@@ -563,19 +569,6 @@ public partial class MainWindow : Window
         }, Strings.ClearFailed);
     }
 
-    private async Task SetMarkAsync(ManagedApp app, AppMark? mark)
-    {
-        await WorkAsync(async () =>
-        {
-            var updated = await library.SetMarkAsync(app.Id, mark);
-            AppsPage.ClearWorksPrompt();
-            if (mark is AppMark.Works or AppMark.Partial) AppsPage.ShowWorksPrompt(updated, mark.Value);
-            StatusText.Text = mark is { } chosen
-                ? Strings.MarkedAs(app.DisplayName, CompatibilityText.MarkLabel(chosen))
-                : Strings.MarkCleared(app.DisplayName);
-        }, Strings.MarkNotSaved);
-    }
-
     // The window mode is saved without disabling the page, so keyboard focus stays on the choice.
     private async Task SetWindowModeAsync(ManagedApp app, AppWindowMode mode)
     {
@@ -659,14 +652,6 @@ public partial class MainWindow : Window
         AppWindowMode.FullScreen => Strings.WindowFull,
         _ => Strings.WindowAuto
     };
-
-    private void OpenWorksReportDialog(ManagedApp app)
-    {
-        var current = library.Apps.FirstOrDefault(x => x.Id == app.Id) ?? app;
-        if (current.Mark is not (AppMark.Works or AppMark.Partial)) return;
-        var dialog = new WorksReportDialog(current, current.Mark.Value, EngineBundle.VersionOf(library.Settings.EngineBundle)) { Owner = this };
-        dialog.ShowDialog();
-    }
 
     private void OnCompatibilityListChanged(bool enabled)
     {
@@ -1006,6 +991,7 @@ public partial class MainWindow : Window
             var wheelMouse = await WheelAsync(SettingsPage, -120, 1);
             var wheelTouchpad = await WheelAsync(SettingsPage, -12, 10);
             var compatSwitchRendered = SettingsPage.CompatListSwitchRendered;
+            var sendMarks = SettingsPage.SendMarksState;
             SettingsPage.BringCompatListIntoView();
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-compat.png");
@@ -1156,7 +1142,7 @@ public partial class MainWindow : Window
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
                 await Task.Delay(150);
 
-                var dialog = new WorksReportDialog(marked, marked.Mark!.Value, EngineBundle.VersionOf(library.Settings.EngineBundle)) { Owner = this };
+                var dialog = new WorksReportDialog(marked, MarkReportOf(marked), asks: true) { Owner = this };
                 dialog.Show();
                 await Task.Delay(400);
                 var dialogLight = CaptureWindow(dialog, smokeOutput + ".works-dialog.light.png");
@@ -1219,6 +1205,7 @@ public partial class MainWindow : Window
                 MarkButtonsRendered = markButtons,
                 Arrangement = arrangement,
                 CompatListSwitchRendered = compatSwitchRendered,
+                SendMarks = sendMarks,
                 UpdateOfferRendered = updateOfferRendered,
                 MicroGOffByDefault = microGSwitchOff,
                 LowestButtonTextContrast = Math.Round(Math.Min(buttonContrast, storeContrast), 2),

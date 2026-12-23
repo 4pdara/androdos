@@ -264,6 +264,26 @@ public static partial class Strings
         $"הסימון של \"{app}\" נוקה.",
         $"The mark of “{app}” was cleared.",
         $"L’avis sur « {app} » est effacé.");
+    public static string MarkSent(object? app) => T(
+        $"הסימון של \"{app}\" נשלח לצוות AndroDos. תודה!",
+        $"The mark of “{app}” was sent to the AndroDos team. Thank you!",
+        $"L’avis sur « {app} » a été envoyé à l’équipe AndroDos. Merci !");
+    public static string MarksSent(int count) => T(
+        $"{count} סימונים נשלחו לצוות AndroDos. תודה!",
+        $"{count} marks were sent to the AndroDos team. Thank you!",
+        $"{count} avis ont été envoyés à l’équipe AndroDos. Merci !");
+    public static string MarksWait => T(
+        "הסימון נשמר, אבל עוד לא נשלח. הוא יישלח אוטומטית מאוחר יותר.",
+        "The mark is saved but not sent yet. It will be sent automatically later.",
+        "L’avis est enregistré mais pas encore envoyé. Il sera envoyé automatiquement plus tard.");
+    public static string SendMarksOn => T(
+        "מעכשיו הסימונים שלך נשלחים לצוות AndroDos אוטומטית.",
+        "From now on, your marks are sent to the AndroDos team automatically.",
+        "Désormais, vos avis sont envoyés automatiquement à l’équipe AndroDos.");
+    public static string SendMarksOff => T(
+        "הסימונים שלך נשמרים רק במחשב ולא נשלחים.",
+        "Your marks are kept only on this computer and are not sent.",
+        "Vos avis restent sur cet ordinateur et ne sont pas envoyés.");
     public static string MarkNotSaved => T("לא ניתן לשמור את הסימון", "The mark could not be saved", "Impossible d’enregistrer l’avis");
     public static string WindowModeSaved(object? app, object? mode) => T(
         $"\"{app}\" תיפתח מעכשיו במצב ״{mode}״.",

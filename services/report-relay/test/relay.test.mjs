@@ -152,7 +152,7 @@ test("works reports are checked field by field", () => {
   assert.ok(validateWorks(JSON.stringify({ ...works, signerSha256: "a".repeat(64) + "," + "b".repeat(64) })).report);
   for (const [change, pattern] of [
     [{ extra: "x" }, /unknown field/], [{ log: "..." }, /unknown field/], [{ machine: "PC-1" }, /unknown field/],
-    [{ mark: "broken" }, /mark/], [{ mark: "WORKS" }, /mark/],
+    [{ mark: "great" }, /mark/], [{ mark: "WORKS" }, /mark/],
     [{ appPackage: "not a package" }, /appPackage/], [{ appPackage: "single" }, /appPackage/],
     [{ versionCode: "4.2" }, /versionCode/], [{ versionCode: "1".repeat(20) }, /versionCode/], [{ versionCode: 42 }, /versionCode/],
     [{ signerSha256: "A".repeat(64) }, /signerSha256/], [{ signerSha256: "a".repeat(63) }, /signerSha256/],
@@ -160,6 +160,12 @@ test("works reports are checked field by field", () => {
     [{ appLabel: "two\nlines" }, /control/], [{ versionName: "1\u0000" }, /control/], [{ engineVersion: "a\u2028b" }, /control/],
     [{ appLabel: "  " }, /empty/], [{ managerVersion: "" }, /empty/],
   ]) assert.match(validateWorks(JSON.stringify({ ...works, ...change })).error, pattern, JSON.stringify(change));
+  // An app that does not work, with the code of its last failure; never with "works".
+  assert.equal(validateWorks(JSON.stringify({ ...works, mark: "broken" })).report.failure, undefined);
+  assert.equal(validateWorks(JSON.stringify({ ...works, mark: "broken", failure: "NATIVE-C0000005 libgame.so" })).report.failure, "NATIVE-C0000005 libgame.so");
+  for (const change of [{ mark: "constructor" }, { failure: "START" }, { mark: "broken", failure: "" }, { mark: "broken", failure: "a`b" },
+    { mark: "broken", failure: "x".repeat(121) }, { mark: "broken", failure: "a\nb" }, { mark: "partial", failure: 5 }])
+    assert.match(validateWorks(JSON.stringify({ ...works, ...change })).error, /mark|failure/, JSON.stringify(change));
   const { appLabel, ...missing } = works;
   assert.match(validateWorks(JSON.stringify(missing)).error, /appLabel/);
   assert.match(validateWorks("[1]").error, /object/);
@@ -174,6 +180,9 @@ test("the works issue quotes every value and neutralises mentions", () => {
   assert.ok(!/@team|@admin/.test(body), "a live mention is in the body");
   assert.ok(body.includes("| Received | `2026-12-21` |"));
   assert.ok(!body.includes("203.0.113"), "an address is in the body");
+  assert.ok(!body.includes("Last failure"));
+  const failed = { ...r, mark: "broken", failure: "START" };
+  assert.ok(worksBody(failed, new Date()).includes("| Last failure | `START` |") && worksTitle(failed).startsWith("[broken] ") && worksTitle(failed).endsWith(": broken"));
   const title = worksTitle(r);
   assert.ok(!/@team/.test(title) && title.startsWith("[works] Notes @\u200bteam") && title.endsWith("(com.example.notes) v42: works"), title);
   assert.equal(cell(""), "` `");
@@ -203,24 +212,26 @@ test("a works report opens one issue labelled works-report; the same package, ve
   assert.ok(e.issues.get(100).comments[0].includes("`Windows 10.0.22631`"));
 
   // Another mark or another version is another issue.
+  assert.equal((await worker.fetch(postWorks({ ...works, mark: "broken", failure: "START" }), e.value)).status, 201);
+  assert.deepEqual(e.issues.get(101).labels, ["works-report"]);
   assert.equal((await worker.fetch(postWorks({ ...works, mark: "partial" }), e.value)).status, 201);
   assert.equal((await worker.fetch(postWorks({ ...works, versionCode: "43" }), e.value)).status, 201);
-  assert.equal(e.issues.size, 3);
+  assert.equal(e.issues.size, 4);
 
   // When the issue was closed, the next report opens a new one and remembers it.
   e.issues.get(100).state = "closed";
   const reopened = await worker.fetch(postWorks(works), e.value);
   assert.equal(reopened.status, 201);
-  assert.equal(e.issues.size, 4);
-  assert.deepEqual(JSON.parse(e.store.get(key)), { issue: 103 });
+  assert.equal(e.issues.size, 5);
+  assert.deepEqual(JSON.parse(e.store.get(key)), { issue: 104 });
   assert.equal((await worker.fetch(postWorks(works), e.value)).status, 200);
-  assert.equal(e.issues.get(103).comments.length, 1);
+  assert.equal(e.issues.get(104).comments.length, 1);
 });
 
 test("bad works reports are refused and nothing is opened or stored", async () => {
   for (const [request, status] of [
     [postWorks({ ...works, extra: "x" }), 400],
-    [postWorks({ ...works, mark: "broken" }), 400],
+    [postWorks({ ...works, mark: "great" }), 400],
     [postWorks("not json"), 400],
     [postWorks(works, { type: "text/plain" }), 415],
     [postWorks(works, { length: 5000 }), 413],

@@ -35,6 +35,14 @@ public partial class AppDetailsView : UserControl
     /// <summary>The user chose a mark (null: clear it).</summary>
     public event Action<ManagedApp, AppMark?>? MarkRequested;
     public event Action<ManagedApp>? WorksReportRequested;
+
+    /// <summary>What happened to the mark: sent, waits, or only here (then a button offers to send this one).</summary>
+    public void ShowMarkSending(string note, bool offer)
+    {
+        MarkSendingText.Text = note;
+        MarkSendingText.Visibility = note.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        SendWorksReportButton.Visibility = offer ? Visibility.Visible : Visibility.Collapsed;
+    }
     /// <summary>The user chose a window mode.</summary>
     public event Action<ManagedApp, AppWindowMode>? WindowModeRequested;
     /// <summary>The user asked to forget the window size and position kept from earlier runs.</summary>
@@ -71,7 +79,6 @@ public partial class AppDetailsView : UserControl
             MarkPartialRadio.IsChecked = app.Mark == AppMark.Partial;
             MarkBrokenRadio.IsChecked = app.Mark == AppMark.Broken;
             MarkNoneRadio.IsChecked = app.Mark is null;
-            SendWorksReportButton.Visibility = app.Mark is AppMark.Works or AppMark.Partial ? Visibility.Visible : Visibility.Collapsed;
             RunningBadge.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
 
             PackageIdMeta.Text = info.Package;

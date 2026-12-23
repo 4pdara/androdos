@@ -4,13 +4,13 @@
 
 **The Hebrew text was approved by a lawyer on 21 December 2026 (according to the owner).** Prepared according to AGENTS.md (the Israeli Privacy Protection Law, including Amendment 13).
 
-Last updated: 23 December 2026. The additions of that day (copies of files, reading text aloud, the time an app was last opened, recording video and what the report contains) were approved by a lawyer, according to the owner.
+Last updated: 23 December 2026. The additions of that day (copies of files, reading text aloud, the time an app was last opened, recording video and what the report contains) were approved by a lawyer, according to the owner. Sending marks automatically was added later that day, by the owner’s decision.
 
 ## Who we are
 AndroDos is a Windows program that runs Android apps in windows on your computer. The database owner and operator: AndroDos. Privacy enquiries: the contact form in the program (the "Report a problem" screen), which goes directly to the AndroDos team.
 
 ## What the program itself collects
-- **Nothing is sent to us by itself.** The program contains no telemetry, analytics, automatic crash reporting or user identifier that is sent to a server of ours. The only information that reaches us is a problem report that you choose to send (see "Reporting a problem" below).
+- **Nothing is sent to us by itself.** The program contains no telemetry, analytics, automatic crash reporting or user identifier that is sent to a server of ours. What reaches us is a problem report that you choose to send (see "Reporting a problem" below), and your marks of apps, if you agreed that they are sent (see "Marks of apps").
 - **The data stays on your computer.** Every app installed in AndroDos keeps its data in its own folder on the computer (under `%LOCALAPPDATA%`), isolated by Windows (AppContainer). Apps cannot read the data of other apps. (Except for copies of files that an app saved in a public folder, see "Files that apps save".)
 - **An identifier for each app.** Every app gets a random number of its own (`android_id`), as on Android. It is kept only in the app's folder on the computer, and is not sent to us.
 - **When an app was last opened.** To put the list of apps in order, AndroDos keeps on your computer when you installed each app and when you last opened it. This is not sent to us, and is deleted when the app is removed.
@@ -23,11 +23,12 @@ AndroDos is a Windows program that runs Android apps in windows on your computer
 - **Where to and for how long:** the report is kept at Cloudflare (a cloud service, servers outside Israel) and is deleted automatically after 90 days. A summary of it (the details of the app and the description you wrote) is opened as an issue in our private repository on GitHub (servers in the USA), and is deleted when the work on it ends and at the latest at the yearly review. Your IP address is not kept.
 - **Who has access:** only the AndroDos team that handles problems.
 
-## The "works" report and the compatibility list (added on 21 December 2026; the Hebrew text was approved by a lawyer on the same day, according to the owner)
-### The "this app works" report (only if you choose to send)
-- **What is sent:** after you have marked an app "Works well" or "Partly works", you can send a short report. Before it is sent you are shown exactly what will be sent, and it is sent only after you press "Send report": the app's name as it appears in your library (if you changed it when you installed the app, the name you chose is sent), the package ID, the version number and the version name, the fingerprint (SHA-256) of the certificate of the app's signer, your mark, the version of Windows (the version number only), the version of the AndroDos manager and the version of the engine. **Not sent:** logs, files, the app file, the app's data, your user name, the computer's name or any identifier of you or of the computer.
-- **Sending is optional.** You do not have to send, and the mark itself is kept on your computer only.
-- **Why:** to know which apps work in AndroDos and to update the compatibility list (below), and for no other purpose.
+## Marks of apps and the compatibility list (added on 21 December 2026, updated on 23 December 2026)
+### Sending your marks (only if you agreed)
+- **Sending your marks (optional, and only after you agreed):** the first time you mark an app “Works well”, “Partly works” or “Doesn’t work”, the program asks whether to send us your marks. If you agree, every mark is sent automatically from then on, and so are marks you already made. If you do not agree, your marks are kept only on your computer, and nothing else in the program changes.
+- **What is sent with each mark:** the app’s name as it is in your library (if you changed it when you installed the app, the name you chose is sent), the package ID, the version number and the version name, the fingerprint (SHA-256) of the signer’s certificate, your mark, the code of the app’s last failure if you marked that it does not work or partly works (a short code only, for example NATIVE-C0000005 and the name of the library in which it failed), the version of Windows, the version of the AndroDos manager and the version of the engine. No logs, files, app data, user name, computer name or any identifier of you or of the computer are sent.
+- **How to stop:** Settings → “Compatibility list” → “Send my marks to AndroDos”. From that moment no marks are sent. You can also send a single mark, by a click, from the app’s details.
+- **Why:** to know which apps work in AndroDos, to fix what does not and to update the compatibility list (below), and for no other purpose.
 - **Where to and for how long:** the report goes through an AndroDos server at Cloudflare (servers outside Israel) and is opened as an issue in our private repository on GitHub (servers in the USA). Identical reports (the same app, the same version and the same mark) are added to the same issue. To join them, the server keeps at Cloudflare only the number of the issue, with no detail about you. The reports are deleted after 12 months at the latest.
 - **IP address:** not kept. The server uses it only to limit the number of reports per minute, after hashing, and does not keep it.
 - **Who has access:** only the AndroDos team.
@@ -35,7 +36,7 @@ AndroDos is a Windows program that runs Android apps in windows on your computer
 ### The compatibility list (downloaded automatically, can be turned off)
 - **What happens:** at most once a day the program downloads from an AndroDos server at Cloudflare a list of apps that were tested (package ID, range of versions, fingerprint of the signer, state and date), to show "Tested, works" or "Partly works" beside an app. The list is kept on your computer. This and the check for updates (below) are the only requests of the program to our server that do not start with a press of yours.
 - **What is sent:** only an ordinary download request, with no information about your apps and no identifier of yours. The list is compared with your apps on your computer only. As with any connection to the internet, the server receives your IP address in order to reply. We do not keep it; Cloudflare processes it as our infrastructure provider.
-- **Where the list comes from:** from automatic tests of AndroDos and from users' "works" reports, with no details of who reported. Your own mark always takes precedence over the list.
+- **Where the list comes from:** from automatic tests of AndroDos and from users' marks, with no details of who reported. Your own mark always takes precedence over the list.
 - **How to turn it off:** in the settings, on the "Compatibility list" card, turn off "Download the compatibility list". While it is off no request is sent, and the list that was already downloaded is deleted from the computer.
 
 ## Program updates (added on 21 December 2026; the addition was approved in advance by a lawyer, according to the owner)

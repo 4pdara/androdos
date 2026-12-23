@@ -169,12 +169,10 @@ public partial class MainWindow
         await AuditArrangementAsync(samples);
 
         AppsPage.ShowCrashBanner(samples[1], new LaunchFailure(FailureKind.NativeCrash, "NATIVE-C0000005", "libgame.so"), suggestBroken: true);
-        AppsPage.ShowWorksPrompt(samples[0], AppMark.Works);
         await AuditAsync("library after a crash", this, AppsPage);
         Named<Button>(AppsPage, "CrashDismissButton").Focus();
         AccessibilityAudit.Press(Key.Enter);
         await ExpectFocusAsync("after closing the crash banner", x => Inside(x, AppsPage));
-        AppsPage.ClearWorksPrompt();
 
         ShowDetailsPage(samples[0]);
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
@@ -185,6 +183,9 @@ public partial class MainWindow
         await AuditDialogAsync("problem report", Named<Button>(DetailsPage, "ReportButton"), () => OpenReportDialog(samples[0]),
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); });
         await AuditDialogAsync("works report", Named<Button>(DetailsPage, "ReportButton"), () => OpenWorksReportDialog(samples[0]),
+            async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); },
+            starts: x => x is Button { IsCancel: true });
+        await AuditDialogAsync("sending marks", Named<Button>(DetailsPage, "ReportButton"), () => AskToSendMarks(samples[0]),
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); },
             starts: x => x is Button { IsCancel: true });
 
@@ -305,7 +306,6 @@ public partial class MainWindow
         On<Button>(samples[3], "AppMarkButton").Focus();
         await SetMarkAsync(samples[3], AppMark.Works);
         await ExpectFocusAsync("after marking", x => OnCard(x, samples[3]) && x is Button);
-        AppsPage.ClearWorksPrompt();
         await AuditMenuAsync("the mark menu", On<Button>(samples[0], "AppMarkButton"));
         await AuditMenuAsync("the menu of an app", On<Button>(samples[0], "AppMoreButton"));
         AppsPage.FocusSearchBox();

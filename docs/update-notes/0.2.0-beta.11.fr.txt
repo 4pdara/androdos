@@ -8,3 +8,4 @@
 • Chaque fenêtre a un bouton « Retour » dans sa barre de titre, et un balayage à deux doigts sur le pavé tactile permet de revenir en arrière ou d’avancer, y compris dans les pages web (en français : vers la droite pour revenir, vers la gauche pour avancer ; en hébreu, l’inverse)
 • Le logiciel et son installation sont aussi en anglais et en français. La langue est celle de Windows, et vous pouvez la changer dans les paramètres
 • Chaque application est conservée une seule fois sur l’ordinateur au lieu de deux. La copie en trop est supprimée quand vous ouvrez l’application
+• Vos avis (fonctionne bien, fonctionne en partie, ne fonctionne pas) peuvent nous être envoyés automatiquement, pour que nous corrigions ce qui ne fonctionne pas. Le logiciel demande une seule fois, et vous pouvez désactiver l’envoi dans les paramètres. La politique de confidentialité a été mise à jour

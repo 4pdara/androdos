@@ -175,7 +175,8 @@ static class LanguageTests
                         wrong.Add($"{name} ({code}) line {i}: \"{called.Groups[1].Value}\" is \"{own}\" on the screen: {other[i]}");
             }
         }
-        var names = Texts.Select(x => Languages.Select(y => In(y, () => (string)x.GetValue(null)!)).ToArray()).Where(x => x[0].Length < 40).DistinctBy(x => x[0]).ToDictionary(x => x[0], x => x);
+        // A mark is said of one app; on a filter the same Hebrew word is about many (French: "Ne fonctionnent pas").
+        var names = Texts.OrderBy(x => x.Name.StartsWith("Filter", StringComparison.Ordinal)).Select(x => Languages.Select(y => In(y, () => (string)x.GetValue(null)!)).ToArray()).Where(x => x[0].Length < 40).DistinctBy(x => x[0]).ToDictionary(x => x[0], x => x);
         // The report "עובד" is a kind of report there, not the word on a filter.
         Func<string, string> Screen(int language) => he => he != "עובד" && names.TryGetValue(he, out var said) ? said[language].Replace('\u00a0', ' ') : "";
 

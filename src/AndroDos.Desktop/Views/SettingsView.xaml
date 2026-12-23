@@ -529,6 +529,34 @@
                       AutomationProperties.AutomationId="CompatListSwitch"
                       AutomationProperties.Name="{l:Text CompatListSwitchName}" />
           </Grid>
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,14" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconUploadTray}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="{l:Text SendMarksSwitch}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text SendMarksText}"
+                         Style="{StaticResource CaptionTextStyle}"
+                         TextWrapping="Wrap"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="SendMarksSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="SendMarksSwitch_Changed"
+                      Unchecked="SendMarksSwitch_Changed"
+                      AutomationProperties.AutomationId="SendMarksSwitch"
+                      AutomationProperties.Name="{l:Text SendMarksSwitchName}" />
+          </Grid>
         </StackPanel>
       </Border>
 

@@ -34,6 +34,7 @@ public partial class SettingsView : UserControl
     public event Action? UpdateInstallRequested;
     public event Action? ReleaseNotesRequested;
     public event Action<bool>? CompatibilityListChanged;
+    public event Action<bool>? SendMarksChanged;
     public event Action<string>? LanguageChanged;
     public event Action<bool, bool>? DefaultPermissionsChanged;
     public event Action? ExportDiagnosticsRequested;
@@ -105,6 +106,7 @@ public partial class SettingsView : UserControl
             GoogleSwitch.IsChecked = library.Settings.Google && library.Google.Installed;
             GoogleStatusText.Text = GoogleSwitch.IsChecked == true ? Strings.GoogleOn : Strings.GoogleOff;
 
+            SendMarksSwitch.IsChecked = prefs.SendMarks == true;
             CompatListSwitch.IsChecked = prefs.CompatibilityListEnabled;
             var compat = new CompatCache(library.Paths);
             var list = compat.Load();
@@ -123,6 +125,8 @@ public partial class SettingsView : UserControl
     }
 
     public bool CompatListSwitchRendered => CompatListSwitch.IsVisible;
+    /// <summary>For the smoke run: "off" until the user agreed.</summary>
+    public string SendMarksState => !SendMarksSwitch.IsVisible ? "" : SendMarksSwitch.IsChecked == true ? "on" : "off";
     public void BringCompatListIntoView() => CompatListLabel.BringIntoView(new Rect(0, -60, 10, 260));
 
     public void ShowEngineError(string message)
@@ -217,6 +221,12 @@ public partial class SettingsView : UserControl
     {
         if (syncing) return;
         CompatibilityListChanged?.Invoke(CompatListSwitch.IsChecked == true);
+    }
+
+    private void SendMarksSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        SendMarksChanged?.Invoke(SendMarksSwitch.IsChecked == true);
     }
 
     private void CheckUpdates_Click(object sender, RoutedEventArgs e)

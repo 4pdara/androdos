@@ -30,20 +30,7 @@ public static partial class Strings
         "סגור הודעה על האפליקציה שנסגרה",
         "Dismiss the message about the app that closed",
         "Fermer le message sur l’application qui s’est fermée");
-    public static string WorksPromptText => T(
-        "אפשר לשלוח לצוות AndroDos דיווח קצר שיעזור למשתמשים אחרים לדעת שהאפליקציה עובדת. לפני השליחה יוצג בדיוק מה נשלח.",
-        "You can send the AndroDos team a short report that helps other people know that the app works. You see exactly what is sent before it is sent.",
-        "Vous pouvez envoyer à l’équipe AndroDos un court rapport qui aidera les autres utilisateurs à savoir que l’application fonctionne. Vous voyez exactement ce qui est envoyé avant l’envoi.");
-    public static string WorksPromptSend => T("הצג ושלח דיווח", "Review and send", "Vérifier et envoyer");
-    public static string WorksPromptSendName => T(
-        "הצג ושלח דיווח על אפליקציה שעובדת",
-        "Review and send a report about an app that works",
-        "Vérifier et envoyer un rapport sur une application qui fonctionne");
     public static string NotNow => T("לא עכשיו", "Not now", "Pas maintenant");
-    public static string WorksPromptDismissName => T(
-        "לא עכשיו: סגור את ההצעה לשלוח דיווח",
-        "Not now: close the offer to send a report",
-        "Pas maintenant : fermer la proposition d’envoyer un rapport");
     public static string EngineMissingText => T(
         "תיקיית חבילת מנוע AndroDos עדיין לא הוגדרה. יש לבחור את תיקיית המנוע בהגדרות לפני התקנה והרצה של אפליקציות.",
         "The folder of the AndroDos engine is not set yet. Choose the engine folder in Settings before you install and run apps.",
@@ -225,10 +212,6 @@ public static partial class Strings
         "אפשר לנסות להפעיל אותה במצב ציור תוכנה (CPU), ליצור דוח תקלה שיעזור לנו לתקן את הבעיה, או לסמן אותה כ״לא עובד״ ברשימה שלך.",
         "You can try to run it with software rendering (CPU), create a problem report that helps us fix it, or mark it as “Doesn’t work” in your list.",
         "Vous pouvez essayer de l’ouvrir avec le rendu logiciel (CPU), créer un rapport qui nous aidera à corriger le problème, ou la marquer « Ne fonctionne pas » dans votre liste.");
-    public static string YouMarked(object? app, object? mark) => T(
-        $"סימנת את \"{app}\" כ״{mark}״",
-        $"You marked “{app}” as “{mark}”",
-        $"Vous avez marqué « {app} » : « {mark} »");
     public static string FilterChipName(object? label, object? count) => T(
         $"{label} ({count}), סינון לפי מצב",
         $"{label} ({count}), filter by status",
@@ -255,11 +238,14 @@ public static partial class Strings
         $"Marquer {app} : « {mark} »");
     public static string ClearMark => T("נקה סימון", "Clear mark", "Effacer l’avis");
     public static string ClearMarkNamed(object? app) => T($"נקה סימון של {app}", $"Clear mark of {app}", $"Effacer l’avis sur {app}");
-    public static string SendWorksMenu => T("שלח דיווח \"עובד\"…", "Send a “works” report…", "Envoyer un rapport « fonctionne »…");
+    public static string SendWorksMenu => T(
+        "שלח את הסימון ל-AndroDos…",
+        "Send the mark to AndroDos…",
+        "Envoyer l’avis à AndroDos…");
     public static string SendWorksNamed(object? app) => T(
-        $"שלח דיווח \"עובד\" עבור {app}",
-        $"Send a “works” report for {app}",
-        $"Envoyer un rapport « fonctionne » pour {app}");
+        $"שלח ל-AndroDos את הסימון של {app}",
+        $"Send the mark of {app} to AndroDos",
+        $"Envoyer à AndroDos l’avis sur {app}");
 
     /// <summary>The choice that is in force, in a menu.</summary>
     public static string MenuCurrent => T("(נוכחי)", "(current)", "(actuel)");

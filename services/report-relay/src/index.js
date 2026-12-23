@@ -4,8 +4,8 @@
 //                   user reviewed in the app). Stores the ZIP in R2 and opens an
 //                   issue in a private repository. Returns {"id": "..."}.
 // GET  /v1/report/ID  the stored ZIP; needs "Authorization: Bearer ADMIN_TOKEN".
-// POST /v1/works    JSON: a short "works" report (the user marked an app "works"
-//                   or "partial"). Opens an issue labelled works-report, or adds a
+// POST /v1/works    JSON: a user's mark of an app ("works", "partial" or
+//                   "broken", then with the code of its last failure). Opens an issue labelled works-report, or adds a
 //                   comment to the open issue for the same package + versionCode +
 //                   mark. Returns {"result": "opened" | "commented"}.
 // GET  /v1/compat   the compatibility list (R2 compat/compat.json).
@@ -68,18 +68,21 @@ export const WORKS_FIELDS = {
   appLabel: 120, appPackage: 200, versionCode: 19, versionName: 60, signerSha256: 649,
   mark: 10, windows: 60, managerVersion: 40, engineVersion: 60,
 };
+// Only with "partial" and "broken": a code such as "NATIVE-C0000005 libgame.so".
+const FAILURE = /^[A-Za-z0-9_.+$ -]{1,120}$/;
+const MARKS = { works: "works (עובד טוב)", partial: "partial (עובד חלקית)", broken: "broken (לא עובד)" };
 const PACKAGE = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/;
 const SIGNERS = /^[0-9a-f]{64}(,[0-9a-f]{64}){0,9}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 export const MAX_WORKS_BYTES = 4096;
 
-// Every field is required, a string, within its length and free of control
+// Every field but failure is required, a string, within its length and free of control
 // characters; unknown fields are refused. versionName may be empty.
 export function validateWorks(raw) {
   let body;
   try { body = JSON.parse(raw); } catch { return { error: "body is not JSON" }; }
   if (!body || typeof body !== "object" || Array.isArray(body)) return { error: "body must be an object" };
-  for (const key of Object.keys(body)) if (!(key in WORKS_FIELDS)) return { error: "unknown field: " + key };
+  for (const key of Object.keys(body)) if (!(key in WORKS_FIELDS) && key !== "failure") return { error: "unknown field: " + key };
   const clean = {};
   for (const [key, max] of Object.entries(WORKS_FIELDS)) {
     const value = body[key];
@@ -92,7 +95,11 @@ export function validateWorks(raw) {
   if (!PACKAGE.test(clean.appPackage)) return { error: "appPackage is invalid" };
   if (!/^[0-9]{1,19}$/.test(clean.versionCode)) return { error: "versionCode is invalid" };
   if (!SIGNERS.test(clean.signerSha256)) return { error: "signerSha256 is invalid" };
-  if (clean.mark !== "works" && clean.mark !== "partial") return { error: "mark must be works or partial" };
+  if (!Object.hasOwn(MARKS, clean.mark)) return { error: "mark must be works, partial or broken" };
+  if (body.failure !== undefined) {
+    if (clean.mark === "works" || typeof body.failure !== "string" || !FAILURE.test(body.failure)) return { error: "failure is invalid" };
+    clean.failure = body.failure;
+  }
   return { report: clean };
 }
 
@@ -104,7 +111,7 @@ export function cell(value) {
 
 export function worksTitle(r) {
   const label = r.appLabel.replace(/@/g, "@\u200b").replace(/[`\[\]<>]/g, "").slice(0, 60);
-  return "[works] " + label + " (" + r.appPackage + ") v" + r.versionCode + ": " + (r.mark === "works" ? "works" : "partial");
+  return "[" + (r.mark === "broken" ? "broken" : "works") + "] " + label + " (" + r.appPackage + ") v" + r.versionCode + ": " + r.mark;
 }
 
 export function worksBody(r, now) {
@@ -114,12 +121,13 @@ export function worksBody(r, now) {
     "| Package | " + cell(r.appPackage) + " |",
     "| versionCode / versionName | " + cell(r.versionCode) + " / " + cell(r.versionName) + " |",
     "| Signer SHA-256 | " + cell(r.signerSha256) + " |",
-    "| Mark | " + cell(r.mark === "works" ? "works (עובד טוב)" : "partial (עובד חלקית)") + " |",
+    "| Mark | " + cell(MARKS[r.mark]) + " |",
+    ...(r.failure ? ["| Last failure | " + cell(r.failure) + " |"] : []),
     "| Windows | " + cell(r.windows) + " |",
     "| Manager / engine | " + cell(r.managerVersion) + " / " + cell(r.engineVersion) + " |",
     "| Received | " + cell(now.toISOString().slice(0, 10)) + " |",
     "",
-    "A user marked this app in the AndroDos manager and chose to send this report. " +
+    "A user marked this app in the AndroDos manager and agreed that marks are sent. " +
       "No logs, files or user or machine identifiers are sent; the relay keeps no IP address.",
   ].join("\n");
 }

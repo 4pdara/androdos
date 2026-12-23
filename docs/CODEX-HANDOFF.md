@@ -27,6 +27,12 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   legal texts are translations and say that the Hebrew binds. Lists of changes: also VERSION.en.txt and VERSION.fr.txt; the signed manifest
   has `notes_en` and `notes_fr` beside the Hebrew `notes`, which older managers read. Not run on Windows yet:
   windows.yml shows every screen in the three languages; the engine and host parts need the full gate.
+- **Marks are sent by themselves** (owner, 23 December: every mark, "works", "partial" and "broken", without a click
+  each): `AndroDos.Core/MarkReports.cs`, `MainWindow.Marks.cs`. The first mark asks once (law and policy: a new use
+  needs consent); after a yes every mark goes 4 seconds after it was made, and what could not go waits. No queue: what is
+  pending is every mark that `compat\marks-sent.json` does not have. `SendMarks` (null: not asked) in desktop-ui.json,
+  a switch in Settings. "broken" and "partial" carry `failure`, the code of the last failure. Never in smoke runs.
+  **Needs the relay deployed again before beta 11 is published** (the live one answers 400 to "broken"): the owner's word.
 - **Relay**: `readForm` also reads the reports of older managers. In the repository only: deploying
   it needs the owner's word.
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no

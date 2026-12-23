@@ -21,9 +21,7 @@ public partial class AppsView : UserControl
     private IReadOnlyList<AppCardItem> allItems = [];
     private StatusFilterKind activeFilter = StatusFilterKind.All;
     private ManagedApp? crashedApp;
-    private ManagedApp? worksPromptApp;
     private (LaunchFailure? Failure, bool SuggestBroken) crash;
-    private AppMark worksPromptMark;
 
     public AppsView()
     {
@@ -57,6 +55,8 @@ public partial class AppsView : UserControl
     /// <summary>The user chose a mark (null: clear it).</summary>
     public event Action<ManagedApp, AppMark?>? MarkRequested;
     public event Action<ManagedApp>? WorksReportRequested;
+    /// <summary>Marks go to the AndroDos team without a click: no card offers to send one.</summary>
+    public bool MarksSentAlone { get; set; }
 
     /// <summary>How many cards show the mark control (the smoke run checks it renders).</summary>
     public int RenderedMarkButtons => CountMarkButtons(AppsItemsControl);
@@ -136,28 +136,12 @@ public partial class AppsView : UserControl
         CrashBanner.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>After the user marked an app "עובד טוב" or "עובד חלקית": offer to send a short report.</summary>
-    public void ShowWorksPrompt(ManagedApp app, AppMark mark)
-    {
-        worksPromptApp = app;
-        worksPromptMark = mark;
-        WorksPromptTitle.Text = Strings.YouMarked(app.DisplayName, CompatibilityText.MarkLabel(mark));
-        WorksPromptBanner.Visibility = Visibility.Visible;
-    }
-
-    public void ClearWorksPrompt()
-    {
-        worksPromptApp = null;
-        WorksPromptBanner.Visibility = Visibility.Collapsed;
-    }
-
     /// <summary>The language changed: what was written here by code, again. The cards are drawn again with the library.</summary>
     public void ShowLanguage()
     {
         ShowArrangement();
         ChooseColumns(ActualWidth);
         if (crashedApp is { } crashed) ShowCrashBanner(crashed, crash.Failure, crash.SuggestBroken);
-        if (worksPromptApp is { } prompted) ShowWorksPrompt(prompted, worksPromptMark);
     }
 
     private void UpdateCounts()
@@ -411,16 +395,8 @@ public partial class AppsView : UserControl
         ClearCrashBanner();
     }
 
-    private void WorksPromptSendButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (worksPromptApp is not null) WorksReportRequested?.Invoke(worksPromptApp);
-        ClearWorksPrompt();
-    }
-
-    private void WorksPromptDismissButton_Click(object sender, RoutedEventArgs e) => ClearWorksPrompt();
-
     /// <summary>The mark menu of one card: the three marks (the current one checked), clear, and
-    /// the "works" report when the mark is "עובד טוב" or "עובד חלקית".</summary>
+    /// sending the mark when marks are not sent by themselves.</summary>
     private void MarkButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: AppCardItem item } button) return;
@@ -454,7 +430,7 @@ public partial class AppsView : UserControl
         System.Windows.Automation.AutomationProperties.SetName(clear, Strings.ClearMarkNamed(item.DisplayName));
         clear.Click += (_, _) => MarkRequested?.Invoke(item.App, null);
         menu.Items.Add(clear);
-        if (item.UserMark is AppMark.Works or AppMark.Partial)
+        if (item.UserMark is not null && !MarksSentAlone)
         {
             var report = MenuEntry(Strings.SendWorksMenu, "IconUploadTray", false);
             System.Windows.Automation.AutomationProperties.SetName(report, Strings.SendWorksNamed(item.DisplayName));

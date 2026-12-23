@@ -1244,7 +1244,7 @@ Test("compatibility cache: at most one download a day, failures and bad lists ke
     cache.Clear();
     Assert(!File.Exists(cache.ListFile) && !File.Exists(cache.StateFile) && cache.Due(start.AddDays(4)));
 });
-Test("works report: exactly the listed fields, no identifiers, only for works or partial", async () =>
+Test("report of a mark: exactly the listed fields, no identifiers", async () =>
 {
     var identity = Facts(new string('A', 64), version: 42) with { VersionName = "4.2\n-beta" };
     var app = new ManagedApp(Guid.NewGuid().ToString("N"), identity, EngineKind.AndroDos, new string('d', 64), "My\tNotes", DateTimeOffset.UtcNow);
@@ -1259,8 +1259,72 @@ Test("works report: exactly the listed fields, no identifiers, only for works or
     using (var parsed = System.Text.Json.JsonDocument.Parse(json)) Assert(parsed.RootElement.EnumerateObject().Count() == 9);
     Assert(WorksReport.Create(app, AppMark.Partial, "w", "m", "e").Mark == "partial");
     Assert(WorksReport.Create(app with { DisplayName = new string('x', 500) }, AppMark.Works, "w", "m", "e").AppLabel.Length == 120);
-    await Reject(() => { WorksReport.Create(app, AppMark.Broken, "w", "m", "e"); return Task.CompletedTask; });
+    // An app that does not work: with the code of its last failure, and nothing else of the log.
+    var broken = WorksReport.Create(app, AppMark.Broken, "w", "m", "e", "NATIVE-C0000005 libgame.so\nשם `x`|@y");
+    Assert(broken.Mark == "broken" && broken.Fields()[^1] is { Key: "failure", Value: "NATIVE-C0000005 libgame.so xy" }, broken.ToJson());
+    Assert(WorksReport.Create(app, AppMark.Broken, "w", "m", "e").Fields().Count == 9 && WorksReport.Create(app, AppMark.Works, "w", "m", "e", "START").Fields().Count == 9);
     Assert(WorksReport.WindowsBuild().StartsWith("Windows "));
+});
+Test("marks are sent once each, the last one only, and wait for a connection", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "marks"));
+    var marks = new MarkReports(paths);
+    var start = DateTimeOffset.UtcNow.AddHours(-1);
+    ManagedApp App(string id, AppMark? mark, int minutes, long version = 1) => new(id, Facts(new string('A', 64), version: version), EngineKind.AndroDos,
+        new string('d', 64), id, start, Mark: mark, MarkedAt: mark is null ? null : start.AddMinutes(minutes));
+    IReadOnlyList<ManagedApp> library = [App("one", AppMark.Works, 2), App("two", AppMark.Broken, 1), App("none", null, 0), App("old", AppMark.Works, -5)];
+    var bodies = new List<string>(); var answer = MarkPost.Failed; var allowed = true;
+    Task<MarkPass> Send() => marks.SendAsync(() => library, () => allowed, x => WorksReport.Create(x, x.Mark!.Value, "w", "m", "e"),
+        (json, _) => { bodies.Add(json); return Task.FromResult(answer); });
+    // No connection: one try, everything waits. A mark from before the app's update is about another version and never goes.
+    var pass = await Send();
+    Assert(pass is { Sent.Count: 0, Waiting: 2, TooMany: false } && bodies.Count == 1, "without a connection");
+    answer = MarkPost.TooMany;
+    Assert(await Send() is { Waiting: 2, TooMany: true });
+    // Not allowed: nothing leaves.
+    allowed = false; answer = MarkPost.Sent; bodies.Clear();
+    Assert((await Send()).Sent.Count == 0 && bodies.Count == 0, "sent without permission");
+    allowed = true;
+    pass = await Send();
+    Assert(string.Join(",", pass.Sent.Select(x => x.Id)) == "two,one" && pass.Waiting == 0 && bodies.Count == 2 && bodies[0].Contains("\"broken\""), "the marks that waited");
+    Assert(marks.IsSent(library[0]) && !marks.IsSent(library[3]) && !marks.IsSent(library[2]));
+    // Nothing twice: also after a restart, and when the same mark is chosen again.
+    library = [App("one", AppMark.Works, 10), .. library.Skip(1)];
+    marks = new MarkReports(paths);
+    Assert((await Send()).Sent.Count == 0 && bodies.Count == 2, "a mark was sent twice");
+    // A changed mark goes; a new version of the app that is marked again goes.
+    library = [App("one", AppMark.Partial, 11), App("two", AppMark.Broken, 12, version: 2), .. library.Skip(2)];
+    Assert((await Send()).Sent.Count == 2 && bodies.Count == 4, "a changed mark");
+    // One that the relay refuses does not hold the others.
+    library = [App("bad", AppMark.Works, 1), App("good", AppMark.Works, 2)]; bodies.Clear();
+    pass = await marks.SendAsync(() => library, () => true, x => WorksReport.Create(x, x.Mark!.Value, "w", "m", "e"),
+        (json, _) => Task.FromResult(json.Contains("\"bad\"") ? MarkPost.Refused : MarkPost.Sent));
+    Assert(pass.Sent.Single().Id == "good" && pass.Waiting == 1, "a refused mark");
+    // Removed apps are forgotten, and a damaged file is no reason to fail.
+    Assert(!File.ReadAllText(marks.SentFile).Contains("\"one\""), "a removed app is still remembered");
+    File.WriteAllText(marks.SentFile, "{");
+    Assert(marks.Pending(library).Count == 2);
+});
+Test("the last failure of an app: only its code, from the version that is installed", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "last-failure"));
+    var installed = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+    var app = new ManagedApp("abc", Facts(new string('A', 64)), EngineKind.AndroDos, new string('d', 64), "x", installed);
+    void Launch(string day, int exit, string log)
+    {
+        var name = Path.Combine(paths.Logs, day + "-100000-000-launch-abc");
+        File.WriteAllText(name + ".stderr.txt", log);
+        JsonFiles.Save(name + ".exit.json", new ProblemReport.LaunchExit(exit, installed));
+    }
+    Assert(MarkReports.LastFailure(paths, app) == "");
+    Launch("20261219", 1, "ANDRODOS_BIONIC_CALLER libold.so+0x1\nAppContainer child exit 3221225477\n");
+    Assert(MarkReports.LastFailure(paths, app) == "", "a failure of an earlier version");
+    Launch("20261221", 1, "C:\\Users\\someone\\secret\nANDRODOS_BIONIC_CALLER libgame.so+0x1\nAppContainer child exit 3221225477\n");
+    Launch("20261222", 0, LaunchOutcomes.FirstFrameLine + "\n");
+    Assert(MarkReports.LastFailure(paths, app) == "NATIVE-C0000005 libgame.so", MarkReports.LastFailure(paths, app));
+    Launch("20261223", 0, "started\n");
+    Assert(MarkReports.LastFailure(paths, app) == "NO-WINDOW");
+    return Task.CompletedTask;
 });
 Test("launch outcome: crash by exit code, no window without the first-frame line", () =>
 {

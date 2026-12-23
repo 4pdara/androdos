@@ -39,18 +39,37 @@ public static partial class Strings
     public static string MarkNoneName => T("ללא סימון (נקה את הסימון)", "No mark (clear the mark)", "Aucun avis (effacer l’avis)");
     public static string MarkNone => T("ללא סימון", "No mark", "Aucun avis");
     public static string MarkExplanation => T(
-        "הסימון נשמר רק במחשב שלך וקובע את התג בספרייה. הוא גובר על רשימת התאימות.",
-        "The mark is kept only on your computer and sets the badge in the library. It takes precedence over the compatibility list.",
-        "L’avis est conservé uniquement sur votre ordinateur et détermine le badge dans la bibliothèque. Il prévaut sur la liste de compatibilité.");
-    public static string SendWorksReport => T("שלח דיווח \"עובד\"…", "Send a “works” report…", "Envoyer un rapport « fonctionne »…");
+        "הסימון קובע את התג בספרייה וגובר על רשימת התאימות.",
+        "The mark sets the badge in the library and takes precedence over the compatibility list.",
+        "L’avis détermine le badge dans la bibliothèque et prévaut sur la liste de compatibilité.");
+    public static string MarkSentNote => T(
+        "הסימון נשלח לצוות AndroDos.",
+        "The mark was sent to the AndroDos team.",
+        "L’avis a été envoyé à l’équipe AndroDos.");
+    public static string MarkWaitsNote => T(
+        "הסימון יישלח לצוות AndroDos אוטומטית.",
+        "The mark will be sent to the AndroDos team automatically.",
+        "L’avis sera envoyé automatiquement à l’équipe AndroDos.");
+    public static string MarkOldNote => T(
+        "הסימון הוא מלפני העדכון האחרון של האפליקציה, ולכן לא יישלח. אפשר לסמן שוב.",
+        "The mark is from before the app’s last update, so it is not sent. You can mark it again.",
+        "L’avis date d’avant la dernière mise à jour de l’application ; il n’est donc pas envoyé. Vous pouvez en donner un nouveau.");
+    public static string MarkStaysNote => T(
+        "הסימון נשמר רק במחשב שלך.",
+        "The mark is kept only on your computer.",
+        "L’avis est conservé uniquement sur votre ordinateur.");
+    public static string SendWorksReport => T(
+        "שלח את הסימון ל-AndroDos…",
+        "Send the mark to AndroDos…",
+        "Envoyer l’avis à AndroDos…");
     public static string SendWorksReportTip => T(
         "דיווח קצר לצוות AndroDos. לפני השליחה יוצג בדיוק מה נשלח.",
         "A short report to the AndroDos team. You see exactly what is sent before it is sent.",
         "Un court rapport à l’équipe AndroDos. Vous voyez exactement ce qui est envoyé avant l’envoi.");
     public static string SendWorksReportName => T(
-        "שלח דיווח ״עובד״ קצר",
-        "Send a “works” report, a short one",
-        "Envoyer un rapport « fonctionne », court");
+        "שלח את הסימון הזה לצוות AndroDos",
+        "Send this mark to the AndroDos team",
+        "Envoyer cet avis à l’équipe AndroDos");
     public static string PermissionsTitle => T(
         "הרשאות האפליקציה ובידוד",
         "App permissions and isolation",

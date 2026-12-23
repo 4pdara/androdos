@@ -1,6 +1,4 @@
 using System.Net.Http;
-using System.Reflection;
-using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using AndroDos.Core;
@@ -11,9 +9,10 @@ using AndroDos.Desktop.Services;
 namespace AndroDos.Desktop.Dialogs;
 
 /// <summary>
-/// The "works" report: after the user marked an app "עובד טוב" or "עובד חלקית", shows exactly what would
-/// be sent (each field, then the JSON body as is) and sends it to the relay (POST /v1/works) only on an
-/// explicit click. No logs, files, user or machine identifiers (AndroDos.Core <see cref="WorksReport"/>).
+/// What a mark sends to the relay (POST /v1/works): each field, then the JSON body as is. No logs, files, user or
+/// machine identifiers (AndroDos.Core <see cref="WorksReport"/>). Asked once, after the first mark, whether marks
+/// may be sent by themselves (<see cref="Agreed"/>; the sending is the caller's); later, for a user who said no,
+/// it sends the one mark they ask to send.
 /// </summary>
 public partial class WorksReportDialog : Window
 {
@@ -24,14 +23,32 @@ public partial class WorksReportDialog : Window
     }
 
     private readonly WorksReport report;
-    private bool sent;
+    private readonly bool asks;
 
-    public WorksReportDialog(ManagedApp app, AppMark mark, string engineVersion)
+    /// <summary>The mark was sent from here.</summary>
+    public bool Sent { get; private set; }
+    /// <summary>The answer about every mark; null when the window was closed without one.</summary>
+    public bool? Agreed { get; private set; }
+
+    public WorksReportDialog(ManagedApp app, WorksReport report, bool asks)
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
-        report = WorksReport.Create(app, mark, WorksReport.WindowsBuild(), ManagerVersion(), engineVersion);
-        DialogTitleText.Text = Strings.WorksTitleFor(app.DisplayName);
+        this.report = report;
+        this.asks = asks;
+        if (asks)
+        {
+            Title = "AndroDos — " + Strings.MarksAskTitle;
+            DialogTitleText.Text = Strings.MarksAskTitle;
+            DialogCaption.Text = Strings.MarksAskIntro;
+            SendButton.Content = Strings.MarksAskYes;
+            SendButton.ToolTip = Strings.MarksAskYesTip;
+            System.Windows.Automation.AutomationProperties.SetName(SendButton, Strings.MarksAskYes);
+            CloseButton.Content = Strings.MarksAskNo;
+            // The exact body is one click away: here it is an example, and the question comes first.
+            JsonExpander.IsExpanded = false;
+        }
+        else DialogTitleText.Text = Strings.WorksTitleFor(app.DisplayName);
         FieldsList.ItemsSource = Rows(report);
         PayloadTextBox.Text = report.ToJson();
         WindowFit.Apply(this);
@@ -56,28 +73,22 @@ public partial class WorksReportDialog : Window
         new(Strings.FieldVersionCode, report.VersionCode),
         new(Strings.FieldVersionName, report.VersionName),
         new(Strings.FieldSigner, report.SignerSha256),
-        new(Strings.SourceYourMark, report.Mark == "works" ? Strings.FieldMarkWorks : Strings.FieldMarkPartial),
+        new(Strings.SourceYourMark, report.Mark switch { "works" => Strings.FieldMarkWorks, "partial" => Strings.FieldMarkPartial, _ => Strings.FieldMarkBroken }),
         new(Strings.FieldWindows, report.Windows),
         new(Strings.FieldManager, report.ManagerVersion),
         new(Strings.FieldEngine, report.EngineVersion),
+        .. report.Failure.Length == 0 ? Array.Empty<FieldRow>() : [new(Strings.FieldFailure, report.Failure)],
     ];
 
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
-        if (sent) return;
+        if (asks) { Agreed = true; Close(); return; }
+        if (Sent) return;
         SendButton.IsEnabled = false;
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("AndroDos");
-            using var body = new StringContent(PayloadTextBox.Text, Encoding.UTF8, "application/json");
-            using var response = await http.PostAsync(RelayEndpoints.Works, body);
-            if (!response.IsSuccessStatusCode)
-            {
-                var text = await response.Content.ReadAsStringAsync();
-                throw new InvalidOperationException("HTTP " + (int)response.StatusCode + (text.Length > 200 ? "" : ": " + text));
-            }
-            sent = true;
+            await RelayEndpoints.PostMarkAsync(PayloadTextBox.Text, strict: true, CancellationToken.None);
+            Sent = true;
             ShowResult(true, Strings.WorksThanks);
             CloseButton.Content = Strings.Close;
             CloseButton.ClearValue(System.Windows.Automation.AutomationProperties.HelpTextProperty);
@@ -109,6 +120,12 @@ public partial class WorksReportDialog : Window
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Answer_Click(object sender, RoutedEventArgs e)
+    {
+        if (asks) Agreed = false;
+        Close();
+    }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {

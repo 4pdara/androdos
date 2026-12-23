@@ -244,7 +244,7 @@
                   IsCancel="True"
                   VerticalAlignment="Center"
                   Margin="12,0,0,4"
-                  Click="Close_Click" />
+                  Click="Answer_Click" />
         </Grid>
         <TextBlock Text="{l:Text Copyright}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="{l:Text Copyright}" />
       </StackPanel>
