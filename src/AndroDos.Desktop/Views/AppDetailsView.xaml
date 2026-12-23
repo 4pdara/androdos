@@ -476,7 +476,7 @@
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
 
           <!-- Camera: the user's decision for this app (DeviceAccess in Core; the engine asks on first use) -->
-          <Grid>
+          <Grid Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -521,6 +521,61 @@
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsCameraDenied"
                              AutomationProperties.Name="{l:Text CameraBlockName}"
+                             AutomationProperties.HelpText="{l:Text DeviceBlockHelp}">
+                  <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+              </WrapPanel>
+            </StackPanel>
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Bluetooth: the user's decision for this app (DeviceAccess in Core; the engine asks on first use) -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconBluetooth}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="BluetoothAccessLabel" Text="{l:Text Bluetooth}" FontWeight="SemiBold" />
+              <TextBlock x:Name="BluetoothAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
+              <WrapPanel x:Name="BluetoothAccessChoices"
+                         Orientation="Horizontal"
+                         Margin="0,8,0,0"
+                         AutomationProperties.Name="{l:Text BluetoothGroupName}"
+                         AutomationProperties.LabeledBy="{Binding ElementName=BluetoothAccessLabel}">
+                <RadioButton x:Name="BluetoothAskRadio"
+                             GroupName="AppBluetoothAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsBluetoothAsk"
+                             AutomationProperties.Name="{l:Text BluetoothAskName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAskHelp}">
+                  <TextBlock Text="{l:Text ChoiceAsk}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="BluetoothAllowedRadio"
+                             GroupName="AppBluetoothAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsBluetoothAllowed"
+                             AutomationProperties.Name="{l:Text BluetoothAllowName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAllowHelp}">
+                  <TextBlock Text="{l:Text ChoiceAllow}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="BluetoothDeniedRadio"
+                             GroupName="AppBluetoothAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsBluetoothDenied"
+                             AutomationProperties.Name="{l:Text BluetoothBlockName}"
                              AutomationProperties.HelpText="{l:Text DeviceBlockHelp}">
                   <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>

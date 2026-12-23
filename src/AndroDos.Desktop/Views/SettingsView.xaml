@@ -285,7 +285,7 @@
 
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
 
-          <!-- Microphone, location, camera: decided per app, never by default -->
+          <!-- Microphone, location, camera, Bluetooth: decided per app, never by default -->
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />

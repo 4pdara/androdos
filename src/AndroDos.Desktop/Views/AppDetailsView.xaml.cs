@@ -47,7 +47,7 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp, AppWindowMode>? WindowModeRequested;
     /// <summary>The user asked to forget the window size and position kept from earlier runs.</summary>
     public event Action<ManagedApp>? WindowResetRequested;
-    /// <summary>The user decided about the microphone, location or camera for the app.</summary>
+    /// <summary>The user decided about the microphone, location, camera or Bluetooth for the app.</summary>
     public event Action<ManagedApp, AppDevice, DeviceDecision>? DeviceDecisionRequested;
     /// <summary>The user decided about the app's notifications.</summary>
     public event Action<ManagedApp, DeviceDecision>? NotificationDecisionRequested;
@@ -223,7 +223,7 @@ public partial class AppDetailsView : UserControl
     public string NotificationChoicesText => !NotificationAccessChoices.IsVisible ? "" : (NotificationsAskRadio.IsVisible ? "ask/" : "") + "allowed/denied=" +
         (NotificationsAllowedRadio.IsChecked == true ? "allowed" : NotificationsDeniedRadio.IsChecked == true ? "denied" : NotificationsAskRadio.IsChecked == true ? "ask" : "none");
 
-    /// <summary>The three devices: what the app asks for and what the user decided. Without the facts (a file that
+    /// <summary>The four devices: what the app asks for and what the user decided. Without the facts (a file that
     /// cannot be read) nothing can be chosen.</summary>
     public void BindDevices(IReadOnlySet<AppDevice>? requested, IReadOnlyDictionary<AppDevice, DeviceDecision>? decisions)
     {
@@ -260,7 +260,8 @@ public partial class AppDetailsView : UserControl
     {
         AppDevice.Microphone => (MicrophoneAskRadio, MicrophoneAllowedRadio, MicrophoneDeniedRadio, MicrophoneAccessChoices, MicrophoneAccessCaption),
         AppDevice.Location => (LocationAskRadio, LocationAllowedRadio, LocationDeniedRadio, LocationAccessChoices, LocationAccessCaption),
-        _ => (CameraAskRadio, CameraAllowedRadio, CameraDeniedRadio, CameraAccessChoices, CameraAccessCaption)
+        AppDevice.Camera => (CameraAskRadio, CameraAllowedRadio, CameraDeniedRadio, CameraAccessChoices, CameraAccessCaption),
+        _ => (BluetoothAskRadio, BluetoothAllowedRadio, BluetoothDeniedRadio, BluetoothAccessChoices, BluetoothAccessCaption)
     };
 
     private void DeviceRadio_Checked(object sender, RoutedEventArgs e)

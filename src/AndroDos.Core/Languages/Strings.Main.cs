@@ -296,6 +296,7 @@ public static partial class Strings
     public static string TheMicrophone => T("המיקרופון", "Microphone", "Micro");
     public static string TheLocation => T("המיקום", "Location", "Position");
     public static string TheCamera => T("המצלמה", "Camera", "Caméra");
+    public static string TheBluetooth => T("ה־Bluetooth", "Bluetooth", "Bluetooth");
     public static string DeviceAllowed(object? device, object? app) => T(
         $"{device}: מותר ל\"{app}\".",
         $"{device}: allowed for “{app}”.",

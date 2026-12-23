@@ -589,7 +589,7 @@ public partial class MainWindow : Window
     // The decision about a device is the engine's file (Core.DeviceAccess); a running app sees it at its next use.
     private void SetDeviceDecision(ManagedApp app, AppDevice device, DeviceDecision decision)
     {
-        var name = device switch { AppDevice.Microphone => Strings.TheMicrophone, AppDevice.Location => Strings.TheLocation, _ => Strings.TheCamera };
+        var name = device switch { AppDevice.Microphone => Strings.TheMicrophone, AppDevice.Location => Strings.TheLocation, AppDevice.Camera => Strings.TheCamera, _ => Strings.TheBluetooth };
         try
         {
             DeviceAccess.Set(library.Paths, app, device, decision);
@@ -1124,7 +1124,7 @@ public partial class MainWindow : Window
                 var notifications = DetailsPage.NotificationChoicesText;
                 DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
                 DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), new Dictionary<AppDevice, DeviceDecision>
-                    { [AppDevice.Microphone] = DeviceDecision.Allowed, [AppDevice.Location] = DeviceDecision.Denied, [AppDevice.Camera] = DeviceDecision.Unasked });
+                    { [AppDevice.Microphone] = DeviceDecision.Allowed, [AppDevice.Location] = DeviceDecision.Denied, [AppDevice.Camera] = DeviceDecision.Unasked, [AppDevice.Bluetooth] = DeviceDecision.Allowed });
                 await Task.Delay(150);
                 var devices = DetailsPage.DeviceChoicesText;
                 var notificationsAsked = DetailsPage.NotificationChoicesText;

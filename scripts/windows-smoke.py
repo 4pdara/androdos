@@ -223,10 +223,10 @@ def require_marked_ui(name, metadata, app, language="he"):
     # The window mode card: five choices, phone checked, reset enabled (a kept size exists).
     assert card["WindowModeChoicesRendered"] and card["WindowModeChecked"] == "Phone" and card["WindowResetEnabled"], card
     assert card["WindowModeCardLightRendered"] and card["WindowModeCardDarkRendered"], card
-    # The microphone, location and camera: this app requests none, so nothing can be chosen; with made-up
+    # The microphone, location, camera and Bluetooth: this app requests none, so nothing can be chosen; with made-up
     # requests and decisions each row shows its choice.
     assert card["DevicesUnrequested"] == "" and card["DevicesCardRendered"], card
-    assert card["Devices"] == "microphone=allowed location=denied camera=ask", card
+    assert card["Devices"] == "microphone=allowed location=denied camera=ask bluetooth=allowed", card
     # Notifications: an app for API 32 may show them until its user says no; one for API 33 asks.
     assert card["Notifications"] == "allowed/denied=allowed" and card["NotificationsAsked"] == "ask/allowed/denied=ask", card
     text = card["WorksDialogPayload"]
@@ -321,9 +321,9 @@ try:
     summary["marked_ui_in_other_languages"] = {x: require_marked_ui("androdos-marked." + x, screenshot_ui("androdos-marked." + x, x), app, x) for x in LANGUAGES[1:]}
     # The user's decisions about the PC's devices, in the file the engine reads (engine/src/device_access.cpp).
     decided = root / "data" / app["Id"] / "device-access.txt"
-    assert json.loads(command("device", app["Id"]).stdout) == {"microphone": "unasked", "location": "unasked", "camera": "unasked"} and not decided.exists()
+    assert json.loads(command("device", app["Id"]).stdout) == {"microphone": "unasked", "location": "unasked", "camera": "unasked", "bluetooth": "unasked"} and not decided.exists()
     command("device", app["Id"], "camera", "denied")
-    assert json.loads(command("device", app["Id"], "microphone", "allowed").stdout) == {"microphone": "allowed", "location": "unasked", "camera": "denied"}
+    assert json.loads(command("device", app["Id"], "microphone", "allowed").stdout) == {"microphone": "allowed", "location": "unasked", "camera": "denied", "bluetooth": "unasked"}
     assert decided.read_bytes() == b"microphone=allowed\ncamera=denied\n"
     command("device", app["Id"], "screen", "allowed", success=False)
     command("device", app["Id"], "camera", "ask")
