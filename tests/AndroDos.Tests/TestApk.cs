@@ -160,7 +160,7 @@ static class TestApk
 
     /// <summary>Signs an unsigned ZIP. v2 and/or v3 blocks, one signer each. With <paramref name="rotated"/>, as
     /// Google's own apps: the v3 block's signer ends at API 32 and a v3.1 block holds the rotated signer from 33 on.</summary>
-    public static byte[] Sign(byte[] zip, Key key, bool v2 = true, bool v3 = true, Key? v3Key = null, Key? rotated = null)
+    public static byte[] Sign(byte[] zip, Key key, bool v2 = true, bool v3 = true, Key? v3Key = null, Key? rotated = null, Key? again = null)
     {
         var end = zip.Length - 22; // test ZIPs have no comment
         while (BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(end)) != 0x06054b50) end--;
@@ -171,6 +171,7 @@ static class TestApk
         if (v2) Pair(0x7109871a, Block(key, digest, false));
         if (v3) Pair(unchecked((int)0xf05368c0), Block(v3Key ?? key, digest, true, 24, rotated is null ? int.MaxValue : 32));
         if (rotated is not null) Pair(0x1b93ad61, Block(rotated, digest, true, 33));
+        if (again is not null) Pair(0x1b93ad61, Block(again, digest, true, 33)); // a second entry with the same number
         var size = pairs.Length + 8 + 16;
         var block = new MemoryStream();
         block.Write(BitConverter.GetBytes(size)); block.Write(pairs.ToArray()); block.Write(BitConverter.GetBytes(size)); block.Write("APK Sig Block 42"u8);

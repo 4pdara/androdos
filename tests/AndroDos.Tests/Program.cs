@@ -481,6 +481,10 @@ Test("a v3.1 signer rotated from API 33 is the app's signer, and every block mus
     var signed = TestApk.Sign(Unsigned(), rsa, v2: false, rotated: ec);
     Assert(ApkVerifier.Verify(Write(signed)) is { Scheme: 3 } identity && identity.Signers == ec.CertificateSha256, "the rotated signer");
     Assert(ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec))).Signers == ec.CertificateSha256, "with a v2 block of the older signer");
+    // An entry that comes twice, as in WhatsApp's own file: the first counts, as on Android, whatever the second says.
+    Assert(ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec, again: ec))).Signers == ec.CertificateSha256, "the same entry twice");
+    Assert(ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec, again: TestApk.Rsa("Other")))).Signers == ec.CertificateSha256, "the first of two");
+    await Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec with { Certificate = rsa.Certificate }, again: ec))); return Task.CompletedTask; });
     // The older block: changed content is refused, and so is a file whose older signer does not verify.
     var changed = (byte[])signed.Clone(); changed[60] ^= 1;
     await Reject(() => { ApkVerifier.Verify(Write(changed)); return Task.CompletedTask; });

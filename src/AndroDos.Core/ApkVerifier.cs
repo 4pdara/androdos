@@ -133,7 +133,8 @@ public static class ApkVerifier
             if (length < 4 || length > reader.Remaining) throw new InvalidDataException("Invalid APK signing block entry.");
             var id = reader.Int32();
             var value = reader.Bytes((int)length - 4).ToArray();
-            if (!pairs.TryAdd(id, value)) throw new InvalidDataException("Duplicate APK signing block entry.");
+            // An entry may come twice (WhatsApp's v3.1 one does): Android takes the first (findApkSignatureSchemeBlock).
+            pairs.TryAdd(id, value);
         }
         return pairs;
     }
