@@ -26,7 +26,10 @@ hosts, STABILITY.md), manager and single Setup from 51420249150 on main at 8b291
 `7954da82...`, zip `6a911446...`, sources `9e87662f...`). In the gate all 32 regression apps, the reported apps and the 7 ARM
 apps passed on both hosts. Identity seen in the files and in the pictures of 51420249150: icon of Setup, exe and window,
 AndroDos, 0.2.0-beta.11 / 0.2.0.11, publisher AndroDos, (c) line, Start menu link, removal entry. Published as
-v0.2.0-beta.11 by run 51423585760 at 51a942b; the published files match the pins. The in-app update for it waits for the owner's word. The
+v0.2.0-beta.11 by run 51423585760 at 51a942b; the published files match the pins. The owner asked
+for the in-app update on 23 December (publish-update.py on their PC). **From beta 12 on** the owner wants the update signed in
+GitHub after each release, with no approval click: job `offer` in release-alpha.yml, environment `update-signing` (main only,
+services/report-relay/README.md "Updates"). Not run yet: the owner creates the environment and pastes the secrets. The
 engine's own Setup had no copyright line in its Properties; beta 12 adds it.
 Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 

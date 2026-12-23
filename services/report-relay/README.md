@@ -118,6 +118,14 @@ It checks the published Setup against its pin, uploads it, signs the manifest
 with `docs/update-notes/VERSION.he.txt` and reads both back. Tests:
 `scripts/update-windows-tests.py` (windows.yml, both hosts).
 
+From GitHub instead, without the PC: the job `offer` of release-alpha.yml does
+the same after the release is out. Its secrets are in the environment
+`update-signing`, limited to the branch `main`: `UPDATE_SIGNING_KEY` (the
+key's file as it is), and an R2 API token with **Object Read & Write** on the
+bucket `androdos-reports` alone: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+`R2_ACCOUNT_ID`. The job stores the manifest in R2 itself, so it does not need
+the admin token. Whoever can push to main can then sign an update.
+
 ## Tests
 
     node --test services/report-relay/test/relay.test.mjs

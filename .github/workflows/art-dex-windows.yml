@@ -1210,8 +1210,16 @@ jobs:
       # Android 11; then once with Windows' own Bluetooth, whatever the runner
       # has. Runs even if an earlier gate failed.
       - name: Give the PC's Bluetooth to a run-app app, as the user decided (Bluetooth gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'bluetooth'))
         run: python scripts/bluetooth-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-bluetooth-results
+      - name: Upload what the Bluetooth gate saw now, not when the job ends
+        if: failure() && inputs.app_probe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: early-bluetooth-${{ matrix.os }}
+          path: artifacts/windows-bluetooth-results
+          if-no-files-found: ignore
+          retention-days: 7
       # Old app gate (art/framework/SPLIT-APK.md "JAR signatures"): an app for
       # API 22 with a JAR (v1) signature alone, accepted by the manager's own
       # verifier (AndroDos.Cli) and run by run-app, as one APK and as a set;
