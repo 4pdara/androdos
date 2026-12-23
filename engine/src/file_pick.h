@@ -36,6 +36,8 @@ public:
     void start();
     // After the app process ended: closes an open dialog and stops.
     void finish();
+    // Whether nothing of it runs any more (BrokerPointer, broker_pointer.h).
+    bool stopped() const { return !thread_.joinable(); }
 
 private:
     void serve();

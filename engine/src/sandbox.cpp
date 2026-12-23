@@ -32,6 +32,7 @@
 #include <tuple>
 #include <vector>
 #include "webview_job.h"
+#include "broker_pointer.h"
 #include "camera.h"
 #include "device_access.h"
 #include "desktop_request.h"
@@ -927,33 +928,33 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         webview_runtime.valid() ? webview_runtime.get() : find_webview_runtime()); }
     // run-app: Windows' Open dialog for the app, shown by the engine as the
     // user (file_pick.cpp); own.parent_path() is the app's first\ folder.
-    std::unique_ptr<FilePickBroker> picker;
+    BrokerPointer<FilePickBroker> picker;
     if (app && profile) {
-        try { picker = std::make_unique<FilePickBroker>(own.parent_path(), user_sid(), sid_text(profile->sid)); }
+        try { picker.reset(new FilePickBroker(own.parent_path(), user_sid(), sid_text(profile->sid))); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_FILE_PICK unavailable reason=\"" << error.what() << "\"\n"; }
     }
     // run-app: links and Save dialogs (desktop_request.cpp).
-    std::unique_ptr<DesktopRequests> desktop;
+    BrokerPointer<DesktopRequests> desktop;
     if (app && profile) {
-        try { desktop = std::make_unique<DesktopRequests>(own.parent_path().parent_path()); }
+        try { desktop.reset(new DesktopRequests(own.parent_path().parent_path())); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_DESKTOP unavailable reason=\"" << error.what() << "\"\n"; }
     }
     // run-app: the webcam, for an app the user allowed the camera (camera.cpp).
-    std::unique_ptr<CameraBroker> camera;
+    BrokerPointer<CameraBroker> camera;
     if (app && profile) {
-        try { camera = std::make_unique<CameraBroker>(own.parent_path().parent_path()); }
+        try { camera.reset(new CameraBroker(own.parent_path().parent_path())); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_CAMERA unavailable reason=\"" << error.what() << "\"\n"; }
     }
     // run-app: the PC's microphone, once the user allowed it (microphone.cpp).
-    std::unique_ptr<MicrophoneBroker> microphone;
+    BrokerPointer<MicrophoneBroker> microphone;
     if (app && profile) {
-        try { microphone = std::make_unique<MicrophoneBroker>(own.parent_path().parent_path()); }
+        try { microphone.reset(new MicrophoneBroker(own.parent_path().parent_path())); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_MICROPHONE unavailable reason=\"" << error.what() << "\"\n"; }
     }
     // run-app: the PC's location, while the app listens and the user allows it (location.cpp).
-    std::unique_ptr<LocationBroker> location;
+    BrokerPointer<LocationBroker> location;
     if (app && profile) {
-        try { location = std::make_unique<LocationBroker>(own.parent_path().parent_path()); }
+        try { location.reset(new LocationBroker(own.parent_path().parent_path())); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_LOCATION unavailable reason=\"" << error.what() << "\"\n"; }
     }
     SIZE_T size = 0;

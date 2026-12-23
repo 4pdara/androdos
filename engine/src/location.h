@@ -37,6 +37,8 @@ public:
     void start();
     // After the app process ended: closes Windows' location and stops.
     void finish();
+    // Whether nothing of it runs any more (BrokerPointer, broker_pointer.h).
+    bool stopped() const { return !reader_.joinable() && !server_.joinable(); }
 
 private:
     void read_commands();
