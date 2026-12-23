@@ -60,18 +60,21 @@ CHECK(trace) {
 // Cronet's resolver queries. Offline the answer is an error or SERVFAIL: its form is what is checked.
 CHECK(resolver) {
     (void)c;
-    net_handle_t network=1,unknown=((net_handle_t)100<<32)|0xcafed00d;
+    net_handle_t network=1;
+    const net_handle_t own=((net_handle_t)100<<32)|0xcafed00d,unknown=((net_handle_t)101<<32)|0xcafed00d;  // ConnectivityManager's; none
     if(android_getprocnetwork(&network) || network!=NETWORK_UNSPECIFIED)FAIL("process network %llx",(unsigned long long)network);
     errno=0;if(android_setprocnetwork(5)!=-1 || errno!=EINVAL)FAIL("bad handle: %d",errno);
     errno=0;if(android_setprocnetwork(unknown)!=-1 || errno!=ENONET)FAIL("unknown network: %d",errno);
+    if(android_setprocnetwork(own) || android_getprocnetwork(&network) || network!=own)FAIL("the PC's network: %d",errno);
+    if(android_setprocdns(own) || android_setprocdns(NETWORK_UNSPECIFIED))FAIL("the PC's network for DNS: %d",errno);
     if(android_setprocnetwork(NETWORK_UNSPECIFIED))FAIL("default network: %d",errno);
     int ends[2],udp=socket(AF_INET,SOCK_DGRAM,0);if(udp<0 || pipe(ends))FAIL("descriptors: %d",errno);
-    if(android_setsocknetwork(NETWORK_UNSPECIFIED,udp))FAIL("socket: %d",errno);
+    if(android_setsocknetwork(NETWORK_UNSPECIFIED,udp) || android_setsocknetwork(own,udp))FAIL("socket: %d",errno);
     if(android_tag_socket(udp,7) || android_untag_socket(udp))FAIL("tag");
     errno=0;if(android_setsocknetwork(NETWORK_UNSPECIFIED,ends[0])!=-1 || errno!=ENOTSOCK)FAIL("pipe: %d",errno);
     close(udp);close(ends[0]);close(ends[1]);
     struct addrinfo* found=NULL;
-    int r=android_getaddrinfofornetwork(NETWORK_UNSPECIFIED,"127.0.0.1",NULL,NULL,&found);
+    int r=android_getaddrinfofornetwork(own,"127.0.0.1",NULL,NULL,&found);
     if(r || !found || ((struct sockaddr_in*)found->ai_addr)->sin_addr.s_addr!=htonl(INADDR_LOOPBACK))FAIL("getaddrinfo %d",r);
     freeaddrinfo(found);
     uint8_t answer[4096];int rcode=-1;
@@ -82,7 +85,7 @@ CHECK(resolver) {
     if(fd<0 || (r=android_res_nresult(fd,&rcode,answer,sizeof answer))!=-EINVAL)FAIL("broken query: %d %d",fd,r);
     const int types[]={ns_t_a,ns_t_aaaa,65};
     for(int i=0;i<3;++i) {
-        fd=android_res_nquery(NETWORK_UNSPECIFIED,"localhost",ns_c_in,types[i],0);
+        fd=android_res_nquery(i?NETWORK_UNSPECIFIED:own,"localhost",ns_c_in,types[i],0);
         if(fd<0)FAIL("query: %d",fd);
         struct pollfd ready={fd,POLLIN,0};
         if(poll(&ready,1,60000)!=1)FAIL("no answer");

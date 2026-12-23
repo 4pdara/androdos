@@ -3,9 +3,10 @@
 // libandroid.so's multinetwork API (android/multinetwork.h): the behaviour of
 // frameworks/base/native/android/net.c over netd's client (NetdClient.cpp) and
 // its resolver (DnsProxyListener::ResNSendHandler), for an app process whose
-// only network is the default one. As the Java side of this runtime answers
-// (art/framework/windows/connectivity/connectivity_host.cpp): NETWORK_UNSPECIFIED is the
-// process's network, any other network id is one netd does not know (ENONET).
+// only network is the PC's. As the Java side of this runtime answers
+// (art/framework/windows/connectivity/connectivity_host.cpp): NETWORK_UNSPECIFIED and the
+// network ConnectivityManager reports (HostNetwork.NET_ID) both mean the PC's network, any
+// other network id is one netd does not know (ENONET).
 //
 // android_res_nsend's raw queries are resolved by Windows' DNS client, on a
 // thread of the pool, and the answer is written out as a DNS message again. The
@@ -28,7 +29,7 @@ namespace {
 constexpr int kEPERM=1,kEBADF=9,kENOMEM=12,kEINVAL=22,kENONET=64,kEMSGSIZE=90,kEAFNOSUPPORT=97,kETIMEDOUT=110,kEREMOTEIO=121;
 constexpr int kAF_INET=2,kAF_INET6=10,kSOL_SOCKET=1,kSO_DOMAIN=39;
 constexpr int64_t kSysRead=0,kSysClose=3,kSysGetsockopt=55;
-constexpr uint32_t kHandleMagic=0xcafed00d;
+constexpr uint32_t kHandleMagic=0xcafed00d,kNetId=100;  // HostNetwork.NET_ID
 constexpr size_t kMaxQuery=4096;  // netd's command buffer
 using NetHandle=uint64_t;
 
@@ -46,23 +47,29 @@ int check_socket(int fd) {
     if(r<0)return static_cast<int>(r);
     return family==kAF_INET || family==kAF_INET6?0:-kEAFNOSUPPORT;
 }
-int known_network(uint32_t netid){return netid?-kENONET:0;}
+int known_network(uint32_t netid){return netid==0 || netid==kNetId?0:-kENONET;}
+std::atomic<NetHandle> process_network{0},process_dns{0};
 
 SYSV int net_set_socket(NetHandle network,int fd) {
     uint32_t netid=0;if(!netid_of(network,netid))return fail(kEINVAL);
     const int socket=check_socket(fd);return result_of(socket?socket:known_network(netid));
 }
-SYSV int net_set_process(NetHandle network) {
+int bind_to(std::atomic<NetHandle>& binding,NetHandle network) {
     uint32_t netid=0;if(!netid_of(network,netid))return fail(kEINVAL);
-    return result_of(known_network(netid));
+    if(known_network(netid))return fail(kENONET);
+    binding.store(network);return 0;
 }
-SYSV int net_get_process(NetHandle* network){if(!network)return fail(kEINVAL);*network=0;return 0;}
+int bound_to(const std::atomic<NetHandle>& binding,NetHandle* network){if(!network)return fail(kEINVAL);*network=binding.load();return 0;}
+SYSV int net_set_process(NetHandle network){return bind_to(process_network,network);}
+SYSV int net_get_process(NetHandle* network){return bound_to(process_network,network);}
+SYSV int net_set_dns(NetHandle network){return bind_to(process_dns,network);}
+SYSV int net_get_dns(NetHandle* network){return bound_to(process_dns,network);}
 SYSV int net_getaddrinfo(NetHandle network,const char* node,const char* service,const void* hints,void** result) {
     constexpr int kEaiSystem=11;
     uint32_t netid=0;if(!netid_of(network,netid)){fail(kEINVAL);return kEaiSystem;}
-    if(netid)return 7;  // EAI_NODATA: netd resolves nothing for a network it does not know
+    if(known_network(netid))return 7;  // EAI_NODATA: netd resolves nothing for a network it does not know
     using GetAddrInfo=int (SYSV*)(const char*,const char*,const void*,uint32_t,uint32_t,void**);
-    if(auto call=reinterpret_cast<GetAddrInfo>(AndroDosAppLibcSymbol("android_getaddrinfofornet")))return call(node,service,hints,netid,0,result);
+    if(auto call=reinterpret_cast<GetAddrInfo>(AndroDosAppLibcSymbol("android_getaddrinfofornet")))return call(node,service,hints,0,0,result);
     using Plain=int (SYSV*)(const char*,const char*,const void*,void**);
     if(auto call=reinterpret_cast<Plain>(AndroDosAppLibcSymbol("getaddrinfo")))return call(node,service,hints,result);
     return 4;  // EAI_FAIL
@@ -204,13 +211,13 @@ int send_query(std::string query,uint32_t flags) {
     work.release();return static_cast<int>(fd);
 }
 SYSV int res_nsend(NetHandle network,const uint8_t* message,size_t length,uint32_t flags) {
-    uint32_t netid=0;if(!netid_of(network,netid) || netid)return -kENONET;
+    uint32_t netid=0;if(!netid_of(network,netid) || known_network(netid))return -kENONET;
     if(length>kMaxQuery)return -kEMSGSIZE;
     if(!message)return -kEINVAL;
     try{return send_query(std::string(reinterpret_cast<const char*>(message),length),flags);}catch(const std::bad_alloc&){return -kENOMEM;}
 }
 SYSV int res_nquery(NetHandle network,const char* name,int query_class,int type,uint32_t flags) {
-    uint32_t netid=0;if(!netid_of(network,netid) || netid)return -kENONET;
+    uint32_t netid=0;if(!netid_of(network,netid) || known_network(netid))return -kENONET;
     try {
         // res_mkquery: one question, recursion wanted, a random id.
         LARGE_INTEGER counter;QueryPerformanceCounter(&counter);
@@ -250,8 +257,8 @@ SYSV void res_cancel(int fd){adr_bionic::host_syscall(kSysClose,fd);}
 
 const AdrNdkEntry kEntries[]={
     ADR_NDK_ENTRY("android_setsocknetwork",net_set_socket),ADR_NDK_ENTRY("android_setprocnetwork",net_set_process),
-    ADR_NDK_ENTRY("android_getprocnetwork",net_get_process),ADR_NDK_ENTRY("android_setprocdns",net_set_process),
-    ADR_NDK_ENTRY("android_getprocdns",net_get_process),ADR_NDK_ENTRY("android_getaddrinfofornetwork",net_getaddrinfo),
+    ADR_NDK_ENTRY("android_getprocnetwork",net_get_process),ADR_NDK_ENTRY("android_setprocdns",net_set_dns),
+    ADR_NDK_ENTRY("android_getprocdns",net_get_dns),ADR_NDK_ENTRY("android_getaddrinfofornetwork",net_getaddrinfo),
     ADR_NDK_ENTRY("android_tag_socket_with_uid",net_tag_socket_uid),ADR_NDK_ENTRY("android_tag_socket",net_tag_socket),
     ADR_NDK_ENTRY("android_untag_socket",net_untag_socket),ADR_NDK_ENTRY("android_res_nsend",res_nsend),
     ADR_NDK_ENTRY("android_res_nquery",res_nquery),ADR_NDK_ENTRY("android_res_nresult",res_nresult),
