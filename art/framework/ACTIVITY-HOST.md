@@ -687,8 +687,10 @@ nothing here answers for attestation or certification.
 - **Process and task** (`HostProcessInfo`, `HostTask`): running processes,
   memory from `/proc`, app tasks, running services; `finishAffinity`,
   `finishActivity(request)`, `finishAndRemoveTask`, `navigateUpTo`, `noHistory`
-  and `FLAG_ACTIVITY_REORDER_TO_FRONT`. `moveTaskToBack` returns true and does
-  not minimise the window.
+  and `FLAG_ACTIVITY_REORDER_TO_FRONT`. `moveTaskToBack` minimises the app's
+  window; the task pauses and stops, and resumes when the window is shown again,
+  as when the user minimises it (WINDOW-HOST.md, "Minimising"). It is false for
+  an activity that is not the root when `nonRoot` is false, as on a device.
 - **Services.** A service is bound once for each different intent, with
   `onRebind` when it asked for it.
 - **Jobs** (`HostJobScheduler`): run by latency, deadline, network, period and

@@ -259,6 +259,78 @@ minimizing and maximizing the window. **Not tested by any machine:** real
 fingers on a real touchpad (what the driver makes of them), other scales than
 the runner's 100%, a second monitor, contrast themes and a real screen reader.
 
+## Minimising
+
+An app is one task, and its desktop window is that task on the screen. Until
+beta 11 a minimised app was told nothing and went on in the foreground. Now
+minimising is what the Home button is on a phone:
+
+- **Minimised:** `onUserLeaveHint`, `onPause`, `onStop`, for every activity that
+  was visible (a see-through one and the one under it, from the top). **Shown
+  again:** `onStart` (after `onRestart`), `onResume`, the same activities in the
+  same window. Android's own code does it: `HostTask` sends the lifecycle items
+  that system_server would.
+- The window says so, not the one who asked (`task_sized`, `follow_task`,
+  `HostWindowSession.desktopAway`, `HostTask.inBack`): `WM_SIZE` comes for the
+  taskbar, the caption button, the system menu, Win+Down, Win+M, another program
+  and `Activity.moveTaskToBack` alike. If the app has more than one desktop
+  window they go and come together. The log says
+  `ANDRODOS_WINDOW_TASK=<minimized|shown>`. Anything else that takes the app off
+  the screen can call `desktopAway` as well.
+- A stopped activity's window goes when another activity covers it. One that
+  stopped with the task keeps its window (`parked`), else it would have no
+  taskbar button, with its last picture until the app draws again. The app's
+  surfaces are destroyed at `onStop` and made again, as on Android.
+- `moveTaskToBack` minimises the window without `onUserLeaveHint`: the app
+  decided, not the user. Called before there is a window, the first one opens
+  minimised.
+- An activity that the app starts from there, an intent for one of its activities
+  and a click on its notification bring the window back. **Different from
+  Android 10 and later,** which refuses most starts from the background.
+- While it is minimised the process is not in the foreground for the app itself
+  (`HostProcessInfo`): `IMPORTANCE_FOREGROUND_SERVICE` with a service in the
+  foreground, else `IMPORTANCE_CACHED`. Nothing is killed or frozen: services,
+  threads and sound go on.
+- **Different from a phone:** an activity with `noHistory` stays;
+  `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)` is not sent; a change of density while
+  minimised reaches the activity when it is shown again; the Home intent leaves
+  the window where it is.
+
+## Full screen
+
+A full-screen window has no title bar. It is `WS_POPUP | WS_MINIMIZEBOX |
+WS_SYSMENU`: Windows minimises only a window that has the box, whether the
+taskbar button, Win+Down or Win+M asks, and opens a system menu (Alt+Space) only
+for one that has the menu. It still has no frame. Move, Size and Maximise are not in
+the menu. Alt or F10 alone opens no menu: these are keys of games.
+
+`art/windows/java/full_screen_bar.h` is a small bar at the top edge with Back,
+Minimise and Close, as remote desktop and video players have:
+
+- **With the pointer:** it comes when the pointer rests at the top edge for
+  450 ms, under the pointer, and goes when the pointer leaves it. It takes no
+  focus. A click works only after the pointer has moved on the bar, so a click
+  meant for the app does not minimise it.
+- **It does not disturb a game** (`full_screen_bar_state.h`, tested by itself in
+  `engine/tests/full_screen_bar_tests.cpp`): it does not come while a mouse
+  button is held, while the app hides the pointer, for a finger or a pen
+  (`CURSOR_SUPPRESSED`), or while another window is in front. The pointer's
+  place is read six times a second, only while the window is in front.
+- **With the keyboard:** Ctrl+Alt+Home opens it with the focus on Back; Tab and
+  the arrows move, Enter and Space press, Escape closes it. The app loses
+  the window focus meanwhile, as to any window.
+- The buttons are Windows' own `Button` class with names (Hebrew, English,
+  French, by the rule of the Back button), in a window named "Window controls
+  (Ctrl+Alt+Home)"; the order and the arrow follow the direction; a contrast
+  theme's colours are used.
+- While a web page inside the app has the keyboard, Ctrl+Alt+Home goes to the
+  page; the pointer and Alt+Space work.
+
+Gate: `away_run` in `scripts/apps-windows-tests.py`, in the automatic window and
+in full screen (Hebrew; English on the GPU path). **Not tested by any machine:**
+a click on the taskbar itself, Win+Down and Win+M, a second monitor, touch, a
+real screen reader and a real game.
+
 ## Acceptance (Windows 2022 and 2025)
 
 - The signed `ResourceActivity` window appears with its text and button drawn
@@ -368,8 +440,8 @@ manager's choice in the app's details (Core `AppWindowMode`,
   regular: 1280x800 dp where Windows places a new window, at full size even
   on a smaller desktop (the window before modes; also what run-app does
   without `--window`); fullscreen: a borderless `WS_POPUP` window over the
-  whole monitor (the display takes the monitor's pixel size; Alt+F4 closes
-  it). auto (the manager's default) is a phone, for apps are made for one:
+  whole monitor (the display takes the monitor's pixel size; "Full screen"
+  above says how to leave it). auto (the manager's default) is a phone, for apps are made for one:
   412x915 dp, or on its side (915x412 dp, mode `landscape` in the log) when
   the launcher activity is locked to landscape (`screenOrientation`
   landscape, sensorLandscape, userLandscape, reverseLandscape), and regular
