@@ -12,16 +12,17 @@
 // from the host audio server (audio_flinger.cpp). AudioProductStrategy's list
 // and AudioPortEventHandler's callback answer as without an audio policy
 // service (below). The device port list holds the PC's microphone while there
-// is one. The other AudioSystem natives (policy, effects) are not registered:
-// calling one fails loudly with UnsatisfiedLinkError. See
-// art/framework/MEDIA-HOST.md.
+// is one. What only the audio service calls (policy, routing) is not registered:
+// art/framework/natives-allowed.json lists it. See art/framework/MEDIA-HOST.md.
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <initializer_list>
 #include <media/AudioSystem.h>
+#include "absent_natives.h"
 #include "android_media_AudioFormat.h"
 #include "audio_host.h"
 #include "microphone_client.h"
@@ -164,6 +165,41 @@ JNINativeMethod audio_system_policy_methods[]={
     MAKE_JNI_NATIVE_METHOD("listAudioPorts","(Ljava/util/ArrayList;[I)I",list_audio_ports),
     MAKE_JNI_NATIVE_METHOD("listAudioPatches","(Ljava/util/ArrayList;[I)I",list_audio_patches),
 };
+// The other AudioSystem natives that public AudioManager and MediaCodec calls
+// reach without the audio service: a PC with one output and no compressed
+// offload, no haptic channels, no hardware A/V sync and no mixer to configure.
+constexpr jint kDeviceOutSpeaker=2;
+jint device_connection_state(JNIEnv*,jclass,jint device,jstring){return device==kDeviceOutSpeaker || device==kDeviceInBuiltinMic?1:0;}  // DEVICE_STATE_AVAILABLE
+jstring no_parameters(JNIEnv* env,jclass,jstring){return env->NewStringUTF("");}  // an audio HAL's answer for keys it does not know
+// frameworks/av services/audiopolicy: DEFAULT_DEVICE_CATEGORY_SPEAKER_VOLUME_CURVE
+// and volIndexToDb, over the steps of the stream (AudioService.MAX_STREAM_VOLUME).
+jfloat stream_volume_db(JNIEnv*,jclass,jint stream,jint index,jint) {
+    constexpr jint steps[]={5,7,7,15,7,7,15,7,15,15,15,15};
+    constexpr struct {jint at;jfloat db;} curve[]={{1,-58.f},{20,-40.f},{60,-17.f},{100,0.f}};
+    if(stream<0 || stream>=static_cast<jint>(sizeof steps/sizeof steps[0]) || index<=0)return -758.f;  // VOLUME_MIN_DB
+    const jint at=std::min<jint>(100,100*index/steps[stream]);
+    if(at<curve[0].at)return -758.f;
+    for(size_t i=1;i<sizeof curve/sizeof curve[0];++i)
+        if(at<=curve[i].at)return curve[i-1].db+(curve[i].db-curve[i-1].db)*static_cast<jfloat>(at-curve[i-1].at)/static_cast<jfloat>(curve[i].at-curve[i-1].at);
+    return 0.f;
+}
+JNINativeMethod audio_system_capability_methods[]={
+    ADR_ANSWER("setParameters","(Ljava/lang/String;)I",0),
+    MAKE_JNI_NATIVE_METHOD("getParameters","(Ljava/lang/String;)Ljava/lang/String;",no_parameters),
+    MAKE_JNI_NATIVE_METHOD("getDeviceConnectionState","(ILjava/lang/String;)I",device_connection_state),
+    ADR_ANSWER("getSupportedDeviceTypes","(ILandroid/util/IntArray;)I",-1),
+    ADR_ANSWER("getAudioHwSyncForSession","(I)I",0),  // AUDIO_HW_SYNC_INVALID
+    MAKE_JNI_NATIVE_METHOD("getStreamVolumeDB","(III)F",stream_volume_db),
+    ADR_ANSWER("native_get_offload_support","(IIIII)I",0),  // OFFLOAD_NOT_SUPPORTED
+    ADR_ANSWER("isHapticPlaybackSupported","()Z",JNI_FALSE),
+    ADR_ANSWER("isUltrasoundSupported","()Z",JNI_FALSE),
+    ADR_ANSWER("isCallScreeningModeSupported","()Z",JNI_FALSE),
+    ADR_ANSWER("canBeSpatialized","(Landroid/media/AudioAttributes;Landroid/media/AudioFormat;[Landroid/media/AudioDeviceAttributes;)Z",JNI_FALSE),
+    ADR_ANSWER("getDirectProfilesForAttributes","(Landroid/media/AudioAttributes;Ljava/util/ArrayList;)I",0),
+    ADR_ANSWER("getSupportedMixerAttributes","(ILjava/util/List;)I",0),
+    ADR_ANSWER("getPreferredMixerAttributes","(Landroid/media/AudioAttributes;ILjava/util/List;)I",0),
+    ADR_ANSWER("getForceUse","(I)I",0),  // FORCE_NONE
+};
 JNINativeMethod audio_product_strategy_methods[]={
     MAKE_JNI_NATIVE_METHOD("native_list_audio_product_strategies","(Ljava/util/ArrayList;)I",list_audio_product_strategies),
 };
@@ -209,6 +245,21 @@ JNINativeMethod audio_effect_methods[]={
     MAKE_JNI_NATIVE_METHOD("native_release","()V",effect_release),
     MAKE_JNI_NATIVE_METHOD("native_query_effects","()[Ljava/lang/Object;",effect_query_effects),
     MAKE_JNI_NATIVE_METHOD("native_query_pre_processing","(I)[Ljava/lang/Object;",effect_query_pre_processing),
+};
+// android.media.audiofx.Visualizer, of the same library: an effect too, so its
+// constructor throws UnsupportedOperationException ("Effect library not loaded").
+jintArray visualizer_range(JNIEnv* env,jclass) {
+    const jint range[2]={128,1024};  // libmedia Visualizer.h VISUALIZER_CAPTURE_SIZE_MIN, MAX
+    jintArray result=env->NewIntArray(2);if(result)env->SetIntArrayRegion(result,0,2,range);
+    return result;
+}
+JNINativeMethod visualizer_methods[]={
+    ADR_ANSWER("native_init","()V",0),
+    ADR_ANSWER("native_setup","(Ljava/lang/Object;I[ILandroid/os/Parcel;)I",-5),  // ERROR_INVALID_OPERATION
+    ADR_ANSWER("native_finalize","()V",0),
+    ADR_ANSWER("native_release","()V",0),
+    MAKE_JNI_NATIVE_METHOD("getCaptureSizeRange","()[I",visualizer_range),
+    ADR_ANSWER("getMaxCaptureRate","()I",20000),
 };
 // com.androdos.host.HostMicrophone: what the app may do and what it is told
 // about its recordings. Absent in probes that load no host jar.
@@ -286,6 +337,8 @@ bool AndroDosRegisterAudio(JNIEnv* env) {
     if(!bound || env->ExceptionCheck())return false;
     if(!register_class(env,"android/media/AudioSystem",audio_system_policy_methods,
                        sizeof(audio_system_policy_methods)/sizeof(audio_system_policy_methods[0])) ||
+       !register_class(env,"android/media/AudioSystem",audio_system_capability_methods,
+                       sizeof(audio_system_capability_methods)/sizeof(audio_system_capability_methods[0])) ||
        !register_class(env,"android/media/audiopolicy/AudioProductStrategy",audio_product_strategy_methods,
                        sizeof(audio_product_strategy_methods)/sizeof(audio_product_strategy_methods[0])) ||
        !register_class(env,"android/media/AudioPortEventHandler",audio_port_event_handler_methods,
@@ -302,6 +355,8 @@ extern "C" __declspec(dllexport) jint AndroDosAudioEffectOnLoad(JavaVM* vm) {
     if(vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_4)!=JNI_OK)return -1;
     std::fprintf(stderr,"ANDRODOS_MEDIA_JNI library=audioeffect_jni\n");std::fflush(stderr);
     if(!register_class(env,"android/media/audiofx/AudioEffect",audio_effect_methods,
-                       sizeof(audio_effect_methods)/sizeof(audio_effect_methods[0])))return -1;
+                       sizeof(audio_effect_methods)/sizeof(audio_effect_methods[0])) ||
+       !register_class(env,"android/media/audiofx/Visualizer",visualizer_methods,
+                       sizeof(visualizer_methods)/sizeof(visualizer_methods[0])))return -1;
     return JNI_VERSION_1_4;
 }
