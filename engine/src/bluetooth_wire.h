@@ -27,12 +27,21 @@ enum Verb : uint32_t {
     kBonded = 4,      // -
     kPair = 5,        // u48 address (in a u64), u8 type
     kTurnOn = 6,      // -
+    kLook = 7,        // - (classic devices nearby)
+    kStopLooking = 8, // -
+    kDetails = 9,     // u64 address, u8 type, u8 fresh: ask the device itself
+    kAudio = 10,      // -
     kConnect = 16,    // u64 address, u8 type, u8 direct
     kDisconnect = 17, // -
     kDiscover = 18,   // -
     kRead = 19,       // u16 handle, u8 what, u8 authenticate
     kWrite = 20,      // u16 handle, u8 what, u8 authenticate, u8 type, value
     kNotify = 21,     // u16 handle, u8 on
+    // Sockets (RFCOMM). Their numbers are apart from the connections'.
+    kOpenSocket = 32,   // u64 address, u8 secure, u8 channel (0: by the service), uuid
+    kSocketWrite = 33,  // data
+    kSocketMore = 34,   // u32 bytes the app has taken: so many more may come
+    kCloseSocket = 35,  // -
 };
 enum Kind : uint32_t {
     kState = 1,          // u8 state, u8 features
@@ -41,6 +50,10 @@ enum Kind : uint32_t {
     kBondedList = 4,     // u16 count; each u64 address, u8 type, u8 kind, u8 length, name
     kBond = 5,           // u64 address, u8 type, u8 bond
     kTurnedOn = 6,       // u8 yes
+    kFound = 7,          // u64 address, u32 class, i8 rssi, name
+    kLookEnded = 8,      // u8 reason, as kScanEnded
+    kDetailsList = 9,    // u64 address, u8 status, u8 fresh, u32 class, u16 count, uuids
+    kAudioList = 10,     // u16 count; each u64 address, u8 profiles
     kConnected = 16,     // u16 mtu
     kDisconnected = 17,  // u8 status
     kServices = 18,      // u8 status, u16 count, services (write_services)
@@ -49,10 +62,15 @@ enum Kind : uint32_t {
     kNotified = 21,      // u16 handle, value
     kMtu = 22,           // u16 mtu
     kServicesChanged = 23,
+    kSocketOpened = 32,  // u8 channel
+    kSocketData = 33,    // data
+    kSocketTaken = 34,   // u32 bytes the device has taken: so many more may be written
+    kSocketClosed = 35,  // u8 status; the last about it
 };
 enum State : uint8_t { kOn = 1, kOff = 2, kNone = 3, kRefused = 4 };
 constexpr uint8_t kLowEnergy = 1, kClassic = 2, kExtended = 4;               // features
 constexpr uint8_t kPublic = 0, kRandom = 1, kUnknownType = 2;                // types of an address
+constexpr uint8_t kClassicType = 3;  // the device is meant as a classic one (kPair, kDetails)
 constexpr uint8_t kConnectable = 1, kScannable = 2, kResponse = 4, kLong = 8;  // flags of an advert
 enum ScanEnd : uint8_t { kStopped = 0, kScanRefused = 1, kScanFailed = 2 };
 constexpr uint8_t kClassicOnly = 1, kLowEnergyOnly = 2, kBoth = 3;           // kinds of a bonded device
@@ -62,7 +80,12 @@ constexpr uint8_t kNoResponse = 1, kWithResponse = 2, kSigned = 4;           // 
 // The ATT protocol's and Android's own numbers for how something ended.
 constexpr uint8_t kSuccess = 0, kInvalidHandle = 0x01, kReadNotPermitted = 0x02, kWriteNotPermitted = 0x03, kInsufficientAuthentication = 0x05,
                   kNotSupported = 0x06, kError = 0x85, kConnectTimeout = 0x93, kLinkTimeout = 0x08;  // the last: the device went out of reach
-constexpr int8_t kNoTxPower = 127;
+constexpr int8_t kNoTxPower = 127, kNoRssi = 127;
+constexpr uint32_t kUncategorized = 0x1F00;             // class of a device that says none
+constexpr uint8_t kMedia = 1, kCalls = 2;               // profiles: A2DP, HFP
+constexpr uint8_t kMostChannel = 30;                    // of RFCOMM
+constexpr uint32_t kSocketWindow = 64 * 1024;           // bytes on their way, each direction of a socket
+constexpr uint32_t kMostData = 4096;                    // of a kSocketData
 
 using Bytes = std::vector<uint8_t>;
 using Uuid = std::array<uint8_t, 16>;  // as it is written: most significant byte first
@@ -75,13 +98,13 @@ static_assert(sizeof(Head) == 16);
 // A command's head and payload size; the payload's fields are checked by parse().
 inline bool valid_command(const Head& h) {
     if (h.magic != kMagic || h.size > kMostCommand) return false;
-    if (h.verb >= kQuery && h.verb <= kTurnOn) return h.id == 0;
-    return h.verb >= kConnect && h.verb <= kNotify && h.id >= 1 && h.id <= kMostId;
+    if (h.verb >= kQuery && h.verb <= kAudio) return h.id == 0;
+    return ((h.verb >= kConnect && h.verb <= kNotify) || (h.verb >= kOpenSocket && h.verb <= kCloseSocket)) && h.id >= 1 && h.id <= kMostId;
 }
 inline bool valid_event(const Head& h) {
     if (h.magic != kMagic || h.size > kMostEvent) return false;
-    if (h.verb >= kState && h.verb <= kTurnedOn) return h.id == 0;
-    return h.verb >= kConnected && h.verb <= kServicesChanged && h.id >= 1 && h.id <= kMostId;
+    if (h.verb >= kState && h.verb <= kAudioList) return h.id == 0;
+    return ((h.verb >= kConnected && h.verb <= kServicesChanged) || (h.verb >= kSocketOpened && h.verb <= kSocketClosed)) && h.id >= 1 && h.id <= kMostId;
 }
 
 class Writer {
@@ -91,6 +114,7 @@ public:
     }
     Writer& u8(uint32_t v) { return number(v, 1); }
     Writer& u16(uint32_t v) { return number(v, 2); }
+    Writer& u32(uint32_t v) { return number(v, 4); }
     Writer& u64(uint64_t v) { return number(v, 8); }
     Writer& raw(const uint8_t* data, size_t size) {
         if (size) bytes_.insert(bytes_.end(), data, data + size);
@@ -104,6 +128,7 @@ public:
         for (size_t i = 0; i < 4; ++i) bytes_[12 + i] = static_cast<uint8_t>(size >> (8 * i));
         return std::move(bytes_);
     }
+    Bytes take_payload() const { return Bytes(bytes_.begin() + sizeof(Head), bytes_.end()); }
 
 private:
     Writer& number(uint64_t v, int size) {
@@ -120,6 +145,7 @@ public:
     explicit Reader(const Bytes& data) : Reader(data.data(), data.size()) {}
     uint8_t u8() { return static_cast<uint8_t>(number(1)); }
     uint16_t u16() { return static_cast<uint16_t>(number(2)); }
+    uint32_t u32() { return static_cast<uint32_t>(number(4)); }
     uint64_t u64() { return number(8); }
     Bytes raw(size_t size) {
         if (size > left_) { short_ = true; size = 0; }
@@ -162,8 +188,10 @@ struct Command {
     uint32_t verb = 0, id = 0;
     Address address{};
     uint16_t handle = 0;
-    uint8_t what = 0, type = 0;
-    bool active = false, extended = false, direct = false, authenticate = false, on = false;
+    uint8_t what = 0, type = 0, channel = 0;
+    uint32_t count = 0;
+    Uuid uuid{};
+    bool active = false, extended = false, direct = false, authenticate = false, on = false, fresh = false, secure = false;
     Bytes value;
 };
 
@@ -177,10 +205,10 @@ inline bool parse(const Head& head, const Bytes& payload, Command& c) {
         flags = flags && v <= 1;
         return v == 1;
     };
-    const auto address = [&] {
+    const auto address = [&](uint8_t most) {
         c.address.value = in.u64();
         c.address.type = in.u8();
-        flags = flags && c.address.value != 0 && c.address.value <= kMostAddress && c.address.type <= kUnknownType;
+        flags = flags && c.address.value != 0 && c.address.value <= kMostAddress && c.address.type <= most;
     };
     const auto attribute = [&] {
         c.handle = in.u16();
@@ -192,8 +220,9 @@ inline bool parse(const Head& head, const Bytes& payload, Command& c) {
     c.id = head.id;
     switch (head.verb) {
     case kScan: c.active = yes(); c.extended = yes(); break;
-    case kPair: address(); break;
-    case kConnect: address(); c.direct = yes(); break;
+    case kPair: address(kClassicType); break;
+    case kDetails: address(kClassicType); c.fresh = yes(); break;
+    case kConnect: address(kUnknownType); c.direct = yes(); break;
     case kRead: attribute(); break;
     case kWrite:
         attribute();
@@ -202,6 +231,15 @@ inline bool parse(const Head& head, const Bytes& payload, Command& c) {
         flags = flags && (c.type == kNoResponse || c.type == kWithResponse || c.type == kSigned) && c.value.size() <= kMostValue;
         break;
     case kNotify: c.handle = in.u16(); c.on = yes(); break;
+    case kOpenSocket:
+        c.address = {in.u64(), kClassicType};
+        c.secure = yes();
+        c.channel = in.u8();
+        c.uuid = in.uuid();
+        flags = flags && c.address.value != 0 && c.address.value <= kMostAddress && c.channel <= kMostChannel && (c.channel != 0 || c.uuid != Uuid{});
+        break;
+    case kSocketWrite: c.value = in.rest(); flags = !c.value.empty() && c.value.size() <= kMostValue; break;
+    case kSocketMore: c.count = in.u32(); flags = c.count != 0 && c.count <= kSocketWindow; break;
     default: break;
     }
     return flags && in.done();

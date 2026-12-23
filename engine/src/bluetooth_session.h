@@ -6,6 +6,7 @@
 // bluetooth_simulated.cpp; engine/tests/bluetooth_tests.cpp runs all of it.
 #pragma once
 #include "bluetooth_radio.h"
+#include "bluetooth_socket.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -25,7 +26,7 @@ struct SessionHooks {
 };
 
 struct SessionLimits {
-    size_t adapter_commands = 16, connection_commands = 64, connections = 8;
+    size_t adapter_commands = 16, connection_commands = 64, connections = 8, sockets = 8;
     size_t advert_frames = 256, event_bytes = 4 * 1024 * 1024;
     std::chrono::milliseconds direct_connect{30000}, recheck{1000};
 };
@@ -55,6 +56,9 @@ private:
     void handle(const Command& c);
     void write_events();
     void adapter_task(const Command& c);
+    void classic_task(const Command& c);
+    void look();
+    void open_socket(const Command& c);
     void connection_thread(const std::shared_ptr<Connection>& connection);
     void attribute(Connection& connection, Peer& peer, const Command& c);
     void connect(const Command& c);
@@ -78,7 +82,9 @@ private:
     std::mutex lock_;  // guards what follows, up to running_
     std::condition_variable_any changed_;
     std::deque<Command> commands_;
-    bool state_changed_ = false, scan_failed_ = false;
+    bool state_changed_ = false, scan_failed_ = false, audio_changed_ = false;
+    bool looking_ = false;        // the app was not yet told that the search ended
+    std::stop_source look_stop_;  // of the search that runs or waits to
     int running_ = 0;
 
     // Made by the server thread at the first command, before any other thread uses it.
@@ -91,10 +97,13 @@ private:
     std::unique_ptr<Scan> scan_;
     std::map<uint32_t, std::shared_ptr<Connection>> connections_;
     std::vector<std::shared_ptr<Connection>> ending_;
-    unsigned long long opened_ = 0;
+    std::map<uint32_t, std::unique_ptr<SocketLink>> sockets_;
+    std::vector<std::unique_ptr<SocketLink>> ending_sockets_;
+    bool audio_asked_ = false;
+    unsigned long long opened_ = 0, opened_sockets_ = 0;
 
-    // What waits for the user, and what waits for Windows' list.
-    std::unique_ptr<Worker> asking_, listing_;
+    // What waits for the user, what waits for Windows' lists, and what waits for devices nearby.
+    std::unique_ptr<Worker> asking_, listing_, searching_;
     std::thread server_, writer_;
 };
 

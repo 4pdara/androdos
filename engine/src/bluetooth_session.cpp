@@ -4,7 +4,8 @@
 //
 // The server thread takes the app's commands in their order. Each connection
 // has a thread of its own, so a device that does not answer holds up nothing
-// else; what waits for the user and what waits for Windows' list have one each.
+// else, and each socket two; what waits for the user, what waits for Windows'
+// lists and what waits for devices nearby have one each.
 // Events reach the app through one queue and the writer thread: nothing here
 // waits for the app to read.
 //
@@ -18,6 +19,12 @@
 namespace androdos::bluetooth {
 
 using Clock = std::chrono::steady_clock;
+
+static Command plain(uint32_t verb) {
+    Command c;
+    c.verb = verb;
+    return c;
+}
 
 // Events on their way to the app.
 struct Session::Outbox {
@@ -118,7 +125,8 @@ private:
 
 Session::Session(SessionHooks hooks, SessionLimits limits)
     : hooks_(std::move(hooks)), limits_(limits), outbox_(std::make_shared<Outbox>(limits.advert_frames, limits.event_bytes)), signals_(std::make_shared<Signals>()),
-      asking_(std::make_unique<Worker>(limits.adapter_commands)), listing_(std::make_unique<Worker>(limits.adapter_commands)) {
+      asking_(std::make_unique<Worker>(limits.adapter_commands)), listing_(std::make_unique<Worker>(limits.adapter_commands)),
+      searching_(std::make_unique<Worker>(limits.adapter_commands)) {
     signals_->session = this;
 }
 
@@ -168,7 +176,7 @@ bool Session::finish(std::chrono::milliseconds patience) {
         std::unique_lock<std::mutex> hold(lock_);
         if (!changed_.wait_for(hold, patience, [&] { return running_ == 0; })) return false;
     }
-    for (std::thread* thread : {&server_, &writer_, &asking_->thread, &listing_->thread})
+    for (std::thread* thread : {&server_, &writer_, &asking_->thread, &listing_->thread, &searching_->thread})
         if (thread->joinable()) thread->join();
     return true;
 }
@@ -208,15 +216,17 @@ void Session::serve() {
     const std::stop_token stop = stop_.get_token();
     while (!stop.stop_requested()) {
         Command c;
-        bool have = false, radio_changed = false, scan_failed = false;
+        bool have = false, radio_changed = false, scan_failed = false, audio_changed = false, looking = false;
         {
             std::unique_lock<std::mutex> hold(lock_);
-            const auto something = [&] { return !commands_.empty() || state_changed_ || scan_failed_; };
-            if (scan_ || !connections_.empty() || !ending_.empty()) changed_.wait_for(hold, stop, limits_.recheck, something);
+            const auto something = [&] { return !commands_.empty() || state_changed_ || scan_failed_ || audio_changed_; };
+            if (scan_ || !connections_.empty() || !ending_.empty() || !sockets_.empty() || !ending_sockets_.empty() || looking_) changed_.wait_for(hold, stop, limits_.recheck, something);
             else changed_.wait(hold, stop, something);
             if (stop.stop_requested()) break;
             radio_changed = std::exchange(state_changed_, false);
             scan_failed = std::exchange(scan_failed_, false);
+            audio_changed = std::exchange(audio_changed_, false);
+            looking = looking_;
             if (!commands_.empty()) {
                 c = std::move(commands_.front());
                 commands_.pop_front();
@@ -227,7 +237,8 @@ void Session::serve() {
         reap(false);
         if (scan_failed && scan_) close_scan(kScanFailed);
         if (radio_changed) tell_state(false);
-        if ((scan_ || !connections_.empty()) && !may()) {
+        if (audio_changed && audio_asked_) listing_->put(plain(kAudio));
+        if ((scan_ || !connections_.empty() || !sockets_.empty() || looking) && !may()) {
             close_scan(kScanRefused);
             end_all(kError);
         }
@@ -237,6 +248,7 @@ void Session::serve() {
             radio_->watch([signals = signals_] { signals->raise(&Session::state_changed_); });
             run(asking_->thread, [this] { asking_->run(stop_.get_token(), [this](const Command& slow) { adapter_task(slow); }); });
             run(listing_->thread, [this] { listing_->run(stop_.get_token(), [this](const Command& slow) { adapter_task(slow); }); });
+            run(searching_->thread, [this] { searching_->run(stop_.get_token(), [this](const Command& slow) { adapter_task(slow); }); });
         }
         handle(c);
     }
@@ -244,6 +256,7 @@ void Session::serve() {
     end_all(kError);
     reap(true);
     if (radio_) hooks_.log("closed connections=" + std::to_string(opened_));
+    if (opened_sockets_) hooks_.log("closed sockets=" + std::to_string(opened_sockets_));
 }
 
 void Session::handle(const Command& c) {
@@ -260,6 +273,34 @@ void Session::handle(const Command& c) {
     case kTurnOn:
         if (!asking_->put(c)) outbox_->put(Writer(kTurnedOn).u8(0).take());
         return;
+    case kLook: look(); return;
+    case kStopLooking: {
+        const std::lock_guard<std::mutex> hold(lock_);
+        look_stop_.request_stop();
+        return;
+    }
+    case kDetails:
+        if (!(c.fresh ? searching_ : listing_)->put(c))
+            outbox_->put(Writer(kDetailsList).u64(c.address.value).u8(kError).u8(c.fresh).u32(kUncategorized).u16(0).take());
+        return;
+    case kAudio:
+        if (!audio_asked_) {
+            audio_asked_ = true;
+            radio_->watch_audio([signals = signals_] { signals->raise(&Session::audio_changed_); });
+        }
+        if (!listing_->put(c)) outbox_->put(Writer(kAudioList).u16(0).take());
+        return;
+    case kOpenSocket: open_socket(c); return;
+    case kSocketWrite:
+    case kSocketMore:
+    case kCloseSocket: {
+        const auto socket = sockets_.find(c.id);
+        if (socket == sockets_.end()) return;  // it ended, and the app was told so
+        if (c.verb == kSocketWrite) socket->second->write(c.value);
+        else if (c.verb == kSocketMore) socket->second->more(c.count);
+        else socket->second->close();
+        return;
+    }
     case kConnect: connect(c); return;
     case kDisconnect: end_connection(c.id, kSuccess); return;
     default: break;
@@ -294,7 +335,9 @@ void Session::tell_state(bool asked) {
 // What waits long, on the thread of its kind.
 void Session::adapter_task(const Command& c) {
     const std::stop_token stop = stop_.get_token();
-    if (c.verb == kTurnOn) {
+    if (c.verb == kLook || c.verb == kDetails || c.verb == kAudio) {
+        classic_task(c);
+    } else if (c.verb == kTurnOn) {
         const bool on = may() && radio_->turn_on(stop);
         if (on) outbox_->put(state_event(kOn, radio_->facts().features));  // before the answer, so that the app finds it on
         outbox_->put(Writer(kTurnedOn).u8(on).take());
@@ -315,6 +358,79 @@ void Session::adapter_task(const Command& c) {
         }
         outbox_->put(event.take());
     }
+}
+
+void Session::look() {
+    ScanEnd why = kScanRefused;
+    if (may()) {
+        why = kScanFailed;
+        const bool on = radio_->facts().state == kOn;
+        const std::lock_guard<std::mutex> hold(lock_);
+        if (looking_) return;  // the one that runs tells the end
+        look_stop_ = std::stop_source();
+        looking_ = on && searching_->put(plain(kLook));
+        if (looking_) return;
+    }
+    outbox_->put(Writer(kLookEnded).u8(why).take());
+}
+
+// The same for classic Bluetooth and sound.
+void Session::classic_task(const Command& c) {
+    const std::stop_token stop = stop_.get_token();
+    if (c.verb == kLook) {
+        std::stop_source both;
+        {
+            const std::lock_guard<std::mutex> hold(lock_);
+            both = look_stop_;
+        }
+        const std::stop_callback with_session(stop, [&] { both.request_stop(); });
+        unsigned long long found = 0;
+        hooks_.log("looking");
+        const bool okay = radio_->look(both.get_token(), [&](ClassicDevice d) {
+            if (!d.address || d.address > kMostAddress || ++found > 5000) return;
+            if (d.name.size() > 248) d.name.resize(248);
+            outbox_->put(Writer(kFound).u64(d.address).u32(d.device_class).u8(static_cast<uint8_t>(d.rssi))
+                             .raw(reinterpret_cast<const uint8_t*>(d.name.data()), d.name.size()).take(), true);
+        });
+        hooks_.log(okay ? "looked" : "looking failed");
+        const std::lock_guard<std::mutex> hold(lock_);
+        looking_ = false;
+        outbox_->put(Writer(kLookEnded).u8(okay ? kStopped : kScanFailed).take());
+    } else if (c.verb == kDetails) {
+        uint32_t device_class = kUncategorized;
+        std::vector<Uuid> uuids;
+        const bool okay = may() && radio_->details(stop, c.address, c.fresh, device_class, uuids);
+        if (uuids.size() > 255) uuids.resize(255);
+        Writer event(kDetailsList);
+        event.u64(c.address.value).u8(okay ? kSuccess : kError).u8(c.fresh).u32(device_class).u16(static_cast<uint32_t>(uuids.size()));
+        for (const Uuid& uuid : uuids) event.uuid(uuid);
+        outbox_->put(event.take());
+    } else {
+        std::vector<AudioDevice> devices;
+        if (may()) devices = radio_->audio(stop);
+        if (devices.size() > 100) devices.resize(100);
+        Writer event(kAudioList);
+        event.u16(static_cast<uint32_t>(devices.size()));
+        for (const AudioDevice& d : devices) event.u64(d.address).u8(d.profiles);
+        outbox_->put(event.take());
+    }
+}
+
+void Session::open_socket(const Command& c) {
+    reap(false);
+    if (sockets_.contains(c.id) || !may() || sockets_.size() + ending_sockets_.size() >= limits_.sockets) {
+        // A number that is in use is no new one; its own end is told by itself.
+        if (!sockets_.contains(c.id)) outbox_->put(Writer(kSocketClosed, c.id).u8(kError).take());
+        return;
+    }
+    ++opened_sockets_;
+    SocketHooks hooks;
+    hooks.put = [outbox = outbox_](Bytes event) { outbox->put(std::move(event)); };
+    hooks.ready = [this, address = c.address, secure = c.secure](std::stop_token stop) { return !secure || radio_->paired(stop, address) || pair(stop, address); };
+    hooks.run = [this](std::thread& thread, std::function<void()> body) { run(thread, std::move(body)); };
+    auto socket = std::make_unique<SocketLink>(c.id, radio_->stream(c.address.value, c.uuid, c.channel, c.secure), std::move(hooks));
+    socket->start();
+    sockets_.emplace(c.id, std::move(socket));
 }
 
 bool Session::pair(std::stop_token stop, const Address& address) {
@@ -382,6 +498,13 @@ void Session::end_connection(uint32_t id, uint8_t status) {
 
 void Session::end_all(uint8_t status) {
     while (!connections_.empty()) end_connection(connections_.begin()->first, status);
+    for (auto& [id, socket] : sockets_) {
+        socket->end(status);
+        ending_sockets_.push_back(std::move(socket));
+    }
+    sockets_.clear();
+    const std::lock_guard<std::mutex> hold(lock_);
+    look_stop_.request_stop();
 }
 
 // Joins the threads that are done (all: waits for them).
@@ -396,6 +519,13 @@ void Session::reap(bool all) {
     };
     for (auto at = connections_.begin(); at != connections_.end();) at = done(at->second) ? connections_.erase(at) : std::next(at);
     std::erase_if(ending_, done);
+    const auto socket_done = [&](const std::unique_ptr<SocketLink>& socket) {
+        if (!all && !socket->done()) return false;
+        socket->join();
+        return true;
+    };
+    for (auto at = sockets_.begin(); at != sockets_.end();) at = socket_done(at->second) ? sockets_.erase(at) : std::next(at);
+    std::erase_if(ending_sockets_, socket_done);
 }
 
 void Session::connection_thread(const std::shared_ptr<Connection>& connection) {
