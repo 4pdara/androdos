@@ -376,6 +376,7 @@ public partial class MainWindow
         await SettleAsync();
         manyApps = Math.Round(time.Elapsed.TotalMilliseconds, 1);
         Expect(AppsPage.ShownIds.Count == 200, "200 apps are not all shown");
+        Capture($"{pictureBase}.many-apps-as-icons.png");
 
         foreach (var app in samples) File.Delete(library.Paths.Apk(app.Sha256));
         (prefs.AppSort, prefs.AppsLook) = (default, default);
