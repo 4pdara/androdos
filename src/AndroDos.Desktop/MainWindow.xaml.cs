@@ -993,6 +993,8 @@ public partial class MainWindow : Window
             StorePage.ScrollTo(1);
             await Task.Delay(100);
             storeProgressInSight &= DownloadInSight;
+            var storeSearchInSight = StorePage.SearchInSight;
+            Capture(smokeOutput + ".store-scrolled.png");
             StorePage.ScrollTo(0);
             ShowAppsPage();
             await Task.Delay(200);
@@ -1176,6 +1178,7 @@ public partial class MainWindow : Window
                 LowestToolTipContrast = Math.Round(tipContrast, 2),
                 StoreWelcomeRendered = storeWelcome,
                 StoreCards = storeCards,
+                StoreSearchInSight = storeSearchInSight,
                 StoreProgressInSight = storeProgressInSight,
                 WheelMouse = Math.Round(wheelMouse, 2),
                 WheelTouchpad = Math.Round(wheelTouchpad, 2),

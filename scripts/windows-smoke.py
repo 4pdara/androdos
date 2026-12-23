@@ -78,6 +78,7 @@ def screenshot_ui(name):
     assert not (root / "store" / "catalog.json").exists()
     # A running download is in sight wherever the list is scrolled (beta 5 showed it under the last card).
     assert metadata.get("StoreProgressInSight") is True, metadata
+    assert metadata.get("StoreSearchInSight") is True, metadata  # with the list scrolled to its end
     # Ten small touchpad messages scroll as far as the mouse notch they add up to, not ten notches.
     assert metadata["WheelMouse"] >= 16 and abs(metadata["WheelTouchpad"] - metadata["WheelMouse"]) < 2, metadata
     # microG: its switch is shown, off, and nothing of it is on the disk.

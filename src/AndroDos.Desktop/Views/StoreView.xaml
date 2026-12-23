@@ -75,23 +75,14 @@
           Background="{DynamicResource BgSurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
     <TextBlock x:Name="StatusText" TextWrapping="Wrap" controls:Announcer.Live="Polite" />
   </Border>
+  <!-- The search and the filters stay in sight above the scrolled list, when they leave it room enough (PlaceHead). -->
+  <Border x:Name="HeadPlace" DockPanel.Dock="Top" Visibility="Collapsed" Padding="24,20,24,0"
+          BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" />
   <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="24,20,24,24">
+    <StackPanel x:Name="ScrolledPage" Margin="24,20,24,24">
+      <StackPanel x:Name="Head" SizeChanged="Head_SizeChanged">
       <TextBlock Text="חנות" Style="{StaticResource TitlePageTextStyle}" Margin="0,0,0,14" />
-
-      <!-- Before the first visit: nothing is requested until the user agrees -->
-      <Border x:Name="WelcomePanel" Style="{StaticResource CardBorderStyle}" Visibility="Collapsed">
-        <StackPanel>
-          <TextBlock Text="אפליקציות חופשיות, ישר מ־F-Droid" Style="{StaticResource TitleSectionTextStyle}" />
-          <TextBlock TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
-                     Text="החנות מציגה אפליקציות קוד פתוח מהמאגר הציבורי F-Droid. כשהיא נפתחת, התוכנה מורידה את הרשימה מ־f-droid.org (כ־25 מגה־בייט, פעם ביום לכל היותר). כל קובץ נבדק מול החתימה של F-Droid ושל המפתח לפני ההתקנה." />
-          <TextBlock Style="{StaticResource CaptionTextStyle}" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
-                     Text="F-Droid הוא פרויקט עצמאי שלא קשור ל־AndroDos. השרת שלו רואה את כתובת ה־IP שלך, כמו כל אתר. אנחנו לא מקבלים מידע על מה שאתה מחפש או מתקין." />
-          <Button x:Name="StartStoreButton" Content="פתח את החנות" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="Refresh_Click" />
-        </StackPanel>
-      </Border>
-
-      <StackPanel x:Name="CatalogPanel" Visibility="Collapsed">
+      <StackPanel x:Name="Filters" Visibility="Collapsed">
         <WrapPanel VerticalAlignment="Center">
           <Grid Width="300" Margin="0,0,12,8">
             <TextBox x:Name="SearchBox"
@@ -177,7 +168,22 @@
             <Button x:Name="RefreshButton" Content="רענן" Style="{StaticResource SecondarySmallButtonStyle}" Click="Refresh_Click" AutomationProperties.Name="רענן את רשימת החנות" />
           </StackPanel>
         </Grid>
+      </StackPanel>
+      </StackPanel>
 
+      <!-- Before the first visit: nothing is requested until the user agrees -->
+      <Border x:Name="WelcomePanel" Style="{StaticResource CardBorderStyle}" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Text="אפליקציות חופשיות, ישר מ־F-Droid" Style="{StaticResource TitleSectionTextStyle}" />
+          <TextBlock TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
+                     Text="החנות מציגה אפליקציות קוד פתוח מהמאגר הציבורי F-Droid. כשהיא נפתחת, התוכנה מורידה את הרשימה מ־f-droid.org (כ־25 מגה־בייט, פעם ביום לכל היותר). כל קובץ נבדק מול החתימה של F-Droid ושל המפתח לפני ההתקנה." />
+          <TextBlock Style="{StaticResource CaptionTextStyle}" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0"
+                     Text="F-Droid הוא פרויקט עצמאי שלא קשור ל־AndroDos. השרת שלו רואה את כתובת ה־IP שלך, כמו כל אתר. אנחנו לא מקבלים מידע על מה שאתה מחפש או מתקין." />
+          <Button x:Name="StartStoreButton" Content="פתח את החנות" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="Refresh_Click" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel x:Name="CatalogPanel" Visibility="Collapsed">
         <Border x:Name="UpdatesPanel" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16" Visibility="Collapsed">
           <StackPanel>
             <TextBlock x:Name="UpdatesTitle" Style="{StaticResource TitleSectionTextStyle}" />
