@@ -1377,8 +1377,7 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
     };
     // The translator of that code (art/windows/arm), which the VM's module loads for such an app only.
     if (resource_probe && fs::is_regular_file(source / L"AndroDosArm.dll")) {
-        stage_palette_component(source / L"AndroDosArm.dll", runtime / L"AndroDosArm.dll", "ARM translator", 32 * 1024 * 1024);
-        set_acl(runtime / L"AndroDosArm.dll", user, {app}, false, false);
+        stage(source / L"AndroDosArm.dll", runtime / L"AndroDosArm.dll", "ARM translator", 32 * 1024 * 1024);
     }
     for (const auto& library : bionic_libraries) {
         if (!resource_probe || !fs::is_regular_file(source / library.file)) continue;
