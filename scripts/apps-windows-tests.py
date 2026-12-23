@@ -33,12 +33,20 @@ From outside:
   ("The clipboard" there): text both ways, a sensitive text with Windows'
   formats that keep it out of the history, a text of another program marked so,
   nothing read or written while another window is in front, no log of a text;
-- the last runs go back and forward (art/framework/WINDOW-HOST.md, "Back"), in
+- the sixth runs go back and forward (art/framework/WINDOW-HOST.md, "Back"), in
   Hebrew, in English, and in Hebrew with a left-to-right language chosen for
   AndroDos itself: swipes of a touchpad as Windows sends them to a window
   (WM_MOUSEHWHEEL), and the Back button in the title bar: its place, its name,
   its press, and that it takes no focus. A touchpad itself is not in a CI
-  machine: that its fingers give these messages is not tested here.
+  machine: that its fingers give these messages is not tested here;
+- the last runs close the window of an app that its user keeps running in the
+  background (art/framework/BACKGROUND-HOST.md): no window, but the process,
+  its icon in the notification area, an alarm, a notification and the memory it
+  takes; the icon's messages as Explorer sends them, its menu, a second launch
+  and a click on the notification bring back the same screen as it was; Close
+  ends every process, also of an app that hangs, and so does the end of the
+  session; with the choice taken back the X ends the app. How the icon looks,
+  and where Windows puts it, is for a person to see.
 """
 import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
@@ -648,6 +656,252 @@ def back_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, res
             user.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
 
 
+class Tray:
+    """An app in the background as Windows and the manager know it: the engine's window for its icon, the icon itself,
+    and the events that open and end the app (engine/src/background.cpp; AppBackground in AndroDos.Core)."""
+    ICON_MESSAGE, SELECT, KEY_SELECT, CONTEXT_MENU, END_SESSION = 0x8001, 0x400, 0x401, 0x7B, 0x16
+
+    def __init__(self, dialogs, home):
+        from ctypes import wintypes
+        self.w, self.dialogs, self.user = wintypes, dialogs, dialogs.user
+        self.kernel, self.shell = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.WinDLL('shell32')
+        self.kernel.OpenEventW.restype, self.kernel.OpenEventW.argtypes = wintypes.HANDLE, [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        self.kernel.OpenProcess.restype, self.kernel.OpenProcess.argtypes = wintypes.HANDLE, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        self.kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        self.kernel.SetEvent.argtypes = self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        self.user.GetMenuItemCount.argtypes = [wintypes.HMENU]
+        self.user.GetMenuStringW.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.LPWSTR, ctypes.c_int, wintypes.UINT]
+
+        class Icon(ctypes.Structure):  # NOTIFYICONIDENTIFIER
+            _fields_ = [('size', wintypes.DWORD), ('window', wintypes.HWND), ('number', wintypes.UINT), ('guid', ctypes.c_ubyte * 16)]
+        self.icon_type = Icon
+        self.shell.Shell_NotifyIconGetRect.argtypes = [ctypes.POINTER(Icon), ctypes.POINTER(wintypes.RECT)]
+        # FNV-1a over the UTF-16 units of the app's folder, A-Z made small.
+        data, value = str(home).encode('utf-16-le'), 14695981039346656037
+        for i in range(0, len(data), 2):
+            unit = int.from_bytes(data[i:i + 2], 'little')
+            value = ((value ^ (unit + 32 if 65 <= unit <= 90 else unit)) * 1099511628211) & 0xffffffffffffffff
+        self.events = 'Local\\AndroDos.App.%d.' % value
+        self.number = (value ^ (value >> 32)) & 0xffffffff or 1
+
+    def windows(self, pid, name, visible=None):
+        found = []
+        def each(h, _):
+            owner = self.w.DWORD()
+            self.user.GetWindowThreadProcessId(h, ctypes.byref(owner))
+            if (pid is None or owner.value == pid) and self.dialogs.class_name(h) == name and visible in (None, bool(self.user.IsWindowVisible(h))):
+                found.append(h)
+            return True
+        self.user.EnumWindows(self.dialogs.proc_type(each), 0)
+        return found
+
+    def window(self, engine):
+        return next(iter(self.windows(engine, 'AndroDosBackground')), None)
+
+    def place(self, engine):
+        """Where Windows has the icon; None when it has none."""
+        window, area = self.window(engine), self.w.RECT()
+        icon = self.icon_type(ctypes.sizeof(self.icon_type), window, self.number)
+        if not window or self.shell.Shell_NotifyIconGetRect(ctypes.byref(icon), ctypes.byref(area)) < 0:
+            return None
+        return [area.left, area.top, area.right, area.bottom]
+
+    def send(self, engine, event, x=0, y=0):
+        """What Explorer posts for the icon (NOTIFYICON_VERSION_4)."""
+        return self.user.PostMessageW(self.window(engine), self.ICON_MESSAGE, (y << 16) | x, ((self.number & 0xffff) << 16) | event)
+
+    def event(self, name, act=None):
+        """None without the event (no such app runs), else act's result, or whether it is set."""
+        handle = self.kernel.OpenEventW(0x100002, False, self.events + name)  # SYNCHRONIZE | EVENT_MODIFY_STATE
+        if not handle:
+            return None
+        try:
+            return bool(self.kernel.SetEvent(handle)) if act == 'set' else self.kernel.WaitForSingleObject(handle, 0) == 0
+        finally:
+            self.kernel.CloseHandle(handle)
+
+
+def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need):
+    """The last runs: the user closes the window of an app that goes on."""
+    home = root / APP_ID
+    record = result['background'] = {}
+    tray, choice = Tray(dialogs, home), home / 'background.txt'
+    need(not choice.exists(), 'a choice about the background that nobody made')
+    for flag in ('textures', 'devices', 'notices', 'clips', 'backs'):
+        (files / flag).unlink(missing_ok=True)
+    (home / 'notifications.txt').write_bytes(b'notifications=allowed\n')
+    given = Path(tempfile.mkdtemp(prefix='AndroDos background '))
+    # Without a taskbar there is no icon, and an app without an icon is not kept (as BACKGROUND-HOST.md says).
+    explorer = None
+    if not tray.windows(None, 'Shell_TrayWnd'):
+        explorer = subprocess.Popen([str(Path(os.environ['SystemRoot']) / 'explorer.exe')])
+        wait(lambda: tray.windows(None, 'Shell_TrayWnd'), 60)
+        time.sleep(5)
+    record['taskbar'] = {'found': bool(tray.windows(None, 'Shell_TrayWnd')), 'started_here': explorer is not None}
+    need(record['taskbar']['found'], 'this Windows has no taskbar: the background cannot be tested here')
+
+    def said(key):
+        return pick.read_report(files / 'apps.txt').get(key)
+
+    @contextlib.contextmanager
+    def app(name, hangs=False):
+        """A run of the app with the choice on, to the first look at its screen."""
+        choice.write_bytes(b'close=background\n')  # as AppBackground.Set writes it
+        (files / 'background').write_text('hang' if hangs else '')
+        (files / 'apps.txt').unlink(missing_ok=True)
+        proc, output, readers = start(engine, runtime, apk, framework, root, extra={'ANDRODOS_NOTIFICATIONS_TEST': str(given), 'ANDRODOS_UI_LANGUAGE': 'he'})
+        process = None
+        try:
+            window = ui.window(240)
+            need(window and wait(lambda: said('bg_resumes') == '1' or proc.poll() is not None, 60) and said('bg_resumes') == '1', name + ': the app did not start')
+            owner = tray.w.DWORD()
+            if window:
+                dialogs.user.GetWindowThreadProcessId(window, ctypes.byref(owner))
+                process = tray.kernel.OpenProcess(0x100000, False, owner.value)  # SYNCHRONIZE
+            need(tray.event('open') is not None and tray.event('hidden') is False and not tray.place(proc.pid), name + ': in the background with its window open')
+            yield proc, output
+            need(wait(lambda: proc.poll() is not None, 60), name + ': the engine did not end')
+            for reader in readers:
+                reader.join(30)
+            need(proc.returncode == 0, '%s: ended with %r' % (name, proc.returncode))
+            need(process and tray.kernel.WaitForSingleObject(process, 5000) == 0, name + ': the app\'s process is left')
+            need(tray.event('open') is None and tray.event('hidden') is None, name + ': its names are left')
+        finally:
+            if process:
+                tray.kernel.CloseHandle(process)
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            for reader in readers:
+                reader.join(30)
+            (out / ('background-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
+
+    def hide(proc, what, times):
+        window = ui.window(5)
+        if not window or proc.poll() is not None:
+            need(False, what + ': no window to close')
+            return False
+        ui.close(window)
+        hidden = wait(lambda: said('bg_stops') == str(times) or proc.poll() is not None, 30) and proc.poll() is None
+        need(hidden and wait(lambda: not app_windows(dialogs), 5), what + ': the X did not hide the window, or ended the app (exit %r)' % proc.poll())
+        need(tray.event('hidden') and tray.place(proc.pid), what + ': no icon, or not known as hidden')
+        return bool(hidden)
+
+    def back(proc, what, times):
+        """The same screen as it was, and no icon."""
+        need(wait(lambda: (app_windows(dialogs) and said('bg_resumes') == str(times)) or proc.poll() is not None, 30) and app_windows(dialogs), what + ' did not open the window')
+        need(wait(lambda: not tray.place(proc.pid) and tray.event('hidden') is False, 10), what + ': the icon stayed')
+        now = pick.read_report(files / 'apps.txt')
+        need(now.get('bg_kept') == now.get('bg_typed') and now.get('bg_created') == '1' and 'bg_destroys' not in now, '%s: not the same screen: %r' % (what, now))
+        time.sleep(2)  # the next X is another one
+
+    def reminder():
+        for file in given.glob('*.xml'):
+            try:
+                if 'MARK reminder' in file.read_text(encoding='utf-8'):
+                    return file.stem
+            except OSError:  # replaced at this moment
+                pass
+        return None
+
+    def menu(proc):
+        """The icon's menu by the keyboard: its entries, then the last of them."""
+        tray.send(proc.pid, tray.CONTEXT_MENU, 200, 200)
+        if not wait(lambda: tray.windows(proc.pid, '#32768', True), 15):
+            need(False, 'the icon\'s menu did not open')
+            return
+        shown, words = tray.windows(proc.pid, '#32768', True)[0], []
+        handle = dialogs.user.SendMessageW(shown, 0x01E1, 0, None)  # MN_GETHMENU
+        for i in range(max(dialogs.user.GetMenuItemCount(handle), 0)):
+            text = ctypes.create_unicode_buffer(64)
+            dialogs.user.GetMenuStringW(handle, i, text, 64, 0x400)  # MF_BYPOSITION
+            words.append(text.value.replace('&', ''))
+        record['menu'] = words
+        need(words == ['פתח', 'סגור'], 'the icon\'s menu: %r' % words)
+        area = tray.w.RECT()
+        if dialogs.user.GetWindowRect(shown, ctypes.byref(area)):
+            (out / 'background-menu.bmp').write_bytes(screen(ui, [area.left, area.top, area.right, area.bottom]))
+        for key in (0x26, 0x0D):  # Up: from nothing to the last; Enter
+            dialogs.user.PostMessageW(shown, 0x100, key, 1)
+            time.sleep(0.3)
+        need(wait(lambda: not dialogs.user.IsWindow(shown) or not dialogs.user.IsWindowVisible(shown), 10), 'the menu stayed open')
+
+    dialogs.user.GetWindowRect.argtypes = [tray.w.HWND, ctypes.POINTER(tray.w.RECT)]
+    try:
+        with app('icon') as (proc, output):
+            if hide(proc, 'the first X', 1):
+                record['icon_at'] = tray.place(proc.pid)
+                need(wait(lambda: said('bg_alarms') == '1' or proc.poll() is not None, 60) and said('bg_exact_alarms') == '1', 'no alarm in the background')
+                record['while_hidden'] = pick.read_report(files / 'apps.txt')
+                need(said('bg_refused') == 'ok' and not app_windows(dialogs), 'a screen opened by itself: %r' % said('bg_refused'))
+                need(reminder(), 'no notification from the background')
+                need(wait(lambda: said('bg_trims') == '20,40', 15), 'the memory calls: %r' % said('bg_trims'))
+                need(int(said('bg_importance') or 0) >= 300, 'the app thinks that it is on the screen: %r' % said('bg_importance'))
+                # Explorer started anew: the icon is added again.
+                dialogs.user.RegisterWindowMessageW.restype = tray.w.UINT
+                dialogs.user.RegisterWindowMessageW.argtypes = [tray.w.LPCWSTR]
+                dialogs.user.PostMessageW(tray.window(proc.pid), dialogs.user.RegisterWindowMessageW('TaskbarCreated'), 0, 0)
+                time.sleep(1)
+                need(tray.place(proc.pid), 'no icon after the taskbar was made anew')
+                tray.send(proc.pid, tray.SELECT)
+                back(proc, 'a click on the icon', 2)
+            if hide(proc, 'the second X', 2):
+                need(wait(lambda: said('bg_alarms') == '2' or proc.poll() is not None, 60) and reminder(), 'no second notification')
+                (given / ('click-%s' % reminder())).write_text('')
+                back(proc, 'a click on the notification', 3)
+                need(wait(lambda: said('bg_clicked') == 'ok', 10), 'the click did not reach the app: %r' % said('bg_clicked'))
+            if hide(proc, 'the third X', 3):
+                second, second_output, second_readers = start(engine, runtime, apk, framework, root)
+                need(wait(lambda: second.poll() is not None, 60), 'the second launch did not end')
+                if second.poll() is None:
+                    second.kill()
+                    second.wait()
+                for reader in second_readers:
+                    reader.join(30)
+                record['second_launch'] = {'exit': second.returncode, 'stdout': second_output.get('stdout', '')[-300:]}
+                need(second.returncode == 0 and '"opened_running_app":true' in second_output.get('stdout', ''), 'the second launch: %r' % record['second_launch'])
+                back(proc, 'a second launch', 4)
+            if hide(proc, 'the fourth X', 4):
+                menu(proc)
+        lines = record['lines'] = [l.strip()[:200] for l in output.get('stderr', '').splitlines() if 'ANDRODOS_BACKGROUND' in l or 'ANDRODOS_ACTIVITY_REFUSED' in l]
+        need(sum('hidden icon=1' in l for l in lines) == 4 and sum(l.endswith('BACKGROUND shown') for l in lines) == 3, 'the log: %r' % lines)
+        need(any('close by=icon' in l for l in lines) and any('reason=background' in l for l in lines) and not any('did not answer' in l for l in lines), 'the log: %r' % lines)
+        need('MARK' not in output.get('stderr', '') and SHOWN_NAME not in output.get('stderr', ''), 'a text or the app\'s name is in the engine\'s log')
+
+        # The manager's part, the memory after a minute, and the choice taken back while the app runs.
+        with app('manager') as (proc, output):
+            if hide(proc, 'the X before the memory is measured', 1):
+                time.sleep(62)
+                need(proc.poll() is None and not app_windows(dialogs), 'the app did not stay in the background for a minute')
+                need(tray.event('open', 'set'), 'the running app cannot be opened')
+                back(proc, 'the manager', 2)
+            choice.unlink()
+            window = ui.window(5)
+            if window:
+                ui.close(window)
+        stderr = output.get('stderr', '')
+        record['memory'] = [dict(part.split('=') for part in l[l.index('_MEMORY') + 7:].split()) for l in stderr.splitlines() if 'ANDRODOS_BACKGROUND_MEMORY' in l]
+        need([row.get('after_s') for row in record['memory']] == ['5', '60'] and all(int(row['app_working_set_mb']) > 0 for row in record['memory']), 'the memory: %r' % record['memory'])
+        need(stderr.count('ANDRODOS_BACKGROUND hidden') == 1 and 'BACKGROUND close' not in stderr, 'the X with the choice taken back did not simply end the app')
+
+        with app('hangs', hangs=True) as (proc, output):
+            if hide(proc, 'the X of an app that hangs', 1):
+                need(wait(lambda: said('bg_hangs') == 'ok', 15), 'the app does not hang')
+                time.sleep(1)
+                need(tray.event('close', 'set'), 'the running app cannot be closed')
+        need('ended=the app did not answer' in output.get('stderr', '') and '"closed_unanswered":true' in output.get('stdout', ''), 'an app that hangs was not ended by the engine')
+
+        with app('session') as (proc, output):
+            if hide(proc, 'the X before the end of the session', 1):
+                dialogs.user.PostMessageW(tray.window(proc.pid), tray.END_SESSION, 1, 0)
+        need('close by=session' in output.get('stderr', '') and 'did not answer' not in output.get('stderr', ''), 'the end of the session did not close the app')
+    finally:
+        choice.unlink(missing_ok=True)
+        shutil.rmtree(given, ignore_errors=True)
+        if explorer is not None and explorer.poll() is None:
+            explorer.kill()
+
+
 def screen(ui, area):
     """A part of the desktop as the user sees it, as a 24-bit BMP (for a person to look at)."""
     left, top, width, height = area[0], area[1], area[2] - area[0], area[3] - area[1]
@@ -859,6 +1113,7 @@ def main():
         clips_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         for languages, chosen, direction in BACK_RUNS:
             back_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, languages, chosen, direction)
+        background_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}

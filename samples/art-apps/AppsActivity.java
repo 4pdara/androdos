@@ -115,6 +115,10 @@ public class AppsActivity extends Activity {
             Microphone.start(this, microphone.length() > 0);
             return;
         }
+        if (new File(getFilesDir(), "background").exists()) {  // the last runs
+            Background.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "backs").exists()) {  // the sixth runs
             Backs.start(this);
             return;
@@ -184,7 +188,11 @@ public class AppsActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        Notices.opened(this, intent);
+        if (intent.hasExtra("background")) {
+            Background.opened(this, intent);
+        } else {
+            Notices.opened(this, intent);
+        }
     }
 
     @Override
