@@ -715,7 +715,7 @@ decide. (Done with the native gaps: "Default C library" below.)
   `utimensat`, `fork`/`exec`, `close_range` (xattrs,
   `statfs`, `flock` and `fallocate`: "NDK apps" below).
 - System properties (`/dev/__properties__`) are read-only and only the
-  ones of `system_properties.hpp` ("M3 round 5" below); no tzdata (UTC only); `dladdr` names are sonames; libraries never
+  ones of `system_properties.hpp` ("M3 round 5" below); `dladdr` names are sonames; libraries never
   unload; thread exit of Java threads that used libc leaks their bionic TLS
   block and does not run pthread key destructors.
 - Linker namespaces (`android_create_namespace` and friends stop the process
@@ -1650,3 +1650,20 @@ decoded through a descriptor and through the app's own data source, and a VP8
 frame goes into a WebM file, out of it and through the decoder into an image
 reader. WhatsApp's 87 native libraries import nothing the engine lacks but
 weak hooks of their own.
+
+## As on a device: beta 11 (23 December 2026)
+
+What the owner's PC showed with beta 9, each fixed for every app and checked by the app patterns gate
+(`samples/art-apps/AsAndroid.java`, `scripts/apps-windows-tests.py`, the `as_android_*` lines):
+
+- **A native method in a library that the app's library needs.** `System.loadLibrary("outer")` where
+  `libouter.so` only needs `libinner.so`, which has the `Java_...` functions: dlsym looks through a
+  library's dependencies, and so does the runtime. `AndroDosAppElfSymbol` now does (in the loader's
+  own order, system libraries left out). YouTube ended here (libelements.so, libgoogle3.so).
+- **Time zone.** The runtime carries Android's own data (`art/framework/tzdata-inputs.lock.json`,
+  system/timezone, IANA 2025b) at `/apex/com.android.tzdata`, and `persist.sys.timezone` is Windows'
+  zone by ICU's table with the user's country (`device_time_zone.cpp`), so Java, ICU and bionic
+  agree. Before, every app was in GMT and knew no other zone. The gate runs with Windows set to
+  Israel Standard Time.
+- **`/proc/self/maps`** names the runtime's module `/apex/com.android.art/lib64/libart.so` and the
+  loader's `/apex/com.android.runtime/bin/linker64`: apps look for both by these endings.

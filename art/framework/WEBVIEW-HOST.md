@@ -875,6 +875,11 @@ Honest limits of the provider as gated; none is hidden by a check.
   the GPU path (see "Why WebView2 starts late"). With a hardware GPU and ANGLE's
   swap chain the child still sits above it (Win32 child windows over a
   D3D swap chain are composed by DWM), but it is not proven on a GPU.
+- **An activity that another one covers** is stopped and its window destroyed; its WebView stays, as
+  on Android. The engine tells each page's host window first (`release_web_views` in
+  framework_surface.cpp), the bridge takes it out of the window (`park`), and `attach` puts it into the
+  new one when the activity is back. Before beta 11 the page's window went with its parent and the
+  browser ended: Wikipedia showed a grey page for ever. The fixture's `covered_page` checks it.
 - **Dialogs.** A WebView in a dialog is placed by the dialog's offset in its
   activity's window; a dialog outside that window's area clips it.
 - **The app's own loads** are counted one by one (`own_navigations` in the

@@ -29,7 +29,8 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
-- **New in beta 10:** the privacy policy and accessibility statement are up to date, and the source code of the open source components comes with every release.
+- **New in beta 11:** apps get the computer's time zone; a web page stays when another screen of the app covers it; more apps start, because the engine finds native code the way Android does; removing an app always removes its data.
+- **Since beta 10:** the privacy policy and accessibility statement are up to date, and the source code of the open source components comes with every release.
 - **Since beta 9:** apps whose native libraries are built for 64-bit ARM only run through translation ([details](docs/ARM-TRANSLATION.md)); apps open faster, from one runtime copy for all of them.
 - **Since beta 8:** apps record video with sound from the PC's camera; text to speech with Windows' own voices, such as navigation; the whole manager works by keyboard and screen reader.
 - **Since beta 7:** the PC's microphone, camera and location for apps, after AndroDos asks and you agree (change it in the app's details); apps' notifications as Windows notifications; copy and paste both ways; old apps signed only with the old (v1) scheme, PDF documents and fully native apps.

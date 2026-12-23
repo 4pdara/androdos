@@ -34,7 +34,7 @@ From outside:
   formats that keep it out of the history, a text of another program marked so,
   nothing read or written while another window is in front, no log of a text.
 """
-import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
+import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
 from pathlib import Path
 
@@ -55,7 +55,8 @@ tests = pick.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
-CHECKS = ['dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
+CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'uncaught', 'maps', 'abi', 'library_of_library')),
+          'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
           'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_media_video', 'ndk_surface_control', 'packed_code', 'bitmap_parcel', 'media_router', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
           'fonts', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
@@ -80,6 +81,18 @@ def downloads_folder():
     guid = (ctypes.c_ubyte * 16)(*__import__('uuid').UUID('374de290-123f-4565-9164-39c4925e467b').bytes_le)
     require(ctypes.windll.shell32.SHGetKnownFolderPath(guid, 0, wintypes.HANDLE(), ctypes.byref(text)) == 0, 'no Downloads folder')
     return Path(text.value)
+
+
+@contextlib.contextmanager
+def windows_zone(name):
+    """Windows' time zone is `name` meanwhile."""
+    tool = str(Path(os.environ['SystemRoot']) / 'System32/tzutil.exe')
+    before = subprocess.run([tool, '/g'], capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run([tool, '/s', name], check=True)
+    try:
+        yield
+    finally:
+        subprocess.run([tool, '/s', before], check=True)
 
 
 def app_windows(dialogs):
@@ -512,8 +525,10 @@ def main():
         result['system_bionic'] = tests.stage_system_bionic(system, Path(a.bionic).resolve())
         save()
         started = time.time()
-        proc, output, readers = start(engine, native / 'runtime', apk, framework, root)
-        h = ui.window(420)
+        with windows_zone('Israel Standard Time'):  # the hosts are in UTC
+            proc, output, readers = start(engine, native / 'runtime', apk, framework, root)
+            h = ui.window(420)
+            wait(lambda: said('as_android_library_of_library') or proc.poll() is not None, 60)
         require(h, 'no app window')
         result['window_seconds'] = round(time.time() - started, 1)
         # One desktop window, whatever the app shows: counted twenty times a second to the end. While one screen
@@ -644,6 +659,8 @@ def main():
         for line in ('ANDRODOS_DESKTOP request=save answer=chosen', 'ANDRODOS_DESKTOP request=link answer=declined'):
             need(line in lines, 'missing %r in %r' % (line, lines))
         need(SAVED_NAME not in stderr and 'example.com' not in '\n'.join(lines), 'a name or an address is in the engine\'s log')
+        # The app's own handler took the exception; the log has it all the same.
+        need('FATAL EXCEPTION: fails' in stderr and 'thrown to be in the log' in stderr, 'an uncaught exception is not in the log')
         faults = [l[:200] for l in stderr.splitlines() if pick.FAULTS.search(l)][:5]
         need(not faults, 'faults in the log: %r' % faults)
         result['passed'] = not failures

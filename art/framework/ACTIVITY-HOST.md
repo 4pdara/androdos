@@ -649,3 +649,17 @@ Plain text goes both ways between an app's clipboard and Windows'.
   context menu with Cut, Copy and Paste. The step "menu" of the same run
   presses it on a selected text, copies from the menu and reads Windows'
   clipboard. (Locally under Wine: passed, 22 December 2026.)
+
+## What a process has before the app's first line (beta 11)
+
+`HostProcessStart.apply()` does what `RuntimeInit.commonInit` does on a device, before any class of
+the app runs: the full table of file types (`MimeMap`), the time zone supplier (NDK-HOST.md, "As on
+a device"), `http.agent`, java.util.logging into the log, and the uncaught exception handlers.
+
+- **An uncaught exception is always in the log** as "FATAL EXCEPTION: <thread>", also when the app
+  put its own default handler in place. Crash reporters (Firebase Crashlytics) do that, and end the
+  process with `System.exit(1)` when there was no handler before theirs; Bank Hapoalim ended so
+  with nothing in the log. The report dialog reads that reason (`CrashSummary`).
+- A default handler is there, as on a device. **Difference kept on purpose:** the original one ends
+  the process, this one lets the thread end and the app stay.
+- `ApplicationInfo.primaryCpuAbi` is the ABI whose libraries were extracted.

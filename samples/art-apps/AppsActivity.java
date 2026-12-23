@@ -328,6 +328,13 @@ public class AppsActivity extends Activity {
 
     /** Everything that needs no user. */
     private void quiet() {
+        for (final String name : AsAndroid.CHECKS) {
+            check("as_android_" + name, new Check() {
+                @Override public String run() throws Exception {
+                    return AsAndroid.run(name, AppsActivity.this);
+                }
+            });
+        }
         check("color_hsv", new Check() {
             @Override public String run() {
                 float[] hsv = new float[3];

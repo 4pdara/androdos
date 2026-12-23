@@ -53,6 +53,17 @@ def packed_library(run, ndk, source, work):
     return (work / 'libpacked.so').read_bytes()
 
 
+def needed_libraries(run, ndk, source, work):
+    """libinner.so (jni/inner.c), with native methods, and libouter.so (jni/outer.c), which needs it."""
+    build = [ndk / 'bin/clang', '--target=x86_64-linux-android26', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-Wl,--no-undefined',
+             '-Wl,-z,max-page-size=16384']
+    run([*build, '-Wl,-soname,libinner.so', '-o', work / 'libinner.so', source / 'jni/inner.c'], 'ndk-inner')
+    run([*build, '-Wl,-soname,libouter.so', '-o', work / 'libouter.so', source / 'jni/outer.c', work / 'libinner.so'], 'ndk-outer')
+    if '[libinner.so]' not in run([ndk / 'bin/llvm-readelf', '-d', work / 'libouter.so'], 'ndk-outer-check'):
+        raise ValueError('libouter.so does not need libinner.so')
+    return {name: (work / name).read_bytes() for name in ('libinner.so', 'libouter.so')}
+
+
 def ndk_library(run, ndk, source, work):
     """libndk.so (jni/ndk*.c, *.cpp): calls the NDK's system libraries, as real apps' native code does."""
     run([ndk / 'bin/clang', '--target=x86_64-linux-android35', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-Wl,--no-undefined',
@@ -105,6 +116,7 @@ def main():
     run([tools / 'd8', '--min-api', '26', '--lib', android, '--output', dex, *sorted(classes.rglob('*.class'))], 'd8')
     packed = packed_library(run, ndks[-1], source, work)
     ndk = ndk_library(run, ndks[-1], source, work)
+    needed = needed_libraries(run, ndks[-1], source, work)
     apps = {}
     for name, package in APPS.items():
         linked = work / (name + '-linked.apk')
@@ -117,6 +129,8 @@ def main():
             o.writestr(zipfile.ZipInfo('classes.dex', (1980, 1, 1, 0, 0, 0)), (dex / 'classes.dex').read_bytes(), zipfile.ZIP_DEFLATED)
             o.writestr(zipfile.ZipInfo('lib/x86_64/libpacked.so', (1980, 1, 1, 0, 0, 0)), packed, zipfile.ZIP_STORED)
             o.writestr(zipfile.ZipInfo('lib/x86_64/libndk.so', (1980, 1, 1, 0, 0, 0)), ndk, zipfile.ZIP_STORED)
+            for library, data in needed.items():
+                o.writestr(zipfile.ZipInfo('lib/x86_64/' + library, (1980, 1, 1, 0, 0, 0)), data, zipfile.ZIP_STORED)
         key = work / ('temporary-%s-key.p12' % name)
         run(['keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-alias', 'fixture', '-storepass', 'androdos-fixture-only',
              '-keypass', 'androdos-fixture-only', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '3650',
