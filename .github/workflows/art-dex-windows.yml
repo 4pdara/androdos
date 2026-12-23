@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - webview, apps, or both words (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, or several of the words (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -1079,12 +1079,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
       - name: Probe actual Framework Activity construction inside AppContainer
-        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.diagnose_only == ''
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'framework'))
         run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.hwui_probe && '--media-codec artifacts/windows-media-codec --media-reference artifacts/windows-media-reference --media-video artifacts/media-video' || '' }} ${{ inputs.canvas_probe && format('--gpu-stress {0}', inputs.gpu_stress > 0 && inputs.gpu_stress || 4) || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
-      # The job's log is there only once the job ends; a diagnostic run hands out
-      # the probe's report and logs at once.
-      - name: Upload the probe's report now (diagnostics only)
-        if: failure() && inputs.diagnose_build != ''
+      # The job's log is there only once the job ends; the probe's report
+      # and logs are there at once.
+      - name: Upload the probe's report now
+        if: failure() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: diagnose-framework-${{ matrix.os }}
