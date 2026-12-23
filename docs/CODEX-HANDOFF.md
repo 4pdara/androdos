@@ -42,7 +42,9 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - **One APK on the disk** (owner's question): `place_library_apk`, ACTIVITY-HOST.md. Not yet run on Windows.
 - **Back** (owner, 23 December): swipes are mirrored in Hebrew as in Chrome, a Back button in the title
   bar (59101e1). Written, not yet run on Windows; run 51340878830 was stopped while still building, so
-  that one gate carries all of it. A real touchpad only the owner can try. **English and French** (decided 6 December, never done): being written, beta 12.
+  that one gate carries all of it. A real touchpad only the owner can try. 
+  Beta 11's gate is 51346267185 on 31b3dca; the languages are on the branch after it (beta 12), and the
+  button there also says "Retour". If beta 11 needs another gate, take the languages into it.
 - Next: full gate, installer with 40 minutes, main, pins, beta 11; then the apps above on the owner's PC.
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)

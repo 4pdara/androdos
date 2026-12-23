@@ -231,7 +231,9 @@ right-to-left). If the user chose English or French for AndroDos itself, the
 manager starts the engine with `ANDRODOS_NAVIGATION_DIRECTION=ltr` and it is
 left-to-right also on a Hebrew Windows (`LibraryService.NavigationDirection`;
 Hebrew there is only the default and says nothing). The engine forwards `ltr`
-and `rtl` and nothing else. The apps' own language does not change. The log
+and `rtl` and nothing else. The apps' own language does not change. The button
+says "חזור", "Back" or "Retour" (`ANDRODOS_UI_LANGUAGE`, else the apps'
+language). The log
 says `ANDRODOS_BACK_DIRECTION=<ltr|rtl> source=<language|controller>`, and for
 each swipe `ANDRODOS_SWIPE=<back|forward> fingers=<right|left> taken=<0|1>`.
 

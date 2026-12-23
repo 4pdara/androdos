@@ -747,6 +747,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         const std::wstring direction_value = direction_length > 0 && direction_length < 8 ? std::wstring(direction, direction_length) : std::wstring();
         if (resources && (direction_value == L"ltr" || direction_value == L"rtl"))
             entries.push_back(L"ANDRODOS_NAVIGATION_DIRECTION=" + direction_value);
+        // The language of AndroDos itself (ui_language.h), for the words of the Back button.
+        wchar_t words[8]{};
+        const auto words_length = GetEnvironmentVariableW(L"ANDRODOS_UI_LANGUAGE", words, 8);
+        const std::wstring words_value = words_length > 0 && words_length < 8 ? std::wstring(words, words_length) : std::wstring();
+        if (resources && (words_value == L"he" || words_value == L"en" || words_value == L"fr"))
+            entries.push_back(L"ANDRODOS_UI_LANGUAGE=" + words_value);
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.

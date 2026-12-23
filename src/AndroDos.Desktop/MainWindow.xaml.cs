@@ -41,7 +41,7 @@ public partial class MainWindow : Window
                 AppGraphicsOverride.GpuAuto => false,
                 _ => prefs?.Graphics == GraphicsPreference.SoftwareCpu
             },
-            InterfaceLanguage = () => prefs?.Language
+            InterfaceLanguage = () => prefs?.ChosenLanguage
         };
         // The engine installer's program folder is found without asking (docs/INSTALLER.md);
         // a folder the user chose in Settings is kept.

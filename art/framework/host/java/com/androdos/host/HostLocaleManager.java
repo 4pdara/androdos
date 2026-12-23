@@ -42,7 +42,7 @@ final class HostLocaleManager extends ILocaleManager.Default {
      * language the apps are given (framework_surface.cpp): the Back button's
      * arrow and the two directions of a touchpad swipe.
      */
-    private static native boolean nativeNavigation(boolean rightToLeft, boolean hebrew);
+    private static native boolean nativeNavigation(boolean rightToLeft, String language);
 
     /** Whether Back is to the right (a right-to-left interface). */
     private static boolean backToTheRight;
@@ -68,8 +68,7 @@ final class HostLocaleManager extends ILocaleManager.Default {
         System.err.print("ANDRODOS_LOCALES source=" + source + " windows=" + String.join(";", names)
                 + " android=" + locales.toLanguageTags()
                 + " layout=" + (rightToLeft ? "rtl" : "ltr") + "\n");  // one write
-        backToTheRight = nativeNavigation(rightToLeft, "iw".equals(locales.get(0).getLanguage())
-                || "he".equals(locales.get(0).getLanguage()));
+        backToTheRight = nativeNavigation(rightToLeft, locales.get(0).getLanguage());
         return locales;
     }
 

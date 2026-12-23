@@ -495,7 +495,7 @@ def back_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, res
         (files / flag).unlink(missing_ok=True)
     (files / 'backs').write_text('')
     proc, output, readers = start(engine, runtime, apk, framework, root,
-                                  extra={'ANDRODOS_UI_LANGUAGES': languages, **({'ANDRODOS_NAVIGATION_DIRECTION': chosen} if chosen else {})})
+                                  extra={'ANDRODOS_UI_LANGUAGES': languages, **({'ANDRODOS_NAVIGATION_DIRECTION': chosen, 'ANDRODOS_UI_LANGUAGE': 'fr'} if chosen else {})})
     said = lambda key: pick.read_report(files / 'apps.txt').get(key)
     alive = lambda: proc.poll() is None
     user, dwm = ctypes.WinDLL('user32', use_last_error=True), ctypes.WinDLL('dwmapi')
@@ -592,7 +592,7 @@ def back_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, res
 
         h = in_title_bar(window, 'opened')
         if h:
-            text = 'חזור' if direction == 'rtl' else 'Back'
+            text = 'חזור' if direction == 'rtl' else 'Retour' if chosen else 'Back'  # as the manager starts it in French
             need(dialogs.title(h) == text, '%s: the button is named %r' % (name, dialogs.title(h)))
             style = user.GetWindowLongPtrW(h, -20)
             need(style & 0x08000000 and style & 0x80 and not style & 0x40000, '%s: the button\'s style 0x%x: it could be in Alt+Tab or take the focus' % (name, style))

@@ -1602,7 +1602,10 @@ void send_navigation(HWND window,bool forward) {
 // The language of the interface around the apps (HostLocaleManager.nativeNavigation,
 // before any window): in a right-to-left one the last screen is to the right, so
 // the Back arrow points right and the two directions of a swipe change places.
-std::atomic<bool> right_to_left{false},hebrew{false};
+std::atomic<bool> right_to_left{false};
+struct BackText{const wchar_t *name,*tip;};
+constexpr BackText kBackTexts[]={{L"Back",L"Back (Esc)"},{L"\u05d7\u05d6\u05d5\u05e8",L"\u05d7\u05d6\u05d5\u05e8 (Esc)"},{L"Retour",L"Retour (\u00c9chap)"}};
+std::atomic<int> back_text{0};
 void press_back(HWND window){send_navigation(window,false);}
 // The window's Back button (back_button.h): made when the window first has a
 // title bar to put it in, then moved, coloured, shown and hidden with it. A
@@ -1611,8 +1614,8 @@ void back_button_changed(HWND window,bool restyle) {
     auto* entry=entry_of(window);if(!entry)return;
     if(!entry->back_button) {
         if((GetWindowLongPtrW(window,GWL_STYLE)&WS_CAPTION)!=WS_CAPTION || !IsWindowVisible(window))return;
-        const bool text=hebrew.load();
-        entry->back_button=androdos_back::create(window,text?L"\u05d7\u05d6\u05d5\u05e8":L"Back",text?L"\u05d7\u05d6\u05d5\u05e8 (Esc)":L"Back (Esc)",right_to_left.load(),press_back);
+        const BackText& text=kBackTexts[back_text.load()];
+        entry->back_button=androdos_back::create(window,text.name,text.tip,right_to_left.load(),press_back);
         std::fprintf(stderr,"ANDRODOS_BACK_BUTTON=%s arrow=%s\n",entry->back_button?"made":"failed",right_to_left.load()?"right":"left");std::fflush(stderr);
         if(!entry->back_button)return;
         restyle=true;
@@ -3020,11 +3023,19 @@ jintArray display_window_plan(JNIEnv* env,jclass,jint kind,jint width_dp,jint he
 // (ANDRODOS_NAVIGATION_DIRECTION, forwarded by the engine only when it is ltr
 // or rtl) and that decides. The apps' own language stays as it is. Returns
 // whether the direction is right-to-left.
-jboolean locale_navigation(JNIEnv*,jclass,jboolean rtl,jboolean is_hebrew) {
+// The button's words are those of AndroDos (ANDRODOS_UI_LANGUAGE) where it is
+// left-to-right, else those of the apps' language; Hebrew only where the arrow is Hebrew's too.
+jboolean locale_navigation(JNIEnv* env,jclass,jboolean rtl,jstring locale) {
     wchar_t chosen[8]{};const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_NAVIGATION_DIRECTION",chosen,8);
     const std::wstring direction=length>0 && length<8?std::wstring(chosen,length):std::wstring();
     const bool set=direction==L"ltr" || direction==L"rtl",right=set?direction==L"rtl":rtl!=JNI_FALSE;
-    right_to_left=right;hebrew=right && is_hebrew;
+    std::string language;
+    if(const char* text=locale?env->GetStringUTFChars(locale,nullptr):nullptr){language=text;env->ReleaseStringUTFChars(locale,text);}
+    wchar_t interface_language[8]{};const DWORD size=GetEnvironmentVariableW(L"ANDRODOS_UI_LANGUAGE",interface_language,8);
+    const std::wstring words=size>0 && size<8?std::wstring(interface_language,size):std::wstring();
+    right_to_left=right;
+    if(right)back_text=language=="iw" || language=="he"?1:0;
+    else back_text=words==L"fr" || (words!=L"en" && language=="fr")?2:0;
     std::fprintf(stderr,"ANDRODOS_BACK_DIRECTION=%s source=%s\n",right?"rtl":"ltr",set?"controller":"language");std::fflush(stderr);
     return right?JNI_TRUE:JNI_FALSE;
 }
@@ -3073,7 +3084,7 @@ JNINativeMethod display_methods[]={
 };
 JNINativeMethod locale_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeWindowsLanguages","()[Ljava/lang/String;",locale_windows_languages),
-    MAKE_JNI_NATIVE_METHOD("nativeNavigation","(ZZ)Z",locale_navigation)
+    MAKE_JNI_NATIVE_METHOD("nativeNavigation","(ZLjava/lang/String;)Z",locale_navigation)
 };
 bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,size_t count) {
     auto type=env->FindClass(name);if(!type)return false;
