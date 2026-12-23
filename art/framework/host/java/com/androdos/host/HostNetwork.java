@@ -153,6 +153,7 @@ final class HostNetwork {
         while (!stopped) {
             await(ASK_MILLIS);
             if (!stopped) {
+                HostBattery.check();
                 check();
             }
         }
@@ -245,4 +246,7 @@ final class HostNetwork {
     private static native void await(int millis);
 
     private static native void wake();
+
+    /** The PC's battery (HostBattery). */
+    static native int power();
 }

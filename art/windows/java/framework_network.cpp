@@ -132,7 +132,18 @@ void network_wake(JNIEnv*, jclass) {
     if (const HANDLE event = changed()) SetEvent(event);
 }
 
+// static int power(): Windows' battery. Bits 0-6 the per cent, 128 on external power, 256 a battery is there, 512 it is charging.
+jint network_power(JNIEnv*, jclass) {
+    SYSTEM_POWER_STATUS status{};
+    constexpr jint kExternal = 128, kPresent = 256, kCharging = 512;
+    constexpr BYTE kFlagCharging = 8, kFlagNone = 128, kUnknown = 255;
+    if (!GetSystemPowerStatus(&status) || status.BatteryFlag == kUnknown || (status.BatteryFlag & kFlagNone) || status.BatteryLifePercent > 100)
+        return 100 | kExternal;  // no battery: a device powered from the wall
+    return status.BatteryLifePercent | kPresent | (status.ACLineStatus != 0 ? kExternal : 0) | (status.BatteryFlag & kFlagCharging ? kCharging : 0);
+}
+
 JNINativeMethod network_methods[] = {
+    MAKE_JNI_NATIVE_METHOD("power", "()I", network_power),
     MAKE_JNI_NATIVE_METHOD("read", "([[B[[B)I", network_read),
     MAKE_JNI_NATIVE_METHOD("await", "(I)V", network_await),
     MAKE_JNI_NATIVE_METHOD("wake", "()V", network_wake),

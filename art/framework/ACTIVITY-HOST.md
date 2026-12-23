@@ -697,8 +697,8 @@ nothing here answers for attestation or certification.
   folder also goes to the Windows user's (`HostPublicFiles`). No progress
   notification; a download stops with the app.
 - **State broadcasts** (sticky): battery, connectivity, Wi-Fi, ringer mode, SCO.
-  The battery is a device on mains without a battery, 100 %, whatever the PC
-  has: a laptop's real state needs a native method.
+  The battery is the PC's (GetSystemPowerStatus, asked every five seconds); a PC
+  without one is a device on mains, 100 %.
 - **Telephony and SIM listeners** are accepted and told "no service, idle".
   Device identifiers are a `SecurityException`, as since Android 10.
 - **Settings and properties** (`HostSettingsProvider.defaults`,
