@@ -200,6 +200,14 @@ public static partial class Strings
         $"האפליקציה \"{app}\" נסגרה בלי שנפתח לה חלון",
         $"The app “{app}” closed without opening a window",
         $"L’application « {app} » s’est fermée sans ouvrir de fenêtre");
+    public static string NeedsGoogleTitle(object? app) => T(
+        $"האפליקציה \"{app}\" נסגרה מיד, כנראה כי היא צריכה שירותי Google",
+        $"The app “{app}” closed at once, probably because it needs Google services",
+        $"L’application « {app} » s’est fermée aussitôt, sans doute parce qu’elle a besoin des services Google");
+    public static string NeedsGoogleAdvice => T(
+        "AndroDos לא כוללת את שירותי Google. אפשר להפעיל את microG בהגדרות ולנסות שוב, אבל לא כל אפליקציה עובדת איתו.",
+        "AndroDos does not include Google services. You can turn on microG in the settings and try again, but not every app works with it.",
+        "AndroDos n’inclut pas les services Google. Vous pouvez activer microG dans les réglages et réessayer, mais toutes les applications ne fonctionnent pas avec lui.");
     public static string CrashTitle(object? app) => T(
         $"האפליקציה \"{app}\" נסגרה באופן לא צפוי",
         $"The app “{app}” closed unexpectedly",

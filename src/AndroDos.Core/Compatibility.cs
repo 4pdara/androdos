@@ -283,8 +283,9 @@ public sealed record WorksReport(string AppLabel, string AppPackage, string Vers
 }
 
 /// <summary>How a launch ended, from its exit code and the engine's run log (logs\{name}.stderr.txt):
-/// the engine prints ANDRODOS_FIRST_FRAME when the app's window drew its first frame.</summary>
-public enum LaunchOutcome { Ran, Crashed, NoWindow, Unknown }
+/// the engine prints ANDRODOS_FIRST_FRAME when the app's window drew its first frame. NeedsGoogle: the app said that
+/// Google's services are missing and closed itself before its window drew more than a few frames.</summary>
+public enum LaunchOutcome { Ran, Crashed, NoWindow, NeedsGoogle, Unknown }
 
 /// <summary>What went wrong in a run, in one or two lines from its run log, for the report the user is
 /// offered after a crash: the app's Java exception (with its root cause) or the engine's crash line.</summary>
@@ -335,6 +336,12 @@ public static class LaunchOutcomes
     /// <summary>A run that found the app running and opened its window (engine/src/sandbox.cpp, AppRun).</summary>
     public const string OpenedRunningLine = "ANDRODOS_APP_RUN=opened the running app";
 
+    /// <summary>A window that a user looked at drew more than this; an app that opened and closed itself at once did not.</summary>
+    const int FewFrames = 3;
+    // Google's own library, inside the app, writes the first two.
+    static readonly string[] GoogleMissing = ["requires the Google Play Store, but it is missing", "GooglePlayServices not available due to error"];
+    static readonly Regex FrameCounts = new(@"^ANDRODOS_FRAME_STATS software=(\d+) hwui=(\d+) .*\bproducer=(\d+)", RegexOptions.CultureInvariant);
+
     public static LaunchOutcome Read(AppPaths paths, string log, int exitCode)
     {
         if (exitCode != 0) return LaunchOutcome.Crashed;
@@ -343,9 +350,16 @@ public static class LaunchOutcomes
         {
             if (!File.Exists(stderr) || new FileInfo(stderr).Length == 0) return LaunchOutcome.Unknown;
             using var reader = new StreamReader(new FileStream(stderr, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            bool drew = false, missing = false;
             while (reader.ReadLine() is { } line)
-                if (line.Contains(FirstFrameLine, StringComparison.Ordinal) || line.StartsWith(OpenedRunningLine, StringComparison.Ordinal)) return LaunchOutcome.Ran;
-            return LaunchOutcome.NoWindow;
+            {
+                if (line.StartsWith(OpenedRunningLine, StringComparison.Ordinal)) return LaunchOutcome.Ran;
+                drew |= line.Contains(FirstFrameLine, StringComparison.Ordinal);
+                missing |= GoogleMissing.Any(x => line.Contains(x, StringComparison.Ordinal));
+                if (missing && drew && FrameCounts.Match(line) is { Success: true } counts)
+                    return counts.Groups.Values.Skip(1).Sum(x => long.TryParse(x.Value, out var n) ? n : FewFrames + 1) <= FewFrames ? LaunchOutcome.NeedsGoogle : LaunchOutcome.Ran;
+            }
+            return drew ? LaunchOutcome.Ran : LaunchOutcome.NoWindow;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return LaunchOutcome.Unknown; }
     }

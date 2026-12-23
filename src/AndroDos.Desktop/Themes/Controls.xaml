@@ -915,14 +915,20 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
-          <Border x:Name="Chrome"
-                  Background="{TemplateBinding Background}"
-                  BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}"
-                  CornerRadius="{StaticResource RadiusControl}"
-                  SnapsToDevicePixels="True">
-            <Grid Margin="{TemplateBinding Padding}">
+          <!-- The text host takes the Padding from the TextBox by itself, so nothing around it may add it again. The example
+               text has the same Padding and the 2 WPF leaves for the caret: both start in the same place. The text is over the
+               frame and not in it, so it does not move when the frame gets thicker (AccessibilityAudit.Fields measures it). -->
+          <Grid>
+            <Border x:Name="Chrome"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{StaticResource RadiusControl}"
+                    SnapsToDevicePixels="True" />
+            <Grid Margin="1">
               <TextBlock x:Name="PlaceholderText"
+                         Margin="{TemplateBinding Padding}"
+                         Padding="2,0"
                          Text="{Binding Path=(controls:TextBoxHelper.Placeholder), RelativeSource={RelativeSource TemplatedParent}}"
                          Foreground="{DynamicResource TextMutedBrush}"
                          FontFamily="{TemplateBinding FontFamily}"
@@ -938,7 +944,7 @@
                             VerticalScrollBarVisibility="Auto"
                             VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
             </Grid>
-          </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="Text" Value="">
               <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />

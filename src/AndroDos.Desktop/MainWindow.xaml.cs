@@ -511,7 +511,7 @@ public partial class MainWindow : Window
             runningAppIds.Remove(app.Id);
             LookForBackgroundApps();
             // What went wrong is said in this window.
-            if (aside && outcome is (LaunchOutcome.Crashed or LaunchOutcome.NoWindow)) ComeForward();
+            if (aside && outcome is (LaunchOutcome.Crashed or LaunchOutcome.NoWindow or LaunchOutcome.NeedsGoogle)) ComeForward();
             staleSizes.Add(app.Id);
             RefreshAll();
             // A suggestion only: the user's mark changes only if they press "לסמן 'לא עובד'".
@@ -532,6 +532,12 @@ public partial class MainWindow : Window
             {
                 AppsPage.ShowCrashBanner(current ?? app, null, suggestBroken);
                 StatusText.Text = Strings.ClosedNoWindowStatus(app.DisplayName);
+            }
+            else if (outcome == LaunchOutcome.NeedsGoogle)
+            {
+                crashNotes[app.Id] = Strings.NeedsGoogleTitle(app.DisplayName);
+                AppsPage.ShowCrashBanner(current ?? app, null, suggestBroken, needsGoogle: true);
+                StatusText.Text = Strings.NeedsGoogleTitle(app.DisplayName);
             }
             // This run may have only opened the window of an app that was running.
             else if (!Runs(app.Id))

@@ -1348,6 +1348,15 @@ Test("launch outcome: crash by exit code, no window without the first-frame line
     File.WriteAllText(Path.Combine(paths.Logs, "again.stderr.txt"), LaunchOutcomes.OpenedRunningLine + "\n");
     Assert(LaunchOutcomes.Read(paths, "again", 0) == LaunchOutcome.Ran);
     Assert(LaunchOutcomes.Read(paths, "b", 0) == LaunchOutcome.NoWindow);
+    // An app that found no Google services and closed itself after one frame; one that a user went on using; one that only crashed.
+    LaunchOutcome Google(string stats, int exit = 0, string missing = "W GooglePlayServicesUtil: com.example requires the Google Play Store, but it is missing.\n")
+    {
+        File.WriteAllText(Path.Combine(paths.Logs, "google.stderr.txt"), missing + LaunchOutcomes.FirstFrameLine + " uptime_ms=1\n" + stats + "\n");
+        return LaunchOutcomes.Read(paths, "google", exit);
+    }
+    const string One = "ANDRODOS_FRAME_STATS software=0 hwui=1 renderer=hwui presenter=egl software_ms=none hwui_ms=avg=6.17,n=1 producer=0";
+    Assert(Google(One) == LaunchOutcome.NeedsGoogle && Google(One.Replace("hwui=1 ", "hwui=240 ")) == LaunchOutcome.Ran && Google(One.Replace("producer=0", "producer=90")) == LaunchOutcome.Ran);
+    Assert(Google(One, missing: "") == LaunchOutcome.Ran && Google("") == LaunchOutcome.Ran && Google(One, exit: 1) == LaunchOutcome.Crashed);
     Assert(LaunchOutcomes.Read(paths, "c", 0) == LaunchOutcome.Unknown && LaunchOutcomes.Read(paths, "missing", 0) == LaunchOutcome.Unknown);
     return Task.CompletedTask;
 });

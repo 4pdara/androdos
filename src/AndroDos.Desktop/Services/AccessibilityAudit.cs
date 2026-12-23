@@ -50,6 +50,7 @@ public static class AccessibilityAudit
         Contrast(root, problems);
         Order(root, problems);
         Cut(root, problems);
+        Fields(root, problems);
         Languages(peers, root, problems);
         var stops = Walk(window, root, problems);
         return new(screen, controls, stops, headings, problems);
@@ -162,6 +163,18 @@ public static class AccessibilityAudit
                     problems.Add($"cut to {clip.Bounds.Width:0}x{clip.Bounds.Height:0} of {part.RenderSize.Width:0}x{part.RenderSize.Height:0}: \"{Short(text.Text)}\" {Path(text)}");
                     break;
                 }
+    }
+
+    /// <summary>What is typed in an empty field starts where its example text stands, so nothing jumps with the first letter.</summary>
+    private static void Fields(UIElement root, List<string> problems)
+    {
+        foreach (var box in Within<TextBox>(root).Where(x => x.IsVisible && x.Text.Length == 0 && !string.IsNullOrEmpty(Controls.TextBoxHelper.GetPlaceholder(x))))
+        {
+            var typed = box.GetRectFromCharacterIndex(0);
+            if (Within<TextBlock>(box).FirstOrDefault(x => x.Name == "PlaceholderText" && x.IsVisible) is not { } example || typed.IsEmpty) { problems.Add($"the example text or the caret is not there: {Path(box)}"); continue; }
+            var at = example.TransformToAncestor(box).Transform(new Point(example.Padding.Left, example.Padding.Top));
+            if (Math.Abs(at.X - typed.X) > 1.5 || Math.Abs(at.Y - typed.Y) > 1.5) problems.Add($"typed text starts at {typed.X:0.#},{typed.Y:0.#} and the example at {at.X:0.#},{at.Y:0.#}: {Path(box)}");
+        }
     }
 
     /// <summary>In English and French nothing on the screen or in what a screen reader says is left in Hebrew, but the name of

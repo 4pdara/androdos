@@ -189,7 +189,8 @@
                     Margin="0,0,8,4"
                     Click="CrashReportButton_Click"
                     AutomationProperties.Name="{l:Text CrashReportName}" />
-            <Button Content="{l:Text CrashRetry}"
+            <Button x:Name="CrashRetryButton"
+                    Content="{l:Text CrashRetry}"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,4"
                     Click="CrashRetrySoftwareButton_Click"

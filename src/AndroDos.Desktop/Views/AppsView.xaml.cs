@@ -21,7 +21,7 @@ public partial class AppsView : UserControl
     private IReadOnlyList<AppCardItem> allItems = [];
     private StatusFilterKind activeFilter = StatusFilterKind.All;
     private ManagedApp? crashedApp;
-    private (LaunchFailure? Failure, bool SuggestBroken) crash;
+    private (LaunchFailure? Failure, bool SuggestBroken, bool NeedsGoogle) crash;
 
     public AppsView()
     {
@@ -116,14 +116,18 @@ public partial class AppsView : UserControl
     /// <param name="failure">Why the app failed; null when the engine exited cleanly but the app never drew a window.</param>
     /// <param name="suggestBroken">Offer "לסמן 'לא עובד'" (the user's mark is not already "לא עובד").
     /// Only a suggestion: nothing is marked unless the user presses it.</param>
-    public void ShowCrashBanner(ManagedApp app, LaunchFailure? failure, bool suggestBroken = false)
+    /// <param name="needsGoogle">The app closed itself at once for want of Google's services: another way of drawing does not help.</param>
+    public void ShowCrashBanner(ManagedApp app, LaunchFailure? failure, bool suggestBroken = false, bool needsGoogle = false)
     {
         crashedApp = app;
-        crash = (failure, suggestBroken);
-        CrashBannerTitle.Text = failure is null
+        crash = (failure, suggestBroken, needsGoogle);
+        CrashBannerTitle.Text = needsGoogle
+            ? Strings.NeedsGoogleTitle(app.DisplayName)
+            : failure is null
             ? Strings.ClosedNoWindowTitle(app.DisplayName)
             : Strings.CrashTitle(app.DisplayName);
-        CrashBannerBody.Text = (failure is null ? "" : Strings.CrashReason(failure.Text, failure.Code)) + (suggestBroken
+        CrashRetryButton.Visibility = needsGoogle ? Visibility.Collapsed : Visibility.Visible;
+        CrashBannerBody.Text = needsGoogle ? Strings.NeedsGoogleAdvice : (failure is null ? "" : Strings.CrashReason(failure.Text, failure.Code)) + (suggestBroken
             ? Strings.CrashAdviceMark
             : Strings.CrashAdvice);
         CrashMarkBrokenButton.Visibility = suggestBroken ? Visibility.Visible : Visibility.Collapsed;
@@ -173,7 +177,7 @@ public partial class AppsView : UserControl
     {
         ShowArrangement();
         ChooseColumns(ActualWidth);
-        if (crashedApp is { } crashed) ShowCrashBanner(crashed, crash.Failure, crash.SuggestBroken);
+        if (crashedApp is { } crashed) ShowCrashBanner(crashed, crash.Failure, crash.SuggestBroken, crash.NeedsGoogle);
     }
 
     private void UpdateCounts()

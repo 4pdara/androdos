@@ -174,6 +174,10 @@ public partial class MainWindow
         AccessibilityAudit.Press(Key.Enter);
         await ExpectFocusAsync("after closing the crash banner", x => Inside(x, AppsPage));
 
+        AppsPage.ShowCrashBanner(samples[1], null, suggestBroken: true, needsGoogle: true);
+        await AuditAsync("library after an app that needs Google", this, AppsPage);
+        AppsPage.ClearCrashBanner();
+
         // Two of them as if they went on after their windows closed (nothing runs).
         (aliveIds, hiddenIds) = ([samples[0].Id, samples[2].Id], [samples[0].Id, samples[2].Id]);
         ShowBackgroundApps();
