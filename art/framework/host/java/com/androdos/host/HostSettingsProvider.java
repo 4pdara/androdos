@@ -57,6 +57,10 @@ import java.util.TreeMap;
  * ({@link HostTextToSpeech}) at its own rate and pitch.
  * {@code tts_default_locale} is unset: the system's language.</li>
  * </ul>
+ *
+ * <p>The default alarm, notification and ringtone sounds are those of
+ * {@link HostSounds}: Android's own until the user chooses another. A default's
+ * URI can be read as the sound itself.
  */
 final class HostSettingsProvider extends ContentProvider {
     static final String AUTHORITY = "settings";
@@ -127,6 +131,9 @@ final class HostSettingsProvider extends ContentProvider {
         if (value == null && table == global && "bluetooth_on".equals(name)) {
             value = HostBluetooth.enabled() ? "1" : "0";
         }
+        if (value == null && table == system) {
+            value = HostSounds.value(name);
+        }
         result.putString("value", value);
         return result;
     }
@@ -188,6 +195,14 @@ final class HostSettingsProvider extends ContentProvider {
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
         HostLog.record("settings.query " + uri);
         return null;
+    }
+
+    @Override
+    public android.os.ParcelFileDescriptor openFile(Uri uri, String mode) throws java.io.FileNotFoundException {
+        if (!"r".equals(mode)) {
+            throw new java.io.FileNotFoundException("The default sounds are read-only");
+        }
+        return HostSounds.open(uri);
     }
 
     @Override

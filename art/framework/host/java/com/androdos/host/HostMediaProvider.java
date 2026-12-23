@@ -35,6 +35,11 @@ import java.util.Set;
  * durations, artists, albums and picture sizes (null); albums, artists,
  * playlists and thumbnails tables are empty. Scan requests
  * ({@code MediaStore.scanFile}) answer the file's entry.
+ *
+ * <p>The internal volume has the device's own alarms, ringtones and
+ * notification sounds ({@link HostSounds}), to read only. In the app's storage
+ * the folders Alarms, Notifications, Ringtones and their like say what an
+ * audio file is for, as on a phone; every other one is music.
  */
 public final class HostMediaProvider extends ContentProvider {
     static final String AUTHORITY = "media";
@@ -50,7 +55,8 @@ public final class HostMediaProvider extends ContentProvider {
     private SQLiteDatabase index() {
         if (index == null) {
             index = SQLiteDatabase.create(null);
-            index.execSQL("CREATE TABLE files (_id INTEGER PRIMARY KEY AUTOINCREMENT, _data TEXT UNIQUE, _display_name TEXT, title TEXT,"
+            for (String table : new String[] {"files", "internal"}) {
+                index.execSQL("CREATE TABLE " + table + " (_id INTEGER PRIMARY KEY AUTOINCREMENT, _data TEXT UNIQUE, _display_name TEXT, title TEXT, title_key TEXT,"
                     + " mime_type TEXT, media_type INTEGER, _size INTEGER, date_added INTEGER, date_modified INTEGER, datetaken INTEGER,"
                     + " relative_path TEXT, bucket_display_name TEXT, bucket_id INTEGER, is_pending INTEGER DEFAULT 0, is_trashed INTEGER DEFAULT 0,"
                     + " is_favorite INTEGER DEFAULT 0, is_download INTEGER DEFAULT 0, is_music INTEGER DEFAULT 0, volume_name TEXT, owner_package_name TEXT,"
@@ -60,6 +66,13 @@ public final class HostMediaProvider extends ContentProvider {
                     + " generation_modified INTEGER DEFAULT 1, parent INTEGER, format INTEGER, is_alarm INTEGER DEFAULT 0, is_notification INTEGER DEFAULT 0,"
                     + " is_ringtone INTEGER DEFAULT 0, is_podcast INTEGER DEFAULT 0, is_audiobook INTEGER DEFAULT 0, is_recording INTEGER DEFAULT 0,"
                     + " bookmark INTEGER, isprivate INTEGER, latitude REAL, longitude REAL, download_uri TEXT, referer_uri TEXT)");
+            }
+            for (int id = 1; id <= HostSounds.count(); id++) {
+                File file = new File(HostSounds.path(id));
+                if (file.isFile()) {
+                    index.insert("internal", null, sound(id, file));
+                }
+            }
         }
         return index;
     }
@@ -78,6 +91,39 @@ public final class HostMediaProvider extends ContentProvider {
                 : MediaStore.Files.FileColumns.MEDIA_TYPE_NONE;
     }
 
+    private static ContentValues sound(int id, File file) {
+        int type = HostSounds.type(id);
+        ContentValues values = new ContentValues();
+        values.put("_id", id);
+        values.put("_data", file.getPath());
+        values.put("_display_name", file.getName());
+        values.put("title", HostSounds.title(id));
+        values.put("title_key", key(HostSounds.title(id)));
+        values.put("mime_type", "audio/ogg");
+        values.put("media_type", MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO);
+        values.put("_size", file.length());
+        values.put("duration", HostSounds.milliseconds(id));
+        values.put("date_added", file.lastModified() / 1000);
+        values.put("date_modified", file.lastModified() / 1000);
+        values.put("is_alarm", type == android.media.RingtoneManager.TYPE_ALARM ? 1 : 0);
+        values.put("is_notification", type == android.media.RingtoneManager.TYPE_NOTIFICATION ? 1 : 0);
+        values.put("is_ringtone", type == android.media.RingtoneManager.TYPE_RINGTONE ? 1 : 0);
+        values.put("volume_name", MediaStore.VOLUME_INTERNAL);
+        return values;
+    }
+
+    /** What titles are sorted by (RingtoneManager asks for it). */
+    private static String key(String title) {
+        return title.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** The folders that say what an audio file is for (MediaProvider's FileUtils), and their columns. */
+    private static final String[][] PURPOSES = {
+        {Environment.DIRECTORY_ALARMS, "is_alarm"}, {Environment.DIRECTORY_NOTIFICATIONS, "is_notification"},
+        {Environment.DIRECTORY_RINGTONES, "is_ringtone"}, {Environment.DIRECTORY_PODCASTS, "is_podcast"},
+        {Environment.DIRECTORY_AUDIOBOOKS, "is_audiobook"}, {Environment.DIRECTORY_RECORDINGS, "is_recording"},
+    };
+
     /** The columns of a file as it is now. */
     private static ContentValues columns(String path, File file, String type) {
         ContentValues values = new ContentValues();
@@ -90,7 +136,9 @@ public final class HostMediaProvider extends ContentProvider {
         int kind = kind(type);
         values.put("_data", path);
         values.put("_display_name", name);
-        values.put("title", dot > 0 ? name.substring(0, dot) : name);
+        String title = dot > 0 ? name.substring(0, dot) : name;
+        values.put("title", title);
+        values.put("title_key", key(title));
         values.put("mime_type", type);
         values.put("media_type", kind);
         values.put("_size", file.length());
@@ -100,7 +148,14 @@ public final class HostMediaProvider extends ContentProvider {
         values.put("bucket_display_name", bucket);
         values.put("bucket_id", (STORAGE + "/" + folder).toLowerCase(Locale.ROOT).hashCode());
         values.put("is_download", folder.startsWith(Environment.DIRECTORY_DOWNLOADS + "/") ? 1 : 0);
-        values.put("is_music", kind == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO ? 1 : 0);
+        boolean music = kind == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO;
+        for (String[] purpose : PURPOSES) {
+            boolean is = kind == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO && folder.toLowerCase(Locale.ROOT)
+                    .startsWith(purpose[0].toLowerCase(Locale.ROOT) + "/");
+            values.put(purpose[1], is ? 1 : 0);
+            music &= !is;
+        }
+        values.put("is_music", music ? 1 : 0);
         values.put("volume_name", MediaStore.VOLUME_EXTERNAL_PRIMARY);
         return values;
     }
@@ -175,6 +230,15 @@ public final class HostMediaProvider extends ContentProvider {
         }
     }
 
+    /** The table of the URI's volume. */
+    private static String table(Uri uri) {
+        return internal(uri) ? "internal" : "files";
+    }
+
+    private static boolean internal(Uri uri) {
+        return !uri.getPathSegments().isEmpty() && MediaStore.VOLUME_INTERNAL.equals(uri.getPathSegments().get(0));
+    }
+
     private static String id(Uri uri) {
         String last = uri.getLastPathSegment();
         return last != null && last.matches("[0-9]{1,18}") && uri.getPathSegments().size() > 2 ? last : null;
@@ -210,9 +274,11 @@ public final class HostMediaProvider extends ContentProvider {
         if (collection == null) {
             return new android.database.MatrixCursor(projection != null ? projection : new String[] {"_id"});
         }
-        update();
+        if (!internal(uri)) {
+            update();
+        }
         SQLiteQueryBuilder builder = new SQLiteQueryBuilder();
-        builder.setTables("files");
+        builder.setTables(table(uri));
         builder.appendWhere(where(collection));
         String id = id(uri);
         if (id != null) {
@@ -242,8 +308,37 @@ public final class HostMediaProvider extends ContentProvider {
         if (collection == null || id == null) {
             return null;
         }
-        try (Cursor c = index().rawQuery("SELECT " + column + " FROM files WHERE _id=" + id + " AND " + where(collection), null)) {
+        try (Cursor c = index().rawQuery("SELECT " + column + " FROM " + table(uri) + " WHERE _id=" + id + " AND " + where(collection), null)) {
             return c.moveToFirst() ? c.getString(0) : null;
+        }
+    }
+
+    // ---- Canonical URIs of audio (MediaProvider's: the title goes along, to find the sound again elsewhere).
+
+    @Override
+    public synchronized Uri canonicalize(Uri uri) {
+        if ("1".equals(uri.getQueryParameter("canonical"))) {
+            return uri;
+        }
+        String title = HostActivityLauncher.interactive() && "audio".equals(collection(uri)) ? entry(uri, "title") : null;
+        return title == null || title.isEmpty() ? null : HostSounds.canonical(uri, title);
+    }
+
+    @Override
+    public synchronized Uri uncanonicalize(Uri uri) {
+        if (!"1".equals(uri.getQueryParameter("canonical"))) {
+            return uri;
+        }
+        String title = uri.getQueryParameter(MediaStore.Audio.AudioColumns.TITLE);
+        Uri plain = uri.buildUpon().clearQuery().build();
+        if (!HostActivityLauncher.interactive() || !"audio".equals(collection(plain)) || id(plain) == null || title == null) {
+            return null;
+        }
+        if (title.equals(entry(plain, "title"))) {
+            return plain;
+        }
+        try (Cursor c = index().query(table(plain), new String[] {"_id"}, "title=? AND " + where("audio"), new String[] {title}, null, null, null)) {
+            return c.moveToFirst() ? ContentUris.withAppendedId(ContentUris.removeId(plain), c.getLong(0)) : null;
         }
     }
 
@@ -258,6 +353,9 @@ public final class HostMediaProvider extends ContentProvider {
         String collection = collection(uri);
         if (!HostActivityLauncher.interactive() || collection == null) {
             return null;
+        }
+        if (internal(uri)) {
+            throw new UnsupportedOperationException("Writing to internal storage is not supported.");
         }
         ContentValues values = given == null ? new ContentValues() : given;
         String data = values.getAsString(MediaColumns.DATA);
@@ -329,7 +427,7 @@ public final class HostMediaProvider extends ContentProvider {
     private List<String[]> chosen(Uri uri, String selection, String[] selectionArgs) {
         List<String[]> result = new ArrayList<>();
         String collection = collection(uri);
-        if (!HostActivityLauncher.interactive() || collection == null) {
+        if (!HostActivityLauncher.interactive() || collection == null || internal(uri)) {
             return result;
         }
         update();
@@ -388,6 +486,9 @@ public final class HostMediaProvider extends ContentProvider {
         }
         if (path == null) {
             throw new FileNotFoundException("No media entry for " + uri);
+        }
+        if (internal(uri) && !"r".equals(mode)) {
+            throw new FileNotFoundException("The device's own sounds are read-only");
         }
         return ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.parseMode(mode));
     }

@@ -574,8 +574,22 @@ An app's notifications are Windows notifications.
   with a sound if the channel has one. One that goes on (ongoing, a foreground
   service's, a progress bar) shows a popup only when it comes and only from a
   HIGH channel; if the user closes it, its updates do not bring it back. A
-  group's summary is left out while its children are shown. Not shown: pictures,
-  the action buttons, inline replies, custom views (their title and text are).
+  group's summary is left out while its children are shown. Up to three action
+  buttons are shown and send their intents; the notification stays, as on a
+  phone, unless the app takes it away. Not shown: pictures, inline replies (nor
+  the button that opens one), custom views (their title and text are).
+- **Screens of a call or an alarm** (`fullScreenIntent`, HIGH channel, the
+  permission held or an app for API 28 or older). On the screen, or minimised
+  and shown again, the app's screen opens. Otherwise the notification stays in
+  the corner until it is answered (Windows' `reminder`, `alarm` for
+  `CATEGORY_ALARM`), with a button "Open" if the app gave none; when the user
+  opens the app any way, the screen opens too, if the notification is still
+  there. Nothing opens a hidden window by itself.
+- **Who plays the sound.** Windows, when the channel has the default sound and
+  the user chose no other; its notification is silent in every other case, and
+  the host plays the channel's own sound, once (`FLAG_INSISTENT`: until it is
+  answered), only when the engine showed a popup. A channel without a sound is
+  silent (SOUNDS-HOST.md).
 - **Click and dismissal.** The engine brings the window forward and the host
   sends `contentIntent` as SystemUI does (then `FLAG_AUTO_CANCEL`), or
   `deleteIntent`. `HostTask` delivers `onNewIntent` to a running activity by
@@ -609,7 +623,7 @@ An app's notifications are Windows notifications.
   is the engine's. The toast says "AndroDos" below the text, so an app cannot
   pass for Windows. At most 20 changes at once and 5 a second, of them 3 popups
   at once and one every 4 seconds; the rest are shown quietly or later. The log
-  has numbers only (`ANDRODOS_NOTIFICATIONS show key= popup= sound=`), never a
+  has numbers only (`ANDRODOS_NOTIFICATIONS show key= popup= sound= stays= buttons=`), never a
   title or text, so a problem report has none either.
 - **Tests.** `engine/tests/notification_tests.cpp` (escaping, limits, the
   decision's file, the icon's PNG; every host), `tests/AndroDos.Tests` and
@@ -617,8 +631,8 @@ An app's notifications are Windows notifications.
   `scripts/apps-windows-tests.py` (fixture `samples/art-apps/Notices.java`).
   Nobody clicks on a hosted runner and a server may have notifications off, so
   with `ANDRODOS_NOTIFICATIONS_TEST=<folder>` in the engine's environment it
-  also writes each toast's XML there, takes a file `click-<number>` or
-  `dismiss-<number>` for Windows' event, and goes on when Windows refuses. The
+  also writes each toast's XML there, takes a file `click-<number>`,
+  `click-<number>-<button>` or `dismiss-<number>` for Windows' event, and goes on when Windows refuses. The
   report says whether Windows took them (`windows_took_them`) and what its own
   list had (`windows_list`). That a popup is seen, its look, and a real click
   need a PC. Not run on Windows yet (22 December 2026).

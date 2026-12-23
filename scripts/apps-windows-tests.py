@@ -58,7 +58,14 @@ From outside:
   ends every process, also of an app that hangs, and so does the end of the
   session; with the choice taken back the X ends the app; closed while it is
   minimised it is told nothing twice, and comes back to the screen. How the icon looks,
-  and where Windows puts it, is for a person to see.
+  and where Windows puts it, is for a person to see;
+- and at the end the device's sounds and an alarm clock (art/framework/SOUNDS-HOST.md):
+  the default sounds and the lists, played sounds compared with what Android's own
+  decoder made of them, the answers of Settings' pages, the sound picker and the sound
+  page (used from inside the process; Escape from outside), who plays a notification's
+  sound, and an alarm that rings while the window is closed: its notification with
+  Windows' alarm scenario, its button, and its screen when the app is opened. That a
+  person hears it, and how Windows shows the notification, is not tested here.
 """
 import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
@@ -998,6 +1005,135 @@ class Tray:
             self.kernel.CloseHandle(handle)
 
 
+def open_taskbar(tray, record, need):
+    """Without a taskbar there is no icon, and an app without an icon is not kept (as BACKGROUND-HOST.md says)."""
+    explorer = None
+    if not tray.windows(None, 'Shell_TrayWnd'):
+        explorer = subprocess.Popen([str(Path(os.environ['SystemRoot']) / 'explorer.exe')])
+        wait(lambda: tray.windows(None, 'Shell_TrayWnd'), 60)
+        time.sleep(5)
+    record['taskbar'] = {'found': bool(tray.windows(None, 'Shell_TrayWnd')), 'started_here': explorer is not None}
+    need(record['taskbar']['found'], 'this Windows has no taskbar: the background cannot be tested here')
+    return explorer
+
+
+# What Android's own decoder made of the sounds on Linux (frames, SHA-256 of the 16-bit samples): the reference tool of
+# art/framework/windows/mediacodec over the files of art/framework/sounds-inputs.lock.json.
+SOUND_PCM = {'Cesium': (91283, '4638485408137ea48e4aaa5e115650935be2e1b0072fed258109bac46e37add2'),
+             'Titan': (48982, '40e3d2da5e31b0a889ab6e397aa4bf8e02d42a821c7ade92d66155d538c68480'),
+             'Europa': (42000, '2092fa32f41df3ee8d93085567f96452beaeb304ada2d2e1651394646c2de3fc'),
+             'Helium': (100328, '209800e59368bd33f30282f2812bb391526e9bab494ec9b0cfac1ff819040b3a')}
+SOUND_CHECKS = ['sounds_defaults', 'sounds_lists', 'sounds_allowed', 'sounds_channels', 'sounds_ringtone', 'sounds_player', 'sounds_asked',
+                'sounds_picked', 'sounds_chosen', *('sounds_screen%d' % n for n in range(1, 5)), 'alarm_rang1', 'alarm_stopped', 'alarm_rang2', 'alarm_over']
+
+
+def alarms_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need):
+    """The device's sounds, the pages of Settings about them, and an alarm that rings while the app is hidden (SOUNDS-HOST.md)."""
+    home = root / APP_ID
+    record = result['sounds'] = {}
+    tray, choice = Tray(dialogs, home), home / 'background.txt'
+    for flag in ('textures', 'devices', 'notices', 'clips', 'backs', 'away', 'sound', 'background', 'apps.txt'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'sounds').write_text('')
+    (home / 'notifications.txt').write_bytes(b'notifications=allowed\n')
+    choice.write_bytes(b'close=background\n')
+    given = Path(tempfile.mkdtemp(prefix='AndroDos sounds '))
+    explorer = open_taskbar(tray, record, need)
+    proc, output, readers = start(engine, runtime, apk, framework, root, extra={'ANDRODOS_NOTIFICATIONS_TEST': str(given), 'ANDRODOS_UI_LANGUAGES': 'en-US'})
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def toast(title):
+        """The number and the XML of the notification with this title."""
+        for file in given.glob('*.xml'):
+            try:
+                text = file.read_text(encoding='utf-8')
+                if title in text:
+                    return file.stem, xml.etree.ElementTree.fromstring(text)
+            except (OSError, xml.etree.ElementTree.ParseError):  # replaced at this moment
+                pass
+        return None
+
+    def rings(number):
+        """The user closes the window, and the alarm comes."""
+        window = ui.window(5)
+        if not window or not alive():
+            need(False, 'alarm %d: no window to close' % number)
+            return None
+        ui.close(window)
+        need(wait(lambda: not app_windows(dialogs) and tray.event('hidden') or not alive(), 30) and alive(), 'alarm %d: the window was not hidden' % number)
+        need(wait(lambda: said('alarm_rang%d' % number) or not alive(), 60) and said('alarm_rang%d' % number) == 'ok', 'alarm %d: %r' % (number, said('alarm_rang%d' % number)))
+        need(not app_windows(dialogs), 'alarm %d: a window opened by itself' % number)
+        shown = toast('MARK alarm %d' % number)
+        need(shown, 'alarm %d: no notification' % number)
+        if shown:
+            need(shown[1].get('scenario') == 'alarm' and [a.get('content') for a in shown[1].iter('action')] == ['MARK stop']
+                 and shown[1].find('audio') is not None and shown[1].find('audio').get('silent') == 'true',
+                 'alarm %d: the notification: %s' % (number, xml.etree.ElementTree.tostring(shown[1], encoding='unicode')))
+        return shown
+
+    try:
+        need(ui.window(420), 'sounds: no app window')
+        need(wait(lambda: all(toast('MARK ' + name) for name in ('own', 'mute', 'plain')) or not alive(), 60), 'the three notifications did not come')
+        keys = record['keys'] = {name: (toast('MARK ' + name) or [None])[0] for name in ('own', 'mute', 'plain')}
+        need(wait(lambda: said('sounds_screen1') or not alive(), 180), 'the sound picker did not open')
+        time.sleep(1)
+        if alive() and ui.window(5):
+            (out / 'sound-picker.bmp').write_bytes(ui.capture(ui.window(5)))
+        need(wait(lambda: said('sounds_screen4') or not alive(), 60), 'the sound page did not come back')
+        if alive() and ui.window(5):
+            (out / 'sound-page.bmp').write_bytes(ui.capture(ui.window(5)))
+            ui.key(ui.window(5), VK_ESCAPE)
+        need(wait(lambda: said('sounds_ready') or not alive(), 60) and said('sounds_ready'), 'Escape did not leave the sound page')
+        time.sleep(2)
+        shown = rings(1)
+        if shown:
+            (given / ('click-%s-0' % shown[0])).write_text('')  # the notification's Stop
+            need(wait(lambda: said('alarm_stopped') or not alive(), 30) and wait(lambda: not toast('MARK alarm 1'), 15), 'the button did not stop the alarm')
+            need(not app_windows(dialogs), 'the button opened the window')
+        need(tray.event('open', 'set') and wait(lambda: app_windows(dialogs) or not alive(), 30), 'the hidden app cannot be opened')
+        time.sleep(2)
+        if rings(2):
+            need(tray.event('open', 'set'), 'the ringing app cannot be opened')
+            need(wait(lambda: said('alarm_over') or not alive(), 30) and said('alarm_screen') == '2', 'the alarm\'s screen did not open: %r' % said('alarm_screen'))
+            need(app_windows(dialogs) and wait(lambda: not toast('MARK alarm 2'), 15), 'the alarm did not end')
+        report = record['report'] = pick.read_report(files / 'apps.txt')
+        for check in SOUND_CHECKS:
+            need(report.get(check) == 'ok', '%s: %r' % (check, report.get(check)))
+        need(tray.event('close', 'set'), 'the running app cannot be closed')
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the sounds run ended with %r' % proc.returncode)
+        stderr = output.get('stderr', '')
+        fields = lambda line: dict(part.split('=', 1) for part in line.split() if '=' in part)
+        lines = [l[l.index('ANDRODOS_'):].strip() for l in stderr.splitlines() if 'ANDRODOS_' in l]
+        played = record['played'] = [fields(l) for l in lines if l.startswith('ANDRODOS_PLAYER_AUDIO ')]
+        tracks = record['tracks'] = [fields(l) for l in lines if l.startswith('ANDRODOS_AUDIO_TRACK ')]
+        for title in ('Europa', 'Titan', 'Cesium'):  # the channel's own, the default notification's and the first default alarm's
+            need(any((row['frames'], row['sha256']) == (str(SOUND_PCM[title][0]), SOUND_PCM[title][1]) for row in played), '%s was not played as Android decodes it: %r' % (title, played))
+        need(sum(int(row['frames']) >= SOUND_PCM['Helium'][0] for row in played if row['rate'] == '48000') >= 2, 'the chosen alarm did not ring to its end twice: %r' % played)
+        need(sum(int(row['frames']) for row in tracks) >= sum(frames for frames, _ in SOUND_PCM.values()), 'the output took less than was played: %r' % tracks)
+        own = record['notification_sounds'] = [fields(l) for l in lines if l.startswith('ANDRODOS_NOTIFICATION_SOUND ')]
+        need([(row['key'], row['playing']) for row in own] == [(keys['own'], 'true')], 'the notifications that the host played a sound for: %r' % own)
+        shows = [fields(l) for l in lines if l.startswith('ANDRODOS_NOTIFICATIONS ') and ' show ' in l]
+        windows = record['windows_sounds'] = {name: next((row.get('sound') for row in shows if row.get('key') == key), None) for name, key in keys.items()}
+        need(windows == {'own': '0', 'mute': '0', 'plain': '1'}, 'the sounds that Windows was asked for: %r' % windows)
+        need('MARK' not in stderr, 'a notification\'s text is in the engine\'s log')
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'sounds.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'sounds').unlink(missing_ok=True)
+        choice.unlink(missing_ok=True)
+        shutil.rmtree(given, ignore_errors=True)
+        if explorer is not None and explorer.poll() is None:
+            explorer.kill()
+
+
 def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need):
     """The last runs: the user closes the window of an app that goes on, also of a minimised one."""
     home = root / APP_ID
@@ -1008,14 +1144,7 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         (files / flag).unlink(missing_ok=True)
     (home / 'notifications.txt').write_bytes(b'notifications=allowed\n')
     given = Path(tempfile.mkdtemp(prefix='AndroDos background '))
-    # Without a taskbar there is no icon, and an app without an icon is not kept (as BACKGROUND-HOST.md says).
-    explorer = None
-    if not tray.windows(None, 'Shell_TrayWnd'):
-        explorer = subprocess.Popen([str(Path(os.environ['SystemRoot']) / 'explorer.exe')])
-        wait(lambda: tray.windows(None, 'Shell_TrayWnd'), 60)
-        time.sleep(5)
-    record['taskbar'] = {'found': bool(tray.windows(None, 'Shell_TrayWnd')), 'started_here': explorer is not None}
-    need(record['taskbar']['found'], 'this Windows has no taskbar: the background cannot be tested here')
+    explorer = open_taskbar(tray, record, need)
 
     def said(key):
         return pick.read_report(files / 'apps.txt').get(key)
@@ -1431,6 +1560,7 @@ def main():
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
         background_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
+        alarms_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}

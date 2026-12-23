@@ -90,13 +90,29 @@ std::string notification_text(const std::string& utf8, size_t most, TextKind kin
     return out;
 }
 
-std::string toast_xml(unsigned key, const std::string& title, const std::string& text, bool sound) {
-    std::string xml = "<toast launch=\"n" + std::to_string(key) + "\"><visual><binding template=\"ToastGeneric\"><text>" + escaped(title) + "</text>";
+std::string toast_xml(unsigned key, const std::string& title, const std::string& text, const ToastLook& look) {
+    const std::string click = "n" + std::to_string(key);
+    std::string xml = "<toast launch=\"" + click + "\"" +
+        (look.stay == ToastStay::Alarm ? " scenario=\"alarm\"" : look.stay == ToastStay::Reminder ? " scenario=\"reminder\"" : "") + "><visual><binding template=\"ToastGeneric\"><text>" + escaped(title) + "</text>";
     if (!text.empty()) xml += "<text>" + escaped(text) + "</text>";
     // Windows shows the app's own name and icon above; this line says whose it is.
     xml += "<text placement=\"attribution\">AndroDos</text></binding></visual>";
-    if (!sound) xml += "<audio silent=\"true\"/>";
+    const bool own = look.buttons.empty() && look.stay != ToastStay::Popup;
+    const auto button = [&](const std::string& label, const std::string& argument) {
+        xml += "<action activationType=\"foreground\" content=\"" + escaped(label) + "\" arguments=\"" + argument + "\"/>";
+    };
+    if (own || !look.buttons.empty()) {
+        xml += "<actions>";
+        for (size_t i = 0; i < look.buttons.size(); ++i) button(look.buttons[i], "b" + std::to_string(i));
+        if (own) button(look.open, click);
+        xml += "</actions>";
+    }
+    if (!look.sound) xml += "<audio silent=\"true\"/>";
     return xml + "</toast>";
+}
+
+int toast_button(const std::string& argument) {
+    return argument.size() == 2 && argument[0] == 'b' && argument[1] >= '0' && argument[1] <= '9' ? argument[1] - '0' : -1;
 }
 
 std::string png_of(const std::string& rgba, unsigned size) {

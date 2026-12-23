@@ -123,14 +123,11 @@ jlong unbiased_gap_millis() {
     return with_sleep>without_sleep ? static_cast<jlong>((with_sleep-without_sleep)/10000) : 0;
 }
 jlong uptime_millis(){return uptime_nanos()/1000000;}
-// elapsedRealtime is uptime plus the time the PC slept, as on Android
-// (CLOCK_BOOTTIME = CLOCK_MONOTONIC + suspend): the sleep is what Windows'
-// interrupt time counts beyond its unbiased interrupt time.
-jlong elapsed_nanos() {
-    ULONGLONG with_sleep=0,without_sleep=0;elapsed_clock(&with_sleep);unbiased_clock(&without_sleep);
-    const jlong slept=with_sleep>without_sleep ? static_cast<jlong>((with_sleep-without_sleep)*100) : 0;
-    return uptime_nanos()+slept;
-}
+// elapsedRealtime counts the time the PC slept. QueryPerformanceCounter does
+// so already (that is what drifted above), so it is the same clock, as it is
+// for native code (bionic_runtime.cpp, CLOCK_BOOTTIME). Adding the sleep, as
+// before, counted it twice: a timer ended early by as long as the PC slept.
+jlong elapsed_nanos() {return uptime_nanos();}
 jlong elapsed_millis(){return elapsed_nanos()/1000000;}
 jlong thread_micros() {
     FILETIME created{},exited{},kernel{},user{};

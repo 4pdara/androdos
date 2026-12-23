@@ -471,7 +471,7 @@ final class HostTask {
                 // A permission or role request: answered by the host, as by the
                 // controller's own process on a device; no activity of it runs here.
                 Record caller = resultTo != null ? find(resultTo) : null;
-                Object[] answer = HostPermissionRequest.answer(intent);
+                Object[] answer = HostPermissionRequest.answer(intent, false);
                 if (caller != null && requestCode >= 0) {
                     caller.results.add(new ResultInfo(resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]));
                 }
@@ -619,7 +619,7 @@ final class HostTask {
                 for (String device : devices) {
                     HostPermissionRequest.ask(device);
                 }
-                Object[] answer = HostPermissionRequest.answer(intent);
+                Object[] answer = HostPermissionRequest.answer(intent, true);
                 HostLog.record("task.answered " + intent.getAction() + " request=" + requestCode);
                 answered(resultTo, resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]);
             }
@@ -938,6 +938,20 @@ final class HostTask {
             HostLog.record("task." + (now ? "back" : "front"));
         }
         post();
+        if (!now) {
+            HostNotifications.onScreen();
+        }
+    }
+
+    /** Whether the user is in the app's window now (from any thread). */
+    static boolean used() {
+        try {
+            android.app.Activity front = inBack() ? null : front();
+            return front != null && front.hasWindowFocus();
+        } catch (RuntimeException e) {  // the main thread is starting or ending one
+            HostLog.record("task.used " + e);
+            return false;
+        }
     }
 
     /** Not on the screen: minimised or hidden. */
@@ -1018,6 +1032,7 @@ final class HostTask {
             HostLog.record("task.show activities=" + stack.size());
         }
         post();
+        HostNotifications.onScreen();
     }
 
     /** The user asked for the app (its icon, one of its notifications): what it opens now may come to the screen. */

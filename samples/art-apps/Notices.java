@@ -153,6 +153,10 @@ public final class Notices extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
+        if (intent != null && intent.hasExtra("alarm")) {
+            Sounds.ring(this);
+            return START_NOT_STICKY;
+        }
         startForeground(7, note(this, "quiet", "MARK service", "").build());
         return START_NOT_STICKY;
     }

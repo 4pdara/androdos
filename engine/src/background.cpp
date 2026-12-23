@@ -152,9 +152,13 @@ Used memory_of(DWORD id) {
 
 }  // namespace
 
-bool bring_app_forward(DWORD app) {
+void user_asked_app(DWORD app) {
     user_opened = GetTickCount64();
     AllowSetForegroundWindow(app);
+}
+
+bool bring_app_forward(DWORD app) {
+    user_asked_app(app);
     const HWND window = shown_window(app);
     if (!window) return false;
     if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);

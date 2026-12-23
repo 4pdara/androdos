@@ -131,6 +131,10 @@ public class AppsActivity extends Activity {
             Sound.start(this);
             return;
         }
+        if (new File(getFilesDir(), "sounds").exists()) {  // the run with the device's sounds and an alarm
+            Sounds.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
             Notices.start(this);
             return;
@@ -196,7 +200,9 @@ public class AppsActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent.hasExtra("background")) {
+        if (intent.hasExtra("alarm")) {
+            Sounds.opened(intent);
+        } else if (intent.hasExtra("background")) {
             Background.opened(this, intent);
         } else {
             Notices.opened(this, intent);
@@ -325,7 +331,7 @@ public class AppsActivity extends Activity {
             Speech.result(result, data);
             return;
         }
-        if (request != SAVE) {
+        if (Sounds.result(request, result, data) || request != SAVE) {
             return;
         }
         check("save", new Check() {

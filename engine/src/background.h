@@ -62,6 +62,9 @@ private:
 // the foreground itself, too, when it has no window yet: only after the user
 // asked for the app.
 bool bring_app_forward(DWORD app);
+// The user chose a button of its notification: the app stays where it is, and
+// may come forward if that is what the button does.
+void user_asked_app(DWORD app);
 
 // One engine process runs one app; its job, null once the app ended.
 void background_job(HANDLE job);

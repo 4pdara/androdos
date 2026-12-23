@@ -86,14 +86,16 @@ As behind another app on a phone. It is the state of a minimised app
    sent already and does not come again.
 4. `getRunningAppProcesses`, `getMyMemoryState` and `getUidProcessState` say a
    foreground service, a service or a cached process instead of the top one.
-5. Services, alarms (HostAlarmManager), jobs (HostJobScheduler), broadcasts,
+5. Services, alarms (HostAlarmManager; looked at every 20 seconds, because a
+   wait in Windows stands still while the PC sleeps), jobs (HostJobScheduler), broadcasts,
    sound and notifications go on.
 6. It cannot open a window by itself: `startActivity` answers `START_ABORTED`
    (as since Android 10 for an app that is not on the Recents screen: the user
    closed it), and a waiting caller gets `RESULT_CANCELED`. A minimised app's
    start waits for the user instead (WINDOW-HOST.md). This
-   holds for full screen intents: a notification is shown, and the user
-   decides. For ten seconds after the user clicked its notification or Open it
+   holds for full screen intents: a notification that stays is shown (an
+   alarm's with Windows' alarm scenario), and the user decides: a button of it,
+   or opening the app, which then shows the alarm's screen (ACTIVITY-HOST.md). For ten seconds after the user clicked its notification or Open it
    may.
 7. Devices: the camera is off. The microphone and the location go on only when
    they were in use as the window closed; a new use is refused until the

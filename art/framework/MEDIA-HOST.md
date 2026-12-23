@@ -248,6 +248,9 @@ unchanged: same rate, unity volume, one track).
 
 - No audible proof yet: hosted runners have no endpoint; the owner's PC run
   is the place to hear it and to see `sink=wasapi` with `activate=0x00000000`.
+- A player's own volume (`MediaPlayer.setVolume`) and what its sound is for (usage)
+  reach its track since 23 December 2026; before, both were dropped: a muted
+  player was heard, and an alarm that grows louder began at full volume.
 - Stream volume indexes are kept and reported but not applied to the mix
   (Windows' volume is what the user hears); no volume shapers, no time
   stretching (`setPlaybackParams` with speed or pitch other than 1 is

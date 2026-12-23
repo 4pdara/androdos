@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include "../player/host_audio_sink.h"
 #include "../sha256.h"
 
 namespace androdos::audio { void openOutput(); }   // audio_host.h (audio_flinger.cpp)
@@ -33,7 +34,7 @@ namespace androdos::audio { void openOutput(); }   // audio_host.h (audio_flinge
 namespace android {
 
 namespace {
-class HostAudioOutput : public MediaPlayerBase::AudioSink {
+class HostAudioOutput : public HostAudioSink {
 public:
     explicit HostAudioOutput(audio_session_t session) : mSession(session) {}
     ~HostAudioOutput() override {
@@ -108,7 +109,16 @@ public:
         return OK;
     }
     audio_session_t getSessionId() const override { return mSession; }
-    audio_stream_type_t getAudioStreamType() const override { return AUDIO_STREAM_MUSIC; }
+    // What the app's attributes stand for: NuPlayerDriver does not repeat a
+    // sound that loops by its own tag (ANDROID_LOOP) as a notification.
+    audio_stream_type_t getAudioStreamType() const override { return mStreamType; }
+    void setAudioStreamType(audio_stream_type_t type) override { mStreamType = type; }
+    void setVolume(float left, float right) override {
+        Mutex::Autolock lock(mTrackLock);
+        mLeft = left;
+        mRight = right;
+        if (mTrack != nullptr) mTrack->setVolume(left, right);
+    }
     uint32_t getSampleRate() const override { return mSampleRate; }
     int64_t getBufferDurationInUs() const override {
         return mTrack != nullptr && mSampleRate ? static_cast<int64_t>(mTrack->frameCount()) * 1000000LL / mSampleRate : 0;
@@ -160,8 +170,11 @@ public:
             AudioSystem::getOutputFrameCount(&afFrames, AUDIO_STREAM_MUSIC) == OK && afRate > 0 && afFrames > 0) {
             track->setStartThresholdInFrames((afFrames * sampleRate + afRate - 1) / afRate);
         }
-        track->setVolume(mLeft, mRight);
-        mTrack = track;
+        {
+            Mutex::Autolock lock(mTrackLock);
+            track->setVolume(mLeft, mRight);
+            mTrack = track;
+        }
         mSampleRate = sampleRate;
         mChannels = channelCount;
         mFramesWritten = 0;
@@ -222,7 +235,10 @@ public:
         event("pause");
         if (mTrack != nullptr) mTrack->pause();
     }
-    void close() override { mTrack.clear(); }
+    void close() override {
+        Mutex::Autolock lock(mTrackLock);
+        mTrack.clear();
+    }
     status_t setPlaybackRate(const AudioPlaybackRate& rate) override {
         return rate.mSpeed == 1.0f && rate.mPitch == 1.0f ? OK : BAD_VALUE;
     }
@@ -297,14 +313,16 @@ private:
     mutable bool mTimestampSeen = false;
     mutable bool mStarted = false;  // NuPlayer anchored its clock on this run
     uint64_t mFramesWritten = 0;
+    Mutex mTrackLock;   // setVolume comes from the app's thread
     float mLeft = 1.0f, mRight = 1.0f;
+    std::atomic<audio_stream_type_t> mStreamType{AUDIO_STREAM_MUSIC};
 };
 }  // namespace
 
 // At the player's setDataSource: the output opens now, while the player
 // prepares, so that the sound starts with its first write, not after the
 // pictures (which run ahead of it on the first one's clock until then).
-sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) {
+sp<HostAudioSink> AndroDosCreateAudioSink(audio_session_t session) {
     androdos::audio::openOutput();
     return new HostAudioOutput(session);
 }

@@ -4,10 +4,11 @@
 // The app sends one message, gets one:
 //   state                                        -> enabled | blocked | unasked
 //   identity <name bytes> <size>\n<name><RGBA>   -> ok | failed
-//   show <key> 0|1 0|1 <title bytes>\n<title><text>   (popup, sound)
+//   show <key> 0|1|2|3 0|1 <title bytes> <text bytes> [<label bytes>]...\n<title><text><label>...
+//        (popup: 2 and 3 stay until the user answers, 3 an alarm; sound; at most three buttons)
 //                                                -> popup | quiet | limited | blocked | failed
 //   remove <key>                                 -> ok
-// and gets events: clicked <key>, dismissed <key> (by the user).
+// and gets events: clicked <key>, clicked <key> <button from 0>, dismissed <key> (by the user).
 // Everything in them comes from the app and is not trusted: texts are bounded
 // and escaped (notification_text.cpp), the icon is raw pixels this process
 // writes as a PNG, a key is a number, and how often and how much Windows is
@@ -28,6 +29,7 @@
 #include <winrt/Windows.Data.Xml.Dom.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.UI.Notifications.h>
+#include <algorithm>
 #include <charconv>
 #include <fstream>
 #include <iostream>
@@ -41,7 +43,8 @@ namespace {
 namespace toasts = winrt::Windows::UI::Notifications;
 
 constexpr size_t kMostShown = 50;  // Android's limit per app
-constexpr size_t kLongestName = 64, kLongestTitle = 200, kLongestText = 1000;
+constexpr size_t kLongestName = 64, kLongestTitle = 200, kLongestText = 1000, kLongestLabel = 40;
+constexpr size_t kMostButtons = 3;  // as Android
 constexpr unsigned kLargestIcon = 128;
 constexpr int kMostDismissals = 2;  // then the app gets no more questions in this run
 constexpr wchar_t kGroup[] = L"androdos";
@@ -111,9 +114,17 @@ struct NotificationBroker::Shown {
         while (!toasts_by_key.empty()) remove(toasts_by_key.begin()->first);
     }
 
-    void clicked(unsigned key) {
+    // button: -1 for the notification itself, which opens the app; a button does
+    // its work where the app is.
+    void clicked(unsigned key, int button) {
         const std::lock_guard<std::mutex> hold(lock);
         if (!channel) return;
+        if (button >= 0) {
+            user_asked_app(app);
+            std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS clicked key=" << key << " button=" << button << "\n";
+            channel->event("clicked " + std::to_string(key) + " " + std::to_string(button));
+            return;
+        }
         const bool front = bring_app_forward(app);  // an app in the background has no window until its intent opened one
         std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS clicked key=" << key << " window_in_front=" << front << "\n";
         channel->event("clicked " + std::to_string(key));
@@ -283,19 +294,34 @@ std::string NotificationBroker::identity(const std::string& arguments, const std
 }
 
 std::string NotificationBroker::show(const std::string& arguments, const std::string& body) {
-    std::vector<unsigned> values(4);  // key, popup, sound, title bytes
-    if (!numbers(arguments, values) || values[3] > body.size()) return "failed";
+    std::vector<unsigned> values(static_cast<size_t>(std::count(arguments.begin(), arguments.end(), ' ')) + 1);
+    if (values.size() < 5 || values.size() > 5 + kMostButtons || !numbers(arguments, values)) return "failed";
+    std::vector<std::string> parts;  // title, text, labels
+    size_t at = 0;
+    for (size_t i = 3; i < values.size(); ++i) {
+        if (values[i] > body.size() - at) return "failed";
+        parts.push_back(body.substr(at, values[i]));
+        at += values[i];
+    }
     const unsigned key = values[0];
     if (state() != "enabled") return "blocked";
-    const std::string title = notification_text(body.substr(0, values[3]), kLongestTitle, TextKind::Line);
-    const std::string text = notification_text(body.substr(values[3]), kLongestText, TextKind::Lines);
+    const std::string title = notification_text(parts[0], kLongestTitle, TextKind::Line);
+    const std::string text = notification_text(parts[1], kLongestText, TextKind::Lines);
+    ToastLook look;
+    for (size_t i = 2; i < parts.size(); ++i) {
+        const std::string label = notification_text(parts[i], kLongestLabel, TextKind::Line);
+        look.buttons.push_back(label.empty() ? "\xE2\x80\xA6" : label);
+    }
+    look.open = winrt::to_string(ui_text(ui_language(), L"\u05E4\u05EA\u05D9\u05D7\u05D4", L"Open", L"Ouvrir"));
     const uint64_t now = GetTickCount64();
     const std::lock_guard<std::mutex> hold(shown_->lock);
     if (!shown_->registered) return "failed";
     const bool first = !shown_->toasts_by_key.count(key);
     if ((first && shown_->toasts_by_key.size() >= kMostShown) || !limit_.change(now)) return "limited";
-    const bool popup = values[1] && limit_.popup(now), sound = popup && values[2];
-    const std::string xml = toast_xml(key, title, text, sound);
+    const bool popup = values[1] && limit_.popup(now);
+    look.sound = popup && values[2];
+    look.stay = !popup || values[1] == 1 ? ToastStay::Popup : values[1] == 3 ? ToastStay::Alarm : ToastStay::Reminder;
+    const std::string xml = toast_xml(key, title, text, look);
     winrt::Windows::Data::Xml::Dom::XmlDocument document;
     document.LoadXml(winrt::to_hstring(xml));
     toasts::ToastNotification toast(document);
@@ -303,8 +329,9 @@ std::string NotificationBroker::show(const std::string& arguments, const std::st
     toast.Group(kGroup);
     toast.SuppressPopup(!popup);
     const std::weak_ptr<Shown> weak = shown_;
-    toast.Activated([weak, key](const auto&, const auto&) {
-        if (const auto s = weak.lock()) s->clicked(key);
+    toast.Activated([weak, key](const auto&, const winrt::Windows::Foundation::IInspectable& what) {
+        const auto chosen = what.try_as<toasts::ToastActivatedEventArgs>();
+        if (const auto s = weak.lock()) s->clicked(key, chosen ? toast_button(winrt::to_string(chosen.Arguments())) : -1);
     });
     toast.Dismissed([weak, key](const auto&, const toasts::ToastDismissedEventArgs& why) {
         if (why.Reason() != toasts::ToastDismissalReason::UserCanceled) return;
@@ -323,12 +350,13 @@ std::string NotificationBroker::show(const std::string& arguments, const std::st
     if (const std::wstring folder = test_folder(); !folder.empty())
         replace_file(std::filesystem::path(folder) / (std::to_wstring(key) + L".xml"), xml);
     if (first || popup)
-        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS show key=" << key << " popup=" << popup << " sound=" << sound << "\n";
+        std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS show key=" << key << " popup=" << popup << " sound=" << look.sound
+                                    << " stays=" << (look.stay != ToastStay::Popup) << " buttons=" << look.buttons.size() << "\n";
     return popup ? "popup" : "quiet";
 }
 
-// Tests only: a hosted runner has nobody to click. A file click-<key> or
-// dismiss-<key> in the folder that ANDRODOS_NOTIFICATIONS_TEST names (read by
+// Tests only: a hosted runner has nobody to click. A file click-<key>,
+// click-<key>-<button> or dismiss-<key> in the folder that ANDRODOS_NOTIFICATIONS_TEST names (read by
 // this process; the app never sees it) does what Windows' event does.
 void NotificationBroker::test_events() {
     const std::filesystem::path folder = test_folder();
@@ -341,11 +369,14 @@ void NotificationBroker::test_events() {
         for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
             const std::string name = entry.path().filename().string();
             const bool click = name.rfind("click-", 0) == 0;
-            std::vector<unsigned> key(1);
-            if ((!click && name.rfind("dismiss-", 0) != 0) || !numbers(name.substr(name.find('-') + 1), key)) continue;
+            std::string which = name.substr(name.find('-') + 1);
+            const size_t button = click ? which.find('-') : std::string::npos;
+            if (button != std::string::npos) which[button] = ' ';
+            std::vector<unsigned> key(button == std::string::npos ? 1 : 2);
+            if ((!click && name.rfind("dismiss-", 0) != 0) || !numbers(which, key)) continue;
             std::error_code gone;
             if (!std::filesystem::remove(entry.path(), gone)) continue;
-            if (click) shown_->clicked(key[0]);
+            if (click) shown_->clicked(key[0], key.size() > 1 ? static_cast<int>(key[1]) : -1);
             else shown_->dismissed(key[0]);
         }
     }
