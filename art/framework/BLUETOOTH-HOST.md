@@ -112,8 +112,8 @@ every connection closes, and the state says `refused`. The state of the radio
   Handles are Windows' attribute handles.
 - **Pairing.** `createBond`, or a read or write that needs it. The engine shows the
   user a box with the device's name: confirm, compare a number, or type the
-  device's code. These are boxes of the engine and not Windows' own pairing window,
-  which Windows shows for packaged programs. `removeBond` returns false: the user removes a device in Windows.
+  device's code. These are boxes of the engine (a custom pairing in
+  Windows' terms), not Windows' own pairing window. `removeBond` returns false: the user removes a device in Windows.
 
 ## What Windows cannot do
 
