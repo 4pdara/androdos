@@ -246,11 +246,13 @@ final class HostBluetooth extends IBluetoothManager.Default {
     /**
      * Whether the user allows it, before the engine is asked for more than the
      * state. An app from before Android 12 never asks, so the user is asked
-     * here: never on the main thread.
+     * here: never on the main thread, and once in a run when the question is
+     * closed without an answer (such an app looks for its device every few seconds).
      */
     boolean allowed() {
         String answer = HostDeviceAccess.check(HostDeviceAccess.BLUETOOTH);
-        if (HostDeviceAccess.UNASKED.equals(answer) && legacy() && Looper.myLooper() != Looper.getMainLooper()) {
+        if (HostDeviceAccess.UNASKED.equals(answer) && legacy() && Looper.myLooper() != Looper.getMainLooper()
+                && !HostDeviceAccess.undecided(HostDeviceAccess.BLUETOOTH)) {
             answer = HostDeviceAccess.ask(HostDeviceAccess.BLUETOOTH);
         }
         return HostDeviceAccess.ALLOWED.equals(answer);
@@ -340,6 +342,7 @@ final class HostBluetooth extends IBluetoothManager.Default {
             lock.notifyAll();
         }
         stateChanged(HostBluetoothSource.OFF, 0);
+        scan.ended(HostBluetoothSource.SCAN_FAILED);
         gatt.lost();
     }
 

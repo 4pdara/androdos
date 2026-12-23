@@ -83,6 +83,11 @@ void BluetoothBroker::start() {
         DWORD count = 0;
         return WriteFile(events, event.data(), static_cast<DWORD>(event.size()), &count, nullptr) && count == event.size();
     };
+    // The app learns from the end of the pipe that no more comes, also when only its own command ended it.
+    hooks.written = [this] {
+        CloseHandle(events_);
+        events_ = nullptr;
+    };
     hooks.log = [](const std::string& line) { std::osyncstream(std::cerr) << "ANDRODOS_BLUETOOTH " + line + "\n"; };
     session_ = std::make_unique<bluetooth::Session>(std::move(hooks));
     session_->start();
@@ -105,9 +110,11 @@ void BluetoothBroker::read_commands() {
     while (read_all(commands_, &head, sizeof(head))) {
         // A head that is not one has no payload worth reading; the session says so and ends.
         bluetooth::Bytes payload(bluetooth::valid_command(head) ? head.size : 0);
-        if (!payload.empty() && !read_all(commands_, payload.data(), payload.size())) return;
-        if (!session_->command(head, payload)) return;
+        if (!payload.empty() && !read_all(commands_, payload.data(), payload.size())) break;
+        if (!session_->command(head, payload)) break;
     }
+    CloseHandle(commands_);  // what the app still writes fails and does not wait
+    commands_ = nullptr;
 }
 
 }  // namespace androdos

@@ -104,7 +104,7 @@ final class HostBluetoothGatt extends IBluetoothGatt.Default {
             @Override public void run() {
                 try {
                     told.to(client.callback, address);
-                } catch (RemoteException e) {
+                } catch (RemoteException | RuntimeException e) {  // a Binder call to the app would not end it either
                     HostLog.record("bluetooth.gatt " + e);
                 }
             }
@@ -159,7 +159,8 @@ final class HostBluetoothGatt extends IBluetoothGatt.Default {
 
     @Override
     public void unregisterClient(int id, AttributionSource source) {
-        HostBluetooth.needConnect();
+        // Without the permission too, as all that ends something: on a phone taking it back ends the app, here
+        // BluetoothGatt calls this by itself when the connection closes for that.
         Client client;
         int open;
         synchronized (clients) {
@@ -257,7 +258,6 @@ final class HostBluetoothGatt extends IBluetoothGatt.Default {
 
     @Override
     public void clientDisconnect(int id, String address, AttributionSource source) {
-        HostBluetooth.needConnect();
         Client client = client(id);
         int open = 0;
         synchronized (clients) {
@@ -274,7 +274,6 @@ final class HostBluetoothGatt extends IBluetoothGatt.Default {
 
     @Override
     public void disconnectAll(AttributionSource source) {
-        HostBluetooth.needConnect();
         List<Integer> open;
         synchronized (clients) {
             open = new ArrayList<>(connections.keySet());

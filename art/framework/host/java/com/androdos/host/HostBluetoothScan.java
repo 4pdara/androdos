@@ -134,8 +134,7 @@ final class HostBluetoothScan extends IBluetoothScan.Default {
     }
 
     @Override
-    public void unregisterScanner(int id, AttributionSource source) {
-        HostBluetooth.needScan();
+    public void unregisterScanner(int id, AttributionSource source) {  // without the permission too, as stopScan
         remove(id);
     }
 
@@ -151,7 +150,6 @@ final class HostBluetoothScan extends IBluetoothScan.Default {
 
     @Override
     public void stopScan(int id, AttributionSource source) {
-        HostBluetooth.needScan();
         remove(id);
     }
 
@@ -170,7 +168,6 @@ final class HostBluetoothScan extends IBluetoothScan.Default {
 
     @Override
     public void stopScanForIntent(final PendingIntent intent, AttributionSource source) {
-        HostBluetooth.needScan();
         worker().post(new Runnable() {
             @Override public void run() {
                 drop(intent);

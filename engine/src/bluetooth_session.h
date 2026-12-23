@@ -20,6 +20,7 @@ struct SessionHooks {
     std::function<std::unique_ptr<Radio>()> open;     // on the session's own thread, at the first command
     std::function<bool()> allowed;                    // the user's decision, read anew
     std::function<bool(const Bytes& event)> write;    // to the app; may wait; false: it is gone
+    std::function<void()> written;                    // the last event was; from the thread of write
     std::function<void(const std::string& line)> log;  // states and counts only
 };
 

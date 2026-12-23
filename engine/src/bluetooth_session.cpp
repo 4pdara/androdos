@@ -141,7 +141,10 @@ void Session::run(std::thread& thread, std::function<void()> body) {
 }
 
 void Session::start() {
-    run(writer_, [this] { write_events(); });
+    run(writer_, [this] {
+        write_events();
+        if (hooks_.written) hooks_.written();
+    });
     run(server_, [this] { serve(); });
 }
 

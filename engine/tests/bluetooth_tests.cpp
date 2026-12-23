@@ -45,6 +45,7 @@ public:
             changed_.notify_all();
             return true;
         };
+        hooks.written = [this] { over = true; };
         hooks.log = [this](const std::string& line) {
             const std::lock_guard<std::mutex> hold(lock_);
             lines.push_back(line);
@@ -101,6 +102,7 @@ public:
     }
 
     std::atomic<bool> allowed;
+    std::atomic<bool> over{false};
     std::atomic<int> opened{0};
     std::unique_ptr<Session> session;
     bool valid = true, reads = true, gone = false;
@@ -282,6 +284,8 @@ void limits() {
         App app;
         expect(app.send(Writer(kQuery)) && app.next(kState), "before a bad command");
         expect(!app.session->command(Head{kMagic, 99, 0, 0}, {}) && !app.send(Writer(kQuery)) && app.said("stopped reason=command"), "a bad command ends it");
+        for (int i = 0; i < 100 && !app.over; ++i) std::this_thread::sleep_for(milliseconds(20));
+        expect(app.over, "and the app is told");
     }
     {
         SessionLimits small;
