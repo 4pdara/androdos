@@ -189,6 +189,11 @@ const JNINativeMethod hw_binder[] = {
     ADR_THROW("getService", "(Ljava/lang/String;Ljava/lang/String;Z)Landroid/os/IHwBinder;", "java/util/NoSuchElementException", ""),
 };
 
+// media.metrics collects statistics for the system: taken and dropped.
+const JNINativeMethod media_metrics[] = {
+    ADR_ANSWER("native_submit_bytebuffer", "(Ljava/nio/ByteBuffer;I)I", 0),
+};
+
 template <size_t N> bool bind(JNIEnv* env, const char* name, const JNINativeMethod (&methods)[N]) {
     ScopedLocalRef<jclass> type(env, env->FindClass(name));
     const bool bound = type.get() && env->RegisterNatives(type.get(), methods, static_cast<jint>(N)) == JNI_OK && !env->ExceptionCheck();
@@ -204,5 +209,5 @@ bool AndroDosRegisterAbsentFeatures(JNIEnv* env) {
         bind(env, "android/media/MediaParser", media_parser) && bind(env, "android/view/MotionPredictor", motion_predictor) &&
         bind(env, "android/hardware/camera2/DngCreator", dng_creator) && bind(env, "android/hardware/usb/UsbDevice", usb_device) &&
         bind(env, "com/android/internal/net/NetworkUtilsInternal", network_internal) && bind(env, "com/android/internal/content/om/OverlayManagerImpl", overlay_manager) &&
-        bind(env, "android/os/HwBinder", hw_binder);
+        bind(env, "android/os/HwBinder", hw_binder) && bind(env, "android/media/MediaMetrics", media_metrics);
 }

@@ -247,6 +247,13 @@ JNINativeMethod security_log_methods[]={
     ADR_ANSWER("readPreviousEvents","(Ljava/util/Collection;)V",0),
     ADR_ANSWER("readEventsOnWrapping","(JLjava/util/Collection;)V",0),
 };
+// Memory tags and tagged pointers are arm64's (an app asks through its
+// ApplicationInfo's and Process's levels): none.
+JNINativeMethod zygote_methods[]={
+    ADR_ANSWER("nativeSupportsMemoryTagging","()Z",JNI_FALSE),
+    ADR_ANSWER("nativeSupportsTaggedPointers","()Z",JNI_FALSE),
+    ADR_ANSWER("nativeCurrentTaggingLevel","()I",0),
+};
 template<size_t N> bool bind(JNIEnv* env,const char* name,const JNINativeMethod (&methods)[N]) {
     auto type=env->FindClass(name);if(!type)return false;
     const bool okay=env->RegisterNatives(type,methods,N)==JNI_OK;
@@ -255,5 +262,6 @@ template<size_t N> bool bind(JNIEnv* env,const char* name,const JNINativeMethod 
 }
 bool AndroDosRegisterFrameworkProcess(JNIEnv* env) {
     return bind(env,"android/os/Process",process_methods) && bind(env,"android/os/Debug",debug_methods) &&
-           bind(env,"android/os/ServiceManager",service_manager_methods) && bind(env,"android/app/admin/SecurityLog",security_log_methods);
+           bind(env,"android/os/ServiceManager",service_manager_methods) && bind(env,"android/app/admin/SecurityLog",security_log_methods) &&
+           bind(env,"com/android/internal/os/Zygote",zygote_methods);
 }
