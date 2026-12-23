@@ -713,7 +713,7 @@ public class AppsActivity extends Activity {
                         return "a disabled alias is listed";
                     }
                 }
-                return activities == 4 && info.requestedPermissions != null ? null : activities + " activities";
+                return activities == 5 && info.requestedPermissions != null ? null : activities + " activities";
             }
         });
         check("change_icon", new Check() {
