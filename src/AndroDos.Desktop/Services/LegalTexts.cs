@@ -4,8 +4,9 @@ namespace AndroDos.Desktop.Services;
 /// The Hebrew legal and accessibility disclosures (IS 5568 / WCAG 2.2 AA and Israeli
 /// Privacy Protection Law Amendment 13), approved by a lawyer according to the owner.
 /// A later change of the wording needs a new approval; until then mark it as a draft.
+/// This is the binding text. A change of it goes into its translations too: LegalTexts.en.cs and LegalTexts.fr.cs.
 /// </summary>
-public static class LegalTexts
+internal static class HebrewLegalTexts
 {
     public const string DraftBannerText =
         "אושר על ידי עורך דין, 23 בדצמבר 2026. © 2026 AndroDos. כל הזכויות שמורות.";

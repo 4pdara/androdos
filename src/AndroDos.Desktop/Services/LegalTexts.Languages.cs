@@ -1,0 +1,16 @@
+using AndroDos.Core;
+
+namespace AndroDos.Desktop.Services;
+
+/// <summary>The legal documents in the language of AndroDos. The Hebrew ones bind; the others are translations and say so
+/// in the line above the text.</summary>
+public static class LegalTexts
+{
+    public static string DraftBannerText => UiLanguages.Pick(HebrewLegalTexts.DraftBannerText, EnglishLegalTexts.Banner, FrenchLegalTexts.Banner);
+    public static string AccessibilityTitle => UiLanguages.Pick(HebrewLegalTexts.AccessibilityTitle, EnglishLegalTexts.AccessibilityTitle, FrenchLegalTexts.AccessibilityTitle);
+    public static string AccessibilityBody => UiLanguages.Pick(HebrewLegalTexts.AccessibilityBody, EnglishLegalTexts.AccessibilityBody, FrenchLegalTexts.AccessibilityBody);
+    public static string PrivacyTitle => UiLanguages.Pick(HebrewLegalTexts.PrivacyTitle, EnglishLegalTexts.PrivacyTitle, FrenchLegalTexts.PrivacyTitle);
+    public static string PrivacyBody => UiLanguages.Pick(HebrewLegalTexts.PrivacyBody, EnglishLegalTexts.PrivacyBody, FrenchLegalTexts.PrivacyBody);
+    public static string TermsTitle => UiLanguages.Pick(HebrewLegalTexts.TermsTitle, EnglishLegalTexts.TermsTitle, FrenchLegalTexts.TermsTitle);
+    public static string TermsBody => UiLanguages.Pick(HebrewLegalTexts.TermsBody, EnglishLegalTexts.TermsBody, FrenchLegalTexts.TermsBody);
+}

@@ -27,6 +27,7 @@ static class LanguageTests
         Check("a text with values shows the same values in every language", ValuesAreTheSame);
         Check("XAML names only texts that exist, and every text is used", NamesExist);
         Check("no text is left in one language in the code or the XAML", NothingIsLeft);
+        Check("each legal document has its translations, paragraph by paragraph, which say that the Hebrew text binds", LegalTranslations);
         Check("until the user chooses, Windows decides; a saved choice stays", ChoiceOfLanguage);
         Check("sizes, percents, dates and counts as each language writes them", Formats);
     }
@@ -130,7 +131,7 @@ static class LanguageTests
         foreach (var file in Sources("*.cs"))
         {
             var name = Path.GetFileName(file);
-            if (name == "LegalTexts.cs") continue;  // the Hebrew documents themselves; LegalTexts.en.cs and .fr.cs beside it
+            if (name == "LegalTexts.cs") continue;  // the Hebrew documents themselves: LegalTranslations
             var code = File.ReadAllText(file);
             foreach (var (line, text) in WithoutComments(code))
                 if (text.Any(IsHebrew) || Regex.IsMatch(text, @"""[^""]*\\u05[d-eD-E]")) wrong.Add($"{name}:{line}: {text.Trim()}");
@@ -150,6 +151,57 @@ static class LanguageTests
                     wrong.Add($"{name}:{number}: {inner.Value}");
             }
         }
+        None(wrong);
+    }
+
+    private static void LegalTranslations()
+    {
+        var wrong = new List<string>();
+        // The Hebrew text writes 21.12.2026, the others 21 December 2026.
+        static string Facts(string line) => string.Join(" ", Regex.Matches(Regex.Replace(line, @"[.\-]12[.\-](?=2026)", " "), @"\d+|<\w+>|%\w+%|`\w+`").Select(x => x.Value).Order());
+        void Compare(string name, string[] he, string[] other, string code, Func<string, string> screen)
+        {
+            if (he.Length != other.Length) { wrong.Add($"{name} ({code}): {other.Length} lines, {he.Length} in Hebrew"); return; }
+            for (var i = 0; i < he.Length; i++)
+            {
+                static string Kind(string x) => Regex.Match(x, @"^(#+ |- |• |\d+\.)?").Value;
+                if (Kind(he[i]) != Kind(other[i]) || he[i].Trim().Length == 0 != (other[i].Trim().Length == 0)) wrong.Add($"{name} ({code}) line {i}: not the same kind of line: {other[i]}");
+                if (Facts(he[i]) != Facts(other[i])) wrong.Add($"{name} ({code}) line {i}: other numbers: {Facts(he[i])} / {Facts(other[i])}: {other[i]}");
+                if (other[i].Any(IsHebrew)) wrong.Add($"{name} ({code}) line {i}: Hebrew: {other[i]}");
+                // A button or a screen is called by the name it has in that language.
+                foreach (Match called in Regex.Matches(he[i], "\"([^\"]+)\""))
+                    if (screen(called.Groups[1].Value) is { Length: > 0 } own && !other[i].Replace('\u00a0', ' ').Contains(own, StringComparison.Ordinal))
+                        wrong.Add($"{name} ({code}) line {i}: \"{called.Groups[1].Value}\" is \"{own}\" on the screen: {other[i]}");
+            }
+        }
+        var names = Texts.Select(x => Languages.Select(y => In(y, () => (string)x.GetValue(null)!)).ToArray()).Where(x => x[0].Length < 40).DistinctBy(x => x[0]).ToDictionary(x => x[0], x => x);
+        // The report "עובד" is a kind of report there, not the word on a filter.
+        Func<string, string> Screen(int language) => he => he != "עובד" && names.TryGetValue(he, out var said) ? said[language].Replace('\u00a0', ' ') : "";
+
+        foreach (var (name, body) in new (string, Func<string>)[]
+        {
+            ("accessibility", () => AndroDos.Desktop.Services.LegalTexts.AccessibilityBody),
+            ("privacy", () => AndroDos.Desktop.Services.LegalTexts.PrivacyBody),
+            ("terms", () => AndroDos.Desktop.Services.LegalTexts.TermsBody)
+        })
+        {
+            var said = Languages.Select(x => In(x, body).Split('\n')).ToArray();
+            Compare(name, said[0], said[1], "en", Screen(1));
+            Compare(name, said[0], said[2], "fr", Screen(2));
+        }
+        foreach (var name in new[] { "ACCESSIBILITY-STATEMENT", "PRIVACY-POLICY", "EULA" })
+        {
+            string[] Read(string code) => File.ReadAllText(Path.Combine(Repository, "docs", "legal", $"{name}.{code}.md")).ReplaceLineEndings("\n").Split('\n');
+            foreach (var (code, language, translation) in new[] { ("en", 1, "This is a translation. The binding text is the Hebrew one"), ("fr", 2, "Ceci est une traduction. Seul le texte en hébreu fait foi") })
+            {
+                var read = Read(code);
+                if (!read[2].Contains(translation, StringComparison.Ordinal)) wrong.Add($"{name} ({code}): does not say that it is a translation");
+                Compare(name, Read("he"), [.. read[..2], .. read[4..]], code, Screen(language));
+            }
+        }
+        var banner = Languages.Select(x => In(x, () => AndroDos.Desktop.Services.LegalTexts.DraftBannerText)).ToArray();
+        if (!banner[1].StartsWith("This is a translation. The binding text is the Hebrew one", StringComparison.Ordinal) || !banner[2].StartsWith("Ceci est une traduction. Seul le texte en hébreu", StringComparison.Ordinal))
+            wrong.Add("the program does not say that the texts are translations");
         None(wrong);
     }
 
