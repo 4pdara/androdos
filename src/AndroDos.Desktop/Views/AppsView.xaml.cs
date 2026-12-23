@@ -260,7 +260,7 @@ public partial class AppsView : UserControl
         if (width <= 0) return;
         if (cardLanguage != UiLanguages.Current) (cardLanguage, cardWidth) = (UiLanguages.Current, NeededCardWidth());
         // The page's margins and the scroll bar, without the margin outside the first and the last card.
-        var next = Math.Clamp((int)((width - 52) / cardWidth), 1, 3);
+        var next = Math.Clamp((int)((width - 51) / cardWidth), 1, 3);
         if (GridColumns != next) GridColumns = next;
     }
 
@@ -290,8 +290,8 @@ public partial class AppsView : UserControl
             + Width(new ToggleButton { Style = Named("CardPinToggleStyle"), Content = new Border { Width = 15 } }) + 4
             + Width(new Button { Style = Named("CardActionButtonStyle"), Content = Row(19, new TextBlock { Text = Strings.ReportShort, FontSize = 12.5, FontWeight = FontWeights.SemiBold }) }) + 4
             + Width(new Button { Style = Named("CardActionButtonStyle"), Content = new Border { Width = 16 } });
-        // The card's padding, border and margin, and a pixel for rounding.
-        return Math.Ceiling(Math.Max(top, buttons)) + 24 + 2 + 14 + 1;
+        // The card's padding, border and margin.
+        return Math.Ceiling(Math.Max(top, buttons)) + 24 + 2 + 14;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();

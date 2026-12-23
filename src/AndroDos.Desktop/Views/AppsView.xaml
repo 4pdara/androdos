@@ -407,9 +407,9 @@
                   <Path Data="{StaticResource IconLookIcons}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
                 </RadioButton>
-              </Grid>
+              </StackPanel>
             </Border>
-          </StackPanel>
+          </Grid>
 
           <!-- 5 Status Filter Chips with live counts -->
           <WrapPanel x:Name="FilterChipsPanel" Orientation="Horizontal" VerticalAlignment="Center">
