@@ -140,13 +140,17 @@ public static partial class AppUse
 
 public static class AppSizes
 {
-    /// <summary>What an app takes on the disk: its APK, its splits and its data folder. Null when that is not known.
+    /// <summary>What an app takes on the disk: its APK, its splits and its data folder. The engine gives the APKs a second
+    /// name in the data folder, which takes nothing more (<see cref="Data"/>). Null when that is not known.
     /// Reads the whole data folder: never on the thread of the window.</summary>
     public static long? Total(AppPaths paths, ManagedApp app)
     {
-        try { return (app.Splits ?? []).Prepend(app.Sha256).Distinct().Sum(x => new FileInfo(paths.Apk(x)).Length) + Folder(paths.Data(app)); }
+        try { return (app.Splits ?? []).Prepend(app.Sha256).Distinct().Sum(x => new FileInfo(paths.Apk(x)).Length) + Data(paths.Data(app)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
     }
+
+    /// <summary>The app's data folder without first\app, its /data/app: that holds the installed APKs, not data.</summary>
+    public static long Data(string folder, int maxFiles = int.MaxValue) => Math.Max(0, Folder(folder, maxFiles) - Folder(Path.Combine(folder, "first", "app"), maxFiles));
 
     /// <summary>The files of a folder and everything under it; not what links in it lead to, nor what may not be read.</summary>
     public static long Folder(string path, int maxFiles = int.MaxValue)

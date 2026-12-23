@@ -1541,6 +1541,9 @@ Test("last use from the launch logs' names, and an app's size with its splits an
     File.WriteAllBytes(Path.Combine(deep, "one"), new byte[30]);
     File.WriteAllBytes(Path.Combine(deep, ".hidden"), new byte[4]);
     Assert(AppSizes.Total(paths, app) == 1234 && AppSizes.Folder(deep, 1) is 30 or 4);
+    var placed = Directory.CreateDirectory(Path.Combine(paths.Data(app), "first", "app", a)).FullName;
+    File.WriteAllBytes(Path.Combine(placed, "base.apk"), new byte[1000]);
+    Assert(AppSizes.Total(paths, app) == 1234, "the APK's second name in the data folder");
     // What a link leads to is not the app's.
     if (!OperatingSystem.IsWindows())
     {

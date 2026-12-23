@@ -504,7 +504,10 @@ def main():
     system = native / 'runtime/system'
     user_files = Path(tempfile.mkdtemp(prefix='AndroDos user files '))
     target = user_files / SAVED_NAME
-    root = Path(tempfile.gettempdir()) / 'AndroDos app patterns שלום'
+    library = Path(tempfile.gettempdir()) / 'AndroDos app patterns שלום'
+    root = library / 'data'  # with the APK in apks\\, as the manager keeps them
+    stored = library / 'apks' / (row['sha256'] + '.apk')
+    placed = root / APP_ID / 'first/app' / APP_ID / 'base.apk'
     profile = 'AndroDos.App.' + APP_ID
     files = root / APP_ID / 'first/user/0' / APP_ID / 'files'
     failures = []
@@ -520,8 +523,11 @@ def main():
     ui, dialogs = tests.ProductRunUser(), pick.Dialogs()
     proc = None
     shutil.rmtree(downloads_folder() / 'AndroDos' / APP_ID, ignore_errors=True)  # of an earlier run of this script
-    shutil.rmtree(root, ignore_errors=True)
+    shutil.rmtree(library, ignore_errors=True)
     tests.delete_app_profile(profile)
+    stored.parent.mkdir(parents=True)
+    shutil.copy(apk, stored)
+    apk = stored
     try:
         result['system_font_files'] = tests.stage_system_fonts(system, font_apk)
         result['angle'] = app_run.stage_angle(Path(a.angle).resolve(), native / 'runtime')
@@ -647,7 +653,14 @@ def main():
             (out / 'second.stderr.log').write_text(second_output.get('stderr', ''), encoding='utf-8')
         need('ANDRODOS_APP_KILLED_ITSELF signal=9' in second_output.get('stderr', ''), 'the app did not end its own process')
         need(result['reopened'] and second.returncode == 0, 'run again at once: opened %r exit %r' % (result['reopened'], second.returncode))
+        # One file on the disk under two names, as a phone keeps one APK of an app; a full copy that an engine before
+        # 0.2.0.11 left is replaced by it at the next run.
+        same = result['one_apk'] = {'first': placed.is_file() and os.path.samefile(placed, stored)}
+        placed.unlink(missing_ok=True)
+        shutil.copy(stored, placed)
         devices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
+        same.update(after_a_copy=placed.is_file() and os.path.samefile(placed, stored), names=os.stat(stored).st_nlink, unchanged=sha(stored) == row['sha256'])
+        need(same['first'] and same['after_a_copy'] and same['unchanged'], 'the APK is on the disk twice, or changed: %r' % same)
         notices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         clips_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         stderr = output.get('stderr', '')
@@ -656,6 +669,7 @@ def main():
         except ValueError:
             proof = {}
         result['exit'] = proc.returncode
+        need('ANDRODOS_APP_APKS_SHARED=1 of 1' in stderr, 'the engine copied the APK')
         need(proc.returncode == 0 and proof.get('passed') is True and proof.get('appcontainer') == 1, 'run failed: exit %r' % proc.returncode)
         lines = [l[l.index('ANDRODOS_DESKTOP'):][:200] for l in stderr.splitlines() if 'ANDRODOS_DESKTOP' in l]
         result['desktop_lines'] = lines
@@ -686,7 +700,7 @@ def main():
         for name in ['libEGL.dll', 'libGLESv2.dll']:  # the next gates run without them
             (native / 'runtime' / name).unlink(missing_ok=True)
         tests.delete_app_profile(profile)
-        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(library, ignore_errors=True)
         shutil.rmtree(system, ignore_errors=True)
         shutil.rmtree(user_files, ignore_errors=True)
         save()

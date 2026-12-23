@@ -1941,6 +1941,35 @@ static std::vector<std::pair<fs::path, std::wstring>> app_apks(const std::wstrin
 }
 #endif
 
+#if !defined(ANDRODOS_ARM64)
+// The library's own copy of an installed APK is the one the app reads, as a
+// phone keeps one (/data/app/<id>/base.apk): the file the manager stores at
+// ROOT\apks\<sha256>.apk, with the apps' data in ROOT\data, gets a second name
+// (a hard link) in the app's /data/app, and the app may read it. Only for that
+// folder: the permissions belong to the file, so an APK from anywhere else is
+// copied and stays as it is. False: nothing was placed (the volume has no hard
+// links, the file is elsewhere), and the caller copies.
+static bool place_library_apk(const fs::path& from, const fs::path& placed, const fs::path& data_root, const std::wstring& user, const std::wstring& sid) {
+    const auto name = from.filename().wstring();
+    if (name.size() != 68 || name.compare(64, 4, L".apk") != 0 ||
+        !std::all_of(name.begin(), name.begin() + 64, [](wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f'); })) return false;
+    std::error_code error;
+    const auto library = fs::absolute(data_root).parent_path() / L"apks";
+    if (!fs::equivalent(from.parent_path(), library, error) || error) return false;
+    {
+        Handle file(CreateFileW(from.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!file || !GetFileInformationByHandle(file.get(), &info) || (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) return false;
+        const auto size = static_cast<uint64_t>(info.nFileSizeHigh) << 32 | info.nFileSizeLow;
+        if (size < 64 || size > 512ull * 1024 * 1024) return false;  // the copy says what is wrong
+    }
+    if (!CreateHardLinkW(placed.c_str(), from.c_str(), nullptr)) return false;
+    try { set_acl(placed, user, {sid}, false, false); }
+    catch (const std::exception&) { fs::remove(placed, error); return false; }
+    return true;
+}
+#endif
+
 bool valid_window_mode(const std::wstring& mode) {
     return mode == L"auto" || mode == L"phone" || mode == L"tablet" || mode == L"regular" || mode == L"fullscreen";
 }
@@ -2406,16 +2435,20 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
         return choice;
     });
     // The APKs at their guest paths, read-only (/data/app/<id>/base.apk, and
-    // split_*.apk beside it). With no base.apk, the first APK is the class
+    // split_*.apk beside it): the library's own files under these names
+    // (place_library_apk), or copies. With no base.apk, the first APK is the class
     // path's: the original PackageManager refuses such a set before any app
     // code runs.
     const auto copying = start_times->now();
+    size_t linked = 0;
     for (const auto& [from, name] : apks) {
         const auto placed = installed / app_id / name;
+        if (place_library_apk(from, placed, data_root, user, sid)) { ++linked; continue; }
         stage_palette_component(from, placed, from == apks.front().first ? "app APK" : "split APK", 512 * 1024 * 1024);
         set_acl(placed, user, {sid}, false, false);
     }
     start_times->stage("apks", start_times->now() - copying);
+    std::cerr << "ANDRODOS_APP_APKS_SHARED=" << linked << " of " << apks.size() << "\n";
     if (apks.size() > 1) std::cerr << "ANDRODOS_APP_APKS=" << apks.size() << "\n";
     // The class path's APK: the app's first, or for a system user its main
     // package's, installed from /system (HostActivityLauncher).

@@ -139,7 +139,7 @@ public partial class AppDetailsView : UserControl
                 _ => 0
             };
 
-            var dataBytes = FormatHelper.GetDirectorySizeBytes(currentDataPath);
+            var dataBytes = AppSizes.Data(currentDataPath, 5000);
             DataFolderLabel.Text = $"תיקיית נתוני האפליקציה ({apkSize} APK • {FormatHelper.FormatBytes(dataBytes)} נתונים מקומיים)";
             DataFolderPathText.Text = currentDataPath;
 
@@ -328,7 +328,7 @@ public partial class AppDetailsView : UserControl
     public void RefreshDataUsage()
     {
         if (currentApp is null || string.IsNullOrWhiteSpace(currentDataPath)) return;
-        var dataBytes = FormatHelper.GetDirectorySizeBytes(currentDataPath);
+        var dataBytes = AppSizes.Data(currentDataPath, 5000);
         DataFolderLabel.Text = $"תיקיית נתוני האפליקציה ({SizeMeta.Text} APK • {FormatHelper.FormatBytes(dataBytes)} נתונים מקומיים)";
     }
 

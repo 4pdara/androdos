@@ -295,6 +295,11 @@ those runs this section read "implemented, not yet qualified on Windows".
   relative `ANDROID_DATA`/`ANDROID_ROOT` behind `Environment`'s directories,
   and the `USERPROFILE`/`LOCALAPPDATA`/`APPDATA`/`TEMP` variables the engine
   passes to the app process; closed by the next item.
+- One APK on the disk, as on a phone: when the APK is the library's own file
+  (`ROOT\apks\<sha256>.apk` with `ROOT\data` as the data root), `base.apk` and
+  each split are hard links to it, and the app gets read access to that file
+  (`place_library_apk`, sandbox.cpp). Any other APK is copied. The run log has
+  `ANDRODOS_APP_APKS_SHARED=<linked> of <all>`.
 - **Host environment (2026-12-09, merged at a0216a3).** The fixture's first
   run of `HostEnvProbe` on the old engine (run 48275594864) showed what an
   app could learn: `System.getenv()` held `USERPROFILE`, `APPDATA`,
