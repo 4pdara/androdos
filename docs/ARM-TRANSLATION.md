@@ -1,9 +1,12 @@
 # ARM apps on x64
 
 Status, 23 December 2026: **built (stage 1 and most of stage 2)**. On Windows
-Server 2022 and 2025 (run 51243746788) the ARM gate passed, and the seven
-ARM-only apps of the matrix opened and drew; five passed all their steps. The
-matrix is not green yet (docs/CODEX-HANDOFF.md). What is in the engine: "As built" below. The
+Server 2022 and 2025 (run 51251449856) the ARM gate and the regression list of
+seven ARM-only apps passed, drawn by the CPU and by the GPU path. Of all 11 ARM
+apps tried in that run: Hoop Draw also passed; Open Surge missed one step once
+(CPU, windows-2025) and passed in the other seven of its eight runs; MuPDF
+failed its GPU pass on windows-2025; Flauth opens no window and Helio stays
+blank on both hosts. What is in the engine: "As built" below. The
 recommendation and the prototype's numbers before it are of 22 December.
 Owner decision (docs/CODEX-HANDOFF.md): the final version includes apps whose
 native libraries are ARM only.
