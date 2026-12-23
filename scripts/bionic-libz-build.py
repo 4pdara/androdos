@@ -81,10 +81,11 @@ def main():
     p.add_argument('--work',required=True,help='Scratch directory for sources and objects (keep it outside uploaded directories)')
     p.add_argument('--ndk',help='NDK root; default: the pinned revision (lock toolchain.ndk_revision) under $ANDROID_HOME/ndk')
     p.add_argument('--api',type=int,default=36,help='API level of the NDK stubs and crt objects linked: Android 16\'s (the compiler targets the future level 10000, as Soong does for platform modules)')
-    p.add_argument('--jobs',type=int,default=os.cpu_count() or 2);a=p.parse_args()
+    p.add_argument('--arch',choices=sorted(build.ARCHES),default='x86_64')
+    p.add_argument('--jobs',type=int,default=os.cpu_count() or 2);a=p.parse_args();target=build.use_arch(a.arch)
     out=Path(a.output).resolve();require(not out.exists() or not any(out.iterdir()),'Output directory must be empty');out.mkdir(parents=True,exist_ok=True)
     work=Path(a.work).resolve();require(not work.exists(),'Work directory exists: '+str(work))
-    report={'built':False,'lock':str(LOCK.relative_to(ROOT)),'lock_sha256':sha(LOCK),'target':'x86_64-linux-android%d'%FUTURE_API,'link_api':a.api}
+    report={'built':False,'lock':str(LOCK.relative_to(ROOT)),'lock_sha256':sha(LOCK),'target':'%s%d'%(target['triple'],FUTURE_API),'link_api':a.api}
     def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     try:
         # 1. Pinned sources, verified by tree hash before anything reads them.
@@ -99,6 +100,7 @@ def main():
             require(key not in lp,'Unexpected libz property for android_x86_64: '+key)
         require(lp.get('stl')=='none' and lp.get('afdo') is True,'Unexpected libz stl/afdo')
         # afdo: the fdo_profile "libz" has an arm64 profile only: the x86_64 build gets afdo's flags, no profile.
+        # The arm64 build leaves the profile out too (it only steers inlining and layout on real cores), and says so.
         _,pgo=build.parse_blueprint((src/'toolchain/pgo-profiles/sampling/Android.bp').read_text())
         profile=[m for k,m in pgo if k=='fdo_profile' and m.get('name')=='libz'];require(len(profile)==1,'No fdo_profile libz')
         require('profile' not in profile[0] and set(profile[0].get('arch',{}))=={'arm64'},'An AutoFDO profile applies to x86_64 libz: '+json.dumps(profile[0]))
@@ -110,7 +112,7 @@ def main():
         require('target += strconv.Itoa(android.FutureApiLevelInt)' in (src/'build/soong/cc/compiler.go').read_text(),'Soong\'s platform target API not found')
         tc=build.ndk_toolchain(a.ndk,lock,a.api,FUTURE_API);report['compiler']=tc['report']
         report['blueprint']={'files':['external/zlib/Android.bp','bionic/libc/Android.bp','toolchain/pgo-profiles/sampling/Android.bp'],
-                             'modules':None,'unresolved_defaults':[],'afdo_profile':{'fdo_profile':'libz','arch':sorted(profile[0].get('arch',{})),'x86_64_profile':None},
+                             'modules':None,'unresolved_defaults':[],'afdo_profile':{'fdo_profile':'libz','arch':sorted(profile[0].get('arch',{})),'x86_64_profile':None,'omitted':None if a.arch=='x86_64' else profile[0]['arch'][a.arch]},
                              'bionic_toolchain':crt,'version_script':None}
         report['soong_flags']=dict(build.SOONG_FLAGS_NOTE,omitted_debug_only=[],implicit=[{'flag':x,'pinned_source':w,'reason':r} for x,w,r in implicit],afdo_local_cflags=AFDO_COMPILE,afdo_local_ldflags=AFDO_LINK)
         objects,report['blueprint']['modules'],report['compile_commands']=build.compile_modules([libz],src,work,f,tc,a.jobs,AFDO_COMPILE)
@@ -146,8 +148,8 @@ def main():
         report['headers']=[{'file':'include/'+h,'sha256':sha(out/'include'/h)} for h in ('zlib.h','zconf.h')]
         report['licenses']=[dict(lock['licenses'][0],file='licenses/zlib-LICENSE',sha256=sha(lic/'zlib-LICENSE'))]
         # The pinned output: a deliberate change of source, flags or NDK updates it.
-        report['output_pinned']=report['output']['sha256']==lock['output']['sha256'] and report['output']['bytes']==lock['output']['bytes']
-        require(report['output_pinned'],'libz.so %s (%d bytes) is not the pinned %s'%(report['output']['sha256'],report['output']['bytes'],lock['output']['sha256']))
+        report['output_pinned']={k:report['output'][k] for k in ('sha256','bytes')}=={k:build.pinned_output(lock)[k] for k in ('sha256','bytes')}
+        require(report['output_pinned'],'libz.so %s (%d bytes) is not the pinned %s'%(report['output']['sha256'],report['output']['bytes'],build.pinned_output(lock)['sha256']))
         report['built']=True
     except BaseException as e:report['error']=str(e)[-8000:];raise
     finally:save()

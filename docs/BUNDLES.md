@@ -35,9 +35,9 @@ metadata: the base is the APK whose manifest has no `split` attribute.
 2. The manifests give each APK's split name. Exactly one base, each split
    name once.
 3. Splits chosen for this PC, per module (the base and each feature):
-   - ABI: `x86_64`, else `x86`; a module whose ABI splits are all ARM is
-     refused, and so is a chosen set whose native code (`lib/<abi>/`) has no
-     x86_64 or x86.
+   - ABI: `x86_64`; when a module has none, `arm64_v8a` for the whole app, if
+     the engine translates it ([ARM-TRANSLATION.md](ARM-TRANSLATION.md)).
+     Splits and native code (`lib/<abi>/`) for 32-bit only are refused.
    - Density: the bucket nearest the density the engine gives apps on this
      PC (ldpi 120 ... xxxhdpi 640; a tie goes to the higher one): 160 x the
      primary monitor's effective DPI / 96, where the engine opens an app's
@@ -76,7 +76,7 @@ chosen splits with their role, skipped splits) without importing.
 | Not a ZIP, or encrypted entries | Newer APKMirror `.apkm` files are encrypted for APKMirror's own installer. The message says to open the file with the APKMirror Installer, or to download the app as a plain APK or an unencrypted bundle. |
 | No base / two bases / a split twice | Not a complete split set. |
 | Other package, other signer, other versionCode | Every part must come from the same app build and key. |
-| No x86_64 native code (ARM or 32-bit x86 only) | AndroDos runs x86_64 code, does not run 32-bit code and does not translate ARM. Single APKs too. |
+| Native code for neither x86_64 nor arm64-v8a | AndroDos runs x86_64 code, translates arm64-v8a code and does not run 32-bit code. Single APKs too. An engine without the translator refuses arm64-v8a as well. |
 | OBB expansion files (`Android/obb/...` or `expansions` in `manifest.json`) | Expansion files are not supported yet. |
 | A chosen part that does not verify | Same rule as a single APK. |
 | Structure (unsafe or duplicate names, no manifest) / size | As for a single APK. |
@@ -92,7 +92,7 @@ showing the signature message for every refusal.
 ## Tests
 
 - `tests/AndroDos.Tests`: split choice (ABI, density, languages, features,
-  orphan configuration splits, ARM refusal), `.apks` (SAI and bundletool
+  orphan configuration splits, ARM with and without the translator), `.apks` (SAI and bundletool
   layouts), `.apkm` and `.xapk` with their metadata, every refusal above,
   library round-trip (stored parts, catalog reload, `--split` arguments,
   changed split blocked before launch, updates), old catalogs, case-distinct
@@ -112,7 +112,6 @@ showing the signature message for every refusal.
 ## Limits
 
 - OBB expansion files are refused (not placed under the app's data).
-- No arm64 translation; ARM-only bundles are refused.
 - Encrypted APKMirror files cannot be opened.
 - The pinned gate's artifacts expire (the signed fixture on 27 December
   2026, the owner test bundle with the split fixture on 19 January 2027); a

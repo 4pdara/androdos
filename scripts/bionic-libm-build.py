@@ -25,6 +25,18 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 LOCK=ROOT/'art/framework/bionic-libm-inputs.lock.json'
 ARCH='x86_64'
+# --arch arm64: the same modules for apps whose native libraries are arm64-v8a only
+# (docs/ARM-TRANSLATION.md): Soong's generic arm64 device (arch variant armv8-a), its own pinned outputs.
+ARCHES={
+    'x86_64':{'triple':'x86_64-linux-android','soong':'x86_64','variant':'','machine':['-m64'],'elf':'X86-64','relocation':'R_X86_64_','runtime':'x86_64',
+              'loader':['NONE','RELATIVE','64','GLOB_DAT','JUMP_SLOT']},
+    'arm64':{'triple':'aarch64-linux-android','soong':'arm64','variant':'armv8-a','machine':[],'elf':'AArch64','relocation':'R_AARCH64_','runtime':'aarch64',
+             'loader':['NONE','RELATIVE','ABS64','GLOB_DAT','JUMP_SLOT']}}
+def use_arch(name):
+    """Selects the architecture for every step of this module; returns its table."""
+    global ARCH,LOADER_RELOCATIONS
+    ARCH=name;LOADER_RELOCATIONS={ARCHES[name]['relocation']+r for r in ARCHES[name]['loader']};return ARCHES[name]
+def pinned_output(lock,key='output'):return lock[key if ARCH=='x86_64' else key+'_'+ARCH]
 # Google's prebuilt x86_64 libm.so (android-16 system image), for comparison only.
 EXPECTED={'exported_symbols':286,'imports':['__cxa_finalize','__stack_chk_fail','isnanf','ldexp','memset']}
 LOADER_RELOCATIONS={'R_X86_64_NONE','R_X86_64_RELATIVE','R_X86_64_64','R_X86_64_GLOB_DAT','R_X86_64_JUMP_SLOT'}
@@ -195,14 +207,14 @@ def soong_flags(src,implicit,debug=False):
     flag must occur literally in the pinned Soong file that adds it.  debug keeps the debug-info flags and
     Soong's default -g (CommonGlobalCflags, CLANG_DEFAULT_DEBUG_LEVEL unset), for modules whose code
     generation depends on debug info (afdo's flow-sensitive discriminators)."""
-    g=(src/'build/soong/cc/config/global.go').read_text();x=(src/'build/soong/cc/config/x86_64_device.go').read_text()
+    g=(src/'build/soong/cc/config/global.go').read_text();t=ARCHES[ARCH];x=(src/('build/soong/cc/config/%s_device.go'%t['soong'])).read_text()
     for flag,where,_ in implicit:require('"'+flag in (src/where).read_text(),'Implicit Soong flag not found in pinned source: '+flag)
     f={'cstd':re.search(r'CStdVersion\s*=\s*"([^"]+)"',g).group(1),'cppstd':re.search(r'CppStdVersion\s*=\s*"([^"]+)"',g).group(1),
        'common':[v for v in go_list(g,'commonGlobalCflags') if debug or v not in DEBUG_ONLY]+['-ftrivial-auto-var-init=zero']+(['-g'] if debug else []),
-       'device':go_list(g,'deviceGlobalCflags'),'x64':go_list(x,'x86_64Cflags')+['-D__BIONIC_DEPRECATED_PAGE_SIZE_MACRO'],
-       'arch_variant':go_map_entry(x,'x86_64ArchVariantCflags',''),'no_override':go_list(g,'noOverrideGlobalCflags'),
+       'device':go_list(g,'deviceGlobalCflags'),'x64':go_list(x,t['soong']+'Cflags')+['-D__BIONIC_DEPRECATED_PAGE_SIZE_MACRO'],
+       'arch_variant':go_map_entry(x,t['soong']+'ArchVariantCflags',t['variant']),'no_override':go_list(g,'noOverrideGlobalCflags'),
        'external':go_list(g,'extraExternalCflags'),'no_override_external':go_list(g,'noOverrideExternalGlobalCflags')}
-    ld=go_list(g,'deviceGlobalLdflags')+go_list(g,'commonGlobalLldflags')+go_list(x,'x86_64Ldflags')+['-Wl,-z,max-page-size=4096']
+    ld=go_list(g,'deviceGlobalLdflags')+go_list(g,'commonGlobalLldflags')+go_list(x,t['soong']+'Ldflags')+['-Wl,-z,max-page-size=4096']
     f['ld_global']=[v for v in ld if v!='-fuse-ld=lld']+['-fuse-ld=lld'];f['debug']=debug
     return f
 SOONG_FLAGS_NOTE={'source':'build/soong cc/config/global.go and x86_64_device.go (pinned)','omitted_debug_only':sorted(DEBUG_ONLY),
@@ -215,9 +227,9 @@ def ndk_toolchain(explicit,lock,api,compile_api=None):
     compile_api, when given, is the API level of the compiler's target triple (Soong compiles platform
     modules for android10000, the future API level); api picks the NDK stubs and crt objects."""
     ndk=ndk_root(explicit,lock['toolchain']['ndk_revision']);bins=ndk/'toolchains/llvm/prebuilt/linux-x86_64';sysroot=bins/'sysroot'
-    tc={'ndk':ndk,'clang':bins/'bin/clang','clangxx':bins/'bin/clang++','sysroot':sysroot,'libdir':sysroot/'usr/lib/x86_64-linux-android'/str(api),
-        'readelf':bins/'bin/llvm-readelf','strip':bins/'bin/llvm-strip','target':'--target=x86_64-linux-android%d'%api}
-    tc['compile_target']='--target=x86_64-linux-android%d'%(compile_api or api)
+    tc={'ndk':ndk,'clang':bins/'bin/clang','clangxx':bins/'bin/clang++','sysroot':sysroot,'libdir':sysroot/'usr/lib'/ARCHES[ARCH]['triple']/str(api),
+        'readelf':bins/'bin/llvm-readelf','strip':bins/'bin/llvm-strip','target':'--target=%s%d'%(ARCHES[ARCH]['triple'],api)}
+    tc['compile_target']='--target=%s%d'%(ARCHES[ARCH]['triple'],compile_api or api)
     require(tc['libdir'].is_dir(),'NDK lacks API %d libraries'%api)
     props=(ndk/'source.properties').read_text() if (ndk/'source.properties').exists() else ''
     tc['builtins']=Path(run([tc['clang'],tc['target'],'--rtlib=compiler-rt','-print-libgcc-file-name']).strip());require(tc['builtins'].is_file(),'compiler-rt builtins missing')
@@ -232,7 +244,7 @@ def compile_modules(resolved,src,work,f,tc,jobs_count,local_cflags=()):
     language standard, then the no-override flags. Returns (objects, module entries, commands)."""
     # Soong compiles platform code with -nostdlibinc and bionic's own headers; with the NDK the sysroot
     # supplies those libc headers, and -nostdinc++ keeps libc++ out exactly like stl: "none".
-    toolchain=[tc['compile_target'],'--sysroot='+str(tc['sysroot']),'-m64']+f['arch_variant']+f['x64']
+    toolchain=[tc['compile_target'],'--sysroot='+str(tc['sysroot'])]+ARCHES[ARCH]['machine']+f['arch_variant']+f['x64']
     objects=[];jobs=[];modules=[]
     for m in resolved:
         mp=m['properties'];mdir=src/m['module_dir'];third_party=m['module_dir'].startswith('external/')
@@ -270,7 +282,7 @@ def inspect_library(final,readelf,out):
     exports with their version nodes, imports and relocation types."""
     dyn=run([readelf,'--dynamic','-W',final]);syms=run([readelf,'--dyn-syms','-W',final]);relocs=run([readelf,'--relocs','-W',final])
     hdr=run([readelf,'--file-header','-W',final]);(out/'readelf.txt').write_text(hdr+dyn+syms+relocs)
-    require('X86-64' in hdr and 'ELF64' in hdr and 'DYN' in hdr,'Unexpected ELF header')
+    require(ARCHES[ARCH]['elf'] in hdr and 'ELF64' in hdr and 'DYN' in hdr,'Unexpected ELF header')
     tags=sorted(set(re.findall(r'^\s*0x[0-9a-f]+\s+\(([A-Za-z0-9_]+)\)',dyn,re.M)))
     exported=set();imported=set();versions={}
     for line in syms.splitlines():
@@ -279,9 +291,9 @@ def inspect_library(final,readelf,out):
         name=f[7];base=name.split('@')[0]
         if f[6]=='UND':imported.add(base)
         else:exported.add(base);versions[base]=name[len(base):].lstrip('@')
-    types=set(re.findall(r'\b(R_X86_64_[A-Z0-9_]+)\b',relocs))
+    types=set(re.findall(r'\b('+ARCHES[ARCH]['relocation']+r'[A-Z0-9_]+)\b',relocs))
     relr='RELR' in tags or 'ANDROID_RELR' in tags or 'RELRSZ' in tags or '.relr.dyn' in relocs
-    if relr:types.add('R_X86_64_RELATIVE')  # RELR encodes only relative relocations
+    if relr:types.add(ARCHES[ARCH]['relocation']+'RELATIVE')  # RELR encodes only relative relocations
     types=sorted(types)
     require('TEXTREL' not in tags,'Text relocations present')
     return {'needed':re.findall(r'\(NEEDED\)\s+Shared library: \[([^\]]+)\]',dyn),'soname':re.findall(r'\(SONAME\)\s+Library soname: \[([^\]]+)\]',dyn),
@@ -294,10 +306,11 @@ def main():
     p.add_argument('--ndk',help='NDK root; default: the pinned revision (lock toolchain.ndk_revision) under $ANDROID_HOME/ndk')
     p.add_argument('--api',type=int,default=26,help='Minimum API level (LIBC_O, introduced=26, is the newest libm version node)')
     p.add_argument('--work',help='Scratch directory for sources and objects; default: <output>-work')
-    p.add_argument('--jobs',type=int,default=os.cpu_count() or 2);a=p.parse_args()
+    p.add_argument('--arch',choices=sorted(ARCHES),default='x86_64')
+    p.add_argument('--jobs',type=int,default=os.cpu_count() or 2);a=p.parse_args();use_arch(a.arch)
     out=Path(a.output).resolve();require(not out.exists() or not any(out.iterdir()),'Output directory must be empty');out.mkdir(parents=True,exist_ok=True)
     work=Path(a.work).resolve() if a.work else out.with_name(out.name+'-work');require(not work.exists(),'Work directory exists: '+str(work))
-    report={'built':False,'lock':str(LOCK.relative_to(ROOT)),'lock_sha256':sha(LOCK),'target':'x86_64-linux-android%d'%a.api}
+    report={'built':False,'lock':str(LOCK.relative_to(ROOT)),'lock_sha256':sha(LOCK),'target':'%s%d'%(ARCHES[ARCH]['triple'],a.api)}
     def save():(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     try:
         # 1. Pinned sources, verified by tree hash before anything reads them.
@@ -359,8 +372,8 @@ def main():
             shutil.copyfile(src/path,lic/name)
         report['licenses']=[dict(x,file='licenses/'+n,sha256=sha(lic/n)) for x,n in zip(lock['licenses'],('bionic-libm-NOTICE','arm-optimized-routines-LICENSE'))]
         # The pinned output: a deliberate change of source, flags or NDK updates it.
-        report['output_pinned']=report['output']['sha256']==lock['output']['sha256'] and report['output']['bytes']==lock['output']['bytes']
-        require(report['output_pinned'],'libm.so %s is not the pinned %s'%(report['output']['sha256'],lock['output']['sha256']))
+        report['output_pinned']={k:report['output'][k] for k in ('sha256','bytes')}=={k:pinned_output(lock)[k] for k in ('sha256','bytes')}
+        require(report['output_pinned'],'libm.so %s is not the pinned %s'%(report['output'],pinned_output(lock)))
         report['built']=True
     except BaseException as e:report['error']=str(e)[-8000:];raise
     finally:save()

@@ -1308,10 +1308,13 @@ claims execution, signature authenticity or application support. A missing
 variant can be optional; a present variant still needs compatible dependencies,
 JNI, TLS and OS services. Native payloads can also be loaded outside `lib/`.
 
-There is currently **no ARM-to-x64 instruction translator** in the engine.
-Executing ARM-only code on an x64 CPU therefore needs a translation solution
-integrated with the engine's ABI, syscall, TLS, JNI and exception handling.
-Porting the host engine to Windows ARM64 does not solve this x64 requirement.
+Since 23 December 2026 the engine has an ARM translator
+([ARM-TRANSLATION.md](ARM-TRANSLATION.md)): an app whose native code is
+arm64-v8a only runs through it. 32-bit ARM code does not run. The matrix has
+three kinds for it (`app-matrix-windows.yml`): `arm64`, the ARM-only apps that
+must work (`art/framework/app-arm64.lock.json`); `arm64-all`, its other apps;
+`arm64-compare`, the apps of the main list that have both ABIs, each by its
+x86_64 and by its arm64 code. The results above are from before the translator.
 
 ## Google qualification
 

@@ -43,6 +43,7 @@
 #include "guest_proc.h"
 #include "bionic_runtime.hpp"
 #include "app_uid.h"
+#include "guest_arm64.hpp"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 #include "system_properties.hpp"
@@ -135,6 +136,7 @@ adr_bionic_switch_stack:
     ud2
 )");
 
+extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t size) noexcept;  // app_native.cpp
 namespace adr_bionic {
 namespace {
 // ------------------------------------------------------------------ logging
@@ -485,8 +487,25 @@ int64_t install_slot(const Slot& s,bool cloexec) {
     }
     return -kEMFILE;
 }
+// The working directory of the app's native code: "/" as in an app process, or what chdir set.
+// Java's own is the property user.dir, which stays "/" on Android too.
+std::mutex g_cwd_lock;
+std::string g_cwd;  // empty: "/"
+std::string working_directory(){std::lock_guard<std::mutex> guard(g_cwd_lock);return g_cwd;}
+// "/a/b/../c/./d" as "/a/c/d": what getcwd returns.
+std::string normal_path(const std::string& path) {
+    std::vector<std::string> parts;
+    for(size_t at=0;at<path.size();) {
+        const size_t end=std::min(path.find('/',at),path.size());const std::string part=path.substr(at,end-at);at=end+1;
+        if(part.empty() || part==".")continue;
+        if(part==".."){if(!parts.empty())parts.pop_back();continue;}
+        parts.push_back(part);
+    }
+    std::string out;for(const auto& part:parts)out+="/"+part;
+    return out;
+}
 // A guest path: absolute, relative to a directory descriptor, or relative to
-// the working directory "/". A relative name with AT_FDCWD stays relative
+// the working directory. In "/" a relative name with AT_FDCWD stays relative
 // here; host_name resolves it from "/", as libcore's files and the subset's
 // open() do, so native code reaches the same files as Java.
 int64_t guest_name(int64_t dirfd,const char* path,std::string& guest) {
@@ -495,7 +514,8 @@ int64_t guest_name(int64_t dirfd,const char* path,std::string& guest) {
     // The kernel reads dirfd as an int: libc passes AT_FDCWD in a 32-bit
     // register, so the upper half of the 64-bit argument is zero.
     dirfd=static_cast<int32_t>(dirfd);
-    if(path[0]=='/' || dirfd==kATFdcwd)guest=path;
+    if(path[0]=='/')guest=path;
+    else if(dirfd==kATFdcwd){const std::string cwd=working_directory();guest=cwd.empty()?path:cwd+"/"+path;}
     else {
         Slot s=slot_of(dirfd);if(!valid(s))return -kEBADF;
         if(!s.file || !s.file->directory)return -kENOTDIR;
@@ -559,9 +579,9 @@ LinuxTimespec monotonic() {
     LARGE_INTEGER c;QueryPerformanceCounter(&c);
     return {c.QuadPart/frequency,static_cast<int64_t>((c.QuadPart%frequency)*1000000000/frequency)};
 }
-LinuxTimespec cpu_time(bool thread) {
+LinuxTimespec cpu_time(bool thread,HANDLE which=GetCurrentThread()) {
     FILETIME a,b,k,u;
-    const BOOL ok=thread?GetThreadTimes(GetCurrentThread(),&a,&b,&k,&u):GetProcessTimes(GetCurrentProcess(),&a,&b,&k,&u);
+    const BOOL ok=thread?GetThreadTimes(which,&a,&b,&k,&u):GetProcessTimes(GetCurrentProcess(),&a,&b,&k,&u);
     if(!ok)return {0,0};
     const uint64_t t=((static_cast<uint64_t>(k.dwHighDateTime)<<32)|k.dwLowDateTime)+((static_cast<uint64_t>(u.dwHighDateTime)<<32)|u.dwLowDateTime);
     return {static_cast<int64_t>(t/10000000),static_cast<int64_t>((t%10000000)*100)};
@@ -572,8 +592,18 @@ int64_t clock_now(int64_t clock,LinuxTimespec& ts) {
     case 1:case 4:case 6:case 7:case 8:case 9:ts=monotonic();return 0;  // MONOTONIC(_RAW/_COARSE), BOOTTIME(_ALARM), REALTIME_ALARM uses realtime
     case 2:ts=cpu_time(false);return 0;                                  // PROCESS_CPUTIME_ID
     case 3:ts=cpu_time(true);return 0;                                   // THREAD_CPUTIME_ID
-    default:return -kEINVAL;
+    default:break;
     }
+    // pthread_getcpuclockid, clock_getcpuclockid: ~id << 3, bit 2 for a thread, then which time (2: all of it).
+    clock=static_cast<int32_t>(clock);if(clock>=0 || (clock&3)==3)return -kEINVAL;
+    const auto id=static_cast<DWORD>(~(clock>>3));
+    if(!(clock&4)){if(id && id!=GetCurrentProcessId())return -kEINVAL;ts=cpu_time(false);return 0;}
+    if(!id || id==GetCurrentThreadId()){ts=cpu_time(true);return 0;}
+    const HANDLE thread=OpenThread(THREAD_QUERY_LIMITED_INFORMATION,FALSE,id);
+    const bool ours=thread && GetProcessIdOfThread(thread)==GetCurrentProcessId();
+    if(ours)ts=cpu_time(true,thread);
+    if(thread)CloseHandle(thread);
+    return ours?0:-kEINVAL;
 }
 int64_t to_ns(const LinuxTimespec& t){return t.sec*1000000000LL+t.nsec;}
 // Sleeps for `ns` nanoseconds with a high-resolution waitable timer.
@@ -2081,7 +2111,7 @@ const PropertyArea& property_area() {
     static const PropertyArea& area=*[]{
         PropertyAreaBuilder b;
         b.data.resize(property_area_layout::kNode+property_area_layout::kValueMax,0);  // the root node, the dirty-backup area
-        for(const auto& property:androdos::kSystemProperties)b.add(property.name,property.value);
+        for(const auto& property:androdos::kSystemProperties)b.add(property.name,androdos::system_property_value(property,adr_arm64::active()));
         auto* a=new PropertyArea;
         a->bytes.assign(property_area_layout::kHeader,0);
         a->bytes.insert(a->bytes.end(),b.data.begin(),b.data.end());
@@ -2215,7 +2245,9 @@ ULONG_PTR& teb_deallocation_stack(){return *reinterpret_cast<ULONG_PTR*>(reinter
 struct CloneStart {uint64_t child_rsp,resume;void* tls;int* child_tid;uint64_t flags;HANDLE ready;};
 constexpr uint64_t kCLONE_VM=0x100,kCLONE_FS=0x200,kCLONE_FILES=0x400,kCLONE_SIGHAND=0x800,kCLONE_THREAD=0x10000,kCLONE_SETTLS=0x80000,
     kCLONE_PARENT_SETTID=0x100000,kCLONE_CHILD_CLEARTID=0x200000,kCLONE_CHILD_SETTID=0x1000000,kCLONE_VFORK=0x4000;
+void forget_waiter(int tid);
 [[noreturn]] void finish_child(void* raw) {
+    forget_waiter(static_cast<int>(GetCurrentThreadId()));
     auto* record=static_cast<ThreadRecord*>(raw);
     // Back on this thread's own Windows stack: restore its bounds, then release the bionic
     // stack (if the thread asked to unmap it) and tell joiners (CLONE_CHILD_CLEARTID).
@@ -2342,9 +2374,10 @@ void log_callers() {
         if(call){logf("ANDRODOS_BIONIC_CALLER %s",name);--left;}
     }
 }
+void log_arm64_backtrace(const adr_arm64::State& s);  // bionic_arm64.inc
 [[noreturn]] void default_fatal(int64_t sig,const char* how) {
     logf("ANDRODOS_BIONIC_SIGNAL fatal signal %lld (%s) %s: the process ends",static_cast<long long>(sig),signal_name(sig),how);
-    log_callers();
+    if(adr_arm64::active())log_arm64_backtrace(adr_arm64::state());else log_callers();
     TerminateProcess(GetCurrentProcess(),static_cast<UINT>(128+sig));for(;;)Sleep(INFINITE);
 }
 KernelSigaction action_of(int64_t sig){std::lock_guard<std::mutex> guard(g_signal_lock);return g_actions[sig];}
@@ -2486,6 +2519,101 @@ int64_t send_self(int64_t nr,int64_t sig,int32_t code) {
 }
 // A write to a pipe or socket whose reader is gone: SIGPIPE to the thread (unless MSG_NOSIGNAL).
 void broken_pipe(int64_t nr,bool nosignal){if(!nosignal)send_self(nr,13,-6);}
+// ---- signals a thread waits for (rt_sigtimedwait), and POSIX timers
+// bionic's timer_create(SIGEV_THREAD) starts a thread that waits for signal 32 with
+// rt_sigtimedwait and asks for a kernel timer that sends it that signal. The expirations are
+// counted from the clock when the thread looks (struct Timer, as timerfd); a signal another thread
+// sends to one that waits for it (timer_delete's pthread_kill) is queued.
+struct PosixTimer {int tid=0,signo=0;uint64_t value=0;int32_t overrun=0;std::atomic<bool> deleted{false};Timer timer;};
+void timer_signal_thread(std::shared_ptr<PosixTimer> t,int32_t id);  // bionic_arm64.inc
+std::mutex g_waited_lock;
+std::map<int32_t,std::shared_ptr<PosixTimer>> g_posix_timers;  // by the kernel's timer id
+struct SentSignal {int tid;LinuxSiginfo info;};
+std::deque<SentSignal> g_sent_signals;
+std::map<int,uint64_t> g_waited_signals;                       // thread -> the signals it has waited for
+constexpr int64_t kTimerSignal=32;  // bionic's reserved TIMER_SIGNAL: never one with a handler
+// True: queued for a thread that takes it with rt_sigtimedwait.
+bool send_to_waiter(int tid,int64_t sig,int32_t code) {
+    {
+        std::lock_guard<std::mutex> guard(g_waited_lock);
+        const auto waited=g_waited_signals.find(tid);
+        if(sig!=kTimerSignal && (waited==g_waited_signals.end() || !(waited->second&sigbit(sig))))return false;
+        SentSignal sent{tid,{}};sent.info.signo=static_cast<int32_t>(sig);sent.info.code=code;
+        sent.info.u.kill.pid=static_cast<int32_t>(GetCurrentProcessId());sent.info.u.kill.uid=kAppUid;
+        g_sent_signals.push_back(sent);
+    }
+    notify_ready();return true;
+}
+void forget_waiter(int tid) {
+    std::lock_guard<std::mutex> guard(g_waited_lock);
+    if(!g_waited_signals.erase(tid))return;
+    g_sent_signals.erase(std::remove_if(g_sent_signals.begin(),g_sent_signals.end(),[&](const SentSignal& s){return s.tid==tid;}),g_sent_signals.end());
+}
+int64_t do_sigtimedwait(uint64_t set,LinuxSiginfo* info,const LinuxTimespec* timeout) {
+    const int64_t ns=timeout_of(timeout);if(ns==-kEINVAL-1000000)return -kEINVAL;
+    const int64_t deadline=deadline_after(ns);const int self=static_cast<int>(GetCurrentThreadId());
+    LinuxSiginfo got{};
+    for(;;) {
+        const uint64_t seen=ready_generation();
+        if(const uint64_t own=t_pending&set) {  // a signal the thread sent itself while it was blocked
+            const int64_t sig=__builtin_ctzll(own)+1;t_pending&=~sigbit(sig);
+            got.signo=static_cast<int32_t>(sig);got.code=t_pending_code[sig];got.u.kill.pid=t_pending_pid[sig];got.u.kill.uid=kAppUid;
+        } else {
+            std::lock_guard<std::mutex> guard(g_waited_lock);g_waited_signals[self]|=set;
+            for(auto it=g_sent_signals.begin();it!=g_sent_signals.end();++it)if(it->tid==self && (set&sigbit(it->info.signo))){got=it->info;g_sent_signals.erase(it);break;}
+            if(!got.signo)for(auto& entry:g_posix_timers) {
+                PosixTimer& t=*entry.second;if(t.tid!=self || !(set&sigbit(t.signo)))continue;
+                std::lock_guard<std::mutex> timer_guard(t.timer.lock);timer_update(t.timer);if(!t.timer.pending)continue;
+                t.overrun=static_cast<int32_t>(std::min<uint64_t>(t.timer.pending-1,INT32_MAX));t.timer.pending=0;
+                got.signo=t.signo;got.code=-2;  // SI_TIMER: _tid, _overrun, _sigval
+                std::memcpy(got.u.raw,&entry.first,4);std::memcpy(got.u.raw+4,&t.overrun,4);std::memcpy(got.u.raw+8,&t.value,8);break;
+            }
+        }
+        if(got.signo){if(info)*info=got;return got.signo;}
+        if(ns==0 || (deadline>=0 && to_ns(monotonic())>=deadline))return -kEAGAIN;
+        wait_change(seen,deadline);
+    }
+}
+struct LinuxSigevent {uint64_t value;int32_t signo,notify,tid,pad[11];};
+int64_t do_timer_create(int64_t clock,const LinuxSigevent* event,int32_t* id) {
+    if(clock!=0 && clock!=1 && clock!=7 && clock!=8 && clock!=9)return unsupported_option(222,"clock",clock,-kEINVAL);
+    if(!id)return -kEFAULT;
+    // Told to a thread that waits (SIGEV_THREAD_ID) or to nobody (SIGEV_NONE). SIGEV_SIGNAL goes to
+    // any thread of the process that does not block the signal: for arm64 code a thread of its own.
+    const bool own_thread=event && event->notify==0 && adr_arm64::active();
+    if(!event || (event->notify!=1 && event->notify!=4 && !own_thread))return unimplemented(222,"SIGEV_SIGNAL");
+    if(event->notify!=1 && (event->signo<1 || event->signo>64 || (event->notify==4 && event->tid<=0)))return -kEINVAL;
+    auto t=std::make_shared<PosixTimer>();t->timer.clock=clock==8?0:clock==9?7:static_cast<int>(clock);
+    if(event->notify!=1){t->tid=own_thread?0:event->tid;t->signo=event->signo;t->value=event->value;}
+    t->timer.wake=CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE,PVOID,PTP_TIMER){notify_ready();},nullptr,nullptr);
+    if(!t->timer.wake)return -kEAGAIN;
+    std::lock_guard<std::mutex> guard(g_waited_lock);
+    int32_t free_id=0;while(g_posix_timers.count(free_id))++free_id;
+    g_posix_timers[free_id]=t;*id=free_id;
+    if(own_thread)std::thread(timer_signal_thread,t,free_id).detach();
+    return 0;
+}
+std::shared_ptr<PosixTimer> posix_timer(int64_t id,bool remove=false) {
+    std::lock_guard<std::mutex> guard(g_waited_lock);const auto it=g_posix_timers.find(static_cast<int32_t>(id));
+    if(it==g_posix_timers.end())return nullptr;
+    auto t=it->second;if(remove){t->deleted=true;g_posix_timers.erase(it);}return t;
+}
+// timerfd_settime, timer_settime: flags bit 0 is an absolute time; value null only reads.
+int64_t timer_program(Timer& timer,int64_t flags,const LinuxItimerspec* value,LinuxItimerspec* current) {
+    if(value)for(const auto* v:{&value->interval,&value->value})if(v->sec<0 || v->nsec<0 || v->nsec>=1000000000)return -kEINVAL;
+    std::lock_guard<std::mutex> guard(timer.lock);timer_update(timer);
+    LinuxItimerspec before{};
+    if(timer.next){const int64_t left=std::max<int64_t>(timer.next-clock_ns(timer.clock),1);before.value={left/1000000000,left%1000000000};}
+    before.interval={timer.interval/1000000000,timer.interval%1000000000};
+    if(value) {
+        const int64_t start=to_ns(value->value);
+        timer.interval=to_ns(value->interval);timer.pending=0;
+        timer.next=start==0?0:(flags&1)?std::max<int64_t>(start,1):clock_ns(timer.clock)+start;
+        timer_arm(timer);++timer.arrivals;notify_ready();
+    }
+    if(current)*current=before;
+    return 0;
+}
 extern "C" void adr_bionic_call_handler(uint64_t handler,int64_t sig,void* info,void* uc,uint64_t stack_top) __attribute__((sysv_abi));
 asm(R"(
     .text
@@ -2511,12 +2639,14 @@ adr_bionic_call_handler:
 // ------------------------------------------------------------------ the dispatcher
 LONG CALLBACK vectored_handler(EXCEPTION_POINTERS* info) {
     if(own_code_fault(info)==EXCEPTION_CONTINUE_EXECUTION)return EXCEPTION_CONTINUE_EXECUTION;
+    if(adr_arm64::redirect_execution(info))return EXCEPTION_CONTINUE_EXECUTION;
     const LONG r=fs_safety_net(info);
     return r==EXCEPTION_CONTINUE_EXECUTION?r:deliver_fault(info);
 }
 struct SyscallFrame {uint64_t r15,r14,r13,r12,rbx;int64_t nr;uint64_t resume;int64_t r9,r8,r10,rdx,rsi,rdi;uint64_t rbp,ret;};
 template<class T> T* ptr(int64_t v){return reinterpret_cast<T*>(v);}
-uint64_t user_rsp_of(SyscallFrame* f){return reinterpret_cast<uint64_t>(&f->ret)+8+128;}
+thread_local uint64_t t_guest_sp=0;  // arm64 code (bionic_arm64.inc): the caller's stack pointer is the guest's
+uint64_t user_rsp_of(SyscallFrame* f){return t_guest_sp?t_guest_sp:reinterpret_cast<uint64_t>(&f->ret)+8+128;}
 void deliver_pending(SyscallFrame* f,int64_t result) {
     while(uint64_t ready=t_pending&~t_sigmask) {
         const int64_t sig=__builtin_ctzll(ready)+1;t_pending&=~sigbit(sig);
@@ -3166,7 +3296,7 @@ int64_t do_prctl(int64_t option,int64_t a2,int64_t a3,int64_t a4,int64_t a5) {
 }
 int64_t dispatch(SyscallFrame* f) {
     const int64_t nr=f->nr,a1=f->rdi,a2=f->rsi,a3=f->rdx,a4=f->r10,a5=f->r8,a6=f->r9;
-    const uint64_t user_rsp=reinterpret_cast<uint64_t>(&f->ret)+8+128;
+    const uint64_t user_rsp=user_rsp_of(f);
     switch(nr) {
     // ---- files
     case 0:return rw(a1,ptr<void>(a2),static_cast<size_t>(a3),false,nullptr);
@@ -3364,10 +3494,25 @@ int64_t dispatch(SyscallFrame* f) {
         }
         return unsupported_option(16,"request",a2,-kENOTTY);
     }
-    case 79: {  // getcwd: the working directory of an app process is "/"
+    case 79: {  // getcwd: "/" in an app process, until native code changes it
         if(!a1)return -kEFAULT;
-        if(a2<2)return -kERANGE;
-        std::memcpy(ptr<char>(a1),"/",2);return 2;
+        std::string cwd=working_directory();if(cwd.empty())cwd="/";
+        if(static_cast<uint64_t>(a2)<cwd.size()+1)return -kERANGE;
+        std::memcpy(ptr<char>(a1),cwd.c_str(),cwd.size()+1);return static_cast<int64_t>(cwd.size())+1;
+    }
+    case 80:case 81: {  // chdir, fchdir
+        std::string guest;
+        if(nr==80) {
+            std::wstring host;if(int64_t r=resolve(kATFdcwd,ptr<const char>(a1),host,&guest))return r;
+            const DWORD attributes=GetFileAttributesW(host.c_str());
+            if(attributes==INVALID_FILE_ATTRIBUTES)return -linux_error(GetLastError());
+            if(!(attributes&FILE_ATTRIBUTE_DIRECTORY))return -kENOTDIR;
+        } else {
+            Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
+            if(!s.file || !s.file->directory)return -kENOTDIR;
+            guest=s.file->guest;
+        }
+        std::lock_guard<std::mutex> guard(g_cwd_lock);g_cwd=normal_path(guest);return 0;
     }
     case 95:return g_umask.exchange(static_cast<uint32_t>(a1&0777));
     case 293:case 22: {  // pipe2, pipe: an in-process channel (64 KiB, as Linux's default pipe)
@@ -3446,21 +3591,8 @@ int64_t dispatch(SyscallFrame* f) {
         if(nr==286) {
             if(!value)return -kEFAULT;
             if(a2&~3L)return -kEINVAL;  // TFD_TIMER_ABSTIME, TFD_TIMER_CANCEL_ON_SET
-            for(const auto* v:{&value->interval,&value->value})if(v->sec<0 || v->nsec<0 || v->nsec>=1000000000)return -kEINVAL;
         }
-        std::lock_guard<std::mutex> guard(timer.lock);timer_update(timer);
-        if(current) {
-            std::memset(current,0,sizeof *current);
-            if(timer.next){const int64_t left=std::max<int64_t>(timer.next-clock_ns(timer.clock),1);current->value={left/1000000000,left%1000000000};}
-            current->interval={timer.interval/1000000000,timer.interval%1000000000};
-        }
-        if(nr==286) {
-            const int64_t start=to_ns(value->value);
-            timer.interval=to_ns(value->interval);timer.pending=0;
-            timer.next=start==0?0:(a2&1)?std::max<int64_t>(start,1):clock_ns(timer.clock)+start;
-            timer_arm(timer);++timer.arrivals;notify_ready();
-        }
-        return 0;
+        return timer_program(timer,a2,value,current);
     }
     case 213:return a1<=0?-kEINVAL:do_epoll_create(0);  // epoll_create (the size is a hint above 0)
     case 233:return do_epoll_ctl(a1,a2,a3,ptr<const LinuxEpollEvent>(a4));
@@ -3534,6 +3666,9 @@ int64_t dispatch(SyscallFrame* f) {
         TerminateProcess(GetCurrentProcess(),static_cast<UINT>(a1&0xff));for(;;)Sleep(INFINITE);
     case 61:case 247:return -kECHILD;  // wait4, waitid: an app process has no children here
     // ---- time
+    // Kept out of the page file, as far as the process may (Windows' working set limit, as RLIMIT_MEMLOCK).
+    case 149:return !a2 || VirtualLock(ptr<void>(a1),static_cast<SIZE_T>(a2))?0:-kENOMEM;
+    case 150:return !a2 || VirtualUnlock(ptr<void>(a1),static_cast<SIZE_T>(a2)) || GetLastError()==ERROR_NOT_LOCKED?0:-kENOMEM;
     case 228:{LinuxTimespec t;if(int64_t r=clock_now(a1,t))return r;if(!a2)return -kEFAULT;*ptr<LinuxTimespec>(a2)=t;return 0;}
     case 229: {  // clock_getres
         LinuxTimespec t;if(int64_t r=clock_now(a1,t))return r;
@@ -3639,11 +3774,24 @@ int64_t dispatch(SyscallFrame* f) {
          const int64_t sig=nr==200?a2:a3;
          if(sig==0)return 0;
          if(sig<1 || sig>64)return -kEINVAL;
+         if(send_to_waiter(static_cast<int>(nr==200?a1:a2),sig,nr==297?(a4?ptr<const LinuxSiginfo>(a4)->code:-1):-6))return 0;
          const KernelSigaction a=action_of(sig);
          if(a.handler==1 || (a.handler==0 && default_ignored(sig)))return 0;
          if(a.handler==0)default_fatal(sig,"sent to another thread by app native code");
          char what[80];std::snprintf(what,sizeof what,"signal=%lld (%s) to another thread's handler",static_cast<long long>(sig),signal_name(sig));
          return unimplemented(nr,what);}
+    case 128:  // rt_sigtimedwait
+        if(a4!=8)return -kEINVAL;
+        if(!a1)return -kEFAULT;
+        return do_sigtimedwait(*ptr<const uint64_t>(a1),ptr<LinuxSiginfo>(a2),ptr<const LinuxTimespec>(a3));
+    case 222:return do_timer_create(a1,ptr<const LinuxSigevent>(a2),ptr<int32_t>(a3));
+    case 223:case 224:case 225:case 226: {  // timer_settime, timer_gettime, timer_getoverrun, timer_delete
+        const auto t=posix_timer(a1,nr==226);if(!t)return -kEINVAL;
+        if(nr==225)return t->overrun;
+        if(nr==226){notify_ready();return 0;}
+        if(nr==224)return a2?timer_program(t->timer,0,nullptr,ptr<LinuxItimerspec>(a2)):-kEFAULT;
+        return a3?timer_program(t->timer,a2,ptr<const LinuxItimerspec>(a3),ptr<LinuxItimerspec>(a4)):-kEINVAL;
+    }
     case 15:sigreturn(f);
     default:return unimplemented(nr);
     }
@@ -3667,13 +3815,14 @@ struct Host {
     const char* progname;char** environment;const uint8_t* random16;uint32_t uid,gid;int target_sdk_version;
 };
 SYSV void* host_map(size_t size){return VirtualAlloc(nullptr,round_up(size,kPage),MEM_RESERVE|MEM_COMMIT|MEM_TOP_DOWN,PAGE_READWRITE);}
-SYSV void host_set_tp(void* tp){set_thread_pointer(tp);}
+SYSV void host_set_tp(void* tp){set_thread_pointer(tp);if(adr_arm64::active())adr_arm64::state().tpidr=reinterpret_cast<uint64_t>(tp);}
 SYSV int host_gettid(){return static_cast<int>(GetCurrentThreadId());}
 SYSV int host_getpid(){return static_cast<int>(GetCurrentProcessId());}
 SYSV void host_log(const char* m){logf("ANDRODOS_BIONIC glue: %s",m);}
 SYSV void host_fatal(const char* m){die("%s",m);}
 uint8_t g_random16[16];
 Host g_host{};
+#include "bionic_arm64.inc"
 }  // namespace
 
 // ------------------------------------------------------------------ interface
@@ -3708,7 +3857,13 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     g_host.environment=AndroDosArtVmGuestEnviron();g_host.random16=g_random16;
     g_host.uid=kAppUid;g_host.gid=kAppUid;g_host.target_sdk_version=35;
     using Init=int (SYSV*)(const Host*);
-    if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
+    if(adr_arm64::active()) {
+        // The table's functions are host code, which the guest may call as they are; its init and
+        // attach functions are the guest's.
+        adr_arm64::set_kernel({&arm64_system_call,&arm64_stopped,&arm64_fatal});
+        init=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(init));attach=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(attach));
+        if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
+    } else if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
     g_attach=reinterpret_cast<GlueAttach>(attach);
     return true;
 }
@@ -3732,6 +3887,13 @@ void commit_thread_stack() {
 }
 void ensure_thread() {
     if(!g_attach || thread_pointer())return;
+    if(adr_arm64::active()) {
+        uintptr_t low=0,high=0;adr_arm64::thread_stack(low,high);
+        // Attaching runs guest code, which comes back here through its entry.
+        set_thread_pointer(&g_host);
+        g_attach(low,high);  // ends in host_set_tp
+        return;
+    }
     commit_thread_stack();
     ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
     g_attach(low,high);

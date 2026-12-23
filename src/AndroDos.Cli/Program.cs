@@ -25,7 +25,7 @@ try
     }
     if (arguments.Count == 0) throw new ArgumentException(
         "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | notifications ID [allowed|denied|ask] | device ID [microphone|location|camera allowed|denied|ask] | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
-        "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64; he, en, fr) without importing.\n" +
+        "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64, or arm64-v8a where the configured engine translates it; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
         "window sets the app's window mode (auto: phone, on its side for landscape-locked apps, regular for tablet-only apps; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
         "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID --window MODE [--internet] [--split SPLIT.apk ...].");
@@ -41,7 +41,8 @@ try
             break;
         case "bundle":
             // The bundle intake (AppBundles) without importing: what would be installed, or why it is refused.
-            using (var intake = await AppBundles.OpenAsync(Arg(1), library.Paths.Staging, options, ApkVerifier.VerifyAsync))
+            using (var intake = await AppBundles.OpenAsync(Arg(1), library.Paths.Staging,
+                options with { Arm64 = library.EngineConfigured() && library.EngineSupportsArm64(EngineBundle.Open(library.Settings.EngineBundle)) }, ApkVerifier.VerifyAsync))
                 Print(new { intake.Kind, intake.DisplayName, Base = intake.Base.Identity, intake.TotalApks, intake.ChosenApks,
                     Splits = intake.Splits.Select(x => new { x.Split, x.Role, x.Entry }), intake.Skipped });
             break;

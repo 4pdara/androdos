@@ -47,6 +47,8 @@ public sealed class LibraryService(AppPaths paths,
     public SystemAppsFolder? SystemApps(Settings settings, EngineBundle engine) =>
         settings.Google ? Google.Installed && EngineSupportsSystemProcesses(engine) ? Google.SystemApps : null
         : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps : null;
+    /// <summary>Whether the configured engine translates arm64-v8a apps; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineSupportsArm64 { get; set; } = EngineCapabilities.Arm64;
 
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
@@ -65,14 +67,14 @@ public sealed class LibraryService(AppPaths paths,
         try
         {
             await using var stateLock = await StateLock.AcquireAsync(paths, token);
-            EngineCommands.EnsureConfigured(Settings, engine);
+            var arm64 = EngineSupportsArm64(EngineCommands.EnsureConfigured(Settings, engine));
             Status?.Invoke("בודק את קובץ האפליקציה…");
             ApkIdentity identity;
             string digest;
             if (AppBundles.IsBundle(source))
             {
                 Status?.Invoke("פותח את החבילה, בוחר את החלקים למחשב הזה ומאמת את החתימות…");
-                try { bundle = await AppBundles.OpenAsync(source, paths.Staging, BundleOptions, verify, token); }
+                try { bundle = await AppBundles.OpenAsync(source, paths.Staging, BundleOptions with { Arm64 = arm64 }, verify, token); }
                 catch (InvalidDataException e)
                 {
                     Log("verification", new CommandResult(1, "", InstallRefusals.Of(e) + ": " + e.Message));
@@ -99,7 +101,7 @@ public sealed class LibraryService(AppPaths paths,
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
                 Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(identity), ""));
-                InstallRefusals.RequireX64Code(identity.Abis);
+                InstallRefusals.RequireRunnableCode(identity.Abis, arm64);
             }
             var catalog = Apps.ToList();
             var existing = catalog.FirstOrDefault(x => x.Identity.Package == identity.Package && x.Engine == engine);

@@ -168,6 +168,7 @@ public partial class MainWindow : Window
 
         // Install page events
         InstallPage.InstallConfirmed += async (file, displayName) => await CommitInstallAsync(file, displayName);
+        InstallPage.EngineRunsArm64 = () => library.EngineConfigured() && library.EngineSupportsArm64(EngineBundle.Open(library.Settings.EngineBundle));
         InstallPage.Cancelled += ShowAppsPage;
         InstallPage.ConfigureEngineRequested += ShowSettingsPage;
         InstallPage.StatusMessage += msg => StatusText.Text = msg;

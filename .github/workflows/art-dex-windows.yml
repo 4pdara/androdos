@@ -91,6 +91,11 @@ on:
         required: false
         default: false
         type: boolean
+      app_arm64:
+        description: Also run every ARM-only app of art/framework/app-arm64.lock.json, and the matrix apps that ship both x86_64 and arm64-v8a by each of the two, side by side; a report, not a gate (requires app_probe and canvas_probe; the required ARM-only apps always run with app_probe)
+        required: false
+        default: false
+        type: boolean
       bionic_libc_experiment:
         description: A4 experiment - also run every real app over the fallback, the hand-written bionic subset (the original libc.so is the default; reported in the app report, never a gate; requires app_probe)
         required: false
@@ -139,6 +144,8 @@ jobs:
         run: python3 scripts/old-app-fixture.py --output artifacts/windows-resource-apk/old
       - name: Build and officially sign the native activity fixture (an app written wholly in native code, with the NDK's native_app_glue)
         run: python3 scripts/native-activity-fixture.py --output artifacts/windows-resource-apk/native-activity
+      - name: Build and officially sign the ARM fixture (native code for arm64-v8a only, docs/ARM-TRANSLATION.md)
+        run: python3 scripts/arm64-fixture.py --output artifacts/windows-resource-apk/arm64
       - name: Build and officially sign the microG fixture, and fetch the pinned microG packages (tests only)
         run: python3 scripts/microg-fixture.py --output artifacts/windows-resource-apk/microg
       - name: Build and officially sign the split APK fixture (base.apk with density, language, x86_64 ABI and feature splits; refused sets)
@@ -261,7 +268,7 @@ jobs:
             echo 'https://security.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors-security.txt >/dev/null
           fi
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev openjdk-21-jdk-headless ccache
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18 libz-mingw-w64-dev libgtest-dev openjdk-21-jdk-headless ccache ninja-build
       - name: Enable content-checked compiler caching
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -620,9 +627,9 @@ jobs:
         run: python3 scripts/bionic-libz-compare.py --libz-build artifacts/windows-bionic/libz --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libz-compare-work
       # A4 original libc (art/windows/NDK-HOST.md): bionic's ICU4X wrapper is Rust; Soong pins
       # the compiler by version (RustDefaultVersion), installed here with its Android target.
-      - name: Install the Rust toolchain Soong pins for android-16 (1.83.0, x86_64-linux-android)
+      - name: Install the Rust toolchain Soong pins for android-16 (1.83.0, x86_64-linux-android and aarch64-linux-android)
         if: github.event_name == 'workflow_dispatch'
-        run: rustup toolchain install 1.83.0 --profile minimal --target x86_64-linux-android
+        run: rustup toolchain install 1.83.0 --profile minimal --target x86_64-linux-android --target aarch64-linux-android
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -637,6 +644,36 @@ jobs:
       - name: Compare libc.so with Google's prebuilt (interface, the fixture's C library and native-gaps suites, rewrite coverage; CI only)
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/windows-bionic/libc --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libc-compare-work --sqlite-sources artifacts/fixture-sqlite-sources
+      # Apps whose native code is arm64-v8a only (docs/ARM-TRANSLATION.md): the same bionic libraries
+      # for arm64, pinned like the x86_64 ones, and the translator that runs them (dynarmic, 0BSD).
+      - name: Build the original bionic libraries for arm64-v8a apps
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -eu
+          python3 scripts/bionic-libm-build.py --arch arm64 --cache artifacts/bionic-libm-cache --output artifacts/windows-bionic/arm64 --work artifacts/windows-bionic-libm-arm64-work --jobs 3
+          python3 scripts/bionic-libz-build.py --arch arm64 --cache artifacts/bionic-libz-cache --output artifacts/windows-bionic/arm64/libz --work artifacts/windows-bionic-libz-arm64-work --jobs 3
+          python3 scripts/bionic-libc-build.py --arch arm64 --cache artifacts/bionic-libc-cache --output artifacts/windows-bionic/arm64/libc --work artifacts/windows-bionic-libc-arm64-work --jobs 3
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: artifacts/arm64-translator-cache
+          key: arm64-translator-originals-${{ hashFiles('art/windows/arm/*.lock.json') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch'
+        id: arm64-translator
+        with:
+          path: artifacts/windows-bionic/arm64/translator
+          key: arm64-translator-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/arm/**', 'tests/arm64/**', 'scripts/arm64-translator-build.py', 'scripts/arm64-instruction-tests.py') }}
+      - name: Build the ARM translator AndroDosArm.dll from the pinned dynarmic
+        if: github.event_name == 'workflow_dispatch' && steps.arm64-translator.outputs.cache-hit != 'true'
+        run: python3 scripts/arm64-translator-build.py --cache artifacts/arm64-translator-cache --work artifacts/arm64-translator-work --output artifacts/windows-bionic/arm64/translator --jobs 3
+      # The cache is saved only when the job passes, so a translator from the cache passed these.
+      - name: Run AOSP's arm64 instruction tests through the same translator
+        if: github.event_name == 'workflow_dispatch' && steps.arm64-translator.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          python3 scripts/arm64-translator-build.py --linux --cache artifacts/arm64-translator-cache --work artifacts/arm64-translator-linux-work --output artifacts/arm64-translator-linux --jobs 3
+          python3 scripts/arm64-instruction-tests.py --translator artifacts/arm64-translator-linux --cache artifacts/arm64-translator-cache --work artifacts/arm64-instruction-tests-work --output artifacts/windows-bionic/arm64/translator --jobs 3
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}
@@ -791,6 +828,31 @@ jobs:
     with:
       kind: regression
       shards: '[0]'
+  # Apps whose native code is for ARM only, through the ARM translator
+  # (docs/ARM-TRANSLATION.md): each opened and used beyond its first screen.
+  app-arm64:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: arm64
+      shards: '[0]'
+  app-arm64-all:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_arm64 && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: arm64-all
+      shards: '[0]'
+      shard_count: 1
+  app-arm64-compare:
+    needs: [build, resource-apk, angle]
+    if: github.event_name == 'workflow_dispatch' && inputs.app_arm64 && inputs.app_probe && inputs.canvas_probe
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      kind: arm64-compare
+      shards: '[0, 1, 2]'
+      shard_count: 3
   app-reported:
     needs: [build, resource-apk, angle]
     if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '')
@@ -1123,6 +1185,14 @@ jobs:
       - name: Play an app written wholly in native code (native activity gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
         run: python scripts/native-activity-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-native-activity-results
+      # ARM gate (docs/ARM-TRANSLATION.md): an app whose native code is built for
+      # arm64-v8a only, translated inside the AppContainer: Java and native code
+      # calling each other, C++ exceptions, threads, atomics, vectors, files,
+      # sockets, signals, sound, a native picture, and a crash reported as
+      # Android's. Runs even if an earlier gate failed.
+      - name: Run an app whose native code is arm64-v8a only (ARM gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
+        run: python scripts/arm64-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-arm64-results
       # microG gate (art/framework/MICROG-HOST.md): off, the product's default,
       # an app finds no Google services; on, Google's own client library in
       # the app accepts microG and a microG service answers, and every
@@ -1215,6 +1285,7 @@ jobs:
             artifacts/windows-system-apps-results
             artifacts/windows-system-app-processes-results
             artifacts/windows-fidelity-results
+            artifacts/windows-arm64-results
             artifacts/windows-window-mode-results
             artifacts/windows-webview-bridge/report.json
             artifacts/windows-webview-bridge/*.log

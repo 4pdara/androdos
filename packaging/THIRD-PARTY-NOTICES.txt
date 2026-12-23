@@ -41,6 +41,13 @@ Components
 - Khronos OpenGL ES, EGL and KHR headers and the javax.microedition.khronos classes android-16.0.0_r1: LicenseRef-Khronos-MIT AND SGI-B-2.0 AND Apache-2.0
 - Bionic: the C library, math library and dynamic linker interface of Android android-16.0.0_r1: BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND ISC AND Apache-2.0 AND SunPro AND MIT AND LicenseRef-Other
 - Arm Optimized Routines android-16.0.0_r1: MIT
+- dynarmic, the translator of ARM code azahar-emu/dynarmic a46601580d55: 0BSD
+- mcl azahar-emu/mcl 5fc4beaf3310: MIT
+- {fmt} fmtlib/fmt 7b273fbb541c: MIT
+- robin-map Tessil/robin-map 054ec5ad6744: MIT
+- Xbyak herumi/xbyak 8c0098b69f95: BSD-3-Clause
+- Zydis and Zycore zyantific/zydis bffbb610cfea, zyantific/zycore-c 0b2432ced088: MIT
+- Boost C++ Libraries (headers) 1.83.0: BSL-1.0
 - LLVM Scudo allocator android-16.0.0_r1: Apache-2.0 WITH LLVM-exception
 - LLVM GWP-ASan android-16.0.0_r1: Apache-2.0 WITH LLVM-exception
 - LLVM libc android-16.0.0_r1: Apache-2.0 WITH LLVM-exception
@@ -754,7 +761,7 @@ Licence:   BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND ISC AND Apache-
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, runtime/system/lib64/libdl.so,
            runtime/system/lib64/libm.so, runtime/system/lib64/libstdc++.so,
-           runtime/AndroDosArtVm.dll
+           runtime/AndroDosArtVm.dll, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb
 
 Copyright lines:
@@ -805,7 +812,8 @@ Name:      Arm Optimized Routines
 Version:   android-16.0.0_r1
 Licence:   MIT (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so, runtime/system/lib64/libm.so
+Where:     runtime/system/lib64/libc.so, runtime/system/lib64/libm.so, and the same for ARM apps in
+           runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/external/arm-optimized-routines/+/43049f685bc5dae7182a8800e673cab6471f3ac1
 
 Copyright lines:
@@ -814,13 +822,159 @@ Copyright lines:
 Licence texts:
   T071  arm-optimized-routines LICENSE
 
+=== COMPONENT dynarmic | dynarmic, the translator of ARM code ===
+
+Name:      dynarmic, the translator of ARM code
+Version:   azahar-emu/dynarmic a46601580d55
+Licence:   0BSD (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/AndroDosArm.dll
+Source:    https://github.com/azahar-emu/dynarmic/tree/a46601580d5512d324104f985b5f0209dc980ddc
+
+Copyright lines:
+  Copyright (C) 2017 merryhime <git@mary.rs>
+
+Built from the source with the changes in art/windows/arm/dynarmic.patch.
+
+Licence texts:
+  T072  dynarmic LICENSE.txt
+
+=== COMPONENT mcl | mcl ===
+
+Name:      mcl
+Version:   azahar-emu/mcl 5fc4beaf3310
+Licence:   MIT (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/AndroDosArm.dll
+Source:    https://github.com/azahar-emu/mcl/tree/5fc4beaf331037649b10625736b41365defb4f50
+
+Copyright lines:
+  Copyright (c) 2022 merryhime
+
+Linked into the translator of ARM code.
+
+Licence texts:
+  T073  mcl LICENSE
+
+=== COMPONENT fmt | {fmt} ===
+
+Name:      {fmt}
+Version:   fmtlib/fmt 7b273fbb541c
+Licence:   MIT (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/AndroDosArm.dll
+Source:    https://github.com/fmtlib/fmt/tree/7b273fbb541c7c9058800bc613f4291274b2d26e
+
+Copyright lines:
+  Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors
+
+Linked into the translator of ARM code.
+
+Licence texts:
+  T074  fmt LICENSE
+
+=== COMPONENT robin-map | robin-map ===
+
+Name:      robin-map
+Version:   Tessil/robin-map 054ec5ad6744
+Licence:   MIT (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/AndroDosArm.dll
+Source:    https://github.com/Tessil/robin-map/tree/054ec5ad67440fcd65e0497e5a27ef31f53fcc7f
+
+Copyright lines:
+  Copyright (c) 2017 Thibaut Goetghebuer-Planchon <tessil@gmx.com>
+
+Linked into the translator of ARM code.
+
+Licence texts:
+  T075  robin-map LICENSE
+
+=== COMPONENT xbyak | Xbyak ===
+
+Name:      Xbyak
+Version:   herumi/xbyak 8c0098b69f95
+Licence:   BSD-3-Clause (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/AndroDosArm.dll
+Source:    https://github.com/herumi/xbyak/tree/8c0098b69f95d02dea47efcdd42ab5aa2d03c72d
+
+Copyright lines:
+  Copyright (c) 2007 MITSUNARI Shigeo
+
+Linked into the translator of ARM code. Changed by art/windows/arm/dynarmic.patch: the code it makes
+is written through a second view of its memory.
+
+Licence texts:
+  T076  xbyak COPYRIGHT
+
+=== COMPONENT zydis | Zydis and Zycore ===
+
+Name:      Zydis and Zycore
+Version:   zyantific/zydis bffbb610cfea, zyantific/zycore-c 0b2432ced088
+Licence:   MIT (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/AndroDosArm.dll
+Source:    https://github.com/zyantific/zydis/tree/bffbb610cfea643b98e87658b9058382f7522807
+           https://github.com/zyantific/zycore-c/tree/0b2432ced0884fd152b471d97ecf0258ff4d859f
+
+Copyright lines:
+  Copyright (c) 2014-2024 Florian Bernd
+  Copyright (c) 2014-2024 Joel Höner
+  Copyright (c) 2018-2024 Florian Bernd
+  Copyright (c) 2018-2024 Joel Höner
+
+Linked into the translator of ARM code.
+
+Licence texts:
+  T077  zydis LICENSE
+  T078  zycore LICENSE
+
+=== COMPONENT boost | Boost C++ Libraries (headers) ===
+
+Name:      Boost C++ Libraries (headers)
+Version:   1.83.0
+Licence:   BSL-1.0 (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/AndroDosArm.dll
+Source:    https://github.com/boostorg/assert/tree/02256c84fd0cd58a139d9dc1b25b5019ca976ada
+           https://github.com/boostorg/bind/tree/55d037093bc715d3cf5682f6f84c3dc3456a3b97
+           https://github.com/boostorg/concept_check/tree/37c9bddf0bdefaaae0ca5852c1a153d9fc43f278
+           https://github.com/boostorg/config/tree/a1cf5d531405e62927b0257b5cbecc66a545b508
+           https://github.com/boostorg/container_hash/tree/226eb066e949adbf37b220e993d64ecefeeaae99
+           https://github.com/boostorg/core/tree/c7134904e27237dbbb81ba28f0f23fc365b079dd
+           https://github.com/boostorg/describe/tree/a0eafb08100eb15a57b6dae6d270c0012a56aa21
+           https://github.com/boostorg/detail/tree/b75c261492862448cdc5e1c0d5900203497122d6
+           https://github.com/boostorg/exception/tree/11f102a9872f2d12f4a75bca8c5daafaded2eb97
+           https://github.com/boostorg/function/tree/4d3b477d71fff41bac83d21b5d52ad62ee1a3c5b
+           https://github.com/boostorg/functional/tree/6a573e4b8333ee63ee62ce95558c3667348db233
+           https://github.com/boostorg/icl/tree/e6c06ddee1e2320f11c4ec5cd2661c4abe9bca53
+           https://github.com/boostorg/integer/tree/28ba36fd3ab9e02736508398670995fe286a05fe
+           https://github.com/boostorg/iterator/tree/80bb1ac9e401d0d679718e29bef2f2aaf0123fcb
+           https://github.com/boostorg/move/tree/f1fbb45134065deebe95249c616a967d4b66c809
+           https://github.com/boostorg/mp11/tree/ef7608b463298b881bc82eae4f45a4385ed74fca
+           https://github.com/boostorg/mpl/tree/b440c45c2810acbddc917db057f2e5194da1a199
+           https://github.com/boostorg/preprocessor/tree/667e87b3392db338a919cbe0213979713aca52e3
+           https://github.com/boostorg/range/tree/88c6199aedf8bbb5a6a8966e534f9de99943cde2
+           https://github.com/boostorg/static_assert/tree/ba72d3340f3dc6e773868107f35902292f84b07e
+           https://github.com/boostorg/throw_exception/tree/23dd41e920ecd91237500ac6428f7d392a7a875c
+           https://github.com/boostorg/type_index/tree/7bde4f36af001dd8533e2a4f580d279f0c8468df
+           https://github.com/boostorg/type_traits/tree/89f5011b4a79d91e42735670e39f72cb25c86c72
+           https://github.com/boostorg/utility/tree/eb721609af5ba8eea53e405ae6d901718866605f
+           https://github.com/boostorg/variant/tree/d48711fb84717708ad97c4e92955cd740e95884f
+
+Only headers (Boost.ICL, Boost.Variant and what they use), compiled into the translator of ARM code.
+
+Licence texts:
+  T079  boost LICENSE_1_0.txt
+
 === COMPONENT scudo | LLVM Scudo allocator ===
 
 Name:      LLVM Scudo allocator
 Version:   android-16.0.0_r1
 Licence:   Apache-2.0 WITH LLVM-exception (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so
+Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/external/scudo/+/e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544
 
 Copyright lines:
@@ -828,7 +982,7 @@ Copyright lines:
   Copyright (c) 2009-2015 by the contributors listed in CREDITS.TXT
 
 Licence texts:
-  T072  scudo LICENSE.TXT
+  T080  scudo LICENSE.TXT
 
 === COMPONENT gwp-asan | LLVM GWP-ASan ===
 
@@ -836,7 +990,7 @@ Name:      LLVM GWP-ASan
 Version:   android-16.0.0_r1
 Licence:   Apache-2.0 WITH LLVM-exception (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so
+Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/external/gwp_asan/+/72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b
 
 Copyright lines:
@@ -844,7 +998,7 @@ Copyright lines:
   Copyright (c) 2009-2015 by the contributors listed in CREDITS.TXT
 
 Licence texts:
-  T072  gwp_asan LICENSE.TXT
+  T080  gwp_asan LICENSE.TXT
 
 === COMPONENT llvm-libc | LLVM libc ===
 
@@ -852,14 +1006,14 @@ Name:      LLVM libc
 Version:   android-16.0.0_r1
 Licence:   Apache-2.0 WITH LLVM-exception (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so
+Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/external/llvm-libc/+/549bb629f8325dc9f5221bb16a3de908a753c304
 
 Copyright lines:
   Copyright (c) 2007-2019 University of Illinois at Urbana-Champaign.
 
 Licence texts:
-  T073  llvm-libc LICENSE
+  T081  llvm-libc LICENSE
 
 === COMPONENT llvm-runtimes | LLVM compiler-rt builtins and libunwind of the Android NDK ===
 
@@ -876,8 +1030,8 @@ Copyright lines:
   Copyright (c) 2009-2014 by the contributors listed in CREDITS.TXT
 
 Licence texts:
-  T072  toolchain-llvm-project compiler-rt/LICENSE.TXT
-  T074  toolchain-llvm-project libunwind/LICENSE.TXT
+  T080  toolchain-llvm-project compiler-rt/LICENSE.TXT
+  T082  toolchain-llvm-project libunwind/LICENSE.TXT
 
 === COMPONENT icu4x | ICU4X (Rust: icu_casemap, icu_casemap_data, icu_collections, icu_locale_core, icu_properties, icu_properties_data, icu_provider, icu_provider_baked, litemap, potential_utf, tinystr, writeable, yoke, zerofrom, zerotrie, zerovec) ===
 
@@ -885,7 +1039,7 @@ Name:      ICU4X (Rust: icu_casemap, icu_casemap_data, icu_collections, icu_loca
 Version:   android-16.0.0_r1
 Licence:   Unicode-3.0 (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so
+Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6
 
 Copyright lines:
@@ -893,7 +1047,7 @@ Copyright lines:
   ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 Licence texts:
-  T075  rust-android-crates-io crates/icu_casemap/LICENSE; rust-android-crates-io
+  T083  rust-android-crates-io crates/icu_casemap/LICENSE; rust-android-crates-io
         crates/icu_casemap_data/LICENSE; rust-android-crates-io crates/icu_collections/LICENSE;
         rust-android-crates-io crates/icu_locale_core/LICENSE; rust-android-crates-io
         crates/icu_properties/LICENSE; rust-android-crates-io crates/icu_properties_data/LICENSE;
@@ -911,7 +1065,7 @@ Name:      Rust crates unicode-bidi, stable_deref_trait and serde
 Version:   android-16.0.0_r1
 Licence:   Apache-2.0 OR MIT (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so
+Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates
 
 Copyright lines:
@@ -920,10 +1074,10 @@ Copyright lines:
 Used under the Apache License 2.0.
 
 Licence texts:
-  T076  rust-android-crates-io crates/unicode-bidi/COPYRIGHT
-  T077  rust-android-crates-io crates/unicode-bidi/LICENSE-APACHE; rust-android-crates-io
+  T084  rust-android-crates-io crates/unicode-bidi/COPYRIGHT
+  T085  rust-android-crates-io crates/unicode-bidi/LICENSE-APACHE; rust-android-crates-io
         crates/stable_deref_trait/LICENSE-APACHE
-  T078  rust-android-crates-io crates/serde/LICENSE-APACHE
+  T086  rust-android-crates-io crates/serde/LICENSE-APACHE
 
 === COMPONENT rust-std | Rust standard library ===
 
@@ -931,7 +1085,7 @@ Name:      Rust standard library
 Version:   1.83.0
 Licence:   (MIT OR Apache-2.0) AND LicenseRef-Rust-third-party (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so
+Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://github.com/rust-lang/rust/tree/1.83.0/library
 
 Copyright lines:
@@ -943,9 +1097,9 @@ Copyright lines:
 COPYRIGHT describes the whole Rust distribution; only the standard library is in AndroDos.
 
 Licence texts:
-  T079  Rust 1.83.0 COPYRIGHT
-  T080  Rust 1.83.0 LICENSE-MIT
-  T078  Rust 1.83.0 LICENSE-APACHE
+  T087  Rust 1.83.0 COPYRIGHT
+  T088  Rust 1.83.0 LICENSE-MIT
+  T086  Rust 1.83.0 LICENSE-APACHE
 
 === COMPONENT rust-std-crates | Rust crates in the standard library: addr2line 0.22.0, adler 1.0.2, cfg-if 1.0.0, compiler_builtins 0.1.133, gimli 0.29.0, hashbrown 0.15.0, libc 0.2.161, memchr 2.5.0, miniz_oxide 0.7.4, object 0.36.4, rustc-demangle 0.1.24 ===
 
@@ -953,7 +1107,7 @@ Name:      Rust crates in the standard library: addr2line 0.22.0, adler 1.0.2, c
 Version:   1.83.0
 Licence:   MIT AND Apache-2.0 WITH LLVM-exception AND NCSA (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libc.so
+Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://crates.io/crates/addr2line/0.22.0
            https://crates.io/crates/adler/1.0.2
            https://crates.io/crates/cfg-if/1.0.0
@@ -981,16 +1135,16 @@ Copyright lines:
 Where a crate offers a choice of licences, it is used under the MIT licence.
 
 Licence texts:
-  T081  addr2line 0.22.0 LICENSE-MIT
-  T080  adler 1.0.2 LICENSE-MIT
-  T082  cfg-if 1.0.0 LICENSE-MIT; rustc-demangle 0.1.24 LICENSE-MIT
-  T083  compiler_builtins 0.1.133 LICENSE.txt
-  T084  gimli 0.29.0 LICENSE-MIT
-  T085  hashbrown 0.15.0 LICENSE-MIT
-  T086  libc 0.2.161 LICENSE-MIT
-  T087  memchr 2.5.0 LICENSE-MIT
-  T088  miniz_oxide 0.7.4 LICENSE-MIT.md
-  T089  object 0.36.4 LICENSE-MIT
+  T089  addr2line 0.22.0 LICENSE-MIT
+  T088  adler 1.0.2 LICENSE-MIT
+  T090  cfg-if 1.0.0 LICENSE-MIT; rustc-demangle 0.1.24 LICENSE-MIT
+  T091  compiler_builtins 0.1.133 LICENSE.txt
+  T092  gimli 0.29.0 LICENSE-MIT
+  T093  hashbrown 0.15.0 LICENSE-MIT
+  T094  libc 0.2.161 LICENSE-MIT
+  T095  memchr 2.5.0 LICENSE-MIT
+  T096  miniz_oxide 0.7.4 LICENSE-MIT.md
+  T097  object 0.36.4 LICENSE-MIT
 
 === COMPONENT icu | International Components for Unicode (ICU) ===
 
@@ -1023,7 +1177,7 @@ Copyright lines:
   Copyright 2024 The Android Open Source Project
 
 Licence texts:
-  T090  icu LICENSE
+  T098  icu LICENSE
 
 === COMPONENT boringssl | BoringSSL ===
 
@@ -1050,8 +1204,8 @@ This product includes cryptographic software written by Eric Young (eay@cryptsof
 includes software written by Tim Hudson (tjh@cryptsoft.com).
 
 Licence texts:
-  T091  boringssl src/LICENSE
-  T092  boringssl src/third_party/fiat/LICENSE
+  T099  boringssl src/LICENSE
+  T100  boringssl src/third_party/fiat/LICENSE
 
 === COMPONENT conscrypt | Conscrypt ===
 
@@ -1068,7 +1222,7 @@ Copyright lines:
 Licence texts:
   T060  conscrypt LICENSE; conscrypt licenses/LICENSE.netty.txt; conscrypt
         licenses/LICENSE.harmony.txt
-  T093  conscrypt NOTICE
+  T101  conscrypt NOTICE
 
 === COMPONENT bouncycastle | Bouncy Castle ===
 
@@ -1083,7 +1237,7 @@ Copyright lines:
   Copyright (c) 2000-2015 The Legion of the Bouncy Castle Inc. (http://www.bouncycastle.org)
 
 Licence texts:
-  T094  bouncycastle NOTICE
+  T102  bouncycastle NOTICE
 
 === COMPONENT okhttp | OkHttp and Okio ===
 
@@ -1124,7 +1278,7 @@ Copyright lines:
   software copyright (c) 2000 World Wide Web Consortium, http://www.w3.org
 
 Licence texts:
-  T095  apache-xml NOTICE
+  T103  apache-xml NOTICE
 
 === COMPONENT cpu-features | cpu_features ===
 
@@ -1142,7 +1296,7 @@ Copyright lines:
   Copyright (C) 2010 The Android Open Source Project
 
 Licence texts:
-  T096  cpu_features LICENSE
+  T104  cpu_features LICENSE
 
 === COMPONENT dlmalloc | dlmalloc ===
 
@@ -1154,7 +1308,7 @@ Where:     runtime/AndroDosArtVm.dll
 Source:    https://android.googlesource.com/platform/external/dlmalloc/+/2b0d5c4ab4e2c677384c02f3eb04cce63b6f10f0
 
 Licence texts:
-  T097  dlmalloc NOTICE
+  T105  dlmalloc NOTICE
 
 === COMPONENT expat | Expat ===
 
@@ -1170,7 +1324,7 @@ Copyright lines:
   Copyright (c) 2001-2022 Expat maintainers
 
 Licence texts:
-  T098  expat COPYING
+  T106  expat COPYING
 
 === COMPONENT fdlibm | fdlibm ===
 
@@ -1185,7 +1339,7 @@ Copyright lines:
   Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 
 Licence texts:
-  T099  fdlibm NOTICE
+  T107  fdlibm NOTICE
 
 === COMPONENT fmtlib | {fmt} ===
 
@@ -1201,8 +1355,8 @@ Copyright lines:
   Copyright (c) 2012 - 2016, Victor Zverovich
 
 Licence texts:
-  T100  fmtlib LICENSE
-  T101  fmtlib NOTICE
+  T074  fmtlib LICENSE
+  T108  fmtlib NOTICE
 
 === COMPONENT lz4 | LZ4 library ===
 
@@ -1219,7 +1373,7 @@ Copyright lines:
 Only the library (the lib directory) is used, not the programs, which are under the GPL.
 
 Licence texts:
-  T102  lz4 lib/LICENSE
+  T109  lz4 lib/LICENSE
 
 === COMPONENT lzma | LZMA SDK ===
 
@@ -1231,7 +1385,7 @@ Where:     runtime/AndroDosArtVm.dll
 Source:    https://android.googlesource.com/platform/external/lzma/+/c1bc713526e9740aec88f0f18e0bca0b0c54f1f9
 
 Licence texts:
-  T103  lzma NOTICE
+  T110  lzma NOTICE
 
 === COMPONENT tinyxml2 | TinyXML-2 ===
 
@@ -1243,7 +1397,7 @@ Where:     runtime/AndroDosArtVm.dll, engine/AndroDos.ArtDex.dll
 Source:    https://android.googlesource.com/platform/external/tinyxml2/+/7485b22521f577cf944e5687361548d8993d8d2c
 
 Licence texts:
-  T104  tinyxml2 LICENSE.txt
+  T111  tinyxml2 LICENSE.txt
 
 === COMPONENT zlib-android | zlib (Android and Chromium) ===
 
@@ -1251,14 +1405,14 @@ Name:      zlib (Android and Chromium)
 Version:   android-16.0.0_r1
 Licence:   Zlib AND BSD-3-Clause (SPDX)
 Part of:   AndroDos Engine
-Where:     runtime/system/lib64/libz.so
+Where:     runtime/system/lib64/libz.so, and the same for ARM apps in runtime/system/lib64/arm64
 Source:    https://android.googlesource.com/platform/external/zlib/+/c1f2595cae6ef4703003a8c9ea53239a10d7a1dd
 
 Copyright lines:
   Copyright (C) 1995-2022 Jean-loup Gailly and Mark Adler
 
 Licence texts:
-  T105  zlib LICENSE
+  T112  zlib LICENSE
 
 === COMPONENT skia | Skia ===
 
@@ -1274,9 +1428,9 @@ Copyright lines:
   Copyright (c) 2018 Google Inc. All rights reserved.
 
 Licence texts:
-  T106  skia LICENSE
-  T107  skia NOTICE
-  T108  skia include/third_party/vulkan/LICENSE
+  T113  skia LICENSE
+  T114  skia NOTICE
+  T115  skia include/third_party/vulkan/LICENSE
 
 === COMPONENT freetype | FreeType ===
 
@@ -1300,12 +1454,12 @@ rights reserved. AndroDos is based in part on the work of the FreeType Team, and
 the FreeType License.
 
 Licence texts:
-  T109  freetype LICENSE.TXT
-  T110  freetype docs/FTL.TXT
-  T111  freetype src/bdf/README
-  T112  freetype src/pcf/README
-  T113  freetype src/gzip/LICENSE_ZLIB.TXT
-  T114  freetype LICENSE_MIT_MODERN_VARIANT.TXT
+  T116  freetype LICENSE.TXT
+  T117  freetype docs/FTL.TXT
+  T118  freetype src/bdf/README
+  T119  freetype src/pcf/README
+  T120  freetype src/gzip/LICENSE_ZLIB.TXT
+  T121  freetype LICENSE_MIT_MODERN_VARIANT.TXT
 
 === COMPONENT harfbuzz | HarfBuzz ===
 
@@ -1337,8 +1491,8 @@ Copyright lines:
   Copyright (c) Microsoft Corporation.
 
 Licence texts:
-  T115  harfbuzz_ng COPYING
-  T116  harfbuzz_ng src/ms-use/COPYING
+  T122  harfbuzz_ng COPYING
+  T123  harfbuzz_ng src/ms-use/COPYING
 
 === COMPONENT libjpeg-turbo | libjpeg-turbo ===
 
@@ -1357,8 +1511,8 @@ Copyright lines:
 This software is based in part on the work of the Independent JPEG Group.
 
 Licence texts:
-  T117  libjpeg-turbo LICENSE.md
-  T118  libjpeg-turbo README.ijg
+  T124  libjpeg-turbo LICENSE.md
+  T125  libjpeg-turbo README.ijg
 
 === COMPONENT libpng | libpng ===
 
@@ -1380,7 +1534,7 @@ Copyright lines:
   Copyright (c) 1996-1997 Andreas Dilger, are derived from libpng-0.88,
 
 Licence texts:
-  T119  libpng LICENSE
+  T126  libpng LICENSE
 
 === COMPONENT webp | libwebp ===
 
@@ -1395,8 +1549,8 @@ Copyright lines:
   Copyright (c) 2010, Google Inc. All rights reserved.
 
 Licence texts:
-  T120  webp COPYING
-  T121  webp PATENTS
+  T127  webp COPYING
+  T128  webp PATENTS
 
 === COMPONENT wuffs | Wuffs ===
 
@@ -1426,7 +1580,7 @@ Copyright lines:
   Copyright (c) 2005-2008, The Android Open Source Project
 
 Licence texts:
-  T122  sqlite LICENSE
+  T129  sqlite LICENSE
   T058  sqlite android/NOTICE
 
 === COMPONENT vulkan-headers | Vulkan headers ===
@@ -1446,7 +1600,7 @@ Copyright lines:
 Used under the Apache License 2.0.
 
 Licence texts:
-  T123  vulkan-headers LICENSE.md
+  T130  vulkan-headers LICENSE.md
   T060  Apache License 2.0, as in AOSP build/soong/licenses/LICENSE
 
 === COMPONENT flac | FLAC ===
@@ -1465,7 +1619,7 @@ Copyright lines:
 Only the library is used, not the tools, which are under the GPL.
 
 Licence texts:
-  T124  flac COPYING.Xiph
+  T131  flac COPYING.Xiph
 
 === COMPONENT libogg | libogg ===
 
@@ -1480,7 +1634,7 @@ Copyright lines:
   Copyright (c) 2002, Xiph.org Foundation
 
 Licence texts:
-  T125  libogg COPYING
+  T132  libogg COPYING
 
 === COMPONENT opus | Opus ===
 
@@ -1495,8 +1649,8 @@ Copyright lines:
   Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
 
 Licence texts:
-  T126  libopus COPYING
-  T127  libopus LICENSE_PLEASE_READ.txt
+  T133  libopus COPYING
+  T134  libopus LICENSE_PLEASE_READ.txt
 
 === COMPONENT tremolo | Tremolo (Vorbis) ===
 
@@ -1512,7 +1666,7 @@ Copyright lines:
   Copyright (C) 2010, Robin Watts for Pinknoise Productions Ltd
 
 Licence texts:
-  T128  tremolo NOTICE
+  T135  tremolo NOTICE
 
 === COMPONENT libavc | libavc (H.264 decoder) ===
 
@@ -1529,8 +1683,8 @@ Copyright lines:
   Copyright (C) 2015 The Android Open Source Project
 
 Licence texts:
-  T129  libavc LICENSE
-  T130  libavc NOTICE
+  T136  libavc LICENSE
+  T137  libavc NOTICE
 
 === COMPONENT libvpx | libvpx (VP8 and VP9), with x86inc ===
 
@@ -1546,9 +1700,9 @@ Copyright lines:
   Copyright (C) 2005-2012 x264 project
 
 Licence texts:
-  T131  libvpx LICENSE
-  T121  libvpx PATENTS
-  T132  libvpx third_party/x86inc/LICENSE
+  T138  libvpx LICENSE
+  T128  libvpx PATENTS
+  T139  libvpx third_party/x86inc/LICENSE
 
 === COMPONENT libgav1 | libgav1 (AV1 decoder) ===
 
@@ -1580,8 +1734,8 @@ Copyright lines:
   Copyright (c) 2010, Google Inc. All rights reserved.
 
 Licence texts:
-  T120  libwebm LICENSE.TXT
-  T121  libwebm PATENTS.TXT
+  T127  libwebm LICENSE.TXT
+  T128  libwebm PATENTS.TXT
 
 === COMPONENT libyuv | libyuv ===
 
@@ -1596,8 +1750,8 @@ Copyright lines:
   Copyright 2011 The LibYuv Project Authors. All rights reserved.
 
 Licence texts:
-  T133  libyuv LICENSE
-  T134  libyuv PATENTS
+  T140  libyuv LICENSE
+  T141  libyuv PATENTS
 
 === COMPONENT piex | piex ===
 
@@ -1634,7 +1788,7 @@ Built without JavaScript and without XFA. The standard fonts of PDFium are part 
 are in the library.
 
 Licence texts:
-  T135  PDFium LICENSE
+  T142  PDFium LICENSE
 
 === COMPONENT pdfium-agg | Anti-Grain Geometry (in PDFium) ===
 
@@ -1651,7 +1805,7 @@ Copyright lines:
 Changed by the PDFium authors, as in their source.
 
 Licence texts:
-  T136  Anti-Grain Geometry 2.3, the notice in its files (third_party/agg23/agg_basics.h)
+  T143  Anti-Grain Geometry 2.3, the notice in its files (third_party/agg23/agg_basics.h)
 
 === COMPONENT pdfium-lcms | Little CMS (in PDFium) ===
 
@@ -1667,8 +1821,8 @@ Copyright lines:
   Copyright 2001, softSurfer (www.softsurfer.com)
 
 Licence texts:
-  T137  Little CMS, the notice in its files (third_party/lcms/src/cmserr.c)
-  T138  Little CMS, the notice in third_party/lcms/src/cmssm.c
+  T144  Little CMS, the notice in its files (third_party/lcms/src/cmserr.c)
+  T145  Little CMS, the notice in third_party/lcms/src/cmssm.c
 
 === COMPONENT pdfium-openjpeg | OpenJPEG (in PDFium) ===
 
@@ -1705,7 +1859,7 @@ Copyright lines:
   Copyright (c) 2016, Even Rouault
 
 Licence texts:
-  T139  OpenJPEG, the notice in its files (third_party/libopenjpeg/openjpeg.c)
+  T146  OpenJPEG, the notice in its files (third_party/libopenjpeg/openjpeg.c)
 
 === COMPONENT pdfium-abseil | Abseil C++ (in PDFium) ===
 
@@ -1720,7 +1874,7 @@ Copyright lines:
   Copyright 2017 The Abseil Authors. (the years differ from file to file)
 
 Licence texts:
-  T140  Abseil C++ (in ANGLE) LICENSE
+  T147  Abseil C++ (in ANGLE) LICENSE
 
 === COMPONENT pdfium-fast-float | fast_float (in PDFium) ===
 
@@ -1735,7 +1889,7 @@ Copyright lines:
   Copyright (c) 2021 The fast_float authors
 
 Licence texts:
-  T141  fast_float LICENSE-MIT
+  T148  fast_float LICENSE-MIT
 
 === COMPONENT mediaprovider-pdf | libpdfclient, the native code of android.graphics.pdf (MediaProvider) ===
 
@@ -1793,7 +1947,7 @@ Copyright lines:
 
 Licence texts:
   T060  apache-commons-compress LICENSE.txt
-  T142  apache-commons-compress NOTICE.txt
+  T149  apache-commons-compress NOTICE.txt
 
 === COMPONENT commons-math | Apache Commons Math ===
 
@@ -1813,8 +1967,8 @@ Copyright lines:
   the following copyright: Copyright 2009 Google Inc.
 
 Licence texts:
-  T143  apache-commons-math LICENSE
-  T144  apache-commons-math NOTICE
+  T150  apache-commons-math LICENSE
+  T151  apache-commons-math NOTICE
 
 === COMPONENT apache-http | Apache HttpClient ===
 
@@ -1833,7 +1987,7 @@ Copyright lines:
   Copyright 2004 The Apache Software Foundation.
 
 Licence texts:
-  T145  apache-http NOTICE
+  T152  apache-http NOTICE
 
 === COMPONENT brotli | Brotli decoder ===
 
@@ -1848,7 +2002,7 @@ Copyright lines:
   Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
 
 Licence texts:
-  T146  brotli LICENSE
+  T153  brotli LICENSE
 
 === COMPONENT cbor-java | cbor-java ===
 
@@ -1863,7 +2017,7 @@ Copyright lines:
   Copyright 2013-2021 Constantin Rack
 
 Licence texts:
-  T147  cbor-java LICENSE
+  T154  cbor-java LICENSE
 
 === COMPONENT cronet | Chromium network stack classes (Cronet, jni_zero) ===
 
@@ -1878,7 +2032,7 @@ Copyright lines:
   Copyright 2015 The Chromium Authors. All rights reserved.
 
 Licence texts:
-  T148  cronet stable/LICENSE, the Chromium part
+  T155  cronet stable/LICENSE, the Chromium part
 
 === COMPONENT error-prone | Error Prone annotations ===
 
@@ -1942,7 +2096,7 @@ Copyright lines:
   Copyright (c) 2007-2009, JSR305 expert group
 
 Licence texts:
-  T149  jsr305 NOTICE
+  T156  jsr305 NOTICE
 
 === COMPONENT kotlin-stdlib | Kotlin standard library ===
 
@@ -1959,8 +2113,8 @@ Copyright lines:
 Licence texts:
   T060  kotlinc license/LICENSE.txt; kotlinc license/third_party/gwt_license.txt; kotlinc
         license/third_party/guava_license.txt
-  T150  kotlinc license/NOTICE.txt
-  T151  kotlinc license/third_party/boost_LICENSE.txt
+  T157  kotlinc license/NOTICE.txt
+  T079  kotlinc license/third_party/boost_LICENSE.txt
 
 === COMPONENT libphonenumber | libphonenumber ===
 
@@ -1990,7 +2144,7 @@ Copyright lines:
   Copyright 2008 Google Inc. All rights reserved.
 
 Licence texts:
-  T152  protobuf LICENSE
+  T158  protobuf LICENSE
 
 === COMPONENT perfetto | Perfetto trace formats ===
 
@@ -2006,7 +2160,7 @@ Copyright lines:
   Copyright 2015 The Chromium Authors
 
 Licence texts:
-  T153  perfetto LICENSE
+  T159  perfetto LICENSE
 
 === COMPONENT tagsoup | TagSoup ===
 
@@ -2030,7 +2184,7 @@ Where:     framework/framework.jar
 Source:    https://android.googlesource.com/platform/external/xz-java/+/e16429ac5ad2d18b7c9e5dbcd673005c5257e7a9
 
 Licence texts:
-  T154  xz-java COPYING
+  T160  xz-java COPYING
 
 === COMPONENT tzdata | IANA time zone data ===
 
@@ -2083,7 +2237,7 @@ under the terms of the program that contains it. The same licence text is in
 runtime/ANGLE-LICENSE.txt.
 
 Licence texts:
-  T155  ANGLE LICENSE
+  T161  ANGLE LICENSE
 
 === COMPONENT angle-abseil | Abseil C++ (in ANGLE) ===
 
@@ -2098,7 +2252,7 @@ Copyright lines:
   Copyright 2017 The Abseil Authors. (the years differ from file to file)
 
 Licence texts:
-  T140  Abseil C++ (in ANGLE) LICENSE
+  T147  Abseil C++ (in ANGLE) LICENSE
 
 === COMPONENT angle-perfetto | Perfetto (in ANGLE) ===
 
@@ -2116,7 +2270,7 @@ Copyright lines:
   Copyright 2002 Niels Provos <provos@citi.umich.edu>
 
 Licence texts:
-  T156  Perfetto (in ANGLE) LICENSE
+  T162  Perfetto (in ANGLE) LICENSE
 
 === COMPONENT angle-astcenc | Arm ASTC Encoder (in ANGLE) ===
 
@@ -2131,7 +2285,7 @@ Copyright lines:
   Copyright 2020-2025 Arm Limited (the years differ from file to file)
 
 Licence texts:
-  T157  Arm ASTC Encoder (in ANGLE) LICENSE.txt
+  T163  Arm ASTC Encoder (in ANGLE) LICENSE.txt
 
 === COMPONENT angle-libcxx | LLVM libc++ (in ANGLE) ===
 
@@ -2147,7 +2301,7 @@ Copyright lines:
   Copyright (c) 2009-2014 by the contributors listed in CREDITS.TXT
 
 Licence texts:
-  T158  LLVM libc++ (in ANGLE) LICENSE.TXT
+  T164  LLVM libc++ (in ANGLE) LICENSE.TXT
 
 === COMPONENT angle-libcxxabi | LLVM libc++abi (in ANGLE) ===
 
@@ -2163,7 +2317,7 @@ Copyright lines:
   Copyright (c) 2009-2014 by the contributors listed in CREDITS.TXT
 
 Licence texts:
-  T159  LLVM libc++abi (in ANGLE) LICENSE.TXT
+  T165  LLVM libc++abi (in ANGLE) LICENSE.TXT
 
 === COMPONENT angle-xxhash | xxHash (in ANGLE) ===
 
@@ -2178,7 +2332,7 @@ Copyright lines:
   Copyright (c) 2012-2021 Yann Collet
 
 Licence texts:
-  T160  xxHash LICENSE
+  T166  xxHash LICENSE
 
 === COMPONENT webview2-sdk | Microsoft Edge WebView2 SDK (headers and static loader) ===
 
@@ -2196,7 +2350,7 @@ Copyright lines:
 The WebView2 Runtime itself is part of Windows and is not in AndroDos.
 
 Licence texts:
-  T161  WebView2 SDK LICENSE.txt
+  T167  WebView2 SDK LICENSE.txt
 
 === COMPONENT cppwinrt | C++/WinRT ===
 
@@ -2213,7 +2367,7 @@ Copyright lines:
 Headers of the Windows SDK, compiled into the engine's location service.
 
 Licence texts:
-  T116  C++/WinRT LICENSE
+  T123  C++/WinRT LICENSE
 
 === COMPONENT gcc-runtime | GNU C++ library and compiler support library (libstdc++, libgcc, libatomic) ===
 
@@ -2232,8 +2386,8 @@ Linked into the engine's native libraries by the compiler (package gcc-mingw-w64
 one's choice.
 
 Licence texts:
-  T162  GCC Runtime Library Exception 3.1
-  T163  GNU General Public License 3
+  T168  GCC Runtime Library Exception 3.1
+  T169  GNU General Public License 3
 
 === COMPONENT mingw-w64 | MinGW-w64 runtime and winpthreads ===
 
@@ -2258,8 +2412,8 @@ Copyright lines:
   (C) 2010 Lockless Inc.
 
 Licence texts:
-  T164  MinGW-w64 runtime COPYING
-  T165  winpthreads COPYING
+  T170  MinGW-w64 runtime COPYING
+  T171  winpthreads COPYING
 
 === COMPONENT zlib | zlib ===
 
@@ -2276,7 +2430,7 @@ Copyright lines:
 From the package libz-mingw-w64 of Ubuntu 24.04.
 
 Licence texts:
-  T105  zlib LICENSE
+  T112  zlib LICENSE
 
 === COMPONENT dotnet-runtime | .NET runtime and libraries ===
 
@@ -2324,8 +2478,8 @@ AndroDos ships the .NET runtime with it. The notices of the third-party code ins
 Microsoft's own list, printed below as it is in the package.
 
 Licence texts:
-  T166  .NET runtime LICENSE.TXT
-  T167  .NET runtime THIRD-PARTY-NOTICES.TXT
+  T172  .NET runtime LICENSE.TXT
+  T173  .NET runtime THIRD-PARTY-NOTICES.TXT
 
 === COMPONENT dotnet-desktop | .NET Windows Desktop runtime (WPF and Windows Forms) ===
 
@@ -2344,9 +2498,9 @@ Copyright lines:
   Copyright © Sven Groot (Ookii.org) 2009
 
 Licence texts:
-  T166  .NET Windows Desktop runtime LICENSE
-  T168  WPF THIRD-PARTY-NOTICES.TXT
-  T169  Windows Forms THIRD-PARTY-NOTICES.TXT
+  T172  .NET Windows Desktop runtime LICENSE
+  T174  WPF THIRD-PARTY-NOTICES.TXT
+  T175  Windows Forms THIRD-PARTY-NOTICES.TXT
 
 === COMPONENT dotnet-library-licence | Microsoft files of the .NET runtime that are not open source ===
 
@@ -2367,7 +2521,7 @@ wpfgfx_cor3.dll come with .NET under the .NET Library licence terms below. D3DCo
 comes with .NET under the licence terms of the Windows SDK, at the third address above.
 
 Licence texts:
-  T170  Microsoft .NET Library licence terms
+  T176  Microsoft .NET Library licence terms
 
 === COMPONENT inno-setup | Inno Setup ===
 
@@ -2383,7 +2537,7 @@ Copyright lines:
   Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
 
 Licence texts:
-  T171  Inno Setup license.txt
+  T177  Inno Setup license.txt
 
 === LICENCE TEXT T001 ===
 
@@ -23176,6 +23330,204 @@ Software.
 
 === LICENCE TEXT T072 ===
 
+Copyright (C) 2017 merryhime <git@mary.rs>
+
+Permission to use, copy, modify, and/or distribute this software for
+any purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
+AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
+OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+=== LICENCE TEXT T073 ===
+
+MIT License
+
+Copyright (c) 2022 merryhime
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+=== LICENCE TEXT T074 ===
+
+Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--- Optional exception to the license ---
+
+As an exception, if, as a result of your compiling your source code, portions
+of this Software are embedded into a machine-executable object form of such
+source code, you may redistribute such embedded portions in such object form
+without including the above copyright and permission notices.
+
+=== LICENCE TEXT T075 ===
+
+MIT License
+
+Copyright (c) 2017 Thibaut Goetghebuer-Planchon <tessil@gmx.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+=== LICENCE TEXT T076 ===
+
+Copyright (c) 2007 MITSUNARI Shigeo
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+Neither the name of the copyright owner nor the names of its contributors may
+be used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+
+=== LICENCE TEXT T077 ===
+
+The MIT License (MIT)
+
+Copyright (c) 2014-2024 Florian Bernd
+Copyright (c) 2014-2024 Joel Höner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+=== LICENCE TEXT T078 ===
+
+The MIT License (MIT)
+
+Copyright (c) 2018-2024 Florian Bernd
+Copyright (c) 2018-2024 Joel Höner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+=== LICENCE TEXT T079 ===
+
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+=== LICENCE TEXT T080 ===
+
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
 ==============================================================================
@@ -23488,7 +23840,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== LICENCE TEXT T073 ===
+=== LICENCE TEXT T081 ===
 
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -23769,7 +24121,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
-=== LICENCE TEXT T074 ===
+=== LICENCE TEXT T082 ===
 
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -24083,7 +24435,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== LICENCE TEXT T075 ===
+=== LICENCE TEXT T083 ===
 
 UNICODE LICENSE V3
 
@@ -24132,7 +24484,7 @@ SPDX-License-Identifier: Unicode-3.0
 Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
-=== LICENCE TEXT T076 ===
+=== LICENCE TEXT T084 ===
 
 This project is copyright 2015, The Servo Project Developers (given in the
 file AUTHORS).
@@ -24143,7 +24495,7 @@ http://opensource.org/licenses/MIT>, at your option. All files in the project
 carrying such notice may not be copied, modified, or distributed except
 according to those terms.
 
-=== LICENCE TEXT T077 ===
+=== LICENCE TEXT T085 ===
 
                               Apache License
                         Version 2.0, January 2004
@@ -24347,7 +24699,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-=== LICENCE TEXT T078 ===
+=== LICENCE TEXT T086 ===
 
                               Apache License
                         Version 2.0, January 2004
@@ -24526,7 +24878,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 END OF TERMS AND CONDITIONS
 
-=== LICENCE TEXT T079 ===
+=== LICENCE TEXT T087 ===
 
 Short version for non-lawyers:
 
@@ -24920,7 +25272,7 @@ their own copyright notices and license terms:
     use or other dealings in these Data Files or Software without prior
     written authorization of the copyright holder.
 
-=== LICENCE TEXT T080 ===
+=== LICENCE TEXT T088 ===
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -24946,7 +25298,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T081 ===
+=== LICENCE TEXT T089 ===
 
 Copyright (c) 2016-2018 The gimli Developers
 
@@ -24974,7 +25326,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T082 ===
+=== LICENCE TEXT T090 ===
 
 Copyright (c) 2014 Alex Crichton
 
@@ -25002,7 +25354,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T083 ===
+=== LICENCE TEXT T091 ===
 
 ==============================================================================
 compiler-builtins License
@@ -25095,7 +25447,7 @@ other licenses gives permission to use the names of the LLVM Team or the
 University of Illinois to endorse or promote products derived from this
 Software.
 
-=== LICENCE TEXT T084 ===
+=== LICENCE TEXT T092 ===
 
 Copyright (c) 2015 The Rust Project Developers
 
@@ -25123,7 +25475,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T085 ===
+=== LICENCE TEXT T093 ===
 
 Copyright (c) 2016 Amanieu d'Antras
 
@@ -25151,7 +25503,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T086 ===
+=== LICENCE TEXT T094 ===
 
 Copyright (c) 2014-2020 The Rust Project Developers
 
@@ -25179,7 +25531,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T087 ===
+=== LICENCE TEXT T095 ===
 
 The MIT License (MIT)
 
@@ -25203,7 +25555,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== LICENCE TEXT T088 ===
+=== LICENCE TEXT T096 ===
 
 MIT License
 
@@ -25227,7 +25579,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-=== LICENCE TEXT T089 ===
+=== LICENCE TEXT T097 ===
 
 Copyright (c) 2015 The Gimli Developers
 
@@ -25255,7 +25607,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T090 ===
+=== LICENCE TEXT T098 ===
 
 UNICODE LICENSE V3
 
@@ -25975,7 +26327,7 @@ without express or implied warranty.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-=== LICENCE TEXT T091 ===
+=== LICENCE TEXT T099 ===
 
 BoringSSL is a fork of OpenSSL. As such, large parts of it fall under OpenSSL
 licensing. Files that are completely new have a Google copyright and an ISC
@@ -26230,7 +26582,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T092 ===
+=== LICENCE TEXT T100 ===
 
 The MIT License (MIT)
 
@@ -26255,7 +26607,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-=== LICENCE TEXT T093 ===
+=== LICENCE TEXT T101 ===
 
 Copyright 2016 The Android Open Source Project
 
@@ -26288,7 +26640,7 @@ which can be obtained at:
   * HOMEPAGE:
     * https://harmony.apache.org/
 
-=== LICENCE TEXT T094 ===
+=== LICENCE TEXT T102 ===
 
 Copyright (c) 2000-2015 The Legion of the Bouncy Castle Inc. (http://www.bouncycastle.org)
 
@@ -26307,7 +26659,7 @@ NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T095 ===
+=== LICENCE TEXT T103 ===
 
    =========================================================================
    ==  NOTICE file corresponding to section 4(d) of the Apache License,   ==
@@ -26389,7 +26741,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
      - software copyright (c) 1999, Sun Microsystems., http://www.sun.com.
      - software copyright (c) 2000 World Wide Web Consortium, http://www.w3.org
 
-=== LICENCE TEXT T096 ===
+=== LICENCE TEXT T104 ===
 
                                  Apache License
                            Version 2.0, January 2004
@@ -26621,14 +26973,14 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 
-=== LICENCE TEXT T097 ===
+=== LICENCE TEXT T105 ===
 
 This is a version (aka dlmalloc) of malloc/free/realloc written by
 Doug Lea and released to the public domain, as explained at
 http://creativecommons.org/publicdomain/zero/1.0/ Send questions,
 comments, complaints, performance data, etc to dl@cs.oswego.edu
 
-=== LICENCE TEXT T098 ===
+=== LICENCE TEXT T106 ===
 
 Copyright (c) 1998-2000 Thai Open Source Software Center Ltd and Clark Cooper
 Copyright (c) 2001-2022 Expat maintainers
@@ -26652,7 +27004,7 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T099 ===
+=== LICENCE TEXT T107 ===
 
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 
@@ -26661,37 +27013,7 @@ Permission to use, copy, modify, and distribute this
 software is freely granted, provided that this notice
 is preserved.
 
-=== LICENCE TEXT T100 ===
-
-Copyright (c) 2012 - present, Victor Zverovich and {fmt} contributors
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
---- Optional exception to the license ---
-
-As an exception, if, as a result of your compiling your source code, portions
-of this Software are embedded into a machine-executable object form of such
-source code, you may redistribute such embedded portions in such object form
-without including the above copyright and permission notices.
-
-=== LICENCE TEXT T101 ===
+=== LICENCE TEXT T108 ===
 
 Copyright (c) 2012 - 2016, Victor Zverovich
 
@@ -26717,7 +27039,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T102 ===
+=== LICENCE TEXT T109 ===
 
 LZ4 Library
 Copyright (c) 2011-2020, Yann Collet
@@ -26744,7 +27066,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T103 ===
+=== LICENCE TEXT T110 ===
 
 LZMA SDK is written and placed in the public domain by Igor Pavlov.
 
@@ -26758,7 +27080,7 @@ all without asking permission.
 LZMA SDK code is compatible with open source licenses, for example, you can
 include it to GNU GPL or GNU LGPL code.
 
-=== LICENCE TEXT T104 ===
+=== LICENCE TEXT T111 ===
 
 This software is provided 'as-is', without any express or implied
 warranty. In no event will the authors be held liable for any
@@ -26779,7 +27101,7 @@ must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source
 distribution.
 
-=== LICENCE TEXT T105 ===
+=== LICENCE TEXT T112 ===
 
 version 1.2.12, March 27th, 2022
 
@@ -26801,7 +27123,7 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
-=== LICENCE TEXT T106 ===
+=== LICENCE TEXT T113 ===
 
 Copyright (c) 2011 Google Inc. All rights reserved.
 
@@ -26833,7 +27155,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T107 ===
+=== LICENCE TEXT T114 ===
 
 // Copyright (c) 2011 Google Inc. All rights reserved.
 //
@@ -26903,7 +27225,7 @@ Inc. shall not be used in advertising or otherwise to promote the
 sale, use or other dealings in this Software without prior written
 authorization from Silicon Graphics, Inc.
 
-=== LICENCE TEXT T108 ===
+=== LICENCE TEXT T115 ===
 
 // Copyright (c) 2018 Google Inc. All rights reserved.
 //
@@ -26935,7 +27257,7 @@ authorization from Silicon Graphics, Inc.
 
 --------------------------------------------------------------------------------
 
-=== LICENCE TEXT T109 ===
+=== LICENCE TEXT T116 ===
 
 FREETYPE LICENSES
 -----------------
@@ -26984,7 +27306,7 @@ builds) is in the public domain.
 
 --- end of LICENSE.TXT ---
 
-=== LICENCE TEXT T110 ===
+=== LICENCE TEXT T117 ===
 
                     The FreeType Project LICENSE
                     ----------------------------
@@ -27156,7 +27478,7 @@ Legal Terms
 
 --- end of FTL.TXT ---
 
-=== LICENCE TEXT T111 ===
+=== LICENCE TEXT T118 ===
 
                   FreeType font driver for BDF fonts
 
@@ -27311,7 +27633,7 @@ This driver is based on excellent Mark Leisher's bdf library.  If you
 find something good in this driver you should probably thank him, not
 me.
 
-=== LICENCE TEXT T112 ===
+=== LICENCE TEXT T119 ===
 
                   FreeType font driver for PCF fonts
 
@@ -27410,7 +27732,7 @@ Keith Packard wrote the pcf driver found in XFree86.  His work is at
 the same time the specification and the sample implementation of the
 PCF format.  Undoubtedly, this driver is inspired from his work.
 
-=== LICENCE TEXT T113 ===
+=== LICENCE TEXT T120 ===
 
 zlib License
 This software is provided 'as-is', without any express or implied warranty. In
@@ -27431,7 +27753,7 @@ the following restrictions:
 
 3. This notice may not be removed or altered from any source distribution.
 
-=== LICENCE TEXT T114 ===
+=== LICENCE TEXT T121 ===
 
 Permission is hereby granted, without written agreement and without
 license or royalty fees, to use, copy, modify, and distribute this
@@ -27451,7 +27773,7 @@ FITNESS FOR A PARTICULAR PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS
 ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
-=== LICENCE TEXT T115 ===
+=== LICENCE TEXT T122 ===
 
 HarfBuzz is licensed under the so-called "Old MIT" license.  Details follow.
 For parts of HarfBuzz that are licensed under different licenses see individual
@@ -27496,7 +27818,7 @@ FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
 ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
-=== LICENCE TEXT T116 ===
+=== LICENCE TEXT T123 ===
 
     MIT License
 
@@ -27520,7 +27842,7 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
 
-=== LICENCE TEXT T117 ===
+=== LICENCE TEXT T124 ===
 
 libjpeg-turbo Licenses
 ======================
@@ -27655,7 +27977,7 @@ attribution and endorsement protections to other entities.  Thus, it was
 desirable to choose a license that granted us the same protections for new code
 that were granted to the IJG for code derived from their software.
 
-=== LICENCE TEXT T118 ===
+=== LICENCE TEXT T125 ===
 
 libjpeg-turbo note:  This file has been modified by The libjpeg-turbo Project
 to include only information relevant to libjpeg-turbo, to wordsmith certain
@@ -27916,7 +28238,7 @@ TO DO
 
 Please send bug reports, offers of help, etc. to jpeg-info@jpegclub.org.
 
-=== LICENCE TEXT T119 ===
+=== LICENCE TEXT T126 ===
 
 COPYRIGHT NOTICE, DISCLAIMER, and LICENSE
 =========================================
@@ -28053,7 +28375,7 @@ to supporting the PNG file format in commercial products.  If you use
 this source code in a product, acknowledgment is not required but would
 be appreciated.
 
-=== LICENCE TEXT T120 ===
+=== LICENCE TEXT T127 ===
 
 Copyright (c) 2010, Google Inc. All rights reserved.
 
@@ -28085,7 +28407,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T121 ===
+=== LICENCE TEXT T128 ===
 
 Additional IP Rights Grant (Patents)
 ------------------------------------
@@ -28111,7 +28433,7 @@ patent infringement, then any patent rights granted to you under this License
 for these implementations of WebM shall terminate as of the date such
 litigation is filed.
 
-=== LICENCE TEXT T122 ===
+=== LICENCE TEXT T129 ===
 
 The author disclaims copyright to this source code.  In place of
 a legal notice, here is a blessing:
@@ -28120,7 +28442,7 @@ a legal notice, here is a blessing:
    May you find forgiveness for yourself and forgive others.
    May you share freely, never taking more than you give.
 
-=== LICENCE TEXT T123 ===
+=== LICENCE TEXT T130 ===
 
 Copyright 2015-2023 The Khronos Group Inc.
 
@@ -28141,7 +28463,7 @@ Full license text of these licenses is available at:
   * Apache-2.0: https://opensource.org/licenses/Apache-2.0
   * MIT: https://opensource.org/licenses/MIT
 
-=== LICENCE TEXT T124 ===
+=== LICENCE TEXT T131 ===
 
 Copyright (C) 2000-2009  Josh Coalson
 Copyright (C) 2011-2023  Xiph.Org Foundation
@@ -28173,7 +28495,7 @@ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T125 ===
+=== LICENCE TEXT T132 ===
 
 Copyright (c) 2002, Xiph.org Foundation
 
@@ -28204,7 +28526,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T126 ===
+=== LICENCE TEXT T133 ===
 
 Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
                     Jean-Marc Valin, Timothy B. Terriberry,
@@ -28251,7 +28573,7 @@ https://datatracker.ietf.org/ipr/1914/
 Broadcom Corporation:
 https://datatracker.ietf.org/ipr/1526/
 
-=== LICENCE TEXT T127 ===
+=== LICENCE TEXT T134 ===
 
 Contributions to the collaboration shall not be considered confidential.
 
@@ -28276,7 +28598,7 @@ https://datatracker.ietf.org/ipr/1602/
 Broadcom Corporation:
 https://datatracker.ietf.org/ipr/1526/
 
-=== LICENCE TEXT T128 ===
+=== LICENCE TEXT T135 ===
 
 Copyright (C) 2002-2009, Xiph.org Foundation
 Copyright (C) 2010, Robin Watts for Pinknoise Productions Ltd
@@ -28309,7 +28631,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T129 ===
+=== LICENCE TEXT T136 ===
 
                                  Apache License
                            Version 2.0, January 2004
@@ -28499,7 +28821,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-=== LICENCE TEXT T130 ===
+=== LICENCE TEXT T137 ===
 
 /******************************************************************************
  *
@@ -28522,7 +28844,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 /*****************************************************************************/
 
-=== LICENCE TEXT T131 ===
+=== LICENCE TEXT T138 ===
 
 Copyright (c) 2010, The WebM Project authors. All rights reserved.
 
@@ -28555,7 +28877,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T132 ===
+=== LICENCE TEXT T139 ===
 
 Copyright (C) 2005-2012 x264 project
 
@@ -28576,7 +28898,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-=== LICENCE TEXT T133 ===
+=== LICENCE TEXT T140 ===
 
 Copyright 2011 The LibYuv Project Authors. All rights reserved.
 
@@ -28608,7 +28930,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T134 ===
+=== LICENCE TEXT T141 ===
 
 Additional IP Rights Grant (Patents)
 
@@ -28635,7 +28957,7 @@ infringement, then any patent rights granted to you under this License
 for this implementation of the LibYuv code package shall terminate as
 of the date such litigation is filed.
 
-=== LICENCE TEXT T135 ===
+=== LICENCE TEXT T142 ===
 
 // Copyright 2014 The PDFium Authors
 //
@@ -28868,7 +29190,7 @@ of the date such litigation is filed.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-=== LICENCE TEXT T136 ===
+=== LICENCE TEXT T143 ===
 
 // Anti-Grain Geometry - Version 2.3
 // Copyright (C) 2002-2005 Maxim Shemanarev (http://www.antigrain.com)
@@ -28878,7 +29200,7 @@ of the date such litigation is filed.
 // This software is provided "as is" without express or implied
 // warranty, and with no claim as to its suitability for any purpose.
 
-=== LICENCE TEXT T137 ===
+=== LICENCE TEXT T144 ===
 
 //  Little Color Management System
 //  Copyright (c) 1998-2023 Marti Maria Saguer
@@ -28901,7 +29223,7 @@ of the date such litigation is filed.
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T138 ===
+=== LICENCE TEXT T145 ===
 
     Copyright 2001, softSurfer (www.softsurfer.com)
     This code may be freely used and modified for any purpose
@@ -28910,7 +29232,7 @@ of the date such litigation is filed.
     liable for any real or imagined damage resulting from its use.
     Users of this code must verify correctness for their application.
 
-=== LICENCE TEXT T139 ===
+=== LICENCE TEXT T146 ===
 
  * The copyright in this software is being made available under the 2-clauses
  * BSD License, included below. This software may be subject to other third
@@ -28943,7 +29265,7 @@ of the date such litigation is filed.
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T140 ===
+=== LICENCE TEXT T147 ===
 
                                  Apache License
                            Version 2.0, January 2004
@@ -29147,7 +29469,7 @@ of the date such litigation is filed.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-=== LICENCE TEXT T141 ===
+=== LICENCE TEXT T148 ===
 
 MIT License
 
@@ -29177,7 +29499,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T142 ===
+=== LICENCE TEXT T149 ===
 
 Apache Commons Compress
 Copyright 2002-2018 The Apache Software Foundation
@@ -29191,7 +29513,7 @@ which has been placed in the public domain:
 
 "LZMA SDK is placed in the public domain." (http://www.7-zip.org/sdk.html)
 
-=== LICENCE TEXT T143 ===
+=== LICENCE TEXT T150 ===
 
                                  Apache License
                            Version 2.0, January 2004
@@ -29568,7 +29890,7 @@ org.apache.commons.math.random:
    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T144 ===
+=== LICENCE TEXT T151 ===
 
 Apache Commons Math
 Copyright 2001-2011 The Apache Software Foundation
@@ -29627,7 +29949,7 @@ The complete text of licenses and disclaimers associated with the the original
 sources enumerated above at the time of code translation are in the LICENSE.txt
 file.
 
-=== LICENCE TEXT T145 ===
+=== LICENCE TEXT T152 ===
 
    Copyright 2001-2004 The Apache Software Foundation.
    Copyright 2001-2006 The Apache Software Foundation.
@@ -29821,7 +30143,7 @@ file.
 
    END OF TERMS AND CONDITIONS
 
-=== LICENCE TEXT T146 ===
+=== LICENCE TEXT T153 ===
 
 Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
 
@@ -29843,7 +30165,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== LICENCE TEXT T147 ===
+=== LICENCE TEXT T154 ===
 
 Copyright 2013-2021 Constantin Rack
 
@@ -30061,7 +30383,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
-=== LICENCE TEXT T148 ===
+=== LICENCE TEXT T155 ===
 
 // Copyright 2015 The Chromium Authors. All rights reserved.
 //
@@ -30091,7 +30413,7 @@ Apache License
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T149 ===
+=== LICENCE TEXT T156 ===
 
 Copyright (c) 2007-2009, JSR305 expert group
 All rights reserved.
@@ -30122,7 +30444,7 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T150 ===
+=== LICENCE TEXT T157 ===
 
    =========================================================================
    ==  NOTICE file corresponding to the section 4 d of                    ==
@@ -30133,33 +30455,7 @@ POSSIBILITY OF SUCH DAMAGE.
    Kotlin Compiler
    Copyright 2010-2024 JetBrains s.r.o and respective authors and developers
 
-=== LICENCE TEXT T151 ===
-
-Boost Software License - Version 1.0 - August 17th, 2003
-
-Permission is hereby granted, free of charge, to any person or organization
-obtaining a copy of the software and accompanying documentation covered by
-this license (the "Software") to use, reproduce, display, distribute,
-execute, and transmit the Software, and to prepare derivative works of the
-Software, and to permit third-parties to whom the Software is furnished to
-do so, all subject to the following:
-
-The copyright notices in the Software and this entire statement, including
-the above license grant, this restriction and the following disclaimer,
-must be included in all copies of the Software, in whole or in part, and
-all derivative works of the Software, unless such copies or derivative
-works are solely in the form of machine-executable object code generated by
-a source language processor.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
-SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
-FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-=== LICENCE TEXT T152 ===
+=== LICENCE TEXT T158 ===
 
 Copyright 2008 Google Inc.  All rights reserved.
 
@@ -30194,7 +30490,7 @@ of the input file used when generating it.  This code is not
 standalone and requires a support library to be linked with it.  This
 support library is itself covered by the above license.
 
-=== LICENCE TEXT T153 ===
+=== LICENCE TEXT T159 ===
 
                                  Apache License
                            Version 2.0, January 2004
@@ -30432,7 +30728,7 @@ May you do good and not evil.
 May you find forgiveness for yourself and forgive others.
 May you share freely, never taking more than you give.
 
-=== LICENCE TEXT T154 ===
+=== LICENCE TEXT T160 ===
 
 Licensing of XZ for Java
 ========================
@@ -30443,7 +30739,7 @@ Licensing of XZ for Java
 
     This software is provided "as is", without any warranty.
 
-=== LICENCE TEXT T155 ===
+=== LICENCE TEXT T161 ===
 
 // Copyright 2018 The ANGLE Project Authors.
 // All rights reserved.
@@ -30478,7 +30774,7 @@ Licensing of XZ for Java
 // ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T156 ===
+=== LICENCE TEXT T162 ===
 
                                  Apache License
                            Version 2.0, January 2004
@@ -30766,7 +31062,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T157 ===
+=== LICENCE TEXT T163 ===
 
                                  Apache License
                            Version 2.0, January 2004
@@ -30943,7 +31239,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
 
-=== LICENCE TEXT T158 ===
+=== LICENCE TEXT T164 ===
 
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -31257,7 +31553,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== LICENCE TEXT T159 ===
+=== LICENCE TEXT T165 ===
 
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -31571,7 +31867,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== LICENCE TEXT T160 ===
+=== LICENCE TEXT T166 ===
 
 xxHash Library
 Copyright (c) 2012-2021 Yann Collet
@@ -31600,7 +31896,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T161 ===
+=== LICENCE TEXT T167 ===
 
 Copyright (C) Microsoft Corporation. All rights reserved.
 
@@ -31630,7 +31926,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T162 ===
+=== LICENCE TEXT T168 ===
 
 GCC RUNTIME LIBRARY EXCEPTION
 
@@ -31705,7 +32001,7 @@ The availability of this Exception does not imply any general
 presumption that third-party software is unaffected by the copyleft
 requirements of the license of GCC.
 
-=== LICENCE TEXT T163 ===
+=== LICENCE TEXT T169 ===
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
@@ -32382,7 +32678,7 @@ the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <http://www.gnu.org/philosophy/why-not-lgpl.html>.
 
-=== LICENCE TEXT T164 ===
+=== LICENCE TEXT T170 ===
 
 MinGW-w64 runtime licensing
 ***************************
@@ -32625,7 +32921,7 @@ but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 Lesser General Public License for more details.
 
-=== LICENCE TEXT T165 ===
+=== LICENCE TEXT T171 ===
 
 Copyright (c) 2011 mingw-w64 project
 
@@ -32685,7 +32981,7 @@ DEALINGS IN THE SOFTWARE.
  * OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-=== LICENCE TEXT T166 ===
+=== LICENCE TEXT T172 ===
 
 The MIT License (MIT)
 
@@ -32711,7 +33007,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-=== LICENCE TEXT T167 ===
+=== LICENCE TEXT T173 ===
 
 .NET Runtime uses third-party libraries or other resources that may be
 distributed under licenses different than the .NET Runtime software.
@@ -34237,7 +34533,7 @@ NIST-developed software is expressly provided "AS IS." NIST MAKES NO WARRANTY OF
 
 You are solely responsible for determining the appropriateness of using and distributing the software and you assume all risks associated with its use, including but not limited to the risks and costs of program errors, compliance with applicable laws, damage to or loss of data, programs or equipment, and the unavailability or interruption of operation. This software is not intended to be used in any situation where a failure could cause risk of injury or damage to property. The software developed by NIST employees is not subject to copyright protection within the United States.
 
-=== LICENCE TEXT T168 ===
+=== LICENCE TEXT T174 ===
 
 .NET Core uses third-party libraries or other resources that may be
 distributed under licenses different than the .NET Core software.
@@ -34302,7 +34598,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T169 ===
+=== LICENCE TEXT T175 ===
 
 .NET Core uses third-party libraries or other resources that may be
 distributed under licenses different than the .NET Core software.
@@ -34347,7 +34643,7 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T170 ===
+=== LICENCE TEXT T176 ===
 
 MICROSOFT SOFTWARE LICENSE TERMS
 
@@ -34435,7 +34731,7 @@ This limitation applies to (a) anything related to the software, services, conte
 
 It also applies even if Microsoft knew or should have known about the possibility of the damages. The above limitation or exclusion may not apply to you because your state or country may not allow the exclusion or limitation of incidental, consequential or other damages.
 
-=== LICENCE TEXT T171 ===
+=== LICENCE TEXT T177 ===
 
 Inno Setup License
 ==================

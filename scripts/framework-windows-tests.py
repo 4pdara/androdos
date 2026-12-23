@@ -491,9 +491,25 @@ class ProductRunUser:
         return None
     def size(self,h):
         r=self.w.RECT();require(self.user.GetClientRect(h,ctypes.byref(r)),'GetClientRect');return r.right-r.left,r.bottom-r.top
-    def click(self,h,x,y):
+    def click(self,h,x,y,hold=0):
+        """hold: seconds the button stays down (games that look at the pointer once a frame miss a click of no length);
+        Windows' own pointer is then at that place too, as a user's is: the app hovers there after the release."""
         at=(y<<16)|x
-        require(self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,at) and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,at),'Post click')
+        if hold:self.point(h,x,y)
+        down=self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,at);time.sleep(hold)
+        require(down and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,at),'Post click')
+    def point(self,h,x,y):
+        at=self.w.POINT(x,y);self.user.ClientToScreen.argtypes=[self.w.HWND,ctypes.POINTER(self.w.POINT)]
+        if self.user.ClientToScreen(h,ctypes.byref(at)):self.user.SetCursorPos(at.x,at.y)  # best effort: a session without a desktop has no pointer
+    def drag(self,h,x1,y1,x2,y2,seconds=0.6):
+        """The pointer pressed at one point, moved to another and released there."""
+        self.point(h,x2,y2)
+        steps=15;ok=self.user.PostMessageW(h,self.WM_LBUTTONDOWN,self.MK_LBUTTON,(y1<<16)|x1)
+        for i in range(1,steps+1):
+            time.sleep(seconds/steps)
+            ok=self.user.PostMessageW(h,0x200,self.MK_LBUTTON,((y1+(y2-y1)*i//steps)<<16)|(x1+(x2-x1)*i//steps)) and ok
+        time.sleep(0.15)
+        require(ok and self.user.PostMessageW(h,self.WM_LBUTTONUP,0,(y2<<16)|x2),'Post drag')
     def close(self,h):require(self.user.PostMessageW(h,self.WM_CLOSE,0,0),'Post close')
     def type(self,h,text):
         """Typed text, as the Windows keyboard layout delivers it (WM_CHAR, UTF-16)."""
@@ -779,6 +795,32 @@ def stage_system_bionic(system,bionic):
         (system/'lib64'/name).write_bytes(data)
         staged.append({'file':'system/lib64/'+name,'bytes':len(data),'sha256':row['sha256'],
                        'google_comparison':{k:comparison.get(k) for k in ('passed','interface','suite','rewrite_coverage')} if name!='ld-android.so' else 'AndroDos loader glue'})
+    return staged+stage_arm64(system,bionic/'arm64',sandbox)
+
+def stage_arm64(system,build):
+    """What an app whose native code is arm64-v8a only needs (docs/ARM-TRANSLATION.md),
+    from `bionic`/arm64: the same bionic libraries built for arm64 (libm.so there,
+    libz.so in libz, the others in libc), in /system/lib64/arm64, and the
+    translator AndroDosArm.dll (scripts/arm64-translator-build.py, in translator)
+    beside the runtime's own libraries."""
+    root=Path(__file__).resolve().parents[1];staged=[]
+    locks={n:json.loads((root/'art/framework'/('bionic-%s-inputs.lock.json'%n)).read_text()) for n in ('libm','libz','libc')}
+    rows=[(build,'libm.so',locks['libm']['output_arm64']),(build/'libz','libz.so',locks['libz']['output_arm64'])]+\
+        [(build/'libc',name,row) for name,row in sorted(locks['libc']['outputs_arm64'].items())]
+    (system/'lib64/arm64').mkdir(parents=True,exist_ok=False)
+    for folder,name,row in rows:
+        report=json.loads((folder/'report.json').read_text());data=(folder/name).read_bytes()
+        require(report.get('built') is True and report.get('output_pinned') is True and str(report.get('target')).startswith('aarch64-linux-android'),'arm64 %s build not pinned'%name)
+        require(hashlib.sha256(data).hexdigest()==row['sha256'] and len(data)==row['bytes'],'Changed arm64 '+name)
+        require('"%s"'%row['sha256'] in sandbox,'The engine\'s arm64 %s pin differs from the lock'%name)
+        (system/'lib64/arm64'/name).write_bytes(data)
+        staged.append({'file':'system/lib64/arm64/'+name,'bytes':len(data),'sha256':row['sha256']})
+    lock=root/'art/windows/arm/dynarmic.lock.json';report=json.loads((build/'translator/report.json').read_text())
+    data=(build/'translator/AndroDosArm.dll').read_bytes()
+    require(report.get('built') is True and report.get('lock_sha256')==sha(lock) and report['output']['sha256']==hashlib.sha256(data).hexdigest(),
+            'AndroDosArm.dll must be built from the pinned lock')
+    (system.parent/'AndroDosArm.dll').write_bytes(data)
+    staged.append({'file':'AndroDosArm.dll','bytes':len(data),'sha256':report['output']['sha256']})
     return staged
 
 PROVIDER_PACKAGE='com.androdos.webview'

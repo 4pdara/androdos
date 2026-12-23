@@ -126,8 +126,7 @@ public final class HostActivityLauncher {
      * Plain file names only; existing copies are replaced.
      */
     static void extractNativeLibraries(List<String> apkPaths, String directory) throws java.io.IOException {
-        String[] abis = android.os.Build.SUPPORTED_ABIS != null && android.os.Build.SUPPORTED_ABIS.length > 0
-                ? android.os.Build.SUPPORTED_ABIS : new String[] {"x86_64"};
+        String[] abis = HostAppAbi.wanted();
         List<java.util.zip.ZipFile> zips = new ArrayList<>();
         try {
             for (String apkPath : apkPaths) {
@@ -171,6 +170,7 @@ public final class HostActivityLauncher {
                     }
                 }
                 HostLog.record("installer.nativeLibraries " + abi + " " + found.size());
+                HostAppAbi.chosen(abi);
                 return;
             }
         } finally {
@@ -443,6 +443,8 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostCameraService.SERVICE, new HostCameraService().asBinder());
             // WifiManager (ConnectBot's terminal service, matrix run 49369399500): Wi-Fi turned off.
             HostServiceManager.register(HostWifiManager.SERVICE, new HostWifiManager().asBinder());
+            // NsdManager (Meshtastic, once its arm64 library runs): nothing is found on the local network.
+            HostServiceManager.register(HostNsdManager.SERVICE, new HostNsdManager().asBinder());
             // Apps see the volume where Android has it; the guest mount
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());
@@ -1224,6 +1226,15 @@ public final class HostActivityLauncher {
             if (!finished) {
                 state = "destroyed";
                 finished = true;
+            }
+        }
+        // An app that runs its own Looper.loop on the main thread (SimpleX, to
+        // catch every exception there) never returns to the engine's loop,
+        // which would see that the task ended: the process ends from here.
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            if ("loop".equals(frame.getMethodName()) && "android.os.Looper".equals(frame.getClassName())) {
+                System.err.println("ANDRODOS_MAIN_LOOP=app");
+                System.exit(0);
             }
         }
     }

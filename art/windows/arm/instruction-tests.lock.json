@@ -1,0 +1,16 @@
+{
+ "comment": "AOSP's arm64 instruction tests (Apache-2.0; not shipped), run by scripts/arm64-instruction-tests.py. tree_sha256 as in dynarmic.lock.json.",
+ "tests": {
+  "project": "platform/frameworks/libs/binary_translation",
+  "commit": "863b583dc91e18497448d6f33dd949488b484dd7",
+  "subdirectory": "tests/inline_asm_tests",
+  "url": "https://android.googlesource.com/platform/frameworks/libs/binary_translation/+archive/863b583dc91e18497448d6f33dd949488b484dd7/tests/inline_asm_tests.tar.gz",
+  "tree_sha256": "45b00e9bba2e66d705783534921ae889a5da4de602101384dc30014933f1a283",
+  "max_bytes": 4194304
+ },
+ "count": 1860,
+ "known_failures": [
+  "Arm64InsnTest.FpCompareException"
+ ],
+ "known_failures_reason": "The invalid-operation bit of FPSR after a comparison: dynarmic keeps FPSR only approximately."
+}

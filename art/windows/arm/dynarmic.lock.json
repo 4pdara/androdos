@@ -1,0 +1,367 @@
+{
+ "comment": "AndroDosArm.dll (scripts/arm64-translator-build.py). tree_sha256: over the sorted lines \"x|- path sha256\" of the archive's regular files. Boost is release 1.83.0, headers only.",
+ "patch": {
+  "file": "dynarmic.patch",
+  "sha256": "475ad7bee5fcbcc2c8b69621710e5c94346450d9133ce8fc3c0dc7bc30fcee6b"
+ },
+ "sources": [
+  {
+   "repository": "https://github.com/azahar-emu/dynarmic",
+   "commit": "a46601580d5512d324104f985b5f0209dc980ddc",
+   "destination": "dynarmic",
+   "tree_sha256": "8074256bd7ac655f573c6c9ee33c8d5690a11cb995717577a82e7d31d8cbab16",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/fmtlib/fmt",
+   "commit": "7b273fbb541c7c9058800bc613f4291274b2d26e",
+   "destination": "dynarmic/externals/fmt",
+   "tree_sha256": "9c2d56fda7253adf303407a2288952b61ee06983ed025cae078e2370cb2a471e",
+   "max_bytes": 16777216
+  },
+  {
+   "repository": "https://github.com/azahar-emu/mcl",
+   "commit": "5fc4beaf331037649b10625736b41365defb4f50",
+   "destination": "dynarmic/externals/mcl",
+   "tree_sha256": "7fb14f5b696c733100012c50e37cf7d3da840442585d89e0ff1a1bf6a663554a",
+   "max_bytes": 16777216
+  },
+  {
+   "repository": "https://github.com/Tessil/robin-map",
+   "commit": "054ec5ad67440fcd65e0497e5a27ef31f53fcc7f",
+   "destination": "dynarmic/externals/robin-map",
+   "tree_sha256": "15f62d13c21f0adfffb23f7e3f95720521759b81262e62da56f4e30b0c8c0115",
+   "max_bytes": 16777216
+  },
+  {
+   "repository": "https://github.com/herumi/xbyak",
+   "commit": "8c0098b69f95d02dea47efcdd42ab5aa2d03c72d",
+   "destination": "dynarmic/externals/xbyak",
+   "tree_sha256": "91380e9eb30613af6d9c2c4581a0ca45e968e7ded931607e24a0ee004f49942e",
+   "max_bytes": 16777216
+  },
+  {
+   "repository": "https://github.com/zyantific/zycore-c",
+   "commit": "0b2432ced0884fd152b471d97ecf0258ff4d859f",
+   "destination": "dynarmic/externals/zycore",
+   "tree_sha256": "5488ad09e43a321df40cefb3040fa47b990617d0d5f717ab58caa458b134772e",
+   "max_bytes": 16777216
+  },
+  {
+   "repository": "https://github.com/zyantific/zydis",
+   "commit": "bffbb610cfea643b98e87658b9058382f7522807",
+   "destination": "dynarmic/externals/zydis",
+   "tree_sha256": "8bf3549af8b1a0a6b2ce45457740195383edc7b9e1705cb9799b78bc235dc9d0",
+   "max_bytes": 16777216
+  },
+  {
+   "repository": "https://github.com/boostorg/assert",
+   "commit": "02256c84fd0cd58a139d9dc1b25b5019ca976ada",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "30a361036451e4a3b7f905a900ef3f9cd5457e90203ecddbe84b41c5e5e23676",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/bind",
+   "commit": "55d037093bc715d3cf5682f6f84c3dc3456a3b97",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "ade92652b44fe109130b5da922709160fac8885750cd81aed1fd8874916235f5",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/concept_check",
+   "commit": "37c9bddf0bdefaaae0ca5852c1a153d9fc43f278",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "3f9b00ca1b9c2d90e7babed5f377c4b1876095910ad486fe42828e3e5574bbdc",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/config",
+   "commit": "a1cf5d531405e62927b0257b5cbecc66a545b508",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "db72bcaf668abb8bc48c4c0736d3ccb83501e122f5e97f5a1a540f023b7c0c75",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/container_hash",
+   "commit": "226eb066e949adbf37b220e993d64ecefeeaae99",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "26f69b42be3a0b77b8bba14ef95e94264cb40a4a65edb37847580b9d4e35e566",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/core",
+   "commit": "c7134904e27237dbbb81ba28f0f23fc365b079dd",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "391f8ae43fb99436a2415e842c8b61415cf5d6b143a47b04f10e17a5d60fafc0",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/describe",
+   "commit": "a0eafb08100eb15a57b6dae6d270c0012a56aa21",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "08962e6dfb98c4df5a6b17638100b99bca65f693bbb73c51e543673a4dc36543",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/detail",
+   "commit": "b75c261492862448cdc5e1c0d5900203497122d6",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "e26a7bb8f73a2e0f735a4e6663ce2c9821c5b863354c74eb137dc69c05f6e7f3",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/exception",
+   "commit": "11f102a9872f2d12f4a75bca8c5daafaded2eb97",
+   "destination": "boost",
+   "only": [
+    "include/",
+    "LICENSE_1_0.txt"
+   ],
+   "tree_sha256": "d953a1f2d385559d261da1c5476c105c1447bbb80b3a99076ff1484bd6800937",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/function",
+   "commit": "4d3b477d71fff41bac83d21b5d52ad62ee1a3c5b",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "adf58f70ef0f9dc5c9d112a36b1f4a4873ffcf30f6ac75600fad32cb28b551c8",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/functional",
+   "commit": "6a573e4b8333ee63ee62ce95558c3667348db233",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "f5fa9c4e476b444bf26dc16226d21ee053ccc312eb5b21a93f684f13383e99cb",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/icl",
+   "commit": "e6c06ddee1e2320f11c4ec5cd2661c4abe9bca53",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "15963ce3d22bc96ecf15a9d9a3999bf720cb9a5b9f4b7a72d179df1fb183605f",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/integer",
+   "commit": "28ba36fd3ab9e02736508398670995fe286a05fe",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "e74921ad0e3829e74e62d85a9bbe23deba6f27c01b9ca6548299d822666d3a0d",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/iterator",
+   "commit": "80bb1ac9e401d0d679718e29bef2f2aaf0123fcb",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "feb8490e5dd0ae0a83b0dca5dedb93f1bd60e2ed860d0241eb1cb1f74d99ea2a",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/move",
+   "commit": "f1fbb45134065deebe95249c616a967d4b66c809",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "572ed8f2cd56ad70564ad2fed280b5917584609e04eb6a76964053a96fa56ed5",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/mp11",
+   "commit": "ef7608b463298b881bc82eae4f45a4385ed74fca",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "5e6272ed4df5081b90cd9d8a03373e209f13d4e8ea6c444a0debc9349c0eba3a",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/mpl",
+   "commit": "b440c45c2810acbddc917db057f2e5194da1a199",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "6d607fc732889df85179240f16cb4dea7b91f9ac378767af191b9b31dd288e40",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/preprocessor",
+   "commit": "667e87b3392db338a919cbe0213979713aca52e3",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "cc19a5b4f678eda1dfb73d3c8dff4ee94f9d8b9da601b78a0a6490a6a7a4cfbf",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/range",
+   "commit": "88c6199aedf8bbb5a6a8966e534f9de99943cde2",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "0d14b927166937d54443d26e36c32ad46a6a05ec159138d2e8a0d7e1adec438d",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/static_assert",
+   "commit": "ba72d3340f3dc6e773868107f35902292f84b07e",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "e336d0102a0e4e179bad16347d41bf661a47bbd2d4fb0c8c40c6c4ebd0022980",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/throw_exception",
+   "commit": "23dd41e920ecd91237500ac6428f7d392a7a875c",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "3866a52e49877e99971305138862fbb0bf2bf37217a0e460b644ede523705be3",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/type_index",
+   "commit": "7bde4f36af001dd8533e2a4f580d279f0c8468df",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "9631d87288463736c4d66df82d60ad56484e98963bedd8b9244f791090ff65b8",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/type_traits",
+   "commit": "89f5011b4a79d91e42735670e39f72cb25c86c72",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "1461231e740b590a85098c2ef48c6d00fe5d434699d5af86a7b5ee0e9f4a7ff8",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/utility",
+   "commit": "eb721609af5ba8eea53e405ae6d901718866605f",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "b49a32f56d908e03e8c451dd55ea0ab5c5658d59149a694ef86bd50981bb9d86",
+   "max_bytes": 8388608
+  },
+  {
+   "repository": "https://github.com/boostorg/variant",
+   "commit": "d48711fb84717708ad97c4e92955cd740e95884f",
+   "destination": "boost",
+   "only": [
+    "include/"
+   ],
+   "tree_sha256": "e1ba8eb31e5da5defbf3addc5003a0b6222166e55a0bd39453ebf38a35f2475b",
+   "max_bytes": 8388608
+  }
+ ],
+ "licenses": [
+  {
+   "component": "dynarmic",
+   "spdx": "0BSD",
+   "source": "dynarmic/LICENSE.txt",
+   "file": "dynarmic-LICENSE",
+   "sha256": "14ef8e5ce8e564bbbe28bc7a306de80c786124de34955b2b4e868cb64bbe9faa"
+  },
+  {
+   "component": "fmt",
+   "spdx": "MIT",
+   "source": "dynarmic/externals/fmt/LICENSE",
+   "file": "fmt-LICENSE",
+   "sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8"
+  },
+  {
+   "component": "mcl",
+   "spdx": "MIT",
+   "source": "dynarmic/externals/mcl/LICENSE",
+   "file": "mcl-LICENSE",
+   "sha256": "63343a4ec1a8ae9a0183dafe2663c1ea5a95eb583c1447ec2e93c9c9f02817ee"
+  },
+  {
+   "component": "robin-map",
+   "spdx": "MIT",
+   "source": "dynarmic/externals/robin-map/LICENSE",
+   "file": "robin-map-LICENSE",
+   "sha256": "11f2c685ba565a31aef1219f63a7a8845602c97bff70016b9e3278dfe51a2ec5"
+  },
+  {
+   "component": "xbyak",
+   "spdx": "BSD-3-Clause",
+   "source": "dynarmic/externals/xbyak/COPYRIGHT",
+   "file": "xbyak-COPYRIGHT",
+   "sha256": "7e411d5c5d38501a504843f58afb6824439c828872b35d2ff1e892e73fd1a30d"
+  },
+  {
+   "component": "zycore",
+   "spdx": "MIT",
+   "source": "dynarmic/externals/zycore/LICENSE",
+   "file": "zycore-LICENSE",
+   "sha256": "7991ec4481a82c51d196f7440fda34c578aab51f8b9c7023935c6e03b57638bd"
+  },
+  {
+   "component": "zydis",
+   "spdx": "MIT",
+   "source": "dynarmic/externals/zydis/LICENSE",
+   "file": "zydis-LICENSE",
+   "sha256": "e5e99718209e94baaf3e9cbf6f64aa3329c9e73c63b1ab47e10f29d81974e6f3"
+  },
+  {
+   "component": "Boost",
+   "spdx": "BSL-1.0",
+   "source": "boost/LICENSE_1_0.txt",
+   "file": "boost-LICENSE_1_0.txt",
+   "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+  }
+ ]
+}

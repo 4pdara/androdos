@@ -27,6 +27,9 @@ public partial class InstallApkView : UserControl
     public event Action? ConfigureEngineRequested;
     public event Action<string>? StatusMessage;
 
+    /// <summary>Whether the configured engine translates ARM apps (asks the engine; called off the UI thread).</summary>
+    public Func<bool> EngineRunsArm64 { get; set; } = () => false;
+
     public void SetEngineConfigured(bool configured)
     {
         engineConfigured = configured;
@@ -84,6 +87,7 @@ public partial class InstallApkView : UserControl
             var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
             var (identity, icon, fileSize, abis, ownName, partsText) = await Task.Run(async () =>
             {
+                options = options with { Arm64 = EngineRunsArm64() };
                 var sizeText = FormatHelper.GetFileSizeText(filePath);
                 if (AppBundles.IsBundle(filePath))
                 {
@@ -102,11 +106,12 @@ public partial class InstallApkView : UserControl
                 {
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
-                InstallRefusals.RequireX64Code(verified.Abis);
+                InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm64);
                 var stated = ApkPresentation.Read(filePath);
                 return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (string?)null);
             });
 
+            if (InstallRefusals.IsTranslated(abis)) partsText = (partsText is null ? "" : partsText + Environment.NewLine) + FormatHelper.TranslatedNote;
             ShowReview(fileName, identity, icon, fileSize, abis, ownName, partsText);
         }
         catch (Exception error)

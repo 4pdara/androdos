@@ -45,6 +45,7 @@
 #include "guest_environment.hpp"
 #include "linux_sysconf.h"
 #include "guest_system_mount.hpp"
+#include "guest_arm64.hpp"
 #include "bionic_runtime.hpp"
 #include "ndk_symbols.h"
 #include "elf_rewrite.hpp"
@@ -58,7 +59,7 @@ struct Elf64_Sym {uint32_t st_name;unsigned char st_info,st_other;uint16_t st_sh
 struct Elf64_Rela {uint64_t r_offset,r_info;int64_t r_addend;};
 #define ELFMAG "\177ELF"
 #define SELFMAG 4
-constexpr int EI_CLASS=4,EI_DATA=5,ELFCLASS64=2,ELFDATA2LSB=1,ET_DYN=3,EM_X86_64=62;
+constexpr int EI_CLASS=4,EI_DATA=5,ELFCLASS64=2,ELFDATA2LSB=1,ET_DYN=3,EM_X86_64=62,EM_AARCH64=183;
 constexpr uint32_t PT_LOAD=1,PT_DYNAMIC=2,PT_TLS=7,PT_GNU_EH_FRAME=0x6474e550,PF_X=1,PF_W=2,PF_R=4;
 constexpr int64_t DT_NULL=0,DT_NEEDED=1,DT_PLTRELSZ=2,DT_HASH=4,DT_STRTAB=5,DT_SYMTAB=6,DT_RELA=7,DT_RELASZ=8,DT_INIT=12,
     DT_JMPREL=23,DT_INIT_ARRAY=25,DT_INIT_ARRAYSZ=27,DT_GNU_HASH=0x6ffffef5;
@@ -833,7 +834,9 @@ struct Library {
     const Elf64_Phdr* phdr=nullptr;uint16_t phnum=0;  // the program headers in the image (dl_iterate_phdr)
     std::vector<std::string> stubbed;                  // imports bound to the loud stub
     bool system=false;                                 // from /system/lib64
-    bool tls_in_teb=false;                             // libc.so: its TLS block is a TEB slot
+    bool tls_in_teb=false;                             // libc.so: its TLS block is a TEB slot (arm64: a static TLS block)
+    uint64_t tls_offset=0;                             // arm64 libc.so: the block's offset from the thread pointer
+    bool arm64=false;                                  // translated code (guest_arm64.hpp)
     bool android=false;                                // DT_NEEDED libandroid.so (this module's subset)
     bool jnigraphics=false;                            // DT_NEEDED libjnigraphics.so (this module's subset)
     bool gl=false;                                     // DT_NEEDED libEGL.so or libGLESv*.so (the resource module's app GL layer)
@@ -1049,8 +1052,11 @@ SYSV void adr_missing_called(const char* name) {
     std::fprintf(stderr,"ANDRODOS_APP_NATIVE unimplemented function called: %s\n",name);std::fflush(stderr);
     TerminateProcess(GetCurrentProcess(),134);
 }
+bool arm_mode();
+bool arm_tls_placed=false;  // arm64 libc.so's TLS block has its place: threads may attach
 void* missing_stub(const char* name) {
     const char* kept=_strdup(name);
+    if(arm_mode())return reinterpret_cast<void*>(adr_arm64::guest_function([](adr_arm64::State&,uint64_t data){adr_missing_called(reinterpret_cast<const char*>(data));},reinterpret_cast<uint64_t>(kept)));
     unsigned char code[23]={0x48,0xbf,0,0,0,0,0,0,0,0, 0x48,0xb8,0,0,0,0,0,0,0,0, 0xff,0xe0,0x90};
     const uint64_t n=reinterpret_cast<uint64_t>(kept),h=reinterpret_cast<uint64_t>(&adr_missing_called);
     std::memcpy(code+2,&n,8);std::memcpy(code+12,&h,8);return emit_thunk(code,sizeof(code));
@@ -1064,16 +1070,22 @@ LibcMode libc_mode=LibcMode::undecided;
 // ("Java's Math over libm" below): original_mode() is false for that load's thread.
 thread_local bool math_subset_load=false;
 bool original_mode(){return !math_subset_load && libc_mode==LibcMode::original;}
+// The app's native code is arm64-v8a (guest_arm64.hpp): its libraries, and bionic's with them, are
+// mapped here as on x86-64 but never executable: AndroDosArm.dll translates them. Java's Math stays x86-64.
+bool arm_mode(){return !math_subset_load && adr_arm64::active();}
+constexpr uint64_t kArm64Hwcap=0xfb;  // art/windows/bionic/androdos_ld.cpp: FP ASIMD AES PMULL SHA1 SHA2 CRC32
+// A guest function as this module calls app code (System V).
+void* callable(void* code){return arm_mode()?adr_arm64::host_pointer(reinterpret_cast<uint64_t>(code)):code;}
 // The libraries the original mode loads from /system/lib64 (built from AOSP source and pinned
 // by the engine; ld-android.so is the AndroDos glue). liblog.so stays the subset's. libstdc++.so
 // is bionic's own small C++ runtime (operator new/delete, the static-local guards), which
 // libraries built for the NDK's "system" STL link (libGDX's libgdx.so).
 bool original_system_library(const std::string& name) {
     for(const char* known:{"libc.so","libdl.so","ld-android.so","libm.so","libz.so","libstdc++.so"})if(name==known)return true;
-    return false;
+    return arm_mode() && name=="liblog.so";  // its formatting functions are variadic: guest code
 }
-bool system_path(const std::string& name,std::wstring& path) {
-    path=L"/system/lib64/"+std::wstring(name.begin(),name.end());
+bool system_path(const std::string& name,std::wstring& path,bool arm=arm_mode()) {
+    path=(arm?L"/system/lib64/arm64/":L"/system/lib64/")+std::wstring(name.begin(),name.end());
     return adr_system_mount::translate(path)==ERROR_SUCCESS && GetFileAttributesW(path.c_str())!=INVALID_FILE_ATTRIBUTES;
 }
 void release_code(void* library,uintptr_t from,uintptr_t to);
@@ -1112,11 +1124,17 @@ bool decide_libc_mode() {
     std::fflush(stderr);return true;
 }
 constexpr unsigned char kSttGnuIfunc=10;
+void* ifunc_value(void* resolver) {
+    if(!arm_mode())return reinterpret_cast<void* (SYSV*)()>(resolver)();
+    // bionic's __bionic_call_ifunc_resolver on arm64: AT_HWCAP with _IFUNC_ARG_HWCAP, and __ifunc_arg_t.
+    const struct {uint64_t size,hwcap,hwcap2;} argument={sizeof argument,kArm64Hwcap,0};
+    return reinterpret_cast<void*>(adr_arm64::call(reinterpret_cast<uint64_t>(resolver),kArm64Hwcap|(1ull<<62),&argument));
+}
 // The value of a symbol defined in `owner`: its address, or for an IFUNC what its resolver
 // returns (the owner is fully relocated when it is another library).
 void* defined_value(Library& owner,const Elf64_Sym& s) {
     void* address=owner.base+s.st_value-owner.min_vaddr;
-    if((s.st_info&0xf)==kSttGnuIfunc)address=reinterpret_cast<void* (SYSV*)()>(address)();
+    if((s.st_info&0xf)==kSttGnuIfunc)address=ifunc_value(address);
     return address;
 }
 // Breadth-first over the library's dependencies (bionic's local group), then the library.
@@ -1169,17 +1187,24 @@ void* ndk_import(Library& library,const char* name) {
 void* missing_data() {
     static void* const zeros=VirtualAlloc(nullptr,65536,MEM_RESERVE|MEM_COMMIT,PAGE_READONLY);return zeros;
 }
+// The libraries of the dlopen in progress that were loaded or found so far: bionic's local group is
+// the tree under the library asked for, so a library may take a symbol of one it does not name
+// itself (SimpleX's libsupport.so takes libsimplex.so's).
+std::vector<Library*> loading_group;
 void* resolve(Library& library,const char* name,bool weak,bool data,bool& okay) {
     if(original_mode()) {
         for(Library* dependency:lookup_order(library))
             if(const auto* s=find_symbol(*dependency,name))return defined_value(*dependency,*s);
         if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
+        // arm64's liblog.so is guest code over this module's functions, by a name of their own.
+        if(arm_mode() && std::strncmp(name,"androdos_host_",14)==0)if(void* address=system_import(name+14))return address;
         if(liblog_symbol(name))if(void* address=system_import(name))return address;
         if(links_android(library))if(void* address=android_import(name))return address;
         if(links_gl(library))if(void* address=gl_import(name))return address;
         if(links_opensles(library))if(void* address=opensles_import(name))return address;
         if(links_vulkan(library))if(void* address=vulkan_import(name))return address;
         if(void* address=ndk_import(library,name))return address;
+        for(Library* other:loading_group)if(other!=&library)if(const auto* s=find_symbol(*other,name))return defined_value(*other,*s);
     } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
@@ -1198,10 +1223,39 @@ void* resolve(Library& library,const char* name,bool weak,bool data,bool& okay) 
     }
     return nullptr;
 }
+Library* loaded_system(const char* name) {
+    std::lock_guard<std::mutex> g(phdr_lock);
+    for(const auto& l:libraries)if(l->system && l->name==name)return l.get();
+    return nullptr;
+}
+// The loader glue's TLS descriptor resolver, once it knows libc.so's __tls_get_addr.
+uint64_t arm_tls_resolver() {
+    static uint64_t resolver=0;if(resolver)return resolver;
+    Library* glue=loaded_system("ld-android.so");Library* libc=loaded_system("libc.so");
+    const auto* set=glue?find_symbol(*glue,"androdos_bionic_set_tls_get_addr"):nullptr;const auto* code=glue?find_symbol(*glue,"androdos_bionic_tlsdesc"):nullptr;
+    const auto* get=libc?find_symbol(*libc,"__tls_get_addr"):nullptr;
+    if(!set || !code || !get)return 0;
+    adr_arm64::call(reinterpret_cast<uint64_t>(defined_value(*glue,*set)),defined_value(*libc,*get));
+    return resolver=reinterpret_cast<uint64_t>(defined_value(*glue,*code));
+}
 bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int64_t addend) {
     if(offset<library.min_vaddr || offset-library.min_vaddr+8>library.span)return fail_load("relocation outside the image");
     unsigned char* where=library.base+offset-library.min_vaddr;
     uint64_t value=0;
+    if(library.arm64)switch(type) {  // the arm64 types that mean the same; TLS below
+    case 0:case 256:type=kTypeNone;break;      // R_AARCH64_NONE
+    case 257:type=kType64;break;               // ABS64
+    case 1025:type=kTypeGlobDat;break;
+    case 1026:type=kTypeJumpSlot;addend=0;break;
+    case 1027:type=kTypeRelative;break;
+    case 1028:type=kTypeDtpmod64;break;        // TLS_DTPMOD
+    case 1029:type=kTypeDtpoff64;break;        // TLS_DTPREL
+    case 1030:type=kTypeTpoff64;break;         // TLS_TPREL
+    case 1031:type=kTypeTlsdesc;break;
+    case 1032:type=kTypeIrelative;break;
+    default:return fail_load("unsupported arm64 relocation type "+std::to_string(type));
+    }
+    if(library.arm64 && type==kTypeGlobDat && addend)type=kType64;  // GLOB_DAT adds its addend on arm64
     switch(type) {
     case kTypeNone:return true;
     case kTypeRelative:value=reinterpret_cast<uint64_t>(library.base)-library.min_vaddr+addend;break;
@@ -1218,6 +1272,10 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
             library.ifuncs.push_back({reinterpret_cast<uint64_t*>(where),reinterpret_cast<uint64_t>(address),type==kType64?addend:0});return true;
         }
         value=reinterpret_cast<uint64_t>(address)+(type==kType64?addend:0);break;}
+    case kTypeTlsdesc:if(!library.arm64)
+        // as bionic's linker on x86_64: TLSDESC is implemented on arm64 and riscv64 only
+        return fail_load(library.name+": unsupported relocation type 36 (R_X86_64_TLSDESC; bionic implements TLSDESC on arm64 and riscv64 only)");
+        [[fallthrough]];
     case kTypeDtpmod64:case kTypeDtpoff64: {
         // General- and local-dynamic ELF TLS (__tls_get_addr), as bionic's linker resolves them
         // for a dlopened library: the module ID of the library that defines the variable, and the
@@ -1237,10 +1295,14 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
                 return fail_load(library.name+": a TLS relocation names \""+name+"\", which is not a TLS symbol");
         }
         if(!owner->tls_module)return fail_load(library.name+": a TLS relocation against "+owner->name+", which has no TLS segment");
+        if(type==kTypeTlsdesc) {  // two words: the resolver (the glue's) and its argument, a TlsIndex kept for ever
+            if(offset>UINT64_MAX-16 || where+16>library.base+library.span)return fail_load("relocation outside the image");
+            const uint64_t resolver=arm_tls_resolver();if(!resolver)return fail_load(library.name+": TLS descriptors need libc.so and the loader glue");
+            auto* index=new uint64_t[2]{owner->tls_module,offset+addend};
+            std::memcpy(where,&resolver,8);std::memcpy(where+8,&index,8);return true;
+        }
         value=type==kTypeDtpmod64?owner->tls_module:offset+addend;break;
     }
-    case kTypeTlsdesc:  // as bionic's linker on x86_64: TLSDESC is implemented on arm64 and riscv64 only
-        return fail_load(library.name+": unsupported relocation type 36 (R_X86_64_TLSDESC; bionic implements TLSDESC on arm64 and riscv64 only)");
     case kTypeTpoff64:  // initial-exec TLS of libc.so: its block is a TEB slot, addressed through %gs
         if(!library.tls_in_teb) {
             const char* name=symbol && symbol<library.symbols?library.strtab+library.symtab[symbol].st_name:"";
@@ -1248,7 +1310,7 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
             return fail_load(std::string("TLS symbol \"")+name+"\" in dlopened \""+library.name+"\" referenced from \""+library.name+"\" using IE access model");
         }
         if(symbol>=library.symbols)return fail_load("relocation symbol out of range");
-        value=adr_bionic::libc_tls_teb_offset()+(symbol?library.symtab[symbol].st_value:0)+addend;break;
+        value=(library.arm64?library.tls_offset:adr_bionic::libc_tls_teb_offset())+(symbol?library.symtab[symbol].st_value:0)+addend;break;
     case kTypeIrelative:
         if(!original_mode())return fail_load("unsupported relocation type "+std::to_string(type));
         library.ifuncs.push_back({reinterpret_cast<uint64_t*>(where),reinterpret_cast<uint64_t>(library.base)-library.min_vaddr+addend,0});return true;
@@ -1258,8 +1320,10 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
 }
 // The directory the original-mode system libraries load from (/system/lib64 through the mounts).
 const std::wstring& system_directory() {
-    static const std::wstring directory=[]{std::wstring p;system_path("libc.so",p);const auto slash=p.find_last_of(L'\\');
-        return slash==std::wstring::npos?std::wstring():p.substr(0,slash);}();
+    static constexpr auto find=[](bool arm){std::wstring p;system_path("libc.so",p,arm);const auto slash=p.find_last_of(L'\\');
+        return slash==std::wstring::npos?std::wstring():p.substr(0,slash);};
+    if(arm_mode()){static const std::wstring arm=find(true);return arm;}
+    static const std::wstring directory=find(false);
     return directory;
 }
 constexpr size_t kStubArea=256*1024;  // reserved after the canary page for syscall stubs
@@ -1392,18 +1456,23 @@ bool register_tls(Library& library,const void* image,size_t filesz,size_t memsz,
     if(!reg || !wr || !un)return fail_load(library.name+": ELF TLS needs libc.so and the loader glue loaded first (as its dependencies)");
     if(align & (align-1))return fail_load(library.name+": TLS alignment is not a power of two");
     using Register=size_t (SYSV*)(const void*,size_t,size_t,size_t,void*,void*);
-    library.tls_module=reinterpret_cast<Register>(defined_value(*glue,*reg))(image,filesz,memsz,align,defined_value(*libc,*wr),defined_value(*libc,*un));
+    library.tls_module=reinterpret_cast<Register>(callable(defined_value(*glue,*reg)))(image,filesz,memsz,align,defined_value(*libc,*wr),defined_value(*libc,*un));
     return library.tls_module!=0 || fail_load(library.name+": the TLS module was not registered");
 }
 Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth) {
     for(auto& existing:libraries)if(existing->name==name && existing->directory==directory)return existing.get();
     if(depth>16){fail_load("dependency depth");return nullptr;}
+    // Each dlopen has its own group (one made by an initializer does not see the outer one's).
+    struct Group {std::vector<Library*> outer;bool own;~Group(){if(own)loading_group=std::move(outer);}} group{{},depth==0};
+    if(group.own)std::swap(group.outer,loading_group);
     std::vector<unsigned char> file;
     if(!read_file(path,file)){fail_load("cannot read "+name);return nullptr;}
     if(file.size()<sizeof(Elf64_Ehdr)){fail_load("not an ELF file");return nullptr;}
     Elf64_Ehdr header;std::memcpy(&header,file.data(),sizeof(header));
     if(std::memcmp(header.e_ident,ELFMAG,SELFMAG) || header.e_ident[EI_CLASS]!=ELFCLASS64 || header.e_ident[EI_DATA]!=ELFDATA2LSB ||
-       header.e_type!=ET_DYN || header.e_machine!=EM_X86_64){fail_load(name+": not an x86-64 shared object");return nullptr;}
+       header.e_type!=ET_DYN || header.e_machine!=(arm_mode()?EM_AARCH64:EM_X86_64)) {
+        fail_load(name+(arm_mode()?": not an arm64 shared object (the app's other native code is arm64)":": not an x86-64 shared object"));return nullptr;
+    }
     if(header.e_phoff>file.size() || header.e_phnum>64 || header.e_phoff+header.e_phnum*sizeof(Elf64_Phdr)>file.size()){fail_load("bad program headers");return nullptr;}
     std::vector<Elf64_Phdr> phdrs(header.e_phnum);std::memcpy(phdrs.data(),file.data()+header.e_phoff,phdrs.size()*sizeof(Elf64_Phdr));
     uint64_t low=UINT64_MAX,high=0;const Elf64_Phdr* dynamic=nullptr;
@@ -1416,7 +1485,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(ph.p_type==PT_TLS && !original_mode()){fail_load(name+": ELF TLS needs the original libc (ANDRODOS_BIONIC_LIBC=original)");return nullptr;}
     }
     if(low>=high || high-low>(1ULL<<31) || !dynamic){fail_load("no loadable image");return nullptr;}
-    auto library=std::make_unique<Library>();library->name=name;library->directory=directory;library->min_vaddr=low;library->span=high-low;
+    auto library=std::make_unique<Library>();library->name=name;library->directory=directory;library->min_vaddr=low;library->span=high-low;library->arm64=arm_mode();
     // One reservation: the image, then one page for the stack canary (original mode: then the
     // system call stubs, within reach of 32-bit displacements).
     library->system=directory==system_directory();
@@ -1433,6 +1502,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(ph.p_vaddr<low || ph.p_vaddr-low+ph.p_filesz>library->span || ph.p_filesz>ph.p_memsz){fail_load(name+": bad TLS segment");return nullptr;}
         if(name=="libc.so" && library->system) {
             std::string error;
+            if(arm_mode()){tls_segment=&ph;library->tls_in_teb=true;continue;}  // a static TLS block, placed once the glue is loaded
             if(!adr_bionic::set_libc_tls(library->base+ph.p_vaddr-low,ph.p_filesz,ph.p_memsz,error)){fail_load(name+": "+error);return nullptr;}
             library->tls_in_teb=true;
         } else tls_segment=&ph;
@@ -1476,13 +1546,13 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
                 if(!system_path(dependency,file)){fail_load(name+" needs "+dependency+", which is not staged in /system/lib64");return nullptr;}
                 Library* loaded=load(file,system_directory(),dependency,depth+1);
                 if(!loaded)return nullptr;
-                raw->dependencies.push_back(loaded);
+                raw->dependencies.push_back(loaded);loading_group.push_back(loaded);
                 if(dependency=="ld-android.so" && !adr_bionic::glue_started()) {
                     const auto* init=find_symbol(*loaded,"androdos_bionic_init");const auto* attach=find_symbol(*loaded,"androdos_bionic_attach_thread");
                     std::string error;
                     if(!init || !attach){fail_load("ld-android.so is not the AndroDos loader glue");return nullptr;}
                     if(!adr_bionic::start_glue(loaded->base+init->st_value-loaded->min_vaddr,loaded->base+attach->st_value-loaded->min_vaddr,loader_hooks(),error)){fail_load(error);return nullptr;}
-                    adr_bionic::ensure_thread();
+                    if(!arm_mode())adr_bionic::ensure_thread();  // arm64: after libc.so's TLS block is placed
                 }
                 continue;
             }
@@ -1505,7 +1575,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
                 const auto slash=original.find_last_of(L'\\');
                 Library* loaded=load(original,original.substr(0,slash),dependency,depth+1);
                 if(!loaded)return nullptr;
-                raw->dependencies.push_back(loaded);continue;
+                raw->dependencies.push_back(loaded);loading_group.push_back(loaded);continue;
             }
             if(dependency=="libz.so"){fail_load(name+" needs the system library libz.so, which this runtime does not provide (/system/lib64/libz.so is not staged)");return nullptr;}
         }
@@ -1521,11 +1591,16 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         std::wstring wide(dependency.begin(),dependency.end());
         Library* loaded=load(directory+L"\\"+wide,directory,dependency,depth+1);
         if(!loaded)return nullptr;
-        raw->dependencies.push_back(loaded);
+        raw->dependencies.push_back(loaded);loading_group.push_back(loaded);
     }
     // An app library's TLS segment becomes a dynamic TLS module (libc.so and the glue are loaded:
     // they are its dependencies). The initialization image is the segment inside the image.
-    if(tls_segment && !register_tls(*raw,raw->base+tls_segment->p_vaddr-low,tls_segment->p_filesz,tls_segment->p_memsz,tls_segment->p_align))return nullptr;
+    if(tls_segment && raw->tls_in_teb) {
+        Library* glue=loaded_system("ld-android.so");const auto* place=glue?find_symbol(*glue,"androdos_bionic_static_tls"):nullptr;
+        if(!place){fail_load("ld-android.so is not the arm64 loader glue");return nullptr;}
+        raw->tls_offset=adr_arm64::call(reinterpret_cast<uint64_t>(defined_value(*glue,*place)),raw->base+tls_segment->p_vaddr-low,tls_segment->p_filesz,tls_segment->p_memsz,tls_segment->p_align);
+        arm_tls_placed=true;
+    } else if(tls_segment && !register_tls(*raw,raw->base+tls_segment->p_vaddr-low,tls_segment->p_filesz,tls_segment->p_memsz,tls_segment->p_align))return nullptr;
     // Relocations: RELR, then RELA (or Android packed RELA), then PLT.
     if(relr && relrsz) {
         const auto* entries=reinterpret_cast<const uint64_t*>(at(relr));if(!entries){fail_load("bad RELR");return nullptr;}
@@ -1571,7 +1646,10 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     // The %fs and system call rewrite (original mode) or the canary rewrite (subset), then
     // segment protections.
     size_t rewritten=0,fs_other=0;RewriteCounts counts;
-    if(original_mode()) {
+    if(arm_mode()) {
+        for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X))
+            adr_arm64::add_code(reinterpret_cast<uint64_t>(raw->base+ph.p_vaddr-low),reinterpret_cast<uint64_t>(raw->base+ph.p_vaddr-low+ph.p_filesz));
+    } else if(original_mode()) {
         if(!rewrite_original(*raw,file,phdrs,low,counts))return nullptr;
     } else for(const auto& ph:phdrs)if(ph.p_type==PT_LOAD && (ph.p_flags&PF_X)) {
         rewritten+=rewrite_canary(raw->base+ph.p_vaddr-low,ph.p_filesz,raw->canary);
@@ -1580,7 +1658,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     for(const auto& ph:phdrs) {
         if(ph.p_type!=PT_LOAD)continue;
         const uint64_t start=ph.p_vaddr&~(kPage-1),end=(ph.p_vaddr+ph.p_memsz+kPage-1)&~(kPage-1);
-        int prot=0;if(ph.p_flags&PF_R)prot|=kPROT_READ;if(ph.p_flags&PF_W)prot|=kPROT_WRITE;if(ph.p_flags&PF_X)prot|=kPROT_EXEC;
+        int prot=0;if(ph.p_flags&PF_R)prot|=kPROT_READ;if(ph.p_flags&PF_W)prot|=kPROT_WRITE;if((ph.p_flags&PF_X) && !raw->arm64)prot|=kPROT_EXEC;
         DWORD old=0;VirtualProtect(raw->base+start-low,end-start,page_protection(prot),&old);
     }
     for(const auto& ph:phdrs) {
@@ -1590,10 +1668,14 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     }
     raw->phnum=header.e_phnum;
     // IFUNC resolvers (libc.so's memset) run once the code is rewritten and executable.
-    for(const auto& f:raw->ifuncs)*f.where=reinterpret_cast<uint64_t>(reinterpret_cast<void* (SYSV*)()>(f.resolver)())+f.addend;
+    if(arm_mode() && !raw->ifuncs.empty())adr_bionic::ensure_thread();
+    for(const auto& f:raw->ifuncs)*f.where=reinterpret_cast<uint64_t>(ifunc_value(reinterpret_cast<void*>(f.resolver)))+f.addend;
     std::string stubs;for(const auto& n:raw->stubbed)if(stubs.size()<1500)stubs+=" "+n;
     if(counts.data)adr_bionic::log_line("ANDRODOS_APP_NATIVE_DATA %s holds data between its code: %zu places that look like system calls or thread accesses left alone",name.c_str(),counts.data);
-    if(original_mode())
+    if(raw->arm64)
+        adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original abi=arm64-v8a ifuncs=%zu tls_module=%zu stubbed=%zu%s",
+            name.c_str(),raw->symbols,raw->needed.size(),raw->ifuncs.size(),raw->tls_module,raw->stubbed.size(),stubs.c_str());
+    else if(original_mode())
         adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu libc=original fs_tp=%zu fs_canary=%zu fs_tls=%zu fs_unrewritten=%zu syscall_stubs=%zu syscall_traps=%zu ifuncs=%zu decoded=%zu eh_frame=%d tls_module=%zu stubbed=%zu%s",
             name.c_str(),raw->symbols,raw->needed.size(),counts.tp,counts.canary,counts.tls,counts.unrewritten,counts.stubs,counts.traps,raw->ifuncs.size(),
             counts.instructions,counts.eh_frame?1:0,raw->tls_module,raw->stubbed.size(),stubs.c_str());
@@ -1604,12 +1686,14 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     else adr_bionic::log_line("ANDRODOS_APP_NATIVE loaded %s symbols=%zu needed=%zu canary_rewrites=%zu fs_other=%zu stubbed=%zu%s",name.c_str(),raw->symbols,
         raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
     std::fflush(stderr);
-    if(original_mode())adr_bionic::ensure_thread();
+    if(original_mode() && (!arm_mode() || arm_tls_placed))adr_bionic::ensure_thread();
     // Initializers: DT_INIT, then DT_INIT_ARRAY (bionic passes argc, argv, envp).
     using Init=void (SYSV*)(int,char**,char**);
-    if(init)if(auto* f=at(init))reinterpret_cast<Init>(f)(0,nullptr,nullptr);
+    if(init)if(auto* f=at(init))reinterpret_cast<Init>(callable(f))(0,nullptr,nullptr);
     if(init_array && init_arraysz)if(const auto* list=reinterpret_cast<const uint64_t*>(at(init_array)))
-        for(size_t i=0;i<init_arraysz/8;++i)if(list[i] && list[i]!=UINT64_MAX)reinterpret_cast<Init>(list[i])(0,nullptr,nullptr);
+        for(size_t i=0;i<init_arraysz/8;++i)if(list[i] && list[i]!=UINT64_MAX) {
+            if(raw->arm64)adr_arm64::call(list[i],0,0,0);else reinterpret_cast<Init>(list[i])(0,nullptr,nullptr);
+        }
     return raw;
 }
 }
@@ -1767,7 +1851,9 @@ bool AndroDosAppNativeHeap(uint64_t out[3]) {
         address=defined_value(*libc,*symbol);
     }
     adr_bionic::ensure_thread();
-    const Mallinfo info=reinterpret_cast<Mallinfo (SYSV*)()>(address)();
+    Mallinfo info{};
+    if(arm_mode())adr_arm64::call_guest(reinterpret_cast<uint64_t>(address),nullptr,0,reinterpret_cast<uint64_t>(&info));  // returned through x8
+    else info=reinterpret_cast<Mallinfo (SYSV*)()>(address)();
     out[0]=info.usmblks;out[1]=info.uordblks;out[2]=info.fordblks;
     return true;
 }
@@ -1776,6 +1862,21 @@ extern "C" void AndroDosAppElfEnterThread() noexcept {if(original_mode())adr_bio
 // The same, exported for the resource module's threads that call apps' ELF
 // callbacks (OpenSL ES buffer queues, art/framework/windows/opensles.cpp).
 extern "C" __attribute__((visibility("default"))) void AndroDosArtVmEnterElfThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
+// The first app library decides the process's architecture. For an arm64 one the translator starts,
+// and arm64 libc.so is loaded before anything else (its TLS block has its place before any thread).
+bool start_arm64_for(const std::wstring& path) {
+    HANDLE file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
+    if(file==INVALID_HANDLE_VALUE)return true;  // load() reports it
+    Elf64_Ehdr header{};DWORD got=0;const BOOL read=ReadFile(file,&header,sizeof header,&got,nullptr);CloseHandle(file);
+    if(!read || got!=sizeof header || std::memcmp(header.e_ident,ELFMAG,SELFMAG) || header.e_machine!=EM_AARCH64)return true;
+    if(libc_mode!=LibcMode::undecided)return fail_load("an arm64 library after x86-64 ones: one app runs one architecture");
+    std::string error;std::wstring libc;
+    if(!system_path("libc.so",libc,true))return fail_load("this engine has no arm64 system libraries (/system/lib64/arm64)");
+    if(!adr_arm64::start(error))return fail_load("arm64 app code cannot run: "+error);
+    if(!decide_libc_mode())return false;
+    if(libc_mode!=LibcMode::original)return fail_load("arm64 app code needs the original libc");
+    return load(libc,system_directory(),"libc.so",0)!=nullptr;
+}
 // Called by the VM's dlopen for a file that starts with the ELF magic.
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept {
     // ELF code calls into this module (the subset, the system call layer) from any thread and at
@@ -1792,7 +1893,7 @@ extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error
         const std::wstring file=slash==std::wstring::npos?full:full.substr(slash+1);
         std::string name;for(wchar_t c:file)name.push_back(c<0x80?static_cast<char>(c):'?');
         std::lock_guard<std::recursive_mutex> guard(loader_lock);loader_error[0]=0;missing_imports=false;
-        if(!decide_libc_mode()){if(error && error_size)std::snprintf(error,error_size,"%s",loader_error);
+        if((!adr_arm64::active() && !start_arm64_for(full)) || !decide_libc_mode()){if(error && error_size)std::snprintf(error,error_size,"%s",loader_error);
             std::fprintf(stderr,"ANDRODOS_APP_NATIVE failed %s: %s\n",name.c_str(),loader_error);std::fflush(stderr);return nullptr;}
         const size_t before=libraries.size();
         Library* library=load(full,directory,name,0);
@@ -1836,7 +1937,7 @@ bool bionic_math_ready() {
         bool loaded=false;
         try {
             std::wstring path;
-            if(system_path("libm.so",path)) {
+            if(system_path("libm.so",path,false)) {
                 std::lock_guard<std::recursive_mutex> guard(loader_lock);loader_error[0]=0;missing_imports=false;
                 {
                     const size_t before=libraries.size();
@@ -1975,7 +2076,7 @@ void* entry_thunk(void* target,void (*swap)()) {
 std::mutex entries_lock;std::unordered_map<void*,void*> env_entries;
 void* env_entry(void* target) {
     std::lock_guard<std::mutex> guard(entries_lock);auto& slot=env_entries[target];
-    if(!slot)slot=entry_thunk(target,&adr_env_entry);
+    if(!slot)slot=entry_thunk(callable(target),&adr_env_entry);
     return slot;
 }
 
@@ -2101,6 +2202,64 @@ SYSV jint adr_GetEnv(JavaVM* v,void** out,jint version) {
     void* env=nullptr;const jint r=real_vm(v)->GetEnv(&env,version);
     if(out)*out=r==JNI_OK?static_cast<void*>(adr_shadow_env(static_cast<JNIEnv*>(env))):nullptr;return r;
 }
+// ---- the variadic JNI functions called by arm64 code
+// AAPCS64's va_list: named and unnamed arguments share x0..x7 and v0..v7, then the stack.
+struct Arm64VaList {const uint64_t* stack;const uint8_t* gr_top;const uint8_t* vr_top;int32_t gr_offset,vr_offset;};
+uint64_t arm64_gp(Arm64VaList& a){if(a.gr_offset<0){const uint64_t v=*reinterpret_cast<const uint64_t*>(a.gr_top+a.gr_offset);a.gr_offset+=8;return v;}return *a.stack++;}
+double arm64_fp(Arm64VaList& a) {
+    double v;if(a.vr_offset<0){std::memcpy(&v,a.vr_top+a.vr_offset,8);a.vr_offset+=16;}else std::memcpy(&v,a.stack++,8);
+    return v;
+}
+std::vector<jvalue> arguments(const std::string& kinds,Arm64VaList& a) {
+    std::vector<jvalue> values(kinds.size());
+    for(size_t i=0;i<kinds.size();++i) {
+        jvalue& v=values[i];v.j=0;
+        switch(kinds[i]) {
+        case 'Z':v.z=static_cast<jboolean>(arm64_gp(a));break;case 'B':v.b=static_cast<jbyte>(arm64_gp(a));break;
+        case 'C':v.c=static_cast<jchar>(arm64_gp(a));break;case 'S':v.s=static_cast<jshort>(arm64_gp(a));break;
+        case 'I':v.i=static_cast<jint>(arm64_gp(a));break;case 'J':v.j=static_cast<jlong>(arm64_gp(a));break;
+        case 'F':v.f=static_cast<jfloat>(arm64_fp(a));break;case 'D':v.d=arm64_fp(a);break;
+        default:v.l=reinterpret_cast<jobject>(arm64_gp(a));break;
+        }
+    }
+    return values;
+}
+constexpr size_t env_slot(size_t offset){return offset/sizeof(void*);}
+// Call<Type>Method, CallNonvirtual<Type>Method, CallStatic<Type>Method and NewObject and their V
+// forms, by table slot: jni.h orders each family by type, and each type as "...", V, A.
+void arm64_jni_call(adr_arm64::State& s,uint64_t slot) {
+    JNIEnv* e=real_env(reinterpret_cast<JNIEnv*>(s.x[0]));
+    constexpr size_t instance=env_slot(offsetof(JNINativeInterface,CallObjectMethod)),nonvirtual=env_slot(offsetof(JNINativeInterface,CallNonvirtualObjectMethod)),
+        statics=env_slot(offsetof(JNINativeInterface,CallStaticObjectMethod)),construct=env_slot(offsetof(JNINativeInterface,NewObject));
+    const bool is_new=slot==construct || slot==construct+1,is_static=slot>=statics && slot<statics+30,is_nonvirtual=slot>=nonvirtual && slot<nonvirtual+30;
+    const size_t base=is_new?construct:is_static?statics:is_nonvirtual?nonvirtual:instance,type=(slot-base)/3;const bool list=(slot-base)%3==1;
+    const int named=is_nonvirtual?4:3;
+    auto* object=reinterpret_cast<jobject>(s.x[1]);auto clazz=reinterpret_cast<jclass>(is_nonvirtual?s.x[2]:s.x[1]);
+    auto* method=reinterpret_cast<jmethodID>(s.x[named-1]);
+    uint64_t saved_x[8];alignas(16) uint64_t saved_v[16];
+    Arm64VaList a;
+    if(list)a=*reinterpret_cast<const Arm64VaList*>(s.x[named]);
+    else {
+        std::memcpy(saved_x,s.x,sizeof saved_x);std::memcpy(saved_v,s.v,sizeof saved_v);
+        a={reinterpret_cast<const uint64_t*>(s.sp),reinterpret_cast<const uint8_t*>(saved_x+8),reinterpret_cast<const uint8_t*>(saved_v+16),-8*(8-named),-128};
+    }
+    std::string kinds;
+    if(is_new || is_static || is_nonvirtual)kinds=parameter_kinds(e,clazz,method,is_static);
+    else {jclass c=e->GetObjectClass(object);kinds=parameter_kinds(e,c,method,false);e->DeleteLocalRef(c);}
+    const auto v=arguments(kinds,a);const jvalue* p=v.data();
+    auto integer=[&](auto value){s.x[0]=static_cast<uint64_t>(static_cast<int64_t>(value));};
+    auto floating=[&](auto value){s.v[0]=0;s.v[1]=0;std::memcpy(s.v,&value,sizeof value);};
+    if(is_new){s.x[0]=reinterpret_cast<uint64_t>(e->NewObjectA(clazz,method,p));return;}
+#define ADR_ARM64_CALL(Type) (is_static?e->CallStatic##Type##MethodA(clazz,method,p):is_nonvirtual?e->CallNonvirtual##Type##MethodA(object,clazz,method,p):e->Call##Type##MethodA(object,method,p))
+    switch(type) {
+    case 0:s.x[0]=reinterpret_cast<uint64_t>(ADR_ARM64_CALL(Object));break;
+    case 1:integer(ADR_ARM64_CALL(Boolean));break;case 2:integer(ADR_ARM64_CALL(Byte));break;case 3:integer(ADR_ARM64_CALL(Char));break;
+    case 4:integer(ADR_ARM64_CALL(Short));break;case 5:integer(ADR_ARM64_CALL(Int));break;case 6:integer(ADR_ARM64_CALL(Long));break;
+    case 7:floating(ADR_ARM64_CALL(Float));break;case 8:floating(ADR_ARM64_CALL(Double));break;
+    default:ADR_ARM64_CALL(Void);break;
+    }
+#undef ADR_ARM64_CALL
+}
 void build_tables() {
     if(sysv_env_table)return;
     constexpr size_t env_slots=sizeof(JNINativeInterface)/sizeof(void*);
@@ -2117,6 +2276,10 @@ void build_tables() {
     ADR_SET(SetStaticFloatField,adr_SetStaticFloatField) ADR_SET(SetStaticDoubleField,adr_SetStaticDoubleField)
     ADR_SET(RegisterNatives,adr_RegisterNatives) ADR_SET(GetJavaVM,adr_GetJavaVM)
 #undef ADR_SET
+    if(adr_arm64::active())for(size_t family:{offsetof(JNINativeInterface,CallObjectMethod),offsetof(JNINativeInterface,CallNonvirtualObjectMethod),
+                                            offsetof(JNINativeInterface,CallStaticObjectMethod),offsetof(JNINativeInterface,NewObject)})
+        for(size_t i=0;i<(family==offsetof(JNINativeInterface,NewObject)?3u:30u);++i)
+            if(i%3!=2)env[env_slot(family)+i]=reinterpret_cast<void*>(adr_arm64::guest_function(&arm64_jni_call,env_slot(family)+i));
     sysv_env_table=env;
     constexpr size_t vm_slots=sizeof(JNIInvokeInterface)/sizeof(void*);
     auto** vm=new void*[vm_slots]();
@@ -2528,7 +2691,7 @@ void* AndroDosAppLibcSymbol(const char* name) {
     std::lock_guard<std::recursive_mutex> guard(loader_lock);
     if(!original_mode())return system_import(name);
     std::lock_guard<std::mutex> g(phdr_lock);
-    for(const auto& l:libraries)if(l->system && l->name=="libc.so")if(const auto* s=find_symbol(*l,name))return defined_value(*l,*s);
+    for(const auto& l:libraries)if(l->system && l->name=="libc.so")if(const auto* s=find_symbol(*l,name))return callable(defined_value(*l,*s));
     return nullptr;
 }
 void AndroDosAppSetErrno(int error) {
@@ -2550,12 +2713,13 @@ extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
     try {
         if(std::strcmp(name,"JNI_OnLoad")==0 || std::strcmp(name,"JNI_OnUnload")==0) {
             std::lock_guard<std::mutex> guard(entries_lock);auto& slot=env_entries[address];
-            if(!slot)slot=entry_thunk(address,&adr_vm_entry);
+            if(!slot)slot=entry_thunk(callable(address),&adr_vm_entry);
             return slot;
         }
         if(std::strncmp(name,"Java_",5)==0)return env_entry(address);
     } catch(...) {return nullptr;}
-    return address;
+    // Functions the engine calls (ANativeActivity_onCreate); data stays where it is.
+    return (s->st_info&0xf)==2?callable(address):address;
 }
 
 bool adr_proc::code_name(uint64_t address,char* out,size_t size) noexcept {

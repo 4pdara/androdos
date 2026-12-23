@@ -408,9 +408,9 @@ reported on standard error with its number and name):
 | 75 | fdatasync | implemented | FlushFileBuffers |
 | 76 | truncate | implemented |  |
 | 77 | ftruncate | implemented |  |
-| 79 | getcwd | implemented | "/" (an app process's working directory) |
-| 80 | chdir | -ENOSYS (logged) |  |
-| 81 | fchdir | -ENOSYS (logged) |  |
+| 79 | getcwd | implemented | "/" (an app process's working directory), or what chdir set |
+| 80 | chdir | implemented | for native code: a guest directory; Java's user.dir stays "/" |
+| 81 | fchdir | implemented | as chdir |
 | 91 | fchmod | implemented | the owner write bit as the read-only attribute |
 | 93 | fchown | -ENOSYS (logged) |  |
 | 95 | umask | implemented |  |
@@ -445,7 +445,7 @@ reported on standard error with its number and name):
 | 125 | capget | -ENOSYS (logged) |  |
 | 126 | capset | -ENOSYS (logged) |  |
 | 127 | rt_sigpending | implemented | this thread's pending self-directed signals |
-| 128 | rt_sigtimedwait | -ENOSYS (logged) |  |
+| 128 | rt_sigtimedwait | implemented | signals of a POSIX timer, of tgkill by another thread, and the thread's own |
 | 129 | rt_sigqueueinfo | -ENOSYS (logged) |  |
 | 130 | rt_sigsuspend | -ENOSYS (logged) |  |
 | 131 | sigaltstack | implemented | used by SA_ONSTACK delivery; EPERM while on it |
@@ -461,8 +461,8 @@ reported on standard error with its number and name):
 | 146 | sched_get_priority_max | implemented |  |
 | 147 | sched_get_priority_min | implemented |  |
 | 148 | sched_rr_get_interval | -ENOSYS (logged) |  |
-| 149 | mlock | -ENOSYS (logged) |  |
-| 150 | munlock | -ENOSYS (logged) |  |
+| 149 | mlock | implemented | VirtualLock; -ENOMEM past Windows' working set limit |
+| 150 | munlock | implemented | VirtualUnlock |
 | 151 | mlockall | -ENOSYS (logged) |  |
 | 152 | munlockall | -ENOSYS (logged) |  |
 | 157 | prctl | implemented | PR_SET_NAME/GET_NAME, PR_GET/SET_DUMPABLE; PR_SET_VMA -EINVAL (logged); others -ENOSYS (logged) |
@@ -504,13 +504,13 @@ reported on standard error with its number and name):
 | 218 | set_tid_address | implemented | records the clear-tid address of clone children |
 | 220 | semtimedop | -ENOSYS (logged) |  |
 | 221 | fadvise64 | -ENOSYS (logged) |  |
-| 222 | timer_create | -ENOSYS (logged) |  |
-| 223 | timer_settime | -ENOSYS (logged) |  |
-| 224 | timer_gettime | -ENOSYS (logged) |  |
-| 225 | timer_getoverrun | -ENOSYS (logged) |  |
-| 226 | timer_delete | -ENOSYS (logged) |  |
+| 222 | timer_create | implemented | SIGEV_THREAD (bionic: SIGEV_THREAD_ID) and SIGEV_NONE; SIGEV_SIGNAL for arm64 code, its handler on a thread of its own, else -ENOSYS (logged) |
+| 223 | timer_settime | implemented | as timerfd_settime |
+| 224 | timer_gettime | implemented |  |
+| 225 | timer_getoverrun | implemented |  |
+| 226 | timer_delete | implemented |  |
 | 227 | clock_settime | -ENOSYS (logged) |  |
-| 228 | clock_gettime | implemented | REALTIME, MONOTONIC(_RAW/_COARSE), BOOTTIME, process and thread CPU time |
+| 228 | clock_gettime | implemented | REALTIME, MONOTONIC(_RAW/_COARSE), BOOTTIME, CPU time of the process, of the thread and of another thread (pthread_getcpuclockid) |
 | 229 | clock_getres | implemented |  |
 | 230 | clock_nanosleep | implemented | relative and TIMER_ABSTIME |
 | 231 | exit_group | implemented | the process ends (logged) |
@@ -1555,7 +1555,7 @@ from `register_java_io_UnixFileSystem`), together with
   and write use a FileDescriptor of that ID. Directory streams are host IDs
   (at most 256 open), never pointers.
 - An ErrnoException becomes `UnixException` with the same errno.
-- getcwd is "/" (user.dir). Capabilities are 0: no *at calls (so
+- getcwd is "/" (user.dir) until native code calls chdir. Capabilities are 0: no *at calls (so
   `SecureDirectoryStream` is not offered), no futimes, no birth time.
 - Not offered, as a file system without them: hard and symbolic links
   (EPERM), readlink (EINVAL; ENOTSUP for a Windows link), the mount table

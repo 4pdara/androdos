@@ -1,6 +1,9 @@
-# ARM apps on x64: design, prototype and stages
+# ARM apps on x64
 
-Status: design and prototype, 22 December 2026. Nothing is in the engine yet.
+Status, 23 December 2026: **built (stage 1 and most of stage 2), checked under
+Wine on Linux only. No Windows run yet**: the ARM gate and the app matrix's
+kind `arm64` decide. What is in the engine: "As built" below. The
+recommendation and the prototype's numbers before it are of 22 December.
 Owner decision (docs/CODEX-HANDOFF.md): the final version includes apps whose
 native libraries are ARM only.
 
@@ -20,8 +23,9 @@ the framework stay x86-64, so an app is slow only inside its own C/C++ code.
 3. **Only Android's own libraries are host thunks**: JNI, `libandroid`,
    `libjnigraphics`, `libEGL`/`libGLESv*`, `libOpenSLES`, `liblog`. The guest
    calls the x86-64 implementations we have.
-4. **ART's native bridge interface is the hook.** ART already asks a bridge to
-   open a library that `dlopen` refuses and to make typed entry points.
+4. **Our own app library loader is the hook**, not ART's native bridge (which
+   the first version of this page proposed): the loader already opens every
+   app library and gives ART its entry points, so a second path was not needed.
 5. **AOSP Berberis (Android 17) and `native_bridge_support` are the reference
    for the boundary**, not for the CPU: arm64 call rules, structure layouts,
    the system call table and typed lists of the NDK functions, Apache-2.0.
@@ -68,10 +72,11 @@ Facts behind the table:
 
 ### Licence duties
 
-Add to `packaging/third-party-notices.lock.json`: dynarmic (0BSD), xbyak
+In `packaging/third-party-notices.lock.json`: dynarmic (0BSD), xbyak
 (BSD-3-Clause), fmt, mcl, robin-map, zydis and zycore (MIT), Boost headers
-(BSL-1.0), and Berberis and native_bridge_support (Apache-2.0) if we copy their
-tables. None asks us to publish our source. The arm64 bionic, libm and zlib
+(BSL-1.0). No table of Berberis or native_bridge_support was copied; Berberis'
+instruction tests (Apache-2.0) are built in CI and not shipped. None asks us to
+publish our source. The arm64 bionic, libm and zlib
 have the same licences as the x86-64 builds we ship. Third-party code is on the
 list that a lawyer must review before launch (AGENTS.md).
 
@@ -170,187 +175,145 @@ not execution.
 | LSE atomics, `ldapr`, non-hint PAC, FP16 vectors, SVE, MTE and `cntvct_el0` are missing | Do not announce them (`getauxval`, `/proc/cpuinfo`). LSE and `ldapr` get the fallback from the prototype in stage 1 and real translations in stage 3; `cntvct_el0` in stage 1. An unknown instruction stops with its name, like our loud stubs |
 | Each CPU object has its own translations and code cache | A pool, not one per thread forever (below) |
 
-### Not proven
-
-- Real Windows, and an AppContainer. Wine is not Windows. ART's own JIT already
-  creates executable memory in the app's AppContainer
-  (`art/windows/vm/jit_platform.cpp`), so we expect it to work.
-- Anything inside ART: real `JNIEnv`, class loading, GC, a real app.
-- The arm64 shared `libc.so` with our loader glue; it was a static libc.
-- A guest signal handler, `cancel` of a thread, 32-bit ARM on real code.
-- Meshtastic, MuPDF, SimpleX and every bank app: decoded at most, never run.
-- The instruction tests (C) and the program (B) ran on Linux only.
-
-## Design in our code
+## As built
 
 ```
 Java (ART, x86-64)
-  | JNI entry, typed by the shorty        | JNIEnv table for the guest
+  | JNI entry: a host thunk               | the ordinary JNIEnv table
   v                                       ^
-arm/bridge.cpp  <---- run loop ---->  dynarmic  <- arm64 app .so
-                                          |        arm64 libc++, libc, libm, libdl, libz
-          svc #n (thunk stubs) <----------+----------> svc #0 (Linux system call)
-  libandroid, EGL/GLES, OpenSL, log              bionic_runtime.cpp
+guest_arm64.cpp  <-- run loop -->  AndroDosArm.dll (dynarmic)  <-- arm64 app .so
+                                          |        arm64 libc++ (the app's), libc, libm, libdl, libz, liblog
+          a branch to a host address <----+----> svc #0 (Linux system call)
+  libandroid, jnigraphics, EGL/GLES, OpenSL, ...     bionic_arm64.inc, then bionic_runtime.cpp
 ```
 
-New directory `art/windows/arm/` (C++, same module as ART, like the rest of the
-app native layer):
-
-| File | Work |
+| Part | Where |
 |---|---|
-| `cpu.cpp` | dynarmic set-up, the run loop, the pool, guest stacks, cache invalidation |
-| `bridge.cpp` | `NativeBridgeCallbacks`, typed trampolines, guest `JNIEnv`/`JavaVM` |
-| `elf_arm64.cpp` | arm64 relocations and stubs |
-| `syscalls_arm64.cpp` | numbers and layouts, then `adr_bionic` dispatch |
-| `thunks_*.cpp` | typed lists for the Android libraries |
+| Translator: dynarmic at a pinned commit with our patch, behind a small C interface | `art/windows/arm/` (`dynarmic.lock.json`, `dynarmic.patch`, `translator.cpp`), built by `scripts/arm64-translator-build.py` as `AndroDosArm.dll` |
+| Calls both ways, guest stacks and code ranges | `art/windows/java/guest_arm64.cpp` |
+| arm64 system calls, signals, crash report | `art/windows/java/bionic_arm64.inc` |
+| ELF loading, variadic JNI | `art/windows/java/app_native.cpp` |
+| arm64 `libc`, `libm`, `libdl`, `libz`, `libstdc++`, loader glue: the pinned sources of the x86-64 ones | `scripts/bionic-*-build.py --arch arm64`; in the engine's `system/lib64/arm64` |
+| `liblog.so` for the guest (its functions are variadic) | `art/windows/bionic/arm64_log.c` |
 
-### Loading
+`AndroDosArm.dll` is loaded when the first arm64 library is, so an app without
+one never has it in its process.
 
-`AndroDosAppElfOpen` (`art/windows/java/app_native.cpp`) refuses a machine other
-than x86-64. Its parsing, packed relocations, hashing, dependency order,
-`dlopen`/`dlsym` and `dl_iterate_phdr` stay shared. Different for arm64:
-relocation types; no `%fs` or `syscall` rewriting at all (`elf_rewrite.hpp` is
-x86 only); TLS descriptors; and **the image is never executable for Windows**
-(guest code is data: read-only). A stray jump from the host then faults at once.
+### Which code runs
 
-### ART hook
-
-- `libnativeloader/native_loader.cpp` is linked into our VM
-  (`scripts/art-vm-windows-link.py`) and its host path already does what we
-  need: `dlopen` fails, `NativeBridgeIsSupported`, `NativeBridgeLoadLibrary`.
-- `libnativebridge/native_bridge.cc` is linked too, but
-  `art/windows/vm/runtime-dependencies.patch` closes it with "translation is
-  unavailable on Windows". Replace that with a built-in callback table (no
-  `dlopen` of a bridge file), only when the process ABI is arm64.
-- `JavaVMExt` then asks `getTrampolineWithJNICallType(handle, name, shorty)`.
-  The shorty tells which arguments are integer, float or double. This also
-  covers `@FastNative` and `@CriticalNative` (no `JNIEnv`, no class).
-- `RegisterNatives` from the guest goes through our table: the shorty comes
-  from the signature, the pointer becomes a host trampoline before ART sees it.
+- One process runs one architecture. An app with x86_64 code runs that. With
+  only arm64-v8a code it runs translated, and the log says
+  `ANDRODOS_APP_ABI=arm64-v8a translated=1`. 32-bit code alone is refused.
+- The app is told the truth about its process: `Build.SUPPORTED_ABIS` is
+  `arm64-v8a`, `os.arch` is `aarch64` and the native `uname` says `aarch64`
+  (`HostAppAbi`). We do not imitate a named phone.
+- `ANDRODOS_APP_ABI=arm64-v8a` in run-app's environment makes an app that has
+  both run its arm64 code. For tests; no other value is passed on.
+- The engine's `doctor` says `"arm64_apps":true`. The manager installs an
+  arm64-only app only with such an engine, marked "ניסיוני", and chooses the
+  `arm64_v8a` split of a bundle that has no `x86_64` one.
 
 ### Calls
 
-- **Guest to host.** Each host function has a guest address holding
-  `svc #n; ret` (n from 1; 0 is Linux). A function that cannot call back runs
-  directly; any other stops translated code first, because dynarmic must not be
-  entered twice on one CPU. All JNI calls count as "may call back".
-- **Host to guest.** Set `x0..`, `v0..`, stack, `lr` = a return stub, run until
-  that stub. Nested calls recurse in our loop, outside dynarmic.
-- **Types.** arm64 and x86-64 Android share sizes of `int`, `long`, pointers and
-  `double`, but not the registers, small structures by value, `long double`
-  users, or variadics. Lists must be typed. native_bridge_support
-  (`e84e7de`) has them for arm64 to x86-64: `libGLESv2` 843 automatic and 2 by
-  hand, `libEGL` 108 and 1, `libandroid` 475 and 12, `libjnigraphics` 37 and 2,
-  `libmediandk` 210 and 6. We need only the functions we implement.
-- **Variadic JNI** (`CallObjectMethod(...)`, `NewObject(...)`): read by the
-  method's shorty from the arm64 registers and stack (or the arm64 `va_list`),
-  then the `A` forms, as the existing x86-64 shadow table does.
-- **Callbacks**: `RegisterNatives`, `ALooper`, `AChoreographer`,
-  `ANativeActivity`, OpenSL queues, GL debug callbacks. Each one is wrapped when
-  it is registered. A library function pointer returned by `eglGetProcAddress`
-  is wrapped the other way.
-- `longjmp` and C++ exceptions are ordinary inside the guest. Crossing a host
-  frame is refused with a clear message; it is undefined on Android as well.
+The guest branches to host functions at their own addresses; the translator
+meets host code there and stops. One rule between the two call conventions
+serves every function: integer arguments, floating-point arguments, the stack,
+results (`guest_arm64.hpp` has the table). So no typed list of the Android
+functions is needed. The variadic JNI functions read their arguments by the
+method's signature.
 
-### System calls
+Host code gets a thunk for each guest function. A guest pointer that reaches
+the host without one (inside a structure, for example) faults, because guest
+memory is never executable for Windows, and the fault handler sends it to the
+same entry.
 
-`adr_bionic::host_syscall` already takes a number and six arguments. Before it:
+### Memory protection (W^X) and the sandbox
 
-- arm64 numbers to x86-64 numbers (arm64 has no `open`, `stat`, `pipe`, only
-  the `*at` and `2` forms);
-- `struct stat` 128 bytes, not 144; `epoll_event` 16, not 12; different values
-  of `O_DIRECTORY`, `O_NOFOLLOW`, `O_DIRECT` in `openat` and `fcntl`;
-- `clone`: the TLS and child-tid arguments change places;
-- `rt_sigaction`, `rt_sigreturn`: the arm64 `ucontext`;
-- `uname` says `aarch64`.
+- Guest code is data for Windows: `PROT_EXEC` never makes an executable page.
+- The code cache is one pagefile section seen twice: one view is executed and
+  never written, the other is written and never executed. No page is ever
+  both. ART's own JIT in the same AppContainer works in the same way.
+- The AppContainer, its rights and its rules are unchanged. The translator is
+  no security boundary, and nothing depends on it being one.
 
-`mmap`/`mprotect` with `PROT_EXEC` never makes host-executable pages.
-`munmap`, `mprotect`, `mremap` and `ic ivau` drop translations of that range on
-every CPU. An unknown call stays `-ENOSYS` and is logged.
+### Faults, signals, threads
 
-### Threads, faults and memory
+- Registers are exact at a fault. The app's handler gets arm64's signal frame;
+  without one the process ends as on Android, and the log has
+  `ANDRODOS_APP_NATIVE_CRASH signal 11 (SIGSEGV), code 1, fault addr ...`,
+  the registers and a backtrace with library names. The manager and
+  `scripts/crash-symbolize.py` read these lines.
+- A guest thread is a Windows thread with a guest stack. Translators are a
+  pool: a thread holds one only while its guest code runs.
+- A timer whose signal is for the whole process (GHC's run-time system) runs
+  its handler on a thread of its own.
 
-- The guest thread pointer is `tpidr_el0`, one word per CPU: no TEB slot, no
-  `%fs`. A Java thread that enters guest code for the first time gets a guest
-  stack and an arm64 bionic TCB (`androdos_ld.cpp` built for arm64).
-- `clone` starts a Windows thread on its normal stack; only the guest stack is
-  bionic's. This is simpler than the x86-64 path, which swaps the real stack.
-- **Pool:** a CPU object belongs to a thread while guest code is on its stack,
-  then returns to the pool with its translations. Guest registers and TLS stay
-  with the thread. Limit and code cache size are set in stage 3.
-- **Exception order on Windows.** Our vectored handlers
-  (`bionic_runtime.cpp`, ART's fault platform) run before dynarmic's frame
-  handler. They must pass on a fault whose address is in the translated code.
-  dynarmic then reports the guest address; we build the guest signal frame and
-  run the guest handler, or end the process as today.
-- **Asynchronous signals** are delivered when the CPU next stops
-  (`HaltExecution`), never in the middle of a translated block.
-- **W^X:** use the project's two-view cache (`CreateJitViews`) instead of
-  changing page protection for every block.
-- **Pages** are 4 KB on both sides. Libraries aligned to 16 KB load unchanged.
-- **Memory order:** x86 is stronger than ARM, so ordinary accesses are right.
+### Limits
 
-### ABI selection
+- Not carried between the conventions: more than eight floating-point
+  arguments, structures over 16 bytes by value (`mallinfo` is handled), and
+  structures of two or more floats, between guest and host code. Inside the
+  guest all of this works.
+- C++ exceptions and `longjmp` over host frames are not supported, as on
+  Android.
+- `@CriticalNative` methods: as for x86-64 app code.
+- `fork`, `setitimer`, and signals to another thread that does not wait for
+  them are not supported (`-ENOSYS`, logged).
+- Of `FPSR`, only the saturation bit is reliable. AOSP's one test of the
+  "invalid operation" bit fails and is named in the lock file.
+- SVE, MTE, FP16 vectors and pointer authentication are not announced
+  (`getauxval`, `/proc/cpuinfo`) and not translated.
+- Java's `Os.uname()` still says `x86_64`; `ApplicationInfo.primaryCpuAbi` is
+  not set.
+- The F-Droid store in the manager still lists only apps with x86_64 code or
+  none.
+- Speed: see the table of the prototype; NEON and call-heavy code is 3 to 6
+  times slower than x86-64 code.
 
-| Place | Change |
+## Tests
+
+| Test | Where it runs |
 |---|---|
-| `src/AndroDos.Core/AppBundles.cs` (`RequireX64Code`, split choice), `LibraryService.cs` | Accept `arm64-v8a` when there is no `x86_64`; refuse 32-bit only with its own message |
-| `src/AndroDos.Desktop/Services/FormatHelper.cs`, install and details views | "Runs through ARM translation, may be slower" instead of "will not run" |
-| `HostActivityLauncher.extractNativeLibraries` | Extract the ABI chosen for the app |
-| `art/windows/java/system_properties.hpp` | `ro.product.cpu.abi` and `abilist` follow the process ABI. An ARM process says only `arm64-v8a`, so loaders such as SoLoader pick the right files |
-| `os.arch`, `primaryCpuAbi` | `aarch64`, `arm64-v8a` in an ARM process |
+| AOSP's 1,860 arm64 instruction tests: exactly 1,859 pass | the Linux build job, over the same patched dynarmic, whenever the translator is built (`scripts/arm64-instruction-tests.py`) |
+| ARM gate: our own arm64-only app (`samples/art-arm64`): JNI both ways, exceptions, threads, atomics, NEON, files, sockets, signals, timers, code it writes itself, sound callbacks, a GL picture that answers a click and a key, and a crash that must be reported | windows-2022 and windows-2025, CPU and GPU (`scripts/arm64-windows-tests.py`) |
+| App matrix, kind `arm64`: the required apps below | both hosts, with every app run |
+| Kinds `arm64-all`, `arm64-compare`: the other ARM-only apps; the matrix apps that have both ABIs, each by both | on request (`app_arm64`); reports |
 
-The app is told the ABI it really runs with. We do not hide that it is
-translated and do not imitate a named phone.
+### The required apps
 
-## Stages
+From F-Droid, pinned by SHA-256 and signer in
+`art/framework/app-arm64.lock.json`. No published version of any of them has
+x86_64 code. "Used" is what the test does and what the app did under Wine.
 
-Each stage ends with a beta for the owner. Gates run on windows-2022 and
-windows-2025, inside the AppContainer, beside the full existing gate.
+| App | Native code | Used |
+|---|---|---|
+| Box Smasher 1.1.1 | LÖVE, LuaJIT, Box2D | a level started, a ball shot |
+| Turns of War 0.0.3 | libGDX | the first level opened |
+| CrossWords 4.4.208 | game rules and robot in C | a new game, the robot played a word |
+| Freedoom 0.4.3 | GZDoom, OpenGL ES 1, OpenAL | the first level |
+| Open Surge 6.1.3.0 | Allegro 5 | a game started and paused |
+| Meshtastic 2.8.3 | SQLite | first screens of the set-up |
+| SimpleX Chat 7.1.6 | Haskell core, encrypted SQLite | a local profile created |
 
-A test tool for all stages: an engine option, for tests only, that forces
-`arm64-v8a` for an app that has both ABIs. 27 of the 50 matrix apps have both,
-so each can be compared with its own x86-64 run.
+Not required: MuPDF viewer 1.28.5a opens its file list. Flauth 1.1.0 (Flutter)
+and Hoop Draw 1.0.0 (Godot 4) start, but Wine's shader compiler was too slow to
+see their first picture. Helio 3.18 (JUCE) opens with an empty window; not
+solved.
 
-**Stage 1: first ARM app.** CPU, loader, arm64 bionic, system calls, bridge,
-JNI, `liblog`. The installer accepts arm64 apps, marked "experimental".
-- The three prototype fixes, and dynarmic's own tests, pass in CI on Windows.
-- AOSP's arm64 instruction tests: 1,859 of 1,860 pass (all but the `FPSR` bit).
-- The NDK fixture built for arm64 gives the same exact strings as x86-64:
-  threads, exit order, exceptions, libm, libz and the C library suite.
-- KeePassDX forced to arm64 opens the same database (Argon2 in native code).
-- An x86-64 app never loads the translator, and its start time does not change.
+## Next
 
-**Stage 2: apps with pictures and sound.** `libandroid`, `libjnigraphics`,
-`libEGL`/`libGLESv*`, `libOpenSLES`, `NativeActivity`.
-- MuPDF shows a test page that matches a reference picture made with the same
-  MuPDF version.
-- Meshtastic opens and draws its map; SimpleX opens.
-- The OpenGL fixture for arm64 passes; matrix apps forced to arm64: no app
-  fails that passes as x86-64, or the reason is written down.
-
-**Stage 3: speed and staying power.** CPU pool, two-view cache, exact faults and
-guest signals, no global monitor, LSE and `ldapr` translated, host `memcpy` family.
-- Thresholds of [STABILITY.md](STABILITY.md) with an ARM app in the set.
-- Memory of an ARM app with 60 threads that used native code: a limit fixed
-  before measuring.
-- Atomics stress test: 8 threads, one hour, no wrong result.
-- The table above measured on the owner's PC, and an app start compared.
-
-**Stage 4: the owner's apps.** Bank and other ARM-only apps, from files the
-owner supplies, in the order the owner chooses.
-- For each: installs, starts, main screen, one real use, or a written reason.
-- An app that refuses because of its own protection or Play Integrity is
-  listed as "refuses". We do not work around it.
-
-**Stage 5: 32-bit ARM (`armeabi-v7a` only) - decide first.** dynarmic has the
-CPU, but our ART is 64-bit: 32-bit pointers force all guest memory, `JNIEnv`,
-every handle and every structure below 4 GB with their own layout, plus an arm
-build of bionic. It is close to a second port. No app in our matrix needs it
-(the three without x86_64 all have arm64), and
-[Google Play asks for a 64-bit version beside each 32-bit one](https://developer.android.com/google/play/requirements/64-bit).
-- Gate to start: a named app the owner needs that has only `armeabi-v7a`.
-- Until then such an app is refused with a clear message.
+1. The Windows gates, then a beta for the owner.
+2. Time and memory on the owner's PC; hosted `memcpy`; limits of
+   [STABILITY.md](STABILITY.md) with an ARM app in the set.
+3. The owner's own ARM-only apps, from files the owner supplies. An app that
+   refuses because of its own protection or Play Integrity is listed as
+   "refuses". We do not work around it.
+4. **32-bit ARM (`armeabi-v7a` only): decide first.** dynarmic has the CPU, but
+   our ART is 64-bit: 32-bit pointers force all guest memory, `JNIEnv`, every
+   handle and every structure below 4 GB with their own layout, plus an arm
+   build of bionic. It is close to a second port. Gate to start: a named app
+   the owner needs that has only `armeabi-v7a`
+   ([Google Play asks for a 64-bit version beside each 32-bit one](https://developer.android.com/google/play/requirements/64-bit)).
 
 ## Risks
 
@@ -360,6 +323,6 @@ build of bionic. It is close to a second port. No app in our matrix needs it
 | dynarmic is made for game consoles and is no security boundary; its authors say it has had no security review | The boundary stays the AppContainer, as for x86-64 app code. Guest code can already do anything its own process can |
 | A wrong instruction gives a wrong result without a crash | AOSP and dynarmic tests in CI; compare forced-arm64 apps with x86-64 |
 | Small upstream, forks | Pinned source kept by us; small patches and added instructions, offered upstream only if the owner agrees |
-| Memory and start time with many threads | Measured 20 MiB and 33 ms per CPU: the pool is required, not optional |
+| Memory and start time with many threads | Measured 20 MiB and 33 ms per CPU: a pool, as built |
 | Heavy games | NEON and call-heavy code is 3 to 6 times slower. Say "may be slower" in the app |
-| Engine size | About 5 MB for the test program with dynarmic, plus arm64 bionic |
+| Installer size | 6.7 MB of files (4.7 the translator, 2 the arm64 libraries), about 1.7 MB compressed |

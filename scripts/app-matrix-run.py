@@ -74,11 +74,11 @@ class SmokeUser:
         # run_once waits 420 s for the first window; the matrix's limit is shorter.
         return self.ui.window(min(timeout, self.window_seconds) if timeout >= 300 else timeout)
 
-    def click(self, h, x, y):
+    def click(self, h, x, y, hold=0):
         if x == CENTER:
             width, height = self.ui.size(h)
             x, y = width // 2, height // 2
-        return self.ui.click(h, x, y)
+        return self.ui.click(h, x, y, hold)
 
     def __getattr__(self, name):
         return getattr(self.ui, name)
@@ -189,7 +189,12 @@ def webview_sane(proof):
     return False, json.dumps(w)[:400]
 
 
-def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=len(SMOKE)):
+def translated(stderr):
+    """The app's native code is arm64-v8a, run by the ARM translator (docs/ARM-TRANSLATION.md)."""
+    return any(l.strip() == 'ANDRODOS_APP_ABI=arm64-v8a translated=1' for l in stderr.splitlines())
+
+
+def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=len(SMOKE), want_arm=False):
     """The smoke checks of one pass, from run_once's record and the log."""
     proof = run.get('proof') or {}
     clocks = log_value(stderr, 'ANDRODOS_CLOCKS', 'uptime_ms')
@@ -217,6 +222,8 @@ def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=le
         'gpu_checks': (run.get('gpu') or {}).get('passed') is True,
         'boot_image_and_jit': not image_expected or (proof.get('boot_image') is True and run.get('boot_image_used') and (run.get('jit') or {}).get('passed') is True),
         'native_ok': not app_record.get('native_failures'),
+        # An app without x86_64 code runs by its arm64 code, and so does one that was asked to.
+        'abi_ok': translated(stderr) == want_arm,
         'no_harness_error': not run.get('error') and not run.get('timeout'),
     }
     return {'passed': all(checks.values()), 'checks': checks, 'first_frame_ms': first_frame_ms,
@@ -241,6 +248,8 @@ def run_app(app, args, ctx, out):
     row = {k: app.get(k) for k in ('id', 'name', 'area', 'version_name', 'version_code', 'abis', 'abi_class', 'sha256')}
     row['steps'] = app.get('steps', [])  # after the smoke steps (1280x800 window)
     row['passes'] = {}
+    # ART picks the app's x86_64 code where there is any (docs/ARM-TRANSLATION.md, "Which code runs").
+    arm_app = 'arm64-v8a' in (app.get('abis') or []) and 'x86_64' not in app['abis']
     apk = out / app['file']
     try:
         if app.get('closed_source') == 'whatsapp':
@@ -261,17 +270,20 @@ def run_app(app, args, ctx, out):
     try:
         for mode in ctx['modes']:
             started = time.time()
+            forced = mode.endswith('-arm64')
+            draw, label = mode[:-len('-arm64')] if forced else mode, 'arm64' if forced else ''
+            spec['runs'][0]['abi'] = 'arm64-v8a' if forced else None
             try:
-                record = appwin.run(spec, ctx['engine'], ctx['runtime'], ctx['framework'], out, ctx['ui'], mode, ctx['gpu_built'], 0)
+                record = appwin.run(spec, ctx['engine'], ctx['runtime'], ctx['framework'], out, ctx['ui'], draw, ctx['gpu_built'], 0, label)
             except Exception as error:
                 reason = '%s: %s' % (type(error).__name__, error)
                 row['passes'][mode] = {'passed': False, 'error': reason, 'class': 'other', 'reason': 'harness: ' + reason[:300], 'lines': []}
                 continue
             run = record['runs'][0] if record.get('runs') else {}
-            name = '%s-%srun1' % (app['id'], 'gpu-' if mode == 'gpu' else '')
+            name = '%s-%s%srun1' % (app['id'], label + '-' if label else '', 'gpu-' if draw == 'gpu' else '')
             log = out / (name + '.stderr.log')
             stderr = log.read_text(encoding='utf-8', errors='replace') if log.is_file() else ''
-            verdict = smoke_verdict(record, run, stderr, ctx['limits'], ctx['image_expected'], len(spec['runs'][0]['scenario']))
+            verdict = smoke_verdict(record, run, stderr, ctx['limits'], ctx['image_expected'], len(spec['runs'][0]['scenario']), forced or arm_app)
             verdict['run'] = run
             verdict.update(classifier.classify(verdict, stderr, app.get('abis', []), ctx['limits']))
             verdict.pop('run')
@@ -289,6 +301,8 @@ def run_app(app, args, ctx, out):
             # drawing (component, reason, software frames), listed, not counted.
             if (run.get('gpu') or {}).get('software_windows'):
                 verdict['software_windows'] = run['gpu']['software_windows']
+            verdict['translated'] = translated(stderr)
+            verdict['steps_seen'] = [{k: s.get(k) for k in ('name', 'changed', 'error') if s.get(k) is not None} for s in run.get('steps') or []]
             row['passes'][mode] = verdict
             compress_captures(out, name)
             print(json.dumps({'app': app['id'], 'mode': mode, 'passed': verdict['passed'], 'class': verdict['class'], 'reason': verdict['reason']}, ensure_ascii=False), flush=True)
@@ -310,6 +324,7 @@ def main():
     p.add_argument('--shards', type=int, default=1)
     p.add_argument('--regression', action='store_true', help='Only the lock\'s regression apps; every pass must pass (the gate)')
     p.add_argument('--whatsapp', action='store_true', help='Also run the official WhatsApp APK the Linux job verified (shard 0 only)')
+    p.add_argument('--compare-arm64', action='store_true', help='Only the lock\'s apps that ship x86_64 and arm64-v8a: each by its x86_64 code and by its arm64-v8a code (docs/ARM-TRANSLATION.md)')
     p.add_argument('--host', default=os.environ.get('ImageOS', ''))
     p.add_argument('--symbols', nargs='*', default=[])
     a = p.parse_args()
@@ -324,6 +339,8 @@ def main():
     verified_report = json.loads(Path(a.verified).read_text())
     verified = {r['sha256'] for r in verified_report['apps'] if r.get('verified')}
     apps = [x for x in lock['apps'] if not a.regression or x['id'] in lock.get('regression', [])]
+    if a.compare_arm64:
+        apps = [x for x in apps if {'x86_64', 'arm64-v8a'} <= set(x['abis'])]
     apps = [x for i, x in enumerate(apps) if i % a.shards == a.shard]
     if a.whatsapp and a.shard == 0 and not a.regression:
         w = verified_report.get('whatsapp') or {}
@@ -344,7 +361,7 @@ def main():
     system = native / 'runtime/system'
     runtime = native / 'runtime'
     result = {'host': a.host, 'windows': platform.platform(), 'shard': a.shard, 'shards': a.shards, 'regression': a.regression,
-              'lock_sha256': sha(a.lock), 'limits': limits, 'modes': ['cpu', 'gpu'] if a.angle else ['cpu'], 'apps': []}
+              'lock_sha256': sha(a.lock), 'limits': limits, 'modes': ['cpu', 'cpu-arm64'] if a.compare_arm64 else ['cpu', 'gpu'] if a.angle else ['cpu'], 'apps': []}
 
     def save():
         (out / 'report.json').write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -374,6 +391,13 @@ def main():
         for f in out.glob('*.apk'):
             f.unlink()
         save()
+    if a.compare_arm64:
+        # The question of this run: does an app that works by its x86_64 code work by its arm64 code?
+        differ = [r['id'] for r in result['apps'] if r['passes'].get('cpu', {}).get('passed') and not r['passes'].get('cpu-arm64', {}).get('passed')]
+        result['compare_arm64'] = {'both': sum(1 for r in result['apps'] if r['passed']), 'only_x86_64': differ,
+                                   'only_arm64': [r['id'] for r in result['apps'] if not r['passes'].get('cpu', {}).get('passed') and r['passes'].get('cpu-arm64', {}).get('passed')]}
+        save()
+        print(json.dumps(result['compare_arm64']))
     print(json.dumps({'shard': a.shard, 'apps': len(result['apps']), 'passed': sum(1 for r in result['apps'] if r['passed'])}))
     if a.regression:
         require(result['passed'] and result['apps'], 'Regression apps failed: %s' % ', '.join(

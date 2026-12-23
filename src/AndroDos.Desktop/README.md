@@ -13,7 +13,7 @@ WPF desktop frontend (`net10.0-windows`) implementing the approved UI specificat
 | Shared control styles, 5-state controls, visible focus rings | `Themes/Controls.xaml`, `Controls/TextBoxHelper.cs`, `Controls/Converters.cs`, `Controls/StatusPill.xaml` (.cs) |
 | Home / Apps, search, status filter chips with counts, drop zone, empty & zero-search states, crash recovery banner | `Views/AppsView.xaml`, `Views/AppsView.xaml.cs` |
 | Order of the apps (name, installation date, last use, size) and the icon grid; the order itself is Core's `AppOrder.cs` | `Views/AppsView.Arrange.cs`, `Controls/AppIconList.cs`, `MainWindow.Arrange.cs` |
-| Install APK (3-step flow, pre-install signature verification, ARM-only warning, invalid-signature error) | `Views/InstallApkView.xaml`, `Views/InstallApkView.xaml.cs` |
+| Install APK (3-step flow, pre-install signature verification, note for apps that run translated from ARM, invalid-signature error) | `Views/InstallApkView.xaml`, `Views/InstallApkView.xaml.cs` |
 | App Details (hero, compatibility status, permissions, per-app graphics, AppContainer folder, SHA-256) | `Views/AppDetailsView.xaml`, `Views/AppDetailsView.xaml.cs` |
 | Settings (engine bundle folder + inline validation, graphics, theme, storage, default permissions, language, updates, diagnostics, legal links) | `Views/SettingsView.xaml`, `Views/SettingsView.xaml.cs` |
 | First Run welcome screen | `Views/FirstRunView.xaml`, `Views/FirstRunView.xaml.cs` |

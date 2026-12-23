@@ -1,0 +1,935 @@
+--- a/externals/xbyak/xbyak/xbyak.h
++++ b/externals/xbyak/xbyak/xbyak.h
+@@ -1165,6 +1165,8 @@
+ 	uint8_t *top_;
+ 	size_t size_;
+ 	bool isCalledCalcJmpAddress_;
++	// What to add to an address in the code for the address to write it at: another view of the same memory (W^X).
++	ptrdiff_t writableOffset_ = 0;
+ 
+ 	bool useProtect() const { return alloc_->useProtect(); }
+ 	/*
+@@ -1243,7 +1245,7 @@
+ 				XBYAK_THROW(ERR_CODE_IS_TOO_BIG)
+ 			}
+ 		}
+-		top_[size_++] = static_cast<uint8_t>(code);
++		top_[writableOffset_ + static_cast<ptrdiff_t>(size_++)] = static_cast<uint8_t>(code);
+ 	}
+ 	void db(const uint8_t *code, size_t codeSize)
+ 	{
+@@ -1300,7 +1302,7 @@
+ 	{
+ 		assert(offset < maxSize_);
+ 		if (size != 1 && size != 2 && size != 4 && size != 8) XBYAK_THROW(ERR_BAD_PARAMETER)
+-		uint8_t *const data = top_ + offset;
++		uint8_t *const data = top_ + writableOffset_ + offset;
+ 		for (size_t i = 0; i < size; i++) {
+ 			data[i] = static_cast<uint8_t>(disp >> (i * 8));
+ 		}
+diff --git a/src/dynarmic/backend/exception_handler_windows.h b/src/dynarmic/backend/exception_handler_windows.h
+new file mode 100644
+index 0000000..b7f23c1
+--- /dev/null
++++ b/src/dynarmic/backend/exception_handler_windows.h
+@@ -0,0 +1,21 @@
++/* This file is part of the dynarmic project.
++ * Copyright (c) 2026 AndroDos contributors
++ * SPDX-License-Identifier: 0BSD
++ */
++
++#pragma once
++
++#include <cstdint>
++
++namespace Dynarmic::Backend {
++
++/// True if the address lies in the code cache of a live Jit.
++bool IsTranslatedCode(std::uint64_t host_pc);
++
++/// For a vectored exception handler: if the context (a PCONTEXT) stopped at a memory access of
++/// translated code, makes it continue at the slow path of that access, as the structured handler
++/// of the code cache would, and returns true. A process with vectored handlers of its own needs
++/// this, because those run before any structured handler.
++bool ResumeFastmemFault(void* context);
++
++}  // namespace Dynarmic::Backend
+diff --git a/src/dynarmic/backend/x64/a32_emit_x64.cpp b/src/dynarmic/backend/x64/a32_emit_x64.cpp
+index fc8e8ba..350f980 100644
+--- a/src/dynarmic/backend/x64/a32_emit_x64.cpp
++++ b/src/dynarmic/backend/x64/a32_emit_x64.cpp
+@@ -83,12 +83,12 @@ A32EmitX64::A32EmitX64(BlockOfCode& code, A32::UserConfig conf, A32::Jit* jit_in
+         : EmitX64(code), conf(std::move(conf)), jit_interface(jit_interface) {
+     GenFastmemFallbacks();
+     GenTerminalHandlers();
+-    code.PreludeComplete();
+-    ClearFastDispatchTable();
+-
++    // Before PreludeComplete: on Windows this writes into the code cache, which is read-execute after it (W^X).
+     exception_handler.SetFastmemCallback([this](u64 rip_) {
+         return FastmemCallback(rip_);
+     });
++    code.PreludeComplete();
++    ClearFastDispatchTable();
+ }
+ 
+ A32EmitX64::~A32EmitX64() = default;
+diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+index cec7813..5004096 100644
+--- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
++++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+@@ -54,12 +54,12 @@ A64EmitX64::A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_in
+     GenMemory128Accessors();
+     GenFastmemFallbacks();
+     GenTerminalHandlers();
+-    code.PreludeComplete();
+-    ClearFastDispatchTable();
+-
++    // Before PreludeComplete: on Windows this writes into the code cache, which is read-execute after it (W^X).
+     exception_handler.SetFastmemCallback([this](u64 rip_) {
+         return FastmemCallback(rip_);
+     });
++    code.PreludeComplete();
++    ClearFastDispatchTable();
+ }
+ 
+ A64EmitX64::~A64EmitX64() = default;
+diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
+index ed49315..60788e2 100644
+--- a/src/dynarmic/backend/x64/a64_emit_x64.h
++++ b/src/dynarmic/backend/x64/a64_emit_x64.h
+@@ -61,8 +61,8 @@ protected:
+         const void* code_ptr = nullptr;
+     };
+     static_assert(sizeof(FastDispatchEntry) == 0x10);
+-    static constexpr u64 fast_dispatch_table_mask = 0xFFFFF0;
+-    static constexpr size_t fast_dispatch_table_size = 0x100000;
++    static constexpr u64 fast_dispatch_table_mask = 0xFFFF0;
++    static constexpr size_t fast_dispatch_table_size = 0x10000;
+     std::array<FastDispatchEntry, fast_dispatch_table_size> fast_dispatch_table;
+     void ClearFastDispatchTable();
+ 
+diff --git a/src/dynarmic/backend/x64/block_of_code.cpp b/src/dynarmic/backend/x64/block_of_code.cpp
+index 22d9868..379da8c 100644
+--- a/src/dynarmic/backend/x64/block_of_code.cpp
++++ b/src/dynarmic/backend/x64/block_of_code.cpp
+@@ -20,6 +20,8 @@
+ 
+ #include <array>
+ #include <cstring>
++#include <map>
++#include <mutex>
+ 
+ #include <mcl/assert.hpp>
+ #include <mcl/bit/bit_field.hpp>
+@@ -61,6 +63,9 @@ class CustomXbyakAllocator : public Xbyak::Allocator {
+ public:
+ #ifdef _WIN32
+     uint8_t* alloc(size_t size) override {
++        if (uint8_t* code = MapViews(size)) {
++            return code;
++        }
+         void* p = VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
+         if (p == nullptr) {
+             throw Xbyak::Error(Xbyak::ERR_CANT_ALLOC);
+@@ -69,10 +74,64 @@ public:
+     }
+ 
+     void free(uint8_t* p) override {
+-        VirtualFree(static_cast<void*>(p), 0, MEM_RELEASE);
++        uint8_t* writable = nullptr;
++        {
++            std::lock_guard<std::mutex> guard(lock);
++            if (const auto iter = views.find(p); iter != views.end()) {
++                writable = iter->second;
++                views.erase(iter);
++            }
++        }
++        if (writable == nullptr) {
++            VirtualFree(static_cast<void*>(p), 0, MEM_RELEASE);
++            return;
++        }
++        UnmapViewOfFile(p);
++        UnmapViewOfFile(writable);
+     }
+ 
+     bool useProtect() const override { return false; }
++
++    /// The writable view of the code cache at p, or nullptr if it has only the one view.
++    uint8_t* WritableView(uint8_t* p) {
++        std::lock_guard<std::mutex> guard(lock);
++        const auto iter = views.find(p);
++        return iter == views.end() ? nullptr : iter->second;
++    }
++
++private:
++    // W^X with two views of one section: the code runs in the read-execute view and is written in
++    // the read-write one. No page is ever writable and executable at the same address, and nothing
++    // has to change a protection (twice for every block, with all processors told) while code is emitted.
++    uint8_t* MapViews(size_t size) {
++#    ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
++        HANDLE section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_EXECUTE_READWRITE | SEC_RESERVE, static_cast<DWORD>(static_cast<uint64_t>(size) >> 32), static_cast<DWORD>(size), nullptr);
++        if (section == nullptr) {
++            return nullptr;
++        }
++        void* code = MapViewOfFile(section, FILE_MAP_READ | FILE_MAP_EXECUTE, 0, 0, size);
++        void* writable = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, size);
++        CloseHandle(section);
++        if (code == nullptr || writable == nullptr) {
++            if (code != nullptr) {
++                UnmapViewOfFile(code);
++            }
++            if (writable != nullptr) {
++                UnmapViewOfFile(writable);
++            }
++            return nullptr;
++        }
++        std::lock_guard<std::mutex> guard(lock);
++        views.emplace(static_cast<uint8_t*>(code), static_cast<uint8_t*>(writable));
++        return static_cast<uint8_t*>(code);
++#    else
++        (void)size;
++        return nullptr;
++#    endif
++    }
++
++    std::mutex lock;
++    std::map<uint8_t*, uint8_t*> views;
+ #else
+     static constexpr size_t DYNARMIC_PAGE_SIZE = 4096;
+ 
+@@ -113,7 +172,7 @@ public:
+ #endif
+ };
+ 
+-// This is threadsafe as Xbyak::Allocator does not contain any state; it is a pure interface.
++// This is threadsafe: its state, on Windows, has a lock.
+ CustomXbyakAllocator s_allocator;
+ 
+ #ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
+@@ -219,6 +278,16 @@ bool IsUnderRosetta() {
+ 
+ }  // anonymous namespace
+ 
++bool BlockOfCode::FindWritableView() {
++#ifdef _WIN32
++    if (const u8* writable = s_allocator.WritableView(top_)) {
++        writableOffset_ = writable - top_;
++        return true;
++    }
++#endif
++    return false;
++}
++
+ BlockOfCode::BlockOfCode(RunCodeCallbacks cb, JitStateInfo jsi, size_t total_code_size, std::function<void(BlockOfCode&)> rcp)
+         : Xbyak::CodeGenerator(total_code_size, nullptr, &s_allocator)
+         , cb(std::move(cb))
+@@ -239,6 +308,9 @@ void BlockOfCode::PreludeComplete() {
+ 
+ void BlockOfCode::EnableWriting() {
+ #ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
++    if (has_writable_view) {
++        return;
++    }
+ #    ifdef _WIN32
+     ProtectMemory(getCode(), committed_size, false);
+ #    else
+@@ -249,6 +321,9 @@ void BlockOfCode::EnableWriting() {
+ 
+ void BlockOfCode::DisableWriting() {
+ #ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
++    if (has_writable_view) {
++        return;
++    }
+ #    ifdef _WIN32
+     ProtectMemory(getCode(), committed_size, true);
+ #    else
+@@ -275,7 +350,8 @@ void BlockOfCode::EnsureMemoryCommitted([[maybe_unused]] size_t codesize) {
+     if (committed_size < size_ + codesize) {
+         committed_size = std::min<size_t>(maxSize_, committed_size + codesize);
+ #    ifdef DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT
+-        VirtualAlloc(top_, committed_size, MEM_COMMIT, PAGE_READWRITE);
++        // Pages of a section are committed for every view of it.
++        VirtualAlloc(Writable(top_), committed_size, MEM_COMMIT, PAGE_READWRITE);
+ #    else
+         VirtualAlloc(top_, committed_size, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+ #    endif
+@@ -521,7 +597,7 @@ void* BlockOfCode::AllocateFromCodeSpace(size_t alloc_size) {
+ 
+     void* ret = getCurr<void*>();
+     size_ += alloc_size;
+-    memset(ret, 0, alloc_size);
++    memset(Writable(static_cast<u8*>(ret)), 0, alloc_size);
+     return ret;
+ }
+ 
+diff --git a/src/dynarmic/backend/x64/block_of_code.h b/src/dynarmic/backend/x64/block_of_code.h
+index 3f7573a..477b4f9 100644
+--- a/src/dynarmic/backend/x64/block_of_code.h
++++ b/src/dynarmic/backend/x64/block_of_code.h
+@@ -48,6 +48,12 @@ public:
+     /// Change permissions to RX. This is required to support systems with W^X enforced.
+     void DisableWriting();
+ 
++    /// Where to write what the code reads at this address of the code cache.
++    template<typename T>
++    T* Writable(T* address) const {
++        return reinterpret_cast<T*>(reinterpret_cast<std::uintptr_t>(address) + static_cast<std::uintptr_t>(writableOffset_));
++    }
++
+     /// Clears this block of code and resets code pointer to beginning.
+     void ClearCache();
+     /// Calculates how much space is remaining to use.
+@@ -189,6 +195,8 @@ private:
+     size_t committed_size = 0;
+ #endif
+ 
++    bool FindWritableView();
++    const bool has_writable_view = FindWritableView();  // before constant_pool, which writes
+     ConstantPool constant_pool;
+ 
+     using RunCodeFuncType = HaltReason (*)(void*, CodePtr);
+diff --git a/src/dynarmic/backend/x64/constant_pool.cpp b/src/dynarmic/backend/x64/constant_pool.cpp
+index ba00326..dab1d4f 100644
+--- a/src/dynarmic/backend/x64/constant_pool.cpp
++++ b/src/dynarmic/backend/x64/constant_pool.cpp
+@@ -28,7 +28,7 @@ Xbyak::Address ConstantPool::GetConstant(const Xbyak::AddressFrame& frame, u64 l
+     if (iter == constant_info.end()) {
+         ASSERT(insertion_point < pool.size());
+         ConstantT& target_constant = pool[insertion_point];
+-        target_constant = constant;
++        *code.Writable(&target_constant) = constant;
+         iter = constant_info.insert({constant, &target_constant}).first;
+         ++insertion_point;
+     }
+diff --git a/src/dynarmic/backend/x64/emit_x64_memory.h b/src/dynarmic/backend/x64/emit_x64_memory.h
+index c99980d..a0ffec2 100644
+--- a/src/dynarmic/backend/x64/emit_x64_memory.h
++++ b/src/dynarmic/backend/x64/emit_x64_memory.h
+@@ -201,7 +201,9 @@ template<>
+ 
+ template<std::size_t bitsize>
+ const void* EmitReadMemoryMov(BlockOfCode& code, int value_idx, const Xbyak::RegExp& addr, bool ordered) {
+-    if (ordered) {
++    // Loads of up to 64 bits are atomic and acquire on x86; STLR is an XCHG, so a plain
++    // MOV keeps LDAR sequentially consistent and also works on read-only pages.
++    if (ordered && bitsize == 128) {
+         if constexpr (bitsize != 128) {
+             code.xor_(Xbyak::Reg32{value_idx}, Xbyak::Reg32{value_idx});
+         } else {
+diff --git a/src/dynarmic/backend/x64/exception_handler_windows.cpp b/src/dynarmic/backend/x64/exception_handler_windows.cpp
+index a7f9643..e86fd8e 100644
+--- a/src/dynarmic/backend/x64/exception_handler_windows.cpp
++++ b/src/dynarmic/backend/x64/exception_handler_windows.cpp
+@@ -6,6 +6,8 @@
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+ 
++#include <array>
++#include <atomic>
+ #include <cstring>
+ #include <vector>
+ 
+@@ -14,6 +16,7 @@
+ #include <mcl/stdint.hpp>
+ 
+ #include "dynarmic/backend/exception_handler.h"
++#include "dynarmic/backend/exception_handler_windows.h"
+ #include "dynarmic/backend/x64/block_of_code.h"
+ #include "dynarmic/common/safe_ops.h"
+ 
+@@ -167,6 +170,42 @@ static PrologueInformation GetPrologueInformation() {
+     return ret;
+ }
+ 
++struct RegisteredCode {
++    std::atomic<u64> begin{0};
++    std::atomic<u64> end{0};
++    std::atomic<const std::function<FakeCall(u64)>*> callback{nullptr};
++};
++// Read by exception handlers without a lock; an entry is complete once its callback is set.
++static std::array<RegisteredCode, 1024> registered_code;
++
++static const std::function<FakeCall(u64)>* FindRegisteredCode(u64 host_pc) {
++    for (const auto& entry : registered_code) {
++        if (const auto* callback = entry.callback.load(std::memory_order_acquire)) {
++            if (host_pc >= entry.begin.load(std::memory_order_relaxed) && host_pc < entry.end.load(std::memory_order_relaxed)) {
++                return callback;
++            }
++        }
++    }
++    return nullptr;
++}
++
++bool IsTranslatedCode(std::uint64_t host_pc) {
++    return FindRegisteredCode(host_pc) != nullptr;
++}
++
++bool ResumeFastmemFault(void* context) {
++    auto* ctx = static_cast<PCONTEXT>(context);
++    const auto* callback = FindRegisteredCode(ctx->Rip);
++    if (!callback) {
++        return false;
++    }
++    const FakeCall fc = (*callback)(ctx->Rip);
++    ctx->Rsp -= sizeof(u64);
++    *mcl::bit_cast<u64*>(ctx->Rsp) = fc.ret_rip;
++    ctx->Rip = fc.call_rip;
++    return true;
++}
++
+ struct ExceptionHandler::Impl final {
+     Impl(BlockOfCode& code) {
+         const auto prolog_info = GetPrologueInformation();
+@@ -205,7 +244,8 @@ struct ExceptionHandler::Impl final {
+         exception_handler_with_cb_offset = static_cast<ULONG>(exception_handler_with_cb - code.getCode<u8*>());
+ 
+         code.align(16);
+-        UNWIND_INFO* unwind_info = static_cast<UNWIND_INFO*>(code.AllocateFromCodeSpace(sizeof(UNWIND_INFO)));
++        UNWIND_INFO* const unwind_info_code = static_cast<UNWIND_INFO*>(code.AllocateFromCodeSpace(sizeof(UNWIND_INFO)));
++        UNWIND_INFO* const unwind_info = code.Writable(unwind_info_code);
+         unwind_info->Version = 1;
+         unwind_info->Flags = UNW_FLAG_EHANDLER;
+         unwind_info->SizeOfProlog = prolog_info.prolog_size;
+@@ -215,31 +255,54 @@ struct ExceptionHandler::Impl final {
+         // UNWIND_INFO::UnwindCode field:
+         const size_t size_of_unwind_code = sizeof(UNWIND_CODE) * prolog_info.unwind_code.size();
+         UNWIND_CODE* unwind_code = static_cast<UNWIND_CODE*>(code.AllocateFromCodeSpace(size_of_unwind_code));
+-        memcpy(unwind_code, prolog_info.unwind_code.data(), size_of_unwind_code);
++        memcpy(code.Writable(unwind_code), prolog_info.unwind_code.data(), size_of_unwind_code);
+         // UNWIND_INFO::ExceptionInfo field:
+-        except_info = static_cast<UNW_EXCEPTION_INFO*>(code.AllocateFromCodeSpace(sizeof(UNW_EXCEPTION_INFO)));
++        except_info = code.Writable(static_cast<UNW_EXCEPTION_INFO*>(code.AllocateFromCodeSpace(sizeof(UNW_EXCEPTION_INFO))));
+         except_info->ExceptionHandler = exception_handler_without_cb_offset;
+ 
+         code.align(16);
+         rfuncs = static_cast<RUNTIME_FUNCTION*>(code.AllocateFromCodeSpace(sizeof(RUNTIME_FUNCTION)));
+-        rfuncs->BeginAddress = static_cast<DWORD>(0);
+-        rfuncs->EndAddress = static_cast<DWORD>(code.GetTotalCodeSize());
+-        rfuncs->UnwindData = static_cast<DWORD>(reinterpret_cast<u8*>(unwind_info) - code.getCode());
++        RUNTIME_FUNCTION* const entry = code.Writable(rfuncs);
++        entry->BeginAddress = static_cast<DWORD>(0);
++        entry->EndAddress = static_cast<DWORD>(code.GetTotalCodeSize());
++        entry->UnwindData = static_cast<DWORD>(reinterpret_cast<u8*>(unwind_info_code) - code.getCode());
+ 
+         RtlAddFunctionTable(rfuncs, 1, reinterpret_cast<DWORD64>(code.getCode()));
++
++        code_begin = mcl::bit_cast<u64>(code.getCode());
++        code_end = code_begin + code.GetTotalCodeSize();
+     }
+ 
+     void SetCallback(std::function<FakeCall(u64)> new_cb) {
+         cb = new_cb;
+         except_info->ExceptionHandler = cb ? exception_handler_with_cb_offset : exception_handler_without_cb_offset;
++
++        if (cb && !registered) {
++            for (auto& entry : registered_code) {
++                u64 expected = 0;
++                if (entry.begin.compare_exchange_strong(expected, code_begin)) {
++                    entry.end.store(code_end);
++                    entry.callback.store(&cb, std::memory_order_release);
++                    registered = &entry;
++                    break;
++                }
++            }
++        }
+     }
+ 
+     ~Impl() {
++        if (registered) {
++            registered->callback.store(nullptr);
++            registered->begin.store(0);
++        }
+         RtlDeleteFunctionTable(rfuncs);
+     }
+ 
+ private:
+     RUNTIME_FUNCTION* rfuncs;
++    u64 code_begin = 0;
++    u64 code_end = 0;
++    RegisteredCode* registered = nullptr;
+     std::function<FakeCall(u64)> cb;
+     UNW_EXCEPTION_INFO* except_info;
+     ULONG exception_handler_without_cb_offset;
+diff --git a/src/dynarmic/frontend/A64/decoder/a64.inc b/src/dynarmic/frontend/A64/decoder/a64.inc
+index 23f8b71..124e15e 100644
+--- a/src/dynarmic/frontend/A64/decoder/a64.inc
++++ b/src/dynarmic/frontend/A64/decoder/a64.inc
+@@ -497,9 +497,9 @@ INST(FMINNMP_pair_2,         "FMINNMP (scalar)",                          "01111
+ INST(FMINP_pair_2,           "FMINP (scalar)",                            "011111101z110000111110nnnnnddddd")
+ 
+ // Data Processing - FP and SIMD - SIMD Scalar three different
+-//INST(SQDMLAL_vec_1,          "SQDMLAL, SQDMLAL2 (vector)",                "01011110zz1mmmmm100100nnnnnddddd")
+-//INST(SQDMLSL_vec_1,          "SQDMLSL, SQDMLSL2 (vector)",                "01011110zz1mmmmm101100nnnnnddddd")
+-//INST(SQDMULL_vec_1,          "SQDMULL, SQDMULL2 (vector)",                "01011110zz1mmmmm110100nnnnnddddd")
++INST(SQDMLAL_vec_1,          "SQDMLAL, SQDMLAL2 (vector)",                "01011110zz1mmmmm100100nnnnnddddd")
++INST(SQDMLSL_vec_1,          "SQDMLSL, SQDMLSL2 (vector)",                "01011110zz1mmmmm101100nnnnnddddd")
++INST(SQDMULL_vec_1,          "SQDMULL, SQDMULL2 (vector)",                "01011110zz1mmmmm110100nnnnnddddd")
+ 
+ // Data Processing - FP and SIMD - SIMD Scalar three same
+ INST(SQADD_1,                "SQADD",                                     "01011110zz1mmmmm000011nnnnnddddd")
+@@ -509,7 +509,7 @@ INST(CMGE_reg_1,             "CMGE (register)",                           "01011
+ INST(SSHL_1,                 "SSHL",                                      "01011110zz1mmmmm010001nnnnnddddd")
+ INST(SQSHL_reg_1,            "SQSHL (register)",                          "01011110zz1mmmmm010011nnnnnddddd")
+ INST(SRSHL_1,                "SRSHL",                                     "01011110zz1mmmmm010101nnnnnddddd")
+-//INST(SQRSHL_1,               "SQRSHL",                                    "01011110zz1mmmmm010111nnnnnddddd")
++INST(SQRSHL_1,               "SQRSHL",                                    "01011110zz1mmmmm010111nnnnnddddd")
+ INST(ADD_1,                  "ADD (vector)",                              "01011110zz1mmmmm100001nnnnnddddd")
+ INST(CMTST_1,                "CMTST",                                     "01011110zz1mmmmm100011nnnnnddddd")
+ INST(SQDMULH_vec_1,          "SQDMULH (vector)",                          "01011110zz1mmmmm101101nnnnnddddd")
+@@ -520,7 +520,7 @@ INST(CMHS_1,                 "CMHS (register)",                           "01111
+ INST(USHL_1,                 "USHL",                                      "01111110zz1mmmmm010001nnnnnddddd")
+ INST(UQSHL_reg_1,            "UQSHL (register)",                          "01111110zz1mmmmm010011nnnnnddddd")
+ INST(URSHL_1,                "URSHL",                                     "01111110zz1mmmmm010101nnnnnddddd")
+-//INST(UQRSHL_1,               "UQRSHL",                                    "01111110zz1mmmmm010111nnnnnddddd")
++INST(UQRSHL_1,               "UQRSHL",                                    "01111110zz1mmmmm010111nnnnnddddd")
+ INST(SUB_1,                  "SUB (vector)",                              "01111110zz1mmmmm100001nnnnnddddd")
+ INST(CMEQ_reg_1,             "CMEQ (register)",                           "01111110zz1mmmmm100011nnnnnddddd")
+ INST(SQRDMULH_vec_1,         "SQRDMULH (vector)",                         "01111110zz1mmmmm101101nnnnnddddd")
+@@ -533,7 +533,7 @@ INST(SRSRA_1,                "SRSRA",                                     "01011
+ INST(SHL_1,                  "SHL",                                       "010111110IIIIiii010101nnnnnddddd")
+ INST(SQSHL_imm_1,            "SQSHL (immediate)",                         "010111110IIIIiii011101nnnnnddddd")
+ INST(SQSHRN_1,               "SQSHRN, SQSHRN2",                           "010111110IIIIiii100101nnnnnddddd")
+-//INST(SQRSHRN_1,              "SQRSHRN, SQRSHRN2",                         "010111110IIIIiii100111nnnnnddddd")
++INST(SQRSHRN_1,              "SQRSHRN, SQRSHRN2",                         "010111110IIIIiii100111nnnnnddddd")
+ INST(SCVTF_fix_1,            "SCVTF (vector, fixed-point)",               "010111110IIIIiii111001nnnnnddddd")
+ INST(FCVTZS_fix_1,           "FCVTZS (vector, fixed-point)",              "010111110IIIIiii111111nnnnnddddd")
+ INST(USHR_1,                 "USHR",                                      "011111110IIIIiii000001nnnnnddddd")
+@@ -545,15 +545,15 @@ INST(SLI_1,                  "SLI",                                       "01111
+ INST(SQSHLU_1,               "SQSHLU",                                    "011111110IIIIiii011001nnnnnddddd")
+ INST(UQSHL_imm_1,            "UQSHL (immediate)",                         "011111110IIIIiii011101nnnnnddddd")
+ INST(SQSHRUN_1,              "SQSHRUN, SQSHRUN2",                         "011111110IIIIiii100001nnnnnddddd")
+-//INST(SQRSHRUN_1,             "SQRSHRUN, SQRSHRUN2",                       "011111110IIIIiii100011nnnnnddddd")
++INST(SQRSHRUN_1,             "SQRSHRUN, SQRSHRUN2",                       "011111110IIIIiii100011nnnnnddddd")
+ INST(UQSHRN_1,               "UQSHRN, UQSHRN2",                           "011111110IIIIiii100101nnnnnddddd")
+-//INST(UQRSHRN_1,              "UQRSHRN, UQRSHRN2",                         "011111110IIIIiii100111nnnnnddddd")
++INST(UQRSHRN_1,              "UQRSHRN, UQRSHRN2",                         "011111110IIIIiii100111nnnnnddddd")
+ INST(UCVTF_fix_1,            "UCVTF (vector, fixed-point)",               "011111110IIIIiii111001nnnnnddddd")
+ INST(FCVTZU_fix_1,           "FCVTZU (vector, fixed-point)",              "011111110IIIIiii111111nnnnnddddd")
+ 
+ // Data Processing - FP and SIMD - SIMD Scalar x indexed element
+-//INST(SQDMLAL_elt_1,          "SQDMLAL, SQDMLAL2 (by element)",            "01011111zzLMmmmm0011H0nnnnnddddd")
+-//INST(SQDMLSL_elt_1,          "SQDMLSL, SQDMLSL2 (by element)",            "01011111zzLMmmmm0111H0nnnnnddddd")
++INST(SQDMLAL_elt_1,          "SQDMLAL, SQDMLAL2 (by element)",            "01011111zzLMmmmm0011H0nnnnnddddd")
++INST(SQDMLSL_elt_1,          "SQDMLSL, SQDMLSL2 (by element)",            "01011111zzLMmmmm0111H0nnnnnddddd")
+ INST(SQDMULL_elt_1,          "SQDMULL, SQDMULL2 (by element)",            "01011111zzLMmmmm1011H0nnnnnddddd")
+ INST(SQDMULH_elt_1,          "SQDMULH (by element)",                      "01011111zzLMmmmm1100H0nnnnnddddd")
+ INST(SQRDMULH_elt_1,         "SQRDMULH (by element)",                     "01011111zzLMmmmm1101H0nnnnnddddd")
+@@ -767,8 +767,8 @@ INST(UABDL,                  "UABDL, UABDL2",                             "0Q101
+ INST(UMLAL_vec,              "UMLAL, UMLAL2 (vector)",                    "0Q101110zz1mmmmm100000nnnnnddddd")
+ INST(UMLSL_vec,              "UMLSL, UMLSL2 (vector)",                    "0Q101110zz1mmmmm101000nnnnnddddd")
+ INST(UMULL_vec,              "UMULL, UMULL2 (vector)",                    "0Q101110zz1mmmmm110000nnnnnddddd")
+-//INST(SQDMLAL_vec_2,          "SQDMLAL, SQDMLAL2 (vector)",                "0Q001110zz1mmmmm100100nnnnnddddd")
+-//INST(SQDMLSL_vec_2,          "SQDMLSL, SQDMLSL2 (vector)",                "0Q001110zz1mmmmm101100nnnnnddddd")
++INST(SQDMLAL_vec_2,          "SQDMLAL, SQDMLAL2 (vector)",                "0Q001110zz1mmmmm100100nnnnnddddd")
++INST(SQDMLSL_vec_2,          "SQDMLSL, SQDMLSL2 (vector)",                "0Q001110zz1mmmmm101100nnnnnddddd")
+ INST(SQDMULL_vec_2,          "SQDMULL, SQDMULL2 (vector)",                "0Q001110zz1mmmmm110100nnnnnddddd")
+ 
+ // Data Processing - FP and SIMD - SIMD three same
+@@ -782,7 +782,7 @@ INST(CMGE_reg_2,             "CMGE (register)",                           "0Q001
+ INST(SSHL_2,                 "SSHL",                                      "0Q001110zz1mmmmm010001nnnnnddddd")
+ INST(SQSHL_reg_2,            "SQSHL (register)",                          "0Q001110zz1mmmmm010011nnnnnddddd")
+ INST(SRSHL_2,                "SRSHL",                                     "0Q001110zz1mmmmm010101nnnnnddddd")
+-//INST(SQRSHL_2,               "SQRSHL",                                    "0Q001110zz1mmmmm010111nnnnnddddd")
++INST(SQRSHL_2,               "SQRSHL",                                    "0Q001110zz1mmmmm010111nnnnnddddd")
+ INST(SMAX,                   "SMAX",                                      "0Q001110zz1mmmmm011001nnnnnddddd")
+ INST(SMIN,                   "SMIN",                                      "0Q001110zz1mmmmm011011nnnnnddddd")
+ INST(SABD,                   "SABD",                                      "0Q001110zz1mmmmm011101nnnnnddddd")
+@@ -823,7 +823,7 @@ INST(CMHS_2,                 "CMHS (register)",                           "0Q101
+ INST(USHL_2,                 "USHL",                                      "0Q101110zz1mmmmm010001nnnnnddddd")
+ INST(UQSHL_reg_2,            "UQSHL (register)",                          "0Q101110zz1mmmmm010011nnnnnddddd")
+ INST(URSHL_2,                "URSHL",                                     "0Q101110zz1mmmmm010101nnnnnddddd")
+-//INST(UQRSHL_2,               "UQRSHL",                                    "0Q101110zz1mmmmm010111nnnnnddddd")
++INST(UQRSHL_2,               "UQRSHL",                                    "0Q101110zz1mmmmm010111nnnnnddddd")
+ INST(UMAX,                   "UMAX",                                      "0Q101110zz1mmmmm011001nnnnnddddd")
+ INST(UMIN,                   "UMIN",                                      "0Q101110zz1mmmmm011011nnnnnddddd")
+ INST(UABD,                   "UABD",                                      "0Q101110zz1mmmmm011101nnnnnddddd")
+@@ -892,9 +892,9 @@ INST(FCVTZU_fix_2,           "FCVTZU (vector, fixed-point)",              "0Q101
+ 
+ // Data Processing - FP and SIMD - SIMD vector x indexed element
+ INST(SMLAL_elt,              "SMLAL, SMLAL2 (by element)",                "0Q001111zzLMmmmm0010H0nnnnnddddd")
+-//INST(SQDMLAL_elt_2,          "SQDMLAL, SQDMLAL2 (by element)",            "0Q001111zzLMmmmm0011H0nnnnnddddd")
++INST(SQDMLAL_elt_2,          "SQDMLAL, SQDMLAL2 (by element)",            "0Q001111zzLMmmmm0011H0nnnnnddddd")
+ INST(SMLSL_elt,              "SMLSL, SMLSL2 (by element)",                "0Q001111zzLMmmmm0110H0nnnnnddddd")
+-//INST(SQDMLSL_elt_2,          "SQDMLSL, SQDMLSL2 (by element)",            "0Q001111zzLMmmmm0111H0nnnnnddddd")
++INST(SQDMLSL_elt_2,          "SQDMLSL, SQDMLSL2 (by element)",            "0Q001111zzLMmmmm0111H0nnnnnddddd")
+ INST(MUL_elt,                "MUL (by element)",                          "0Q001111zzLMmmmm1000H0nnnnnddddd")
+ INST(SMULL_elt,              "SMULL, SMULL2 (by element)",                "0Q001111zzLMmmmm1010H0nnnnnddddd")
+ INST(SQDMULL_elt_2,          "SQDMULL, SQDMULL2 (by element)",            "0Q001111zzLMmmmm1011H0nnnnnddddd")
+diff --git a/src/dynarmic/frontend/A64/translate/impl/impl.h b/src/dynarmic/frontend/A64/translate/impl/impl.h
+index 86bc534..d27ec42 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/impl.h
++++ b/src/dynarmic/frontend/A64/translate/impl/impl.h
+@@ -591,9 +591,9 @@ struct TranslatorVisitor final {
+     bool FMINP_pair_2(bool sz, Vec Vn, Vec Vd);
+ 
+     // Data Processing - FP and SIMD - SIMD Scalar three different
+-    bool SQDMLAL_vec_1(Imm<2> size, Reg Rm, Reg Rn, Vec Vd);
+-    bool SQDMLSL_vec_1(Imm<2> size, Reg Rm, Reg Rn, Vec Vd);
+-    bool SQDMULL_vec_1(Imm<2> size, Reg Rm, Reg Rn, Vec Vd);
++    bool SQDMLAL_vec_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd);
++    bool SQDMLSL_vec_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd);
++    bool SQDMULL_vec_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd);
+ 
+     // Data Processing - FP and SIMD - SIMD Scalar three same
+     bool SQADD_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd);
+diff --git a/src/dynarmic/frontend/A64/translate/impl/simd_scalar_shift_by_immediate.cpp b/src/dynarmic/frontend/A64/translate/impl/simd_scalar_shift_by_immediate.cpp
+index a0570ed..8b6497b 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/simd_scalar_shift_by_immediate.cpp
++++ b/src/dynarmic/frontend/A64/translate/impl/simd_scalar_shift_by_immediate.cpp
+@@ -163,7 +163,7 @@ bool ShiftAndInsert(TranslatorVisitor& v, Imm<4> immh, Imm<3> immb, Vec Vn, Vec
+     return true;
+ }
+ 
+-bool ShiftRightNarrowing(TranslatorVisitor& v, Imm<4> immh, Imm<3> immb, Vec Vn, Vec Vd, Narrowing narrowing, Signedness signedness) {
++bool ShiftRightNarrowing(TranslatorVisitor& v, Imm<4> immh, Imm<3> immb, Vec Vn, Vec Vd, Narrowing narrowing, Signedness signedness, bool round = false) {
+     if (immh == 0b0000) {
+         return v.ReservedValue();
+     }
+@@ -179,6 +179,14 @@ bool ShiftRightNarrowing(TranslatorVisitor& v, Imm<4> immh, Imm<3> immb, Vec Vn,
+     const IR::U128 operand = v.ir.ZeroExtendToQuad(v.ir.VectorGetElement(source_esize, v.V(128, Vn), 0));
+ 
+     IR::U128 wide_result = [&] {
++        if (round) {
++            const IR::U128 count = v.ir.ZeroExtendToQuad(v.I(source_esize, static_cast<u8>(-shift_amount)));
++            if (signedness == Signedness::Signed) {
++                return v.ir.VectorRoundingShiftLeftSigned(source_esize, operand, count);
++            }
++            return v.ir.VectorRoundingShiftLeftUnsigned(source_esize, operand, count);
++        }
++
+         if (signedness == Signedness::Signed) {
+             return v.ir.VectorArithmeticShiftRight(source_esize, operand, shift_amount);
+         }
+@@ -288,6 +296,18 @@ bool TranslatorVisitor::SQSHLU_1(Imm<4> immh, Imm<3> immb, Vec Vn, Vec Vd) {
+     return SaturatingShiftLeft(*this, immh, immb, Vn, Vd, SaturatingShiftLeftType::SignedWithUnsignedSaturation);
+ }
+ 
++bool TranslatorVisitor::SQRSHRN_1(Imm<4> immh, Imm<3> immb, Vec Vn, Vec Vd) {
++    return ShiftRightNarrowing(*this, immh, immb, Vn, Vd, Narrowing::SaturateToSigned, Signedness::Signed, true);
++}
++
++bool TranslatorVisitor::SQRSHRUN_1(Imm<4> immh, Imm<3> immb, Vec Vn, Vec Vd) {
++    return ShiftRightNarrowing(*this, immh, immb, Vn, Vd, Narrowing::SaturateToUnsigned, Signedness::Signed, true);
++}
++
++bool TranslatorVisitor::UQRSHRN_1(Imm<4> immh, Imm<3> immb, Vec Vn, Vec Vd) {
++    return ShiftRightNarrowing(*this, immh, immb, Vn, Vd, Narrowing::SaturateToUnsigned, Signedness::Unsigned, true);
++}
++
+ bool TranslatorVisitor::SQSHRN_1(Imm<4> immh, Imm<3> immb, Vec Vn, Vec Vd) {
+     return ShiftRightNarrowing(*this, immh, immb, Vn, Vd, Narrowing::SaturateToSigned, Signedness::Signed);
+ }
+diff --git a/src/dynarmic/frontend/A64/translate/impl/simd_scalar_three_same.cpp b/src/dynarmic/frontend/A64/translate/impl/simd_scalar_three_same.cpp
+index fb9ae9d..9ce5cec 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/simd_scalar_three_same.cpp
++++ b/src/dynarmic/frontend/A64/translate/impl/simd_scalar_three_same.cpp
+@@ -123,6 +123,29 @@ bool ScalarFPCompareRegister(TranslatorVisitor& v, bool sz, Vec Vm, Vec Vn, Vec
+     v.V_scalar(datasize, Vd, v.ir.VectorGetElement(esize, result, 0));
+     return true;
+ }
++// SQRSHL/UQRSHL: elements shifted left saturate, elements shifted right (a negative count in the low
++// byte of the element) round. Neither half can saturate for the other half's elements.
++IR::U128 SaturatingRoundingShiftLeftElements(TranslatorVisitor& v, size_t esize, const IR::U128& operand1, const IR::U128& operand2, Signedness sign) {
++    const bool is_signed = sign == Signedness::Signed;
++    const IR::U128 saturated = is_signed ? v.ir.VectorSignedSaturatedShiftLeft(esize, operand1, operand2) : v.ir.VectorUnsignedSaturatedShiftLeft(esize, operand1, operand2);
++    const IR::U128 rounded = is_signed ? v.ir.VectorRoundingShiftLeftSigned(esize, operand1, operand2) : v.ir.VectorRoundingShiftLeftUnsigned(esize, operand1, operand2);
++    const u8 unused = static_cast<u8>(esize - 8);
++    const IR::U128 count = unused == 0 ? operand2 : v.ir.VectorArithmeticShiftRight(esize, v.ir.VectorLogicalShiftLeft(esize, operand2, unused), unused);
++    const IR::U128 right = v.ir.VectorLessSigned(esize, count, v.ir.ZeroVector());
++
++    return v.ir.VectorOr(v.ir.VectorAnd(rounded, right), v.ir.VectorAnd(saturated, v.ir.VectorNot(right)));
++}
++
++bool SaturatingRoundingShiftLeft(TranslatorVisitor& v, Imm<2> size, Vec Vm, Vec Vn, Vec Vd, Signedness sign) {
++    const size_t esize = 8U << size.ZeroExtend();
++
++    const IR::U128 operand1 = v.ir.ZeroExtendToQuad(v.ir.VectorGetElement(esize, v.V(128, Vn), 0));
++    const IR::U128 operand2 = v.ir.ZeroExtendToQuad(v.ir.VectorGetElement(esize, v.V(128, Vm), 0));
++
++    v.ir.SetQ(Vd, SaturatingRoundingShiftLeftElements(v, esize, operand1, operand2, sign));
++    return true;
++}
++
+ }  // Anonymous namespace
+ 
+ bool TranslatorVisitor::SQADD_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
+@@ -357,6 +380,59 @@ bool TranslatorVisitor::FCMGT_reg_2(bool sz, Vec Vm, Vec Vn, Vec Vd) {
+     return ScalarFPCompareRegister(*this, sz, Vm, Vn, Vd, FPComparisonType::GT);
+ }
+ 
++bool TranslatorVisitor::SQDMLAL_vec_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++
++    const IR::U128 operand1 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vn), 0));
++    const IR::U128 operand2 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vm), 0));
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, operand1, operand2);
++
++    V(128, Vd, ir.VectorSignedSaturatedAdd(2 * esize, ir.ZeroExtendToQuad(ir.VectorGetElement(2 * esize, V(128, Vd), 0)), product));
++    return true;
++}
++
++bool TranslatorVisitor::SQDMLSL_vec_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++
++    const IR::U128 operand1 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vn), 0));
++    const IR::U128 operand2 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vm), 0));
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, operand1, operand2);
++
++    V(128, Vd, ir.VectorSignedSaturatedSub(2 * esize, ir.ZeroExtendToQuad(ir.VectorGetElement(2 * esize, V(128, Vd), 0)), product));
++    return true;
++}
++
++bool TranslatorVisitor::SQDMULL_vec_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++
++    const IR::U128 operand1 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vn), 0));
++    const IR::U128 operand2 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vm), 0));
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, operand1, operand2);
++
++    V(128, Vd, product);
++    return true;
++}
++
++bool TranslatorVisitor::SQRSHL_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    return SaturatingRoundingShiftLeft(*this, size, Vm, Vn, Vd, Signedness::Signed);
++}
++
++bool TranslatorVisitor::UQRSHL_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    return SaturatingRoundingShiftLeft(*this, size, Vm, Vn, Vd, Signedness::Unsigned);
++}
++
+ bool TranslatorVisitor::SQSHL_reg_1(Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
+     const size_t esize = 8U << size.ZeroExtend();
+ 
+diff --git a/src/dynarmic/frontend/A64/translate/impl/simd_scalar_x_indexed_element.cpp b/src/dynarmic/frontend/A64/translate/impl/simd_scalar_x_indexed_element.cpp
+index dbbc4ce..4b61486 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/simd_scalar_x_indexed_element.cpp
++++ b/src/dynarmic/frontend/A64/translate/impl/simd_scalar_x_indexed_element.cpp
+@@ -148,6 +148,42 @@ bool TranslatorVisitor::SQRDMULH_elt_1(Imm<2> size, Imm<1> L, Imm<1> M, Imm<4> V
+     return true;
+ }
+ 
++bool TranslatorVisitor::SQDMLAL_elt_1(Imm<2> size, Imm<1> L, Imm<1> M, Imm<4> Vmlo, Imm<1> H, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++    const auto [index, Vm] = Combine(size, H, L, M, Vmlo);
++
++    // Only the lowest element of every operand is kept, so that no other one can set FPSR.QC.
++    const IR::U128 operand1 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vn), 0));
++    const IR::U128 operand2 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vm), index));
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, operand1, operand2);
++    const IR::U128 addend = ir.ZeroExtendToQuad(ir.VectorGetElement(2 * esize, V(128, Vd), 0));
++
++    V(128, Vd, ir.VectorSignedSaturatedAdd(2 * esize, addend, product));
++    return true;
++}
++
++bool TranslatorVisitor::SQDMLSL_elt_1(Imm<2> size, Imm<1> L, Imm<1> M, Imm<4> Vmlo, Imm<1> H, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++    const auto [index, Vm] = Combine(size, H, L, M, Vmlo);
++
++    // Only the lowest element of every operand is kept, so that no other one can set FPSR.QC.
++    const IR::U128 operand1 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vn), 0));
++    const IR::U128 operand2 = ir.ZeroExtendToQuad(ir.VectorGetElement(esize, V(128, Vm), index));
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, operand1, operand2);
++    const IR::U128 addend = ir.ZeroExtendToQuad(ir.VectorGetElement(2 * esize, V(128, Vd), 0));
++
++    V(128, Vd, ir.VectorSignedSaturatedSub(2 * esize, addend, product));
++    return true;
++}
++
+ bool TranslatorVisitor::SQDMULL_elt_1(Imm<2> size, Imm<1> L, Imm<1> M, Imm<4> Vmlo, Imm<1> H, Vec Vn, Vec Vd) {
+     if (size == 0b00 || size == 0b11) {
+         return ReservedValue();
+diff --git a/src/dynarmic/frontend/A64/translate/impl/simd_three_different.cpp b/src/dynarmic/frontend/A64/translate/impl/simd_three_different.cpp
+index 8cc677b..dfaf6fa 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/simd_three_different.cpp
++++ b/src/dynarmic/frontend/A64/translate/impl/simd_three_different.cpp
+@@ -237,6 +237,34 @@ bool TranslatorVisitor::USUBL(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
+     return LongOperation(*this, Q, size, Vm, Vn, Vd, LongOperationBehavior::Subtraction, Signedness::Unsigned);
+ }
+ 
++bool TranslatorVisitor::SQDMLAL_vec_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++    const size_t part = Q ? 1 : 0;
++
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, Vpart(64, Vn, part), Vpart(64, Vm, part));
++
++    V(128, Vd, ir.VectorSignedSaturatedAdd(2 * esize, V(128, Vd), product));
++    return true;
++}
++
++bool TranslatorVisitor::SQDMLSL_vec_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++    const size_t part = Q ? 1 : 0;
++
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, Vpart(64, Vn, part), Vpart(64, Vm, part));
++
++    V(128, Vd, ir.VectorSignedSaturatedSub(2 * esize, V(128, Vd), product));
++    return true;
++}
++
+ bool TranslatorVisitor::SQDMULL_vec_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
+     if (size == 0b00 || size == 0b11) {
+         return ReservedValue();
+diff --git a/src/dynarmic/frontend/A64/translate/impl/simd_three_same.cpp b/src/dynarmic/frontend/A64/translate/impl/simd_three_same.cpp
+index 5c8bf13..265220d 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/simd_three_same.cpp
++++ b/src/dynarmic/frontend/A64/translate/impl/simd_three_same.cpp
+@@ -364,6 +364,31 @@ bool SaturatingShiftLeft(TranslatorVisitor& v, bool Q, Imm<2> size, Vec Vm, Vec
+     return true;
+ }
+ 
++// SQRSHL/UQRSHL: elements shifted left saturate, elements shifted right (a negative count in the low
++// byte of the element) round. Neither half can saturate for the other half's elements.
++IR::U128 SaturatingRoundingShiftLeftElements(TranslatorVisitor& v, size_t esize, const IR::U128& operand1, const IR::U128& operand2, Signedness sign) {
++    const bool is_signed = sign == Signedness::Signed;
++    const IR::U128 saturated = is_signed ? v.ir.VectorSignedSaturatedShiftLeft(esize, operand1, operand2) : v.ir.VectorUnsignedSaturatedShiftLeft(esize, operand1, operand2);
++    const IR::U128 rounded = is_signed ? v.ir.VectorRoundingShiftLeftSigned(esize, operand1, operand2) : v.ir.VectorRoundingShiftLeftUnsigned(esize, operand1, operand2);
++    const u8 unused = static_cast<u8>(esize - 8);
++    const IR::U128 count = unused == 0 ? operand2 : v.ir.VectorArithmeticShiftRight(esize, v.ir.VectorLogicalShiftLeft(esize, operand2, unused), unused);
++    const IR::U128 right = v.ir.VectorLessSigned(esize, count, v.ir.ZeroVector());
++
++    return v.ir.VectorOr(v.ir.VectorAnd(rounded, right), v.ir.VectorAnd(saturated, v.ir.VectorNot(right)));
++}
++
++bool SaturatingRoundingShiftLeft(TranslatorVisitor& v, bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd, Signedness sign) {
++    if (size == 0b11 && !Q) {
++        return v.ReservedValue();
++    }
++
++    const size_t esize = 8 << size.ZeroExtend();
++    const size_t datasize = Q ? 128 : 64;
++
++    v.V(datasize, Vd, SaturatingRoundingShiftLeftElements(v, esize, v.V(datasize, Vn), v.V(datasize, Vm), sign));
++    return true;
++}
++
+ }  // Anonymous namespace
+ 
+ bool TranslatorVisitor::CMGT_reg_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
+@@ -826,6 +851,14 @@ bool TranslatorVisitor::CMTST_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
+     return true;
+ }
+ 
++bool TranslatorVisitor::SQRSHL_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    return SaturatingRoundingShiftLeft(*this, Q, size, Vm, Vn, Vd, Signedness::Signed);
++}
++
++bool TranslatorVisitor::UQRSHL_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
++    return SaturatingRoundingShiftLeft(*this, Q, size, Vm, Vn, Vd, Signedness::Unsigned);
++}
++
+ bool TranslatorVisitor::SQSHL_reg_2(bool Q, Imm<2> size, Vec Vm, Vec Vn, Vec Vd) {
+     return SaturatingShiftLeft(*this, Q, size, Vm, Vn, Vd, Signedness::Signed);
+ }
+diff --git a/src/dynarmic/frontend/A64/translate/impl/simd_vector_x_indexed_element.cpp b/src/dynarmic/frontend/A64/translate/impl/simd_vector_x_indexed_element.cpp
+index 07234fc..4479daa 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/simd_vector_x_indexed_element.cpp
++++ b/src/dynarmic/frontend/A64/translate/impl/simd_vector_x_indexed_element.cpp
+@@ -327,6 +327,40 @@ bool TranslatorVisitor::SMULL_elt(bool Q, Imm<2> size, Imm<1> L, Imm<1> M, Imm<4
+     return MultiplyLong(*this, Q, size, L, M, Vmlo, H, Vn, Vd, ExtraBehavior::None, Signedness::Signed);
+ }
+ 
++bool TranslatorVisitor::SQDMLAL_elt_2(bool Q, Imm<2> size, Imm<1> L, Imm<1> M, Imm<4> Vmlo, Imm<1> H, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t part = Q ? 1 : 0;
++    const size_t idxsize = H == 1 ? 128 : 64;
++    const size_t esize = 8 << size.ZeroExtend();
++    const auto [index, Vm] = Combine(size, H, L, M, Vmlo);
++
++    const IR::U128 index_vector = ir.VectorBroadcastElement(esize, V(idxsize, Vm), index);
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, Vpart(64, Vn, part), index_vector);
++
++    V(128, Vd, ir.VectorSignedSaturatedAdd(2 * esize, V(128, Vd), product));
++    return true;
++}
++
++bool TranslatorVisitor::SQDMLSL_elt_2(bool Q, Imm<2> size, Imm<1> L, Imm<1> M, Imm<4> Vmlo, Imm<1> H, Vec Vn, Vec Vd) {
++    if (size == 0b00 || size == 0b11) {
++        return ReservedValue();
++    }
++
++    const size_t part = Q ? 1 : 0;
++    const size_t idxsize = H == 1 ? 128 : 64;
++    const size_t esize = 8 << size.ZeroExtend();
++    const auto [index, Vm] = Combine(size, H, L, M, Vmlo);
++
++    const IR::U128 index_vector = ir.VectorBroadcastElement(esize, V(idxsize, Vm), index);
++    const IR::U128 product = ir.VectorSignedSaturatedDoublingMultiplyLong(esize, Vpart(64, Vn, part), index_vector);
++
++    V(128, Vd, ir.VectorSignedSaturatedSub(2 * esize, V(128, Vd), product));
++    return true;
++}
++
+ bool TranslatorVisitor::SQDMULL_elt_2(bool Q, Imm<2> size, Imm<1> L, Imm<1> M, Imm<4> Vmlo, Imm<1> H, Vec Vn, Vec Vd) {
+     if (size == 0b00 || size == 0b11) {
+         return ReservedValue();
+diff --git a/src/dynarmic/frontend/A64/translate/impl/system.cpp b/src/dynarmic/frontend/A64/translate/impl/system.cpp
+index 9c35a8f..d48b78a 100644
+--- a/src/dynarmic/frontend/A64/translate/impl/system.cpp
++++ b/src/dynarmic/frontend/A64/translate/impl/system.cpp
+@@ -14,6 +14,7 @@ enum class SystemRegisterEncoding : u32 {
+     CNTFRQ_EL0 = 0b11'1110'011'000'0000,
+     // Counter-timer Physical Count register
+     CNTPCT_EL0 = 0b11'1110'011'001'0000,
++    CNTVCT_EL0 = 0b11'1110'011'010'0000,
+     // Cache Type Register
+     CTR_EL0 = 0b11'0000'011'001'0000,
+     // Data Cache Zero ID register
+@@ -125,6 +126,7 @@ bool TranslatorVisitor::MRS(Imm<1> o0, Imm<3> op1, Imm<4> CRn, Imm<4> CRm, Imm<3
+         X(32, Rt, ir.GetCNTFRQ());
+         return true;
+     case SystemRegisterEncoding::CNTPCT_EL0:
++    case SystemRegisterEncoding::CNTVCT_EL0:
+         // HACK: Ensure that this is the first instruction in the block it's emitted in, so the cycle count is most up-to-date.
+         if (!ir.block.empty() && !options.wall_clock_cntpct) {
+             ir.block.CycleCount()--;
+diff --git a/src/dynarmic/ir/opt/constant_propagation_pass.cpp b/src/dynarmic/ir/opt/constant_propagation_pass.cpp
+index 83ed849..2b537aa 100644
+--- a/src/dynarmic/ir/opt/constant_propagation_pass.cpp
++++ b/src/dynarmic/ir/opt/constant_propagation_pass.cpp
+@@ -176,8 +176,10 @@ void FoldDivide(IR::Inst& inst, bool is_32_bit, bool is_signed) {
+     const auto lhs = inst.GetArg(0);
+     if (lhs.IsImmediate() && rhs.IsImmediate()) {
+         if (is_signed) {
+-            const s64 result = lhs.GetImmediateAsS64() / rhs.GetImmediateAsS64();
+-            ReplaceUsesWith(inst, is_32_bit, static_cast<u64>(result));
++            // AndroDos: INT64_MIN / -1 traps on x86; Arm defines it as INT64_MIN.
++            const s64 divisor = rhs.GetImmediateAsS64();
++            const u64 result = divisor == -1 ? u64(0) - static_cast<u64>(lhs.GetImmediateAsS64()) : static_cast<u64>(lhs.GetImmediateAsS64() / divisor);
++            ReplaceUsesWith(inst, is_32_bit, result);
+         } else {
+             const u64 result = lhs.GetImmediateAsU64() / rhs.GetImmediateAsU64();
+             ReplaceUsesWith(inst, is_32_bit, result);

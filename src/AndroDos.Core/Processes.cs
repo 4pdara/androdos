@@ -150,6 +150,8 @@ public static class EngineCapabilities
 
     /// <summary>The engine gives system apps processes of their own: art/framework/SYSTEM-APPS.md, manifest version 2.</summary>
     public static bool SystemAppProcesses(EngineBundle bundle) => Has(bundle, "\"system_app_processes\":true");
+    /// <summary>The engine translates apps whose native code is arm64-v8a only (docs/ARM-TRANSLATION.md).</summary>
+    public static bool Arm64(EngineBundle bundle) => Has(bundle, "\"arm64_apps\":true");
 
     private static bool Has(EngineBundle bundle, string fact)
     {

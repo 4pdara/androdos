@@ -28,6 +28,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include "guest_arm64.hpp"
 #include "system_properties.hpp"
 
 namespace {
@@ -66,7 +67,7 @@ jboolean boolean(const Property* property,jboolean fallback) {
 }
 jstring property_get(JNIEnv* env,jclass,jstring key,jstring fallback) {
     const auto* property=by_name(env,key);if(env->ExceptionCheck())return nullptr;
-    if(property && *property->value)return env->NewStringUTF(property->value);
+    if(property && *property->value)return env->NewStringUTF(androdos::system_property_value(*property,adr_arm64::active() || adr_arm64::requested()));
     return fallback ? static_cast<jstring>(env->NewLocalRef(fallback)) : env->NewStringUTF("");
 }
 jint property_int(JNIEnv* env,jclass,jstring key,jint fallback){return integer(by_name(env,key),fallback);}

@@ -317,7 +317,8 @@ public static class CrashSummary
             if (thrown.Count > 0) return cause is null ? Short(thrown[0]) : Short(thrown[0]) + "\n" + Short(cause);
         }
         var engine = lines.LastOrDefault(x => x.Contains("ANDRODOS_ENGINE_CRASH", StringComparison.Ordinal)
-            || x.Contains("ANDRODOS_ART_CRASH", StringComparison.Ordinal) || x.Contains("ANDRODOS_ENGINE_FAULT", StringComparison.Ordinal));
+            || x.Contains("ANDRODOS_ART_CRASH", StringComparison.Ordinal) || x.Contains("ANDRODOS_ENGINE_FAULT", StringComparison.Ordinal)
+            || x.Contains("ANDRODOS_APP_NATIVE_CRASH signal", StringComparison.Ordinal));
         return engine is null ? null : Short(engine[Math.Max(0, engine.IndexOf("ANDRODOS_", StringComparison.Ordinal))..]);
         static string Short(string line) => (line = line.Trim()).Length > MaxLine ? line[..MaxLine] + "…" : line;
     }

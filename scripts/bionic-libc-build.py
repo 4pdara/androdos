@@ -62,7 +62,7 @@ PREBUILT_SUBSTITUTES={'libunwind-exported':'the NDK\'s LLVM libunwind.a for x86_
 # Warnings the NDK's clang 21 adds over the platform's clang 20 (r547379), which the pinned sources
 # predate; -Werror would otherwise turn them into errors. They change no code.
 NEWER_WARNINGS=['-Wno-unterminated-string-initialization']
-LOADER_RELOCATIONS={'R_X86_64_NONE','R_X86_64_RELATIVE','R_X86_64_64','R_X86_64_GLOB_DAT','R_X86_64_JUMP_SLOT','R_X86_64_TPOFF64','R_X86_64_IRELATIVE'}
+LOADER_TLS_IFUNC={'x86_64':['TPOFF64','IRELATIVE'],'arm64':['TLS_TPREL64','IRELATIVE']}  # besides build.LOADER_RELOCATIONS
 
 # ---------------------------------------------------------------- Blueprint (with select())
 TOKEN=re.compile(r'\s+|//[^\n]*|/\*.*?\*/|(?P<str>"(?:[^"\\]|\\.)*")|(?P<int>-?\d+)|(?P<id>[A-Za-z_][A-Za-z0-9_]*)|(?P<op>\+=|[{}\[\]():,=+])',re.S)
@@ -135,7 +135,7 @@ IGNORED_KINDS={'ndk_library','ndk_headers','license','package','cc_test','cc_tes
                'cc_rustlibs_for_make','cc_prebuilt_library_static','llvm_prebuilt_library_static','sh_binary_host','python_binary_host',
                'cc_defaults_host','java_library','prebuilt_etc','rust_fuzz','rust_benchmark','cc_library_host_shared','rust_library_rlib',
                'rust_ffi_shared','rust_ffi_host_static','cc_test_library','toolchain_library','dirgroup','cc_baremetal_defaults'}
-LAYERS=(('arch',ARCH),('multilib','lib64'),('target','linux'),('target','bionic'),('target','android'),('target','not_windows'),
+def arch_layers():return (('arch',ARCH),('multilib','lib64'),('target','linux'),('target','bionic'),('target','android'),('target','not_windows'),
         ('target','linux_'+ARCH),('target','bionic_'+ARCH),('target','android_'+ARCH),('target','android64'),('target','platform'))
 SKIP_LAYER_KEYS=('arch','multilib','target','shared','static','product_variables')
 
@@ -160,7 +160,7 @@ class Tree:
         require(name in self.modules,'Unknown Blueprint module '+name)
         kind,_,module_dir=self.modules[name];p=self.with_defaults(name)
         layers=[('base',p)]
-        for a,b in LAYERS:
+        for a,b in arch_layers():
             layer=p.get(a,{}).get(b)
             if layer is not None:layers.append((a+'.'+b,layer))
         # product_variables: platform_sdk_version is always set (its %d is the SDK level); the
@@ -199,16 +199,16 @@ class Tree:
 class Flags:
     """The global flag tables (cc/config/global.go, x86_64_device.go) for a device x86_64 module."""
     def __init__(self,src):
-        g=(src/'build/soong/cc/config/global.go').read_text();x=(src/'build/soong/cc/config/x86_64_device.go').read_text();self.g=g
+        g=(src/'build/soong/cc/config/global.go').read_text();s=build.ARCHES[ARCH]['soong'];x=(src/('build/soong/cc/config/%s_device.go'%s)).read_text();self.g=g
         L=build.go_list
         self.common_cflags=L(g,'commonGlobalCflags')+['-ftrivial-auto-var-init=zero']  # + -g (CLANG_DEFAULT_DEBUG_LEVEL unset): left out, see the module docstring
         self.common_conly=L(g,'commonGlobalConlyflags') if re.search(r'commonGlobalConlyflags\s*=\s*\[\]string\{\s*\n',g) else []
         self.common_asflags=[f for f in L(g,'commonGlobalAsflags') if not f.startswith('-fdebug-default-version')]
         self.device_cflags=L(g,'deviceGlobalCflags');self.device_cppflags=L(g,'deviceGlobalCppflags');self.common_cppflags=L(g,'commonGlobalCppflags')
         self.no_override=L(g,'noOverrideGlobalCflags');self.external=L(g,'extraExternalCflags');self.no_override_external=L(g,'noOverrideExternalGlobalCflags')
-        self.x64_cflags=L(x,'x86_64Cflags');self.arch_variant=build.go_map_entry(x,'x86_64ArchVariantCflags','')
-        self.x64_cppflags=[];self.x64_ldflags=L(x,'x86_64Ldflags')
-        require(re.search(r'x86_64Cppflags\s*=\s*\[\]string\{\}',x),'x86_64Cppflags is no longer empty')
+        self.x64_cflags=L(x,s+'Cflags');self.arch_variant=build.go_map_entry(x,s+'ArchVariantCflags',build.ARCHES[ARCH]['variant'])
+        self.x64_cppflags=[];self.x64_ldflags=L(x,s+'Ldflags')
+        require(re.search(s+r'Cppflags\s*=\s*\[\]string\{\}',x),s+'Cppflags is no longer empty')
         ld=L(g,'deviceGlobalLdflags')+L(g,'commonGlobalLldflags')+['-Wl,--compress-debug-sections=zstd']+self.x64_ldflags+['-Wl,-z,max-page-size=4096']
         self.ldflags=[v for v in ld if v!='-fuse-ld=lld']+['-fuse-ld=lld']
         self.c_std=re.search(r'CStdVersion\s*=\s*"([^"]+)"',g).group(1);self.cpp_std=re.search(r'CppStdVersion\s*=\s*"([^"]+)"',g).group(1)
@@ -348,9 +348,10 @@ def rust_build(tree,lock,work,report):
     info=dict(l.split(': ',1) for l in version[1:] if ': ' in l)
     require(info.get('release')==rl['version'] and info.get('commit-hash')==rl['commit_hash'],'rustc %s is not the pinned %s'%(info,rl))
     sysroot=subprocess.run([rustc,'--print','sysroot'],env=env,capture_output=True,text=True,check=True).stdout.strip()
-    require((Path(sysroot)/'lib/rustlib/x86_64-linux-android/lib').is_dir(),'The pinned Rust toolchain lacks the x86_64-linux-android standard library')
-    rg=(tree.src/'build/soong/rust/config/global.go').read_text();rx=(tree.src/'build/soong/rust/config/x86_64_device.go').read_text()
-    globl=[f for f in build.go_list(rg,'GlobalRustFlags') if f not in ('--color=always','-C debuginfo=2')];device=build.go_list(rg,'deviceGlobalRustFlags');x64=build.go_list(rx,'x86_64RustFlags')
+    triple=build.ARCHES[ARCH]['triple'];rust_arch={'x86_64':'x86_64','arm64':'Arm64'}[ARCH]
+    require((Path(sysroot)/'lib/rustlib'/triple/'lib').is_dir(),'The pinned Rust toolchain lacks the %s standard library'%triple)
+    rg=(tree.src/'build/soong/rust/config/global.go').read_text();rx=(tree.src/('build/soong/rust/config/%s_device.go'%ARCH)).read_text()
+    globl=[f for f in build.go_list(rg,'GlobalRustFlags') if f not in ('--color=always','-C debuginfo=2')];device=build.go_list(rg,'deviceGlobalRustFlags');x64=build.go_list(rx,rust_arch+'RustFlags')
     require(re.search(r'RustDefaultVersion\s*=\s*"%s"'%re.escape(rl['version']),rg),'Soong pins another Rust version')
     def argv(fl):return sum((f.split(' ',1) for f in fl),[])
     out=work/'rust';out.mkdir(parents=True);built={};rows=[]
@@ -365,7 +366,7 @@ def rust_build(tree,lock,work,report):
         ctype='proc-macro' if proc else 'staticlib' if kind=='rust_ffi_static' else 'rlib'
         dst=out/('host' if on_host else 'device')/('lib%s.%s'%(crate_name,{'proc-macro':'so','staticlib':'a','rlib':'rlib'}[ctype]));dst.parent.mkdir(exist_ok=True)
         cmd=[rustc,'--crate-name',crate_name,'--crate-type',ctype,'--edition',mp.get('edition','2021'),root,'-o',dst]
-        cmd+=argv(globl)+(argv(device+x64)+['--target','x86_64-linux-android'] if not on_host else [])
+        cmd+=argv(globl)+(argv(device+x64)+['--target',triple] if not on_host else [])
         for f in mp.get('features',[]):cmd+=['--cfg','feature="%s"'%f]
         for c in mp.get('cfgs',[]):cmd+=['--cfg',c]
         cmd+=argv(mp.get('flags',[]))+['--remap-path-prefix=%s/='%tree.src]
@@ -382,7 +383,7 @@ def rust_build(tree,lock,work,report):
                      'cfgs':mp.get('cfgs',[]),'command':[str(c) for c in cmd]})
         return built[key]
     lib=crate('libicu4x_bionic',False)
-    report['rust']={'rustc':info,'sysroot_target':'x86_64-linux-android','global_flags':globl,'device_flags':device+x64,'crates':rows,
+    report['rust']={'rustc':info,'sysroot_target':triple,'global_flags':globl,'device_flags':device+x64,'crates':rows,
                     'omitted_flags':['--color=always','-C debuginfo=2 (no debug information, as for the C/C++ sources)'],
                     'env':{'RUSTC_BOOTSTRAP':'1 (Soong uses -Z flags; Android builds its rustc with them allowed)'}}
     return lib['file']
@@ -402,6 +403,23 @@ def link_shared(builder,name,soname,objects,whole_archives,static_archives,share
 
 GLUE=ROOT/'art/windows/bionic/androdos_ld.cpp'
 GLUE_EXPORTS=['androdos_bionic_init','androdos_bionic_attach_thread','androdos_bionic_stack_guard','androdos_bionic_register_tls']
+LOG=ROOT/'art/windows/bionic/arm64_log.c'
+def build_log(builder,libc_lib,out):
+    """liblog.so of arm64-v8a app libraries (art/windows/bionic/arm64_log.c), compiled as a C source of
+    libc_bionic would be and linked against the libc.so above; the x86_64 one is host code of the engine."""
+    m=builder.tree.resolve('libc_bionic','static');exports=builder.dependency_exports(m)
+    gen_dirs=[builder.genrule(g).parent for g in m['properties'].get('generated_headers',[])]
+    obj=builder.work/'objects/arm64_log.o'
+    argv=[builder.tc['clang']]+compile_command(builder.tree,builder.flags,builder.tc,m,LOG,exports,gen_dirs,'c')+['-std=gnu17','-fvisibility=hidden','-Wno-unknown-warning-option']+NEWER_WARNINGS+[
+          '-ffile-prefix-map=%s/='%builder.tree.src,'-ffile-prefix-map=%s/=art/windows/bionic/'%LOG.parent,'-c',LOG,'-o',obj]
+    run(argv,log=str(obj)+'.log')
+    lib,cmd=link_shared(builder,'liblog.so','liblog.so',[obj],[],[],[libc_lib],None,True,out)
+    final=out/'liblog.so';run([builder.tc['strip'],'--strip-all','-o',final,lib])
+    d=build.inspect_library(final,builder.tc['readelf'],out);(out/'readelf-liblog.so.txt').write_text((out/'readelf.txt').read_text());(out/'readelf.txt').unlink()
+    require(d['needed']==['libc.so'] and d['soname']==['liblog.so'],'Unexpected arm64 liblog.so')
+    return {'file':'liblog.so','bytes':final.stat().st_size,'sha256':sha(final),'source':str(LOG.relative_to(ROOT)),'source_sha256':sha(LOG),
+            'compile_command':[str(v) for v in argv],'link_command':cmd,'exported':sorted(d['exported']),'imported':sorted(d['imported']),'relocation_types':d['types']}
+
 def build_glue(builder,out):
     """The AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), compiled as a source of
     libc_bionic would be (its include directories, its dependencies' exported headers, its flags)
@@ -410,6 +428,7 @@ def build_glue(builder,out):
     m=builder.tree.resolve('libc_bionic','static');exports=builder.dependency_exports(m)
     gen_dirs=[builder.genrule(g).parent for g in m['properties'].get('generated_headers',[])]
     extra=['-fvisibility=hidden','-fno-stack-protector','-U_FORTIFY_SOURCE','-ffreestanding','-fno-builtin']
+    if ARCH=='arm64':extra.append('-mno-outline-atomics')  # compiler-rt's helpers for them call libc
     obj=builder.work/'objects/androdos_ld.o'
     argv=[builder.tc['clangxx']]+compile_command(builder.tree,builder.flags,builder.tc,m,GLUE,exports,gen_dirs,'c++')+extra+['-Wno-unknown-warning-option']+NEWER_WARNINGS+[
           '-ffile-prefix-map=%s/='%builder.tree.src,'-ffile-prefix-map=%s/=art/windows/bionic/'%GLUE.parent,'-c',GLUE,'-o',obj]
@@ -423,7 +442,8 @@ def build_glue(builder,out):
             'android_update_LD_LIBRARY_PATH','add_thread_local_dtor','remove_thread_local_dtor','android_get_exported_namespace',
             'android_handle_signal','android_set_16kb_appcompat_mode','android_create_namespace','android_init_anonymous_namespace',
             'android_link_namespaces','android_link_namespaces_all_libs','android_dlwarning','cfi_fail')]+['rtld_db_dlactivity']
-    require(sorted(d['exported'])==sorted(loader+GLUE_EXPORTS),'Unexpected loader glue exports: %r'%sorted(d['exported']))
+    arm=['androdos_bionic_static_tls','androdos_bionic_set_tls_get_addr','androdos_bionic_tlsdesc'] if ARCH=='arm64' else []
+    require(sorted(d['exported'])==sorted(loader+GLUE_EXPORTS+arm),'Unexpected loader glue exports: %r'%sorted(d['exported']))
     return {'file':'ld-android.so','bytes':final.stat().st_size,'sha256':sha(final),'source':str(GLUE.relative_to(ROOT)),'source_sha256':sha(GLUE),
             'compile_command':[str(v) for v in argv],'link_command':cmd,'exported':sorted(d['exported']),'relocation_types':d['types'],
             'note':'AndroDos code (not ld-android.so from AOSP, which is a stub the linker shadows): the linker interface libc.so and libdl.so import'}
@@ -435,10 +455,12 @@ def main():
     p.add_argument('--ndk',help='NDK root; default: the pinned revision under $ANDROID_HOME/ndk')
     p.add_argument('--sources',help='Development only: an already verified source tree (framework-native-sources.py output)')
     p.add_argument('--api',type=int,default=36,help='API level of the NDK compiler runtime (its builtins and libunwind)')
-    p.add_argument('--jobs',type=int,default=os.cpu_count() or 2);a=p.parse_args()
+    p.add_argument('--arch',choices=sorted(build.ARCHES),default='x86_64')
+    p.add_argument('--jobs',type=int,default=os.cpu_count() or 2);a=p.parse_args();global ARCH;ARCH=a.arch;target=build.use_arch(a.arch)
+    loader_relocations=build.LOADER_RELOCATIONS|{target['relocation']+r for r in LOADER_TLS_IFUNC[a.arch]}
     out=Path(a.output).resolve();require(not out.exists() or not any(out.iterdir()),'Output directory must be empty');out.mkdir(parents=True,exist_ok=True)
     work=Path(a.work).resolve();require(not work.exists(),'Work directory exists: '+str(work));work.mkdir(parents=True)
-    report={'built':False,'lock':str(LOCK.relative_to(ROOT)),'lock_sha256':sha(LOCK),'target':'x86_64-linux-android%d'%FUTURE_API}
+    report={'built':False,'lock':str(LOCK.relative_to(ROOT)),'lock_sha256':sha(LOCK),'target':'%s%d'%(target['triple'],FUTURE_API)}
     def save():(out/'report.json').write_text(json.dumps(report,indent=2,default=str)+'\n')
     try:
         lock=json.loads(LOCK.read_text())
@@ -453,7 +475,7 @@ def main():
         flags=Flags(src);tc=build.ndk_toolchain(a.ndk,lock,a.api,FUTURE_API);report['compiler']=tc['report']
         bins=tc['ndk']/'toolchains/llvm/prebuilt/linux-x86_64/bin';tc['ar']=bins/'llvm-ar';tc['objdump']=bins/'llvm-objdump'
         unwind=bins.parent/'lib/clang'
-        unwinds=sorted(unwind.glob('*/lib/linux/x86_64/libunwind.a'));require(len(unwinds)==1,'NDK x86_64 libunwind.a not found')
+        unwinds=sorted(unwind.glob('*/lib/linux/%s/libunwind.a'%target['runtime']));require(len(unwinds)==1,'NDK libunwind.a not found')
         # libunwind-exported (the platform's LLVM libunwind built without hidden visibility; libc.so
         # exports the unwinder API through its version script) from the NDK's libunwind.a (the same
         # LLVM component, built with hidden visibility): its hidden global symbols made default, under
@@ -510,10 +532,11 @@ def main():
         std_lib,std_cmd=link_shared(builder,'libstdc++.so','libstdc++.so',builder.compile(sp),[],[safe],[libc_lib],sp_vs,spp.get('pack_relocations',True) is not False,out,crt=(crt_begin,crt_end))
         report['link_commands']={'libc.so':libc_cmd,'libdl.so':dl_cmd,'libstdc++.so':std_cmd,'ld-android.so (AOSP link stub, not shipped)':ld_cmd}
         report['loader_glue']=build_glue(builder,out)
+        if a.arch=='arm64':report['log']=build_log(builder,libc_lib,out)
         report['substitutions']={'compiler':'NDK clang (pinned revision) for the platform clang',
                                  'libunwind-exported':{'source':str(tc['unwind_source'].relative_to(tc['ndk'])),'sha256':sha(tc['unwind_source']),'made_default_visibility':tc['unwind_made_default'],
                                                         'why':'the platform\'s libunwind-exported is a clang prebuilt (prebuilts/clang/host/linux-x86) of the same LLVM libunwind without hidden visibility'},
-                                 'libclang_rt.builtins':str(tc['builtins'].relative_to(tc['ndk'])),'rust':'upstream rustc %s (Soong\'s RustDefaultVersion) and its x86_64-linux-android std'%lock['rust']['version']}
+                                 'libclang_rt.builtins':str(tc['builtins'].relative_to(tc['ndk'])),'rust':'upstream rustc %s (Soong\'s RustDefaultVersion) and its %s std'%(lock['rust']['version'],target['triple'])}
 
         # 5. Strip as Soong does for keep_symbols (libc) and for the others (strip all); inspect.
         results={}
@@ -524,13 +547,13 @@ def main():
             g=GOOGLE[name]
             report.setdefault('libraries',{})[name]={'file':name,'bytes':final.stat().st_size,'sha256':sha(final),'unstripped_sha256':sha(lib),'soname':d['soname'],
                 'dt_needed':d['needed'],'exported_symbol_count':len(d['exported']),'exported_versions':sorted(set(d['versions'].values())),
-                'imported_symbols':sorted(d['imported']),'relocation_types':d['types'],'relocation_types_unsupported_by_loader':[t for t in d['types'] if t not in LOADER_RELOCATIONS],
+                'imported_symbols':sorted(d['imported']),'relocation_types':d['types'],'relocation_types_unsupported_by_loader':[t for t in d['types'] if t not in loader_relocations],
                 'google':g,'dt_needed_equal_google':d['needed']==g['dt_needed']}
             require(d['soname']==[name] and d['needed']==g['dt_needed'],'%s: unexpected SONAME/DT_NEEDED %r'%(name,d['needed']))
         lc=report['libraries']['libc.so']
         lc['imports_missing_vs_google']=sorted(set(GOOGLE['libc.so']['imports'])-set(lc['imported_symbols']))
         lc['imports_extra_vs_google']=sorted(set(lc['imported_symbols'])-set(GOOGLE['libc.so']['imports']))
-        require(not [t for t in lc['relocation_types'] if t not in LOADER_RELOCATIONS],'Relocation types the loader lacks: %r'%lc['relocation_types'])
+        require(not [t for t in lc['relocation_types'] if t not in loader_relocations],'Relocation types the loader lacks: %r'%lc['relocation_types'])
         report['blueprint']['modules']=builder.modules;report['compile_commands']=builder.commands
 
         # 6. Licenses travel with the binaries.
@@ -540,7 +563,8 @@ def main():
         report['licenses']=lock['licenses']
         # 7. The pinned outputs: a deliberate change of source, flags or toolchain updates them.
         produced=dict({n:(r['sha256'],r['bytes']) for n,r in report['libraries'].items()},**{'ld-android.so':(report['loader_glue']['sha256'],report['loader_glue']['bytes'])})
-        report['output_pinned']=sorted(produced)==sorted(lock['outputs']) and all(produced[n]==(lock['outputs'][n]['sha256'],lock['outputs'][n]['bytes']) for n in produced)
+        if 'log' in report:produced['liblog.so']=(report['log']['sha256'],report['log']['bytes'])
+        report['output_pinned']={n:(r['sha256'],r['bytes']) for n,r in build.pinned_output(lock,'outputs').items()}==produced
         require(report['output_pinned'],'Outputs are not the pinned ones: '+json.dumps(produced))
         report['built']=True
     except BaseException as e:report['error']=str(e)[-8000:];raise

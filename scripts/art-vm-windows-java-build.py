@@ -195,6 +195,7 @@ def main():
                     ('vm/ndk_surface_control.cpp',REPO/'art/windows/java/ndk_surface_control.cpp',native_flags),  # ASurfaceControl, ASurfaceTransaction
                     ('vm/bionic_runtime.cpp',REPO/'art/windows/java/bionic_runtime.cpp',native_flags),  # A4: the original libc's system call layer
                     ('vm/guest_proc.cpp',REPO/'art/windows/java/guest_proc.cpp',native_flags),  # /proc/self/maps, status, cpuinfo...
+                    ('vm/guest_arm64.cpp',REPO/'art/windows/java/guest_arm64.cpp',native_flags),  # arm64-v8a apps: calls to and from translated code
                     ('vm/guest_environment.cpp',REPO/'art/windows/java/guest_environment.cpp',native_flags)]  # the app's environment (Java and native)
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):

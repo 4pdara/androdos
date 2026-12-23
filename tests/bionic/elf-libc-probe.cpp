@@ -34,6 +34,7 @@ extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t si
 uint64_t AndroDosQueueAddSource(jlong,HANDLE,void (*)(JNIEnv*,void*),void*){return 0;}
 jlong AndroDosQueueForCurrentThread(){return 0;}
 void AndroDosPrintFrameStatsAtExit(){}
+void* AndroDosNativeActivitySymbol(const char*){return nullptr;}
 void AndroDosAppProcessExit(int){}
 
 // Java's view of the process's AF_UNIX sockets: names, blocking calls that a close ends, and

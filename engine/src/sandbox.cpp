@@ -734,6 +734,10 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         const std::wstring libc_value = libc_length > 0 && libc_length < 10 ? std::wstring(libc_choice, libc_length) : std::wstring();
         if (resources && (libc_value == L"original" || libc_value == L"subset"))
             entries.push_back(L"ANDRODOS_BIONIC_LIBC=" + libc_value);
+        // Tests: an app with x86_64 and arm64-v8a code runs the second, translated (docs/ARM-TRANSLATION.md).
+        wchar_t app_abi[12]{};
+        if (app && GetEnvironmentVariableW(L"ANDRODOS_APP_ABI", app_abi, 12) == 9 && std::wcscmp(app_abi, L"arm64-v8a") == 0)
+            entries.push_back(L"ANDRODOS_APP_ABI=arm64-v8a");
         // The system languages (art/framework/HostLocaleManager): the app
         // process reads the Windows user's display languages itself. A test
         // controller may state the list for a run instead (Windows language
@@ -1311,11 +1315,25 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         {L"system/lib64/libdl.so", "original libdl", "61cf5e59d2870865977982c979821724401d3760f0118b6fa3a1a00a862f8689", 1024 * 1024},
         {L"system/lib64/libstdc++.so", "original libstdc++", "512eda7625c6b7be0b5ff352cc2675953038c36254397ac7c82bb7ad5e415c0f", 1024 * 1024},
         {L"system/lib64/ld-android.so", "AndroDos loader glue", "85b2166ddf89c8d9f0289700d1746203f97ce6a21196e0eaf9a9925a2ded5070", 1024 * 1024},
+        // The same libraries for apps whose native code is arm64-v8a only (docs/ARM-TRANSLATION.md),
+        // and liblog.so, which such an app needs as guest code (art/windows/bionic/arm64_log.c).
+        {L"system/lib64/arm64/libm.so", "original libm for arm64", "74afad801c8529d3fb59b04d277ac90e91edf380c4eeab3cb97789bc6253a053", 1024 * 1024},
+        {L"system/lib64/arm64/libz.so", "original libz for arm64", "ebc04b3f427f56f2163bafed3328d8ef20edffba337b1e836b1b25a8c3e118b4", 1024 * 1024},
+        {L"system/lib64/arm64/libc.so", "original libc for arm64", "ab8de0b46c39edd00fc2a0b0158ff639699a8d49b1715ff5fc7d3f520e72fc7f", 4 * 1024 * 1024},
+        {L"system/lib64/arm64/libdl.so", "original libdl for arm64", "15f924d0b6799f92db8fed61b459d04bf3c751b66d87ffe8da8ca4093a12d438", 1024 * 1024},
+        {L"system/lib64/arm64/libstdc++.so", "original libstdc++ for arm64", "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", 1024 * 1024},
+        {L"system/lib64/arm64/liblog.so", "AndroDos liblog for arm64", "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", 1024 * 1024},
+        {L"system/lib64/arm64/ld-android.so", "AndroDos loader glue for arm64", "0c108d930a48f0c9f4af1439844c3143d0f73826bc464a5d534088aa2700798d", 1024 * 1024},
     };
+    // The translator of that code (art/windows/arm), which the VM's module loads for such an app only.
+    if (resource_probe && fs::is_regular_file(source / L"AndroDosArm.dll")) {
+        stage_palette_component(source / L"AndroDosArm.dll", runtime / L"AndroDosArm.dll", "ARM translator", 32 * 1024 * 1024);
+        set_acl(runtime / L"AndroDosArm.dll", user, {app}, false, false);
+    }
     for (const auto& library : bionic_libraries) {
         if (!resource_probe || !fs::is_regular_file(source / library.file)) continue;
         const std::string pinned = library.sha256;
-        for (const auto& directory : {runtime / L"system", runtime / L"system/lib64"}) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/lib64", (runtime / library.file).parent_path()}) {
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
         stage_palette_component(source / library.file, runtime / library.file, library.label, library.maximum, &pinned);
