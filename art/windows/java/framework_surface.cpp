@@ -1477,7 +1477,7 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     int swipe_across=0,swipe_along=0;DWORD swipe_time=0;bool swipe_fine=false,swipe_started=false,swipe_done=false;
     // The Back button in its title bar (back_button.h), and whether
     // kBackButtonMessage is on its way.
-    HWND back_button=nullptr;bool back_pending=false,back_restyle=false;};
+    HWND back_button=nullptr;bool back_pending=false,back_restyle=false,painted=false;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr,ime_editor=nullptr;
@@ -1607,13 +1607,14 @@ struct BackText{const wchar_t *name,*tip;};
 constexpr BackText kBackTexts[]={{L"Back",L"Back (Esc)"},{L"\u05d7\u05d6\u05d5\u05e8",L"\u05d7\u05d6\u05d5\u05e8 (Esc)"},{L"Retour",L"Retour (\u00c9chap)"}};
 std::atomic<int> back_text{0};
 void press_back(HWND window){send_navigation(window,false);}
-// The window's Back button (back_button.h): made when the window first has a
-// title bar to put it in, then moved, coloured, shown and hidden with it. A
-// window that is not a frame (full screen) has none.
+// The window's Back button (back_button.h): made when the window has painted
+// (the app's first picture does not wait for it) and has a title bar to put it
+// in, then moved, coloured, shown and hidden with it. A window that is not a
+// frame (full screen) has none.
 void back_button_changed(HWND window,bool restyle) {
     auto* entry=entry_of(window);if(!entry)return;
     if(!entry->back_button) {
-        if((GetWindowLongPtrW(window,GWL_STYLE)&WS_CAPTION)!=WS_CAPTION || !IsWindowVisible(window))return;
+        if(!entry->painted || (GetWindowLongPtrW(window,GWL_STYLE)&WS_CAPTION)!=WS_CAPTION || !IsWindowVisible(window))return;
         const BackText& text=kBackTexts[back_text.load()];
         entry->back_button=androdos_back::create(window,text.name,text.tip,right_to_left.load(),press_back);
         std::fprintf(stderr,"ANDRODOS_BACK_BUTTON=%s arrow=%s\n",entry->back_button?"made":"failed",right_to_left.load()?"right":"left");std::fflush(stderr);
@@ -2324,7 +2325,6 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
             if(AndroDosAppUid()>=10500 && AndroDosAppUid()<10600)SetForegroundWindow(window);
         }
         if(!visible && IsWindowVisible(window))ShowWindow(window,SW_HIDE);
-        if(auto* entry=entry_of(window);entry && visible && !entry->back_button)back_button_later(window,true);
         InvalidateRect(window,nullptr,FALSE);return 0;}
     // The window keeps the display size even where the desktop is smaller.
     case WM_GETMINMAXINFO:{
@@ -2399,7 +2399,9 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_RBUTTONDOWN:if(auto* entry=entry_of(window);entry && entry->pressed)return 0;hover_exit(window);SetCapture(window);send_secondary(window,0,lparam);return 0;
     case WM_RBUTTONUP:send_secondary(window,1,lparam);if(auto* entry=entry_of(window);GetCapture()==window && !(entry && entry->pressed))ReleaseCapture();return 0;
     case WM_CAPTURECHANGED:if(auto* entry=entry_of(window)){if(entry->pressed)send_touch(window,3,0);if(entry->secondary)send_secondary(window,3,0);}return 0;
-    case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)timed_paint(window,dc);EndPaint(window,&paint);return 0;}
+    case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)timed_paint(window,dc);EndPaint(window,&paint);
+        if(auto* entry=entry_of(window);entry && !entry->painted){entry->painted=true;back_button_later(window,true);}
+        return 0;}
     case WM_PRINTCLIENT:cpu_paint(window);paint_layer(window,reinterpret_cast<HDC>(wparam),true);return 0;
     case WM_ERASEBKGND:return 1;
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
@@ -2695,14 +2697,20 @@ jintArray compositor_read_window(JNIEnv* env,jclass,jobject surface_control) {
                 // A6: the presenter reads its swap chain back only while asked
                 // (never on the present path otherwise); a repaint presents the
                 // window's frame again with the readback on.
+                // Asked in the loop: a window's first paint can come only after
+                // this call (its thread still sets up the title bar), and there
+                // is no presenter record to ask before it.
                 AndroDosGpuWindow* reading=nullptr;
-                if(gpu) {
-                    std::lock_guard<std::mutex> hold(painted_lock);
-                    for(auto& entry:painted)if(entry.window==window && entry.gpu){reading=entry.gpu;entry.queued+=1;}
-                }
-                if(reading){gpu_bridge.load()->want_readback(reading,1);gpu_bridge.load()->repaint(reading);}
+                const auto ask=[&] {
+                    {
+                        std::lock_guard<std::mutex> hold(painted_lock);
+                        for(auto& entry:painted)if(entry.window==window && entry.gpu){reading=entry.gpu;entry.queued+=1;}
+                    }
+                    if(reading){gpu_bridge.load()->want_readback(reading,1);gpu_bridge.load()->repaint(reading);}
+                };
                 for(int attempt=0;attempt<(gpu?180:60) && values[2]!=static_cast<jint>(frame->pixels.size());++attempt) {
                 if(attempt)Sleep(16);
+                if(gpu && !reading){ask();if(!reading)continue;}
                 // GPU: read only once the presenter has swapped every present
                 // queued so far (the last one is of the frame below) and the
                 // desktop had time to compose it, and keep the reading only if

@@ -242,7 +242,10 @@ HWND). Threads and handoff:
   rest from what the GPU drew into the swap chain's back buffer for that
   present (read with `glReadPixels` before the swap). Each reading is logged
   as `all/total desktop=equal/visible swapchain=equal/total`, and the gate
-  requires all three complete and a non-empty visible part.
+  requires all three complete and a non-empty visible part. The readback is
+  asked for once the window has painted: before its first paint there is no
+  presenter record to ask (gate 51357888714, windows-2025: the Back button was
+  made first, and the comparison waited 17 seconds for pixels nobody read).
 - The presenter ends after the window thread (`AndroDosShutdownFrameworkWindows`).
 - If EGL cannot start, the window keeps the GDI presentation
   (`ANDRODOS_GPU_WINDOW=cpu-fallback`).
