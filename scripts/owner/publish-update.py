@@ -134,10 +134,17 @@ def clean(offered, endpoint=None):
 
 
 def github_key(folder):
-    """The key from the environment's secret, as a file only this user reads."""
+    """The key from the environment's secret, as a file only this user reads. A paste that lost its line breaks or its
+    BEGIN and END lines is the same key. What is wrong with another one is told by its shape, never its text."""
+    text = os.environ['UPDATE_SIGNING_KEY']
+    body = re.sub(r'[\s\ufeff\u200b-\u200f\u202a-\u202e]', '', re.sub(r'-+\s*(BEGIN|END)[A-Z ]*-+', '', text).strip().strip('"\''))
+    require(re.fullmatch('MC4CAQAwBQYDK2VwBCIEI[0-9A-Za-z+/]{43}', body),
+            'UPDATE_SIGNING_KEY is not the private key as in the file: %d lines, BEGIN line %s, END line %s, %d characters between them (64 expected)%s'
+            % (len(text.strip().splitlines()), 'BEGIN' in text, 'END' in text, len(body),
+               ', it is the public key' if 'PUBLIC' in text or body.startswith('MCowBQYDK2Vw') else ', it looks like the path of the file' if '.pem' in text else ''))
     key = Path(folder) / 'key.pem'
     key.touch(mode=0o600)
-    key.write_text(os.environ['UPDATE_SIGNING_KEY'].replace('\r', '').strip() + '\n', encoding='ascii')
+    key.write_text('-----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----\n' % body, encoding='ascii')
     return key
 
 
