@@ -291,7 +291,7 @@ public final class ResourceActivity extends android.app.Activity {
         // Android's own connectivity check (what the platform's network
         // validation requests): HTTP and HTTPS answer 204 with no body.
         final String CHECK_HOST = "connectivitycheck.gstatic.com";
-        Thread network = new Thread(new Runnable() {
+        network = new Thread(new Runnable() {
             @Override public void run() {
                 // What the system says of the network (connectivity.txt), before using it.
                 String state = ConnectivityProbe.run(ResourceActivity.this, CHECK_HOST);
@@ -406,7 +406,21 @@ public final class ResourceActivity extends android.app.Activity {
     private android.content.BroadcastReceiver alarmReceiver;
 
     // The run-time receiver ends with the activity (no leaked receiver).
+    // The network check, which waits for seconds when there is no network.
+    private Thread network;
+
     @Override protected void onDestroy() {
+        // Runs that destroy the runtime after the activity: a daemon thread that
+        // woke after that would use memory that is gone (an app's own process
+        // ends without destroying it).
+        if (network != null && !isChangingConfigurations()) {
+            network.interrupt();
+            try {
+                network.join(5000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         if (alarmReceiver != null) {
             unregisterReceiver(alarmReceiver);
             alarmReceiver = null;
