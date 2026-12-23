@@ -68,8 +68,10 @@ public sealed class LibraryService(AppPaths paths,
     /// <see cref="AppBundles"/>). Every APK kept is verified, stored by its SHA-256 and recorded in
     /// the catalog; an update keeps <see cref="VerificationFacts.CheckUpdate"/>'s rules.
     /// </summary>
+    /// <param name="replaceSame">False: an app that is already there in this version is not installed again
+    /// (<see cref="AlreadyInstalledException"/>), unless its stored files are missing or changed.</param>
     public async Task<ManagedApp> ImportAsync(string source, EngineKind engine, string? displayName = null,
-        CancellationToken token = default)
+        CancellationToken token = default, bool replaceSame = true)
     {
         await gate.WaitAsync(token);
         string? snapshot = null;
@@ -116,6 +118,12 @@ public sealed class LibraryService(AppPaths paths,
             var catalog = Apps.ToList();
             var existing = catalog.FirstOrDefault(x => x.Identity.Package == identity.Package && x.Engine == engine);
             if (existing is not null) VerificationFacts.CheckUpdate(existing.Identity, identity);
+            if (!replaceSame && existing is not null && existing.Identity.VersionCode == identity.VersionCode && await StoredAsync(existing, token))
+            {
+                var files = new List<string> { digest };
+                foreach (var split in bundle?.Splits ?? []) files.Add(await ApkFiles.HashAsync(split.File, token));
+                throw new AlreadyInstalledException(existing, files.Order().SequenceEqual((existing.Splits ?? []).Prepend(existing.Sha256).Order()));
+            }
             await StoreAsync(snapshot, digest, token);
             string[]? splits = null, splitNames = null;
             if (bundle is not null)
@@ -186,6 +194,14 @@ public sealed class LibraryService(AppPaths paths,
             return changed;
         }
         finally { gate.Release(); }
+    }
+
+    /// <summary>Every stored file of the app is there and is the one that was installed.</summary>
+    private async Task<bool> StoredAsync(ManagedApp app, CancellationToken token)
+    {
+        foreach (var digest in (app.Splits ?? []).Prepend(app.Sha256))
+            if (!File.Exists(paths.Apk(digest)) || await ApkFiles.HashAsync(paths.Apk(digest), token) != digest) return false;
+        return true;
     }
 
     /// <summary>Moves a verified file into the store under its SHA-256 (an identical stored file is kept).</summary>
@@ -259,7 +275,7 @@ public sealed class LibraryService(AppPaths paths,
         }
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { return -1; }
     }
-    /// <summary>Removes an app as a phone uninstalls it: its data (also what it saved in its own storage) and
+    /// <summary>Removes an app as a phone uninstalls it: its data (also what it saved in its own storage), its logs and
     /// its APK files, except those another app in the library uses. True when nothing was left behind.</summary>
     public async Task<bool> RemoveFromLibraryAsync(string id, CancellationToken token = default)
     {
@@ -308,6 +324,7 @@ public sealed class LibraryService(AppPaths paths,
             var all = Guid.TryParseExact(id, "N", out _) && apps.All(x => x.Id != id) ? FileTree.Delete(Path.Combine(paths.DataRoot, id)) : true;
             foreach (var digest in File.ReadAllLines(pending))
                 if (digest.Length == 64 && digest.All(char.IsAsciiHexDigitLower) && !used.Contains(digest)) all &= FileTree.Delete(paths.Apk(digest));
+            if (apps.All(x => x.Id != id)) LogPrivacy.DeleteOf(paths, id);
             return all && FileTree.Delete(pending);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }

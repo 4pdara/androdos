@@ -190,6 +190,20 @@ public static partial class Strings
         $"האפליקציה \"{app}\" נוספה לספרייה (מצב: {state}).",
         $"The app “{app}” was added to the library (status: {state}).",
         $"L’application « {app} » a été ajoutée à la bibliothèque (état : {state}).");
+    public static string AlreadyInstalledTitle(object? app) => T(
+        $"\"{app}\" כבר מותקנת",
+        $"“{app}” is already installed",
+        $"« {app} » est déjà installée");
+    public static string AlreadyInstalledText(object? version) => T(
+        $"גרסה {version} של האפליקציה כבר נמצאת ב-AndroDos, ולכן אין צורך להתקין אותה שוב.",
+        $"Version {version} of the app is already in AndroDos, so there is no need to install it again.",
+        $"La version {version} de l’application est déjà dans AndroDos : inutile de la réinstaller.");
+    public static string AlreadyInstalledOtherText(object? version) => T(
+        $"גרסה {version} של האפליקציה כבר מותקנת, אבל הקובץ שבחרת שונה מהקובץ שהותקן. להחליף את האפליקציה בקובץ הזה? הנתונים שלה יישמרו.",
+        $"Version {version} of the app is already installed, but the file you chose is not the one it was installed from. Replace the app with this file? Its data is kept.",
+        $"La version {version} de l’application est déjà installée, mais le fichier choisi n’est pas celui d’origine. Remplacer l’application par ce fichier ? Ses données sont conservées.");
+    public static string OpenInstalled => T("פתח את האפליקציה", "Open the app", "Ouvrir l’application");
+    public static string ReplaceInstalled => T("החלף", "Replace", "Remplacer");
     public static string AppNotInstalled => T(
         "לא ניתן להתקין את האפליקציה",
         "The app could not be installed",

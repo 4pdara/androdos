@@ -70,7 +70,7 @@ public static class ProblemReport
                     foreach (var stream in new[] { "stdout", "stderr" })
                     {
                         var file = Path.Combine(paths.Logs, launch.Name + "." + stream + ".txt");
-                        if (File.Exists(file)) Add(zip, $"logs/{launch.StartedUtc:yyyyMMdd-HHmmss-fff}.{stream}.txt", redactor.Apply(LogDigest.Reduce(Tail(file), stream == "stderr" ? MaxLogLength : MaxProofLength)));
+                        if (File.Exists(file)) Add(zip, $"logs/{launch.StartedUtc:yyyyMMdd-HHmmss-fff}.{stream}.txt", redactor.Apply(LogPrivacy.MaskAll(LogDigest.Reduce(Tail(file), stream == "stderr" ? MaxLogLength : MaxProofLength))));
                     }
                 foreach (var file in installs)
                     Add(zip, "logs/" + Path.GetFileName(file).Replace(app.Id, "app"), redactor.Apply(LogDigest.Reduce(Tail(file), MaxProofLength)));

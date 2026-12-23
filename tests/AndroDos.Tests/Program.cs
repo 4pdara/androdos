@@ -683,6 +683,30 @@ Test("changed key update blocked and original retained", async () =>
     await Reject(async () => { await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos); });
     Assert(library.Apps.Single().Sha256 == app.Sha256 && library.Apps.Single().Engine == EngineKind.AndroDos);
 });
+Test("an app that is installed is not installed again; another build of the same version only when asked", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "again"));
+    var fake = new FakeVerifier(Facts());
+    using var library = Library(paths, fake);
+    var file = Fixture(temporary);
+    var app = await library.ImportAsync(file, EngineKind.AndroDos, "One", replaceSame: false);
+    async Task<AlreadyInstalledException?> Again(string source, bool replace = false)
+    {
+        try { await library.ImportAsync(source, EngineKind.AndroDos, "Two", replaceSame: replace); return null; }
+        catch (AlreadyInstalledException e) { return e; }
+    }
+    Assert(await Again(file) is { SameFile: true } same && same.App.Id == app.Id && library.Apps.Single() == app);
+    var other = Path.Combine(temporary, "other-build.apk");
+    File.Copy(file, other, true);
+    File.AppendAllText(other, "another build");
+    Assert(await Again(other) is { SameFile: false } && library.Apps.Single() == app && Directory.GetFiles(Path.GetDirectoryName(paths.Apk(app.Sha256))!).Length == 1);
+    Assert(await Again(other, true) is null && library.Apps.Single() is { DisplayName: "Two" } now && now.Id == app.Id && now.Sha256 != app.Sha256);
+    // Another version is an update, and a stored file that is gone is put back.
+    fake.Verification = Facts(version: 2);
+    Assert(await Again(file) is null && library.Apps.Single().Identity.VersionCode == 2);
+    File.Delete(paths.Apk(library.Apps.Single().Sha256));
+    Assert(await Again(file) is null && File.Exists(paths.Apk(library.Apps.Single().Sha256)));
+});
 Test("modified stored APK is blocked before launch", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "tamper"));
@@ -1430,6 +1454,56 @@ Test("run log: a long run keeps its start and its end, where the crash is", asyn
     }
     var text = File.ReadAllText(file);
     Assert(new FileInfo(file).Length <= 200_100 && text.StartsWith("ANDRODOS_FIRST_FRAME") && text.EndsWith("line 99999 שורה\nFATAL EXCEPTION: main\n") && text.Contains("omitted]"));
+});
+Test("logs: personal details are covered as they are written, a fault stays readable", async () =>
+{
+    foreach (var (line, want) in new (string, string)[]
+    {
+        ("12-24 00:01:02.003  5880  2088 I App: user dana.levi+shop@example.co.il signed in", "12-24 00:01:02.003  5880  2088 I App: user <email> signed in"),
+        ("D Http: GET https://dana:pw@bank.example/api/v2/accounts?id=123456789&token=abc done", "D Http: GET https://bank.example/api/v2/accounts?<hidden> done"),
+        ("I Http: Authorization: Bearer abcdef0123456789", "I Http: Authorization: Bearer <hidden>"),
+        ("I Http: Set-Cookie: SID=abc; Path=/", "I Http: Set-Cookie: <hidden>"),
+        ("I Auth: {\"access_token\":\"a b\",\"n\":5}", "I Auth: {\"access_token\":<hidden>,\"n\":5}"),
+        ("I Auth: password=hunter2, retry=1", "I Auth: password=<hidden>, retry=1"),
+        ("I Auth: jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl end", "I Auth: jwt <hidden> end"),
+        ("I Pay: card 4580 4580 4580 4581 ok", "I Pay: card 4580 4580 4580 4581 ok"),  // no card number: its last digit is wrong
+        ("I Pay: card 4111-1111-1111-1111 ok", "I Pay: card <number> ok"),
+        ("I Sms: code sent to 052-1234567", "I Sms: code sent to <phone>"),
+        ("I Sms: code sent to +972 52 123 4567.", "I Sms: code sent to <phone>."),
+        ("I Auth: national_id=123456782", "I Auth: national_id=<hidden>"),
+        ("I Map: lat=32.0853, lon=34.7818", "I Map: lat=<hidden>, lon=<hidden>"),
+        // What a fault is found with stays as it is.
+        ("ANDRODOS_ENGINE_CRASH pc=000001524474f230 library=libgoogle3.so+0x33bf230", "ANDRODOS_ENGINE_CRASH pc=000001524474f230 library=libgoogle3.so+0x33bf230"),
+        ("12-24 00:02:22.876  5880  2088 E AndroidRuntime: \tat android.media.AudioManager.getAudioDevicesForAttributes(AudioManager.java:6639)", "12-24 00:02:22.876  5880  2088 E AndroidRuntime: \tat android.media.AudioManager.getAudioDevicesForAttributes(AudioManager.java:6639)"),
+        ("W PackageParser: Problem in package /data/app/1c2ec3049f6546bea92c62bcbbd1ade2/base.apk:", "W PackageParser: Problem in package /data/app/1c2ec3049f6546bea92c62bcbbd1ade2/base.apk:"),
+        ("I App: took 1766527342876 ms, object android.os.BinderProxy@1a2b3c, version 1561322594", "I App: took 1766527342876 ms, object android.os.BinderProxy@1a2b3c, version 1561322594"),
+        ("E App: java.net.UnknownHostException: https://example.com/feed.xml", "E App: java.net.UnknownHostException: https://example.com/feed.xml"),
+    }) Assert(LogPrivacy.Mask(line) == want, LogPrivacy.Mask(line));
+    var file = Path.Combine(temporary, "private.stderr.txt");
+    using (var log = new RunLog(file))
+    {
+        // A line comes in pieces, and the last one may have no end.
+        foreach (var part in new[] { "I App: mail dana@exa", "mple.com\r\nI App: pass", "word=x\nlast 052-", "1234567" }) await log.WriteAsync(part.AsMemory());
+        Assert(new FileInfo(file).Length > 0);
+    }
+    Assert(File.ReadAllText(file) == "I App: mail <email>\r\nI App: password=<hidden>\nlast <phone>", File.ReadAllText(file));
+    var long_ = new string('a', 200_000) + "@";  // no pattern takes long on a line without an end
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    LogPrivacy.Mask(long_);
+    Assert(watch.ElapsedMilliseconds < 5000, watch.ElapsedMilliseconds.ToString());
+});
+Test("logs: gone after two weeks and with their app, other files in the folder stay", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "old-logs"));
+    Directory.CreateDirectory(paths.Logs);
+    string removed = Guid.NewGuid().ToString("N"), kept = Guid.NewGuid().ToString("N");
+    void Write(string name, int days) { var f = Path.Combine(paths.Logs, name); File.WriteAllText(f, "x"); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-days)); }
+    foreach (var suffix in new[] { ".stdout.txt", ".stderr.txt", ".exit.json" }) { Write("20261201-101010-001-launch-" + kept + suffix, 20); Write("20261220-101010-001-launch-" + kept + suffix, 2); Write("20261221-101010-001-launch-" + removed + suffix, 1); }
+    Write("20261221-101010-001-install-" + removed + ".json", 1);
+    Write("my notes.txt", 100);
+    Assert(LogPrivacy.DeleteOld(paths, DateTimeOffset.UtcNow) == 3 && LogPrivacy.DeleteOf(paths, removed) == 4 && LogPrivacy.DeleteOf(paths, "..") == 0);
+    Assert(Directory.GetFiles(paths.Logs).Length == 4 && File.Exists(Path.Combine(paths.Logs, "my notes.txt")));
+    return Task.CompletedTask;
 });
 Test("app files: copies go to the app's Download folder, nothing is replaced, a linked folder is refused", async () =>
 {

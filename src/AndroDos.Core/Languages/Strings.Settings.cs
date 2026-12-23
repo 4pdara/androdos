@@ -67,6 +67,10 @@ public static partial class Strings
         "פתח תיקיית יומנים בסייר הקבצים",
         "Open logs folder in File Explorer",
         "Ouvrir le dossier des journaux dans l’Explorateur");
+    public static string LogsKept => T(
+        $"היומנים נשארים במחשב, בלי מה שמקלידים, ונמחקים אחרי {LogPrivacy.Days} ימים או כשמסירים את האפליקציה.",
+        $"Logs stay on this computer, without what is typed. They are deleted after {LogPrivacy.Days} days, or when the app is removed.",
+        $"Les journaux restent sur cet ordinateur, sans le texte saisi. Ils sont supprimés après {LogPrivacy.Days} jours, ou quand l’application est retirée.");
     public static string DefaultPermissions => T(
         "הרשאות ברירת מחדל לאפליקציות",
         "Default permissions for apps",

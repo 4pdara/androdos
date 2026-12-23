@@ -102,7 +102,7 @@ public partial class MainWindow : Window
             Loaded += async (_, _) => await FinishRemovalsAsync();
             SendMarksSoon(TimeSpan.FromSeconds(20));
             Loaded += async (_, _) => await NameAppsAsync();
-            Loaded += async (_, _) => await TakeLastUseFromLogsAsync();
+            Loaded += async (_, _) => { await TakeLastUseFromLogsAsync(); await Task.Run(() => LogPrivacy.DeleteOld(library.Paths, DateTimeOffset.UtcNow)); };
         }
     }
 
@@ -468,7 +468,26 @@ public partial class MainWindow : Window
             // Bundles: the splits for the density the engine gives apps on this PC
             // (its primary monitor's scale; Windows 100% = Android mdpi).
             library.BundleOptions = new BundleOptions(DisplayDensity.EngineAndroidDpi());
-            var installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
+            ManagedApp installed;
+            try { installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName, replaceSame: false); }
+            catch (AlreadyInstalledException there)
+            {
+                if (aside) ComeForward();
+                var (name, version) = (Strings.AlreadyInstalledTitle(there.App.DisplayName), there.App.Identity.VersionName);
+                var agreed = there.SameFile
+                    ? AppMessageDialog.Confirm(this, name, Strings.AlreadyInstalledText(version), Strings.OpenInstalled, Strings.Close)
+                    : AppMessageDialog.Confirm(this, name, Strings.AlreadyInstalledOtherText(version), Strings.ReplaceInstalled, Strings.Cancel);
+                if (there.SameFile || !agreed)
+                {
+                    thenOpen = agreed;
+                    added = agreed ? there.App : null;
+                    InstallPage.Reset();
+                    ShowAppsPage();
+                    StatusText.Text = name;
+                    return;
+                }
+                installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
+            }
             added = installed;
             await EndBackgroundRunAsync(installed);  // of the version before this one
             InstallPage.Reset();

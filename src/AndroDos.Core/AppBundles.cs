@@ -12,6 +12,14 @@ public enum InstallRefusal
     NoX86Code, ExpansionFiles, TooManyParts, Unverified, TooLarge
 }
 
+/// <summary>The app is in the library in this very version. SameFile: from this very file; otherwise another build with
+/// the same version number, which the user may want in its place.</summary>
+public sealed class AlreadyInstalledException(ManagedApp app, bool sameFile) : InvalidOperationException("This version of the app is already installed.")
+{
+    public ManagedApp App { get; } = app;
+    public bool SameFile { get; } = sameFile;
+}
+
 /// <summary>A refusal is an <see cref="InvalidDataException"/> whose Data names the <see cref="InstallRefusal"/>.</summary>
 public static class InstallRefusals
 {
