@@ -21,7 +21,9 @@ Not offered inside the app yet (needs the owner's PC key and a word of their own
 Windows evidence so far: desktop run 51208396606 (6f13607), green on both hosts with the Setup;
 its pictures of the order, the icon grid and the scrolled store were looked at (light theme,
 windows-2025). Engine: short gate 51208431385 (b96bae9) runs. The gate of ad16af0
-(51198274522) failed in the speech gate (fixed since) and in the system apps gate (open).
+(51198274522): MediaPlayer, app-reported and the closing of a system app's screens are green on
+both hosts; the speech gate failed (fixed since), and so did the system apps gate's part with two
+apps, where the test wanted a window for a covered screen (test corrected, SYSTEM-APPS.md).
 
 ## 22 December 2026: for beta 8, the order of the apps and the icon grid
 

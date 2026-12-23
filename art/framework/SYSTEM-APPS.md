@@ -239,10 +239,13 @@ there at the next start; the app opened again at once, and with another
 signer, which the push service saw, all three on one hub; the hub ending 30
 seconds after the last app; the engine's refusals before anything ran. That
 run failed on one point: a sign-in screen stayed after its app was closed.
-Screens and account requests that end with their app are the answer to that.
-They were tried under wine only (one app, two apps closed in either order);
-the gate now requires a sign-in screen to be open when the app is closed, to
-be gone within 10 seconds while the hub still runs, and the other app's to stay.
+Screens and account requests that end with their app are the answer to that:
+shown on windows-2022 and windows-2025 for one app (run 51198274522), where the
+screen was gone at once in all three runs. That run's part with two apps failed
+on the test itself, which wanted a window for the covered screen of the first
+app; a covered screen has none ("Limits"). The test now requires that only the
+last screen is in front, that the first one comes back when the second app is
+closed, that a covered screen ends with its app, and that the other app's stays.
 
 ## Limits (what real GMS still needs)
 

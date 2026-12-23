@@ -310,12 +310,22 @@ def accepted_run(ui, windows, run, record, need, signer):
     need(apps in text and shared not in text and push not in text, 'ACL of the app\'s data: ' + text)
 
 
-def ended_requests(root):
-    """How many account requests ended with the app that made them, in the accounts' process that runs now."""
+def logged(root, prefix):
+    """How many lines with this prefix the accounts' process that runs now wrote."""
     try:
-        return (root / '.system' / SHARED / 'process.log').read_text(encoding='utf-8', errors='replace').count('ANDRODOS_ACCOUNT_REQUEST_ENDED ')
+        return (root / '.system' / SHARED / 'process.log').read_text(encoding='utf-8', errors='replace').count(prefix)
     except OSError:
         return 0
+
+
+def ended_requests(root):
+    """How many account requests ended with the app that made them."""
+    return logged(root, 'ANDRODOS_ACCOUNT_REQUEST_ENDED ')
+
+
+def closed_screens(root):
+    """How many times the screens of an app that ended were closed with it."""
+    return logged(root, 'ANDRODOS_TASK_CLOSED ')
 
 
 def screen_closes(windows, h, requests, run, record, need):
@@ -483,37 +493,55 @@ def main():
             need(not record['faults'], 'faults in a log: %r' % record['faults'])
             done(name)
 
-        # Run 5: two apps at once. What one opened goes with it, what the other opened stays.
+        # Run 5: two apps at once. One process shows both apps' screens, the last one in front (SYSTEM-APPS.md, "Limits"):
+        # the covered screen has no window until it is in front again. What an app opened goes with it, covered or not;
+        # what the other opened stays.
         name = 'processes-two-apps'
         need, record = needs(name), {'run': name}
         result['runs'].append(record)
         running = []
         try:
-            for number, (apk, package) in enumerate([(client, CLIENT), (second_client, SECOND)], 1):
+            def open_app(apk, package):
                 before, screens = windows.windows(CLIENT_TITLE), windows.windows(SIGN_IN_TITLE)
-                run = start('%s-%d' % (name, number), folder, digest, apk, package)
-                part = {}
+                run, part = start('%s-%d' % (name, len(running) + 1), folder, digest, apk, package), {}
                 running.append((run, part))
                 fresh_window = lambda title, known: next((h for h in windows.windows(title) if h not in known), None)
-                require(run.until(lambda: fresh_window(SIGN_IN_TITLE, screens), 420), 'no sign-in window of app %d' % number)
+                require(run.until(lambda: fresh_window(SIGN_IN_TITLE, screens), 420), 'no sign-in window of app %d' % len(running))
                 part['window'], part['screen'] = fresh_window(CLIENT_TITLE, before), fresh_window(SIGN_IN_TITLE, screens)
-            (first, one), (last, two) = running
-            require(windows.there(one['screen']), 'the first app\'s sign-in screen went before it was closed')
-            need(windows.window_pid(one['screen']) == windows.window_pid(two['screen']), 'the screens are in two processes')
-            requests = ended_requests(root)
-            close_client(ui, windows, first, one, need, one['window'])
-            screen_closes(windows, one['screen'], requests, first, one, need)
+                part['process'] = windows.window_pid(part['screen'])
+                return run, part
+
+            def close_app(run, part):
+                requests, screens = ended_requests(root), closed_screens(root)
+                close_client(ui, windows, run, part, need, part['window'])
+                screen_closes(windows, part['screen'], requests, run, part, need)
+                need(wait(lambda: closed_screens(root) == screens + 1, 10), 'the closed app\'s screen did not end')
+
+            only = lambda h: wait(lambda: windows.windows(SIGN_IN_TITLE) == [h], 30)
+            first, one = open_app(client, CLIENT)
+            last, two = open_app(second_client, SECOND)
+            need(one['process'] == two['process'], 'the screens are in two processes')
+            need(only(two['screen']), 'the second app\'s sign-in screen is not the only one in front: %r' % windows.windows(SIGN_IN_TITLE))
+            close_app(last, two)
+            back = wait(lambda: len(windows.windows(SIGN_IN_TITLE)) == 1, 30)
+            need(back and first.proc.poll() is None, 'the first app\'s sign-in screen did not come back: %r' % windows.windows(SIGN_IN_TITLE))
+            one['screen'] = windows.window(SIGN_IN_TITLE)
+            require(one['screen'] and windows.window_pid(one['screen']) == one['process'], 'the screen that came back is in another process')
+            last, three = open_app(second_client, SECOND)
+            need(only(three['screen']), 'the second app\'s new sign-in screen is not the only one in front: %r' % windows.windows(SIGN_IN_TITLE))
+            close_app(first, one)  # its screen is covered
             time.sleep(2)
-            need(last.proc.poll() is None and windows.there(two['screen']) and two['screen'] in windows.windows(SIGN_IN_TITLE), 'the other app\'s sign-in screen went too')
-            close_client(ui, windows, last, two, need, two['window'])
-            screen_closes(windows, two['screen'], requests + 1, last, two, need)
+            need(last.proc.poll() is None and windows.windows(SIGN_IN_TITLE) == [three['screen']], 'the other app\'s sign-in screen went too')
+            close_app(last, three)
+            time.sleep(2)
+            need(not windows.windows(SIGN_IN_TITLE), 'a system app\'s window is left')
         except Exception as error:
             need(False, '%s: %s' % (type(error).__name__, error))
         finally:
             for run, part in running:
                 run.end(part)
         record['apps'] = [part for run, part in running]
-        need([(p.get('exit'), p.get('faults')) for p in record['apps']] == [(0, []), (0, [])], 'an app did not close cleanly: %r' % record['apps'])
+        need([(p.get('exit'), p.get('faults')) for p in record['apps']] == [(0, [])] * 3, 'an app did not close cleanly: %r' % record['apps'])
         done(name)
 
         # The engine refuses the folder before anything runs.
