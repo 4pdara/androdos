@@ -51,27 +51,17 @@ enum Kind : uint32_t {
     kServicesChanged = 23,
 };
 enum State : uint8_t { kOn = 1, kOff = 2, kNone = 3, kRefused = 4 };
-enum Feature : uint8_t { kLowEnergy = 1, kClassic = 2, kExtended = 4 };
-enum AddressType : uint8_t { kPublic = 0, kRandom = 1, kUnknownType = 2 };
-enum AdvertFlag : uint8_t { kConnectable = 1, kScannable = 2, kResponse = 4, kLong = 8 };
+constexpr uint8_t kLowEnergy = 1, kClassic = 2, kExtended = 4;               // features
+constexpr uint8_t kPublic = 0, kRandom = 1, kUnknownType = 2;                // types of an address
+constexpr uint8_t kConnectable = 1, kScannable = 2, kResponse = 4, kLong = 8;  // flags of an advert
 enum ScanEnd : uint8_t { kStopped = 0, kScanRefused = 1, kScanFailed = 2 };
-enum BondKind : uint8_t { kClassicOnly = 1, kLowEnergyOnly = 2, kBoth = 3 };
+constexpr uint8_t kClassicOnly = 1, kLowEnergyOnly = 2, kBoth = 3;           // kinds of a bonded device
 enum Bond : uint8_t { kNotBonded = 0, kBonding = 1, kIsBonded = 2 };
-enum What : uint8_t { kCharacteristic = 0, kDescriptor = 1 };
-enum WriteType : uint8_t { kNoResponse = 1, kWithResponse = 2, kSigned = 4 };  // Android's
+constexpr uint8_t kCharacteristic = 0, kDescriptor = 1;
+constexpr uint8_t kNoResponse = 1, kWithResponse = 2, kSigned = 4;           // how to write, Android's numbers
 // The ATT protocol's and Android's own numbers for how something ended.
-enum Status : uint8_t {
-    kSuccess = 0,
-    kInvalidHandle = 0x01,
-    kReadNotPermitted = 0x02,
-    kWriteNotPermitted = 0x03,
-    kInsufficientAuthentication = 0x05,
-    kNotSupported = 0x06,
-    kLinkTimeout = 0x08,       // the device went out of reach
-    kRemoteEnded = 0x13,
-    kError = 0x85,
-    kConnectTimeout = 0x93,
-};
+constexpr uint8_t kSuccess = 0, kInvalidHandle = 0x01, kReadNotPermitted = 0x02, kWriteNotPermitted = 0x03, kInsufficientAuthentication = 0x05,
+                  kNotSupported = 0x06, kError = 0x85, kConnectTimeout = 0x93, kLinkTimeout = 0x08;  // the last: the device went out of reach
 constexpr int8_t kNoTxPower = 127;
 
 using Bytes = std::vector<uint8_t>;

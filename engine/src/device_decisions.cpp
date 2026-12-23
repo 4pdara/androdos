@@ -5,7 +5,7 @@
 
 namespace androdos {
 namespace {
-constexpr const char* kNames[] = {"microphone", "location", "camera"};
+constexpr const char* kNames[] = {"microphone", "location", "camera", "bluetooth"};
 }
 
 const char* device_name(Device device) { return kNames[static_cast<size_t>(device)]; }

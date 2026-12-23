@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// Whether the Windows user lets an app use the PC's microphone, location or
-// camera (art/framework/DEVICE-ACCESS.md). The engine's part outside the
+// Whether the Windows user lets an app use the PC's microphone, location,
+// camera or Bluetooth (art/framework/DEVICE-ACCESS.md). The engine's part outside the
 // AppContainer; see device_access.cpp.
 #pragma once
 #include "device_decisions.h"

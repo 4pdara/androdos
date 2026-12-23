@@ -72,9 +72,9 @@ LRESULT CALLBACK hold_yes(int code, WPARAM window, LPARAM parameter) {
 
 // "The app asks to use this PC's <device>: ... Allow it? ..."
 std::wstring question(const std::wstring& app, Device device) {
-    const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4"};
-    const wchar_t* const english[] = {L"microphone", L"location", L"camera"};
-    const wchar_t* const french[] = {L"le micro", L"la position", L"la cam\u00E9ra"};
+    const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4", L"\u05D1\u2011Bluetooth"};
+    const wchar_t* const english[] = {L"microphone", L"location", L"camera", L"Bluetooth"};
+    const wchar_t* const french[] = {L"le micro", L"la position", L"la cam\u00E9ra", L"le Bluetooth"};
     const size_t i = static_cast<size_t>(device);
     switch (ui_language()) {
     case UiLanguage::Hebrew:

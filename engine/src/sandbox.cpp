@@ -33,6 +33,7 @@
 #include <vector>
 #include "webview_job.h"
 #include "broker_pointer.h"
+#include "bluetooth.h"
 #include "camera.h"
 #include "device_access.h"
 #include "desktop_request.h"
@@ -970,6 +971,12 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         try { location.reset(new LocationBroker(own.parent_path().parent_path())); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_LOCATION unavailable reason=\"" << error.what() << "\"\n"; }
     }
+    // run-app: the PC's Bluetooth, once the app asks and the user allows it (bluetooth.cpp).
+    BrokerPointer<BluetoothBroker> bluetooth;
+    if (app && profile) {
+        try { bluetooth.reset(new BluetoothBroker(own.parent_path().parent_path())); }
+        catch (const std::exception& error) { std::cerr << "ANDRODOS_BLUETOOTH unavailable reason=\"" << error.what() << "\"\n"; }
+    }
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, profile ? 2 : 1, 0, &size);
     std::vector<uint8_t> storage(size);
@@ -985,6 +992,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (camera) { inherited.push_back(camera->requests_for_child()); inherited.push_back(camera->answers_for_child()); }
     if (microphone) for (HANDLE handle : microphone->handles_for_child()) inherited.push_back(handle);
     if (location) { inherited.push_back(location->commands_for_child()); inherited.push_back(location->records_for_child()); }
+    if (bluetooth) { inherited.push_back(bluetooth->commands_for_child()); inherited.push_back(bluetooth->events_for_child()); }
     const bool hub = app && profile && hub_link;
     if (hub) { inherited.push_back(hub_link->from_hub_for_child()); inherited.push_back(hub_link->to_hub_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
@@ -1023,6 +1031,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (camera) { const auto entries = camera->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (microphone) { const auto entries = microphone->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (location) { const auto entries = location->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
+    if (bluetooth) { const auto entries = bluetooth->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (hub) { const auto entries = hub_link->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, extra, shared ? shared->android_data : L"../first");
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
@@ -1048,6 +1057,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (camera) camera->start(process.get());
         if (microphone) microphone->start();
         if (location) location->start();
+        if (bluetooth) bluetooth->start();
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
         drain = std::make_unique<ReportDrain<>>(read.get());
         if (app) stream = std::make_unique<StreamDrain>(error_read.get());
@@ -1063,6 +1073,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (camera) camera->finish();
         if (microphone) microphone->finish();
         if (location) location->finish();
+        if (bluetooth) bluetooth->finish();
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
         {
             last_usage = {};

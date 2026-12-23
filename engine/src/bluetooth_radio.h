@@ -37,7 +37,7 @@ struct PeerEvents {
 
 // One device an app is connected to, or connects to. One thread calls it; a
 // call that waits ends soon after stop is requested. Its end closes the
-// connection. Every number a call returns is a Status.
+// connection. Every number a call returns is a status (kSuccess...).
 class Peer {
 public:
     virtual ~Peer() = default;
