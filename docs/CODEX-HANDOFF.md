@@ -50,6 +50,10 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   go outside without a move before it (fixed), and the check that a page sees nothing of us counted
   `window.chrome.webview`, which every WebView2 has. Read with `diagnose_only` (run 51356104308: one
   gate on an existing build, minutes instead of an hour).
+  Gate 51357888714 (58bf7cb) has both fixed; the Framework probe failed on windows-2025 only, and again
+  alone (51365168160): the button was made before the window's first paint, so the comparison of the
+  window's pixels asked too early and waited 17 seconds. Now the app's first picture comes before the
+  button, and the comparison asks once there is a paint (775fc3a). Gate 51367308583 must prove it.
 - **The languages on Windows**: windows.yml 51353719325 (4bdbfab) is green on both hosts: every screen in
   Hebrew, English and French (names, contrast, focus, cut texts, the switch), Setup in each language and
   the file menus that follow it. Cards in a row: as many as the measured words need (`NeededCardWidth`).

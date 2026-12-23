@@ -193,7 +193,8 @@ side buttons and a swipe went back, and the swipe went the wrong way in
 Hebrew. The ways back now, in every app:
 
 - **A button in the title bar**, beside Windows' own caption buttons, in every
-  window that has a title bar (`art/windows/java/back_button.h`). Windows
+  window that has a title bar (`art/windows/java/back_button.h`), made after
+  the app's first picture. Windows
   draws the title bar, so the button is a small window that the app's window
   owns: it is where `DWMWA_CAPTION_BUTTON_BOUNDS` says Windows' buttons begin,
   as high as they are and as wide as one of them, so it has the right size at
