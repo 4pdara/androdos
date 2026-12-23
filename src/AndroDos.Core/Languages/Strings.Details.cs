@@ -66,10 +66,6 @@ public static partial class Strings
         "דיווח קצר לצוות AndroDos. לפני השליחה יוצג בדיוק מה נשלח.",
         "A short report to the AndroDos team. You see exactly what is sent before it is sent.",
         "Un court rapport à l’équipe AndroDos. Vous voyez exactement ce qui est envoyé avant l’envoi.");
-    public static string SendWorksReportName => T(
-        "שלח את הסימון הזה לצוות AndroDos",
-        "Send this mark to the AndroDos team",
-        "Envoyer cet avis à l’équipe AndroDos");
     public static string PermissionsTitle => T(
         "הרשאות האפליקציה ובידוד",
         "App permissions and isolation",

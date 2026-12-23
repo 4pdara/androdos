@@ -32,9 +32,10 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   needs consent); after a yes every mark goes 4 seconds after it was made, and what could not go waits. No queue: what is
   pending is every mark that `compat\marks-sent.json` does not have. `SendMarks` (null: not asked) in desktop-ui.json,
   a switch in Settings. "broken" and "partial" carry `failure`, the code of the last failure. Never in smoke runs.
-  **Needs the relay deployed again before beta 11 is published** (the live one answers 400 to "broken"): the owner's word.
-- **Relay**: `readForm` also reads the reports of older managers. In the repository only: deploying
-  it needs the owner's word.
+  **Relay deployed** on 23 December with the owner's word: b342530 is version 6496e94c-7204-42ed-b98e-53a548ea6d2d (before it
+  9087af63-5038-44ba-9e39-0702941a09b8), from C:\dev\tools\relay-b342530 on their PC. It takes "broken" and refuses a
+  bad code; the list (48) and the update (beta 10) answer as before. No real mark was sent yet.
+- **Relay**: `readForm` also reads the reports of older managers (deployed with the marks).
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
   memory counters). Nothing of this is proven on Windows until the full gate is green.
 - **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception

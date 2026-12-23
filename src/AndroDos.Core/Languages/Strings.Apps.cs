@@ -243,9 +243,9 @@ public static partial class Strings
         "Send the mark to AndroDos…",
         "Envoyer l’avis à AndroDos…");
     public static string SendWorksNamed(object? app) => T(
-        $"שלח ל-AndroDos את הסימון של {app}",
-        $"Send the mark of {app} to AndroDos",
-        $"Envoyer à AndroDos l’avis sur {app}");
+        $"שלח את הסימון ל-AndroDos… {app}",
+        $"Send the mark to AndroDos… {app}",
+        $"Envoyer l’avis à AndroDos… {app}");
 
     /// <summary>The choice that is in force, in a menu.</summary>
     public static string MenuCurrent => T("(נוכחי)", "(current)", "(actuel)");

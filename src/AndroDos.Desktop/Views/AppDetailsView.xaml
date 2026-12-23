@@ -255,7 +255,7 @@
                   Visibility="Collapsed"
                   Click="SendWorksReport_Click"
                   ToolTip="{l:Text SendWorksReportTip}"
-                  AutomationProperties.Name="{l:Text SendWorksReportName}" />
+                  AutomationProperties.Name="{l:Text SendWorksReport}" />
         </StackPanel>
       </Border>
 
