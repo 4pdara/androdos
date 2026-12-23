@@ -19,6 +19,14 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   not touched), `AndroDos.Core/OpenRequests.cs` hands the file to the AndroDos that is open, and
   `MainWindow.OpenFile.cs` opens an installed app at once or shows the file with "install and open".
   Tested by real double clicks in `scripts/combined-setup-windows-test.py`, step 5.
+- **Languages, for beta 12, not in beta 11's notes**: the manager, Core, Setup, the engine's questions and the
+  host's dialogs in Hebrew, English and French. Texts: `src/AndroDos.Core/Languages/Strings*.cs`, the three side by
+  side (docs/ui/DESIGN.md 6.1); `LanguageTests.cs` finds a text left in one language. Windows' language until the
+  user chooses (`Language` null in desktop-ui.json); settings that say "he" keep Hebrew. The switch is at once. The
+  engine gets `ANDRODOS_UI_LANGUAGE`; an older engine ignores it, and without it a newer one follows Windows. The
+  legal texts are translations and say that the Hebrew binds. Lists of changes: also VERSION.en.txt and VERSION.fr.txt; the signed manifest
+  has `notes_en` and `notes_fr` beside the Hebrew `notes`, which older managers read. Not run on Windows yet:
+  windows.yml shows every screen in the three languages; the engine and host parts need the full gate.
 - **Relay**: `readForm` also reads the reports of older managers. In the repository only: deploying
   it needs the owner's word.
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
@@ -310,7 +318,7 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   Setup to the relay and the update signed on the owner's PC, as for beta 6.
 - List of changes, asked for by the owner after installing that build: it opens once
   after every update (all versions since the one before) and from Settings, "שפה
-  ועדכונים". The texts are docs/update-notes/*.he.txt, inside AndroDos.Core
+  ועדכונים". The texts are docs/update-notes/*.txt, inside AndroDos.Core
   (ReleaseHistory.cs); WithCulture="false" there is needed, or ".he" makes .NET put
   them into a satellite assembly. Manager only: the engine and its pins stay. If it
   goes into beta 7, windows.yml runs again on main and release-alpha.yml gets new pins.

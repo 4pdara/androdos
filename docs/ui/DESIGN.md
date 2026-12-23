@@ -1,7 +1,7 @@
 # AndroDos Desktop UI Design Specification
 
 **Target application:** `src/AndroDos.Desktop` (.NET 10 WPF, Windows 10/11 x64)  
-**Audience:** Ordinary Israeli PC users (Hebrew, `FlowDirection="RightToLeft"`, `lang="he"`)  
+**Audience:** Ordinary Israeli PC users (Hebrew, `FlowDirection="RightToLeft"`, `lang="he"`); also in English and French, left to right (6.1)  
 **Release stage:** Public Beta (`בטא ציבורית`)  
 **Accessibility target:** Israeli Standard IS 5568 Part 1 (WCAG 2.2 AA), Windows High Contrast, Narrator & NVDA screen readers, 200% DPI scaling  
 **Mockups directory:** [`docs/ui/mockups/index.html`](mockups/index.html)  
@@ -291,8 +291,18 @@ Matches the owner's chosen home screen layout closely:
 ## 6. WPF Implementation Notes (`src/AndroDos.Desktop`)
 
 1. **Theme Dictionaries:** `Themes/Tokens.xaml` (shared radii, type sizes, icon `StreamGeometry` paths, logo `DrawingImage`/`Geometry`), `Themes/Light.xaml`, `Themes/Dark.xaml`, `Themes/HighContrast.xaml`, and `Themes/Controls.xaml` referenced exclusively via `{DynamicResource ...}` for instant live theme and Windows High Contrast switching.
-2. **RTL & BiDi:** Set `FlowDirection="RightToLeft"` and `xml:lang="he-IL"` on `MainWindow` and all dialog windows; set `FlowDirection="LeftToRight"` on package IDs, paths, sizes, versions, SHA-256 digests, and log previews.
+2. **RTL & BiDi:** `FlowDirection` and `Language` of `MainWindow` and all dialog windows follow the chosen language (6.1): `RightToLeft` and `he-IL` in Hebrew; set `FlowDirection="LeftToRight"` on package IDs, paths, sizes, versions, SHA-256 digests, and log previews.
 3. **Pure Stock WPF:** Compiles cleanly on stock `net10.0-windows` WPF with zero web-only effects or external UI framework dependencies.
+
+### 6.1 Languages
+The mockups and this document show Hebrew. English and French have the same screens, turned around.
+
+- **Texts:** every text is in `AndroDos.Core/Languages/Strings*.cs`, the three languages side by side: `T("עברית", "English", "Français")`. XAML takes it by name (`{l:Text Close}`), code as `Strings.Close`, and a text with a value is a method. No text stands in XAML or in other code; `LanguageTests.cs` fails otherwise. French is written with ordinary spaces before `: ; ? !` and inside `« »`; they become non-breaking by themselves.
+- **Choice:** Windows' language until the user chooses in Settings or on the first-run screen; it changes at once, without a restart. Settings from before the choice say `he` and stay in Hebrew.
+- **Direction:** windows take `FlowDirection` and `Language` from the resources `UiFlow` and `UiLanguage`, never a fixed value. Technical text (package IDs, paths, hashes) stays left to right and is aligned to the side of the language (`UiTechnicalAlignment`). An arrow that means "forward" is `Strings.ForwardArrow`; pictures that show a direction are turned, a logo and a check mark are not.
+- **Length:** French is up to a third longer. A label beside an icon stands in a `DockPanel`, so that it wraps; the compact sidebar is `232px` wide in English and French (`206px` in Hebrew).
+- **Values:** sizes, percents, dates and counts only through `UiFormat`.
+- **Checks:** `--language he|en|fr` shows a language without saving it. `scripts/windows-smoke.py` makes the screenshots and the accessibility checks in all three, and looks for text that is cut or left in another language.
 
 ---
 

@@ -69,7 +69,7 @@ metadata: the base is the APK whose manifest has no `split` attribute.
 `AndroDos.Cli bundle FILE` shows what would be installed (base identity,
 chosen splits with their role, skipped splits) without importing.
 
-## Refused, with the reason shown in Hebrew in the desktop app
+## Refused, with the reason shown in the desktop app's language
 
 | Refusal | Why |
 | --- | --- |

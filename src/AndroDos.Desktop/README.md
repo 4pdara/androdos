@@ -7,7 +7,8 @@ WPF desktop frontend (`net10.0-windows`) implementing the approved UI specificat
 | Area / Screen | Files |
 | --- | --- |
 | Application shell, resource wiring, single-instance guard | `App.xaml`, `App.xaml.cs`, `app.manifest` |
-| Main window, right RTL sidebar, "מצב המערכת" card, shortcuts, smoke capture | `MainWindow.xaml`, `MainWindow.xaml.cs` |
+| Texts in Hebrew, English and French, and the switch between them | `../AndroDos.Core/Languages/`, `Controls/UiText.cs`, `Services/FileMenus.cs`, `MainWindow.Languages.cs` (smoke check) |
+| Main window, sidebar at the start of the line (right in Hebrew), "מצב המערכת" card, shortcuts, smoke capture | `MainWindow.xaml`, `MainWindow.xaml.cs` |
 | Brand logo (`DrawingImage` / `Geometry` from approved SVGs + window icon) | `Assets/Logo.xaml`, `Services/ThemeManager.cs` |
 | Themes (Light, Dark, Windows High Contrast via `SystemParameters.HighContrast`) | `Themes/Tokens.xaml`, `Themes/Light.xaml`, `Themes/Dark.xaml`, `Themes/HighContrast.xaml` |
 | Shared control styles, 5-state controls, visible focus rings | `Themes/Controls.xaml`, `Controls/TextBoxHelper.cs`, `Controls/Converters.cs`, `Controls/StatusPill.xaml` (.cs) |

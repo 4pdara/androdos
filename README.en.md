@@ -1,6 +1,6 @@
 # AndroDos
 
-[גרסה בעברית](README.md)
+[גרסה בעברית](README.md) | [Version française](README.fr.md)
 
 AndroDos runs Android apps (APK files) directly on Windows 11 x64. Each app gets its own Windows window and runs isolated by Windows (AppContainer), with no virtual machine and no emulator.
 
@@ -29,6 +29,7 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
+- **From beta 12:** the manager, its Setup and the questions it asks are in Hebrew, English and French; the language is that of Windows until you choose another in Settings.
 - **New in beta 11:** apps get the computer's time zone; a web page stays when another screen of the app covers it; more apps start, because the engine finds native code the way Android does; removing an app always removes its data.
 - **Since beta 10:** the privacy policy and accessibility statement are up to date, and the source code of the open source components comes with every release.
 - **Since beta 9:** apps whose native libraries are built for 64-bit ARM only run through translation ([details](docs/ARM-TRANSLATION.md)); apps open faster, from one runtime copy for all of them.
@@ -47,7 +48,7 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 
 ## Privacy, terms and accessibility
 
-- [Privacy policy](docs/legal/PRIVACY-POLICY.he.md), [licence agreement](docs/legal/EULA.he.md) and [accessibility statement](docs/legal/ACCESSIBILITY-STATEMENT.he.md) (Hebrew), approved by a lawyer (per the owner) and shown in the manager.
+- [Privacy policy](docs/legal/PRIVACY-POLICY.en.md), [licence agreement](docs/legal/EULA.en.md) and [accessibility statement](docs/legal/ACCESSIBILITY-STATEMENT.en.md), also shown in the manager. These are translations: the binding texts are the Hebrew ones ([1](docs/legal/PRIVACY-POLICY.he.md), [2](docs/legal/EULA.he.md), [3](docs/legal/ACCESSIBILITY-STATEMENT.he.md)), approved by a lawyer (per the owner).
 - No telemetry. Problem reports and "works" reports are sent only on a click; the compatibility list and the check for a new version run once a day and can be turned off in Settings.
 - Pre-launch checklist: [LAUNCH-CHECKLIST.md](docs/legal/LAUNCH-CHECKLIST.md).
 

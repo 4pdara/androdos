@@ -36,7 +36,7 @@ architecture. The earlier native engine sources remain unchanged.
 
 ## Components
 
-`AndroDos.Desktop` is a native WPF .NET 10 Windows application. It presents the Hebrew RTL library, runtime setup, diagnostics and local operation status. No Electron or browser server is required for the manager itself. The compatibility engine can use its own web components.
+`AndroDos.Desktop` is a native WPF .NET 10 Windows application. It presents, in Hebrew (right to left), English or French, the library, runtime setup, diagnostics and local operation status. No Electron or browser server is required for the manager itself. The compatibility engine can use its own web components.
 
 `AndroDos.Core` owns the catalog, content-addressed APK snapshots, signature admission and update rules, command construction and per-app problem reports. APK admission uses AndroDos's own verifier (`ApkVerifier`: APK Signature Scheme v3/v2 signatures, signed algorithm list, certificate key match and chunked content digests; JAR-only v1 signing is refused) and reads the identity from the binary manifest by resource ID (`BinaryXml`). `AndroDos.Cli` exposes those same operations to the Windows test harness. No third-party NuGet packages are required by the current source.
 

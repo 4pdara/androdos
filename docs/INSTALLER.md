@@ -81,6 +81,8 @@ other run (gates, app matrix, WebView tests) stages the provider the same way.
 - **Rollback:** run the previous version's Setup over the newer one. The same
   rule leaves exactly the previous version's files (CI checks that a file only
   the newer version has is gone). Keep the previous Setup to be able to roll back.
+- **Language**: Hebrew, English or French, that of Windows (English for any
+  other). `/LANG=he`, `en` or `fr` chooses one.
 - **Uninstall** (Settings > Apps, or the Start menu entry) asks whether to
   delete the apps' data too (default **No**, keep). Kept data is found again by
   a later install. Deleting removes the data folder and every
