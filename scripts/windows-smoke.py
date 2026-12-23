@@ -17,7 +17,8 @@ size. No engine
 run happens here; the engine's run-app is qualified in the engine workflows.
 Accessibility (docs/ui/DESIGN.md, section 5) has two parts of its own, each with an empty library: the manager
 walks through its screens and dialogs by itself (require_accessible_ui), and a UI Automation client reads it
-from outside and presses real keys (require_accessible_from_outside).
+from outside and presses real keys (require_accessible_from_outside). The order of the apps and the icon grid are
+chosen with keys in the first, and rendered in light and dark in the screenshots.
 No accounts, no mock verifier.
 """
 import argparse
@@ -64,6 +65,12 @@ def screenshot_ui(name):
     # Every card shows its mark control; Settings shows the compatibility list switch.
     assert metadata.get("MarkButtonsRendered") == metadata["LibraryCount"], metadata
     assert metadata.get("CompatListSwitchRendered") is True, metadata
+    # The order of the apps (by name until the user chooses) and the icon grid: every app as an icon, then the cards again.
+    arranged = metadata["Arrangement"]
+    assert arranged["SortName"].startswith("מיון: שם, מא׳ עד ת׳") and arranged["Icons"] == metadata["LibraryCount"], arranged
+    assert arranged["IconRendered"] and arranged["SortNoteShown"] and arranged["BackToCards"], arranged
+    for shot in (".sorted.png", ".icons.png", ".icons.dark.png"):
+        assert Path(str(path) + shot).stat().st_size > 10_000, shot
     # The update offer (made up: nothing is requested) with its button, in light and dark; the beta number is shown.
     assert metadata.get("UpdateOfferRendered") is True and "בטא" in metadata["Version"], metadata
     # The store: nothing is fetched before the user agrees; then seven tested apps of nine (made up) are shown.
@@ -92,14 +99,15 @@ def screenshot_ui(name):
     return metadata
 
 
-SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "library after a crash", "app details", "remove an app",
+SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "app details", "remove an app",
            "problem report", "works report", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
            "store, first visit", "store", "status bar", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
            "changes after an update", "an error", "a question", "settings in the smallest window", "library in the smallest window",
-           "library with large text", "settings with large text", "problem report with large text", "a deletion with large text"]
+           "apps as icons in the smallest window", "library with large text", "apps as icons with large text", "settings with large text", "problem report with large text", "a deletion with large text"]
 # What a screen reader must be told without being asked: a crash, errors, progress (not every percent), results.
 ANNOUNCED = ["נסגרה באופן לא צפוי", "לא ניתן לקרוא את הקובץ", "בודק שלמות קובץ", "החתימות של כל חלקי החבילה אומתו", "לא נמצאו אפליקציות",
-             "סומנה כ״עובד טוב״", "אינה חבילת מנוע שלמה", "24% מתוך", "בוטלה", "מוריד את העדכון… 10%", "זו הגרסה העדכנית ביותר"]
+             "סומנה כ״עובד טוב״", "אינה חבילת מנוע שלמה", "24% מתוך", "בוטלה", "מוריד את העדכון… 10%", "זו הגרסה העדכנית ביותר",
+             "הרשימה מסודרת לפי תאריך התקנה, מהחדש לישן", "הרשימה מסודרת לפי גודל", "האפליקציות מוצגות כסמלים"]
 
 
 def require_accessible_ui():
@@ -118,17 +126,21 @@ def require_accessible_ui():
     # The walk itself is not empty: each screen has controls, and the busy ones as many as they show.
     stops = {x["Screen"]: x["TabStops"] for x in result["Screens"]}
     assert min(stops.values()) >= 1 and stops["library"] > 25 and stops["app details"] > 30 and stops["settings"] > 20 and stops["store"] > 60, stops
+    # The icons are one stop with the arrows inside; 200 of them are drawn at once (they are not virtualised).
+    assert 8 < stops["apps as icons"] < 20, stops
+    assert 0 < result["ManyAppsMilliseconds"] < 2000, result["ManyAppsMilliseconds"]
     unsaid = [x for x in ANNOUNCED if not any(x in said for said in result["Announced"])]
     assert not unsaid and sum("מוריד את אפליקציה 3" in x for x in result["Announced"]) <= 4, (unsaid, result["Announced"])
-    return {"screens": len(SCREENS), "controls": sum(x["Controls"] for x in result["Screens"]), "tab_stops": sum(stops.values()), "announced": result["Announced"]}
+    return {"screens": len(SCREENS), "milliseconds_for_200_icons": result["ManyAppsMilliseconds"], "controls": sum(x["Controls"] for x in result["Screens"]), "tab_stops": sum(stops.values()), "announced": result["Announced"]}
 
 
 def require_accessible_from_outside(version):
     """scripts/uia-audit.cs: names of all controls on the four pages, real Tab keys around the window, and an announcement."""
     profile = out / "accessibility from outside"
     profile.mkdir(exist_ok=True)
-    # As a user who finished the first run and turned the daily requests off.
-    (profile / "desktop-ui.json").write_text(json.dumps({"FirstRunCompleted": True, "AutoUpdatesEnabled": False, "CompatibilityListEnabled": False, "LastSeenVersion": version}), encoding="utf-8")
+    # As a user who finished the first run and turned the daily requests off. The order and the look are damaged: only they are lost.
+    (profile / "desktop-ui.json").write_text(json.dumps({"FirstRunCompleted": True, "AutoUpdatesEnabled": False, "CompatibilityListEnabled": False, "LastSeenVersion": version,
+                                                         "AppSort": {"Key": 1}, "AppsLook": "wheel"}), encoding="utf-8")
     script = out / "uia-audit.ps1"
     script.write_text("""param([int]$Process)
 $ErrorActionPreference = 'Stop'

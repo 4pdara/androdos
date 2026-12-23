@@ -12,6 +12,7 @@ WPF desktop frontend (`net10.0-windows`) implementing the approved UI specificat
 | Themes (Light, Dark, Windows High Contrast via `SystemParameters.HighContrast`) | `Themes/Tokens.xaml`, `Themes/Light.xaml`, `Themes/Dark.xaml`, `Themes/HighContrast.xaml` |
 | Shared control styles, 5-state controls, visible focus rings | `Themes/Controls.xaml`, `Controls/TextBoxHelper.cs`, `Controls/Converters.cs`, `Controls/StatusPill.xaml` (.cs) |
 | Home / Apps, search, status filter chips with counts, drop zone, empty & zero-search states, crash recovery banner | `Views/AppsView.xaml`, `Views/AppsView.xaml.cs` |
+| Order of the apps (name, installation date, last use, size) and the icon grid; the order itself is Core's `AppOrder.cs` | `Views/AppsView.Arrange.cs`, `Controls/AppIconList.cs`, `MainWindow.Arrange.cs` |
 | Install APK (3-step flow, pre-install signature verification, ARM-only warning, invalid-signature error) | `Views/InstallApkView.xaml`, `Views/InstallApkView.xaml.cs` |
 | App Details (hero, compatibility status, permissions, per-app graphics, AppContainer folder, SHA-256) | `Views/AppDetailsView.xaml`, `Views/AppDetailsView.xaml.cs` |
 | Settings (engine bundle folder + inline validation, graphics, theme, storage, default permissions, language, updates, diagnostics, legal links) | `Views/SettingsView.xaml`, `Views/SettingsView.xaml.cs` |
@@ -32,3 +33,4 @@ WPF desktop frontend (`net10.0-windows`) implementing the approved UI specificat
 - `Ctrl+R` — Open Report a Problem dialog
 - `Alt+Right` / `Esc` — Navigate back from App Details (or close modal dialogs)
 - `F5` — Refresh installed library
+- In the icon grid: arrows, `Home`, `End` — move; `Enter` — open the app; menu key or `Shift+F10` — its other actions

@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using AndroDos.Desktop.Controls;
 
 namespace AndroDos.Desktop.Services;
 
@@ -272,11 +273,14 @@ public static class AccessibilityAudit
             if (inRoot) Focused(window, at, problems);
             // Without a focus visual the control itself must look different.
             var focused = inRoot && at is FrameworkElement { FocusVisualStyle: null } ? Picture(at) : null;
-            if (inRoot && at is ListBoxItem item && ItemsControl.ItemsControlFromItemContainer(item) is { Items.Count: > 1 })
+            if (inRoot && at is ListBoxItem item && ItemsControl.ItemsControlFromItemContainer(item) is { Items.Count: > 1 } list)
             {
-                Press(Key.Down);
+                // The icons stand in rows from right to left: the next one is on the left, and from the last one back to the right.
+                var (there, back) = list is not AppIconList ? (Key.Down, Key.Up) : list.ItemContainerGenerator.IndexFromContainer(item) < list.Items.Count - 1 ? (Key.Left, Key.Right) : (Key.Right, Key.Left);
+                Press(there);
                 if (Keyboard.FocusedElement is not ListBoxItem || Keyboard.FocusedElement == at) problems.Add($"the arrows do not move in the list from {Label(at)}");
-                Press(Key.Up);
+                Press(back);
+                if (Keyboard.FocusedElement != at) problems.Add($"the arrows do not come back in the list to {Label(at)}");
             }
             Press(Key.Tab);
             var next = Keyboard.FocusedElement as UIElement;

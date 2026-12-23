@@ -26,14 +26,15 @@ public partial class MainWindow
         Loaded += (_, _) => { if (FirstRunOverlay.IsVisible) FocusKeeper.First(FirstRunOverlay)?.Focus(); else NavApps.Focus(); };
     }
 
-    private sealed record AccessibilityResult(IReadOnlyList<ScreenAudit> Screens, IReadOnlyList<string> Focus, IReadOnlyList<string> Announced, bool Complete);
+    private sealed record AccessibilityResult(IReadOnlyList<ScreenAudit> Screens, IReadOnlyList<string> Focus, IReadOnlyList<string> Announced, double ManyAppsMilliseconds, bool Complete);
 
     private readonly List<ScreenAudit> audited = [];
     private readonly List<string> focusProblems = [];
     private readonly List<string> announced = [];
+    private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "settings with large text"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text"];
     private string pictureBase = "";
 
     private async Task RunAccessibilityAsync(string output)
@@ -47,7 +48,7 @@ public partial class MainWindow
             complete = true;
         }
         catch (Exception e) { File.WriteAllText(output + ".error.txt", e.ToString()); }
-        JsonFiles.Save(output, new AccessibilityResult(audited, focusProblems, announced, complete));
+        JsonFiles.Save(output, new AccessibilityResult(audited, focusProblems, announced, manyApps, complete));
         Application.Current.Shutdown(complete ? 0 : 1);
     }
 
@@ -119,12 +120,12 @@ public partial class MainWindow
         await ExpectFocusAsync("after " + screen, x => x == opener);
     }
 
-    private async Task AuditMenuAsync(string screen, Button opener)
+    private async Task AuditMenuAsync(string screen, Control opener, Key key = Key.Enter)
     {
         opener.Focus();
-        AccessibilityAudit.Press(Key.Enter);
+        AccessibilityAudit.Press(key);
         await SettleAsync();
-        if (opener.ContextMenu is not { IsOpen: true } menu) { focusProblems.Add(screen + ": Enter does not open it"); return; }
+        if (opener.ContextMenu is not { IsOpen: true } menu) { focusProblems.Add($"{screen}: {key} does not open it"); return; }
         focusProblems.AddRange(AccessibilityAudit.MenuProblems(menu).Select(x => screen + ": " + x));
         AccessibilityAudit.Press(Key.Escape);
         await SettleAsync();
@@ -152,7 +153,7 @@ public partial class MainWindow
 
         // Made-up apps: nothing is run and nothing is sent.
         var sample = new ApkIdentity("org.example.app", 12, "1.2", new string('a', 64), 3, "x86_64", 24, 35, true);
-        ManagedApp Sample(int i, string name, AppMark? mark) => new(new string((char)('0' + i), 32), sample with { Package = sample.Package + i }, EngineKind.AndroDos, new string((char)('0' + i), 64), name, DateTimeOffset.UtcNow, Mark: mark);
+        ManagedApp Sample(int i, string name, AppMark? mark) => new(new string((char)('0' + i), 32), sample with { Package = sample.Package + i }, EngineKind.AndroDos, new string((char)('0' + i), 64), name, DateTimeOffset.UtcNow.AddDays(-i), Mark: mark);
         var samples = new[] { Sample(1, "ראשונה", AppMark.Works), Sample(2, "שנייה", AppMark.Broken), Sample(3, "שלישית", null), Sample(4, "Markor", AppMark.Partial) };
         JsonFiles.Save(library.Paths.CatalogFile, samples.ToList());
         runningAppIds.Add(samples[0].Id);
@@ -160,6 +161,7 @@ public partial class MainWindow
         await AuditAsync("library", this, AppsPage);
         await AuditAsync("sidebar", this, SidebarPanel, isPage: false);
         await AuditCardsAsync(samples);
+        await AuditArrangementAsync(samples);
 
         AppsPage.ShowCrashBanner(samples[1], new LaunchFailure(FailureKind.NativeCrash, "NATIVE-C0000005", "libgame.so"), suggestBroken: true);
         AppsPage.ShowWorksPrompt(samples[0], AppMark.Works);
@@ -251,12 +253,26 @@ public partial class MainWindow
         await AuditAsync("settings in the smallest window", this, SettingsPage);
         ShowAppsPage();
         await AuditAsync("library in the smallest window", this, AppsPage);
+        // Drawn again, the page stays where it was scrolled to.
+        var page = AccessibilityAudit.Within<ScrollViewer>(AppsPage).First();
+        Named<Button>(AppsPage.CardFor(AppsPage.ShownIds[^1])!, "AppMoreButton").Focus();
+        await SettleAsync();
+        var scrolled = page.VerticalOffset;
+        RefreshAll();
+        await SettleAsync();
+        if (scrolled < 1 || Math.Abs(page.VerticalOffset - scrolled) > 1) focusProblems.Add($"after a refresh: scrolled to {page.VerticalOffset:0} instead of {scrolled:0}");
+        AppsPage.SetArrangement(default, AppsLook.Icons);
+        await AuditAsync("apps as icons in the smallest window", this, AppsPage);
+        AppsPage.SetArrangement(default, AppsLook.Cards);
 
         // The largest text of Windows ("Text size" 225%), as far as a screen of 1366x768 leaves room for it.
         (Width, Height) = (1180, 760);
         WindowFit.Shown = 2.25;
         WindowFit.Apply(this, 2.25, new Size(1366, 768));
         await AuditAsync("library with large text", this, AppsPage);
+        AppsPage.SetArrangement(default, AppsLook.Icons);
+        await AuditAsync("apps as icons with large text", this, AppsPage);
+        AppsPage.SetArrangement(default, AppsLook.Cards);
         ShowSettingsPage();
         await AuditAsync("settings with large text", this, SettingsPage);
         await AuditDialogAsync("problem report with large text", NavReport, () => OpenReportDialog(samples[0]));
@@ -293,5 +309,79 @@ public partial class MainWindow
         Named<Button>(AppsPage, "ClearFiltersButton").Focus();
         AccessibilityAudit.Press(Key.Enter);
         await ExpectFocusAsync("after clearing the search", x => Inside(x, AppsPage));
+    }
+
+    /// <summary>The order of the apps and the icon grid, with the keys a user presses. One of the made-up apps is pinned by now.</summary>
+    private async Task AuditArrangementAsync(ManagedApp[] samples)
+    {
+        void Expect(bool right, string problem) { if (!right) focusProblems.Add(problem); }
+        // The made-up apps are "1" to "4", each a day older than the one before; the third is pinned.
+        string Shown() => string.Concat(AppsPage.ShownIds.Select(x => x[0]));
+        bool OnTile(IInputElement? at, ManagedApp app) => at is ListBoxItem { DataContext: AppCardItem card } && card.App.Id == app.Id;
+        var button = Named<Button>(AppsPage, "SortButton");
+
+        await AuditMenuAsync("the menu of the order", button);
+        async Task ChooseAsync(Key key, int times, AppSort sort, string order)
+        {
+            button.Focus();
+            AccessibilityAudit.Press(Key.Enter);
+            await SettleAsync();
+            for (var i = 0; i < times; i++) AccessibilityAudit.Press(key);
+            AccessibilityAudit.Press(Key.Enter);
+            await ExpectFocusAsync("after choosing an order", x => x == button);
+            // The sizes are counted in the background.
+            for (var i = 0; i < 100 && Shown() != order; i++) { await Task.Delay(30); await SettleAsync(); }
+            Expect(Shown() == order, $"the order {sort}: {Shown()} instead of {order}");
+            Expect(prefsStore.Load().AppSort == sort, $"the order {sort} is not kept");
+            Expect(System.Windows.Automation.AutomationProperties.GetName(button).Contains(AppSortText.Direction(sort), StringComparison.Ordinal), $"the button does not say {sort}");
+        }
+        await ChooseAsync(Key.Down, 2, new(AppSortKey.Installed, true), "3124");
+        await ChooseAsync(Key.Up, 1, new(AppSortKey.Installed, false), "3421");
+        foreach (var (app, size) in samples.Zip([1000, 3000, 500, 2000])) File.WriteAllBytes(library.Paths.Apk(app.Sha256), new byte[size]);
+        await ChooseAsync(Key.Down, 4, new(AppSortKey.Size, true), "3241");
+
+        // A removed app leaves the focus on the one that takes its place.
+        Named<Button>(AppsPage.CardFor(samples[3].Id)!, "AppMoreButton").Focus();
+        JsonFiles.Save(library.Paths.CatalogFile, samples.Take(3).ToList());
+        RefreshAll();
+        await ExpectFocusAsync("after an app was removed", x => x is FrameworkElement { DataContext: AppCardItem card } && card.App.Id == samples[0].Id);
+        JsonFiles.Save(library.Paths.CatalogFile, samples.ToList());
+        RefreshAll();
+
+        Named<RadioButton>(AppsPage, "LookIconsRadio").IsChecked = true;
+        await SettleAsync();
+        Expect(Shown() == "3241" && prefsStore.Load().AppsLook == AppsLook.Icons, "the icons are not shown in the order of the cards, or not kept");
+        await AuditAsync("apps as icons", this, AppsPage);
+        ListBoxItem Tile(ManagedApp app) => (ListBoxItem)AppsPage.CardFor(app.Id)!;
+        Tile(samples[2]).Focus();
+        foreach (var (key, app) in new[] { (Key.Left, samples[1]), (Key.Left, samples[3]), (Key.Right, samples[1]), (Key.End, samples[0]), (Key.Home, samples[2]) })
+        {
+            AccessibilityAudit.Press(key);
+            await ExpectFocusAsync($"{key} in the icons", x => OnTile(x, app));
+        }
+        await AuditMenuAsync("the menu of an icon", Tile(samples[0]), Key.Apps);
+        Tile(samples[0]).Focus();
+        OnPinToggled(samples[0], true);
+        await ExpectFocusAsync("after pinning an icon", x => OnTile(x, samples[0]));
+        Expect(Shown() == "1324", $"a pinned icon: {Shown()} instead of 1324");
+        OnPinToggled(samples[0], false);
+        await SettleAsync();
+        // Enter opens the app; there is no engine here, so what opens is the message about it.
+        await AuditDialogAsync("an app that does not open", Tile(samples[1]), () => AccessibilityAudit.Press(Key.Enter), starts: x => x is Button { IsDefault: true });
+
+        var many = Enumerable.Range(1, 200).Select(i => new AppCardItem(samples[0] with { Id = i.ToString("x32"), DisplayName = "אפליקציה עם שם ארוך מאוד " + i }, CompatibilityOf(samples[0]), null, "א", i % 6, "5 MB", i < 4, i % 9 == 0)).ToList();
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        AppsPage.SetData(many, engineConfigured: true);
+        UpdateLayout();
+        await SettleAsync();
+        manyApps = Math.Round(time.Elapsed.TotalMilliseconds, 1);
+        Expect(AppsPage.ShownIds.Count == 200, "200 apps are not all shown");
+
+        foreach (var app in samples) File.Delete(library.Paths.Apk(app.Sha256));
+        (prefs.AppSort, prefs.AppsLook) = (default, default);
+        prefsStore.Save(prefs);
+        AppsPage.SetArrangement(default, default);
+        RefreshAll();
+        await SettleAsync();
     }
 }
