@@ -21,6 +21,13 @@ Wine only. Beta 11 is on main at 468fa5b and is released from there.
 ## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts
 
 Beta 10 is offered inside the program since 23 December (the relay serves 0.2.0-beta.10).
+**Beta 11 as it ships:** engine 0.2.0.10 from 51408159397 on main (Setup `2099cb6b...`, 40 minutes of stability met on both
+hosts, STABILITY.md), manager and single Setup from 51420249150 on main at 8b29158, green on both hosts (Setup
+`7954da82...`, zip `6a911446...`, sources `9e87662f...`). In the gate all 32 regression apps, the reported apps and the 7 ARM
+apps passed on both hosts. Identity seen in the files and in the pictures of 51420249150: icon of Setup, exe and window,
+AndroDos, 0.2.0-beta.11 / 0.2.0.11, publisher AndroDos, (c) line, Start menu link, removal entry. Published as
+v0.2.0-beta.11 by run 51423585760 at 51a942b; the published files match the pins. The in-app update for it waits for the owner's word. The
+engine's own Setup had no copyright line in its Properties; beta 12 adds it.
 Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 
 - **Time zone**, the process start (`HostProcessStart`), the default uncaught exception handler and
