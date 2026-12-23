@@ -2,10 +2,15 @@
 
 Status, 23 December 2026: **built (stage 1 and most of stage 2)**. On Windows
 Server 2022 and 2025 (run 51251449856) the ARM gate and the regression list of
-seven ARM-only apps passed, drawn by the CPU and by the GPU path. Of all 11 ARM
-apps tried in that run: Hoop Draw also passed; Open Surge missed one step once
-(CPU, windows-2025) and passed in the other seven of its eight runs; MuPDF
-failed its GPU pass on windows-2025; Flauth opens no window and Helio stays
+seven ARM-only apps passed, drawn by the CPU and by the GPU path. For Open
+Surge that pass proved only its menu: the test's key press had no length, the
+game looks at the keys once a frame and missed it, and the menu's moving
+background counted as the change the step asked for. In the next full gate
+(51268842965) the game did start on windows-2025, and the pause was missed. The
+key is now held for 0.4 s, and the steps ask for 40% and 15% of the picture. The
+pictures of the other six apps were looked at on both hosts: each did what its
+row below says. Of all 11 ARM apps tried in run 51251449856: Hoop Draw also
+passed; MuPDF failed its GPU pass on windows-2025; Flauth opens no window and Helio stays
 blank on both hosts. What is in the engine: "As built" below. The
 recommendation and the prototype's numbers before it are of 22 December.
 Owner decision (docs/CODEX-HANDOFF.md): the final version includes apps whose

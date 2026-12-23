@@ -288,14 +288,16 @@
         {
           "name": "start-game",
           "key": 13,
+          "hold": 0.4,
           "wait": 12,
-          "changes": 0.1
+          "changes": 0.4
         },
         {
           "name": "pause",
           "key": 13,
+          "hold": 0.4,
           "wait": 6,
-          "changes": 0.05
+          "changes": 0.15
         }
       ],
       "license": "GPL-3.0-or-later",

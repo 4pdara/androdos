@@ -31,6 +31,11 @@
   reports (the second of the three full green runs in a row) and the seven ARM apps. Launch to first
   frame 0.6 to 0.8 s with the shared copy there, 2.5 to 3.4 s when a run makes it. Then to main; the
   engine installer with two hours of stability, and a third full gate on main's commit.
+- **Third full gate 51268842965** (d69be59): the MediaPlayer reports passed on both hosts, the third
+  in a row. One job failed, the ARM app matrix on windows-2025, by a fault of the test and not of the
+  product: Open Surge's key press had no length (docs/ARM-TRANSLATION.md, "Status"). Its earlier
+  passes showed only the menu. Fixed in the test (the key is held, the shares are higher); the ARM
+  matrix runs again on that same build.
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 

@@ -69,7 +69,7 @@ def scenario(steps_in,name,ui,proc,out,composed=False,before=None):
         if 'click' in step:ui.click(h,*step['click'],**({'hold':step['hold']} if 'hold' in step else {}))
         if 'drag' in step:ui.drag(h,*step['drag'])
         if 'type' in step:ui.type(h,step['type'])
-        if 'key' in step:ui.key(h,step['key'])
+        if 'key' in step:ui.key(h,step['key'],**({'hold':step['hold']} if 'hold' in step else {}))
         time.sleep(step.get('wait',3))
         h=ui.window(10)
         if not h:steps.append({'step':number,'name':step.get('name'),'error':'no window after the step'});continue

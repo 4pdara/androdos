@@ -515,9 +515,10 @@ class ProductRunUser:
         """Typed text, as the Windows keyboard layout delivers it (WM_CHAR, UTF-16)."""
         data=text.encode('utf-16-le')
         for i in range(0,len(data),2):require(self.user.PostMessageW(h,0x102,int.from_bytes(data[i:i+2],'little'),1),'Post WM_CHAR')
-    def key(self,h,vk):
-        """A key press and release (WM_KEYDOWN/WM_KEYUP) of a virtual-key code."""
-        require(self.user.PostMessageW(h,0x100,vk,1) and self.user.PostMessageW(h,0x101,vk,0xC0000001),'Post key')
+    def key(self,h,vk,hold=0):
+        """A key press and release (WM_KEYDOWN/WM_KEYUP) of a virtual-key code; hold: seconds it stays down, as in click."""
+        down=self.user.PostMessageW(h,0x100,vk,1);time.sleep(hold)
+        require(down and self.user.PostMessageW(h,0x101,vk,0xC0000001),'Post key')
     def capture(self,h,composed=False):
         """The window's client area as a 24-bit BMP (PrintWindow, client only).
         composed: as the desktop composed it (PW_RENDERFULLCONTENT), for
