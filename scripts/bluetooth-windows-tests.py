@@ -1,17 +1,21 @@
 """The PC's Bluetooth for apps (art/framework/BLUETOOTH-HOST.md): the Bluetooth
 fixture (samples/art-bluetooth, built in CI by scripts/bluetooth-fixture.py)
-asks for the permission and uses the framework's Low Energy classes; run by
+asks for the permission and uses the framework's Low Energy and classic classes; run by
 run-app inside its AppContainer, driven from outside as a user does. All but
-the last run use the engine's simulated device (ANDRODOS_BLUETOOTH_TEST).
+the last run use the engine's simulated devices (ANDRODOS_BLUETOOTH_TEST).
 
 Runs:
 - allowed: no decision yet. Scanning, connecting, pairing and the list must
   throw SecurityException until the script answers Yes in the engine's
   question. Then the app must find the device with filters, in batches, by a
   PendingIntent and at its first match; connect, discover, read, write, get
-  notifications in order, pair, and hear when the device goes. While a scan, a
-  connection and its notifications are open the decision is taken back in the
-  engine's file: all of it ends, and SecurityException again.
+  notifications in order, pair, and hear when the device goes. Then the classic
+  device: search, its class and services, a socket with more than fits on the way
+  and a late reader, the device's end, a close from another thread while it
+  connects and while it reads, no such service, pairing by a secure socket, and
+  A2DP and HEADSET before and after it. While a scan, a connection with its
+  notifications and a socket are open the decision is taken back in the engine's
+  file: all of it ends, and SecurityException again.
 - denied: the user's No is in the file. No question and nothing is opened.
 - none: a PC without Bluetooth. No feature, no adapter, no question.
 - off: turned off in Windows. The app sees it off, asks to turn it on
@@ -44,10 +48,13 @@ RUNS = {'allowed': ('bluetooth', '1', None, 'back'), 'denied': ('bluetooth', '1'
         'legacy': ('legacy', '1', 'location=allowed\n', 'back'), 'windows': ('bluetooth', None, 'bluetooth=allowed\n', None)}
 ASKED = ('allowed', 'legacy')
 # The simulated devices (engine/src/bluetooth_simulated.cpp) in any spelling, and any address.
-DEVICE = re.compile(r'f0.?ad.?d0.?51|AndroDos.(test|beacon)|\b[0-9a-f]{2}([:-][0-9a-f]{2}){5}\b', re.I)
+DEVICE = re.compile(r'f0.?ad.?d0.?51|00.?ad.?d0.?51|AndroDos.(test|beacon|echo)|\b[0-9a-f]{2}([:-][0-9a-f]{2}){5}\b', re.I)
 NONE = {'features': 'false false', 'adapter': 'null null', 'setting': '0', 'scan_permission': 'false', 'connect_permission': 'false'}
 THERE = {'features': 'true true', 'adapter': 'there there'}
-# What the fixture reports of the simulated device.
+# Android's own words for a socket that ended, and for one that did not connect.
+READ_ENDED = 'bt socket closed, read return: -1'
+NOT_CONNECTED = 'read failed, socket might closed or timeout, read ret: -1'
+# What the fixture reports of the simulated devices.
 WORKS = {'scan_permission': 'true', 'connect_permission': 'true', 'address': '02:00:00:00:00:00', 'bonded': '0', 'advertises': 'false', 'audio': '0 0',
          'disabled': 'false', 'scan': 'result 1', 'found': 'AndroDos test|AndroDos test|-50|true|true|[a9d05100-0000-4000-8000-00616e64726f]|3|10',
          'filtered': '1', 'batch': 'many', 'all': '2', 'first_match': 'result 2 1', 'intent': '0', 'intents': 'some', 'stopped': 'quiet',
@@ -55,7 +62,13 @@ WORKS = {'scan_permission': 'true', 'connect_permission': 'true', 'address': '02
          'services': '1800:2a00/2/0, 5100:5101/2/0,5102/14/1,5103/48/1,5104/2/0,', 'read': '0 readable', 'write': '0 0', 'written': '0 hello',
          'write_unanswered': '0 0', 'written_unanswered': '0 again and again', 'description': '0 What was written last', 'not_readable': 'false',
          'mtu': '0 247', 'listening': 'true 0 0', 'notified': 'in order', 'silenced': 'true 0 0', 'silence': 'quiet', 'secret': '0 secret',
-         'bonds': '11 12', 'paired': '1 12 true', 'changed': 'yes', 'gone': '8 0', 'disconnected': '0 0', 'rssi': 'known'}
+         'bonds': '11 12', 'paired': '1 12 true', 'changed': 'yes', 'gone': '8 0', 'disconnected': '0 0', 'rssi': 'known',
+         'search': 'true true', 'searched': 'AndroDos echo|418|-60|1|10', 'searching': 'true', 'search_ended': 'true false',
+         'search_again': 'true true true true', 'search_stopped': 'true', 'known_services': 'null', 'services_asked': 'true 4 true',
+         'socket_open': 'true true 10', 'echo': 'hello', 'available': '3 3 0', 'much': 'waited same true', 'device_closed': READ_ENDED,
+         'write_after': 'failed', 'links': 'on off', 'closed_meanwhile': NOT_CONNECTED, 'no_service': NOT_CONNECTED, 'server': 'failed',
+         'proxies': 'true true true true', 'sound_before': '0 0 0 0 0 0', 'secure': '11 12 12 2', 'sound_changed': '0 2', 'sound': '1 2 2 1 2 2',
+         'device': 'AndroDos echo|1|418|true|4', 'closed_reading': READ_ENDED}
 
 
 def expected(name):
@@ -70,13 +83,13 @@ def expected(name):
     if name != 'legacy':
         rows['advertising'] = 'failed'  # asked for with Android 12's permission
     if name == 'off':
-        rows.update(scanner='null', turned_on='ok true', states='11 12', still='open')
+        rows.update(scanner='null', turned_on='ok true', states='11 12', still='open', socket_still='read 7')
     else:
-        rows.update(lost='133 0', after_that='quiet', scan_ended='failed')
+        rows.update(lost='133 0', after_that='quiet', scan_ended='failed', socket_lost=READ_ENDED)
     if name == 'allowed':
         rows['after'] = 'refused'
     if name == 'hostile':
-        rows.update(sent='111', more='failed', then='false')
+        rows.update(sent='11111', more='failed', then='false', more_sockets='failed')
     return rows
 
 
@@ -189,6 +202,7 @@ def run(name, engine, runtime, apks, framework, out, ui, dialogs, failures):
         need(has('state=' + ('none' if name == 'none' else 'on')) and has('closed connections=0') and not has('scan open'), 'something was opened: %r' % lines)
         return record
     need(has('scan open') and has('scan closed reason=stopped') and has('paired') and has('closed connections=4'), 'opened and closed: %r' % lines)
+    need(has('looking') and has('looked') and has('closed sockets=6'), 'the classic part: %r' % lines)
     need(has('state=refused') == has('scan closed reason=refused') == (act == 'back'), 'taking it back: %r' % lines)
     need(has('state=off') == (name == 'off'), 'the state of the radio: %r' % lines)
     return record

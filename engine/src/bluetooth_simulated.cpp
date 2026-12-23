@@ -234,9 +234,11 @@ public:
         return std::make_unique<SimulatedPeer>(state_ == kOn ? address.value : 0, std::move(events), device_);
     }
     bool pair(std::stop_token stop, const Address& address) override {
-        if (state_ != kOn || (address.value != kDevice && address.value != kHeadphones)) return false;
+        // As in Windows a device is found only as what it is.
+        const bool device = address.value == kDevice && address.type != kClassicType;
+        if (state_ != kOn || (!device && (address.value != kHeadphones || address.type == kRandom))) return false;
         pause(stop, milliseconds(50));
-        if (address.value == kDevice) {
+        if (device) {
             device_->paired = true;
             return true;
         }
