@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## 23 December 2026: beta 11 (engine 0.2.0.10), on the branch, not yet run on Windows
+## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts
 
 Beta 10 is offered inside the program since 23 December (the relay serves 0.2.0-beta.10).
 Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
@@ -25,12 +25,12 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   user chooses (`Language` null in desktop-ui.json); settings that say "he" keep Hebrew. The switch is at once. The
   engine gets `ANDRODOS_UI_LANGUAGE`; an older engine ignores it, and without it a newer one follows Windows. The
   legal texts are translations and say that the Hebrew binds. Lists of changes: also VERSION.en.txt and VERSION.fr.txt; the signed manifest
-  has `notes_en` and `notes_fr` beside the Hebrew `notes`, which older managers read. Not run on Windows yet:
-  windows.yml shows every screen in the three languages; the engine and host parts need the full gate.
+  has `notes_en` and `notes_fr` beside the Hebrew `notes`, which older managers read. Proven on
+  both hosts: every screen in the three languages in windows.yml 51389238505, the engine and host parts in the gate.
 - **Gate 51367308583** (775fc3a) failed once on windows-2025, "Restored state not shown"; the pictures show why: the
   part of the window past the runner's small screen was left white by the first paint. Fixed in the engine
   (WINDOW-HOST.md, "A window that reaches past the screen"); the test is as it was. Gate 51386475921 (36cdfcc): the
-  probe passed on both hosts; the rest of the gate was still running at 19:42 Israel time.
+  whole gate is green on both hosts, the ARM apps, the reported apps and the regression apps included.
 - **Marks are sent by themselves** (owner, 23 December: every mark, "works", "partial" and "broken", without a click
   each): `AndroDos.Core/MarkReports.cs`, `MainWindow.Marks.cs`. The first mark asks once (law and policy: a new use
   needs consent); after a yes every mark goes 4 seconds after it was made, and what could not go waits. No queue: what is
@@ -59,7 +59,7 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   Israel time, reads the marks and the problem reports, fixes on its own branch and sends the owner a summary. It never
   publishes, merges, deploys, or closes reports. Two trial runs of its access passed on 23 December.
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
-  memory counters). Nothing of this is proven on Windows until the full gate is green.
+  memory counters). Proven on Windows by the full gate above.
 - **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception
   (a missing `AndroidCharacter.getMirror`). To be tried again on the owner's PC with beta 11. If a
   bank then refuses on purpose, it is documented and not worked around.
@@ -68,9 +68,9 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   belongs in `/.java` (user.home is empty), which no app can write on a device either; the fixture now
   names its own folder, as apps that use it do. Installer run 51335577792 (16f29a6) is green with the
   double clicks.
-- **One APK on the disk** (owner's question): `place_library_apk`, ACTIVITY-HOST.md. Not yet run on Windows.
+- **One APK on the disk** (owner's question): `place_library_apk`, ACTIVITY-HOST.md. In the full gate above.
 - **Back** (owner, 23 December): swipes are mirrored in Hebrew as in Chrome, a Back button in the title
-  bar (59101e1). Written, not yet run on Windows; run 51340878830 was stopped while still building, so
+  bar (59101e1). In the full gate above; run 51340878830 was stopped while still building, so
   that one gate carries all of it. A real touchpad only the owner can try. 
   Gate 51346267185 (31b3dca) was stopped before any test: Ubuntu's mirror stalled while the fixtures were
   built. The next gate carries the languages too, so they are part of beta 11.
