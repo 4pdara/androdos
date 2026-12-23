@@ -1,10 +1,33 @@
 # AndroDos — handoff to Codex
 
-## 22 December 2026: for beta 9, the order of the apps and the icon grid
+## 23 December 2026: beta 7 is published, beta 8 is being tested
+
+**Beta 7**: published with the owner's word (run 51195538450, tag v0.2.0-beta.7 on 3a0ba85).
+Gate 51144452926, installer with 40 minutes of stability 51167882851, desktop 51181164327.
+Not offered inside the app yet (needs the owner's PC key and a word of their own).
+
+**Beta 8** (branch claude/peaceful-meitner-wgr9xz) adds to beta 7:
+- The network (docs/APP-COMPATIBILITY.md, "The network, since beta 8"): every app was told that
+  there is none. Telegram's spinner after the phone number is its likely effect; Telegram itself
+  was not tried since. Small services: netstats, usagestats, storagestats, game and others.
+- `ApkVerifier`: a signing block entry that comes twice counts once, the first, as on Android.
+  The official WhatsApp has one; the manager refused it. Its first screen was seen under wine only.
+- Speech: the wait for Windows' voices called `wait_for` twice; polls now (speech_windows.cpp).
+- NDK functions YouTube looks for (`ATrace_*`, resolver, choreographer, shared memory, liblog).
+- The apps list: order and icon grid (below). The store: search and filters stay above the list
+  while it scrolls, unless they would take more than 40% of the page's height (`PlaceHead`).
+- The video recording, accessibility and MediaPlayer work of 22 December.
+
+Windows evidence so far: desktop run 51208396606 (6f13607), green on both hosts with the Setup;
+its pictures of the order, the icon grid and the scrolled store were looked at (light theme,
+windows-2025). Engine: short gate 51208431385 (b96bae9) runs. The gate of ad16af0
+(51198274522) failed in the speech gate (fixed since) and in the system apps gate (open).
+
+## 22 December 2026: for beta 8, the order of the apps and the icon grid
 
 The owner asked to order the apps list by installation date, name and more, and for small
 icons as on an Android device. Both are in the manager only; the design is in
-docs/ui/DESIGN.md 4.1, the update note in docs/update-notes/0.2.0-beta.9.he.txt.
+docs/ui/DESIGN.md 4.1, the update note in docs/update-notes/0.2.0-beta.8.he.txt.
 - `AppOrder.cs` (Core, unit tests): the order, the lenient settings values, the arrows of the
   grid. `apps.json` has a new optional `FirstImportedAt`: an update no longer changes the
   installation date (the details page shows both dates).
@@ -15,9 +38,9 @@ docs/ui/DESIGN.md 4.1, the update note in docs/update-notes/0.2.0-beta.9.he.txt.
 - `FocusKeeper` now goes to the app that takes the place of a removed one.
 - An app that opens under the order by last use moves to its new place, and the page scrolls
   there with the focus.
-- **Not yet run on Windows** (written where WPF cannot run). windows.yml runs the new checks: the
-  menu, the orders and the grid with keys, 200 icons in under two seconds, light and dark
-  pictures (`*.sorted.png`, `*.icons.png`, `*.icons.dark.png`). Look at the pictures.
+- windows.yml runs the checks: the menu, the orders and the grid with keys, 200 icons in under
+  two seconds, light and dark pictures (`*.sorted.png`, `*.icons.png`, `*.icons.dark.png`).
+  Green in run 51208396606.
 
 ## 22 December 2026: towards beta 6 (the owner's findings in beta 5)
 
