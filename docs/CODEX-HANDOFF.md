@@ -1,5 +1,28 @@
 # AndroDos — handoff to Codex
 
+## 23 December 2026: beta 11 (engine 0.2.0.10), on the branch, not yet run on Windows
+
+Beta 10 is offered inside the program since 23 December (the relay serves 0.2.0-beta.10).
+Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
+
+- **Time zone**, the process start (`HostProcessStart`), the default uncaught exception handler and
+  its line in the log, `primaryCpuAbi`: ACTIVITY-HOST.md, "What a process has before the app's first
+  line". Native methods in a library that the app's library needs (YouTube), names in
+  `/proc/self/maps` (Anker soundcore), the serial of the property area: NDK-HOST.md, "As on a device".
+- **A WebView whose activity another one covers** (Wikipedia's grey page): WEBVIEW-HOST.md. Fixture `covered_page`.
+- **Services** answer as a phone: ACTIVITY-HOST.md, "What every phone answers"; the battery is the PC's.
+- **Manager**: reports are sent again (the form's names were not quoted, so the relay refused all of
+  them), an app that ends itself or is 32-bit only gets a sentence that says so, an interrupted
+  removal is finished at the next start. 78 unit tests pass.
+- **Relay**: `readForm` also reads the reports of older managers. In the repository only: deploying
+  it needs the owner's word.
+- Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
+  memory counters). Nothing of this is proven on Windows until the full gate is green.
+- **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception
+  (a missing `AndroidCharacter.getMirror`). To be tried again on the owner's PC with beta 11. If a
+  bank then refuses on purpose, it is documented and not worked around.
+- Next: full gate, installer with 40 minutes, main, pins, beta 11; then the apps above on the owner's PC.
+
 ## 23 December 2026: state of the runs (beta 8 and beta 9)
 
 - **Beta 8 is published** (run 51264202224, v0.2.0-beta.8, the assets match the pins); next section
