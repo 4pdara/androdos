@@ -26,6 +26,7 @@
 #include "ndk_symbols.h"
 #include "frame_clock.h"
 #include "back_button.h"
+#include "full_screen_bar.h"
 #include <nativehelper/jni_macros.h>
 #include <algorithm>
 #include <atomic>
@@ -1440,7 +1441,9 @@ constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=W
     // Back or Forward (send_navigation) from the host.
     kNavigateMessage=WM_APP+14,
     // The title bar's Back button takes its place again (back_button_changed).
-    kBackButtonMessage=WM_APP+15;
+    kBackButtonMessage=WM_APP+15,
+    // The app's windows are minimised or shown again (follow_task).
+    kTaskMessage=WM_APP+20;
 // A child window of an activity (dialog, popup menu): no Win32 window of its
 // own; composited into its activity's window at x,y as SurfaceFlinger
 // composites it, with its own input channel. WindowManager.LayoutParams
@@ -1478,13 +1481,14 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     // The Back button in its title bar (back_button.h), and whether
     // kBackButtonMessage is on its way.
     HWND back_button=nullptr;bool back_pending=false,back_restyle=false,painted=false;
+    HWND full_screen_bar=nullptr;  // full_screen_bar.h
     // Whole paints asked for since a first one that Windows cut at the screen's edge (repaint_whole).
     int whole_paints=0;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr,ime_editor=nullptr;
 jclass launcher_class=nullptr;jmethodID launcher_close=nullptr;
-jclass session_class=nullptr;jmethodID session_resized=nullptr,session_dpi=nullptr,session_swipe=nullptr;
+jclass session_class=nullptr;jmethodID session_resized=nullptr,session_dpi=nullptr,session_swipe=nullptr,session_away=nullptr;
 WindowEntry* entry_of(HWND window);
 void send_text(const wchar_t* text,int length) {
     if(!vm || !ime_class || length<=0)return;
@@ -1632,6 +1636,34 @@ void back_button_later(HWND window,bool restyle) {
     entry->back_restyle=entry->back_restyle || restyle;
     if(!entry->back_pending)entry->back_pending=PostMessageW(window,kBackButtonMessage,0,0)!=FALSE;
 }
+// A full-screen window has no title bar: the bar of full_screen_bar.h has its
+// buttons, and the window keeps the system menu (Alt+Space) and its place in
+// the taskbar, whose click minimises it, as that of a window with a title does.
+constexpr DWORD kFullScreenStyle=WS_POPUP|WS_MINIMIZEBOX|WS_SYSMENU;
+constexpr androdos_bar::Texts kBarTexts[]={
+    {L"Window controls (Ctrl+Alt+Home)",{L"Back",L"Minimize",L"Close"},{L"Back (Esc)",L"Minimize",L"Close (Alt+F4)"}},
+    {L"\u05e4\u05e7\u05d3\u05d9 \u05d4\u05d7\u05dc\u05d5\u05df (Ctrl+Alt+Home)",{L"\u05d7\u05d6\u05d5\u05e8",L"\u05de\u05d6\u05e2\u05d5\u05e8",L"\u05e1\u05d2\u05d9\u05e8\u05d4"},
+        {L"\u05d7\u05d6\u05d5\u05e8 (Esc)",L"\u05de\u05d6\u05e2\u05d5\u05e8",L"\u05e1\u05d2\u05d9\u05e8\u05d4 (Alt+F4)"}},
+    {L"Commandes de la fen\u00eatre (Ctrl+Alt+Origine)",{L"Retour",L"R\u00e9duire",L"Fermer"},{L"Retour (\u00c9chap)",L"R\u00e9duire",L"Fermer (Alt+F4)"}}};
+bool is_full_screen(HWND window){return (GetWindowLongPtrW(window,GWL_STYLE)&(WS_CAPTION|WS_POPUP))==static_cast<LONG_PTR>(WS_POPUP);}
+void press_bar(HWND window,androdos_bar::Action action) {
+    if(action==androdos_bar::kBack)send_navigation(window,false);
+    else PostMessageW(window,WM_SYSCOMMAND,action==androdos_bar::kMinimize?SC_MINIMIZE:SC_CLOSE,0);
+}
+// Made once the window has painted, as the Back button; what cannot be done to
+// a full-screen window leaves its system menu.
+void full_screen_painted(HWND window) {
+    auto* entry=entry_of(window);if(!entry || entry->full_screen_bar || !is_full_screen(window))return;
+    if(HMENU menu=GetSystemMenu(window,FALSE))for(UINT item:{SC_MOVE,SC_SIZE,SC_MAXIMIZE})DeleteMenu(menu,item,MF_BYCOMMAND);
+    entry->full_screen_bar=androdos_bar::create(window,kBarTexts[back_text.load()],right_to_left.load(),press_bar);
+    std::fprintf(stderr,"ANDRODOS_FULL_SCREEN_BAR=%s\n",entry->full_screen_bar?"made":"failed");std::fflush(stderr);
+}
+// Ctrl+Alt+Home, as in remote desktop: the bar with the focus.
+bool opens_bar(HWND window,WPARAM key) {
+    if(key!=VK_HOME || GetKeyState(VK_CONTROL)>=0 || GetKeyState(VK_MENU)>=0)return false;
+    auto* entry=entry_of(window);if(!entry || !entry->full_screen_bar)return false;
+    androdos_bar::open_by_keyboard(entry->full_screen_bar);return true;
+}
 // Windows can cut the first paint of a window that was just shown at the edge
 // of the screen. The desktop keeps the window's picture whole and asks for no
 // paint when it is moved into sight, so what was cut would stay white until the
@@ -1682,6 +1714,37 @@ void client_resized(HWND window,int width,int height) {
     env->CallStaticVoidMethod(session_class,session_resized,entry->layer->id,width,height);
     if(env->ExceptionCheck())env->ExceptionClear();
     vm->DetachCurrentThread();
+}
+// Minimising (WINDOW-HOST.md "Minimising"): the app is one task, so its windows
+// are minimised and shown again together, and the task pauses and stops, or
+// resumes, with them (HostWindowSession.desktopAway). task_away: they are, or
+// the app asked for it before it had a window.
+std::atomic<bool> task_away{false};
+void report_away(bool away) {
+    static bool reported=false;  // window thread
+    if(reported==away || !vm || !session_class || !session_away)return;
+    reported=away;
+    std::fprintf(stderr,"ANDRODOS_WINDOW_TASK=%s\n",away?"minimized":"shown");std::fflush(stderr);
+    JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
+    if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
+    env->CallStaticVoidMethod(session_class,session_away,static_cast<jboolean>(away));
+    if(env->ExceptionCheck())env->ExceptionClear();
+    vm->DetachCurrentThread();
+}
+// Every window on the screen (or in the taskbar) becomes what the task is.
+void follow_task(HWND first,bool away) {
+    task_away=away;
+    std::vector<HWND> windows{first};
+    for(HWND next=GetWindow(first,GW_HWNDFIRST);next;next=GetWindow(next,GW_HWNDNEXT))if(next!=first && entry_of(next))windows.push_back(next);
+    for(HWND window:windows)
+        if(IsWindowVisible(window) && (IsIconic(window)!=FALSE)!=away)ShowWindow(window,away?SW_MINIMIZE:SW_RESTORE);
+}
+// WM_SIZE: the user, the desktop or follow_task minimised a window or showed it again.
+void task_sized(HWND window,bool minimized) {
+    if(!IsWindowVisible(window))return;
+    if(auto* entry=entry_of(window);entry && minimized)androdos_bar::close(entry->full_screen_bar);
+    if(task_away.load()!=minimized)follow_task(window,minimized);
+    report_away(minimized);
 }
 // Per-monitor DPI awareness (v2) and the window's desktop identity. The
 // functions of Windows 10 1703 and later (user32, shcore) and the shell's
@@ -2348,7 +2411,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         if(layer){std::lock_guard<std::mutex> hold(compositor);visible=!(layer->state_flags&kHidden) && layer->buffer;}
         OwnPositioning own;  // showing is not a move
         if(visible && !IsWindowVisible(window)) {
-            ShowWindow(window,SW_SHOWNOACTIVATE);
+            ShowWindow(window,task_away.load()?SW_SHOWMINNOACTIVE:SW_SHOWNOACTIVATE);
             // A system app's screen (UIDs below the apps' 10600, engine/src/sandbox.cpp): the app that
             // opened it allowed it to come forward (HostDesktop.allowForeground). Else Windows refuses.
             if(AndroDosAppUid()>=10500 && AndroDosAppUid()<10600)SetForegroundWindow(window);
@@ -2368,6 +2431,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     // Alt with an arrow, the mouse's side buttons and a keyboard's or touchpad's own Back and Forward, as in Windows programs.
     case WM_SYSKEYDOWN:
         if((wparam==VK_LEFT || wparam==VK_RIGHT) && ((lparam>>29)&1)){if(!((lparam>>30)&1))send_navigation(window,wparam==VK_RIGHT);return 0;}
+        if(opens_bar(window,wparam))return 0;
         send_key(window,true,wparam,lparam);break;
     case WM_XBUTTONDOWN:return TRUE;
     case WM_XBUTTONUP:send_navigation(window,GET_XBUTTON_WPARAM(wparam)==XBUTTON2);return TRUE;
@@ -2375,7 +2439,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         if(GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_BACKWARD || GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_FORWARD){
             send_navigation(window,GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_FORWARD);return TRUE;}
         break;
-    case WM_KEYDOWN:send_key(window,true,wparam,lparam);return 0;
+    case WM_KEYDOWN:if(!opens_bar(window,wparam))send_key(window,true,wparam,lparam);return 0;
     case WM_KEYUP:case WM_SYSKEYUP:if(message==WM_SYSKEYUP && (wparam==VK_LEFT || wparam==VK_RIGHT) && ((lparam>>29)&1))return 0;send_key(window,false,wparam,lparam);if(message==WM_SYSKEYUP)break;return 0;
     // Desktop focus is the window's input focus (the dispatcher's FocusEvent).
     case WM_SETFOCUS:{
@@ -2430,14 +2494,21 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_CAPTURECHANGED:if(auto* entry=entry_of(window)){if(entry->pressed)send_touch(window,3,0);if(entry->secondary)send_secondary(window,3,0);}return 0;
     case WM_PAINT:{PAINTSTRUCT paint{};HDC dc=BeginPaint(window,&paint);if(dc)timed_paint(window,dc);EndPaint(window,&paint);
         repaint_whole(window,paint.rcPaint);
-        if(auto* entry=entry_of(window);entry && !entry->painted){entry->painted=true;back_button_later(window,true);}
+        if(auto* entry=entry_of(window);entry && !entry->painted){entry->painted=true;back_button_later(window,true);full_screen_painted(window);}
         return 0;}
     case WM_PRINTCLIENT:cpu_paint(window);paint_layer(window,reinterpret_cast<HDC>(wparam),true);return 0;
     case WM_TIMER:if(wparam!=kWholePaintTimer)break;KillTimer(window,kWholePaintTimer);InvalidateRect(window,nullptr,FALSE);return 0;
     case WM_ERASEBKGND:return 1;
+    // Alt or F10 alone, or with a letter, opens the menu of a title bar; there is none in full screen, and
+    // a game's keys must not stop it. Alt+Space does.
+    case WM_SYSCOMMAND:if((wparam&0xfff0)==SC_KEYMENU && lparam!=VK_SPACE && is_full_screen(window))return 0;
+        break;
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
     case WM_MOUSELEAVE:hover_exit(window);return 0;
-    case WM_SIZE:if(wparam!=SIZE_MINIMIZED)client_resized(window,LOWORD(lparam),HIWORD(lparam));return 0;
+    case WM_SIZE:
+        if(wparam!=SIZE_MINIMIZED)client_resized(window,LOWORD(lparam),HIWORD(lparam));
+        task_sized(window,wparam==SIZE_MINIMIZED);return 0;
+    case kTaskMessage:follow_task(window,wparam!=0);return 0;
     // A move or size the window thread did not make itself (the user's, or
     // another program's SetWindowPos) is the user's placement.
     case WM_WINDOWPOSCHANGED:{
@@ -2451,7 +2522,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     // active, its title and style, and the colours of the desktop.
     case WM_NCACTIVATE:{
         const LRESULT result=DefWindowProcW(window,message,wparam,lparam);
-        if(auto* entry=entry_of(window))androdos_back::set_active(entry->back_button,wparam!=0);
+        if(auto* entry=entry_of(window)){androdos_back::set_active(entry->back_button,wparam!=0);androdos_bar::set_active(entry->full_screen_bar,wparam!=0);}
         return result;}
     case WM_SETTEXT:case WM_STYLECHANGED:case WM_SETTINGCHANGE:case WM_THEMECHANGED:case WM_SYSCOLORCHANGE:
     case 0x0320 /*WM_DWMCOLORIZATIONCOLORCHANGED*/:back_button_later(window,true);break;
@@ -2543,7 +2614,7 @@ DWORD WINAPI window_thread_main(void*) {
                 // Resizable: sizes reach the app as IWindow.resized; full
                 // screen: borderless over the monitor (Alt+F4 closes it).
                 const WindowPlan plan=current_plan();
-                const DWORD style=plan.fullscreen?WS_POPUP:WS_OVERLAPPEDWINDOW;
+                const DWORD style=plan.fullscreen?kFullScreenStyle:WS_OVERLAPPEDWINDOW;
                 const UINT laid_out=display_dpi.load();
                 if(api.adjust_for_dpi)api.adjust_for_dpi(&bounds,style,FALSE,0,laid_out);else AdjustWindowRectEx(&bounds,style,FALSE,0);
                 OwnPositioning own;
@@ -2578,7 +2649,7 @@ DWORD WINAPI window_thread_main(void*) {
     // Shutdown: destroy whatever is left (each WM_NCDESTROY unregisters it).
     while(!windows_on_thread().empty())DestroyWindow(windows_on_thread().back().window);
     if(registered)UnregisterClassW(kWindowClass,type.hInstance);
-    androdos_back::unregister();
+    androdos_back::unregister();androdos_bar::unregister();
     if(com && api.com_uninitialize)api.com_uninitialize();
     return 0;
 }
@@ -2852,6 +2923,13 @@ jboolean compositor_key(JNIEnv* env,jclass,jobject surface_control,jint vk) {
 jboolean compositor_navigate(JNIEnv*,jclass,jlong window,jboolean forward) {
     return PostMessageW(reinterpret_cast<HWND>(static_cast<intptr_t>(window)),kNavigateMessage,forward,0)?JNI_TRUE:JNI_FALSE;
 }
+// HostCompositor.minimize: the app's windows go to the taskbar, or come back (follow_task).
+void compositor_minimize(JNIEnv* env,jclass,jobject surface_control,jboolean away) {
+    task_away=away!=JNI_FALSE;
+    if(!surface_control)return;  // none yet: the first one is shown that way
+    auto* layer=layer_from_java(env,surface_control);if(!layer)return;
+    if(HWND window=layer->state->window.load())PostMessageW(window,kTaskMessage,away,0);
+}
 // HostCompositor.hover: the mouse moves to a client point (WM_MOUSEMOVE, no button).
 jboolean compositor_hover(JNIEnv* env,jclass,jobject surface_control,jint x,jint y) {
     auto* layer=layer_from_java(env,surface_control);if(!layer)return JNI_FALSE;
@@ -2945,6 +3023,7 @@ JNINativeMethod compositor_methods[]={
     MAKE_JNI_NATIVE_METHOD("key","(Landroid/view/SurfaceControl;I)Z",compositor_key),
     MAKE_JNI_NATIVE_METHOD("hover","(Landroid/view/SurfaceControl;II)Z",compositor_hover),
     MAKE_JNI_NATIVE_METHOD("navigate","(JZ)Z",compositor_navigate),
+    MAKE_JNI_NATIVE_METHOD("minimize","(Landroid/view/SurfaceControl;Z)V",compositor_minimize),
     MAKE_JNI_NATIVE_METHOD("wheel","(Landroid/view/SurfaceControl;III)Z",compositor_wheel),
     MAKE_JNI_NATIVE_METHOD("close","(Landroid/view/SurfaceControl;)Z",compositor_close),
     MAKE_JNI_NATIVE_METHOD("resize","(Landroid/view/SurfaceControl;II)Z",compositor_resize),
@@ -3327,5 +3406,6 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     session_resized=env->GetStaticMethodID(session_class,"desktopResized","(III)V");if(!session_resized)return false;
     session_dpi=env->GetStaticMethodID(session_class,"desktopDpiChanged","(II)V");if(!session_dpi)return false;
     session_swipe=env->GetStaticMethodID(session_class,"desktopSwipe","(JIIZZZ)V");if(!session_swipe)return false;
+    session_away=env->GetStaticMethodID(session_class,"desktopAway","(Z)V");if(!session_away)return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }

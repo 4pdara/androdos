@@ -62,6 +62,13 @@ final class HostCompositor {
     /** Presses Back or Forward in the window (an HWND from HostWindowSession.desktopSwipe). */
     static native boolean navigate(long window, boolean forward);
 
+    /**
+     * Minimises the app's desktop windows, or shows them again, through
+     * {@code layer}'s (null when there is none); the next window follows. The
+     * window thread says when it is so (HostWindowSession.desktopAway).
+     */
+    static native void minimize(SurfaceControl layer, boolean away);
+
     /** Posts a mouse move without buttons to a client point of the layer's window. */
     static native boolean hover(SurfaceControl layer, int x, int y);
 

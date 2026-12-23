@@ -14,8 +14,8 @@ import java.util.List;
 
 /**
  * What ActivityManager tells an app about its own process and the memory of
- * the device. The app is in the foreground while it runs: it lives with its
- * window. Libraries look for their own process in the list to learn whether
+ * the device. The app is in the foreground while its window is on the screen,
+ * and what its services make it while that is minimised. Libraries look for their own process in the list to learn whether
  * they are in the main one, and use it without a null check.
  */
 final class HostProcessInfo {
@@ -40,11 +40,18 @@ final class HostProcessInfo {
             out.processName = app.processName != null ? app.processName : app.packageName;
             out.pkgList = new String[] {app.packageName};
         }
-        out.importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        out.importance = ActivityManager.RunningAppProcessInfo.procStateToImportance(state());
         out.importanceReasonCode = ActivityManager.RunningAppProcessInfo.REASON_UNKNOWN;
-        out.processState = ActivityManager.PROCESS_STATE_TOP;
-        out.isFocused = true;
+        out.processState = state();
+        out.isFocused = !HostTask.inBack();
         out.flags = ActivityManager.RunningAppProcessInfo.FLAG_HAS_ACTIVITIES;
+    }
+
+    /** The app's process state (ActivityManager.PROCESS_STATE_*). */
+    static int state() {
+        return !HostTask.inBack() ? ActivityManager.PROCESS_STATE_TOP
+                : HostServiceRecords.inForeground() ? ActivityManager.PROCESS_STATE_FOREGROUND_SERVICE
+                : ActivityManager.PROCESS_STATE_LAST_ACTIVITY;
     }
 
     /** The memory /proc/meminfo tells of. */
