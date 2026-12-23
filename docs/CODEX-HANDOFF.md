@@ -35,7 +35,14 @@ Memory of the small fixture off the screen: 233 to 238 MB working set after 5 an
   starts from this one; they are merged here.
 - Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
 
-## 23 December 2026, night: fixes session (branch claude/great-edison-sdgr14), to be merged by the development session
+## 24 December 2026: beta 13, full gate 51446997731 at 7b7c6f2 running
+
+- In it, besides beta 12: the device's sounds, the sound picker, answers to Settings pages and alarms (`art/framework/SOUNDS-HOST.md`),
+  `replace_file.hpp` (Wikipedia), and the keys on an app's own number pad (3ca9d00 of the fixes session, merged). None of it
+  has run on Windows before this gate. The run before it, 51446709948, was cancelled to put the number pad in.
+- **Before every version** (owner's rule, 24 December): look in the branch claude/great-edison-sdgr14 for new fixes.
+
+## 23 December 2026, night: fixes session (branch claude/great-edison-sdgr14), merged up to 3ca9d00
 
 - **The PC's keys on a number pad of the app's own** (owner's report on Fossify Calculator 1.4.0, beta 11). The app has no code
   for keys, so on a phone with a keyboard it does nothing either; beta 11 delivers the keys and the app leaves them. Now
