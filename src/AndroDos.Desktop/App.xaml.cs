@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
+using AndroDos.Core;
 using AndroDos.Desktop.Dialogs;
 using AndroDos.Desktop.Services;
 
@@ -10,6 +11,7 @@ namespace AndroDos.Desktop;
 public partial class App : Application
 {
     private Mutex? mutex;
+    private readonly CancellationTokenSource closing = new();
 
     public static ThemeManager Theme { get; } = new();
 
@@ -29,8 +31,12 @@ public partial class App : Application
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AndroDos"));
         var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedRoot.ToUpperInvariant())));
         mutex = new Mutex(true, "Local\\AndroDos-" + identity, out var created);
+        var channel = "AndroDos-open-" + identity;
+        var file = OpenRequests.FileOf(e.Args);
         if (!created)
         {
+            // The AndroDos that is open takes the file, or shows its window. While it starts or closes it may not answer yet.
+            if (Task.Run(() => OpenRequests.SendAsync(channel, file, TimeSpan.FromSeconds(10))).Result) { Shutdown(); return; }
             MessageBox.Show("AndroDos כבר פתוח עבור הספרייה הזו.", "AndroDos", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
@@ -55,11 +61,14 @@ public partial class App : Application
 
         var mainWindow = new MainWindow(root, Value("--smoke-output"), Value("--accessibility-output"));
         MainWindow = mainWindow;
+        if (file is not null) mainWindow.StartWith(file);
         mainWindow.Show();
+        _ = Task.Run(() => OpenRequests.ListenAsync(channel, opened => Dispatcher.InvokeAsync(() => mainWindow.OpenFromWindows(opened)), closing.Token));
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        closing.Cancel();
         Theme.Shutdown();
         mutex?.Dispose();
         base.OnExit(e);

@@ -30,6 +30,12 @@ public partial class InstallApkView : UserControl
     /// <summary>Whether the configured engine translates ARM apps (asks the engine; called off the UI thread).</summary>
     public Func<bool> EngineRunsArm64 { get; set; } = () => false;
 
+    /// <summary>The app opens when it is installed: its file was opened from Windows, not chosen here.</summary>
+    public bool ThenOpen { get; private set; }
+
+    /// <summary>The SHA-256 of the inspected APK (a bundle's base APK), as the library keeps it; null until it is verified.</summary>
+    public string? VerifiedDigest { get; private set; }
+
     public void SetEngineConfigured(bool configured)
     {
         engineConfigured = configured;
@@ -39,6 +45,8 @@ public partial class InstallApkView : UserControl
 
     public void Reset()
     {
+        Opens(false);
+        VerifiedDigest = null;
         selectedFilePath = null;
         verifiedIdentity = null;
         lastErrorDetails = string.Empty;
@@ -64,8 +72,17 @@ public partial class InstallApkView : UserControl
         }
     }
 
-    public async Task InspectFileAsync(string filePath)
+    private void Opens(bool then)
     {
+        ThenOpen = then;
+        ConfirmInstallButton.Content = then ? "התקן ופתח" : "התקן אפליקציה";
+        System.Windows.Automation.AutomationProperties.SetName(ConfirmInstallButton, then ? "התקן את האפליקציה ופתח אותה" : "התקן אפליקציה לספרייה");
+    }
+
+    public async Task InspectFileAsync(string filePath, bool thenOpen = false)
+    {
+        Opens(thenOpen);
+        VerifiedDigest = null;
         selectedFilePath = filePath;
         verifiedIdentity = null;
         lastErrorDetails = string.Empty;
@@ -85,7 +102,7 @@ public partial class InstallApkView : UserControl
             // apps here) and every chosen APK verified, as the import will do; the extracted
             // copies are deleted here.
             var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
-            var (identity, icon, fileSize, abis, ownName, partsText) = await Task.Run(async () =>
+            var (identity, icon, fileSize, abis, ownName, partsText, digest) = await Task.Run(async () =>
             {
                 options = options with { Arm64 = EngineRunsArm64() };
                 var sizeText = FormatHelper.GetFileSizeText(filePath);
@@ -97,7 +114,7 @@ public partial class InstallApkView : UserControl
                         .SelectMany(x => x.Identity.Abis.Split(',', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order(StringComparer.Ordinal));
                     var own = ApkPresentation.Read(intake.Base.File, intake.Splits.Select(x => x.File));
                     return (intake.Base.Identity, ApkIconLoader.ExtractIconFromApk(intake.Base.File, own), sizeText, bundleAbis,
-                        own.Label ?? intake.DisplayName, (string?)BundleMessages.PartsSummary(intake));
+                        own.Label ?? intake.DisplayName, (string?)BundleMessages.PartsSummary(intake), await ApkFiles.HashAsync(intake.Base.File));
                 }
                 ApkFiles.InspectArchive(filePath);
                 ApkIdentity verified;
@@ -108,10 +125,11 @@ public partial class InstallApkView : UserControl
                 }
                 InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm64);
                 var stated = ApkPresentation.Read(filePath);
-                return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (string?)null);
+                return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (string?)null, await ApkFiles.HashAsync(filePath));
             });
 
             if (InstallRefusals.IsTranslated(abis)) partsText = (partsText is null ? "" : partsText + Environment.NewLine) + FormatHelper.TranslatedNote;
+            VerifiedDigest = digest;
             ShowReview(fileName, identity, icon, fileSize, abis, ownName, partsText);
         }
         catch (Exception error)
@@ -193,8 +211,8 @@ public partial class InstallApkView : UserControl
         VerifyingPanel.Visibility = Visibility.Collapsed;
         ReviewPanel.Visibility = Visibility.Visible;
         StatusMessage?.Invoke(partsText is null
-            ? "חתימת ה־APK אומתה. בדקו את הפרטים ולחצו על ״התקן אפליקציה״."
-            : "החתימות של כל חלקי החבילה אומתו. בדקו את הפרטים ולחצו על ״התקן אפליקציה״.");
+            ? $"חתימת ה־APK אומתה. בדקו את הפרטים ולחצו על ״{ConfirmInstallButton.Content}״."
+            : $"החתימות של כל חלקי החבילה אומתו. בדקו את הפרטים ולחצו על ״{ConfirmInstallButton.Content}״.");
     }
 
     public void MarkInstalling() => UpdateStepper(3);

@@ -23,11 +23,35 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\AndroDos.exe
 SetupIconFile=..\src\AndroDos.Desktop\Assets\AndroDos.ico
+ChangesAssociations=yes
 [Files]
 Source: "..\artifacts\desktop\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef EngineSetup
 Source: "{#EngineSetup}"; DestDir: "{tmp}"; DestName: "AndroDos-Engine-Setup.exe"; Flags: deleteafterinstall
 #endif
+[Registry]
+; App files (AndroDos.Core OpenRequests): a double click opens them in AndroDos where the user has not chosen another
+; program (Windows keeps that choice, and Setup does not touch it), "Open with" offers AndroDos, and the file's own
+; menu has "open in AndroDos" whatever opens it by default. All of it is this user's, and uninstalling removes it.
+Root: HKCU; Subkey: "Software\Classes\AndroDos.App"; ValueType: string; ValueData: "אפליקציית Android"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AndroDos.App\DefaultIcon"; ValueType: string; ValueData: "{app}\AndroDos.exe,0"
+Root: HKCU; Subkey: "Software\Classes\AndroDos.App\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "AndroDos"
+Root: HKCU; Subkey: "Software\Classes\AndroDos.App\shell\open\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
+#sub AppFile
+Root: HKCU; Subkey: "Software\Classes\{#Ext}"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('{#Ext}')
+Root: HKCU; Subkey: "Software\Classes\{#Ext}\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\{#Ext}\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\{#Ext}\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\{#Ext}\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
+#endsub
+#define Ext ".apk"
+#expr AppFile
+#define Ext ".apks"
+#expr AppFile
+#define Ext ".apkm"
+#expr AppFile
+#define Ext ".xapk"
+#expr AppFile
 [Icons]
 Name: "{group}\AndroDos"; Filename: "{app}\AndroDos.exe"
 [Run]
@@ -73,4 +97,27 @@ var
 begin
   if (CurStep = ssDone) and WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1') then
     Exec(ExpandConstant('{app}\AndroDos.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
+// Whether nothing opens this kind of file by default yet, for this user or for the computer (or AndroDos does, in an
+// update, or what did was uninstalled and left its name behind).
+function OpensNothing(Ext: String): Boolean;
+var
+  Kind: String;
+begin
+  Result := not RegQueryStringValue(HKCR, Ext, '', Kind) or (Kind = '') or (Kind = 'AndroDos.App') or not RegKeyExists(HKCR, Kind + '\shell');
+end;
+
+// The default is removed only while it is still AndroDos.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Kinds: TArrayOfString;
+  Kind: String;
+  I: Integer;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+  Kinds := ['.apk', '.apks', '.apkm', '.xapk'];
+  for I := 0 to GetArrayLength(Kinds) - 1 do
+    if RegQueryStringValue(HKCU, 'Software\Classes\' + Kinds[I], '', Kind) and (Kind = 'AndroDos.App') then
+      RegDeleteValue(HKCU, 'Software\Classes\' + Kinds[I], '');
 end;

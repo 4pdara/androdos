@@ -1565,6 +1565,29 @@ Test("installation date: an update keeps the first one, also through more update
         Assert(updated.Id == first.Id && updated.ImportedAt > first.ImportedAt && updated.InstalledAt == first.ImportedAt && library.Apps.Single().InstalledAt == first.ImportedAt, "version " + version);
     }
 });
+Test("app files opened from Windows: the argument, and handing it to the AndroDos that is open", async () =>
+{
+    var apk = Path.Combine(Path.GetTempPath(), "אפליקציה שלי.apk");
+    Assert(OpenRequests.FileOf([apk]) == apk && OpenRequests.FileOf(["--root", "C.apk", apk]) == apk, "file");
+    Assert(OpenRequests.FileOf([]) is null && OpenRequests.FileOf(["--root", apk]) is null && OpenRequests.FileOf(["notes.txt"]) is null && OpenRequests.FileOf([" "]) is null, "no file");
+    Assert(OpenRequests.FileOf(["one.XAPK"]) == Path.GetFullPath("one.XAPK"), "a full path");
+    var channel = "AndroDos-open-test-" + Guid.NewGuid().ToString("N");
+    Assert(!await OpenRequests.SendAsync(channel, apk, TimeSpan.FromMilliseconds(300)), "nobody is open");
+    var received = System.Threading.Channels.Channel.CreateUnbounded<string?>();
+    using var closing = new CancellationTokenSource();
+    var listening = OpenRequests.ListenAsync(channel, x => received.Writer.TryWrite(x), closing.Token);
+    using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    foreach (var sent in new[] { apk, null, apk })
+    {
+        Assert(await OpenRequests.SendAsync(channel, sent, TimeSpan.FromSeconds(10)), "sent");
+        Assert(await received.Reader.ReadAsync(patience.Token) == sent, "received");
+    }
+    // Anything that is not an app file is dropped, and the next one still arrives.
+    Assert(await OpenRequests.SendAsync(channel, "/etc/passwd", TimeSpan.FromSeconds(10)) && await OpenRequests.SendAsync(channel, apk, TimeSpan.FromSeconds(10)));
+    Assert(await received.Reader.ReadAsync(patience.Token) == apk, "after a file of another kind");
+    closing.Cancel();
+    await listening.WaitAsync(patience.Token);
+});
 Test("arrows in the grid of icons: by row and column, to the end of a short last row, never outside", () =>
 {
     // 0 1 2 3 / 4 5 6 7 / 8 9

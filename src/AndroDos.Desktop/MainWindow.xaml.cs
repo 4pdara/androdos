@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         else
         {
             StartCompatListRefresh();
+            WireOpenedFiles();
             Loaded += (_, _) => StartUpdateCheck();
             // After the window is on the screen: the dialog is centred on it.
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -220,6 +221,7 @@ public partial class MainWindow : Window
         FirstRunOverlay.PickFirstApkRequested += async () =>
         {
             CompleteFirstRun();
+            if (filesToOpen.Count > 0) return; // The file that opened AndroDos is shown now.
             ShowInstallPage();
             await InstallPage.PromptAndInspectAsync();
         };
@@ -342,6 +344,7 @@ public partial class MainWindow : Window
         FirstRunOverlay.Visibility = Visibility.Collapsed;
         CoverPages(false);
         StartCompatListRefresh();
+        Dispatcher.InvokeAsync(OpenNextFileAsync, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     private void ShowPage(UIElement activePage)
@@ -419,6 +422,7 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             StatusText.Text = "הפעולה לא הושלמה";
+            if (aside) ComeForward();
             var refusal = BundleMessages.Describe(error, string.Empty);
             AppMessageDialog.ShowError(this, refusal?.Title ?? errorTitle, refusal?.Summary ?? error.Message);
         }
@@ -429,6 +433,7 @@ public partial class MainWindow : Window
             MainPane.IsEnabled = true;
             BusyBar.Visibility = Visibility.Collapsed;
             focus.Restore();
+            if (filesToOpen.Count > 0) _ = Dispatcher.InvokeAsync(OpenNextFileAsync, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         }
     }
 
@@ -441,6 +446,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        var thenOpen = InstallPage.ThenOpen;
+        ManagedApp? added = null;
         await WorkAsync(async () =>
         {
             InstallPage.MarkInstalling();
@@ -448,10 +455,12 @@ public partial class MainWindow : Window
             // (its primary monitor's scale; Windows 100% = Android mdpi).
             library.BundleOptions = new BundleOptions(DisplayDensity.EngineAndroidDpi());
             var installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
+            added = installed;
             InstallPage.Reset();
             ShowAppsPage();
             StatusText.Text = $"האפליקציה \"{installed.DisplayName}\" נוספה לספרייה (מצב: {CompatibilityText.Label(CompatibilityOf(installed))}).";
         }, "לא ניתן להתקין את האפליקציה");
+        if (thenOpen && added is not null) await LaunchAppAsync(added);
     }
 
     private async Task LaunchAppAsync(ManagedApp app)
@@ -478,6 +487,8 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(() =>
         {
             runningAppIds.Remove(app.Id);
+            // What went wrong is said in this window.
+            if (aside && outcome is (LaunchOutcome.Crashed or LaunchOutcome.NoWindow)) ComeForward();
             staleSizes.Add(app.Id);
             RefreshAll();
             // A suggestion only: the user's mark changes only if they press "לסמן 'לא עובד'".

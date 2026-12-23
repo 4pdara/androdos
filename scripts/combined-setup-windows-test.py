@@ -19,11 +19,19 @@
    launched: run-app gets --split for each, the engine installs the set as
    PackageManager does (ANDRODOS_PACKAGE_INSTALLED with the four splits) and
    the proof passes inside the app's AppContainer with the host file refused.
-5. Uninstalling AndroDos removes the manager and the engine program files and
-   keeps the app data.
+5. App files open from Windows, in the user's own profile, by what a double
+   click does (ShellExecute): Windows gives .apk, .apks, .apkm and .xapk to the
+   installed manager. The first click starts AndroDos; past its first-run
+   screen the file is shown, nothing is installed or run before the user
+   presses the button, and the button installs and opens the app. A second
+   click on the same file, with AndroDos open, opens the app at once in the
+   same AndroDos. The same for the bundle, whose file is not kept. With
+   AndroDos closed, the click on an installed app's file shows only the app.
+6. Uninstalling AndroDos removes the manager, the engine program files and what
+   Setup told Windows about app files, and keeps the app data.
 Writes OUTPUT/combined-setup.json with passed.
 """
-import argparse, ctypes, ctypes.wintypes as wt, hashlib, json, os, re, subprocess, sys, threading, time, winreg, zipfile
+import argparse, ctypes, ctypes.wintypes as wt, hashlib, importlib.util, json, os, re, subprocess, sys, threading, time, winreg, zipfile
 from pathlib import Path
 
 NAME, PUBLISHER, RIGHTS = 'AndroDos', 'AndroDos', 'כל הזכויות שמורות'
@@ -100,6 +108,119 @@ def close_after_shown(state, settle=15, limit=300):
                 state['close_sent'] = True
                 return
         time.sleep(0.5)
+
+
+def windows_of(process):
+    """The titles of the process's windows that are on the screen, not minimized."""
+    found = []
+
+    def callback(hwnd, _):
+        owner = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        title = ctypes.create_unicode_buffer(256)
+        if owner.value == process and user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd) and user32.GetWindowTextW(hwnd, title, 256):
+            found.append(title.value)
+        return True
+
+    user32.EnumWindows(ENUM(callback), 0)
+    return found
+
+
+APP_FILES = ('.apk', '.apks', '.apkm', '.xapk')
+
+
+def opens_with(extension):
+    """The program Windows starts for a double click on such a file."""
+    size = wt.DWORD(1024)
+    name = ctypes.create_unicode_buffer(size.value)
+    failed = ctypes.WinDLL('shlwapi').AssocQueryStringW(0, 2, extension, 'open', name, ctypes.byref(size))  # ASSOCSTR_EXECUTABLE
+    return None if failed else name.value
+
+
+def app_menu(extension):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Classes\SystemFileAssociations\%s\shell\AndroDos' % extension) as key:
+            return winreg.QueryValueEx(key, 'MUIVerb')[0], winreg.QueryValue(key, 'command')
+    except OSError:
+        return None
+
+
+def script_of(name):
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), Path(__file__).resolve().parent / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def open_from_windows(files, manager_exe, library, out):
+    """The step of app files opened from Windows. files: (file, the app's package). Returns the report."""
+    store = script_of('store-windows-tests')
+    base = store.base
+    require(not base.processes(manager_exe), 'AndroDos is open before the first double click')
+    require(not library.exists(), 'The user profile already has a library')
+    (out / 'ui.ps1').write_text(store.SET, encoding='utf-8-sig')
+    (out / 'picture.ps1').write_text(store.PICTURE, encoding='utf-8-sig')
+
+    def ps(script, *arguments):
+        return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(out / script), *map(str, arguments)],
+                              capture_output=True, text=True, encoding='utf-8')
+
+    def ui(action, control, seconds=60):
+        r = ps('ui.ps1', '-Process', manager, '-Action', action, '-Id', control, '-Seconds', seconds)
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    def launches():
+        return {p.name for p in (library / 'logs').glob('*-launch-*.exit.json')} if (library / 'logs').is_dir() else set()
+
+    def run_and_close(what):
+        """The app's window opens; it is closed, and the engine's proof of the run is returned."""
+        before = launches()
+        state = {}
+        close_after_shown(state, settle=8, limit=240)
+        if not state.get('close_sent'):
+            ps('picture.ps1', '-Process', manager, '-Path', out / 'open-failed.png')
+        require(state.get('close_sent'), 'No app window after ' + what)
+        require(base.wait(lambda: launches() - before, 120), 'The run did not end after ' + what)
+        log = library / 'logs' / sorted(launches() - before)[-1].replace('.exit.json', '.stdout.txt')
+        proof = json.loads(log.read_text(encoding='utf-8-sig'))
+        require(proof.get('passed') is True and proof.get('product_run') is True and proof.get('appcontainer') == 1, '%s: %r' % (what, {k: proof.get(k) for k in ('passed', 'appcontainer')}))
+        time.sleep(2)
+        return state['window_seconds']
+
+    report, manager = [], None
+    try:
+        for index, (file, package) in enumerate(files):
+            os.startfile(str(file))
+            if manager is None:
+                require(base.wait(lambda: base.processes(manager_exe), 60), 'The double click did not start AndroDos')
+                manager = min(base.processes(manager_exe))
+                require(ui('press', 'FirstRunContinueButton'), 'the first-run screen')
+            said = lambda: ui('text', 'ConfirmInstallButton', 0)
+            require(base.wait(lambda: 'ופתח' in (said() or '') and ui('text', 'SummaryPackageText', 0) == package, 90), 'The file is not shown for approval: %r' % said())
+            catalog = library / 'apps.json'
+            require(not app_windows() and package not in (catalog.read_text(encoding='utf-8') if catalog.is_file() else ''), 'Something was installed or run before the user agreed')
+            ps('picture.ps1', '-Process', manager, '-Path', out / ('open-%d-review.png' % index))
+            require(ui('press', 'ConfirmInstallButton'), 'the install button')
+            first = run_and_close('installing ' + package)
+            require(package in catalog.read_text(encoding='utf-8'), 'Not in the library: ' + package)
+            os.startfile(str(file))
+            again = run_and_close('the second double click on ' + package)
+            require(base.wait(lambda: base.processes(manager_exe) == {manager}, 30), 'More than one AndroDos is open')
+            report.append({'file': Path(file).name, 'package': package, 'first_window_seconds': first, 'second_window_seconds': again})
+        # AndroDos closed: the click opens the installed app, and AndroDos's own window stays aside.
+        subprocess.run(['taskkill', '/F', '/PID', str(manager)], capture_output=True)
+        require(base.wait(lambda: not base.processes(manager_exe), 30), 'AndroDos did not close')
+        os.startfile(str(files[0][0]))
+        require(base.wait(lambda: base.processes(manager_exe), 60), 'The double click did not start AndroDos again')
+        manager = min(base.processes(manager_exe))
+        require(base.wait(app_windows, 120), 'No app window when AndroDos was closed')
+        shown = windows_of(manager)
+        report.append({'file': files[0][0].name, 'androdos_was_closed': True, 'window_seconds': run_and_close('a double click with AndroDos closed'), 'own_windows_shown': shown})
+        require(not shown, 'The management window covers the app that was opened: %r' % shown)
+        return report
+    finally:
+        for process in base.processes(manager_exe):
+            subprocess.run(['taskkill', '/F', '/PID', str(process)], capture_output=True)
 
 
 def main():
@@ -240,6 +361,15 @@ def main():
                 'The bundle did not run through the installed engine: %r' % summary)
         report['steps'].append({'step': 'apks bundle imported by the manager and run with its splits through the installed engine', **summary})
 
+        given = {e: opens_with(e) for e in APP_FILES}
+        require(all(g and Path(g).resolve() == manager_exe.resolve() for g in given.values()), 'Windows opens app files with: %r' % given)
+        menus = {e: app_menu(e) for e in APP_FILES}
+        require(all(m and m[0] == 'פתח ב-AndroDos' and m[1].lower() == '"%s" "%%1"' % str(manager_exe).lower() for m in menus.values()), 'The file menus: %r' % menus)
+        clicked = bundle_dir / 'אפליקציה לבדיקה.apk'
+        clicked.write_bytes(Path(a.fixture).read_bytes())
+        opened = open_from_windows([(clicked, app['Identity']['Package']), (bundle, 'com.androdos.splitfixture')], manager_exe, local / 'AndroDos', out)
+        report['steps'].append({'step': 'app files opened from Windows by a double click', 'opens_with': given, 'opened': opened})
+
         uninstaller = manager_dir / 'unins000.exe'
         proc = subprocess.run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / 'uninstall.log')], timeout=600)
         require(proc.returncode == 0, 'Uninstall exit %d' % proc.returncode)
@@ -249,6 +379,8 @@ def main():
             time.sleep(2)
         require(not manager_exe.exists() and entry(MANAGER_ID, 'DisplayVersion') is None, 'The manager was not removed')
         require(entry(ENGINE_ID, 'DisplayVersion') is None and not (engine_dir / 'AndroDos.Engine.exe').exists(), 'The engine was not removed')
+        left = {e: (opens_with(e), app_menu(e)) for e in APP_FILES}
+        require(not any(m or (g and Path(g).resolve() == manager_exe.resolve()) for g, m in left.values()), 'Windows still knows AndroDos for app files: %r' % left)
         require((profile / 'settings.json').is_file(), 'Uninstall removed the user profile')
         report['steps'].append({'step': 'uninstall removed manager and engine, kept the data'})
         report['passed'] = True

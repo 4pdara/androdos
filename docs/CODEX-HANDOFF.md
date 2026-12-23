@@ -13,7 +13,12 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - **Services** answer as a phone: ACTIVITY-HOST.md, "What every phone answers"; the battery is the PC's.
 - **Manager**: reports are sent again (the form's names were not quoted, so the relay refused all of
   them), an app that ends itself or is 32-bit only gets a sentence that says so, an interrupted
-  removal is finished at the next start. 78 unit tests pass.
+  removal is finished at the next start. 79 unit tests pass.
+- **App files open from Windows** (owner's request, 23 December): Setup registers .apk, .apks, .apkm and
+  .xapk for the user (`packaging/androdos.iss` `[Registry]`; a default the user or another program has is
+  not touched), `AndroDos.Core/OpenRequests.cs` hands the file to the AndroDos that is open, and
+  `MainWindow.OpenFile.cs` opens an installed app at once or shows the file with "install and open".
+  Tested by real double clicks in `scripts/combined-setup-windows-test.py`, step 5.
 - **Relay**: `readForm` also reads the reports of older managers. In the repository only: deploying
   it needs the owner's word.
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
