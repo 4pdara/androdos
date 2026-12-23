@@ -14,7 +14,10 @@
 - **Beta 9** (the branch from 1eeb591): ARM-only apps by translation (docs/ARM-TRANSLATION.md), the
   shared runtime copy (next section), the store offers ARM-only apps to an engine that translates
   (369 more), and a broker whose thread Windows holds no longer ends the engine
-  (engine/src/broker_pointer.h). First full gate: 51236357157. Nothing of it has Windows evidence yet.
+  (engine/src/broker_pointer.h). First full gate 51236357157: MSVC builds
+  it, then every app gate stopped in the test harness (an argument lost in a merge) and the
+  shared-runtime test at one reason text; both fixed in e51e1b0. Diagnose run on that build:
+  51242449198. No Windows evidence yet that apps run.
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 
