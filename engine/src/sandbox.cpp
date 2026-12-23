@@ -716,6 +716,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost" || fault_value == L"luid-candidate" ||
                           fault_value == L"concurrent-contexts"))
             entries.push_back(L"ANDRODOS_GPU_TEST=" + fault_value);
+        // Tests only: a sound device that goes away or comes late (audio_flinger.cpp), which
+        // plays into nothing. Exact values only, for run-app.
+        wchar_t sound[8]{};
+        const auto sound_length = GetEnvironmentVariableW(L"ANDRODOS_AUDIO_TEST", sound, 8);
+        const std::wstring sound_value = sound_length > 0 && sound_length < 8 ? std::wstring(sound, sound_length) : std::wstring();
+        if (app && resources && (sound_value == L"lost" || sound_value == L"late")) entries.push_back(L"ANDRODOS_AUDIO_TEST=" + sound_value);
         // A4 (art/windows/NDK-HOST.md): which C library app native code runs over. Unset: the
         // hand-written subset; only the exact values original and subset are forwarded, to app
         // processes with the resource JNI (the fixture's probes and run-app). The app

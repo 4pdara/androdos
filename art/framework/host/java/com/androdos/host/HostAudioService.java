@@ -355,6 +355,17 @@ final class HostAudioService extends IAudioService.Default {
         return RINGER_MODE;
     }
 
+    /**
+     * Headphones that were Windows' default output went away while the app had
+     * an audio output (audio_flinger.cpp, Devices): the sound goes on in the
+     * room, so a player pauses. To the run-time receivers alone, as Android
+     * sends it since 8. Called on a native thread.
+     */
+    static void becomingNoisy() {
+        HostLog.record("audio.becomingNoisy");
+        HostBroadcasts.sticky(new android.content.Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+    }
+
     // The mode and the output of a call: kept as the app sets them, so that a
     // calling app finds what it asked for. The PC's default output plays all
     // the same.
