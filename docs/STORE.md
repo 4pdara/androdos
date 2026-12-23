@@ -4,9 +4,9 @@ Approved design: `docs/ui/mockups/10-store.html`. Source now: **F-Droid**
 only. APKMirror waits for its written permission; no site that repackages or
 fetches Google Play files is used.
 
-**Next source, asked by the owner on 24 December 2026: APKPure.** The owner says they have its permission in writing; its text was
-not seen here yet. Before any code: what it allows (search and download by a program, showing names and icons, a paid product) and by which
-way; the site refuses programs (403), and unofficial clients of it are not used. A file from it needs, besides a valid signature, a
+**Next source, asked by the owner on 24 December 2026: APKPure.** The owner says they have its permission in writing and that it
+covers everything; the text was not seen here. No official API was given and the site refuses programs (403), so the first form is the site
+itself inside the store, where the user browses and AndroDos takes over at the download. Unofficial clients and ways round its bot check are not used. A file from it needs, besides a valid signature, a
 comparison with the app's known signing key where there is one. **Aurora Store is not used:** it has no approval from Google, using it can
 cost the user their Google account, and its code is GPLv3.
 
