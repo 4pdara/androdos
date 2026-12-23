@@ -77,6 +77,7 @@ final class HostServiceRecords {
         IBinder published;
         boolean bindRequested;
         boolean foreground;
+        final long since = android.os.SystemClock.elapsedRealtime();
         int notification;  // the one it shows while it runs in the foreground, or 0
         final List<Connection> connections = new ArrayList<>();
 
@@ -506,5 +507,31 @@ final class HostServiceRecords {
             }
         }
         return Collections.unmodifiableList(names);
+    }
+
+    /** ActivityManager.getRunningServices: an app is told of its own. */
+    static List<ActivityManager.RunningServiceInfo> describe(int max) {
+        List<ActivityManager.RunningServiceInfo> result = new ArrayList<>();
+        synchronized (LOCK) {
+            for (Record r : records) {
+                if (!r.created || result.size() >= max || !HostPermissions.ownUid(r.info.applicationInfo.uid)) {
+                    continue;
+                }
+                ActivityManager.RunningServiceInfo info = new ActivityManager.RunningServiceInfo();
+                info.service = r.name;
+                info.pid = Process.myPid();
+                info.uid = Process.myUid();
+                info.process = r.info.processName;
+                info.foreground = r.foreground;
+                info.started = r.started;
+                info.clientCount = r.connections.size();
+                info.activeSince = r.since;
+                info.lastActivityTime = r.since;
+                info.flags = (r.started ? ActivityManager.RunningServiceInfo.FLAG_STARTED : 0)
+                        | (r.foreground ? ActivityManager.RunningServiceInfo.FLAG_FOREGROUND : 0);
+                result.add(info);
+            }
+        }
+        return result;
     }
 }

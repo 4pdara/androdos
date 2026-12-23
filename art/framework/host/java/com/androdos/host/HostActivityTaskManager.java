@@ -9,6 +9,7 @@ import android.content.IIntentSender;
 import android.content.Intent;
 import android.os.Bundle;
 import android.app.IActivityTaskManager;
+import android.app.IAppTask;
 import android.os.Binder;
 import android.os.IBinder;
 
@@ -40,15 +41,91 @@ final class HostActivityTaskManager extends IActivityTaskManager.Default {
         return client;
     }
 
-    /**
-     * The app's tasks as IAppTask binders (ActivityManager.getAppTasks). The
-     * host keeps no recents tasks with AppTask binders yet, so the list is
-     * empty, never null (the default's null made NewPipe's first activity fail).
-     */
+    /** The app's one task ({@link HostTask}) as an IAppTask, while it has an activity; never null (NewPipe's first activity asks). */
     @Override
     public java.util.List<IBinder> getAppTasks(String callingPackage) {
         HostLog.record("activity_task.getAppTasks");
-        return new java.util.ArrayList<>();
+        java.util.List<IBinder> tasks = new java.util.ArrayList<>();
+        if (HostTask.describe(new ActivityManager.RecentTaskInfo())) {
+            tasks.add(task.asBinder());
+        }
+        return tasks;
+    }
+
+    private final AppTask task = new AppTask();
+
+    /** ActivityManager.AppTask's other side. */
+    private static final class AppTask extends IAppTask.Default {
+        private final Binder binder = new Binder("android.app.IAppTask");
+
+        AppTask() {
+            binder.attachInterface(this, "android.app.IAppTask");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        @Override
+        public ActivityManager.RecentTaskInfo getTaskInfo() {
+            ActivityManager.RecentTaskInfo info = recent();
+            if (info == null) {
+                throw new IllegalArgumentException("Unable to find task ID " + HostTask.TASK_ID);
+            }
+            return info;
+        }
+
+        @Override
+        public void finishAndRemoveTask() {
+            HostTask.finishAll();
+        }
+
+        @Override
+        public int startActivity(IBinder whoThread, String callingPackage, String callingFeatureId, Intent intent,
+                String resolvedType, Bundle options) {
+            return HostTask.startActivity(intent, resolvedType, null, null, -1);
+        }
+    }
+
+    private static ActivityManager.RecentTaskInfo recent() {
+        ActivityManager.RecentTaskInfo info = new ActivityManager.RecentTaskInfo();
+        if (!HostTask.describe(info)) {
+            return null;
+        }
+        info.id = info.taskId;
+        info.persistentId = info.taskId;
+        return info;
+    }
+
+    /** An app sees its own task only (and the Home screen's, which there is none of here). */
+    @Override
+    public android.content.pm.ParceledListSlice<ActivityManager.RecentTaskInfo> getRecentTasks(int maxNum, int flags, int userId) {
+        java.util.List<ActivityManager.RecentTaskInfo> tasks = new java.util.ArrayList<>();
+        ActivityManager.RecentTaskInfo info = maxNum > 0 ? recent() : null;
+        if (info != null) {
+            tasks.add(info);
+        }
+        return new android.content.pm.ParceledListSlice<>(tasks);
+    }
+
+    @Override
+    public java.util.List<ActivityManager.RunningTaskInfo> getTasks(int maxNum, boolean visibleOnly, boolean keepIntentExtra, int displayId) {
+        java.util.List<ActivityManager.RunningTaskInfo> tasks = new java.util.ArrayList<>();
+        ActivityManager.RunningTaskInfo info = new ActivityManager.RunningTaskInfo();
+        if (maxNum > 0 && HostTask.describe(info)) {
+            info.id = info.taskId;
+            tasks.add(info);
+        }
+        return tasks;
+    }
+
+    /** ActivityTaskManagerService's thumbnail_width and thumbnail_height resources. */
+    @Override
+    public android.graphics.Point getAppTaskThumbnailSize() {
+        android.content.res.Resources resources = android.content.res.Resources.getSystem();
+        return new android.graphics.Point(resources.getDimensionPixelSize(com.android.internal.R.dimen.thumbnail_width),
+                resources.getDimensionPixelSize(com.android.internal.R.dimen.thumbnail_height));
     }
 
     @Override

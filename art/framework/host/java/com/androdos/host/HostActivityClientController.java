@@ -122,7 +122,41 @@ final class HostActivityClientController extends IActivityClientController.Defau
     // Product run only (HostTask); the fixture checks keep the AIDL defaults.
     @Override
     public boolean finishActivity(IBinder token, int code, Intent data, int finishTask) {
-        return HostActivityLauncher.interactive() && HostTask.finish(token, code, data);
+        if (!HostActivityLauncher.interactive()) {
+            return false;
+        }
+        boolean all = finishTask == android.app.Activity.FINISH_TASK_WITH_ACTIVITY
+                || finishTask == android.app.Activity.FINISH_TASK_WITH_ROOT_ACTIVITY && HostTask.taskFor(token, true) >= 0;
+        return HostTask.finish(token, code, data) && (!all || HostTask.finishAll());
+    }
+
+    @Override
+    public boolean finishActivityAffinity(IBinder token) {
+        return HostActivityLauncher.interactive() && HostTask.finishAffinity(token);
+    }
+
+    @Override
+    public void finishSubActivity(IBinder token, String resultWho, int requestCode) {
+        if (HostActivityLauncher.interactive()) {
+            HostTask.finishStarted(token, resultWho, requestCode);
+        }
+    }
+
+    @Override
+    public boolean navigateUpTo(IBinder token, Intent target, String resolvedType, int resultCode, Intent resultData) {
+        return HostActivityLauncher.interactive() && HostTask.navigateUp(token, target, resultCode, resultData);
+    }
+
+    /** Moving the task to the back always succeeds on a device; here the app stays in its window. */
+    @Override
+    public boolean moveActivityTaskToBack(IBinder token, boolean nonRoot) {
+        HostLog.record("client.moveActivityTaskToBack");
+        return HostActivityLauncher.interactive() && HostTask.taskFor(token, !nonRoot) >= 0;
+    }
+
+    @Override
+    public boolean isTopOfTask(IBinder token) {
+        return HostActivityLauncher.interactive() && HostTask.isTop(token);
     }
 
     /**

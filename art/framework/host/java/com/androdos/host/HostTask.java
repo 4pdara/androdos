@@ -398,6 +398,12 @@ final class HostTask {
                 info = target;
             }
         }
+        if (HostPackageManager.isHome(info)) {
+            // The Home screen: an app goes to the background with it. Here it stays in its window.
+            HostLog.record("task.home");
+            answered(resultTo, resultWho, requestCode, android.app.Activity.RESULT_CANCELED, null);
+            return ActivityManager.START_SUCCESS;
+        }
         if (HostDesktop.is(info) && HostTextToSpeech.checks(intent)) {
             speechData(resultTo, resultWho, requestCode);
             return ActivityManager.START_SUCCESS;
@@ -455,6 +461,15 @@ final class HostTask {
                 post();
                 return front ? ActivityManager.START_DELIVERED_TO_TOP : ActivityManager.START_TASK_TO_FRONT;
             }
+            there = !wanted && pending.isEmpty() ? reordered(info, launch) : null;
+            if (there != null) {
+                stack.remove(there);
+                stack.add(there);  // step() pauses the one that was in front first
+                HostLog.record("task.reorder " + there.name());
+                there.newIntents.add(new ReferrerIntent(launch, HostActivityLauncher.packageName()));
+                post();
+                return ActivityManager.START_TASK_TO_FRONT;
+            }
             if (!wanted && isLaunch(launch)) {
                 HostLog.record("task.front");
                 return ActivityManager.START_TASK_TO_FRONT;
@@ -508,6 +523,20 @@ final class HostTask {
         boolean top = one || info.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP || (flags & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0;
         boolean anywhere = one || top && (flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0;
         for (int i = stack.size() - 1; top && i >= 0 && (anywhere || i == stack.size() - 1); i--) {
+            if (!stack.get(i).finishing && stack.get(i).runs(info)) {
+                return stack.get(i);
+            }
+        }
+        return null;
+    }
+
+    /** FLAG_ACTIVITY_REORDER_TO_FRONT: the running activity that comes to the front as it is; CLEAR_TOP goes before it. */
+    private static Record reordered(ActivityInfo info, Intent intent) {
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) == 0
+                || (intent.getFlags() & (Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_CLEAR_TASK)) != 0) {
+            return null;
+        }
+        for (int i = stack.size() - 2; i >= 0; i--) {
             if (!stack.get(i).finishing && stack.get(i).runs(info)) {
                 return stack.get(i);
             }
@@ -595,6 +624,141 @@ final class HostTask {
         }
         post();
         return true;
+    }
+
+    /** Finishes one activity (under LOCK) with a result for what waits for it. */
+    private static void end(Record r, int resultCode, Intent data) {
+        if (r.finishing) {
+            return;
+        }
+        r.finishing = true;
+        if (r.resultTo != null && stack.contains(r.resultTo)) {
+            r.resultTo.results.add(new ResultInfo(r.resultWho, r.requestCode, resultCode, data));
+        }
+        r.answer(resultCode, data);
+        HostLog.record("task.finish " + r.name() + " result=" + resultCode);
+    }
+
+    /** Activity.finishAffinity: this activity and those directly below it of the same task affinity. */
+    static boolean finishAffinity(IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            if (r == null) {
+                return false;
+            }
+            for (int i = stack.indexOf(r); i >= 0 && java.util.Objects.equals(stack.get(i).info.taskAffinity, r.info.taskAffinity); i--) {
+                end(stack.get(i), android.app.Activity.RESULT_CANCELED, null);
+            }
+        }
+        post();
+        return true;
+    }
+
+    /** Activity.finishActivity(requestCode): what this activity started with it. */
+    static void finishStarted(IBinder token, String resultWho, int requestCode) {
+        synchronized (LOCK) {
+            Record caller = find(token);
+            for (Record r : stack) {
+                if (caller != null && r.resultTo == caller && r.requestCode == requestCode && java.util.Objects.equals(r.resultWho, resultWho)) {
+                    end(r, android.app.Activity.RESULT_CANCELED, null);
+                }
+            }
+        }
+        post();
+    }
+
+    /**
+     * Activity.finishAndRemoveTask from the root activity: everything in the
+     * task ends. What the app starts next still runs (an app that restarts
+     * itself does it this way), so the task is not closed as by the user.
+     */
+    static boolean finishAll() {
+        synchronized (LOCK) {
+            for (int i = stack.size() - 1; i >= 0; i--) {
+                end(stack.get(i), android.app.Activity.RESULT_CANCELED, null);
+            }
+        }
+        post();
+        return true;
+    }
+
+    /**
+     * Activity.navigateUpTo (the arrow in an app bar), as Task.navigateUpTo:
+     * what is above the parent finishes, and the parent gets the intent, or
+     * is made again when it does not take new ones. False when the parent is
+     * not in the task.
+     */
+    static boolean navigateUp(IBinder token, Intent destination, int resultCode, Intent data) {
+        Intent again = null;
+        synchronized (LOCK) {
+            Record r = find(token);
+            ComponentName to = destination == null ? null : destination.getComponent();
+            Record parent = null;
+            for (int i = r == null || to == null ? -1 : stack.indexOf(r) - 1; i >= 0 && parent == null; i--) {
+                Record candidate = stack.get(i);
+                if (!candidate.finishing && candidate.info.packageName.equals(to.getPackageName()) && candidate.info.name.equals(to.getClassName())) {
+                    parent = candidate;
+                }
+            }
+            if (parent == null) {
+                return false;
+            }
+            for (int i = stack.indexOf(r); i > stack.indexOf(parent); i--) {
+                end(stack.get(i), resultCode, data);
+                resultCode = android.app.Activity.RESULT_CANCELED;
+                data = null;
+            }
+            int mode = parent.info.launchMode;
+            if (mode != ActivityInfo.LAUNCH_MULTIPLE || (destination.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0) {
+                parent.newIntents.add(new ReferrerIntent(new Intent(destination), HostActivityLauncher.packageName()));
+            } else {
+                end(parent, android.app.Activity.RESULT_CANCELED, null);
+                again = new Intent(destination);
+                pending.add(new Record(parent.info, again, null, null, -1, null, parent.client));
+            }
+            HostLog.record("task.navigateUp " + parent.name() + (again != null ? " again" : ""));
+        }
+        post();
+        return true;
+    }
+
+    static boolean isTop(IBinder token) {
+        synchronized (LOCK) {
+            Record top = top();
+            return top != null && top.token == token;
+        }
+    }
+
+    /** What ActivityManager says of the task (getAppTasks, getRunningTasks, getRecentTasks); false when there is none. */
+    static boolean describe(android.app.TaskInfo info) {
+        synchronized (LOCK) {
+            if (stack.isEmpty() || ended) {
+                return false;
+            }
+            Record top = top();
+            Record bottom = stack.get(0);
+            info.userId = 0;
+            info.taskId = TASK_ID;
+            info.effectiveUid = android.os.Process.myUid();
+            info.isRunning = true;
+            info.baseIntent = new Intent(root != null ? root : bottom.intent);
+            info.baseActivity = component(bottom);
+            info.realActivity = component(bottom);
+            info.topActivity = component(top);
+            info.topActivityInfo = top.info;
+            info.numActivities = stack.size();
+            info.lastActiveTime = android.os.SystemClock.elapsedRealtime();
+            info.isFocused = true;
+            info.isVisible = true;
+            info.isVisibleRequested = true;
+            info.configuration.setTo(HostActivityLauncher.currentConfiguration());
+            info.taskDescription = new ActivityManager.TaskDescription();
+            return true;
+        }
+    }
+
+    private static ComponentName component(Record r) {
+        return new ComponentName(r.info.packageName, r.info.name);
     }
 
     /** The desktop closed the app's window: the whole task finishes. */
@@ -716,12 +880,25 @@ final class HostTask {
                 return;
             }
             Record top = top();
+            for (int i = 0; i < stack.size() - 1; i++) {
+                // Reordered: what was in front pauses before the new top resumes.
+                Record r = stack.get(i);
+                if (r.state == State.PAUSING) {
+                    return;
+                }
+                if (r.state == State.RESUMED && items.isEmpty()) {
+                    r.state = State.PAUSING;
+                    items.add(new PauseActivityItem(r.token, r.finishing, true, false, false));
+                }
+            }
             boolean busy = top != null && (top.state == State.LAUNCHING || top.state == State.PAUSING
                     || top.state == State.DESTROYING || top.state == State.STOPPING && top.finishing);
             if (busy) {
                 return;
             }
-            if (!pending.isEmpty()) {
+            if (!items.isEmpty()) {
+                // The pause above goes first.
+            } else if (!pending.isEmpty()) {
                 if (top != null && top.state == State.RESUMED) {
                     // The user leaves the top activity for the new one.
                     top.state = State.PAUSING;
@@ -771,6 +948,12 @@ final class HostTask {
                         r.state = State.DESTROYING;
                         items.add(new DestroyActivityItem(r.token, true));
                         again = true;
+                    } else if (covered && r.state == State.PAUSED && noHistory(r)) {
+                        r.finishing = true;  // as ActivityRecord.stopIfPossible ends one the user must not return to
+                        r.answer(android.app.Activity.RESULT_CANCELED, null);
+                        r.state = State.DESTROYING;
+                        items.add(new DestroyActivityItem(r.token, true));
+                        again = true;
                     } else if (covered && r.state == State.PAUSED) {
                         r.state = State.STOPPING;
                         items.add(new StopActivityItem(r.token));
@@ -797,6 +980,10 @@ final class HostTask {
         if (again) {
             post();
         }
+    }
+
+    private static boolean noHistory(Record r) {
+        return (r.info.flags & ActivityInfo.FLAG_NO_HISTORY) != 0 || (r.intent.getFlags() & Intent.FLAG_ACTIVITY_NO_HISTORY) != 0;
     }
 
     private static void newIntents(Record r, List<ClientTransactionItem> items) {

@@ -316,6 +316,50 @@ public final class HostActivityManager extends IActivityManager.Default {
         HostActivityLauncher.applicationBound(startSeq);
     }
 
+    // What the app asks about its own process (HostProcessInfo).
+
+    @Override
+    public List<android.app.ActivityManager.RunningAppProcessInfo> getRunningAppProcesses() {
+        return HostProcessInfo.processes();
+    }
+
+    @Override
+    public void getMyMemoryState(android.app.ActivityManager.RunningAppProcessInfo out) {
+        HostProcessInfo.fill(out);
+    }
+
+    @Override
+    public void getMemoryInfo(android.app.ActivityManager.MemoryInfo out) {
+        HostProcessInfo.memory(out);
+    }
+
+    @Override
+    public android.os.Debug.MemoryInfo[] getProcessMemoryInfo(int[] pids) {
+        return HostProcessInfo.memory(pids);
+    }
+
+    @Override
+    public List<android.app.ActivityManager.RunningServiceInfo> getServices(int maxNum, int flags) {
+        return HostServiceRecords.describe(maxNum);
+    }
+
+    /** In the foreground, for the app itself: its process lives while its window is open. */
+    @Override
+    public int getUidProcessState(int uid, String callingPackage) {
+        return HostPermissions.ownUid(uid) ? android.app.ActivityManager.PROCESS_STATE_TOP : android.app.ActivityManager.PROCESS_STATE_NONEXISTENT;
+    }
+
+    @Override
+    public int getPackageProcessState(String packageName, String callingPackage) {
+        return HostActivityLauncher.packageName().equals(packageName) ? android.app.ActivityManager.PROCESS_STATE_TOP
+                : android.app.ActivityManager.PROCESS_STATE_NONEXISTENT;
+    }
+
+    @Override
+    public boolean isUidActive(int uid, String callingPackage) {
+        return HostPermissions.ownUid(uid);
+    }
+
     // The AIDL defaults (0) would grant every permission and URI: the policy
     // is HostPermissions.
     @Override
