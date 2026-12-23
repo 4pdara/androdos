@@ -171,6 +171,7 @@ def main():
                     ('vm/framework_binder.cpp',REPO/'art/windows/java/framework_binder.cpp',native_flags),
                     ('vm/framework_activity.cpp',REPO/'art/windows/java/framework_activity.cpp',native_flags),
                     ('vm/framework_trace.cpp',REPO/'art/windows/java/framework_trace.cpp',native_flags),
+                    ('vm/framework_process.cpp',REPO/'art/windows/java/framework_process.cpp',native_flags),  # Process's /proc readers, SecurityLog
                     ('vm/framework_shared_memory.cpp',REPO/'art/windows/java/framework_shared_memory.cpp',native_flags),
                     ('vm/framework_display.cpp',REPO/'art/windows/java/framework_display.cpp',native_flags),
                     ('vm/framework_surface.cpp',REPO/'art/windows/java/framework_surface.cpp',native_flags),

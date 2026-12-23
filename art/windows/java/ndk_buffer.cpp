@@ -15,6 +15,7 @@
 #include <memory>
 #include <new>
 #include <nativehelper/jni_macros.h>
+#include "framework_parcel.h"
 #define SYSV __attribute__((sysv_abi))
 
 struct AHardwareBuffer {
@@ -192,7 +193,18 @@ jint java_layers(JNIEnv*,jclass,jlong p){return static_cast<jint>(of(p)->layers)
 jlong java_usage(JNIEnv*,jclass,jlong p){return static_cast<jlong>(of(p)->usage);}
 jlong java_size(jlong p){return static_cast<jlong>(of(p)->bytes);}
 jlong java_id(jlong p){return static_cast<jlong>(of(p)->id);}
+// A buffer in a Parcel is a reference to it (framework_parcel.h).
+void java_write(JNIEnv* env,jclass,jlong p,jobject parcel) {
+    auto* b=of(p);buffer_acquire(b);
+    androdos_parcel::parceled<AHardwareBuffer>().write(env,parcel,std::shared_ptr<AHardwareBuffer>(b,[](AHardwareBuffer* a){buffer_release(a);}));
+}
+jlong java_read(JNIEnv* env,jclass,jobject parcel) {
+    auto held=androdos_parcel::parceled<AHardwareBuffer>().read(env,parcel);
+    buffer_acquire(held.get());return static_cast<jlong>(reinterpret_cast<uintptr_t>(held.get()));
+}
 JNINativeMethod methods[]={
+    MAKE_JNI_NATIVE_METHOD("nWriteHardwareBufferToParcel","(JLandroid/os/Parcel;)V",java_write),
+    MAKE_JNI_NATIVE_METHOD("nReadHardwareBufferFromParcel","(Landroid/os/Parcel;)J",java_read),
     MAKE_JNI_NATIVE_METHOD("nCreateHardwareBuffer","(IIIIJ)J",java_create),
     MAKE_JNI_NATIVE_METHOD("nIsSupported","(IIIIJ)Z",java_supported),
     MAKE_JNI_NATIVE_METHOD("nGetNativeFinalizer","()J",java_finalizer),
