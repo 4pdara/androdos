@@ -1,5 +1,16 @@
 # AndroDos — handoff to Codex
 
+## 23 December 2026: beta 8 as it ships
+
+- Commit 5d7ecf3, on main since 4e7c9fd. Full gate 51234057699, engine installer with 40 minutes
+  51252365488 (docs/STABILITY.md), desktop run on main 51262130362 with the Setup
+  `07a61396…`: all green on windows-2022 and windows-2025.
+- Identity, from the files themselves and the pictures: the icon of Setup, program, window and
+  uninstall entry; name AndroDos; version 0.2.0-beta.8 (file 0.2.0.8); publisher AndroDos.
+- Seen only on the owner's PC so far, so not proven for beta 8: Telegram, WhatsApp, YouTube,
+  Gmail, Block Blast.
+- The in-app update is not offered: that needs the owner's key and a word of its own.
+
 ## 23 December 2026: beta 7 is published, beta 8 is being tested
 
 **Beta 7**: published with the owner's word (run 51195538450, tag v0.2.0-beta.7 on 3a0ba85).

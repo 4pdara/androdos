@@ -31,6 +31,19 @@ resume, several apps at once, two monitors.
 
 ## Results
 
+**Beta 8's engine as it ships**, 23 December 2026, run 51252365488 on main: the
+installed engine 0.2.0.8 (Setup `59203bc7…`, gate 51234057699), 40 minutes. All
+thresholds met on both hosts. The two-hour measurement is for the final version.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 2,201, none | 2,210, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 40.3 / 62.1 ms | 39.4 / 55.5 ms | 100 / 250 ms |
+| Memory trend over two hours | +1.8 MB of 1,120 MB | +3.5 MB of 1,120 MB | +112 MB |
+| Handles trend over two hours | 0 of 375 | 0 of 391 | +50 |
+
 **Beta 7's engine as it ships**, 22 December 2026, run 51167882851 on main: the
 installed engine 0.2.0.7 (Setup `ac9035da…`, gate 51144452926), 40 minutes. All
 thresholds met on both hosts. This is the very Setup that beta 7 carries. The
