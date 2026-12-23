@@ -7,7 +7,7 @@
     <!-- The one place the product's version is stated. scripts/version-identity-check.py
          holds packaging/androdos.iss and windows.yml to it. Setup's file version is
          MAJOR.MINOR.PATCH.BETA. -->
-    <AndroDosVersionName>0.2.0-beta.12</AndroDosVersionName>
+    <AndroDosVersionName>0.2.0-beta.13</AndroDosVersionName>
     <Company>AndroDos</Company>
     <Product>AndroDos</Product>
     <Copyright>© 2026 AndroDos. כל הזכויות שמורות.</Copyright>
