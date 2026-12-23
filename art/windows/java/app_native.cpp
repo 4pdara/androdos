@@ -1688,7 +1688,7 @@ SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* ca
         set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
     }
     if(handle==&gl_handle || handle==&android_handle || handle==&log_handle || handle==&sles_handle || handle==&vulkan_handle || AndroDosNdkIsLibrary(handle)) {
-        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?android_import(symbol):handle==&sles_handle?opensles_import(symbol):
+        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?(AndroDosNdkImportOnly(symbol)?nullptr:android_import(symbol)):handle==&sles_handle?opensles_import(symbol):
             handle==&vulkan_handle?vulkan_import(symbol):handle==&log_handle?(liblog_symbol(symbol)?system_import(symbol):nullptr):AndroDosNdkLibrarySymbol(handle,symbol);
         if(!address)set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);
         return address;

@@ -370,6 +370,7 @@ void* AndroDosNdkSymbol(const char* name) noexcept {
     if(void* address=AdrNdkFind(kEntries,name))return address;
     if(void* address=AndroDosNdkNetSymbol(name))return address;
     if(void* address=AndroDosNdkBufferSymbol(name))return address;
+    if(void* address=AndroDosNdkSurfaceControlSymbol(name))return address;
     using Symbol=void* (*)(const char*);  // art/framework/windows/ndk_graphics.cpp
     static const Symbol graphics=[]()->Symbol {
         HMODULE resources=GetModuleHandleW(L"AndroDosFrameworkResources.dll");

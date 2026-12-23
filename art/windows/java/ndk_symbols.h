@@ -29,5 +29,7 @@ template<size_t N> void* AdrNdkFind(const AdrNdkEntry (&entries)[N],const char* 
 }
 void* AndroDosNdkNetSymbol(const char* name) noexcept;  // ndk_net.cpp: multinetwork.h
 void* AndroDosNdkBufferSymbol(const char* name) noexcept;  // ndk_buffer.cpp: hardware_buffer.h
+void* AndroDosNdkSurfaceControlSymbol(const char* name) noexcept;  // ndk_surface_control.cpp: surface_control.h
+bool AndroDosNdkImportOnly(const char* name) noexcept;  // a function an import binds to and dlsym does not find
 void* AndroDosNdkSyncSymbol(const char* name) noexcept;  // ndk_log.cpp: libsync.so
 void* AndroDosNdkHelperSymbol(const char* name) noexcept;  // ndk_log.cpp: libnativehelper.so
