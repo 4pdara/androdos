@@ -25,13 +25,7 @@
         </Border>
 
         <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,8">
-          <TextBlock Text="ברוכים הבאים ל־"
-                     Style="{StaticResource TitlePageTextStyle}"
-                     VerticalAlignment="Center" />
-          <TextBlock Text="AndroDos"
-                     Style="{StaticResource TitlePageTextStyle}"
-                     FlowDirection="LeftToRight"
-                     VerticalAlignment="Center" />
+          <TextBlock Style="{StaticResource TitlePageTextStyle}" VerticalAlignment="Center"><Run Text="ברוכים הבאים ל־" /><Run Text="AndroDos" FlowDirection="LeftToRight" /></TextBlock>
           <Border Background="{DynamicResource AccentSoftBgBrush}"
                   BorderBrush="{DynamicResource AccentPrimaryBrush}"
                   BorderThickness="1"
@@ -76,7 +70,7 @@
                       StrokeEndLineCap="Round" />
               </Viewbox>
             </Border>
-            <TextBlock Text="חלונות Windows רגילים" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <TextBlock Text="חלונות Windows רגילים" AutomationProperties.HeadingLevel="Level2" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
             <TextBlock Text="כל אפליקציה נפתחת בחלון משלה שניתן להקטין ולהגדיל, עם עכבר, מקלדת, עברית ושמירת נתונים בין הפעלות."
                        Style="{StaticResource CaptionTextStyle}" />
           </StackPanel>
@@ -104,7 +98,7 @@
                       StrokeLineJoin="Round" />
               </Viewbox>
             </Border>
-            <TextBlock Text="ארגז חול ובדיקת חתימה" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <TextBlock Text="ארגז חול ובדיקת חתימה" AutomationProperties.HeadingLevel="Level2" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
             <TextBlock Text="חתימת כל קובץ APK נבדקת לפני ההתקנה, וכל אפליקציה פועלת בארגז חול נפרד (AppContainer)."
                        Style="{StaticResource CaptionTextStyle}" />
           </StackPanel>
@@ -131,7 +125,7 @@
                       StrokeEndLineCap="Round" />
               </Viewbox>
             </Border>
-            <TextBlock Text="כנות מלאה בבטא" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <TextBlock Text="כנות מלאה בבטא" AutomationProperties.HeadingLevel="Level2" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,6" />
             <TextBlock Text="שירותי גוגל (Play, התחברות ו־Push) עדיין אינם כלולים. אפליקציות שלא נבדקו מסומנות בבירור כ״לא נבדק עדיין״."
                        Style="{StaticResource CaptionTextStyle}" />
           </StackPanel>
@@ -201,10 +195,12 @@
                       Style="{StaticResource AppCheckBoxStyle}"
                       Checked="AutoUpdatesCheck_Changed"
                       Unchecked="AutoUpdatesCheck_Changed"
-                      AutomationProperties.Name="בדיקה אוטומטית של עדכונים ל־AndroDos">
+                      AutomationProperties.Name="בדיקה אוטומטית של עדכונים ל־AndroDos"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=AutoUpdatesCaption}">
               <StackPanel>
                 <TextBlock Text="בדיקה אוטומטית של עדכונים ל־AndroDos" FontWeight="SemiBold" />
-                <TextBlock Text="שומר את ההעדפה עבור עדכוני תאימות ואבטחה עתידיים. אין איסוף אנליטיקה או דיוור שיווקי."
+                <TextBlock x:Name="AutoUpdatesCaption"
+                           Text="פעם ביום לכל היותר נבדוק אם יש גרסה חדשה. ההתקנה תמיד רק באישור שלך. אין איסוף נתוני שימוש ואין דיוור שיווקי."
                            Style="{StaticResource CaptionTextStyle}"
                            Margin="0,2,0,0" />
               </StackPanel>

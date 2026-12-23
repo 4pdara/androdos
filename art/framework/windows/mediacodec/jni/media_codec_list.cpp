@@ -11,8 +11,10 @@
 // media_codecs.xml <Limit> would give (sample-rate-ranges, max-channel-count,
 // bitrate-range), taken from the component's own supported values, and its
 // profile/levels (Codec2Mapper, as Codec2InfoBuilder maps them); for video
-// decoders (milestone 3) see DescribeVideo.
+// decoders (milestone 3) see DescribeVideo. The encoders are the host's
+// (encoder/host_encoder.h): AAC, and H.264 when this Windows has an encoder.
 #include <media/stagefright/MediaCodecList.h>
+#include "encoder/host_encoder.h"
 #include <cstdio>
 
 #include <C2Component.h>
@@ -186,6 +188,30 @@ void DescribeVideo(const std::shared_ptr<C2ComponentInterface>& intf, MediaCodec
     for (int32_t format : formats) caps->addColorFormat(static_cast<uint32_t>(format));
 }
 
+// The H.264 encoder: what every encoder of Windows takes and the engine's
+// input gives, at the most a camera here gives (1920x1080, 30 a second).
+// Neither software-only nor accelerated is claimed: Windows decides which it is.
+void DescribeAvcEncoder(MediaCodecInfo::CapabilitiesWriter* caps) {
+    const std::string least = std::to_string(kEncoderLeastSide), most = std::to_string(kEncoderMostSide);
+    caps->addDetail("size-range", (least + "x" + least + "-" + most + "x" + most).c_str());
+    caps->addDetail("alignment", "2x2");
+    caps->addDetail("block-size", "16x16");
+    caps->addDetail("block-count-range", "16-8192");
+    caps->addDetail("blocks-per-second-range", "16-245760");
+    caps->addDetail("bitrate-range", "1-50000000");
+    caps->addDetail("feature-bitrate-modes", "VBR,CBR");
+    for (int32_t profile : {AVCProfileBaseline, AVCProfileConstrainedBaseline, AVCProfileMain, AVCProfileHigh})
+        caps->addProfileLevel(static_cast<uint32_t>(profile), static_cast<uint32_t>(AVCLevel41));
+    for (int32_t format : {COLOR_FormatSurface, COLOR_FormatYUV420Flexible, COLOR_FormatYUV420SemiPlanar, COLOR_FormatYUV420Planar})
+        caps->addColorFormat(static_cast<uint32_t>(format));
+}
+void DescribeAacEncoder(MediaCodecInfo::CapabilitiesWriter* caps) {
+    caps->addDetail("sample-rate-ranges", "8000,11025,12000,16000,22050,24000,32000,44100,48000");
+    caps->addDetail("max-channel-count", "2");
+    caps->addDetail("bitrate-range", "8000-320000");
+    for (int32_t profile : {AACObjectLC, AACObjectHE, AACObjectELD}) caps->addProfileLevel(static_cast<uint32_t>(profile), 0);
+}
+
 }  // namespace
 
 // static
@@ -214,6 +240,17 @@ sp<IMediaCodecList> MediaCodecList::getInstance() {
             std::unique_ptr<MediaCodecInfo::CapabilitiesWriter> caps = info->addMediaType(component->mediaType.c_str());
             if (component->domain == C2Component::DOMAIN_AUDIO) DescribeAudio(intf, caps.get(), encoder);
             if (component->domain == C2Component::DOMAIN_VIDEO && !encoder) DescribeVideo(intf, caps.get(), component->mediaType);
+        }
+        for (const HostEncoderInfo& encoder : HostEncoders()) {
+            std::unique_ptr<MediaCodecInfoWriter> info = writer.addMediaCodecInfo();
+            info->setName(encoder.name);
+            if (*encoder.alias) info->addAlias(encoder.alias);
+            info->setOwner(encoder.video ? "androdos" : "codec2::software");
+            info->setAttributes(MediaCodecInfo::kFlagIsEncoder | (encoder.video ? MediaCodecInfo::kFlagIsVendor : MediaCodecInfo::kFlagIsSoftwareOnly));
+            info->setRank(encoder.rank);
+            std::unique_ptr<MediaCodecInfo::CapabilitiesWriter> caps = info->addMediaType(encoder.mediaType);
+            if (encoder.video) DescribeAvcEncoder(caps.get());
+            else DescribeAacEncoder(caps.get());
         }
         std::vector<sp<MediaCodecInfo>> infos;
         writer.writeCodecInfos(&infos);

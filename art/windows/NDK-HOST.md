@@ -566,7 +566,7 @@ reported on standard error with its number and name):
 | 315 | sched_getattr | -ENOSYS (logged) |  |
 | 316 | renameat2 | implemented | flags 0 and RENAME_NOREPLACE |
 | 318 | getrandom | implemented | rand_s (RtlGenRandom) |
-| 319 | memfd_create | -ENOSYS (logged) |  |
+| 319 | memfd_create | implemented | a delete-on-close file; no seals and no huge pages (EINVAL) |
 | 321 | bpf | -ENOSYS (logged) |  |
 | 325 | mlock2 | -ENOSYS (logged) |  |
 | 326 | copy_file_range | -ENOSYS (logged) |  |
@@ -712,7 +712,7 @@ decide. (Done with the native gaps: "Default C library" below.)
 - Sockets, readiness, record locks, signal delivery and ELF TLS: done for
   the original libc ("Native gaps" below), with what remains of each there.
 - System calls: `timerfd`, `signalfd`, `mremap`, POSIX timers, `inotify`,
-  `utimensat`, `fork`/`exec`, `memfd_create`, `close_range` (xattrs,
+  `utimensat`, `fork`/`exec`, `close_range` (xattrs,
   `statfs`, `flock` and `fallocate`: "NDK apps" below).
 - System properties (`/dev/__properties__`) are read-only and only the
   ones of `system_properties.hpp` ("M3 round 5" below); no tzdata (UTC only); `dladdr` names are sonames; libraries never
@@ -1038,8 +1038,7 @@ function called: <name>`), as for any import without an implementation.
 reference until it is unlocked, unlocking notifies the pixel change of a
 mutable bitmap, a hardware bitmap has no pixels to lock), implemented in
 `ndk_assets.cpp` over the original Bitmap JNI's `GraphicsJNI`. The rest of
-libjnigraphics (`AndroidBitmap_compress`, `_getDataSpace`,
-`_getHardwareBuffer`, `AImageDecoder_*`) is the loud stub.
+libjnigraphics is given since "The rest of the NDK's system libraries" below.
 
 Since the NDK apps step (below, merged at a50a85f) the window functions are
 given: ANativeWindow_fromSurface, _acquire, _release, _getWidth, _getHeight,
@@ -1050,8 +1049,9 @@ GL layer's windows.
 Not given (loud stub when called): `AAsset_openFileDescriptor(64)` (its
 descriptor would be the resource module's C runtime one, not one the app's C
 library knows), the other `ALooper_*` functions (Flutter's and Realm's message
-loops add descriptors to a Looper; both are given since), `AChoreographer_*`,
-`AThermal_*`, `APerformanceHint_*`, `AStorageManager_*`, `AHardwareBuffer_*`.
+loops add descriptors to a Looper; both are given since). `AChoreographer_*`,
+`AThermal_*`, `APerformanceHint_*`, `AStorageManager_*` and `AHardwareBuffer_*`
+are given since "The rest of the NDK's system libraries" below.
 `ANativeActivity_*`, `AInputQueue_*`, `AInputEvent_*`, `AKeyEvent_*`,
 `AMotionEvent_*`, `AConfiguration_*` and `ASensor*` are given since "Activities
 in native code" below. The imports seen in the four apps'
@@ -1228,9 +1228,9 @@ original-libc mode like libc.so. libGDX's libgdx.so imports nothing from it
 
 ### Other gaps closed here
 
-- **libmediandk.so** loads with no function yet (every import of it is the
-  loud stub; dlsym finds none, as on a release before them): VLC's libvlc.so
-  links it and looks its functions up with dlsym.
+- **libmediandk.so** loads (VLC's libvlc.so links it and looks its functions up
+  with dlsym). Its functions came later: "The rest of the NDK's system
+  libraries" below.
 - **memfd_create** (libcore's Linux.memfd_create, KISS): a delete-on-close
   file of the AppContainer's temporary directory, owned by libcore's table.
 - **statfs, fstatfs** (the original libc's system call layer, Material Files):
@@ -1272,6 +1272,36 @@ Looper is the one Java's MessageQueue polls. Here MessageQueue waits on
 Windows events (framework_queue.cpp), so the main thread's descriptors
 would never be polled. ALooper_forThread stays NULL (no thread has a Looper)
 until MessageQueue runs on a native Looper.
+
+## Libraries that keep data in their code and decrypt themselves (22 December 2026)
+
+Block Blast's protection library stopped with Scudo's "corrupted chunk header" on the owner's PC
+(beta 7), and its load line showed five system call sites and 651 `%fs` sites that could not be
+rewritten: numbers of encrypted bytes, not of code. **The working hypothesis**, not proven on the
+app itself (the file is only on the owner's PC): the loader rewrote chance matches inside encrypted
+data, and the library then decrypted damaged bytes. Nothing of the library's protection is bypassed
+or answered; it gets back the bytes its own file holds, as on Android.
+
+- **Data between code is left alone** (`elf_rewrite.hpp`). A site counts as data when it is outside
+  every function of `.eh_frame` and at least 3 of the 32 instructions on either side of it cannot
+  be in app code (port and privileged instructions, far transfers, `moffs`, odd `%fs` forms). In
+  4 MB of random bytes the old plan found 16 system calls and about 5,880 `%fs` sites, the new one
+  none. In 943 real x86-64 libraries it loses 2 sites, both canary reads in the NDK's copy of musl,
+  which no Android app loads. A load line says how many places were left:
+  `ANDRODOS_APP_NATIVE_DATA name ...`.
+- **Every change is recorded** and given back when the library asks `mprotect` for a writable page
+  of its executable segments; what is there when the page becomes executable is rewritten before it
+  runs (`ANDRODOS_APP_NATIVE_CODE name wrote its own code ...`). Writable and executable at once is
+  served one at a time, by the page faults; a page that writes itself, or changes 16 times, stays
+  both with the rewrites it has. Stubs go to new pages of the library's 256 KiB stub area, so a
+  library that rewrites itself without end runs out of it and gets ENOMEM.
+- **Limits.** A function decrypted alone in the middle of bytes that are still encrypted looks like
+  data and is not rewritten: its `%fs` reads go through the safety net, but a system call
+  instruction of its own would not be served. Code in anonymous memory is not covered here.
+- **Test:** `packed_code` in the app patterns fixture (`samples/art-apps/jni/packed.c`): random
+  bytes with 48 system call look-alikes around encrypted code; it sums its section, decrypts, runs,
+  encrypts again and runs from an executable-only mapping. Passed on Windows 2022 and
+  2025 (run 51175150876). Block Blast itself is still the owner's to try.
 
 ## M3 round 6: app libraries the app still holds open; the report at a native exit (merged at ece3cce)
 
@@ -1477,8 +1507,8 @@ the app uses. The window is an `ANativeWindow` over the activity's own Surface
 SurfaceView's; `surfaceChanged` with the same Surface keeps the window
 (`is_surface` in `ndk_windows.h`), so the app keeps its EGL surface.
 
-Not given: `AChoreographer_*` (a native game's loop waits in
-`eglSwapBuffers` or its Looper), and `AInputEvent_toJava` (not in the NDK's
+`AChoreographer_*` came later ("The rest of the NDK's system libraries"
+below). Not given: `AInputEvent_toJava` (not in the NDK's
 libandroid at API 35). Fixture: `samples/art-native-activity`, built by
 `scripts/native-activity-fixture.py` with the NDK's own `native_app_glue`, and
 played by `scripts/native-activity-windows-tests.py`.
@@ -1565,3 +1595,58 @@ works).
   log has `ANDRODOS_BIONIC_CALLER <library>+0x<offset>` for the callers, and the
   engine's crash lines name the app's library (`library=`).
 Checks `sysconf` and `socket_close` of `samples/art-apps`.
+
+## The rest of the NDK's system libraries
+
+YouTube ended while it started: its `libcronet` calls `ATrace_beginSection`,
+which was a loud stub. Its main library imports many more, and dlopen binds
+every import at once. Now every function of the NDK's `libandroid.so`,
+`libnativewindow.so`, `libjnigraphics.so`, `libmediandk.so`, `liblog.so` and
+`libsync.so` at API 35 has an entry, except the three groups named at the end.
+The measure is the original source: where a service or a device part does not
+exist here, the answer is the one Android gives without it, not a made up success.
+YouTube itself was not run with this.
+
+| Family | Source | What it does here |
+| --- | --- | --- |
+| `ATrace_*` | `ndk_android.cpp` | Nobody records a trace: disabled, and nothing more |
+| `AChoreographer_*` | `ndk_android.cpp` | 60 Hz ticks of `System.nanoTime`'s clock, on the asking thread's Looper; a frame timeline of one; the refresh rate callback once |
+| `AThermal_*`, `APerformanceHint_*`, `AStorageManager_*`, `ASharedMemory_*`, font, sync and helper functions | `ndk_android.cpp`, `ndk_log.cpp` | No thermal pressure, no hint session, no OBB mount; shared memory is a memory file |
+| `android_res_*`, `android_getaddrinfofornetwork`, `android_set*network` | `ndk_net.cpp` | DNS through Windows' resolver. The network `ConnectivityManager` reports (100) and "unspecified" are both the PC's; another is ENONET |
+| `AHardwareBuffer_*`, `HardwareBuffer` | `ndk_buffer.cpp` | Buffers for the processor in a memory file, sendable over a Unix socket. One for the GPU, the compositor, a sensor or the video encoder is not supported and `isSupported` says so |
+| `AFont*`, `ASystemFontIterator_*`, `AFontMatcher_*`, `AImageDecoder_*`, `AndroidBitmap_*` | `art/framework/windows/ndk_graphics.cpp` | The process's own minikin fonts and Skia codecs |
+| `ASurfaceTexture_*`, `ANativeWindow_toSurface` | `surface_texture.cpp` | The queue of the Java `SurfaceTexture` |
+| `AMediaFormat_*`, `AMediaCodec_*`, `AMediaExtractor_*`, `AMediaMuxer_*`, `AMediaDataSource_*`, every `AMEDIAFORMAT_KEY_*` | `mediacodec/jni/ndk_media.cpp` | The original NDK sources over the stack `android.media` uses, so the codecs are the same. Descriptors are the app's native ones. A codec that does not exist is null |
+| `AImageReader_*`, `AImage_*` | `ndk_image_reader.cpp` | A compositor queue whose frames come to the app, as `android.media.ImageReader`; RGBA, RGBX, RGB 888 and 565, YUV 420, JPEG and PRIVATE. `AImage_getHardwareBuffer` is a copy for the processor |
+| `ASurfaceControl_*`, `ASurfaceTransaction_*` | `ndk_surface_control.cpp` | See below |
+
+- **Surface controls.** The compositor has no layers under a window that an app
+  could give buffers to. `ASurfaceControl_createFromWindow` gives null, a
+  transaction is applied at once, and its callbacks come with statistics that
+  name no control. An import binds, so the library loads, but `dlsym` finds none
+  of these functions: Chromium and Flutter take their presence for a compositor
+  with layers, and draw into the window itself without them.
+- **DRM.** No scheme is supported: `AMediaDrm_createByUUID` and
+  `AMediaCrypto_new` give null, `AMediaDrm_isCryptoSchemeSupported` false.
+- **URLs.** `AMediaExtractor_setDataSource` takes http URLs only on Android too
+  (a file goes by its descriptor); here the HTTP service has no native binder,
+  so it answers AMEDIA_ERROR_UNSUPPORTED, as `MediaExtractor` does for a URL.
+- **Data imports** (`AMEDIAFORMAT_KEY_*`) bind to the module's own variables.
+
+Not given: `AHardwareBuffer_getNativeHandle` and the parcel functions of
+`AHardwareBuffer` and `ANativeWindow` (they need `libbinder_ndk.so`), and what
+is not in the NDK at API 35 (`AMediaCodecStore_*`, `AMediaCodecInfo_*`,
+`AInputReceiver_*`, `ADisplayLuts_*`). Gaps of those given: a network that Java
+binds the process to is not what `android_getprocnetwork` reads, DNS queries of
+type HTTPS (65) fail with SERVFAIL, and `AMediaMuxer_append` gives null.
+
+`libaaudio.so`, `libcamera2ndk.so`, `libbinder_ndk.so` and `libneuralnetworks.so`
+are absent: `dlopen` says so, and a library linked with one loads with loud
+stubs for what it imports from it.
+
+Checks `ndk_*` of `samples/art-apps` (`jni/ndk*.c`, `ndk_layers.cpp`), which
+`scripts/apps-windows-tests.py` requires: every family is called, a WAV file is
+decoded through a descriptor and through the app's own data source, and a VP8
+frame goes into a WebM file, out of it and through the decoder into an image
+reader. WhatsApp's 87 native libraries import nothing the engine lacks but
+weak hooks of their own.

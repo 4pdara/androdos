@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using AndroDos.Core;
@@ -28,6 +29,7 @@ public partial class SettingsView : UserControl
     public event Action<GraphicsPreference>? GraphicsChanged;
     public event Action<bool>? AutoUpdatesChanged;
     public event Action<bool>? MicroGChanged;
+    public event Action<bool>? GoogleChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
     public event Action? ReleaseNotesRequested;
@@ -108,6 +110,9 @@ public partial class SettingsView : UserControl
 
             MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
             MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? $"פעיל, גרסה {Core.MicroG.Version}." : "כבוי. לא הורד דבר.";
+            GooglePanel.Visibility = library.Google.Offered ? Visibility.Visible : Visibility.Collapsed;
+            GoogleSwitch.IsChecked = library.Settings.Google && library.Google.Installed;
+            GoogleStatusText.Text = GoogleSwitch.IsChecked == true ? "פעיל." : "כבוי.";
 
             CompatListSwitch.IsChecked = prefs.CompatibilityListEnabled;
             var compat = new CompatCache(library.Paths);
@@ -132,6 +137,9 @@ public partial class SettingsView : UserControl
     {
         TextBoxHelper.SetIsError(EnginePathBox, true);
         EngineErrorText.Text = message;
+        // The field and the button that fixes it say what is wrong.
+        AutomationProperties.SetHelpText(EnginePathBox, EnginePathBox.Text.Length > 0 ? message : TextBoxHelper.GetPlaceholder(EnginePathBox) + ". " + message);
+        AutomationProperties.SetHelpText(ChooseEngineButton, message);
         EngineErrorPanel.Visibility = Visibility.Visible;
     }
 
@@ -139,6 +147,8 @@ public partial class SettingsView : UserControl
     {
         TextBoxHelper.SetIsError(EnginePathBox, false);
         EngineErrorText.Text = string.Empty;
+        EnginePathBox.ClearValue(AutomationProperties.HelpTextProperty);
+        ChooseEngineButton.ClearValue(AutomationProperties.HelpTextProperty);
         EngineErrorPanel.Visibility = Visibility.Collapsed;
     }
 
@@ -231,14 +241,21 @@ public partial class SettingsView : UserControl
         if (!syncing) MicroGChanged?.Invoke(MicroGSwitch.IsChecked == true);
     }
 
+    private void GoogleSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!syncing) GoogleChanged?.Invoke(GoogleSwitch.IsChecked == true);
+    }
+    public void ShowGoogleStatus(string text) => GoogleStatusText.Text = text;
+
     public bool MicroGSwitchRendered => MicroGSwitch.IsVisible;
     public bool MicroGSwitchOn => MicroGSwitch.IsChecked == true;
     public void BringMicroGIntoView() => MicroGLabel.BringIntoView(new Rect(0, -60, 10, 260));
-    public void ShowMicroGStatus(string text) => MicroGStatusText.Text = text;
+    public void ShowMicroGProgress(double part) => Announcer.Progress(MicroGStatusText, $"מוריד את microG… {part:P0}", part);
 
     private void InstallUpdate_Click(object sender, RoutedEventArgs e) => UpdateInstallRequested?.Invoke();
 
     public bool UpdateOfferRendered => UpdateOfferPanel.IsVisible && InstallUpdateButton.IsVisible;
+    public void FocusUpdate() { BringUpdatesIntoView(); InstallUpdateButton.Focus(); }
     public void BringUpdatesIntoView() => UpdateOfferPanel.BringIntoView(new Rect(0, -90, 10, 330));
 
     public void ShowUpdateOffer(UpdateOffer? offer)
@@ -255,6 +272,7 @@ public partial class SettingsView : UserControl
 
     public void ShowUpdateStatus(string text)
     {
+        Announcer.EndProgress(UpdateStatusText);
         UpdateStatusText.Text = text;
         UpdateStatusText.Visibility = Visibility.Visible;
     }
@@ -265,7 +283,8 @@ public partial class SettingsView : UserControl
         CheckUpdatesButton.IsEnabled = false;
         UpdateProgress.Visibility = Visibility.Visible;
         UpdateProgress.Value = part;
-        ShowUpdateStatus($"מוריד את העדכון… {part:P0}");
+        UpdateStatusText.Visibility = Visibility.Visible;
+        Announcer.Progress(UpdateStatusText, $"מוריד את העדכון… {part:P0}", part);
     }
 
     private void ExportDiagnostics_Click(object sender, RoutedEventArgs e) => ExportDiagnosticsRequested?.Invoke();

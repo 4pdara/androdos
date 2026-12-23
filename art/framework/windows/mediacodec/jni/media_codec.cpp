@@ -25,8 +25,10 @@
 // slice height and crop in the output format), or rendered to an output
 // Surface (SurfaceRenderer: the compositor queue of a SurfaceView or window,
 // at the picture's presentation time).
-// Not served here: encoders and input surfaces (no encoder components are
-// linked), crypto and descramblers (no DRM/CAS HAL), the block model
+// Encoders are not Codec2 components here but host ones (encoder/host_encoder.h:
+// AAC, and H.264 through Windows' own encoder), with byte buffers or, for
+// pictures, an input Surface; MediaCodec::Host keeps their slots and states.
+// Not served here: crypto and descramblers (no DRM/CAS HAL), the block model
 // (queueBuffer/queueLinearBlock), tunnelling, vendor parameters, codec
 // resources.
 #include <media/stagefright/MediaCodec.h>
@@ -40,6 +42,7 @@
 #include <media/hardware/VideoAPI.h>
 #include "video_output.h"
 #include "host_surface.h"
+#include "encoder/host_encoder.h"
 #include <libyuv.h>
 #include <utils/Timers.h>
 #include <thread>
@@ -66,6 +69,8 @@
 
 extern "C" void AndroDosMediaHostInit();
 extern "C" void AndroDosMediaWaitUntil(int64_t monotonicNs);   // media_host.cpp
+extern "C" int androidSetThreadPriority(pid_t tid, int priority);   // media_host.cpp
+extern "C" void AndroDosMediaCpuTimes(int64_t* idleUs, int64_t* processUs);   // media_host.cpp
 
 namespace android {
 
@@ -132,13 +137,20 @@ public:
     // The client's decision for each picture (NuPlayer's renderer renders a
     // picture with its presentation time or drops it as too late), the
     // first 64 of the codec: when, and for a rendered one how far ahead of
-    // its presentation time (negative: late). For the media tests.
+    // its presentation time (negative: late). For the media tests, with the
+    // processors' idle time and this process's processor time so far: over a
+    // gap between two pictures they tell threads that waited for something
+    // (idle grows by the gap on every processor) from threads that had no
+    // processor (it does not).
     void note(int64_t ptsUs, bool rendered, int64_t presentNs) {
         if (mNotes.fetch_add(1) >= 64) return;
         const int64_t nowNs = systemTime(SYSTEM_TIME_MONOTONIC);
-        std::fprintf(stderr, "ANDRODOS_VIDEO_FRAME codec=%s pts_us=%lld render=%d at_us=%lld ahead_us=%lld\n", mCodec.c_str(),
+        int64_t idleUs = -1, processUs = -1;
+        AndroDosMediaCpuTimes(&idleUs, &processUs);
+        std::fprintf(stderr, "ANDRODOS_VIDEO_FRAME codec=%s pts_us=%lld render=%d at_us=%lld ahead_us=%lld idle_us=%lld cpu_us=%lld\n", mCodec.c_str(),
                      static_cast<long long>(ptsUs), rendered ? 1 : 0, static_cast<long long>(nowNs / 1000),
-                     rendered && presentNs > 0 ? static_cast<long long>((presentNs - nowNs) / 1000) : 0LL);
+                     rendered && presentNs > 0 ? static_cast<long long>((presentNs - nowNs) / 1000) : 0LL,
+                     static_cast<long long>(idleUs), static_cast<long long>(processUs));
         std::fflush(stderr);
     }
 
@@ -153,6 +165,8 @@ private:
         JNIEnv* env = nullptr;
         JavaVMAttachArgs args{JNI_VERSION_1_4, const_cast<char*>("media-render"), nullptr};
         const bool attached = vm && vm->AttachCurrentThreadAsDaemon(&env, &args) == JNI_OK;
+        // SurfaceFlinger's main thread, whose part this is, runs so.
+        androidSetThreadPriority(0, ANDROID_PRIORITY_URGENT_DISPLAY);
         for (;;) {
             Job job;
             {
@@ -251,7 +265,7 @@ private:
     std::atomic<int> mNotes{0};
 };
 
-struct MediaCodec::Host : public C2Component::Listener, public std::enable_shared_from_this<MediaCodec::Host> {
+struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Client, public std::enable_shared_from_this<MediaCodec::Host> {
     enum State { CREATED, CONFIGURED, STARTED, RELEASED };
     struct Output {
         sp<MediaCodecBuffer> buffer;
@@ -310,8 +324,73 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
     sp<HostSurfaceProducer> surface;
     bool imageLogged = false;
     // What went through the codec (one line at release, for the media tests).
-    struct Stats { uint64_t inputs = 0, inputEos = 0, outputs = 0, outputEos = 0, rendered = 0, released = 0; } stats;
+    struct Stats { uint64_t inputs = 0, inputEos = 0, outputs = 0, outputEos = 0, rendered = 0, released = 0;
+                   int64_t blockMaxUs = 0, blockUs = 0, workMaxUs = 0; } stats;   // input blocks made; a work from queue to done
+    std::map<uint64_t, std::chrono::steady_clock::time_point> queuedAt;
     std::shared_ptr<SurfaceRenderer> renderer;
+    // An encoder (then there is no component). Its calls are made without the lock.
+    std::unique_ptr<HostEncoder> encoder;
+
+    // HostEncoder::Client.
+    void onEncoderFormat(const sp<AMessage>& format, const std::vector<uint8_t>& config) override {
+        std::vector<sp<AMessage>> notifications;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            if (state != STARTED) return;
+            outputFormat = format;
+            if (callback) {
+                sp<AMessage> message = callback->dup();
+                message->setInt32("callbackID", CB_OUTPUT_FORMAT_CHANGED);
+                message->setMessage("format", format);
+                notifications.push_back(message);
+            } else {
+                ready.push_back({true, 0, format});
+            }
+            addOutput(config.data(), config.size(), 0, BUFFER_FLAG_CODECCONFIG, &notifications);
+            changed.notify_all();
+        }
+        for (auto& message : notifications) message->post();
+    }
+    void onEncoderOutput(const uint8_t* data, size_t size, int64_t timeUs, uint32_t flags) override {
+        std::vector<sp<AMessage>> notifications;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            if (state != STARTED) return;
+            addOutput(data, size, timeUs, flags, &notifications);
+            changed.notify_all();
+        }
+        for (auto& message : notifications) message->post();
+    }
+    void onEncoderConsumed(int slot) override {
+        std::vector<sp<AMessage>> notifications;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            releaseInput(static_cast<size_t>(slot), &notifications);
+            changed.notify_all();
+        }
+        for (auto& message : notifications) message->post();
+    }
+    void onEncoderError() override {
+        sp<AMessage> notification;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            stickyError = UNKNOWN_ERROR;
+            notification = errorMessage(UNKNOWN_ERROR);
+            changed.notify_all();
+        }
+        if (notification) notification->post();
+    }
+    bool encoderHasRoom() override {
+        std::lock_guard<std::mutex> guard(lock);
+        size_t used = 0;
+        for (const Output& output : outputs) used += output.used ? 1 : 0;
+        return used < 64;
+    }
+    // For the client's first buffers (under the lock).
+    void giveInputs(std::vector<sp<AMessage>>* notifications) {
+        if (encoder && encoder->hasInputSurface()) return;
+        for (size_t i = 0; i < inputs.size(); ++i) releaseInput(i, notifications);
+    }
 
     // C2Component::Listener (component threads).
     void onWorkDone_nb(std::weak_ptr<C2Component>, std::list<std::unique_ptr<C2Work>> works) override {
@@ -523,6 +602,10 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
 
     void handleWork(C2Work& work, std::vector<sp<AMessage>>* notifications) {
         const uint64_t index = work.input.ordinal.frameIndex.peeku();
+        if (auto queued = queuedAt.find(index); queued != queuedAt.end()) {
+            stats.workMaxUs = std::max(stats.workMaxUs, elapsed(queued->second));
+            queuedAt.erase(queued);
+        }
         auto found = inFlight.find(index);
         if (found != inFlight.end()) {
             if (found->second >= 0) releaseInput(static_cast<size_t>(found->second), notifications);
@@ -615,6 +698,7 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
         work->input.ordinal.timestamp = static_cast<uint64_t>(timeUs);
         work->input.ordinal.frameIndex = frameIndex;
         work->input.ordinal.customOrdinal = static_cast<uint64_t>(timeUs);
+        const auto begun = std::chrono::steady_clock::now();
         if (size) {
             std::shared_ptr<C2LinearBlock> block;
             c2_status_t err = pool->fetchLinearBlock(static_cast<uint32_t>(size), {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE}, &block);
@@ -624,14 +708,19 @@ struct MediaCodec::Host : public C2Component::Listener, public std::enable_share
             std::memcpy(view.data(), data, size);
             work->input.buffers.push_back(C2Buffer::CreateLinearBuffer(block->share(0, static_cast<uint32_t>(size), C2Fence())));
         }
+        const int64_t blockUs = elapsed(begun);
+        stats.blockUs += blockUs;
+        stats.blockMaxUs = std::max(stats.blockMaxUs, blockUs);
         work->worklets.emplace_back(new C2Worklet);
         inFlight[frameIndex] = slot;
+        queuedAt[frameIndex] = std::chrono::steady_clock::now();
         ++frameIndex;
         std::list<std::unique_ptr<C2Work>> items;
         items.push_back(std::move(work));
         const c2_status_t err = component->queue_nb(&items);
         if (err != C2_OK) {
             inFlight.erase(frameIndex - 1);
+            queuedAt.erase(frameIndex - 1);
             return err == C2_BAD_STATE ? INVALID_OPERATION : UNKNOWN_ERROR;
         }
         if (flags & BUFFER_FLAG_EOS) inputEnded = true;
@@ -651,6 +740,7 @@ MediaCodec::~MediaCodec() {
     if (mHost && mHost->component && mHost->state != Host::RELEASED) {
         mHost->component->release();
     }
+    if (mHost && mHost->encoder) mHost->encoder->release();
 }
 
 void MediaCodec::onMessageReceived(const sp<AMessage>&) {}
@@ -658,6 +748,19 @@ void MediaCodec::onMessageReceived(const sp<AMessage>&) {}
 sp<MediaCodec> MediaCodec::CreateByComponentName(const sp<ALooper>&, const AString& name, status_t* err, pid_t, uid_t) {
     status_t status = NAME_NOT_FOUND;
     sp<MediaCodec> codec;
+    if (std::unique_ptr<HostEncoder> encoder = CreateHostEncoder(name.c_str())) {
+        codec = new MediaCodec();
+        codec->mHost = std::make_unique<Host>();
+        for (const HostEncoderInfo& info : HostEncoders()) {
+            if (name != info.name && name != info.alias) continue;
+            codec->mHost->name = info.name;
+            codec->mHost->mediaType = info.mediaType;
+            codec->mHost->video = info.video;
+        }
+        codec->mHost->encoder = std::move(encoder);
+        if (err) *err = OK;
+        return codec;
+    }
     for (const auto& traits : ComponentList()) {
         bool match = traits->name == name.c_str();
         for (const auto& alias : traits->aliases) match = match || alias == name.c_str();
@@ -692,6 +795,12 @@ sp<MediaCodec> MediaCodec::CreateByType(const sp<ALooper>& looper, const AString
 
 sp<MediaCodec> MediaCodec::CreateByType(const sp<ALooper>& looper, const AString& mime, bool encoder, status_t* err, pid_t pid,
                                         uid_t uid, sp<AMessage>) {
+    if (encoder) {
+        for (const HostEncoderInfo& info : HostEncoders()) {
+            if (strcasecmp(info.mediaType, mime.c_str())) continue;
+            if (sp<MediaCodec> codec = CreateByComponentName(looper, AString(info.name), err, pid, uid)) return codec;
+        }
+    }
     // MediaCodecList::findMatchingCodecs's order: the components by rank.
     for (const auto& traits : ComponentList()) {
         const bool isEncoder = traits->kind == C2Component::KIND_ENCODER;
@@ -703,7 +812,10 @@ sp<MediaCodec> MediaCodec::CreateByType(const sp<ALooper>& looper, const AString
     return nullptr;
 }
 
-sp<PersistentSurface> MediaCodec::CreatePersistentInputSurface() { return nullptr; }
+sp<PersistentSurface> MediaCodec::CreatePersistentInputSurface() {
+    sp<IGraphicBufferProducer> input = CreatePersistentEncoderInput();
+    return input != nullptr ? sp<PersistentSurface>(new PersistentSurface(input)) : nullptr;
+}
 
 status_t MediaCodec::getGloballyAvailableResources(std::vector<GlobalResourceInfo>&) { return INVALID_OPERATION; }
 
@@ -718,8 +830,27 @@ status_t MediaCodec::configure(const sp<AMessage>& format, const sp<Surface>& na
     std::lock_guard<std::mutex> guard(host.lock);
     if (host.state != Host::CREATED) return INVALID_OPERATION;
     if (crypto || descrambler) return ERROR_UNSUPPORTED;           // no DRM or CAS HAL
-    if (flags & (CONFIGURE_FLAG_ENCODE | CONFIGURE_FLAG_USE_BLOCK_MODEL)) return ERROR_UNSUPPORTED;
+    if (flags & CONFIGURE_FLAG_USE_BLOCK_MODEL) return ERROR_UNSUPPORTED;
     if (!format) return BAD_VALUE;
+    if (host.encoder) {
+        if (!(flags & CONFIGURE_FLAG_ENCODE) || nativeWindow != nullptr) return BAD_VALUE;
+        HostEncoder::Setup setup;
+        const status_t result = host.encoder->configure(format, &setup);  // it has no client yet: no call comes back
+        if (result != OK) return result;
+        host.inputFormat = setup.inputFormat;
+        host.outputFormat = setup.outputFormat;
+        host.pendingFormat.clear();
+        host.inputs.clear();
+        host.inputWithClient.assign(kInputSlots, false);
+        for (size_t i = 0; i < kInputSlots; ++i) {
+            sp<MediaCodecBuffer> buffer = new MediaCodecBuffer(host.inputFormat, new ABuffer(setup.inputSize));
+            if (setup.image != nullptr) buffer->meta()->setBuffer("image-data", setup.image);
+            host.inputs.push_back(buffer);
+        }
+        host.state = Host::CONFIGURED;
+        return OK;
+    }
+    if (flags & CONFIGURE_FLAG_ENCODE) return ERROR_UNSUPPORTED;
     AString mime;
     if (format->findString(KEY_MIME, &mime) && strcasecmp(mime.c_str(), host.mediaType.c_str())) {
         ALOGW("%s configured for %s", host.name.c_str(), mime.c_str());
@@ -805,8 +936,20 @@ status_t MediaCodec::setCallback(const sp<AMessage>& callback) {
 
 status_t MediaCodec::setOnFrameRenderedNotification(const sp<AMessage>&) { return OK; }
 status_t MediaCodec::setOnFirstTunnelFrameReadyNotification(const sp<AMessage>&) { return OK; }
-status_t MediaCodec::createInputSurface(sp<IGraphicBufferProducer>*) { return ERROR_UNSUPPORTED; }
-status_t MediaCodec::setInputSurface(const sp<PersistentSurface>&) { return ERROR_UNSUPPORTED; }
+// An encoder's pictures from a Surface, between configure and start.
+status_t MediaCodec::createInputSurface(sp<IGraphicBufferProducer>* producer) {
+    if (!mHost) return NO_INIT;
+    if (!mHost->encoder) return INVALID_OPERATION;
+    std::lock_guard<std::mutex> guard(mHost->lock);
+    return mHost->state == Host::CONFIGURED ? mHost->encoder->createInputSurface(producer) : static_cast<status_t>(INVALID_OPERATION);
+}
+status_t MediaCodec::setInputSurface(const sp<PersistentSurface>& surface) {
+    if (!mHost) return NO_INIT;
+    if (!mHost->encoder) return INVALID_OPERATION;
+    if (surface == nullptr) return BAD_VALUE;
+    std::lock_guard<std::mutex> guard(mHost->lock);
+    return mHost->state == Host::CONFIGURED ? mHost->encoder->setInputSurface(surface->getBufferProducer()) : static_cast<status_t>(INVALID_OPERATION);
+}
 
 status_t MediaCodec::start() {
     if (!mHost) return NO_INIT;
@@ -816,11 +959,14 @@ status_t MediaCodec::start() {
         std::lock_guard<std::mutex> guard(host.lock);
         if (host.state == Host::STARTED && host.resumePending) {
             host.resumePending = false;
-            for (size_t i = 0; i < host.inputs.size(); ++i) host.releaseInput(i, &notifications);
+            host.giveInputs(&notifications);
             goto post;
         }
         if (host.state != Host::CONFIGURED) return INVALID_OPERATION;
-        if (host.component->start() != C2_OK) return UNKNOWN_ERROR;
+        if (host.encoder) {
+            const status_t started = host.encoder->start(&host);  // its thread's first call waits for the lock
+            if (started != OK) return started;
+        } else if (host.component->start() != C2_OK) return UNKNOWN_ERROR;
         host.state = Host::STARTED;
         host.stickyError = OK;
         host.inputEnded = false;
@@ -833,7 +979,7 @@ status_t MediaCodec::start() {
             status_t err = host.queueWork(-1, buffer->data(), buffer->size(), 0, BUFFER_FLAG_CODECCONFIG);
             if (err != OK) return err;
         }
-        for (size_t i = 0; i < host.inputs.size(); ++i) host.releaseInput(i, &notifications);
+        host.giveInputs(&notifications);
     }
 post:
     for (auto& message : notifications) message->post();
@@ -849,9 +995,11 @@ status_t MediaCodec::stop() {
     host.state = Host::CREATED;
     host.resumePending = false;
     guard.unlock();
-    if (started) host.component->stop();
+    if (host.encoder) host.encoder->stop();
+    else if (started) host.component->stop();
     guard.lock();
     host.inFlight.clear();
+    host.queuedAt.clear();
     host.ready.clear();
     host.freeInputs.clear();
     host.changed.notify_all();
@@ -878,14 +1026,20 @@ status_t MediaCodec::release() {
     const bool started = host.state == Host::STARTED;
     host.state = Host::RELEASED;
     guard.unlock();
-    if (started) host.component->stop();
-    host.component->release();
+    if (host.encoder) {
+        host.encoder->release();
+    } else {
+        if (started) host.component->stop();
+        host.component->release();
+    }
     host.renderer.reset();   // renders what was queued, then reports
     guard.lock();
-    std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_STATS codec=%s inputs=%llu input_eos=%llu outputs=%llu output_eos=%llu rendered=%llu released=%llu\n",
+    std::fprintf(stderr, "ANDRODOS_MEDIA_CODEC_STATS codec=%s inputs=%llu input_eos=%llu outputs=%llu output_eos=%llu rendered=%llu released=%llu "
+                 "block_us=%lld block_max_us=%lld work_max_us=%lld\n",
                  host.name.c_str(), (unsigned long long)host.stats.inputs, (unsigned long long)host.stats.inputEos,
                  (unsigned long long)host.stats.outputs, (unsigned long long)host.stats.outputEos, (unsigned long long)host.stats.rendered,
-                 (unsigned long long)host.stats.released);
+                 (unsigned long long)host.stats.released, (long long)host.stats.blockUs, (long long)host.stats.blockMaxUs,
+                 (long long)host.stats.workMaxUs);
     std::fflush(stderr);
     host.changed.notify_all();
     return OK;
@@ -904,9 +1058,11 @@ status_t MediaCodec::flush() {
     if (host.state != Host::STARTED) return INVALID_OPERATION;
     guard.unlock();
     std::list<std::unique_ptr<C2Work>> flushed;
-    host.component->flush_sm(C2Component::FLUSH_COMPONENT, &flushed);
+    if (host.encoder) host.encoder->flush();
+    else host.component->flush_sm(C2Component::FLUSH_COMPONENT, &flushed);
     guard.lock();
     host.inFlight.clear();
+    host.queuedAt.clear();
     host.ready.clear();
     for (auto& output : host.outputs) output = Host::Output();
     host.freeInputs.clear();
@@ -914,7 +1070,7 @@ status_t MediaCodec::flush() {
     host.formatAnnounced = true;   // the format stays; MediaCodec does not announce it again after a flush
     std::fill(host.inputWithClient.begin(), host.inputWithClient.end(), false);
     if (!host.callback) {
-        for (size_t i = 0; i < host.inputs.size(); ++i) host.freeInputs.push_back(i);
+        for (size_t i = 0; i < host.inputs.size() && !(host.encoder && host.encoder->hasInputSurface()); ++i) host.freeInputs.push_back(i);
     } else {
         // Asynchronous mode resumes with start() (MediaCodec.flush's
         // contract); the component keeps running.
@@ -946,6 +1102,18 @@ status_t MediaCodec::queueInputBuffer(size_t index, size_t offset, size_t size, 
         return OK;
     }
     host.inputWithClient[index] = false;
+    if (host.encoder) {
+        ++host.stats.inputs;
+        if (flags & BUFFER_FLAG_EOS) {
+            host.inputEnded = true;
+            ++host.stats.inputEos;
+        }
+        const sp<MediaCodecBuffer> kept = buffer;
+        guard.unlock();
+        const status_t queued = host.encoder->queue(static_cast<int>(index), kept->base() + offset, size, presentationTimeUs, flags);
+        if (queued != OK && errorDetailMsg) *errorDetailMsg = "the encoder refused the input";
+        return queued;
+    }
     status_t err = host.queueWork(static_cast<ssize_t>(index), buffer->base() + offset, size, presentationTimeUs, flags, &notifications);
     if (err != OK) {
         host.inputWithClient[index] = true;
@@ -961,6 +1129,9 @@ status_t MediaCodec::queueInputBuffers(size_t index, size_t offset, size_t size,
     // Large audio frames: several access units in one buffer, each queued as
     // its own work here (the components of this milestone take one each).
     if (!infos || infos->value.empty()) return BAD_VALUE;
+    if (mHost && mHost->encoder) {  // sound that follows: one buffer of it, at the first one's time
+        return queueInputBuffer(index, offset, size, infos->value.front().mTimestamp, infos->value.back().mFlags, error);
+    }
     size_t at = offset;
     status_t err = OK;
     for (size_t i = 0; i < infos->value.size() && err == OK; ++i) {
@@ -1122,7 +1293,16 @@ status_t MediaCodec::releaseOutputBuffer(size_t index) {
     return OK;
 }
 
-status_t MediaCodec::signalEndOfInputStream() { return INVALID_OPERATION; }   // only with an input surface
+// Only with an input surface.
+status_t MediaCodec::signalEndOfInputStream() {
+    if (!mHost || !mHost->encoder) return INVALID_OPERATION;
+    {
+        std::lock_guard<std::mutex> guard(mHost->lock);
+        if (mHost->state != Host::STARTED) return INVALID_OPERATION;
+        if (mHost->encoder->hasInputSurface()) ++mHost->stats.inputEos;
+    }
+    return mHost->encoder->signalEndOfInputStream();
+}
 
 status_t MediaCodec::getOutputFormat(sp<AMessage>* format) const {
     if (!mHost) return NO_INIT;
@@ -1230,7 +1410,12 @@ status_t MediaCodec::setSurface(const sp<Surface>& surface) {
     return OK;
 }
 status_t MediaCodec::detachOutputSurface() { return ERROR_UNSUPPORTED; }
-status_t MediaCodec::requestIDRFrame() { return ERROR_UNSUPPORTED; }
+status_t MediaCodec::requestIDRFrame() {
+    if (!mHost || !mHost->encoder) return ERROR_UNSUPPORTED;
+    sp<AMessage> parameters = new AMessage;
+    parameters->setInt32(PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+    return mHost->encoder->setParameters(parameters);
+}
 void MediaCodec::requestActivityNotification(const sp<AMessage>&) {}
 
 status_t MediaCodec::getName(AString* componentName) const {
@@ -1258,7 +1443,7 @@ status_t MediaCodec::getMetrics(mediametrics_handle_t& reply) {
         item->setCString("android.media.mediacodec.mode", mHost->video ? "video" : "audio");
         if (mHost->video && mHost->width) item->setInt32("android.media.mediacodec.width", static_cast<int32_t>(mHost->width));
         if (mHost->video && mHost->height) item->setInt32("android.media.mediacodec.height", static_cast<int32_t>(mHost->height));
-        item->setInt32("android.media.mediacodec.encoder", 0);
+        item->setInt32("android.media.mediacodec.encoder", mHost->encoder ? 1 : 0);
         item->setInt32("android.media.mediacodec.secure", 0);
         if (mHost->sampleRate) item->setInt32("android.media.mediacodec.sampleRate", static_cast<int32_t>(mHost->sampleRate));
         if (mHost->channelCount) item->setInt32("android.media.mediacodec.channelCount", static_cast<int32_t>(mHost->channelCount));
@@ -1268,7 +1453,14 @@ status_t MediaCodec::getMetrics(mediametrics_handle_t& reply) {
     return OK;
 }
 
-status_t MediaCodec::setParameters(const sp<AMessage>&) {
+status_t MediaCodec::setParameters(const sp<AMessage>& parameters) {
+    if (mHost && mHost->encoder && parameters != nullptr) {
+        {
+            std::lock_guard<std::mutex> guard(mHost->lock);
+            if (mHost->state != Host::STARTED && mHost->state != Host::CONFIGURED) return INVALID_OPERATION;
+        }
+        return mHost->encoder->setParameters(parameters);
+    }
     // Audio decoders take no run-time parameters the app may set here
     // (vendor parameters are not served).
     return OK;

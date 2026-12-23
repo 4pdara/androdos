@@ -5,21 +5,37 @@ import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.accounts.AuthenticatorDescription;
 import android.accounts.IAccountManager;
+import android.accounts.IAccountManagerResponse;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Host side of {@code IAccountManager} ({@code account}), which
  * {@link AccountManager} needs (without it {@code AccountManager.get} has a
  * null service: Wikipedia stopped in its notification receiver, matrix run
- * 49233299806). AndroDos has no accounts and no authenticators yet (Google
- * accounts need Play services, M4), so the answers are AccountManagerService's
- * for such a device: no accounts of any type, no authenticator types, an
- * explicit add refused (no authenticator owns the type).
+ * 49233299806). Without a system app that authenticates accounts the
+ * answers are AccountManagerService's for such a device: no accounts of any
+ * type, no authenticator types, an explicit add refused, a request to an
+ * authenticator answered with "bind failure".
+ *
+ * <p>With system apps that have processes of their own
+ * (art/framework/SYSTEM-APPS.md "Accounts") the accounts of a type live in the
+ * process of the package that authenticates it ({@link HostAccounts}): this
+ * service sends each call there, and puts together what several answer. Who
+ * asks is for that process to know, from the engine.
  */
 final class HostAccountManager extends IAccountManager.Default {
     static final String DESCRIPTOR = "android.accounts.IAccountManager";
@@ -27,12 +43,132 @@ final class HostAccountManager extends IAccountManager.Default {
     private final Binder binder = new Binder(DESCRIPTOR);
 
     HostAccountManager() {
-        binder.attachInterface(this, DESCRIPTOR);
+        binder.attachInterface((IAccountManager) Proxy.newProxyInstance(HostAccountManager.class.getClassLoader(),
+                new Class<?>[] {IAccountManager.class}, new InvocationHandler() {
+                    @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+                        if ("asBinder".equals(method.getName())) {
+                            return binder;
+                        }
+                        // A question of this process's, whoever it is answering now.
+                        long identity = Binder.clearCallingIdentity();
+                        try {
+                            return route(method, args);
+                        } catch (InvocationTargetException e) {
+                            throw e.getCause();
+                        } finally {
+                            Binder.restoreCallingIdentity(identity);
+                        }
+                    }
+                }), DESCRIPTOR);
     }
 
     @Override
     public IBinder asBinder() {
         return binder;
+    }
+
+    /** The account service of a type's process: this one's own accounts, or another's. */
+    private static IAccountManager owner(HostAccounts.Type type) {
+        return !type.owner.remote() ? HostAccounts.own() : IAccountManager.Stub.asInterface(HostPeer.accounts(type.owner));
+    }
+
+    /** One of each process that authenticates (or, of one type, its). */
+    private static List<IAccountManager> owners(String type) {
+        Map<Integer, IAccountManager> found = new LinkedHashMap<>();
+        for (HostAccounts.Type t : HostAccounts.types().values()) {
+            if ((type == null || type.equals(t.description.type)) && !found.containsKey(t.owner.user)) {
+                IAccountManager owner = owner(t);
+                if (owner != null) {
+                    found.put(t.owner.user, owner);
+                }
+            }
+        }
+        return new ArrayList<>(found.values());
+    }
+
+    /** Which argument is the account type, of the methods that take no Account. */
+    private static int typeArgument(String method) {
+        switch (method) {
+            case "getAccountsByTypeForPackage":
+            case "getAccountsAsUser":
+            case "invalidateAuthToken":
+                return 0;
+            case "getAccountByTypeAndFeatures":
+            case "getAccountsByFeatures":
+            case "addAccount":
+            case "addAccountAsUser":
+            case "editProperties":
+            case "getAuthTokenLabel":
+            case "startAddAccountSession":
+            case "getAccountsAndVisibilityForPackage":
+                return 1;
+            default:
+                return -1;
+        }
+    }
+
+    private Object route(Method method, Object[] args) throws Throwable {
+        String name = method.getName();
+        String type = null;
+        for (Object arg : args == null ? new Object[0] : args) {
+            if (arg instanceof Account) {
+                type = ((Account) arg).type;
+                break;
+            }
+        }
+        int at = typeArgument(name);
+        if (type == null && at >= 0) {
+            type = (String) args[at];
+        }
+        if ("getAuthenticatorTypes".equals(name)) {
+            return descriptions();
+        }
+        List<IAccountManager> owners = owners(type);
+        if (method.getReturnType() == Account[].class) {
+            List<Account> all = new ArrayList<>();
+            for (IAccountManager owner : owners) {
+                all.addAll(Arrays.asList((Account[]) method.invoke(owner, args)));
+            }
+            HostLog.record("account." + name + " " + type + " -> " + all.size());
+            return all.toArray(new Account[0]);
+        }
+        if ("getAccountsAndVisibilityForPackage".equals(name)) {
+            Map<Object, Object> all = new HashMap<>();
+            for (IAccountManager owner : owners) {
+                all.putAll((Map<?, ?>) method.invoke(owner, args));
+            }
+            return all;
+        }
+        if (name.endsWith("AccountListener")) {
+            for (IAccountManager owner : owners) {
+                method.invoke(owner, args);
+            }
+            return null;
+        }
+        HostLog.record("account." + name + " " + type);
+        if (type != null && !owners.isEmpty()) {
+            return method.invoke(owners.get(0), args);
+        }
+        if (args != null && args.length > 0 && args[0] instanceof IAccountManagerResponse) {
+            IAccountManagerResponse response = (IAccountManagerResponse) args[0];
+            if ("getAccountsByFeatures".equals(name)) {
+                Bundle none = new Bundle();
+                none.putParcelableArray(AccountManager.KEY_ACCOUNTS, new Account[0]);
+                response.onResult(none);
+            } else {
+                response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
+            }
+            return null;
+        }
+        return method.invoke(this, args);
+    }
+
+    static AuthenticatorDescription[] descriptions() {
+        List<AuthenticatorDescription> all = new ArrayList<>();
+        for (HostAccounts.Type type : HostAccounts.types().values()) {
+            all.add(type.description);
+        }
+        return all.toArray(new AuthenticatorDescription[0]);
     }
 
     @Override

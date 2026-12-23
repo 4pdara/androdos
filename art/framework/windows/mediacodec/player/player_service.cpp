@@ -47,6 +47,7 @@
 extern "C" void AndroDosMediaHostInit();
 extern "C" JavaVM* AndroDosMediaJavaVm();   // jni/media_jni.cpp (null in the reference tool)
 #ifdef _WIN32
+#include "../../timer_resolution.h"
 extern "C" int AndroDosMediaGuestDup(int fd);   // jni/guest_fd.cpp: an app descriptor as a C runtime one
 #endif
 
@@ -147,6 +148,7 @@ public:
             Mutex::Autolock lock(mLock);
             player = mPlayer;
             mPlayer.clear();
+            playing(false);
         }
         if (player != nullptr) {
             player->setNotifyCallback(nullptr);
@@ -221,15 +223,25 @@ public:
     }
     status_t start() override {
         sp<MediaPlayerBase> player = current();
-        return player != nullptr ? player->start() : UNKNOWN_ERROR;
+        if (player == nullptr) return UNKNOWN_ERROR;
+        setPlaying(true);
+        const status_t result = player->start();
+        if (result != OK) setPlaying(false);
+        return result;
     }
     status_t stop() override {
         sp<MediaPlayerBase> player = current();
-        return player != nullptr ? player->stop() : UNKNOWN_ERROR;
+        if (player == nullptr) return UNKNOWN_ERROR;
+        const status_t result = player->stop();
+        setPlaying(false);
+        return result;
     }
     status_t pause() override {
         sp<MediaPlayerBase> player = current();
-        return player != nullptr ? player->pause() : UNKNOWN_ERROR;
+        if (player == nullptr) return UNKNOWN_ERROR;
+        const status_t result = player->pause();
+        setPlaying(false);
+        return result;
     }
     status_t isPlaying(bool* state) override {
         *state = false;
@@ -272,6 +284,7 @@ public:
     }
     status_t reset() override {
         sp<MediaPlayerBase> player = current();
+        setPlaying(false);
         return player != nullptr ? player->reset() : UNKNOWN_ERROR;
     }
     status_t setAudioStreamType(audio_stream_type_t type) override {
@@ -341,6 +354,7 @@ public:
         {
             Mutex::Autolock lock(mLock);
             client = mClient;
+            if (msg == MEDIA_PLAYBACK_COMPLETE || msg == MEDIA_ERROR) playing(false);
         }
         (void)obj;
         if (client != nullptr) mEvents->post(client, msg, ext1, ext2);
@@ -375,6 +389,20 @@ private:
         return request.read(text, sizeof(text)) == OK && std::memcmp(text, kDescriptor, sizeof(text)) == 0;
     }
 
+    // From start to pause, stop, reset, the end or an error: NuPlayer's loopers
+    // wait with 1 ms ticks (timer_resolution.h).
+    void setPlaying(bool on) {
+        Mutex::Autolock lock(mLock);
+        playing(on);
+    }
+    void playing(bool on) {   // with mLock held
+#ifdef _WIN32
+        mTicks.set(on);
+#else
+        (void)on;
+#endif
+    }
+
     sp<MediaPlayerBase> current() {
         Mutex::Autolock lock(mLock);
         return mPlayer;
@@ -403,6 +431,9 @@ private:
     audio_stream_type_t mStreamType = AUDIO_STREAM_MUSIC;
     float mLeftVolume = 1.0f, mRightVolume = 1.0f;
     std::shared_ptr<EventThread> mEvents;
+#ifdef _WIN32
+    androdos::media::TimerResolution mTicks;
+#endif
 };
 
 class HostMediaPlayerService : public BnMediaPlayerService {

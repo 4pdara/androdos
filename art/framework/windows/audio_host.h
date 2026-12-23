@@ -93,5 +93,9 @@ void wakeMixer();
 bool streamActive(audio_stream_type_t stream);
 int64_t monotonicNanos();
 size_t bytesPerSample(audio_format_t format);
+// Starts the output (its thread, and the Windows endpoint it opens) ahead of
+// the first track, which starts it otherwise: opening takes 8-45 ms on the
+// test hosts, and a track's first sound waits for it.
+void openOutput();
 
 }  // namespace androdos::audio

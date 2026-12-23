@@ -65,7 +65,7 @@ public partial class MainWindow
     private void SidebarUpdate_Click(object sender, RoutedEventArgs e)
     {
         ShowSettingsPage();
-        Dispatcher.InvokeAsync(SettingsPage.BringUpdatesIntoView, System.Windows.Threading.DispatcherPriority.Loaded);
+        Dispatcher.InvokeAsync(SettingsPage.FocusUpdate, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private async Task InstallUpdateAsync()

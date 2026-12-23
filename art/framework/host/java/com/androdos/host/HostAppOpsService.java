@@ -37,9 +37,27 @@ final class HostAppOpsService extends IAppOpsService.Default {
         return binder;
     }
 
-    private int mode(int code, int uid, String pkg) {
-        if (!HostPermissions.ownUid(uid) || (pkg != null && !packageName.equals(pkg))) {
+    /** Whether the package is one of the UID's (AppOpsService.verifyAndGetBypass). */
+    private boolean known(int uid, String pkg) {
+        if (HostPermissions.ownUid(uid) && (pkg == null || packageName.equals(pkg))) {
+            return true;
+        }
+        if (HostRemote.user() == 0 || HostActivityLauncher.packages() == null) {
+            return false;
+        }
+        String[] names = HostActivityLauncher.packages().getPackagesForUid(uid);
+        return names != null && (pkg == null || java.util.Arrays.asList(names).contains(pkg));
+    }
+
+    int mode(int code, int uid, String pkg) {
+        if (!known(uid, pkg)) {
             return AppOpsManager.MODE_ERRORED;
+        }
+        if (!HostPermissions.ownUid(uid)) {
+            // Another package's, asked by a system app about its caller: what guards the op is its permission.
+            String guard = AppOpsManager.opToPermission(code);
+            return guard != null && HostDeviceAccess.device(guard) != null && !HostPermissions.holds(guard, uid)
+                    ? AppOpsManager.MODE_IGNORED : AppOpsManager.opToDefaultMode(code);
         }
         if (code == AppOpsManager.OP_MANAGE_EXTERNAL_STORAGE) {
             return HostPermissions.holds(android.Manifest.permission.MANAGE_EXTERNAL_STORAGE, uid)
@@ -87,7 +105,7 @@ final class HostAppOpsService extends IAppOpsService.Default {
 
     @Override
     public int checkPackage(int uid, String pkg) {
-        return HostPermissions.ownUid(uid) && packageName.equals(pkg)
+        return known(uid, pkg) && pkg != null
                 ? AppOpsManager.MODE_ALLOWED : AppOpsManager.MODE_ERRORED;
     }
 

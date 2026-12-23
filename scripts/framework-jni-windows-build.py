@@ -424,6 +424,9 @@ def main():
         if a.java_fonts:
             entries += [('fonts/'+name,geometry/name) for name in ['Typeface.cpp','FontUtils.cpp','fonts/Font.cpp','fonts/FontFamily.cpp']]
             entries.append(('windows/fonts_check.cpp',ROOT/'art/framework/windows/fonts_check.cpp'))
+            # libandroid's fonts and libjnigraphics for apps' ELF libraries (NDK-HOST.md).
+            entries.append(('windows/ndk_graphics.cpp',ROOT/'art/framework/windows/ndk_graphics.cpp'))
+            if app_gl:entry_flags['windows/ndk_graphics.cpp']=flags+['-DANDRODOS_APP_GL']
         if a.sqlite:
             entries.append(('sqlite/sqlite3.c',amalgamation/'sqlite3.c'))
             entries += [('sqlite/'+name,android_sqlite/name) for name in ['sqlite3_android.cpp','PhoneNumberUtils.cpp','OldPhoneNumberUtils.cpp']]
@@ -433,6 +436,10 @@ def main():
             entries += [('media-jni/'+name,media_jni/name) for name in ['android_media_AudioTrack.cpp','android_media_AudioRecord.cpp','android_media_AudioAttributes.cpp','android_media_AudioTrackCallback.cpp','android_media_DeviceCallback.cpp']]
             entries.append(('media-jni/AudioParameter.cpp',media/'source/frameworks/av/media/libmediahelper/AudioParameter.cpp'))
             entries += [('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['audio_track.cpp','audio_record.cpp','microphone_client.cpp','audio_flinger.cpp','audio_runtime.cpp','camera_runtime.cpp','camera_host.cpp','camera_metadata.cpp','image_reader.cpp']]
+            if app_gl:  # libmediandk.so for apps' ELF libraries (NDK-HOST.md)
+                entries.append(('windows/ndk_image_reader.cpp',ROOT/'art/framework/windows/ndk_image_reader.cpp'))
+                entry_flags['windows/ndk_image_reader.cpp']=flags[:3]+['-DANDRODOS_MEDIA_CODEC']*bool(media_codec)+flags[3:]
+            if media_codec:entry_flags['windows/camera_host.cpp']=flags[:3]+['-DANDRODOS_MEDIA_CODEC']+flags[3:]  # the video profiles ask its encoder
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

@@ -1,6 +1,8 @@
 """Build and officially sign the camera fixture (samples/art-camera, driven by
 scripts/camera-windows-tests.py), without running it: an app that previews,
-reads pictures and takes photos as a photo app and a barcode scanner do.
+reads pictures and takes photos as a photo app and a barcode scanner do. With
+--fixture recorder, the recording fixture (samples/art-recorder, driven by
+scripts/recording-windows-tests.py): an app that records videos.
 
 The APK is v2-signed with a temporary key. Public Android APIs only, compiled
 against the official Android 35 SDK like the other fixtures. No APK is
@@ -9,8 +11,8 @@ import argparse, atexit, hashlib, json, os, re, shutil, subprocess, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = {'camera': 'com.androdos.camerafixture'}
-ACTIVITY = 'com.androdos.camerafixture.CameraActivity'
+FIXTURES = {'camera': ('com.androdos.camerafixture', 'com.androdos.camerafixture.CameraActivity'),
+            'recorder': ('com.androdos.recorderfixture', 'com.androdos.recorderfixture.RecorderActivity')}
 VERSION_CODE = 1
 
 
@@ -21,6 +23,7 @@ def sha(p):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', required=True)
+    p.add_argument('--fixture', choices=FIXTURES, default='camera')
     a = p.parse_args()
     out = Path(a.output).resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -32,7 +35,7 @@ def main():
     android = sdk / 'platforms/android-35/android.jar'
     if not android.is_file():
         raise ValueError('Official Android 35 compile-time API required')
-    source = ROOT / 'samples/art-camera'
+    source = ROOT / 'samples' / ('art-' + a.fixture)
     work = out / 'work'
     work.mkdir()
     atexit.register(shutil.rmtree, work, True)
@@ -58,7 +61,7 @@ def main():
     dex.mkdir()
     run([tools / 'd8', '--min-api', '26', '--lib', android, '--output', dex, *sorted(classes.rglob('*.class'))], 'd8')
     apps = {}
-    for name, package in APPS.items():
+    for name, (package, activity) in [(a.fixture, FIXTURES[a.fixture])]:
         linked = work / (name + '-linked.apk')
         run([tools / 'aapt2', 'link', '-I', android, '--manifest', source / 'AndroidManifest.xml', '--min-sdk-version', '26',
              '--target-sdk-version', '35', '--version-code', str(VERSION_CODE), '--version-name', '1.0', '-o', linked], 'link-' + name)
@@ -87,7 +90,7 @@ def main():
         with zipfile.ZipFile(target) as z:
             if not {'AndroidManifest.xml', 'classes.dex'} <= set(z.namelist()):
                 raise ValueError('Incomplete APK: ' + name)
-        apps[name] = {'file': target.name, 'package': package, 'activity': ACTIVITY,
+        apps[name] = {'file': target.name, 'package': package, 'activity': activity,
                       'bytes': target.stat().st_size, 'sha256': sha(target), 'certificate_sha256': next(iter(certs))}
     report = {'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apps': apps, 'versions': versions, 'steps': steps,
               'sources': [{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}

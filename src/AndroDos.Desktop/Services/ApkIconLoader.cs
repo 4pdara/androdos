@@ -16,6 +16,8 @@ namespace AndroDos.Desktop.Services;
 public sealed class ApkIconLoader
 {
     private const int MaxIconBytes = 2 * 1024 * 1024;
+    /// <summary>The densest launcher icon of Android (xxxhdpi): enough for the 56 units of the icon grid up to a scale of 340%.</summary>
+    private const int Pixels = 192;
     private readonly Dictionary<string, ImageSource?> cache = new(StringComparer.OrdinalIgnoreCase);
 
     public ImageSource? TryLoadIcon(ManagedApp app, AppPaths paths) =>
@@ -44,14 +46,14 @@ public sealed class ApkIconLoader
         if (stated.Drawn.Count == 0) return null;
         try
         {
-            const double size = 144;
+            const double size = Pixels;
             var drawn = false;
             var visual = new DrawingVisual();
             using (var draw = visual.RenderOpen())
             {
                 // Adaptive layers are 108 dp of which the middle 72 dp show; the mask is the launcher's to choose.
                 var full = stated.Adaptive ? new Rect(-size / 4, -size / 4, size * 1.5, size * 1.5) : new Rect(0, 0, size, size);
-                draw.PushClip(new RectangleGeometry(new Rect(0, 0, size, size), stated.Adaptive ? 30 : 0, stated.Adaptive ? 30 : 0));
+                draw.PushClip(new RectangleGeometry(new Rect(0, 0, size, size), stated.Adaptive ? size * 0.21 : 0, stated.Adaptive ? size * 0.21 : 0));
                 foreach (var layer in stated.Drawn)
                 {
                     var area = Rect.Inflate(full, -full.Width * layer.Inset, -full.Height * layer.Inset);
@@ -110,7 +112,7 @@ public sealed class ApkIconLoader
         var image = new BitmapImage();
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
-        image.DecodePixelWidth = 144;
+        image.DecodePixelWidth = Pixels;
         image.StreamSource = new MemoryStream(bytes);
         image.EndInit();
         image.Freeze();

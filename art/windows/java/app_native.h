@@ -11,6 +11,7 @@ struct ANativeWindow;
 // The ALooper functions, for engine descriptors in the app's Looper.
 int AndroDosAppLooperAddFd(void* looper,int fd,int ident,int events,void* callback,void* data);
 int AndroDosAppLooperRemoveFd(void* looper,int fd);
+void* AndroDosAppLooper();  // ALooper_forThread, over the thread's Java MessageQueue when it has one
 // The JNIEnv behind the System V one the app's code passes (or env itself).
 JNIEnv* AndroDosAppRealEnv(JNIEnv* env);
 // AAssetManager_fromJava, and ANativeWindow_fromSurface (an acquired window).
@@ -21,6 +22,9 @@ void AndroDosAppWindowSize(ANativeWindow* window,int32_t* width,int32_t* height)
 bool AndroDosAppWindowIsSurface(JNIEnv* env,ANativeWindow* window,jobject surface);
 // free() of the C library the app's code uses.
 void AndroDosAppFree(void* memory);
+// A function of that C library (System V), or null; and its errno, for the calling thread.
+void* AndroDosAppLibcSymbol(const char* name);
+void AndroDosAppSetErrno(int error);
 // The System V entry points of ANativeActivity_*, AInputQueue_*, AInputEvent_*,
 // AKeyEvent_*, AMotionEvent_* and ASensor*, or null (framework_native_activity.cpp).
 void* AndroDosNativeActivitySymbol(const char* name);

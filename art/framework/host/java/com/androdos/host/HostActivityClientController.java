@@ -158,6 +158,17 @@ final class HostActivityClientController extends IActivityClientController.Defau
         return HostActivityLauncher.interactive() ? HostTask.callingActivity(token) : null;
     }
 
+    /** Who started the activity: another process's UID, when the engine says so. */
+    @Override
+    public int getLaunchedFromUid(IBinder token) {
+        return HostActivityLauncher.interactive() ? HostTask.launchedFromUid(token) : android.os.Process.INVALID_UID;
+    }
+
+    @Override
+    public String getLaunchedFromPackage(IBinder token) {
+        return HostActivityLauncher.interactive() ? HostTask.launchedFromPackage(token) : null;
+    }
+
     @Override
     public String getCallingPackage(IBinder token) {
         return HostActivityLauncher.interactive() ? HostTask.callingPackage(token) : null;

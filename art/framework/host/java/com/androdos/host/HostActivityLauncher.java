@@ -125,7 +125,7 @@ public final class HostActivityLauncher {
      * split_config.x86_64.apk) and copies that ABI's libraries from each APK.
      * Plain file names only; existing copies are replaced.
      */
-    private static void extractNativeLibraries(List<String> apkPaths, String directory) throws java.io.IOException {
+    static void extractNativeLibraries(List<String> apkPaths, String directory) throws java.io.IOException {
         String[] abis = android.os.Build.SUPPORTED_ABIS != null && android.os.Build.SUPPORTED_ABIS.length > 0
                 ? android.os.Build.SUPPORTED_ABIS : new String[] {"x86_64"};
         List<java.util.zip.ZipFile> zips = new ArrayList<>();
@@ -255,7 +255,11 @@ public final class HostActivityLauncher {
         synchronized (LOCK) {
             watch = interactive;
         }
-        if (watch) {
+        // A system app's process (art/framework/SYSTEM-APPS.md "Processes of
+        // their own"): its main package comes from /system, and no activity of
+        // it starts until something asks for one.
+        final boolean system = HostRemote.user() != 0;
+        if (watch && !system) {
             startStallWatch();
         }
         synchronized (LOCK) {
@@ -273,13 +277,28 @@ public final class HostActivityLauncher {
             HostServiceManager.register("permissionmgr", new HostPermissionManager().asBinder());
             // The installer's part (art/framework/SPLIT-APK.md): one APK, or
             // base.apk with its splits validated as PackageManager does.
-            HostPackageInstaller.Installed installed = HostPackageInstaller.install(apkPath);
+            HostSystemApps.Listed main = system ? HostSystemApps.main() : null;
+            if (system && main == null) {
+                throw new IllegalStateException("The system apps' manifest names no user " + HostRemote.user());
+            }
+            HostPackageInstaller.Installed installed = system ? HostPackageInstaller.installSystem(new File(main.directory))
+                    : HostPackageInstaller.install(apkPath);
+            if (system && !HostSystemApps.matches(main, installed.parsed)) {
+                throw new IllegalStateException("ANDRODOS_SYSTEM_PACKAGE_REFUSED directory=" + main.directory
+                        + " message=Not the package or user the manifest names: " + installed.parsed.packageName);
+            }
             PackageParser.Package parsed = installed.parsed;
             ApplicationInfo app = PackageParser.generateApplicationInfo(parsed, 0, FrameworkPackageUserState.DEFAULT, 0);
             if (app == null) {
                 throw new IllegalStateException("PackageParser produced no ApplicationInfo");
             }
             app.uid = android.os.Process.myUid();
+            if (system) {
+                app.flags |= ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_INSTALLED;
+                if (main.directory.startsWith("/system/priv-app/")) {
+                    app.privateFlags |= ApplicationInfo.PRIVATE_FLAG_PRIVILEGED;
+                }
+            }
             apk = installed.baseCodePath;
             app.sourceDir = installed.baseCodePath;
             app.publicSourceDir = installed.baseCodePath;
@@ -294,10 +313,13 @@ public final class HostActivityLauncher {
                 app.processName = app.packageName;
             }
             ActivityInfo launcher = HostPackageManager.launcher(parsed);
-            if (launcher == null) {
+            if (system) {
+                launcher = null;
+            } else if (launcher == null) {
                 throw new IllegalStateException("APK has no launcher Activity");
+            } else {
+                launcher.applicationInfo = app;
             }
-            launcher.applicationInfo = app;
             // installd's part: the app's private data directory exists before
             // the app starts; vold's: the emulated storage behind
             // /storage/emulated/0 (ANDROID_DATA/media/0, the app's own).
@@ -333,11 +355,11 @@ public final class HostActivityLauncher {
             // the launcher activity's orientation and the app's screens).
             HostDisplayManager.start(launcher, app);
             configuration = configuration();
-            main = new Handler(Looper.getMainLooper());
+            HostActivityLauncher.main = new Handler(Looper.getMainLooper());
             // System apps from the pinned folder the engine staged at /system
             // (art/framework/SYSTEM-APPS.md): installed before the app's own
             // permissions, which may name permissions they define.
-            HostSystemApps.install(app.packageName, app.uid, dataDirectory);
+            HostSystemApps.install(app.packageName, app.uid, dataDirectory, system ? installed : null);
             HostPermissions.install(parsed, app.uid);
             // WebView (art/framework/WEBVIEW-HOST.md): the provider package the
             // runtime preinstalls, the webviewupdate service the original
@@ -358,7 +380,9 @@ public final class HostActivityLauncher {
             HostServiceManager.register("audio", new HostAudioService().asBinder());
             HostServiceManager.register("content", new HostContentService().asBinder());
             HostServiceManager.register("input", new HostInputManager().asBinder());
-            HostServiceManager.register("appops", new HostAppOpsService(app.packageName).asBinder());
+            HostAppOpsService ops = new HostAppOpsService(app.packageName);
+            HostServiceManager.register("appops", ops.asBinder());
+            HostServiceManager.register("permission_checker", new HostPermissionChecker(ops).asBinder());
             HostServiceManager.register("trust", new HostTrustManager().asBinder());
             // AndroidKeyStore: the app's own software keystore (keystore2), and
             // the gatekeeper and biometric services that say nothing can
@@ -374,7 +398,7 @@ public final class HostActivityLauncher {
             // for at start whose manager is null without them (each measured in
             // the matrix: art/framework/app-matrix.lock.json).
             HostServiceManager.register(HostShortcutService.SERVICE,
-                    new HostShortcutService(app.packageName, new android.content.ComponentName(app.packageName, launcher.name)).asBinder());
+                    new HostShortcutService(app.packageName, new android.content.ComponentName(app.packageName, launcher == null ? "none" : launcher.name)).asBinder());
             HostServiceManager.register(HostClipboard.SERVICE, new HostClipboard(app.packageName).asBinder());
             HostServiceManager.register(HostTextServices.SERVICE, new HostTextServices().asBinder());
             HostServiceManager.register(HostSearchManager.SERVICE, new HostSearchManager().asBinder());
@@ -383,6 +407,12 @@ public final class HostActivityLauncher {
             // PowerManager exists only when thermalservice is published too (SystemServiceRegistry).
             HostServiceManager.register(HostThermalService.SERVICE, new HostThermalService().asBinder());
             HostServiceManager.register(HostLauncherApps.SERVICE, new HostLauncherApps(app.packageName).asBinder());
+            // Services every device has whose missing manager ended apps (Gmail, YouTube on beta 7).
+            HostServiceManager.register(HostNetworkStats.SERVICE, new HostNetworkStats(app.uid).asBinder());
+            HostServiceManager.register(HostUsageStats.SERVICE, new HostUsageStats(app.packageName).asBinder());
+            HostServiceManager.register(HostStorageStats.SERVICE, new HostStorageStats(app).asBinder());
+            HostServiceManager.register(HostGameManager.SERVICE, new HostGameManager(app).asBinder());
+            HostSmallServices.register();
             HostServiceManager.register(HostBatteryStats.SERVICE, new HostBatteryStats().asBinder());
             HostServiceManager.register(HostBatteryStats.Properties.SERVICE, new HostBatteryStats.Properties().asBinder());
             HostServiceManager.register(HostAccountManager.SERVICE, new HostAccountManager().asBinder());
@@ -405,6 +435,8 @@ public final class HostActivityLauncher {
             // MediaRouter and MediaRouter2 (what apps that cast to a TV open with): the PC's sound only.
             HostServiceManager.register(HostMediaRouterService.SERVICE, new HostMediaRouterService().asBinder());
             HostServiceManager.register(HostVpnManager.SERVICE, new HostVpnManager().asBinder());
+            // Text to speech with Windows' voices (art/framework/SPEECH-HOST.md).
+            HostServiceManager.register(HostTextToSpeech.SERVICE, new HostTextToSpeech().asBinder());
             // LocationManager (Organic Maps' application, matrix run 49305481314): the PC's location, through the engine.
             HostServiceManager.register(HostLocationManager.SERVICE, new HostLocationManager().asBinder());
             // CameraManager: the PC's webcam, through the engine (art/framework/CAMERA-HOST.md).
@@ -415,8 +447,9 @@ public final class HostActivityLauncher {
             // /storage/emulated/0 resolves to the directory created above.
             HostServiceManager.register("mount", new HostStorageManager(new File("/storage/emulated/0")).asBinder());
             state = "prepared";
+            HostPeer.connect();
             if (!interactive) {
-                main.postDelayed(new Runnable() {
+                HostActivityLauncher.main.postDelayed(new Runnable() {
                     @Override public void run() {
                         fail("timeout in state " + currentState());
                     }
@@ -618,6 +651,11 @@ public final class HostActivityLauncher {
         }
         app.registerActivityLifecycleCallbacks(new Recorder());
         recordSecurity();
+        HostRemote.setReady();
+        if (HostRemote.user() != 0) {
+            HostSystemApps.started();
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
         if (interactive()) {
@@ -1190,6 +1228,17 @@ public final class HostActivityLauncher {
         }
     }
 
+    /** The engine ends this system app's process: its loop returns. */
+    static void endSystemProcess() {
+        taskEnded();
+        Handler loop = main;
+        if (loop != null) {
+            loop.post(new Runnable() {
+                @Override public void run() {}
+            });
+        }
+    }
+
     private static void schedule(ClientTransactionItem... items) {
         ClientTransaction transaction = new ClientTransaction(thread);
         for (ClientTransactionItem item : items) {
@@ -1663,6 +1712,7 @@ public final class HostActivityLauncher {
     public static List<String> shutdownThreads() throws InterruptedException {
         List<String> left = new ArrayList<>();
         Thread self = Thread.currentThread();
+        HostNetwork.stop();
         for (Thread t : Thread.getAllStackTraces().keySet()) {
             if (t != self && t instanceof android.os.HandlerThread) {
                 ((android.os.HandlerThread) t).quitSafely();

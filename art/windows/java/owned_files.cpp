@@ -120,7 +120,7 @@ jstring Linux_strerror(JNIEnv* env,jobject,jint number) {
     return env->NewStringUTF(message);
 }
 jobject open_text(JNIEnv* env,const std::string& text);
-// The /proc files of the app process, made by the VM module (guest_proc.cpp).
+// The /proc files of the app process and the processor's of /sys, made by the VM module (guest_proc.cpp).
 bool proc_text(const char* guest,std::string& text) {
     using Make=int (*)(const char*,void (*)(void*,const char*,size_t),void*);
     static const Make make=[]()->Make {
@@ -138,7 +138,7 @@ jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
     if(name && !writing) {
         ScopedUtfChars guest(env,name);if(!guest.c_str())return nullptr;
         std::string text;
-        if(!std::strncmp(guest.c_str(),"/proc/",6) && proc_text(guest.c_str(),text))return open_text(env,text);
+        if((!std::strncmp(guest.c_str(),"/proc/",6) || !std::strncmp(guest.c_str(),"/sys/devices/system/cpu/",24)) && proc_text(guest.c_str(),text))return open_text(env,text);
     }
     if(!writing && (flags&(kO_CREAT|kO_TRUNC|kO_APPEND))){adr_java::errno_exception(env,"open read-only creation",kEINVAL);return nullptr;}
     std::wstring path;if(!adr_java::path(env,name,path))return nullptr;
@@ -902,6 +902,10 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle
     HANDLE copy=nullptr;
     if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS))return nullptr;
     return copy;
+}
+// Whether that descriptor may write (a SharedMemory whose setProtect took writing away may not).
+extern "C" __attribute__((visibility("default"))) bool AndroDosGuestFileWritable(jint descriptor) {
+    std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(descriptor);return found!=table.end() && found->second->writable;
 }
 // The file an app names by its path to native code that opens it itself, for
 // reading (MediaExtractor.setDataSource(String), whose path reaches

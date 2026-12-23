@@ -722,6 +722,11 @@ FIXTURE_MATH=('sin=3fc22b9252dc614d cos=3fe87996529f9d93 tan=400cd11b1696e97e ex
 # source-built libz.so gives the same, scripts/bionic-libz-compare.py).
 FIXTURE_ZLIB='crc32=ac6e4f06 adler32=8586bebe deflate6=8631 deflate6_crc32=61ce5577 rc=0,0 roundtrip=ok version=1.3.0.1-motley'
 
+# What Android tells an app of the network (samples/art-resource/ConnectivityProbe.java), with network access and without.
+CONNECTIVITY={True:'active=true info=true wifi=CONNECTED networks=1 internet=true validated=true transport=true address=true radio=true'
+                   ' callback=available,capabilities,link,open cellular=unavailable broadcast=true,connected bound=true',
+              False:'active=false info=false wifi=DISCONNECTED networks=0 internet=false validated=false transport=false address=false radio=false'
+                    ' callback=none cellular=unavailable broadcast=true,none'}
 # The fixture's C library suite (samples/art-resource/jni/fixturelibc.c) over
 # the original bionic libc.so: what Google's libc.so gives on Android 16 x86_64
 # (its own linker64; the source-built libc.so gives the same on Linux,
@@ -1016,6 +1021,11 @@ def video_check(text):
     listed={}
     for entry in lines[0][len('video-codecs='):].split(','):
         parts=entry.split(':');listed[parts[0]]=parts[1:]
+    encoders={name:listed.pop(name) for name,parts in list(listed.items()) if 'encoder' in parts}
+    require(sorted(encoders)==sorted(n for n,t in expected_encoders().items() if t.startswith('video/')),'video: MediaCodecList reports the encoders %r'%sorted(encoders))
+    for name,parts in encoders.items():
+        require(parts[0]=='video/avc/1920x1920' and '320x240=true' in parts and 'flexible=true' in parts and 'software' not in parts and
+                any(p.startswith('profiles=') and int(p[len('profiles='):])>0 for p in parts),'video: %s listed as %r'%(name,parts))
     require(sorted(listed)==sorted(VIDEO_DECODERS),'video: MediaCodecList reports %r'%sorted(listed))
     for name,parts in listed.items():
         media_type,_,size=parts[0].rpartition('/')
@@ -1057,6 +1067,13 @@ def video_check(text):
         require(fields['same_data']=='1' and fields==ref,'video: MediaMuxer %s differs from the Linux reference: %r vs %r'%(label,fields,ref))
         require(0<=int(fields['max_time_delta_us'])<=1000,'video: MediaMuxer %s moved sample times by %s us'%(label,fields['max_time_delta_us']))
     return {'codecs':sorted(listed),'clips':rows,'remux':muxed}
+def expected_encoders():
+    """The encoders of this machine: AAC is built in; H.264 is Windows' own
+    (Media Foundation), listed exactly where Windows has it. The runners have
+    no graphics card, whose encoder would be listed without the file too.
+    Android lists a codec's old name (Android 9's OMX.google.) as well."""
+    windows=(Path(os.environ.get('SystemRoot','C:/Windows'))/'System32/mfh264enc.dll').is_file()
+    return {'c2.android.aac.encoder':'audio/mp4a-latm','OMX.google.aac.encoder':'audio/mp4a-latm',**({'c2.androdos.avc.encoder':'video/avc'} if windows else {})}
 def media_check(text,audio_lines):
     """The app's media.txt (MediaProbe.java) against the Linux reference, and
     the host audio server's report of the decoded stream the app played."""
@@ -1067,6 +1084,9 @@ def media_check(text,audio_lines):
     listed={}
     for entry in codecs[len('codecs='):].split(','):
         parts=entry.split(':');listed[parts[0]]=parts[1:]
+    encoders={name:listed.pop(name) for name,parts in list(listed.items()) if 'encoder' in parts}
+    require({name:parts[0].split('/')[:2] for name,parts in encoders.items()}=={n:t.split('/') for n,t in expected_encoders().items()} and
+            all(('software' in parts)==(parts[0].startswith('audio/')) for name,parts in encoders.items()),'media: MediaCodecList reports the encoders %r'%encoders)
     # Exactly the linked decoders, each software-only with its one media type
     # (milestone 3 adds the video decoders: their capabilities are checked by
     # video_check; here only their media type, software-only, no encoder).
@@ -1151,7 +1171,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
             # its own network check got in network.txt.
             internet=number>1;network=files/'network.txt'
             keystore=files/'keystore.txt';jit_result=files/'jit.txt'
-            for stale in [jit_result,network,files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'native-tls.txt',files/'hostenv.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt',files/'video.txt']:
+            for stale in [jit_result,network,files/'connectivity.txt',files/'paths.txt',files/'network-progress.txt',files/'native.txt',files/'native-cpp.txt',files/'native-math.txt',files/'native-zlib.txt',files/'native-libc.txt',files/'native-libc-full.txt',files/'native-sys.txt',files/'native-sys-full.txt',files/'native-net.txt',files/'native-tls.txt',files/'hostenv.txt',files/'alarm.txt',files/'rendernode.txt',files/'service.txt',keystore,files/'keystore-progress.txt',files/'audio.txt',files/'media.txt',files/'video.txt']:
                 if stale.exists():stale.unlink()
             started=time.time()
             # The fixture's runs keep JNI checking on (CheckJNI caught the
@@ -1197,6 +1217,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 end=time.time()+90
                 while time.time()<end and not network.exists():time.sleep(0.5)
                 time.sleep(0.5);record['network']=network.read_text(encoding='utf-8',errors='replace') if network.exists() else None
+                told=files/'connectivity.txt';record['connectivity']=told.read_text(encoding='utf-8',errors='replace') if told.exists() else None
                 # AndroidKeyStore (keystore.txt): written once all its checks ran.
                 end=time.time()+90
                 while time.time()<end and not keystore.exists():time.sleep(0.5)
@@ -1470,6 +1491,8 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
                 'run %d: canonical /system paths leaked or changed: %r'%(number,record['paths']))
             # Android's connectivity check host: 204 with no body over plain
             # HTTP (java.net.Socket) and over HTTPS (Conscrypt, Android's CAs).
+            # What ConnectivityManager says of that network (ConnectivityProbe.java): connected with the capability, none without it.
+            require(record['connectivity']==CONNECTIVITY[internet],'run %d: what the system says of the network: %r'%(number,record['connectivity']))
             if internet:require(record['network'] and record['network'].startswith('dns=') and ' tcp=HTTP/1.1 204' in record['network']
                 and ' https=204 body=empty cipher=TLS_' in record['network'],'run %d: the app could not reach the network: %r'%(number,record['network']))
             else:require(record['network'] and 'error=' in record['network'] and ' tcp=' not in record['network'] and ' https=' not in record['network'],

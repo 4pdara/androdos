@@ -12,6 +12,12 @@
 // the targets of direct branches are collected first so that no rewrite moves
 // an instruction a branch lands on.
 //
+// Data between code is left alone. A packed library keeps its code encrypted in an
+// executable section until it runs; decoded, that gives a few `syscall` and %fs
+// "instructions" by chance, and rewriting them damages what the library later
+// decrypts. A site outside every .eh_frame function with several instructions near it
+// that compiled code does not hold (strange) counts as data (data_sites).
+//
 // Platform independent and side-effect free: the loader applies the plan;
 // tests/bionic/x86-decode-check.cpp prints it on Linux so CI can compare every
 // site with llvm-objdump's disassembly (scripts/bionic-rewrite-coverage.py).
@@ -41,6 +47,7 @@ struct Plan {
     std::vector<SyscallSite> syscalls;
     std::vector<uint64_t> instruction_starts;   // filled only when asked (coverage checks)
     size_t instructions=0,undecodable=0,functions=0,resyncs=0;
+    size_t data_sites=0;       // sites taken for data and not planned
     bool eh_frame=false;       // PT_GNU_EH_FRAME parsed
 };
 
@@ -139,6 +146,24 @@ inline std::vector<Range> code_ranges(const uint8_t* file,size_t size,const std:
     return out;
 }
 
+// Whether an instruction is one that compilers do not write into user code: port, privileged and far
+// instructions, segment loads, absolute moffs, and %fs at an address no thread slot has. Of random
+// bytes about one instruction in five is this or cannot be decoded at all.
+constexpr size_t kNearby=32;  // instructions looked at on each side of a site
+constexpr size_t kOdd=3;      // so many of them strange: data (random bytes give about 13; code may hold a hlt)
+inline bool strange(const uint8_t* code,const adr_x86::Insn& in) {
+    if(in.map==adr_x86::Map::primary) {
+        const uint8_t o=in.opcode;
+        if((o>=0x6c && o<=0x6f) || (o>=0xa0 && o<=0xa3) || (o>=0xe4 && o<=0xe7) || (o>=0xec && o<=0xef))return true;
+        switch(o){case 0x8c:case 0x8e:case 0xc8:case 0xca:case 0xcb:case 0xcd:case 0xcf:case 0xd7:case 0xe0:case 0xe1:case 0xf1:case 0xf4:case 0xfa:case 0xfb:return true;default:break;}
+    }
+    if(in.segment==0x64 && in.absolute_disp32()) {
+        int32_t at=0;std::memcpy(&at,code+in.disp_offset,4);
+        if(at<0 || at>=0x200 || (at&7))return true;
+    }
+    return false;
+}
+
 // ------------------------------------------------------------ the plan
 // exec: the executable segments (virtual address ranges); eh_frame_hdr: PT_GNU_EH_FRAME (0 if none).
 inline Plan plan(const uint8_t* image,uint64_t base,uint64_t size,const std::vector<Range>& exec,uint64_t eh_hdr,uint64_t eh_hdr_size,bool keep_starts=false) {
@@ -152,6 +177,7 @@ inline Plan plan(const uint8_t* image,uint64_t base,uint64_t size,const std::vec
     // library needed more than the app process's 2 GiB commit limit, and the load failed with
     // "allocation failed", matrix run 49369399500); only the last few instructions are, which is
     // all a syscall's window needs (it moves at most 3 bytes of instructions before the syscall).
+    std::vector<size_t> odd;  // the numbers of the strange and undecodable instructions, ascending
     auto walk=[&](bool count,auto&& visit) {
         for(const auto& seg:exec) {
             if(seg.start<base || seg.end>base+size || seg.start>=seg.end)continue;
@@ -162,8 +188,8 @@ inline Plan plan(const uint8_t* image,uint64_t base,uint64_t size,const std::vec
                 while(next!=fns.end() && next->start<at)++next;
                 adr_x86::Insn in;const unsigned n=adr_x86::decode(image+(at-base),seg.end-at,in);
                 if(next!=fns.end() && next->start>at && (n==0 || at+n>next->start)){at=next->start;if(count)++p.resyncs;continue;}
-                if(n==0){if(count)++p.undecodable;++at;continue;}
-                if(count)++p.instructions;
+                if(n==0){if(count){++p.undecodable;odd.push_back(p.instructions);}++at;continue;}
+                if(count){if(strange(image+(at-base),in))odd.push_back(p.instructions);++p.instructions;}
                 visit(at,in,n);
                 at+=n;
             }
@@ -174,17 +200,26 @@ inline Plan plan(const uint8_t* image,uint64_t base,uint64_t size,const std::vec
     std::sort(targets.begin(),targets.end());
     targets.erase(std::unique(targets.begin(),targets.end()),targets.end());
     auto is_target=[&](uint64_t v){return std::binary_search(targets.begin(),targets.end(),v);};
+    auto is_data=[&](uint64_t v,size_t number) {
+        if(odd.empty())return false;
+        auto f=std::upper_bound(fns.begin(),fns.end(),v,[](uint64_t x,const Range& y){return x<y.start;});
+        if(f!=fns.begin() && v<(--f)->end)return false;  // in a function the file describes
+        const auto from=std::lower_bound(odd.begin(),odd.end(),number>kNearby?number-kNearby:0);
+        return std::upper_bound(from,odd.end(),number+kNearby)-from>=std::ptrdiff_t(kOdd);
+    };
     struct Item {uint64_t vaddr;adr_x86::Insn insn;};
     constexpr size_t kRecent=8;Item recent[kRecent];size_t seen=0;  // the last instructions, in walk order
     walk(false,[&](uint64_t vaddr,const adr_x86::Insn& insn,unsigned) {
         const Item it{vaddr,insn};const uint8_t* code=image+(it.vaddr-base);
         if(keep_starts)p.instruction_starts.push_back(it.vaddr);
         const auto form=adr_x86::fs_form(code,it.insn);
-        if(form!=adr_x86::FsForm::none) {
+        if(form!=adr_x86::FsForm::none && is_data(vaddr,seen))++p.data_sites;
+        else if(form!=adr_x86::FsForm::none) {
             unsigned prefix=0;while(prefix<it.insn.prefix_bytes && code[prefix]!=0x64)++prefix;
             p.fs.push_back({it.vaddr,it.insn.length,form,prefix,it.insn});
         }
-        if(it.insn.syscall() && it.insn.length==2) {
+        if(it.insn.syscall() && it.insn.length==2 && is_data(vaddr,seen))++p.data_sites;
+        else if(it.insn.syscall() && it.insn.length==2) {
             SyscallSite s{it.vaddr,it.vaddr,0,false,"no room"};
             if(is_target(it.vaddr))s.reason="the syscall is a branch target";
             else {

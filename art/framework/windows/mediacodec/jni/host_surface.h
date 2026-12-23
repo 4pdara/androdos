@@ -23,6 +23,8 @@ public:
     // A producer for a Java Surface, or null if it has no compositor queue
     // (released, or not a compositor Surface).
     static sp<HostSurfaceProducer> FromJava(JNIEnv* env, jobject surface);
+    // The same for a reference to a compositor queue, which it takes (null: null).
+    static sp<HostSurfaceProducer> FromQueue(void* queue);
     ~HostSurfaceProducer() override;
     // The queue's buffer size; false once the queue is abandoned.
     bool size(int* width, int* height) const;
@@ -30,6 +32,7 @@ public:
     // attached to the VM, as the compositor's commit calls Java listeners).
     bool post(const uint32_t* bgra, int width, int height) const;
     bool isHostQueue() const override { return true; }
+    void* hostQueue() const override { return mWindow; }
 
 private:
     HostSurfaceProducer(const void* bridge, void* window) : mBridge(bridge), mWindow(window) {}

@@ -48,6 +48,10 @@ void allow_foreground(DWORD process) {
 // static boolean available()
 jboolean desktop_available(JNIEnv*, jclass) { return channel().requests ? JNI_TRUE : JNI_FALSE; }
 
+// static void allowForeground(): Windows opens a window of another process
+// behind this one's otherwise. Only the process the user works with can allow it.
+void desktop_allow_foreground(JNIEnv*, jclass) { allow_foreground(static_cast<DWORD>(-1)); }  // ASFW_ANY: the process may not have started yet
+
 // static byte[] request(byte[] line): the engine's answer to one line (UTF-8,
 // without its end), or null. Waits for the user when the engine asks them.
 jbyteArray desktop_request(JNIEnv* env, jclass, jbyteArray line) {
@@ -130,6 +134,7 @@ JNINativeMethod channel_methods[] = {
 JNINativeMethod desktop_methods[] = {
     MAKE_JNI_NATIVE_METHOD("available", "()Z", desktop_available),
     MAKE_JNI_NATIVE_METHOD("request", "([B)[B", desktop_request),
+    MAKE_JNI_NATIVE_METHOD("allowForeground", "()V", desktop_allow_foreground),
     MAKE_JNI_NATIVE_METHOD("adopt", "(JZZ)I", desktop_adopt),
 };
 }  // namespace

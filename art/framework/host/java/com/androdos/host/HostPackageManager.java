@@ -38,7 +38,9 @@ import java.util.List;
  * too: their application, package, service and provider infos (with
  * {@code FLAG_SYSTEM}, {@code PRIVATE_FLAG_PRIVILEGED}), their services by
  * explicit component or package and their providers by authority, and the
- * features their system configuration declares. Other packages are unknown.
+ * features their system configuration declares. The text to speech engine is
+ * a package with one service and no APK ({@link HostTextToSpeech}). Other
+ * packages are unknown.
  *
  * <p>Every generated {@code ApplicationInfo} carries the paths the engine
  * placed the app at (APK, data directory, UID): the parser's own
@@ -80,7 +82,7 @@ final class HostPackageManager extends IPackageManager.Default {
      * what the system configuration declares: a pointer that is delivered as
      * touch (the configuration says TOUCHSCREEN_FINGER; without the feature apps
      * such as VLC take the PC for a television), both orientations, a sound
-     * output, and Wi-Fi, turned off ({@link HostWifiManager}). Location when
+     * output, and Wi-Fi (the PC's network, {@link HostWifiManager}). Location when
      * the engine offers the PC's ({@link HostLocationManager}), but no GPS
      * receiver. A microphone while Windows has one ({@link HostMicrophone}).
      * A webcam is asked about only when an app asks ({@link HostCamera}).
@@ -140,6 +142,19 @@ final class HostPackageManager extends IPackageManager.Default {
         return binder;
     }
 
+    /** Another package this process knows: a system app, or (in a system app's process) an app; or null. */
+    static HostPackage other(String packageName) {
+        HostPackage system = HostSystemApps.find(packageName);
+        return system != null ? system : HostClients.find(packageName);
+    }
+
+    /** All of them, system apps first. */
+    private static List<HostPackage> others() {
+        List<HostPackage> list = new ArrayList<HostPackage>(HostSystemApps.all());
+        list.addAll(HostClients.all());
+        return list;
+    }
+
     private boolean ours(String packageName) {
         return placed.packageName.equals(packageName);
     }
@@ -158,6 +173,9 @@ final class HostPackageManager extends IPackageManager.Default {
         ai.deviceProtectedDataDir = placed.deviceProtectedDataDir;
         ai.nativeLibraryDir = placed.nativeLibraryDir;
         ai.processName = placed.processName;
+        // A system app's own process: what the scan of /system sets.
+        ai.flags |= placed.flags & ApplicationInfo.FLAG_SYSTEM;
+        ai.privateFlags |= placed.privateFlags & ApplicationInfo.PRIVATE_FLAG_PRIVILEGED;
         return ai;
     }
 
@@ -219,6 +237,21 @@ final class HostPackageManager extends IPackageManager.Default {
         return info != null && ((flags & PackageManager.MATCH_DISABLED_COMPONENTS) != 0 || states.enabled(info));
     }
 
+    /** The same for another package's: only packages with processes of their own say that one is disabled. */
+    private static boolean found(HostPackage system, ComponentInfo info, long flags) {
+        return info != null && ((flags & PackageManager.MATCH_DISABLED_COMPONENTS) != 0 || system.enabled(info));
+    }
+
+    /**
+     * Another package whose activities and receivers are found: a system app of
+     * a folder of version 2, and an app in its process. (Version 1's, in the
+     * app's process, offer services and providers only.)
+     */
+    private static HostPackage processes(String packageName) {
+        HostPackage other = other(packageName);
+        return other instanceof HostSystemApps.SystemApp && ((HostSystemApps.SystemApp) other).user == 0 ? null : other;
+    }
+
     /** The launcher activity: the first enabled one, as a home screen shows it (never a disabled icon). */
     static ActivityInfo launcher(PackageParser.Package parsed) {
         HostComponentStates states = new HostComponentStates(HostActivityLauncher.interactive());
@@ -242,13 +275,18 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public int getComponentEnabledSetting(ComponentName component, int userId) {
-        return component == null || !ours(component.getPackageName())
+        return component == null || !ours(component.getPackageName()) && !sameUser(component.getPackageName())
                 ? PackageManager.COMPONENT_ENABLED_STATE_DEFAULT : states.get(component.getClassName());
     }
 
     @Override
     public void setComponentEnabledSetting(ComponentName component, int newState, int flags, int userId,
             String callingPackage) {
+        if (component != null && sameUser(component.getPackageName())) {
+            HostLog.record("package.setComponentEnabledSetting " + component.flattenToShortString() + " " + newState);
+            states.set(component.getClassName(), newState);
+            return;
+        }
         if (component == null || !ours(component.getPackageName())) {
             throw new SecurityException("Attempt to change component state of another package");
         }
@@ -270,6 +308,12 @@ final class HostPackageManager extends IPackageManager.Default {
         }
     }
 
+    /** Another package of the Android user whose process this is. */
+    private boolean sameUser(String packageName) {
+        HostSystemApps.SystemApp other = HostSystemApps.find(packageName);
+        return other != null && other.user != 0 && !other.remote();
+    }
+
     private static <C extends PackageParser.Component<?>> C find(List<C> components, ComponentName name) {
         for (C c : components) {
             if (c.className != null && c.className.equals(name.getClassName())) {
@@ -285,7 +329,10 @@ final class HostPackageManager extends IPackageManager.Default {
         if (provider(packageName)) {
             return webview.applicationInfo(flags);
         }
-        HostSystemApps.SystemApp system = HostSystemApps.find(packageName);
+        if (HostTextToSpeech.PACKAGE.equals(packageName)) {
+            return HostTextToSpeech.applicationInfo();
+        }
+        HostPackage system = other(packageName);
         if (system != null) {
             return system.applicationInfo(flags);
         }
@@ -314,7 +361,10 @@ final class HostPackageManager extends IPackageManager.Default {
         if (provider(packageName)) {
             return webview.packageInfo(flags);
         }
-        HostSystemApps.SystemApp system = HostSystemApps.find(packageName);
+        if (HostTextToSpeech.PACKAGE.equals(packageName)) {
+            return HostTextToSpeech.packageInfo(flags);
+        }
+        HostPackage system = other(packageName);
         if (system != null) {
             return system.packageInfo(flags);
         }
@@ -354,7 +404,7 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public InstallSourceInfo getInstallSourceInfo(String packageName, int userId) {
         HostLog.record("package.getInstallSourceInfo " + packageName);
-        return ours(packageName) || provider(packageName) ? new InstallSourceInfo(null, null, null, null) : null;
+        return ours(packageName) || provider(packageName) || HostTextToSpeech.PACKAGE.equals(packageName) ? new InstallSourceInfo(null, null, null, null) : null;
     }
 
     @Override
@@ -362,7 +412,10 @@ final class HostPackageManager extends IPackageManager.Default {
         if (provider(packageName)) {
             return webview.uid;
         }
-        HostSystemApps.SystemApp system = HostSystemApps.find(packageName);
+        if (HostTextToSpeech.PACKAGE.equals(packageName)) {
+            return HostTextToSpeech.uid();
+        }
+        HostPackage system = other(packageName);
         if (system != null) {
             return system.uid;
         }
@@ -374,11 +427,21 @@ final class HostPackageManager extends IPackageManager.Default {
         if (webview != null && uid == webview.uid) {
             return new String[] {HostWebViewProvider.PACKAGE};
         }
-        HostSystemApps.SystemApp system = HostSystemApps.forUid(uid);
-        if (system != null) {
-            return new String[] {system.packageName};
+        if (uid == HostTextToSpeech.uid() && uid != placed.uid) {
+            return new String[] {HostTextToSpeech.PACKAGE};
         }
-        return uid == placed.uid ? new String[] {placed.packageName} : null;
+        List<String> names = new ArrayList<>();
+        for (HostSystemApps.SystemApp system : HostSystemApps.forUid(uid)) {
+            names.add(system.packageName);
+        }
+        if (uid == placed.uid && !names.contains(placed.packageName)) {
+            names.add(placed.packageName);
+        }
+        HostPackage client = names.isEmpty() ? HostClients.forUid(uid) : null;
+        if (client != null) {
+            names.add(client.packageName);
+        }
+        return names.isEmpty() ? null : names.toArray(new String[0]);
     }
 
     @Override
@@ -386,20 +449,30 @@ final class HostPackageManager extends IPackageManager.Default {
         if (webview != null && uid == webview.uid) {
             return HostWebViewProvider.PACKAGE;
         }
-        HostSystemApps.SystemApp system = HostSystemApps.forUid(uid);
-        if (system != null) {
-            return system.packageName;
+        String[] names = getPackagesForUid(uid);
+        if (names == null) {
+            return null;
         }
-        return uid == placed.uid ? placed.packageName : null;
+        for (HostSystemApps.SystemApp system : HostSystemApps.forUid(uid)) {
+            if (system.parsed.mSharedUserId != null) {
+                return system.parsed.mSharedUserId + ":" + uid;  // as PackageManagerService names a shared user
+            }
+        }
+        return names[0];
     }
 
     @Override
     public boolean isPackageAvailable(String packageName, int userId) {
-        return ours(packageName) || provider(packageName) || HostSystemApps.find(packageName) != null;
+        return ours(packageName) || provider(packageName) || other(packageName) != null || HostTextToSpeech.PACKAGE.equals(packageName);
     }
 
     /** The app's activity as PackageParser resolved it, for the host's own reports (not an app call). */
     ActivityInfo activityInfoQuietly(ComponentName component) {
+        HostPackage system = component == null ? null : processes(component.getPackageName());
+        if (system != null) {
+            PackageParser.Activity a = find(system.parsed.activities, component);
+            return a == null ? null : system.activityInfo(a, 0);
+        }
         if (component == null || !ours(component.getPackageName())) {
             return null;
         }
@@ -410,6 +483,12 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ActivityInfo getActivityInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getActivityInfo " + (component == null ? null : component.flattenToShortString()));
+        HostPackage system = component == null ? null : processes(component.getPackageName());
+        if (system != null) {
+            PackageParser.Activity a = find(system.parsed.activities, component);
+            ActivityInfo info = a == null ? null : system.activityInfo(a, flags);
+            return found(system, info, flags) ? info : null;
+        }
         if (component == null || !ours(component.getPackageName())) {
             return null;
         }
@@ -420,6 +499,12 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ActivityInfo getReceiverInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getReceiverInfo " + (component == null ? null : component.flattenToShortString()));
+        HostPackage system = component == null ? null : processes(component.getPackageName());
+        if (system != null) {
+            PackageParser.Activity r = find(system.parsed.receivers, component);
+            ActivityInfo info = r == null ? null : system.activityInfo(r, flags);
+            return found(system, info, flags) ? info : null;
+        }
         if (component == null || !ours(component.getPackageName())) {
             return null;
         }
@@ -430,10 +515,14 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ServiceInfo getServiceInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getServiceInfo " + (component == null ? null : component.flattenToShortString()));
-        HostSystemApps.SystemApp system = component == null ? null : HostSystemApps.find(component.getPackageName());
+        HostPackage system = component == null ? null : other(component.getPackageName());
         if (system != null) {
             PackageParser.Service s = find(system.parsed.services, component);
-            return s == null ? null : system.serviceInfo(s, flags);
+            ServiceInfo info = s == null ? null : system.serviceInfo(s, flags);
+            return found(system, info, flags) ? info : null;
+        }
+        if (HostTextToSpeech.is(component)) {
+            return HostTextToSpeech.serviceInfo();
         }
         if (component == null || !ours(component.getPackageName())) {
             return null;
@@ -445,10 +534,11 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ProviderInfo getProviderInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getProviderInfo " + (component == null ? null : component.flattenToShortString()));
-        HostSystemApps.SystemApp system = component == null ? null : HostSystemApps.find(component.getPackageName());
+        HostPackage system = component == null ? null : other(component.getPackageName());
         if (system != null) {
             PackageParser.Provider p = find(system.parsed.providers, component);
-            return p == null ? null : system.providerInfo(p, flags);
+            ProviderInfo info = p == null ? null : system.providerInfo(p, flags);
+            return found(system, info, flags) ? info : null;
         }
         if (component == null || !ours(component.getPackageName())) {
             return null;
@@ -469,7 +559,7 @@ final class HostPackageManager extends IPackageManager.Default {
                 }
             }
         }
-        for (HostSystemApps.SystemApp system : HostSystemApps.all()) {
+        for (HostPackage system : others()) {
             PackageParser.Provider p = system.provider(authority);
             if (p != null) {
                 return system.providerInfo(p, flags);
@@ -501,9 +591,9 @@ final class HostPackageManager extends IPackageManager.Default {
         return resolve(components, intent, resolvedType, flags, kind, null);
     }
 
-    /** {@code system}: the components are that system app's (services and providers), null for the app's. */
+    /** {@code system}: the components are that other package's, null for the process's own. */
     private <C extends PackageParser.Component<? extends PackageParser.IntentInfo>> List<ResolveInfo> resolve(
-            List<C> components, Intent intent, String resolvedType, long flags, int kind, HostSystemApps.SystemApp system) {
+            List<C> components, Intent intent, String resolvedType, long flags, int kind, HostPackage system) {
         List<ResolveInfo> result = new ArrayList<>();
         if (intent == null) {
             return result;
@@ -545,16 +635,17 @@ final class HostPackageManager extends IPackageManager.Default {
                 info.icon = matched.icon;
             }
             if (kind == 0) {
-                info.activityInfo = activityInfo((PackageParser.Activity) c, flags);
-                if (!found(info.activityInfo, flags)) continue;
+                info.activityInfo = system != null ? system.activityInfo((PackageParser.Activity) c, flags)
+                        : activityInfo((PackageParser.Activity) c, flags);
+                if (system != null ? !found(system, info.activityInfo, flags) : !found(info.activityInfo, flags)) continue;
             } else if (kind == 1) {
                 info.serviceInfo = system != null ? system.serviceInfo((PackageParser.Service) c, flags)
                         : serviceInfo((PackageParser.Service) c, flags);
-                if (info.serviceInfo == null || system == null && !found(info.serviceInfo, flags)) continue;
+                if (system != null ? !found(system, info.serviceInfo, flags) : !found(info.serviceInfo, flags)) continue;
             } else {
                 info.providerInfo = system != null ? system.providerInfo((PackageParser.Provider) c, flags)
                         : providerInfo((PackageParser.Provider) c, flags);
-                if (info.providerInfo == null || system == null && !found(info.providerInfo, flags)) continue;
+                if (system != null ? !found(system, info.providerInfo, flags) : !found(info.providerInfo, flags)) continue;
             }
             result.add(info);
         }
@@ -582,6 +673,18 @@ final class HostPackageManager extends IPackageManager.Default {
      */
     private List<ResolveInfo> activities(Intent intent, String resolvedType, long flags) {
         List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
+        for (HostPackage system : others()) {
+            if (processes(system.packageName) == null) {
+                continue;
+            }
+            for (ResolveInfo info : resolve(system.parsed.activities, intent, resolvedType, flags, 0, system)) {
+                // Without a component only what another app may start, as ActivityStarter's resolution finds it.
+                if (intent.getComponent() != null || info.activityInfo.exported && info.isDefault
+                        && (system instanceof HostSystemApps.SystemApp || intent.getPackage() != null)) {
+                    found.add(info);
+                }
+            }
+        }
         if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDocumentPicker.handles(intent)) {
             found = new ArrayList<>();
             found.add(HostDocumentPicker.resolveInfo(applicationInfo(0)));
@@ -602,14 +705,24 @@ final class HostPackageManager extends IPackageManager.Default {
 
     @Override
     public ParceledListSlice queryIntentReceivers(Intent intent, String resolvedType, long flags, int userId) {
-        return new ParceledListSlice<>(resolve(parsed.receivers, intent, resolvedType, flags, 0));
+        List<ResolveInfo> found = resolve(parsed.receivers, intent, resolvedType, flags, 0);
+        for (HostPackage system : others()) {
+            if (processes(system.packageName) != null) {
+                found.addAll(resolve(system.parsed.receivers, intent, resolvedType, flags, 0, system));
+            }
+        }
+        return new ParceledListSlice<>(found);
     }
 
     /** The app's services, then the system apps' (each only for an intent naming no other package). */
     private List<ResolveInfo> services(Intent intent, String resolvedType, long flags) {
         List<ResolveInfo> found = resolve(parsed.services, intent, resolvedType, flags, 1);
-        for (HostSystemApps.SystemApp system : HostSystemApps.all()) {
+        for (HostPackage system : others()) {
             found.addAll(resolve(system.parsed.services, intent, resolvedType, flags, 1, system));
+        }
+        ResolveInfo speech = HostTextToSpeech.resolveService(intent);
+        if (speech != null) {
+            found.add(speech);
         }
         return found;
     }
@@ -628,10 +741,88 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ParceledListSlice queryIntentContentProviders(Intent intent, String resolvedType, long flags, int userId) {
         List<ResolveInfo> found = resolve(parsed.providers, intent, resolvedType, flags, 2);
-        for (HostSystemApps.SystemApp system : HostSystemApps.all()) {
+        for (HostPackage system : others()) {
             found.addAll(resolve(system.parsed.providers, intent, resolvedType, flags, 2, system));
         }
         return new ParceledListSlice<>(found);
+    }
+
+    /** The signers of a package this process knows, or null. */
+    private PackageParser.SigningDetails signers(String packageName) {
+        if (ours(packageName)) {
+            certificates();
+            return parsed.mSigningDetails;
+        }
+        HostPackage other = other(packageName);
+        return other instanceof HostClients.Client ? ((HostClients.Client) other).signers()
+                : other != null ? other.parsed.mSigningDetails : null;
+    }
+
+    private static int compare(PackageParser.SigningDetails a, PackageParser.SigningDetails b) {
+        if (a == null || b == null || a.signatures == null || b.signatures == null) {
+            return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
+        }
+        return a.signaturesMatchExactly(b) || a.hasAncestorOrSelf(b) || b.hasAncestorOrSelf(a)
+                ? PackageManager.SIGNATURE_MATCH : PackageManager.SIGNATURE_NO_MATCH;
+    }
+
+    // The AIDL default of these (0) would say that every signature matches.
+
+    @Override
+    public int checkSignatures(String first, String second, int userId) {
+        return compare(signers(first), signers(second));
+    }
+
+    @Override
+    public int checkUidSignatures(int first, int second) {
+        String[] a = getPackagesForUid(first), b = getPackagesForUid(second);
+        return a == null || b == null ? PackageManager.SIGNATURE_UNKNOWN_PACKAGE : compare(signers(a[0]), signers(b[0]));
+    }
+
+    @Override
+    public boolean hasSigningCertificate(String packageName, byte[] certificate, int type) {
+        PackageParser.SigningDetails details = signers(packageName);
+        return details != null && certificate != null && details.signatures != null
+                && (type == PackageManager.CERT_INPUT_SHA256 ? details.hasSha256Certificate(certificate)
+                        : type == PackageManager.CERT_INPUT_RAW_X509 && details.hasCertificate(certificate));
+    }
+
+    @Override
+    public boolean hasUidSigningCertificate(int uid, byte[] certificate, int type) {
+        String[] names = getPackagesForUid(uid);
+        return names != null && hasSigningCertificate(names[0], certificate, type);
+    }
+
+    /** In a system app's process, every package it knows; an app is not told of others. */
+    @Override
+    public ParceledListSlice getInstalledPackages(long flags, int userId) {
+        List<PackageInfo> list = new ArrayList<>();
+        if (HostRemote.user() == 0) {
+            return new ParceledListSlice<>(list);
+        }
+        list.add(getPackageInfo(placed.packageName, flags, userId));
+        for (HostPackage other : others()) {
+            list.add(other.packageInfo(flags));
+        }
+        return new ParceledListSlice<>(list);
+    }
+
+    @Override
+    public ParceledListSlice getInstalledApplications(long flags, int userId) {
+        List<ApplicationInfo> list = new ArrayList<>();
+        if (HostRemote.user() == 0) {
+            return new ParceledListSlice<>(list);
+        }
+        list.add(applicationInfo(flags));
+        for (HostPackage other : others()) {
+            list.add(other.applicationInfo(flags));
+        }
+        return new ParceledListSlice<>(list);
+    }
+
+    /** The states the process's own packages gave their components, by class name. */
+    HostComponentStates states() {
+        return states;
     }
 
     @Override

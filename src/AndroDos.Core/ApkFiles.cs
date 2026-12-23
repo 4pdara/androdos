@@ -49,7 +49,9 @@ public static class ApkFiles
     private static string Shown(string name) =>
         new string(name.Take(120).Select(c => char.IsControl(c) ? '?' : c).ToArray());
     /// <summary>The binary manifest's facts (package, version, split name). Not a signature check.</summary>
-    public static BinaryXml.ManifestFacts ReadManifest(string apk)
+    public static BinaryXml.ManifestFacts ReadManifest(string apk) => BinaryXml.ReadManifest(ManifestBytes(apk), ApkVerifier.PlatformSdk);
+    /// <summary>The compiled AndroidManifest.xml.</summary>
+    public static byte[] ManifestBytes(string apk)
     {
         using var zip = ZipFile.OpenRead(apk);
         var manifest = zip.Entries.Where(x => x.FullName == "AndroidManifest.xml").ToList();
@@ -58,7 +60,7 @@ public static class ApkFiles
         using var stream = manifest[0].Open();
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        return BinaryXml.ReadManifest(buffer.ToArray(), ApkVerifier.PlatformSdk);
+        return buffer.ToArray();
     }
     public static async Task<string> SnapshotAsync(string source, AppPaths paths, CancellationToken token)
     {

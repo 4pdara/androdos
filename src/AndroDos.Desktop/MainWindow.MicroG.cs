@@ -25,6 +25,11 @@ public partial class MainWindow
                 StatusText.Text = "microG כבוי. הקבצים שלו נמחקו.";
                 return;
             }
+            if (library.Settings.Google)
+            {
+                AppMessageDialog.ShowInfo(this, "שירותי Google פעילים", "microG ושירותי Google לא יכולים לפעול יחד. כבה את שירותי Google ונסה שוב.");
+                return;
+            }
             if (!library.EngineConfigured() || !library.EngineSupportsMicroG(EngineBundle.Open(library.Settings.EngineBundle)))
             {
                 AppMessageDialog.ShowInfo(this, "צריך מנוע חדש יותר", "מנוע ההרצה המותקן עדיין לא תומך ב־microG. עדכן את AndroDos ונסה שוב.");
@@ -37,8 +42,8 @@ public partial class MainWindow
                     "• microG עשוי לפנות לשרתים של Google, למשל כשאפליקציה מבקשת התראות.\n" +
                     "• אין אישור מכשיר (Play Integrity ו־SafetyNet), ולכן אפליקציות בנק ותשלום שדורשות אותו לא יעבדו.\n\n" +
                     "אפשר לכבות בכל רגע. השינוי חל על אפליקציות שתפתח מעכשיו.", "הורד והפעל", "ביטול")) return;
-            SettingsPage.ShowMicroGStatus("מוריד את microG…");
-            await library.MicroG.InstallAsync(new Progress<double>(part => SettingsPage.ShowMicroGStatus($"מוריד את microG… {part:P0}")));
+            SettingsPage.ShowMicroGProgress(0);
+            await library.MicroG.InstallAsync(new Progress<double>(SettingsPage.ShowMicroGProgress));
             library.SaveSettings(library.Settings with { MicroG = true });
             StatusText.Text = "microG פעיל.";
         }

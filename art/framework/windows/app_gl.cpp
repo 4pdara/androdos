@@ -52,6 +52,7 @@
 #include <vector>
 #include "framework_gpu.h"
 #include "gpu_select.h"
+#include "image_reader.h"
 #include "texture_queue.h"
 
 #define SYSV __attribute__((sysv_abi))
@@ -282,6 +283,10 @@ int post_frame(void* queue,const uint32_t* bgra,int width,int height) {
     AttachedThread thread;if(!thread.env)return 0;
     return bridge->post(queue,bgra,width,height,-2);  // -2: a producer's frame, counted apart from the app's View frames
 }
+bool taker_waits(void* queue) {
+    const auto* bridge=window_bridge();auto* taker=bridge && queue?static_cast<AndroDosPictureTaker*>(bridge->image_context(queue)):nullptr;
+    return taker && taker->waits();
+}
 
 class AppWindow;
 std::mutex windows_lock;std::set<const ANativeWindow*> windows;
@@ -431,7 +436,7 @@ AppWindow* window_from_surface(JNIEnv* env,jobject surface) {
 constexpr uint32_t kSurfaceMagic=0x41575346;  // 'AWSF'
 struct WindowSurface {
     uint32_t magic=kSurfaceMagic;EGLDisplay display=EGL_NO_DISPLAY;EGLConfig config=nullptr;EGLSurface pbuffer=EGL_NO_SURFACE;
-    AppWindow* window=nullptr;int width=0,height=0,id=0;bool opaque=true;uint64_t swaps=0;int64_t last_post_ns=0;
+    AppWindow* window=nullptr;int width=0,height=0,id=0;bool opaque=true;uint64_t swaps=0;int64_t last_post_ns=0,presentation_ns=-1;
     std::vector<uint32_t> rgba,bgra;
 };
 std::mutex surfaces_lock;std::set<WindowSurface*> surfaces;std::atomic<int> next_surface{1};
@@ -523,11 +528,14 @@ void sync_size(WindowSurface& w) {
 EGLBoolean swap(WindowSurface& w) {
     if(angle.getCurrentSurface(EGL_DRAW)!=w.pbuffer){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
     read_frame(w);
-    // Pacing: one frame per refresh (16.6 ms), as the queue paces a producer.
+    // Pacing: one frame per refresh (16.6 ms), as the queue paces a producer;
+    // a video encoder's input makes its producer wait itself.
     constexpr int64_t kInterval=16666667;
     const int64_t now=now_ns();
-    if(w.last_post_ns && now-w.last_post_ns<kInterval)Sleep(static_cast<DWORD>((kInterval-(now-w.last_post_ns))/1000000));
+    if(w.last_post_ns && now-w.last_post_ns<kInterval && !taker_waits(w.window->queue()))Sleep(static_cast<DWORD>((kInterval-(now-w.last_post_ns))/1000000));
+    AndroDosSetPictureTime(w.presentation_ns);
     const int posted=post_frame(w.window->queue(),w.bgra.data(),w.width,w.height);
+    AndroDosSetPictureTime(-1);
     w.last_post_ns=now_ns();
     const uint64_t swaps=++w.swaps;
     if(swaps==1 || swaps%100==0)line("ANDRODOS_APP_GL_SWAP=%d frame=%llu size=%dx%d posted=%d",w.id,static_cast<unsigned long long>(swaps),w.width,w.height,posted);
@@ -755,9 +763,13 @@ EGLBoolean EGLAPIENTRY app_eglSwapBuffers(EGLDisplay dpy,EGLSurface surface) {
 EGLBoolean EGLAPIENTRY app_eglSwapBuffersWithDamage(EGLDisplay dpy,EGLSurface surface,const EGLint*,EGLint) {
     return app_eglSwapBuffers(dpy,surface);  // the whole frame is queued; the damage is a hint
 }
-// EGL_ANDROID_presentation_time: frames are queued as they are swapped.
-EGLBoolean EGLAPIENTRY app_eglPresentationTimeANDROID(EGLDisplay,EGLSurface surface,EGLnsecsANDROID) {
-    if(!window_surface(surface)){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
+// EGL_ANDROID_presentation_time: the time of the frames from the next swap on
+// (Android sets it as the window's buffer timestamp). A window shows a frame as
+// it is swapped; an ImageReader and a video encoder give the frame this time.
+EGLBoolean EGLAPIENTRY app_eglPresentationTimeANDROID(EGLDisplay,EGLSurface surface,EGLnsecsANDROID time) {
+    auto* w=window_surface(surface);
+    if(!w){set_error(EGL_BAD_SURFACE);return EGL_FALSE;}
+    w->presentation_ns=time;
     set_error(EGL_SUCCESS);return EGL_TRUE;
 }
 EGLBoolean EGLAPIENTRY app_eglSwapInterval(EGLDisplay dpy,EGLint interval){return angle.swapInterval(dpy,interval);}
@@ -879,6 +891,19 @@ bool ndk_is_surface(JNIEnv* env,ANativeWindow* window,jobject surface) {
 const AndroDosNdkWindows kNdkWindows{sizeof(AndroDosNdkWindows),ndk_from_surface,ndk_acquire,ndk_release,ndk_width,ndk_height,ndk_format,
     ndk_geometry,ndk_lock,ndk_unlock_post,ndk_is_surface};
 }  // namespace
+
+ANativeWindow* AndroDosWindowOfQueue(void* queue) {
+    auto* window=new AppWindow(window_bridge(),queue);window->incStrong(nullptr);
+    line("ANDRODOS_APP_GL_WINDOW=%d from-queue",window->id());return window;
+}
+void* AndroDosQueueOfWindow(ANativeWindow* window) {
+    const auto* bridge=window_bridge();auto* w=app_window(window);return bridge && w?bridge->retain(w->queue()):nullptr;
+}
+void AndroDosAcquireWindow(ANativeWindow* window){ndk_acquire(window);}
+void AndroDosReleaseWindow(ANativeWindow* window){ndk_release(window);}
+jobject AndroDosSurfaceOfWindow(JNIEnv* env,ANativeWindow* window) {
+    const auto* bridge=window_bridge();auto* w=app_window(window);return bridge && w?bridge->queue_surface(env,w->queue()):nullptr;
+}
 
 // libGLESv1_CM's array functions with a bounds argument, which the GLES10,
 // GLES11 and GLImpl JNI calls for its Buffer arguments: as Android's

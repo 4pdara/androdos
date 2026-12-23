@@ -264,19 +264,23 @@ inline void black(uint8_t* nv21, uint32_t width, uint32_t height) {
 
 // ANDRODOS_CAMERA_TEST=1: a known moving picture. Quarters of red and green
 // above blue and white, and a black square of an eighth of the height on the
-// middle line that moves 8 pixels to the right with every picture.
+// middle line that moves 8 pixels to the right with every picture. With
+// ANDRODOS_CAMERA_TEST=2 the quarters are grey for the first fifth of every
+// second of the performance counter, while the microphone's test tone is silent
+// (microphone_protocol.h): what a recording's sound and pictures are compared by.
+inline bool test_beat(int64_t time_ns) { return time_ns % 1000000000 < 200000000; }
 struct Square { uint32_t x, y, side; };
 inline Square test_square(uint32_t width, uint32_t height, uint64_t number) {
     const uint32_t side = height / 8 / 2 * 2;
     return {static_cast<uint32_t>(number * 8 % (width - side)), height / 2 - side / 2, side};
 }
-inline void test_picture(uint8_t* bgrx, uint32_t width, uint32_t height, uint64_t number) {
+inline void test_picture(uint8_t* bgrx, uint32_t width, uint32_t height, uint64_t number, bool beat = false) {
     const Square square = test_square(width, height, number);
     for (uint32_t y = 0; y < height; ++y)
         for (uint32_t x = 0; x < width; ++x) {
             const bool black = x >= square.x && x < square.x + square.side && y >= square.y && y < square.y + square.side;
             const bool right = x >= width / 2, low = y >= height / 2;
-            const uint32_t colour = black ? 0u : low ? (right ? 0xFFFFFFu : 0x0000FFu) : (right ? 0x00FF00u : 0xFF0000u);
+            const uint32_t colour = black ? 0u : beat ? 0x808080u : low ? (right ? 0xFFFFFFu : 0x0000FFu) : (right ? 0x00FF00u : 0xFF0000u);
             uint8_t* p = bgrx + (static_cast<size_t>(y) * width + x) * 4;
             p[0] = static_cast<uint8_t>(colour);
             p[1] = static_cast<uint8_t>(colour >> 8);

@@ -1,6 +1,7 @@
 <Window x:Class="AndroDos.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
         xmlns:views="clr-namespace:AndroDos.Desktop.Views"
         Title="AndroDos — אנדרודוס"
         Width="1180"
@@ -71,7 +72,7 @@
                     Margin="7,0,0,0"
                     VerticalAlignment="Center">
               <TextBlock Text="בטא"
-                         FontSize="11.5"
+                         FontSize="12"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource AccentSoftFgBrush}" />
             </Border>
@@ -79,8 +80,9 @@
         </StackPanel>
 
         <!-- Primary Navigation (Scrollable fallback for tiny vertical viewports at 200% DPI) -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel>
+        <!-- The margins leave room for the focus ring, which the scrolled area would cut -->
+        <ScrollViewer Grid.Row="1" Margin="-6" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="6">
             <RadioButton x:Name="NavApps"
                          GroupName="SidebarNav"
                          Style="{StaticResource NavRadioButtonStyle}"
@@ -233,7 +235,7 @@
                         StrokeStartLineCap="Round"
                         StrokeEndLineCap="Round" />
                 </Viewbox>
-                <TextBlock Text="מצב המערכת" FontSize="12.5" FontWeight="Bold" />
+                <TextBlock Text="מצב המערכת" FontSize="12.5" FontWeight="Bold" AutomationProperties.HeadingLevel="Level2" />
               </StackPanel>
 
               <Grid Margin="0,0,0,3">
@@ -352,7 +354,7 @@
                      Margin="0,2,0,4" />
 
           <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות."
-                     FontSize="11"
+                     FontSize="12"
                      Foreground="{DynamicResource TextMutedBrush}"
                      TextAlignment="Center"
                      TextWrapping="Wrap"
@@ -360,16 +362,12 @@
 
           <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
             <Button Content="הצהרת נגישות"
-                    Style="{StaticResource LinkButtonStyle}"
-                    FontSize="12"
-                    Foreground="{DynamicResource TextMutedBrush}"
+                    Style="{StaticResource MutedLinkButtonStyle}"
                     Click="SidebarAccessibility_Click"
                     AutomationProperties.Name="פתח הצהרת נגישות" />
             <TextBlock Text="•" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0" />
             <Button Content="מדיניות פרטיות"
-                    Style="{StaticResource LinkButtonStyle}"
-                    FontSize="12"
-                    Foreground="{DynamicResource TextMutedBrush}"
+                    Style="{StaticResource MutedLinkButtonStyle}"
                     Click="SidebarPrivacy_Click"
                     AutomationProperties.Name="פתח מדיניות פרטיות" />
           </WrapPanel>
@@ -401,6 +399,7 @@
               Padding="24,7">
         <StackPanel>
           <ProgressBar x:Name="BusyBar"
+                       AutomationProperties.Name="הפעולה מתבצעת"
                        Height="3"
                        IsIndeterminate="True"
                        Visibility="Collapsed"
@@ -425,7 +424,7 @@
                      FontSize="12.5"
                      Foreground="{DynamicResource TextSecondaryBrush}"
                      AutomationProperties.AutomationId="StatusText"
-                     AutomationProperties.LiveSetting="Polite">
+                     controls:Announcer.Live="Polite">
             <TextBlock.Style>
               <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                 <Style.Triggers>

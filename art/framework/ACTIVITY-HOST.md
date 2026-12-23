@@ -526,6 +526,8 @@ saving reached only the app's own storage (AntiSplit-M).
   `HostDocumentsProvider`); Cancel leaves the app's own storage to choose.
   `android.settings.*` screens do not exist: a toast says so and the app goes
   on.
+  The text to speech settings are Windows' own page, after a question
+  ([SPEECH-HOST.md](SPEECH-HOST.md)).
 - **Files an app saves** (the owner's decision after beta 7's test, 22 December
   2026): whatever an app writes to Android's shared Download, Documents,
   Pictures, Movies, Music and similar folders, or through MediaStore, is also

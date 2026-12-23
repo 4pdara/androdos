@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// See recorder_writer.h. The encoder's settings are C2SoftAacEnc.cpp's; the
-// bit rate it does not support is adjusted by the encoder, as there.
+// See recorder_writer.h.
 #include "recorder_writer.h"
 
-#include <aacenc_lib.h>
+#include "aac_encoder.h"
 #include <media/stagefright/MediaCodec.h>
+#include <media/stagefright/MediaCodecConstants.h>
 #include <media/stagefright/MediaMuxer.h>
 #include <media/stagefright/foundation/ABuffer.h>
 #include <media/stagefright/foundation/AMessage.h>
 #include <unistd.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -28,26 +29,25 @@ std::unique_ptr<RecorderWriter> RecorderWriter::Create(int fd, const Config& con
 RecorderWriter::RecorderWriter(const Config& config) : mConfig(config) {}
 
 RecorderWriter::~RecorderWriter() {
-    if (!mStopped && mFrames > 0) stop();
+    if (!mStopped && (mFrames > 0 || mPictures > 0)) stop();
     mMuxer.clear();
-    if (mEncoder) aacEncClose(&mEncoder);
     if (mFd >= 0) close(mFd);
 }
 
 status_t RecorderWriter::open(int fd) {
-    if (aacEncOpen(&mEncoder, 0, static_cast<UINT>(mConfig.channels)) != AACENC_OK) return NO_INIT;
-    const auto set = [this](AACENC_PARAM what, int value) { return aacEncoder_SetParam(mEncoder, what, static_cast<UINT>(value)) == AACENC_OK; };
-    if (!set(AACENC_AOT, mConfig.profile) || !set(AACENC_SAMPLERATE, mConfig.rate) || !set(AACENC_BITRATE, mConfig.bitrate) ||
-        !set(AACENC_CHANNELMODE, mConfig.channels == 1 ? MODE_1 : MODE_2) ||
-        !set(AACENC_TRANSMUX, mConfig.file == ADTS ? TT_MP4_ADTS : TT_MP4_RAW) ||
-        aacEncEncode(mEncoder, nullptr, nullptr, nullptr, nullptr) != AACENC_OK) {
-        return BAD_VALUE;
+    if (mConfig.sound) {
+        AacEncoder::Config sound;
+        sound.profile = mConfig.profile;
+        sound.rate = mConfig.rate;
+        sound.channels = mConfig.channels;
+        sound.bitrate = mConfig.bitrate;
+        sound.adts = mConfig.file == ADTS;
+        status_t error = OK;
+        mEncoder = AacEncoder::Create(sound, &error);
+        if (mEncoder == nullptr) return error;
     }
-    AACENC_InfoStruct info{};
-    if (aacEncInfo(mEncoder, &info) != AACENC_OK) return UNKNOWN_ERROR;
-    mFrameLength = info.frameLength;
-    mOut.resize(std::max<size_t>(info.maxOutBufBytes, 8192));
     if (mConfig.file == ADTS) {
+        if (!mConfig.sound || mConfig.video.width) return BAD_VALUE;
         mFd = dup(fd);
         return mFd >= 0 ? OK : UNKNOWN_ERROR;
     }
@@ -59,26 +59,77 @@ status_t RecorderWriter::open(int fd) {
     AndroDosMediaHostDescriptors(false);
 #endif
     if (mMuxer == nullptr) return UNKNOWN_ERROR;
-    sp<AMessage> format = new AMessage;
-    format->setString("mime", "audio/mp4a-latm");
-    format->setInt32("channel-count", mConfig.channels);
-    format->setInt32("sample-rate", mConfig.rate);
-    format->setInt32("bitrate", static_cast<int32_t>(aacEncoder_GetParam(mEncoder, AACENC_BITRATE)));
-    format->setInt32("max-input-size", static_cast<int32_t>(mOut.size()));
-    sp<ABuffer> csd = new ABuffer(info.confSize);
-    std::memcpy(csd->data(), info.confBuf, info.confSize);
-    format->setBuffer("csd-0", csd);
-    mTrack = mMuxer->addTrack(format);
-    if (mTrack < 0) return static_cast<status_t>(mTrack);
+    if (mConfig.sound) {
+        sp<AMessage> format = new AMessage;
+        format->setString("mime", "audio/mp4a-latm");
+        format->setInt32("channel-count", mConfig.channels);
+        format->setInt32("sample-rate", mConfig.rate);
+        format->setInt32("bitrate", mEncoder->bitrate());
+        format->setInt32("max-input-size", static_cast<int32_t>(mEncoder->mostBytes()));
+        const std::vector<uint8_t>& specific = mEncoder->specificConfig();
+        format->setBuffer("csd-0", ABuffer::CreateAsCopy(specific.data(), specific.size()));
+        mTrack = mMuxer->addTrack(format);
+        if (mTrack < 0) return static_cast<status_t>(mTrack);
+    }
     if (mConfig.latitudex10000 != -3600000 && mConfig.longitudex10000 != -3600000) {
         mMuxer->setLocation(mConfig.latitudex10000, mConfig.longitudex10000);
     }
-    return mMuxer->start();
+    if (mConfig.video.width) return mMuxer->setOrientationHint(mConfig.video.rotation);
+    return begin();
+}
+
+status_t RecorderWriter::begin() {
+    const status_t started = mMuxer->start();
+    mBegun = started == OK;
+    return started;
+}
+
+status_t RecorderWriter::setVideoHeader(const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+    std::lock_guard<std::mutex> guard(mLock);
+    if (!mConfig.video.width || mStopped) return INVALID_OPERATION;
+    if (mBegun) return OK;  // the file has one description: an encoder does not change its own midway
+    const Video& video = mConfig.video;
+    sp<AMessage> format = new AMessage;
+    format->setString("mime", "video/avc");
+    format->setInt32("width", video.width);
+    format->setInt32("height", video.height);
+    format->setInt32("bitrate", video.bitrate);
+    format->setInt32("max-bitrate", video.bitrate);
+    format->setInt32("frame-rate", static_cast<int32_t>(std::lround(video.fps)));
+    if (video.captureFps > 0) format->setFloat("time-lapse-fps", static_cast<float>(video.captureFps));
+    format->setInt32("max-input-size", video.width * video.height * 3 / 2);
+    format->setInt32(KEY_COLOR_STANDARD, video.bt709 ? COLOR_STANDARD_BT709 : COLOR_STANDARD_BT601_NTSC);
+    format->setInt32(KEY_COLOR_RANGE, COLOR_RANGE_LIMITED);
+    format->setInt32(KEY_COLOR_TRANSFER, COLOR_TRANSFER_SDR_VIDEO);
+    format->setBuffer("csd-0", ABuffer::CreateAsCopy(sps.data(), sps.size()));
+    format->setBuffer("csd-1", ABuffer::CreateAsCopy(pps.data(), pps.size()));
+    mVideoTrack = mMuxer->addTrack(format);
+    if (mVideoTrack < 0) return static_cast<status_t>(mVideoTrack);
+    status_t result = begin();
+    for (const Unit& unit : mWaiting) {
+        if (result == OK) result = mMuxer->writeSampleData(unit.buffer, static_cast<size_t>(mTrack), unit.timeUs, MediaCodec::BUFFER_FLAG_SYNCFRAME);
+    }
+    mWaiting.clear();
+    return result;
+}
+
+status_t RecorderWriter::writeVideo(const uint8_t* data, size_t size, int64_t timeUs, bool key) {
+    sp<ABuffer> buffer = ABuffer::CreateAsCopy(data, size);
+    {
+        std::lock_guard<std::mutex> guard(mLock);
+        if (!mBegun || mStopped) return INVALID_OPERATION;
+        if (mPictures++ == 0) mFirstPicture = timeUs;
+        mLastPicture = timeUs;
+        mBytes += static_cast<int64_t>(size);
+    }
+    return mMuxer->writeSampleData(buffer, static_cast<size_t>(mVideoTrack), timeUs, key ? static_cast<uint32_t>(MediaCodec::BUFFER_FLAG_SYNCFRAME) : 0u);
 }
 
 status_t RecorderWriter::put(const uint8_t* data, size_t size) {
-    mBytes += static_cast<int64_t>(size);
+    int64_t samples = mEncoded;
+    mEncoded += static_cast<int64_t>(mEncoder->frameLength());
     if (mConfig.file == ADTS) {
+        mBytes += static_cast<int64_t>(size);
         while (size) {
             const ssize_t count = ::write(mFd, data, static_cast<unsigned>(size));
             if (count <= 0) return ERROR_IO;
@@ -89,46 +140,33 @@ status_t RecorderWriter::put(const uint8_t* data, size_t size) {
     }
     // A buffer the muxer's thread writes later: its own copy.
     sp<ABuffer> buffer = ABuffer::CreateAsCopy(data, size);
-    return mMuxer->writeSampleData(buffer, static_cast<size_t>(mTrack), mEncoded * 1000000 / mConfig.rate, MediaCodec::BUFFER_FLAG_SYNCFRAME);
-}
-
-status_t RecorderWriter::encode(const int16_t* samples, int count) {
-    AACENC_InArgs in{};
-    in.numInSamples = count;
-    for (;;) {
-        void* inBuffer = const_cast<int16_t*>(samples);
-        void* outBuffer = mOut.data();
-        INT inId = IN_AUDIO_DATA, inSize = std::max(in.numInSamples, 0) * 2, inElement = 2;
-        INT outId = OUT_BITSTREAM_DATA, outSize = static_cast<INT>(mOut.size()), outElement = 1;
-        AACENC_BufDesc input{1, &inBuffer, &inId, &inSize, &inElement};
-        AACENC_BufDesc output{1, &outBuffer, &outId, &outSize, &outElement};
-        AACENC_OutArgs out{};
-        const AACENC_ERROR error = aacEncEncode(mEncoder, &input, &output, &in, &out);
-        if (error == AACENC_ENCODE_EOF) return OK;
-        if (error != AACENC_OK) return UNKNOWN_ERROR;
-        if (out.numOutBytes > 0) {
-            const status_t written = put(mOut.data(), static_cast<size_t>(out.numOutBytes));
-            if (written != OK) return written;
-            mEncoded += static_cast<int64_t>(mFrameLength);
-        }
-        if (in.numInSamples < 0) continue;  // until the encoder's end of file
-        samples += out.numInSamples;
-        in.numInSamples -= out.numInSamples;
-        if (in.numInSamples <= 0) return OK;
-        if (out.numInSamples == 0 && out.numOutBytes == 0) return UNKNOWN_ERROR;
+    int64_t timeUs = samples * 1000000 / mConfig.rate;
+    if (mConfig.video.width) {
+        // What the encoder puts before the sound does not delay it against the pictures.
+        timeUs = mSoundStart + (samples - static_cast<int64_t>(mEncoder->delay())) * 1000000 / mConfig.rate;
     }
+    {
+        std::lock_guard<std::mutex> guard(mLock);
+        mBytes += static_cast<int64_t>(size);
+        ++mUnits;
+        if (!mBegun) {
+            mWaiting.push_back({buffer, timeUs});
+            return OK;
+        }
+    }
+    return mMuxer->writeSampleData(buffer, static_cast<size_t>(mTrack), timeUs, MediaCodec::BUFFER_FLAG_SYNCFRAME);
 }
 
 status_t RecorderWriter::write(const int16_t* samples, size_t frames) {
-    if (mStopped) return INVALID_OPERATION;
+    if (mStopped || mEncoder == nullptr) return INVALID_OPERATION;
     mFrames += static_cast<int64_t>(frames);
     // Whole encoder frames: one access unit each.
-    const size_t unit = mFrameLength * static_cast<size_t>(mConfig.channels);
+    const size_t unit = mEncoder->frameLength() * static_cast<size_t>(mConfig.channels);
     mPending.insert(mPending.end(), samples, samples + frames * static_cast<size_t>(mConfig.channels));
     size_t done = 0;
     status_t result = OK;
     while (result == OK && mPending.size() - done >= unit) {
-        result = encode(mPending.data() + done, static_cast<int>(unit));
+        result = mEncoder->encode(mPending.data() + done, unit, [this](const uint8_t* data, size_t size) { return put(data, size); });
         done += unit;
     }
     mPending.erase(mPending.begin(), mPending.begin() + static_cast<ptrdiff_t>(done));
@@ -137,16 +175,20 @@ status_t RecorderWriter::write(const int16_t* samples, size_t frames) {
 
 status_t RecorderWriter::stop() {
     if (mStopped) return INVALID_OPERATION;
-    mStopped = true;
     status_t result = OK;
-    if (mFrames == 0) {
+    if ((mConfig.sound && mFrames == 0) || (mConfig.video.width && mPictures == 0)) {
         result = ERROR_END_OF_STREAM;  // MPEG4Writer: stop() called and track is not started
-    } else {
-        if (!mPending.empty()) result = encode(mPending.data(), static_cast<int>(mPending.size()));
-        if (result == OK) result = encode(nullptr, -1);
+    } else if (mConfig.sound) {
+        const auto sink = [this](const uint8_t* data, size_t size) { return put(data, size); };
+        if (!mPending.empty()) result = mEncoder->encode(mPending.data(), mPending.size(), sink);
+        if (result == OK) result = mEncoder->finish(sink);
+    }
+    {
+        std::lock_guard<std::mutex> guard(mLock);
+        mStopped = true;
     }
     if (mMuxer != nullptr) {
-        const status_t stopped = mMuxer->stop();
+        const status_t stopped = mBegun ? mMuxer->stop() : static_cast<status_t>(OK);
         if (result == OK) result = stopped;
         mMuxer.clear();
     }
@@ -155,6 +197,24 @@ status_t RecorderWriter::stop() {
         mFd = -1;
     }
     return result;
+}
+
+int64_t RecorderWriter::bytes() const {
+    std::lock_guard<std::mutex> guard(mLock);
+    return mBytes;
+}
+int64_t RecorderWriter::pictures() const {
+    std::lock_guard<std::mutex> guard(mLock);
+    return mPictures;
+}
+int64_t RecorderWriter::indexBytes() const {
+    std::lock_guard<std::mutex> guard(mLock);
+    return mConfig.video.width ? (mUnits + mPictures) * 16 : 0;
+}
+int64_t RecorderWriter::durationUs() const {
+    std::lock_guard<std::mutex> guard(mLock);
+    const int64_t shown = mPictures ? mLastPicture - mFirstPicture + std::llround(1e6 / mConfig.video.fps) : 0;
+    return std::max(mConfig.sound ? soundUs() : 0, shown);
 }
 
 }  // namespace android

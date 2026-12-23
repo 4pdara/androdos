@@ -42,6 +42,7 @@
 #include <vector>
 #include "guest_proc.h"
 #include "bionic_runtime.hpp"
+#include "app_uid.h"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 #include "system_properties.hpp"
@@ -254,7 +255,7 @@ std::atomic<uint64_t> g_restores{0};
 // runs inside a vectored exception handler, for every access violation of the process).
 constexpr size_t kMaxCode=1024;std::atomic<uintptr_t> g_code_start[kMaxCode],g_code_end[kMaxCode];std::atomic<size_t> g_code_count{0};
 std::mutex g_code_lock;
-constexpr uint32_t kAppUid=10000;  // AID_APP_START: the first application UID
+const uint32_t kAppUid=AndroDosAppUid();  // app_uid.h
 std::atomic<uint32_t> g_umask{077};
 
 uint32_t teb_offset(DWORD slot){return 0x1480+8*slot;}  // TEB.TlsSlots (64 entries) on x64
@@ -284,6 +285,90 @@ LONG CALLBACK fs_safety_net(EXCEPTION_POINTERS* info) {
     asm volatile("wrfsbase %0"::"r"(reinterpret_cast<uint64_t>(tp)));
     const uint64_t n=++g_restores;
     if(n<=64)logf("ANDRODOS_BIONIC_FS_RESTORE count=%llu rip=%p",static_cast<uint64_t>(n),reinterpret_cast<void*>(pc));
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+// ------------------------------------------------------------------ Code that a library writes itself
+// A packed library makes its executable pages writable, decrypts its code there and runs it. The
+// loader rewrote those pages (system calls, %fs) before it ran, so:
+//   - mprotect to writable gives the original bytes back first;
+//   - mprotect to executable rewrites what is there now, so that no system call of it reaches the
+//     NT kernel;
+//   - writable and executable at once is never both: the pages are writable until something runs
+//     there, then rewritten and executable until something writes there. A page that its own code
+//     writes to, or that goes back and forth, stays both, with the rewrites it has.
+// Pages that a library never makes writable are not in g_own_pages and cost nothing.
+struct CodeImage {uintptr_t start,end;void* library;};
+enum class OwnPage : uint8_t {written,  // writable: the original bytes, or the library's own
+    waiting,   // asked for as writable and executable: writable now
+    running,   // the same: executable now
+    both};     // the same, given up: writable and executable
+struct OwnState {OwnPage page;uint8_t turns;};
+CodeHooks g_code_hooks{};std::recursive_mutex g_own_lock;std::vector<CodeImage> g_images;std::map<uintptr_t,OwnState> g_own_pages;
+std::atomic<bool> g_own_any{false};
+constexpr uint8_t kMaxTurns=16;
+const CodeImage* image_of(uintptr_t address) {
+    for(const auto& i:g_images)if(address>=i.start && address<i.end)return &i;
+    return nullptr;
+}
+DWORD protection(int prot);
+bool set_pages(uintptr_t from,uintptr_t to,DWORD protect){DWORD old;return VirtualProtect(reinterpret_cast<void*>(from),to-from,protect,&old)!=0;}
+// The part of an mprotect that lies in one library's executable segments.
+int64_t protect_own_code(const CodeImage& image,uintptr_t from,uintptr_t to,int prot) {
+    const bool write=prot&kPROT_WRITE,execute=prot&kPROT_EXEC;
+    bool changed=false;for(uintptr_t at=from;at<to && !changed;at+=kPage)changed=g_own_pages.count(at)!=0;
+    if(write) {
+        if(!set_pages(from,to,PAGE_READWRITE))return -kENOMEM;
+        g_code_hooks.release(image.library,from,to);
+        for(uintptr_t at=from;at<to;at+=kPage) {
+            auto& state=g_own_pages.try_emplace(at,OwnState{OwnPage::written,0}).first->second;
+            state.page=execute?OwnPage::waiting:OwnPage::written;
+        }
+        g_own_any=true;return 0;
+    }
+    if(execute && changed) {
+        if(!set_pages(from,to,PAGE_READWRITE))return -kENOMEM;
+        g_code_hooks.release(image.library,from,to);  // rewrites that running pages still have
+        if(!g_code_hooks.claim(image.library,from,to))return -kENOMEM;
+        for(uintptr_t at=from;at<to;at+=kPage)g_own_pages.erase(at);
+        FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(from),to-from);
+    }
+    // Neither: a write there is the library's own fault again, and code there is rewritten before it runs.
+    if(!execute)for(uintptr_t at=from;at<to;at+=kPage)if(auto it=g_own_pages.find(at);it!=g_own_pages.end())it->second.page=OwnPage::written;
+    return set_pages(from,to,protection(prot))?0:-kENOMEM;
+}
+// An access that the state of such a page does not allow yet.
+LONG own_code_fault(EXCEPTION_POINTERS* info) {
+    const auto* record=info->ExceptionRecord;
+    if(!g_own_any.load(std::memory_order_acquire) || record->ExceptionCode!=EXCEPTION_ACCESS_VIOLATION || record->NumberParameters<2)return EXCEPTION_CONTINUE_SEARCH;
+    const ULONG_PTR kind=record->ExceptionInformation[0];const uintptr_t page=record->ExceptionInformation[1]&~(static_cast<uintptr_t>(kPage)-1);
+    if(kind!=1 && kind!=8)return EXCEPTION_CONTINUE_SEARCH;
+    std::lock_guard<std::recursive_mutex> guard(g_own_lock);
+    auto it=g_own_pages.find(page);if(it==g_own_pages.end())return EXCEPTION_CONTINUE_SEARCH;
+    const CodeImage* image=image_of(page);if(!image)return EXCEPTION_CONTINUE_SEARCH;
+    OwnState& state=it->second;
+    if(kind==8) {
+        if(state.page==OwnPage::running || state.page==OwnPage::both)return EXCEPTION_CONTINUE_EXECUTION;  // another thread was first
+        if(state.page!=OwnPage::waiting)return EXCEPTION_CONTINUE_SEARCH;
+        // The waiting pages around it, so that no instruction is cut at a page's end.
+        uintptr_t from=page,to=page+kPage;
+        for(auto f=g_own_pages.find(from-kPage);f!=g_own_pages.end() && f->second.page==OwnPage::waiting && from>image->start;f=g_own_pages.find(from-kPage))from-=kPage;
+        for(auto f=g_own_pages.find(to);f!=g_own_pages.end() && f->second.page==OwnPage::waiting && to<image->end;f=g_own_pages.find(to))to+=kPage;
+        if(!g_code_hooks.claim(image->library,from,to))return EXCEPTION_CONTINUE_SEARCH;
+        for(uintptr_t at=from;at<to;at+=kPage){auto& each=g_own_pages.find(at)->second;each.page=OwnPage::running;}
+        if(!set_pages(from,to,PAGE_EXECUTE_READ))return EXCEPTION_CONTINUE_SEARCH;
+        FlushInstructionCache(GetCurrentProcess(),reinterpret_cast<void*>(from),to-from);
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if(state.page==OwnPage::written)return EXCEPTION_CONTINUE_SEARCH;
+    if(state.page==OwnPage::waiting || state.page==OwnPage::both)
+        return set_pages(page,page+kPage,state.page==OwnPage::both?PAGE_EXECUTE_READWRITE:PAGE_READWRITE)?EXCEPTION_CONTINUE_EXECUTION:EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t pc=info->ContextRecord->Rip;
+    if((pc>=page-15 && pc<page+kPage) || ++state.turns>=kMaxTurns) {
+        state.page=OwnPage::both;return set_pages(page,page+kPage,PAGE_EXECUTE_READWRITE)?EXCEPTION_CONTINUE_EXECUTION:EXCEPTION_CONTINUE_SEARCH;
+    }
+    if(!set_pages(page,page+kPage,PAGE_READWRITE))return EXCEPTION_CONTINUE_SEARCH;
+    g_code_hooks.release(image->library,page,page+kPage);state.page=OwnPage::waiting;
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 
@@ -366,6 +451,7 @@ struct File {
     std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;uint64_t device_offset=0;std::string text;std::shared_ptr<Timer> timer;  // text: a /proc file's
     // Record locks: the file's identity, and this open file description's OFD locks.
     std::string lock_id;std::unique_ptr<LockOwner> ofd;
+    std::atomic<int> memory{-1};  // a memory file (memfd_create, ASharedMemory): the protections a mapping may have
     ~File();
 };
 struct Slot {std::shared_ptr<File> file;bool cloexec=false;int standard=-1;};
@@ -2029,7 +2115,7 @@ int device_of(const char* path) {
     if(!std::strcmp(path,"/dev/zero"))return 2;
     if(!std::strcmp(path,"/dev/urandom") || !std::strcmp(path,"/dev/random"))return 3;
     if(!std::strcmp(path,"/dev/__properties__"))return kPropertyDevice;
-    if(!std::strncmp(path,"/proc/",6) && adr_proc::text(path,nullptr))return kProcDevice;
+    if(adr_proc::made(path) && adr_proc::text(path,nullptr))return kProcDevice;
     return 0;
 }
 void fill_proc_stat(LinuxStat* out) {  // a regular file of no size, 0444, as procfs reports it
@@ -2424,6 +2510,7 @@ adr_bionic_call_handler:
 
 // ------------------------------------------------------------------ the dispatcher
 LONG CALLBACK vectored_handler(EXCEPTION_POINTERS* info) {
+    if(own_code_fault(info)==EXCEPTION_CONTINUE_EXECUTION)return EXCEPTION_CONTINUE_EXECUTION;
     const LONG r=fs_safety_net(info);
     return r==EXCEPTION_CONTINUE_EXECUTION?r:deliver_fault(info);
 }
@@ -2796,6 +2883,21 @@ int64_t do_getdents(int64_t fd,uint8_t* buffer,size_t size) {
     }
     return static_cast<int64_t>(used);
 }
+// A memory file: a temporary file that goes with its last handle, as Java's SharedMemory
+// (owned_files.cpp), or the file of `handle`, which it takes.
+int64_t memory_file(HANDLE handle,uint64_t size,int allowed,bool cloexec) {
+    if(handle==INVALID_HANDLE_VALUE) {
+        wchar_t directory[MAX_PATH+1]{},path[MAX_PATH+1]{};const DWORD length=GetTempPathW(MAX_PATH+1,directory);
+        if(!length || length>MAX_PATH || !GetTempFileNameW(directory,L"mfd",0,path))return -linux_error(GetLastError());
+        handle=CreateFileW(path,GENERIC_READ|GENERIC_WRITE|GENERIC_EXECUTE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_ALWAYS,
+            FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
+        if(handle==INVALID_HANDLE_VALUE){const DWORD error=GetLastError();DeleteFileW(path);return -linux_error(error);}
+        FILE_END_OF_FILE_INFO end{};end.EndOfFile.QuadPart=static_cast<int64_t>(size);
+        if(size && !SetFileInformationByHandle(handle,FileEndOfFileInfo,&end,sizeof end)){const DWORD error=GetLastError();CloseHandle(handle);return -linux_error(error);}
+    }
+    auto f=std::make_shared<File>();f->handle=handle;f->status=kO_RDWR;f->guest="/memfd:";f->memory=allowed;
+    return install(std::move(f),cloexec);
+}
 int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,int64_t offset) {
     if(!length || (offset&(kPage-1)))return -kEINVAL;
     const size_t size=round_up(length,kPage);
@@ -2824,6 +2926,7 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
     Slot s=slot_of(fd);if(!s.file || s.file->directory)return -kEBADF;
     const bool write=prot&kPROT_WRITE,shared=flags&kMAP_SHARED;
     if(write && shared && (s.file->status&kO_ACCMODE)==0)return -kEACCES;
+    if(shared && s.file->memory>=0 && (prot&7&~s.file->memory))return -kEPERM;
     if(s.file->kind==Kind::device && s.file->device==kPropertyDevice) {
         // The property area (above): a view of its section, from its start.
         const auto& area=property_area();
@@ -2960,6 +3063,17 @@ int64_t do_mremap(uintptr_t address,size_t old_length,size_t new_length,int64_t 
 int64_t do_mprotect(uintptr_t address,size_t length,int prot) {
     if(address&(kPage-1))return -kEINVAL;
     const uintptr_t end=address+round_up(length,kPage);
+    {
+        std::lock_guard<std::recursive_mutex> own(g_own_lock);
+        for(const CodeImage& image:g_images) {
+            const uintptr_t from=std::max(address,image.start),to=std::min(end,image.end);
+            if(from>=to)continue;
+            // The parts before and after it are other mappings (data segments, or none).
+            if(address<from)if(const int64_t r=do_mprotect(address,from-address,prot))return r;
+            if(const int64_t r=protect_own_code(image,from,to,prot))return r;
+            return to<end?do_mprotect(to,end-to,prot):0;
+        }
+    }
     std::lock_guard<std::mutex> guard(g_memory_lock);
     bool ok=each_run(address,end,[&](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
         if(mbi.State==MEM_FREE)return false;
@@ -3194,6 +3308,13 @@ int64_t dispatch(SyscallFrame* f) {
         std::lock_guard<std::mutex> guard(s.file->position);
         FILE_END_OF_FILE_INFO eof;eof.EndOfFile.QuadPart=a2;
         return SetFileInformationByHandle(s.file->handle,FileEndOfFileInfo,&eof,sizeof eof)?0:-linux_error(GetLastError());
+    }
+    case 319: {  // memfd_create(name, flags)
+        // MFD_CLOEXEC, MFD_NOEXEC_SEAL and MFD_EXEC; no seals (MFD_ALLOW_SEALING) and no huge
+        // pages: EINVAL, as by a kernel without them.
+        const auto* name=ptr<const char>(a1);if(!name)return -kEFAULT;
+        if(strnlen(name,250)>249 || (a2&~0x19LL))return -kEINVAL;
+        return memory_file(INVALID_HANDLE_VALUE,0,7,(a2&1)!=0);
     }
     case 285: {  // fallocate(fd, mode, offset, len)
         // Mode 0 reserves the range and extends the size to its end;
@@ -3622,8 +3743,40 @@ void register_code(uintptr_t start,uintptr_t end) {
     if(n>=kMaxCode)return;
     g_code_start[n].store(start,std::memory_order_relaxed);g_code_end[n].store(end,std::memory_order_relaxed);g_code_count.store(n+1,std::memory_order_release);
 }
+void set_code_hooks(const CodeHooks& hooks){g_code_hooks=hooks;}
+void register_code_image(uintptr_t start,uintptr_t end,void* library) {
+    std::lock_guard<std::recursive_mutex> guard(g_own_lock);
+    if(g_code_hooks.claim)g_images.push_back({start,end,library});
+}
 uint64_t fs_restores(){return g_restores;}
 int dns_open_proxy(){const int64_t fd=open_dns_proxy();return fd<0?-1:static_cast<int>(fd);}
+int64_t memory_create(uint64_t size){return memory_file(INVALID_HANDLE_VALUE,size,7,true);}
+int64_t memory_adopt(HANDLE handle,int allowed){return memory_file(handle,0,allowed,true);}
+int64_t memory_size(int fd) {
+    const Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
+    LARGE_INTEGER size{};if(!s.file || s.file->memory<0)return -kENOTTY;
+    return GetFileSizeEx(s.file->handle,&size)?size.QuadPart:-linux_error(GetLastError());
+}
+HANDLE file_handle(int fd) {
+    const Slot s=slot_of(fd);HANDLE copy=nullptr;
+    if(!s.file || s.file->kind!=Kind::file || s.file->directory || s.file->pipe || s.file->handle==INVALID_HANDLE_VALUE)return nullptr;
+    return DuplicateHandle(GetCurrentProcess(),s.file->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS)?copy:nullptr;
+}
+int memory_protect(int fd,int prot) {
+    const Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
+    if(!s.file || s.file->memory<0)return -kENOTTY;
+    if(prot&~s.file->memory)return -kEINVAL;  // protections are only taken away
+    s.file->memory=prot;return 0;
+}
+int64_t open_answer(std::shared_ptr<void>& end) {
+    auto f=new_unix_end(kSOCK_STREAM,0);f->channel=new_channel(kSOCK_STREAM);f->side=0;end=f->channel;
+    return install(std::move(f),true,0);
+}
+void answer(const std::shared_ptr<void>& end,const std::string& bytes) {
+    Channel& c=*static_cast<Channel*>(end.get());
+    {std::lock_guard<std::mutex> guard(c.lock);if(!c.closed[0]){c.queue[0].push_back(bytes);c.bytes[0]+=bytes.size();}c.closed[1]=true;++c.arrivals[0];}
+    notify_ready();
+}
 void log_line(const char* format,...) {
     va_list ap;va_start(ap,format);va_list copy;va_copy(copy,ap);
     const int n=std::vsnprintf(nullptr,0,format,copy);va_end(copy);

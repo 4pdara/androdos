@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Models;
 using AndroDos.Desktop.Services;
 
@@ -54,6 +55,9 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     public bool IsIdle => job is null;
     public string ActionText => job ?? Action switch { StoreAction.Install => "התקנה", StoreAction.Update => "עדכון", _ => "פתח" };
     public string ActionName => $"{ActionText}: {app.Name}";
+    /// <summary>What the card shows besides the name, for a screen reader that stands on its button.</summary>
+    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, "גרסה " + Version, Size, "F-Droid" }.Where(x => x.Length > 0));
+    public override string ToString() => Name;
     public string ActionId => "Store-" + app.Package;
 
     public bool HasIcon => icon is not null;
@@ -84,7 +88,7 @@ public partial class StoreView : UserControl
     public StoreView()
     {
         InitializeComponent();
-        searching.Tick += (_, _) => { searching.Stop(); shown = PageSize; Render(); };
+        searching.Tick += (_, _) => { searching.Stop(); Search(); };
     }
 
     public int GridColumns { get => (int)GetValue(GridColumnsProperty); set => SetValue(GridColumnsProperty, value); }
@@ -98,8 +102,9 @@ public partial class StoreView : UserControl
     {
         (catalog, library, tested) = (next, apps, compatibility);
         WelcomePanel.Visibility = next is null ? Visibility.Visible : Visibility.Collapsed;
-        CatalogPanel.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
+        CatalogPanel.Visibility = Filters.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
         if (next is not null) Render();
+        Dispatcher.InvokeAsync(PlaceHead, DispatcherPriority.Loaded);
     }
 
     /// <summary>The store is fetching something: its list is not asked for again meanwhile (the main window shows how far it is).</summary>
@@ -121,7 +126,35 @@ public partial class StoreView : UserControl
 
     public string? JobOf(string package) => jobs.GetValueOrDefault(package);
 
+    /// <summary>Whether the search box can be seen now, wherever the list is scrolled.</summary>
+    public bool SearchInSight => SearchBox.IsVisible && SearchBox.TranslatePoint(new Point(), this).Y is var top && top >= 0 && top + SearchBox.ActualHeight <= ActualHeight;
+
     public void ScrollTo(double part) => Scroller.ScrollToVerticalOffset(Scroller.ScrollableHeight * part);
+
+    /// <summary>Another list: from its beginning.</summary>
+    private void Search()
+    {
+        shown = PageSize;
+        Render();
+        Scroller.ScrollToTop();
+    }
+
+    /// <summary>The title, the search and the filters stay above the list while it is scrolled. In a low window, or with
+    /// enlarged text, they would leave the list no room: there they scroll with it.</summary>
+    private void PlaceHead()
+    {
+        var pinned = HeadPlace.Child == Head;
+        var stay = catalog is not null && Head.ActualHeight > 0 && Head.ActualHeight <= ActualHeight * (pinned ? 0.45 : 0.4);
+        if (stay == pinned) return;
+        var focused = Head.IsKeyboardFocusWithin ? System.Windows.Input.Keyboard.FocusedElement : null;
+        if (stay) { ScrolledPage.Children.Remove(Head); HeadPlace.Child = Head; }
+        else { HeadPlace.Child = null; ScrolledPage.Children.Insert(0, Head); }
+        HeadPlace.Visibility = stay ? Visibility.Visible : Visibility.Collapsed;
+        ScrolledPage.Margin = new Thickness(24, stay ? 14 : 20, 24, 24);
+        focused?.Focus();
+    }
+
+    private void Head_SizeChanged(object sender, SizeChangedEventArgs e) => Dispatcher.InvokeAsync(PlaceHead, DispatcherPriority.Loaded);
 
     private void Render()
     {
@@ -174,11 +207,24 @@ public partial class StoreView : UserControl
         catch (Exception e) when (e is NotSupportedException or System.IO.IOException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
     }
 
-    private void OnViewSizeChanged(object sender, SizeChangedEventArgs e) => GridColumns = ActualWidth < 560 ? 1 : ActualWidth < 860 ? 2 : 3;
+    private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        GridColumns = ActualWidth < 560 ? 1 : ActualWidth < 860 ? 2 : 3;
+        Dispatcher.InvokeAsync(PlaceHead, DispatcherPriority.Loaded);
+    }
+
     private void Search_TextChanged(object sender, TextChangedEventArgs e) { searching.Stop(); searching.Start(); }
-    private void Group_Checked(object sender, RoutedEventArgs e) { if (IsInitialized) { shown = PageSize; Render(); } }
-    private void Tested_Changed(object sender, RoutedEventArgs e) { if (IsInitialized) { shown = PageSize; Render(); } }
-    private void More_Click(object sender, RoutedEventArgs e) { shown += PageSize; Render(); }
+    private void Group_Checked(object sender, RoutedEventArgs e) { if (IsInitialized) Search(); }
+    private void Tested_Changed(object sender, RoutedEventArgs e) { if (IsInitialized) Search(); }
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        var next = Cards.Items.Count;
+        shown += PageSize;
+        Render();
+        // On to the first of the new apps, not back to the top of the list.
+        Cards.UpdateLayout();
+        if (next < Cards.Items.Count && FocusKeeper.First(Cards.ItemContainerGenerator.ContainerFromIndex(next)) is { } first) first.Focus();
+    }
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: StoreCard card }) ActionRequested?.Invoke(card); }
 }

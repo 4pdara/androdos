@@ -36,6 +36,7 @@
 #include <media/stagefright/PersistentSurface.h>
 #include <windows.h>
 #include "framework_gpu.h"
+#include "encoder/video_encoder.h"
 #include "host_surface.h"
 
 extern "C" void AndroDosMediaHostInit();
@@ -74,6 +75,11 @@ sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv* env, jobject surfa
     if (!window) return nullptr;
     return sp<HostSurfaceProducer>(new HostSurfaceProducer(bridge, window));
 }
+sp<HostSurfaceProducer> HostSurfaceProducer::FromQueue(void* queue) {
+    std::fprintf(stderr, "ANDRODOS_MEDIA_SURFACE queue=%d\n", queue ? 1 : 0);
+    std::fflush(stderr);
+    return queue ? sp<HostSurfaceProducer>(new HostSurfaceProducer(WindowBridge(), queue)) : nullptr;
+}
 HostSurfaceProducer::~HostSurfaceProducer() {
     static_cast<const AndroDosNativeWindowBridge*>(mBridge)->release(mWindow);
 }
@@ -88,7 +94,11 @@ sp<Surface> android_view_Surface_getSurface(JNIEnv* env, jobject surface) {
     sp<HostSurfaceProducer> producer = HostSurfaceProducer::FromJava(env, surface);
     return producer != nullptr ? sp<Surface>::make(producer, true) : nullptr;
 }
-jobject android_view_Surface_createFromIGraphicBufferProducer(JNIEnv*, const sp<IGraphicBufferProducer>&) { return nullptr; }
+// Only an encoder's input is made into a Java Surface.
+jobject android_view_Surface_createFromIGraphicBufferProducer(JNIEnv* env, const sp<IGraphicBufferProducer>& producer) {
+    void* queue = producer != nullptr ? producer->hostQueue() : nullptr;
+    return queue ? WindowBridge()->queue_surface(env, queue) : nullptr;
+}
 bool android_view_Surface_isInstanceOf(JNIEnv*, jobject) { return false; }
 
 AHardwareBuffer* android_hardware_HardwareBuffer_getNativeHardwareBuffer(JNIEnv*, jobject) { return nullptr; }
@@ -113,16 +123,20 @@ jobject createJavaParcelObject(JNIEnv* env) {
     env->DeleteLocalRef(type);
     return parcel;
 }
-sp<hardware::ICamera> Camera::remote() const { return nullptr; }
+sp<hardware::ICamera> Camera::remote() const { return mRemote; }
 sp<ICameraRecordingProxy> Camera::getRecordingProxy() const { return nullptr; }
 }  // namespace android
 
-// android_hardware_Camera.cpp's: MediaRecorder.setCamera has no native camera to
-// record; its answer for a camera that is no longer connected.
+// For the camera's video profiles (camera_host.cpp).
+bool AndroDosVideoEncoderAvailable() { return android::VideoEncoder::Available(); }
+
+// android_hardware_Camera.cpp's, for MediaRecorder.setCamera: the camera the
+// token names, or the exception of one that was released.
 struct JNICameraContext;
-android::sp<android::Camera> get_native_camera(JNIEnv* env, jobject, JNICameraContext**) {
-    jniThrowRuntimeException(env, "Camera is being used after Camera.release() was called");
-    return nullptr;
+int64_t AndroDosCameraToken(JNIEnv* env, jobject camera);  // camera_runtime.cpp
+android::sp<android::Camera> get_native_camera(JNIEnv* env, jobject camera, JNICameraContext**) {
+    const int64_t token = AndroDosCameraToken(env, camera);
+    return token ? new android::Camera(token) : nullptr;
 }
 
 namespace {
@@ -165,6 +179,7 @@ void MediaHostReady(JavaVM* vm) {
     AndroDosMediaHostInit();
 }
 }  // namespace
+void AndroDosMediaHostReady(JavaVM* vm) { MediaHostReady(vm); }  // ndk_media.cpp
 
 // android_media_SoundPool.cpp's own JNI_OnLoad (renamed by the build). It is
 // defined with jni.h's JNICALL, which in this engine's nativehelper view is

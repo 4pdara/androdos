@@ -6,12 +6,11 @@
 // multinetwork API (frameworks/base/native/android/net.c) and netd answer on a
 // device, for an AndroDos app process.
 //
-// The host publishes no networks to the app (HostConnectivityManager: no
-// active network; the app's sockets reach Windows' network through its
-// AppContainer when run-app grants it). So, as netd answers for a network id
-// it does not know: binding the process, its DNS or a socket to
-// NETWORK_UNSPECIFIED (no binding, the default) succeeds, and to any other
-// network fails with ENONET. A handle that is not a network handle fails with
+// The host publishes one network, the PC's (HostNetwork.NET_ID), which every
+// socket of the app uses already: binding the process, its DNS or a socket to
+// it, or to NETWORK_UNSPECIFIED (no binding, the default), succeeds and changes
+// nothing; to any other network it fails with ENONET, as netd answers for a
+// network id it does not know. A handle that is not a network handle fails with
 // EINVAL, as in net.c. Raw DNS queries through the resolver (DnsResolver's
 // rawQuery) are not implemented: ENOSYS. Socket filters, TCP repair and socket
 // cookies do not exist for Windows sockets: ENOPROTOOPT. Error numbers are
@@ -33,8 +32,9 @@ bool netid_of(net_handle_t handle, uint32_t* netid) {
     *netid = static_cast<uint32_t>(handle >> 32);
     return true;
 }
-// netd's answer for a network id: 0 (no binding) is always valid; the host knows no other.
-int network_exists(uint32_t netid) { return netid == 0 ? 0 : -kENONET; }
+constexpr uint32_t kNetId = 100;  // HostNetwork.NET_ID
+// netd's answer for a network id: 0 (no binding) is always valid; the host knows one other.
+int network_exists(uint32_t netid) { return netid == 0 || netid == kNetId ? 0 : -kENONET; }
 int bind_network(std::atomic<net_handle_t>& binding, net_handle_t network) {
     uint32_t netid = 0;
     if (!netid_of(network, &netid)) { errno = kEINVAL; return -1; }

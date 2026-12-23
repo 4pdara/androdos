@@ -9,7 +9,11 @@ namespace AndroDos.Core;
 public enum EngineKind { AndroDos = 2 }
 /// <param name="EngineBundle">Folder of the AndroDos engine bundle (see <see cref="AndroDos.Core.EngineBundle"/>).</param>
 /// <param name="MicroG">The user turned microG on (<see cref="Core.MicroG"/>); off by default.</param>
-public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false);
+/// <param name="Google">The user turned Google's own packages on (<see cref="GooglePackages"/>); off by default, and never with microG.</param>
+public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false);
+/// <summary>A folder of system apps for the engine (run-app <c>--system-apps</c>, art/framework/SYSTEM-APPS.md), with
+/// the SHA-256 of its manifest. The engine checks every file against it at each run.</summary>
+public sealed record SystemAppsFolder(string Folder, string ManifestSha256);
 /// <param name="Internet">The manifest requests android.permission.INTERNET; only then is the app run with network access.</param>
 public sealed record ApkIdentity(string Package, long VersionCode, string VersionName,
     string Signers, int Scheme, string Abis, int MinSdk, int TargetSdk, bool Internet = false);
@@ -22,6 +26,8 @@ public sealed record ApkIdentity(string Package, long VersionCode, string Versio
 /// <param name="MarkedAt">When the user set <paramref name="Mark"/>.</param>
 /// <param name="Window">The app's window mode (<see cref="AppWindowMode"/>); null is
 /// <see cref="AppWindowMode.Automatic"/> (and catalogs written before window modes).</param>
+/// <param name="FirstImportedAt">When the app was first added, once an update replaced <paramref name="ImportedAt"/>;
+/// null for an app that was never updated (and in catalogs written before it was kept).</param>
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
     string Sha256, string DisplayName, DateTimeOffset ImportedAt, string[]? Splits = null, string[]? SplitNames = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -29,8 +35,13 @@ public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     DateTimeOffset? MarkedAt = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AppWindowMode? Window = null)
+    AppWindowMode? Window = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    DateTimeOffset? FirstImportedAt = null)
 {
+    /// <summary>When the user installed the app; updates do not change it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset InstalledAt => FirstImportedAt ?? ImportedAt;
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsBundle => Splits is { Length: > 0 };
     /// <summary>The window mode the app opens in (null in the catalog: automatic).</summary>

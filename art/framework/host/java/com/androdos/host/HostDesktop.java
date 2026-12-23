@@ -33,7 +33,9 @@ import java.util.concurrent.locks.ReentrantLock;
  * link opens in the user's browser, after the user confirmed its address; a
  * shared file is saved where the user chooses in Windows' Save dialog, shared
  * text goes to the clipboard; a chooser shows no list, it goes straight to
- * what can be done. The engine does the first two outside the AppContainer
+ * what can be done; the check of the text to speech data is answered, and
+ * its settings are Windows' own ({@link HostTextToSpeech}). The engine does
+ * what needs Windows outside the AppContainer
  * (engine/src/desktop_request.cpp) and shows its own dialogs.
  */
 final class HostDesktop {
@@ -44,6 +46,9 @@ final class HostDesktop {
 
     /** One request line and its answer; waits for the user (never on the main thread). */
     private static native byte[] request(byte[] line);
+
+    /** Lets the window that opens next be another process's, as this one starts a system app's screen (until the user's next input). */
+    static native void allowForeground();
 
     /** A descriptor for a file handle the engine gave this process, or -1. */
     private static native int adopt(long handle, boolean writable, boolean append);
@@ -91,6 +96,9 @@ final class HostDesktop {
 
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
+        if (intent != null && (HostTextToSpeech.checks(intent) || HostTextToSpeech.settings(intent))) {
+            return available();
+        }
         if (intent == null || intent.getPackage() != null || !available()) {
             return false;
         }
@@ -134,6 +142,12 @@ final class HostDesktop {
 
     private static void act(Intent intent) {
         String action = intent == null ? null : intent.getAction();
+        if (intent != null && HostTextToSpeech.settings(intent)) {
+            if (ask("settings speech").equals("failed")) {
+                HostToast.show(text("failed"));
+            }
+            return;
+        }
         if (Intent.ACTION_VIEW.equals(action) && web(intent.getData())) {
             if (ask("link " + ascii(intent.getData().toString())).equals("failed")) {
                 HostToast.show(text("no-link"));

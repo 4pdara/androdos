@@ -147,7 +147,7 @@ final class HostLocationManager extends ILocationManager.Default {
     }
 
     private static int enforceLevel() {
-        int uid = Binder.getCallingUid();
+        int uid = android.os.Process.myUid();
         int level = level(uid);
         if (level == NONE) {
             throw new SecurityException("uid " + uid + " does not have " + Manifest.permission.ACCESS_COARSE_LOCATION + " or "
@@ -157,7 +157,7 @@ final class HostLocationManager extends ILocationManager.Default {
     }
 
     private static SecurityException lacks(String permission) {
-        return new SecurityException("uid " + Binder.getCallingUid() + " does not have " + permission + ".");
+        return new SecurityException("uid " + android.os.Process.myUid() + " does not have " + permission + ".");
     }
 
     // ---- The engine.
@@ -319,7 +319,7 @@ final class HostLocationManager extends ILocationManager.Default {
 
     private static void send(Intent intent) {
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND);
-        HostBroadcasts.deliver(intent, null, null, 0, null, null);
+        HostBroadcasts.deliver(intent, null, null, null, 0, null, null);
     }
 
     // ---- What the app asks for.
@@ -610,7 +610,7 @@ final class HostLocationManager extends ILocationManager.Default {
     @Override
     public Location getLastLocation(String provider, LastLocationRequest request, String packageName, String attributionTag) {
         enforceLevel();
-        return PROVIDERS.contains(provider) ? last(Binder.getCallingUid(), provider, Long.MAX_VALUE) : null;
+        return PROVIDERS.contains(provider) ? last(android.os.Process.myUid(), provider, Long.MAX_VALUE) : null;
     }
 
     @Override
@@ -625,7 +625,7 @@ final class HostLocationManager extends ILocationManager.Default {
         if (request.getDurationMillis() > MAX_GET_CURRENT_LOCATION_TIMEOUT_MS) {
             request = new LocationRequest.Builder(request).setDurationMillis(MAX_GET_CURRENT_LOCATION_TIMEOUT_MS).build();
         }
-        final Registration r = new Registration(provider, request, callback.asBinder(), Binder.getCallingUid());
+        final Registration r = new Registration(provider, request, callback.asBinder(), android.os.Process.myUid());
         r.callback = callback;
         add(r);
         ICancellationSignal cancel = CancellationSignal.createTransport();
@@ -645,7 +645,7 @@ final class HostLocationManager extends ILocationManager.Default {
             return;
         }
         requireProvider(provider);
-        Registration r = new Registration(provider, request, listener.asBinder(), Binder.getCallingUid());
+        Registration r = new Registration(provider, request, listener.asBinder(), android.os.Process.myUid());
         r.listener = listener;
         add(r);
     }
@@ -663,7 +663,7 @@ final class HostLocationManager extends ILocationManager.Default {
             return;
         }
         requireProvider(provider);
-        final Registration r = new Registration(provider, request, intent, Binder.getCallingUid());
+        final Registration r = new Registration(provider, request, intent, android.os.Process.myUid());
         r.intent = intent;
         PendingIntent.CancelListener canceled = new PendingIntent.CancelListener() {
             @Override public void onCanceled(PendingIntent which) {
@@ -762,7 +762,7 @@ final class HostLocationManager extends ILocationManager.Default {
     @Override
     public List<String> getProviders(Criteria criteria, boolean enabledOnly) {
         List<String> found = new ArrayList<>();
-        if (level(Binder.getCallingUid()) == NONE || enabledOnly && !enabled()) {
+        if (level(android.os.Process.myUid()) == NONE || enabledOnly && !enabled()) {
             return found;
         }
         for (String provider : providers()) {
@@ -837,7 +837,7 @@ final class HostLocationManager extends ILocationManager.Default {
     // ---- ILocationManager: what the PC does not have.
 
     private void mockRefused(String packageName) {
-        throw new SecurityException(packageName + " from uid " + Binder.getCallingUid() + " not allowed to perform MOCK_LOCATION");
+        throw new SecurityException(packageName + " from uid " + android.os.Process.myUid() + " not allowed to perform MOCK_LOCATION");
     }
 
     @Override
@@ -873,7 +873,7 @@ final class HostLocationManager extends ILocationManager.Default {
     /** Accepted for an app that may have the position; no geofence is watched. */
     @Override
     public void requestGeofence(Geofence geofence, PendingIntent intent, String packageName, String attributionTag) {
-        if (level(Binder.getCallingUid()) != FINE) {
+        if (level(android.os.Process.myUid()) != FINE) {
             throw lacks(Manifest.permission.ACCESS_FINE_LOCATION);
         }
         HostLog.record("location.geofence not watched");

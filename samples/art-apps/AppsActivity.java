@@ -119,6 +119,15 @@ public class AppsActivity extends Activity {
             Notices.start(this);
             return;
         }
+        File speech = new File(getFilesDir(), "speech");  // scripts/speech-windows-tests.py
+        if (speech.exists()) {
+            try (BufferedReader in = new BufferedReader(new FileReader(speech))) {
+                Speech.start(this, String.valueOf(in.readLine()));
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+            return;
+        }
         if (new File(getFilesDir(), "clips").exists()) {  // the fifth run
             Clips.start(this);
             return;
@@ -287,6 +296,10 @@ public class AppsActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, final Intent data) {
+        if (request == Speech.CHECK_DATA) {
+            Speech.result(result, data);
+            return;
+        }
         if (request != SAVE) {
             return;
         }
@@ -498,6 +511,25 @@ public class AppsActivity extends Activity {
                 return wrong.length() != 0 ? wrong.toString() : started <= 0 || age < -2000 ? "started " + started : null;
             }
         });
+        check("services", new Check() {
+            @Override public String run() throws Exception {
+                return Services.run(AppsActivity.this);
+            }
+        });
+        check("packed_code", new Check() {
+            // A library that decrypts its own code (Block Blast's protection, packed apps).
+            @Override public String run() {
+                String result = Packed.runOnce();
+                return Packed.EXPECTED.equals(result) ? null : result;
+            }
+        });
+        for (final String name : Ndk.CHECKS) {
+            check("ndk_" + name, new Check() {
+                @Override public String run() throws Exception {
+                    return Ndk.run(name, getCacheDir());
+                }
+            });
+        }
         check("bitmap_parcel", new Check() {
             // A picture handed to the system: MediaSession's metadata, a notification, a widget (AntennaPod).
             @Override public String run() throws Exception {
@@ -896,7 +928,7 @@ public class AppsActivity extends Activity {
         });
     }
 
-    private static String read(String path) throws IOException {
+    static String read(String path) throws IOException {
         StringBuilder text = new StringBuilder();
         try (BufferedReader in = new BufferedReader(new FileReader(path))) {
             for (String line; (line = in.readLine()) != null; ) {

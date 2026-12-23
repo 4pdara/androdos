@@ -15,6 +15,8 @@
 //   notifications open <target SDK> -> handles <requests> <answers> <events> | failed
 //   notifications ask   -> allowed | denied | unasked  (notifications.cpp)
 //   clipboard open      -> handles <requests> <answers> | failed  (clipboard.cpp)
+//   speech open         -> handles <requests> <answers> | failed  (speech.cpp)
+//   settings speech     -> opened | declined | failed   (Windows' page for voices, no other)
 // Every byte of a request comes from the app and is not trusted: a line is
 // UTF-8 of at most 8 KiB, a link must pass web_link and the user must confirm
 // the address it shows, a name is only a suggestion (suggested_name) for
@@ -124,6 +126,7 @@ DesktopRequests::~DesktopRequests() {
     // One that did not stop goes on with what it uses until this process ends.
     if (notifications_ && !notifications_->finish()) static_cast<void>(notifications_.release());
     if (clipboard_ && !clipboard_->finish()) static_cast<void>(clipboard_.release());
+    if (speech_ && !speech_->finish()) static_cast<void>(speech_.release());
     for (HANDLE h : {requests_, answers_, child_requests_, child_answers_, app_})
         if (h) CloseHandle(h);
     while (!files_.empty()) close_file(files_.begin()->first);
@@ -196,11 +199,12 @@ std::string DesktopRequests::answer(const std::string& line) {
     const std::string verb = line.substr(0, space), rest = space == std::string::npos ? std::string() : line.substr(space + 1);
     if (verb == "notifications") return notifications(rest);
     if (verb == "clipboard") return clipboard(rest);
+    if (verb == "speech") return speech(rest);
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest)
-        : verb == "keep" ? keep(rest) : verb == "kept" || verb == "drop" ? kept(rest, verb == "kept") : "failed";
+        : verb == "keep" ? keep(rest) : verb == "kept" || verb == "drop" ? kept(rest, verb == "kept") : verb == "settings" ? settings(rest) : "failed";
     // Never the address or the name: they can be personal.
-    std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP request=" << (verb == "link" || verb == "save" || verb == "open" || verb == "keep" || verb == "kept" || verb == "drop" ? verb : "unknown")
+    std::osyncstream(std::cerr) << "ANDRODOS_DESKTOP request=" << (verb == "link" || verb == "save" || verb == "open" || verb == "keep" || verb == "kept" || verb == "drop" || verb == "settings" ? verb : "unknown")
               << " answer=" << reply.substr(0, reply.find(' ')) << "\n";
     return reply;
 }
@@ -227,6 +231,27 @@ std::string DesktopRequests::clipboard(const std::string& arguments) {
     if (arguments != "open") return "failed";
     if (!clipboard_) clipboard_ = std::make_unique<ClipboardBroker>(app_process_);
     return clipboard_->open(app_);
+}
+
+std::string DesktopRequests::speech(const std::string& arguments) {
+    if (arguments != "open") return "failed";
+    if (!speech_) speech_ = std::make_unique<SpeechBroker>();
+    return speech_->open(app_);
+}
+
+// Windows' page where voices are added. The user is asked, as for a link; the
+// address is this one, whatever the app sent.
+std::string DesktopRequests::settings(const std::string& page) {
+    if (page != "speech") return "failed";
+    const std::wstring text = hebrew()
+        ? L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05EA \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D3\u05D9\u05D1\u05D5\u05E8 \u05E9\u05DC Windows, "
+          L"\u05E9\u05D1\u05D4\u05DF \u05DE\u05D5\u05E1\u05D9\u05E4\u05D9\u05DD \u05E7\u05D5\u05DC\u05D5\u05EA.\n\n\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA\u05DF?"
+        : L"The app asks to open Windows' speech settings, where voices are added.\n\nOpen them?";
+    const UINT direction = hebrew() ? MB_RTLREADING | MB_RIGHT : 0;
+    if (MessageBoxW(nullptr, text.c_str(), app_title(app_process_).c_str(),
+                    MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST | direction) != IDYES)
+        return "declined";
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"ms-settings:speech", nullptr, nullptr, SW_SHOWNORMAL)) > 32 ? "opened" : "failed";
 }
 
 std::string DesktopRequests::link(const std::string& url) {

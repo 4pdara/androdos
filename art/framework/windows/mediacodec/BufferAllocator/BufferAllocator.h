@@ -4,9 +4,10 @@
 // descriptor, which C2DmaBufAllocator.cpp (original) maps with mmap and
 // closes with native_handle_close. The host heap (mediacodec/dmabuf_heap.cpp)
 // gives the same: a descriptor of a shareable memory object of the size
-// asked for, zero-filled as the kernel heap's pages are. Windows: a pagefile
-// section (CreateFileMapping) owned by a C runtime descriptor, mapped by the
-// host mmap (windows/sys/mman.h); Linux reference: memfd_create.
+// asked for, zero-filled as the kernel heap's pages are. Windows: memory of
+// the process under a descriptor of the heap's own, which the host mmap
+// (win32/sys/mman.h) and native_handle_close know; Linux reference:
+// memfd_create.
 #include <string>
 #include <stddef.h>
 

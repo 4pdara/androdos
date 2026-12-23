@@ -1,5 +1,49 @@
 # AndroDos — handoff to Codex
 
+## 23 December 2026: beta 7 is published, beta 8 is being tested
+
+**Beta 7**: published with the owner's word (run 51195538450, tag v0.2.0-beta.7 on 3a0ba85).
+Gate 51144452926, installer with 40 minutes of stability 51167882851, desktop 51181164327.
+Not offered inside the app yet (needs the owner's PC key and a word of their own).
+
+**Beta 8** (branch claude/peaceful-meitner-wgr9xz) adds to beta 7:
+- The network (docs/APP-COMPATIBILITY.md, "The network, since beta 8"): every app was told that
+  there is none. Telegram's spinner after the phone number is its likely effect; Telegram itself
+  was not tried since. Small services: netstats, usagestats, storagestats, game and others.
+- `ApkVerifier`: a signing block entry that comes twice counts once, the first, as on Android.
+  The official WhatsApp has one; the manager refused it. Its first screen was seen under wine only.
+- Speech: the wait for Windows' voices called `wait_for` twice; polls now (speech_windows.cpp).
+- NDK functions YouTube looks for (`ATrace_*`, resolver, choreographer, shared memory, liblog).
+- The apps list: order and icon grid (below). The store: search and filters stay above the list
+  while it scrolls, unless they would take more than 40% of the page's height (`PlaceHead`).
+- The video recording, accessibility and MediaPlayer work of 22 December.
+
+Windows evidence so far: desktop run 51208396606 (6f13607), green on both hosts with the Setup;
+its pictures of the order, the icon grid and the scrolled store were looked at (light theme,
+windows-2025). Engine: short gate 51208431385 (b96bae9) runs. The gate of ad16af0
+(51198274522): MediaPlayer, app-reported and the closing of a system app's screens are green on
+both hosts; the speech gate failed (fixed since), and so did the system apps gate's part with two
+apps, where the test wanted a window for a covered screen (test corrected, SYSTEM-APPS.md).
+
+## 22 December 2026: for beta 8, the order of the apps and the icon grid
+
+The owner asked to order the apps list by installation date, name and more, and for small
+icons as on an Android device. Both are in the manager only; the design is in
+docs/ui/DESIGN.md 4.1, the update note in docs/update-notes/0.2.0-beta.8.he.txt.
+- `AppOrder.cs` (Core, unit tests): the order, the lenient settings values, the arrows of the
+  grid. `apps.json` has a new optional `FirstImportedAt`: an update no longer changes the
+  installation date (the details page shows both dates).
+- The last use is kept by the manager when it opens an app (`desktop-ui.json`, deleted with the
+  app). The names of the launch logs are read once for the time before that; the CLI's launches
+  after it are not counted.
+- Sizes are counted in the background and only while the list is ordered by size.
+- `FocusKeeper` now goes to the app that takes the place of a removed one.
+- An app that opens under the order by last use moves to its new place, and the page scrolls
+  there with the focus.
+- windows.yml runs the checks: the menu, the orders and the grid with keys, 200 icons in under
+  two seconds, light and dark pictures (`*.sorted.png`, `*.icons.png`, `*.icons.dark.png`).
+  Green in run 51208396606.
+
 ## 22 December 2026: towards beta 6 (the owner's findings in beta 5)
 
 Branch claude/peaceful-meitner-wgr9xz, one agent. Goal of the owner: every
@@ -48,14 +92,15 @@ found, all fixed since:
 7), app-regression (32 of 32) and the engine installer passed on both hosts, MediaPlayer included (its log read: no failure in the
 CPU and GPU passes). Desktop run 50987105031 (same commit) green on both hosts,
 with beta 5's engine.
-MediaPlayer, since the clock starts with the sound (2cbae59): 3 of 32 passes
-over the limits, all on windows-2025 with CPU drawing (skew 54, 66 and 91 ms of
-50; late pictures 0, 1 and 4 of 30). Before beta 6 it was 2 of 44. In the two
-with late pictures the player's own thread woke 50 and 160 ms late right after
-the first picture and then caught up. The sink holds only 100 ms of sound at
-that moment, so a delay over about 50 ms can also interrupt the sound once
-(`underruns=1` in 2 of the 32, one of them within the limits). Not fixed: a
-larger first write would delay the second picture in every playback.
+MediaPlayer, since the clock starts with the sound (2cbae59): 6 of 64 passes
+over the limits (both hosts, CPU and GPU). Changed on 22 December 2026, not yet
+run on Windows: the decoders' input and sound buffers were temporary files,
+one each (now memory; both decoders stood still for 60-500 ms in 4 of the 6);
+the sink's start limit could end without the sound's anchor; the audio output
+opened only with the first sound; NuPlayer's thread priorities were dropped
+and its timed waits rounded to 15.6 ms. `art/framework/MEDIA-HOST.md`,
+"Pictures late at the start", has the evidence, how sure each cause is, and
+the diagnostic lines to read if it fails again.
 A diagnose run is no release evidence: input `diagnose_build` (a run id) runs
 only the Windows jobs of the branch on that run's build artifacts, and
 `diagnose_fixture` builds the test APKs again from the branch.
@@ -86,8 +131,13 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   ANDRODOS_MICROPHONE_TEST=1. OpenSL ES recording and the question for apps for
   API 22 or older have no gate.
 - Merged too: the camera (art/framework/CAMERA-HOST.md): Camera1, Camera2 and
-  ImageReader from the PC's webcam, shown as a back and a front camera; pictures
-  only, no video recording. Test source ANDRODOS_CAMERA_TEST=1.
+  ImageReader from the PC's webcam, shown as a back and a front camera. Test
+  source ANDRODOS_CAMERA_TEST=1.
+- Video recording (CAMERA-HOST.md, "Recording video"): MediaRecorder and
+  MediaCodec over Windows' own H.264 encoder, and AAC through MediaCodec; no
+  codec is bundled. Written and run on Wine with a stand-in encoder only: Windows'
+  encoder is proven by the recording gate and its job `recordings`, which have not
+  run yet. Test sources ANDRODOS_CAMERA_TEST=2 and ANDRODOS_MICROPHONE_TEST=2.
 - Merged too: LocalSocket and AF_UNIX sockets inside the app, Activity.recreate(),
   NativeActivity (its gate runs in CPU and GPU modes) and PdfRenderer over PDFium
   (6.6 MB; security critical: move its pin when AOSP updates it).
@@ -157,17 +207,21 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   regression apps and 7 of 7 reported apps on each host, the engine installer). This is
   the rebuilt beta 7's gate; with the owner's word it goes to main, then: engine
   installer 0.2.0.7 on main with 40 minutes of stability, pins, windows.yml, release pins.
-- **Beta 7 is on main, built, tested and pinned; not published (22 December 2026, 22:15 UTC).**
+- **Beta 7 is on main, built, tested, pinned and published (22 December 2026).**
   Engine installer and 40 minutes of stability: run 51167882851, all thresholds met on both
   hosts (STABILITY.md). Setup from main: desktop run 51181164327, green on both hosts, Setup
   `3e62786a…`. Identity read from its own files and pictures: icon of Setup, program and
   windows, name AndroDos, version 0.2.0-beta.7 (file 0.2.0.7), publisher AndroDos, the same
-  in the uninstall entry. The owner's own test of this Setup and their word to publish are
-  what is left. Seen only on the owner's PC so far: YouTube, Telegram, AntennaPod, Block Blast.
+  in the uninstall entry. **Published** with the owner's word ("תפרסם אותה
+  מאשר", 22 December, 23:15 UTC): run 51195538450, tag v0.2.0-beta.7 on 3a0ba85, digests
+  read back. The update inside the program is not offered yet: the signing key is only on
+  the owner's PC (scripts/owner/publish-update.py). Seen only on the owner's PC so far: YouTube, Telegram, AntennaPod, Block Blast.
 - **Owner's decision, 22 December 2026:** the final version includes everything, also
   ARM-only apps (translation to x64) and the official Google services ("אני רוצה כולל
   הכל"), and every step of progress gets a beta ("בכל התקדמות אתה בונה לי בטא").
-  Publishing a beta still needs the owner's word each time. The Google part needs a
+  Publishing: since 23 December 2026 the owner approves in advance every version that passes
+  all the tests it needs ("כרגע אני מאשר לך לפרסם כל גרסה שעוברת את כל הבדיקות שצריכות");
+  the agent starts release-alpha.yml. Anything else sent out still needs their word. The Google part needs a
   licence and files that only Google can give (GOOGLE-SERVICES.md).
 - **The owner's goal, 22 December 2026 (their `/goal`), each point to be proven:**
   1. beta 7 on main, its Setup tested, 40 minutes of stability;
@@ -191,6 +245,34 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
   the camera, the archive of sources that licences require, processes and intake for
   Google's official packages (own fixtures only). They are merged after
   beta 7 is on main, then one full gate runs for all.
+  On the branch so far: the sources archive; the manager's accessibility (desktop run
+  51171053280 green on both hosts: 31 screens, no problem found, real Tab keys; nobody has
+  listened with a screen reader yet, docs/ui/ACCESSIBILITY-MANUAL-PASS.he.md); the fix for
+  libraries that decrypt their own code (Block Blast, NDK-HOST.md "Libraries that keep data
+  in their code"); the MediaPlayer fix (MEDIA-HOST.md "Pictures late at the start"). Recording
+  video with camera and sound (CAMERA-HOST.md "Recording video") joined them, checked under
+  Wine with a stand-in encoder only. One full gate runs for all of it; run 51173420515 was
+  cancelled when recording joined.
+  Run 51175150876 (b581362) is that gate. After it started, the Google part joined:
+  system apps with manifest version 2 run in processes of their own through a hub
+  (SYSTEM-APPS.md); the manager imports Google's packages against
+  `art/google/gms-inputs.lock.json` and shows nothing while that list is empty; what to do
+  on the day the files arrive is in GOOGLE-SERVICES.md. Proven under Wine with our own
+  fixtures only. A shorter gate (no real apps) checks it on Windows.
+  Then text to speech (SPEECH-HOST.md): the owner found Organic Maps silent on beta 7
+  (22 December), there was no speech engine at all; now Windows' voices speak through a
+  broker in the engine. Proven under Wine with test voices only.
+  Gate results so far: run 51175150876 passed the camera, microphone, location, file,
+  WebView, app patterns (`packed_code` ok), MediaPlayer (no late picture, 13 to 24 ms of
+  drift) and the other gates on both hosts; it failed on two expectations of the new
+  tests (line endings of the recorder fixture, the AAC encoder's old name) and on a
+  second log line per library that the loader wrote (KeePass' check); all three fixed.
+  Its 32 of 32 regression apps and 7 of 7 reported apps passed on both hosts.
+  Diagnostic run 51189014274: recording video passed on both hosts (CAMERA-HOST.md); the
+  Google part passed but for a sign-in window left after its app closed, fixed at ad16af0.
+  **Beta 8's full gate is run 51198274522 (ad16af0)**; run 51192310268 (6fe32ed, no real
+  apps) is the first Windows run of text to speech; desktop run 51198333238. Then as for
+  beta 7: main, engine installer 0.2.0.8 with 40 minutes, pins, windows.yml, release pins.
 
   | Finding | Cause and fix |
   | --- | --- |
@@ -663,7 +745,7 @@ folders, then ARM-to-x64 translation.
   pinned desktop run, only on success on main and matching pinned SHA-256s, and
   refuses an engine manifest that lists Android packages. This session's token
   may not create releases ("not permitted for this session type"), a
-  workflow run may: the agent starts it, after the owner approved that version. Notes: docs/RELEASE-NOTES-0.2.md.
+  workflow run may: the agent starts it. Notes: docs/RELEASE-NOTES-0.2.md.
   The first owner run (50761545576) passed every check and got HTTP 403
   creating the tag: the Actions token may not tag a commit that changes
   workflow files. The tag now goes on the tip of main, which must be a commit

@@ -1,0 +1,61 @@
+--- a/Threads.cpp
++++ b/Threads.cpp
+@@ -207,12 +207,27 @@
+ struct threadDetails {
+     int (*func)(void*);
+     void* arg;
++    int32_t priority;
+ };
++
++// AndroDos: the thread's Android priority, as thread_data_t's trampoline sets
++// it on a device. Only raised ones (display, video, audio): a thread below
++// normal is starved on Windows while any other can run, not given a smaller
++// share as nice gives it. mediacodec/media_host.cpp maps the same levels.
++static void applyThreadPriority(int32_t priority)
++{
++    if (priority > PRIORITY_DISPLAY) return;
++    SetThreadPriority(GetCurrentThread(),
++                      priority <= PRIORITY_URGENT_AUDIO ? THREAD_PRIORITY_TIME_CRITICAL :
++                      priority <= PRIORITY_AUDIO ? THREAD_PRIORITY_HIGHEST : THREAD_PRIORITY_ABOVE_NORMAL);
++}
++
+ static __stdcall unsigned int threadIntermediary(void* vDetails)
+ {
+     struct threadDetails* pDetails = (struct threadDetails*) vDetails;
+     int result;
+ 
++    applyThreadPriority(pDetails->priority);
+     result = (*(pDetails->func))(pDetails->arg);
+ 
+     delete pDetails;
+@@ -224,7 +239,7 @@
+ /*
+  * Create and run a new thread.
+  */
+-static bool doCreateThread(android_thread_func_t fn, void* arg, android_thread_id_t *id)
++static bool doCreateThread(android_thread_func_t fn, void* arg, int32_t priority, android_thread_id_t *id)
+ {
+     HANDLE hThread;
+     struct threadDetails* pDetails = new threadDetails; // must be on heap
+@@ -232,6 +247,7 @@
+ 
+     pDetails->func = fn;
+     pDetails->arg = arg;
++    pDetails->priority = priority;
+ 
+ #if defined(HAVE__BEGINTHREADEX)
+     hThread = (HANDLE) _beginthreadex(NULL, 0, threadIntermediary, pDetails, 0,
+@@ -263,11 +279,11 @@
+ int androidCreateRawThreadEtc(android_thread_func_t fn,
+                                void *userData,
+                                const char* /*threadName*/,
+-                               int32_t /*threadPriority*/,
++                               int32_t threadPriority,
+                                size_t /*threadStackSize*/,
+                                android_thread_id_t *threadId)
+ {
+-    return doCreateThread(  fn, userData, threadId);
++    return doCreateThread(  fn, userData, threadPriority, threadId);
+ }
+ 
+ android_thread_id_t androidGetThreadId()

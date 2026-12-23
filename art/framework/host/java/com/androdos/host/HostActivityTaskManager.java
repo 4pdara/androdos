@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.app.IActivityClientController;
 import android.app.IApplicationThread;
 import android.app.ProfilerInfo;
+import android.content.IIntentSender;
 import android.content.Intent;
 import android.os.Bundle;
 import android.app.IActivityTaskManager;
@@ -59,6 +60,16 @@ final class HostActivityTaskManager extends IActivityTaskManager.Default {
             return ActivityManager.START_INTENT_NOT_RESOLVED;
         }
         return HostTask.startActivity(intent, resolvedType, resultTo, resultWho, requestCode);
+    }
+
+    /** Activity.startIntentSenderForResult: a PendingIntent for an activity, whose result goes to the caller. */
+    @Override
+    public int startActivityIntentSender(IApplicationThread caller, IIntentSender target, IBinder whitelistToken,
+            Intent fillInIntent, String resolvedType, IBinder resultTo, String resultWho, int requestCode,
+            int flagsMask, int flagsValues, Bundle options) {
+        return HostActivityLauncher.interactive() && target != null
+                ? HostTask.startSender(target, fillInIntent, resolvedType, resultTo, resultWho, requestCode)
+                : ActivityManager.START_CANCELED;
     }
 
     /**

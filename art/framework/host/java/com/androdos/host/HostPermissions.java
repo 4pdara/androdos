@@ -40,6 +40,9 @@ import java.util.Set;
  * nothing: what the host does not implement stays absent, and a device is
  * asked about when the app first uses it ({@link HostDeviceAccess#use}).
  *
+ * <p>An app also holds the permissions it defines itself and requests (as a
+ * messaging app does, so that only it gets its push messages).
+ *
  * <p>With system apps ({@link HostSystemApps}, art/framework/SYSTEM-APPS.md):
  * the app also gets the normal permissions they define that it requests (as
  * an app gets GSF's READ_GSERVICES), and a system app's UID holds what its
@@ -80,10 +83,14 @@ final class HostPermissions {
             devices.clear();
             authorities.clear();
             Map<String, Integer> levels = old ? HostSystemApps.platformLevels() : Collections.<String, Integer>emptyMap();
+            Set<String> own = new HashSet<>();
+            for (PackageParser.Permission p : parsed.permissions) {
+                own.add(p.info.name);  // it is signed like itself, whatever the level
+            }
             for (String permission : parsed.requestedPermissions) {
                 if (HostDeviceAccess.device(permission) != null) {
                     devices.add(permission);
-                } else if (POLICY.contains(permission) || HostSystemApps.grantsClient(permission) || installed(levels.get(permission))) {
+                } else if (POLICY.contains(permission) || own.contains(permission) && HostSystemApps.level(permission) == null || HostSystemApps.grantsClient(permission, parsed) || installed(levels.get(permission))) {
                     granted.add(permission);
                 }
             }
@@ -166,7 +173,13 @@ final class HostPermissions {
         if (device != null) {
             return beforeRuntimePermissions() || HostDeviceAccess.ALLOWED.equals(HostDeviceAccess.check(device));
         }
-        return permission != null && HostSystemApps.holds(callerUid, permission);
+        if (permission == null) {
+            return false;
+        }
+        if (callerUid == android.os.Process.SYSTEM_UID && HostRemote.user() != 0) {
+            return true;  // the account manager's calls to an authenticator (HostAccounts), the only ones with this identity
+        }
+        return HostSystemApps.holds(callerUid, permission) || HostClients.holds(callerUid, permission);
     }
 
     static int check(String permission, int callerUid) {
@@ -180,7 +193,7 @@ final class HostPermissions {
         synchronized (LOCK) {
             owner = pkg != null && pkg.equals(packageName) ? uid : -1;
         }
-        HostSystemApps.SystemApp system = owner == -1 ? HostSystemApps.find(pkg) : null;
+        HostPackage system = owner == -1 && pkg != null ? HostPackageManager.other(pkg) : null;
         return check(permission, system != null ? system.uid : owner);
     }
 
@@ -189,6 +202,11 @@ final class HostPermissions {
             return uri != null && callerUid == uid && (authorities.contains(uri.getAuthority()) || HostUriGrants.holds(uri))
                     ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
         }
+    }
+
+    /** Whether every app that requests it holds a permission. */
+    static boolean always(String permission) {
+        return POLICY.contains(permission);
     }
 
     /** The app's package name. */

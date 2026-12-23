@@ -1,0 +1,386 @@
+{
+ "schema": 1,
+ "purpose": "Complete source of the shipped components whose licences ask for it, for the archive that is offered beside a release (scripts/third-party-sources.py). Component ids are those of packaging/third-party-notices.lock.json.",
+ "licences": {
+  "source": [
+   "FDK-AAC",
+   "GPL-2.0-only",
+   "GPL-3.0-or-later",
+   "LGPL-2.1-only",
+   "LGPL-2.1-or-later",
+   "MPL-1.1",
+   "MPL-2.0"
+  ],
+  "exceptions": [
+   "Classpath-exception-2.0",
+   "GCC-exception-3.1",
+   "LLVM-exception"
+  ],
+  "no_source": [
+   "Apache-2.0",
+   "BSD-2-Clause",
+   "BSD-3-Clause",
+   "BSD-4-Clause-UC",
+   "BSL-1.0",
+   "CC0-1.0",
+   "FTL",
+   "ICU",
+   "IJG",
+   "ISC",
+   "LicenseRef-AGG-2.3",
+   "LicenseRef-DotNet-third-party",
+   "LicenseRef-IANA-tzdata-public-domain",
+   "LicenseRef-Inno-Setup",
+   "LicenseRef-Khronos-MIT",
+   "LicenseRef-LZMA-public-domain",
+   "LicenseRef-Microsoft-DotNet-Library",
+   "LicenseRef-MinGW-w64-runtime",
+   "LicenseRef-Other",
+   "LicenseRef-Rust-third-party",
+   "LicenseRef-XZ-public-domain",
+   "LicenseRef-ca-certificates",
+   "LicenseRef-softSurfer",
+   "MIT",
+   "MIT-Modern-Variant",
+   "NAIST-2003",
+   "NCSA",
+   "OFL-1.1",
+   "OpenSSL",
+   "SGI-B-2.0",
+   "SSLeay-standalone",
+   "SunPro",
+   "Unicode-3.0",
+   "Unicode-DFS-2016",
+   "Unlicense",
+   "W3C",
+   "X11",
+   "ZPL-2.1",
+   "Zlib",
+   "blessing",
+   "libpng-2.0"
+  ]
+ },
+ "components": [
+  {
+   "id": "fdk-aac",
+   "why": [
+    "The licence (section 2) asks whoever gives out the codec in binary form to make its complete source code, and any changes to it, available free of charge."
+   ],
+   "trees": [
+    {
+     "path": "external/aac",
+     "project": "platform/external/aac",
+     "commit": "46faeaba7093d2ce88645a1da20e379fb5bcc20f",
+     "subdirectory": "",
+     "tree_sha256": "c0b336792008855f0503f39f95a3a93e469e0702029aba73f126698f805196aa",
+     "pinned_in": "art/framework/media-codec-inputs.lock.json"
+    }
+   ],
+   "changes": [
+    "None. AndroDos compiles these files as they are."
+   ],
+   "build": [
+    "Android.bp names the source files (module libFraunhoferAAC: srcs), their include folders (export_include_dirs) and the compiler options (cflags).",
+    "AndroDos compiles the same list with clang++ 18 for x86_64-w64-windows-gnu and one more option, -D__LP64__, so that the codec takes on Windows the 64-bit branch of its own code that Android x86_64 takes. The objects are linked into runtime/libmedia_jni.so."
+   ]
+  },
+  {
+   "id": "openjdk",
+   "why": [
+    "GNU GPL version 2 (section 3), with the Classpath Exception: the source of the OpenJDK class library (core-oj.jar, also in its compiled form boot/x86_64/boot.*) and of its native code (libopenjdk.so), with the scripts that control the compilation.",
+    "The whole project is here, also its files under other licences and its tests. libnativehelper and fdlibm are not under the GPL; they are here because these sources are compiled with them."
+   ],
+   "trees": [
+    {
+     "path": "libcore",
+     "project": "platform/libcore",
+     "commit": "fff4fcc0cf7f080cf2511cbb57561482b13b218f",
+     "subdirectory": "",
+     "tree_sha256": "34a318c5c4fbdc893fe318f615f23c1fd611d978466e619190256e2581fc2abf",
+     "pinned_in": "art/vm/java-inputs.lock.json"
+    },
+    {
+     "path": "libnativehelper",
+     "project": "platform/libnativehelper",
+     "commit": "5c36ece5ac42b20f0e384d9e57400f2f22aad9fb",
+     "subdirectory": "",
+     "tree_sha256": "b83cccf056af02de6e852e26099c1e0318a2aecd03728bca85ebe172bdcbfd57",
+     "pinned_in": "art/source-inputs.lock.json"
+    },
+    {
+     "path": "external/fdlibm",
+     "project": "platform/external/fdlibm",
+     "commit": "2e70335919bce0de03d619c57d4b7a98f848fd52",
+     "subdirectory": "",
+     "tree_sha256": "3cc7b02b4b45c5450ff57c1d3524516ddfc35eadc480f6c342ad1b169248e366",
+     "pinned_in": "art/vm/source-inputs.lock.json"
+    }
+   ],
+   "changes": [
+    "patches/openjdk-java.patch: two files of core-oj.jar. patches/libnativehelper.patch and patches/openjdk-native.patch, in this order: files of libopenjdk.so, the file of the art component below, and three headers of libnativehelper that they include.",
+    "New files of AndroDos inside the same two libraries: androdos/art/windows/java (list below)."
+   ],
+   "build": [
+    "core-oj.jar, on Linux with Java 21 and a C++ compiler:",
+    "  mkdir cache && tar -C sources/libcore -czf cache/libcore.tar.gz $(ls -A sources/libcore)",
+    "  python3 androdos/scripts/art-vm-java.py --output out --archive-cache cache",
+    "The result is out/bootclasspath/core-oj.jar. The script makes the changes of openjdk-java.patch itself, from androdos/art/vm/java-source-profile.json, on the unchanged source. It downloads the other inputs, at the revisions and hashes in androdos/art/vm/java-inputs.lock.json: the other class libraries, and the tools aconfig and D8.",
+    "The compiled form boot/x86_64/boot.*: androdos/scripts/art-boot-image-windows.py, with the ART compiler (dex2oat) on Windows.",
+    "libopenjdk.so: androdos/scripts/art-vm-windows-java-build.py controls it. The files are the modules openjdk and fdlibm of androdos/art/windows/java/source-profile.json, after the two native patches; the compiler is clang++ 18 for x86_64-w64-windows-gnu with the MinGW-w64 headers of Ubuntu 24.04, and androdos/art/windows/vm/runtime_abi.h is included before every file.",
+    "libopenjdk.so also links parts under licences that ask for no source: libbase, liblog and fmtlib of Android and zlib 1.3.1. THIRD-PARTY-NOTICES.txt has their source addresses."
+   ]
+  },
+  {
+   "id": "art",
+   "why": [
+    "One file of the Android Runtime, openjdkjvm/OpenjdkJvm.cc, is under the GNU GPL version 2 with the Classpath Exception. The rest of the runtime is under the Apache License 2.0, which asks for no source; its address is in THIRD-PARTY-NOTICES.txt."
+   ],
+   "trees": [
+    {
+     "path": "art/openjdkjvm",
+     "project": "platform/art",
+     "commit": "ed6c006bd06ae060bd9698fd2cb25c4865512ec3",
+     "subdirectory": "openjdkjvm",
+     "tree_sha256": "5591a19c6bb36878ba7fdb4a1c5f0151c87e2159118768b000280256741ef0ed",
+     "pinned_in": "art/source-inputs.lock.json"
+    }
+   ],
+   "changes": [
+    "patches/openjdk-native.patch, after patches/libnativehelper.patch."
+   ],
+   "build": [
+    "The file is compiled and linked into runtime/AndroDosArtVm.dll by androdos/scripts/art-vm-windows-java-build.py (unit vm/OpenjdkJvm.cc). It includes jvm.h of sources/libcore and headers of the runtime."
+   ]
+  },
+  {
+   "id": "hyphenation-patterns",
+   "why": [
+    "Armenian, Latvian and Russian are under the GNU LGPL 2.1, Swedish under the MPL 2.0, Hungarian under the MPL 1.1, the GPL 2 or the LGPL 2.1. AndroDos ships them in a binary form (hyphen-data/*.hyb in framework.jar); these are the text files that it is made from, for every language."
+   ],
+   "trees": [
+    {
+     "path": "external/hyphenation-patterns",
+     "project": "platform/external/hyphenation-patterns",
+     "commit": "06f67736e3d278a05d704e993b20c1467d1433eb",
+     "subdirectory": "",
+     "tree_sha256": "0f56517b02847560024a8e2792d5e502839c9df2afca2bcf6e9c1625ff43ceaf"
+    },
+    {
+     "path": "frameworks/minikin/tools",
+     "project": "platform/frameworks/minikin",
+     "commit": "1e1d5d137d487df875d7db69b5ff24e7d0291612",
+     "subdirectory": "tools",
+     "tree_sha256": "b2504a2dcb835ce78ccec8d2cb08aa88dd80d8c499d6b5fd8231af27d442605f",
+     "pinned_in": "art/framework/graphics-inputs.lock.json"
+    }
+   ],
+   "inside": {
+    "file": "art/framework/inputs.lock.json",
+    "sha256": "2d8dd935582f3f22022c268b847c4f507861a082990365437e58183e271148dc"
+   },
+   "changes": [
+    "None."
+   ],
+   "build": [
+    "One file per language, with Android's own converter (Apache License 2.0), for example:",
+    "  python3 sources/frameworks/minikin/tools/mk_hyb_file.py sources/external/hyphenation-patterns/laboratory50/ru/hyph-ru.pat.txt hyph-ru.hyb",
+    "All 53 files in framework.jar were made again this way and are the same, byte for byte. To use a changed file, replace hyphen-data/hyph-ru.hyb in framework.jar, which is a ZIP file, and write the new size and SHA-256 of framework.jar in install-manifest.json of the engine's folder. The compiled files boot/x86_64/boot* belong to the original framework.jar; the engine then leaves them out, and apps start more slowly."
+   ]
+  },
+  {
+   "id": "guava",
+   "why": [
+    "Its list of public domain suffixes is made from the Public Suffix List, which is under the MPL 2.0 (section 3.2). The rest of Guava is under the Apache License 2.0, which asks for no source; its address is in THIRD-PARTY-NOTICES.txt."
+   ],
+   "trees": [
+    {
+     "path": "external/guava/guava/src/com/google/thirdparty/publicsuffix",
+     "project": "platform/external/guava",
+     "commit": "fb19f600f55ed80a743390dd9059b4d1df88c37a",
+     "subdirectory": "guava/src/com/google/thirdparty/publicsuffix",
+     "tree_sha256": "177fccbfb5cbe38fd788c58b9744ae2d020eec5d27cd4be39d4b12d8ac0c41a0"
+    }
+   ],
+   "files": [
+    {
+     "path": "publicsuffix/public_suffix_list.dat",
+     "url": "https://raw.githubusercontent.com/publicsuffix/list/64b89a3287905733e7791d3d8c443d6c8547cb43/public_suffix_list.dat",
+     "bytes": 314715,
+     "sha256": "26650778cae75d9357fb9a38bf8a04f0779f28ae66a28d493a761efad6f40a22"
+    }
+   ],
+   "inside": {
+    "file": "art/framework/inputs.lock.json",
+    "sha256": "2d8dd935582f3f22022c268b847c4f507861a082990365437e58183e271148dc"
+   },
+   "changes": [
+    "None."
+   ],
+   "build": [
+    "PublicSuffixPatterns.java is generated by the Guava project from public_suffix_list.dat and compiled into framework.jar (android/media/internal/guava_thirdparty/publicsuffix). Guava does not say which version of the list it took: this one, of 3 August 2024, is the closest in the history of the list. It gives the same names except one, pp.ni, that only Guava has."
+   ]
+  }
+ ],
+ "patches": [
+  {
+   "file": "openjdk-java.patch",
+   "components": [
+    "openjdk"
+   ],
+   "from": "art/vm/java-source-profile.json",
+   "why": "Our changes to files of core-oj.jar"
+  },
+  {
+   "file": "libnativehelper.patch",
+   "components": [
+    "openjdk",
+    "art"
+   ],
+   "from": "art/windows/vm/runtime-interpreter.patch",
+   "why": "Our changes to two headers of libnativehelper that the GPL files include; only these parts of the file",
+   "members": [
+    "libnativehelper/include_jni/jni.h",
+    "libnativehelper/include_platform_header_only/nativehelper/jni_macros.h"
+   ]
+  },
+  {
+   "file": "openjdk-native.patch",
+   "components": [
+    "openjdk",
+    "art"
+   ],
+   "from": "art/windows/java/native-bootstrap.patch",
+   "why": "Our changes to the GPL files of libopenjdk.so and AndroDosArtVm.dll, and to two headers they include; only these parts of the file",
+   "members": [
+    "art/openjdkjvm/OpenjdkJvm.cc",
+    "libcore/ojluni/src/main/native/OnLoad.cpp",
+    "libcore/ojluni/src/main/native/ProcessEnvironment_md.c",
+    "libcore/ojluni/src/main/native/System.c",
+    "libcore/ojluni/src/main/native/jlong_md.h",
+    "libcore/ojluni/src/main/native/jni_util.c",
+    "libcore/ojluni/src/main/native/jni_util.h",
+    "libcore/ojluni/src/main/native/jni_util_md.c",
+    "libnativehelper/include_jni/jni.h",
+    "libnativehelper/include_platform_header_only/nativehelper/detail/signature_checker.h"
+   ]
+  }
+ ],
+ "every_change_under": [
+  "art/openjdkjvm/",
+  "external/aac/",
+  "external/hyphenation-patterns/",
+  "libcore/ojluni/"
+ ],
+ "changed_since": "15 December 2026",
+ "own_files": [
+  {
+   "file": "scripts/art-vm-java.py",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "GPL 2 section 3: the script that compiles core-oj.jar"
+  },
+  {
+   "file": "art/vm/java-inputs.lock.json",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "Read by art-vm-java.py: its inputs"
+  },
+  {
+   "file": "art/vm/java-source-profile.json",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "Read by art-vm-java.py: the list of files, and our changes to two of them"
+  },
+  {
+   "file": "scripts/art-boot-image-windows.py",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "GPL 2 section 3: the script that compiles core-oj.jar into boot/x86_64/boot.*"
+  },
+  {
+   "file": "art/windows/boot-image/inputs.lock.json",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "Read by art-boot-image-windows.py: its inputs"
+  },
+  {
+   "file": "scripts/art-vm-windows-java-build.py",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "GPL 2 section 3: the script that compiles and links libopenjdk.so and OpenjdkJvm.cc"
+  },
+  {
+   "file": "art/windows/java/source-profile.json",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "Read by art-vm-windows-java-build.py: the list of files"
+  },
+  {
+   "file": "art/windows/vm/runtime_abi.h",
+   "component": "openjdk",
+   "basis": "required",
+   "why": "Our changes to the GPL files use its macro ART_RUNTIME_ABI"
+  },
+  {
+   "file": "art/windows/java/managed/sun/nio/fs/AndroDosFileSystemProvider.java",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Our class inside core-oj.jar (package sun.nio.fs); a changed OpenJDK file creates it"
+  },
+  {
+   "file": "art/windows/java/managed/com/androdos/host/crypto/SourceDigestProvider.java",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Our class in bouncycastle.jar, not under the GPL; art-vm-java.py stops without it"
+  },
+  {
+   "file": "art/windows/java/file_descriptor.cpp",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Our file inside libopenjdk.so, in the place of OpenJDK's FileDescriptor_md.c"
+  },
+  {
+   "file": "art/windows/java/file_system.cpp",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Our file inside libopenjdk.so, in the place of OpenJDK's UnixFileSystem_md.c"
+  },
+  {
+   "file": "art/windows/java/unix_dispatcher.cpp",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Our file inside libopenjdk.so, in the place of OpenJDK's UnixNativeDispatcher.c"
+  },
+  {
+   "file": "art/windows/java/windows_path.hpp",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Included by file_system.cpp"
+  },
+  {
+   "file": "art/windows/java/guest_system_mount.hpp",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Included by windows_path.hpp"
+  },
+  {
+   "file": "art/windows/java/guest_system_path.hpp",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "Included by guest_system_mount.hpp"
+  },
+  {
+   "file": "art/windows/java/os-constants-bionic.inc",
+   "component": "openjdk",
+   "basis": "cautious",
+   "why": "art-vm-windows-java-build.py makes from it the constants that unix_dispatcher.cpp includes",
+   "only_if_named_in": "scripts/art-vm-windows-java-build.py"
+  }
+ ],
+ "not_required": [
+  {
+   "id": "gcc-runtime",
+   "reason": "The GCC Runtime Library Exception 3.1 lets the programs that the compiler links with these libraries be given out under any terms. AndroDos ships them only inside its own libraries, never as files of their own."
+  }
+ ]
+}

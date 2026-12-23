@@ -20,7 +20,12 @@ public sealed class LibraryService(AppPaths paths,
     public AppPaths Paths => paths;
     public Settings Settings => JsonFiles.Load(paths.SettingsFile, new Settings());
     public IReadOnlyList<ManagedApp> Apps => JsonFiles.Load(paths.CatalogFile, new List<ManagedApp>());
-    public void SaveSettings(Settings settings) => JsonFiles.Save(paths.SettingsFile, settings);
+    public void SaveSettings(Settings settings)
+    {
+        // Both are com.google.android.gms: a device has one.
+        if (settings is { MicroG: true, Google: true }) throw new InvalidOperationException("microG and Google's packages exclude one another.");
+        JsonFiles.Save(paths.SettingsFile, settings);
+    }
     public event Action<string>? Status;
 
     /// <summary>Whether the configured engine takes run-app <c>--window</c>; replaceable in tests.</summary>
@@ -29,6 +34,19 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>Whether the configured engine applies microG's rules; replaceable in tests.</summary>
     public Func<EngineBundle, bool> EngineSupportsMicroG { get; set; } = EngineCapabilities.MicroG;
     public MicroG MicroG { get; } = new(paths);
+
+    /// <summary>Whether the user chose software (CPU) drawing for this app. Otherwise the engine chooses by itself: the
+    /// graphics card after a self-check, else the CPU (art/framework/GPU-HOST.md, "Automatic selection").</summary>
+    public Func<ManagedApp, bool> DrawsWithCpu { get; set; } = _ => false;
+    /// <summary>Whether the configured engine runs system apps in processes of their own; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineSupportsSystemProcesses { get; set; } = EngineCapabilities.SystemAppProcesses;
+    /// <summary>Google's own packages; nothing to offer while the pinned list is empty.</summary>
+    public GooglePackages Google { get; init; } = new(paths);
+
+    /// <summary>The system apps the user turned on, if they are there and the engine can run them; never both.</summary>
+    public SystemAppsFolder? SystemApps(Settings settings, EngineBundle engine) =>
+        settings.Google ? Google.Installed && EngineSupportsSystemProcesses(engine) ? Google.SystemApps : null
+        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps : null;
 
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
@@ -107,7 +125,7 @@ public sealed class LibraryService(AppPaths paths,
             // The window mode is the user's choice for the app: kept by updates.
             var app = new ManagedApp(existing?.Id ?? Guid.NewGuid().ToString("N"), identity, engine, digest, name,
                 DateTimeOffset.UtcNow, splits, splitNames, keepMark ? existing!.Mark : null, keepMark ? existing!.MarkedAt : null,
-                existing?.Window);
+                existing?.Window, existing?.InstalledAt);
             Directory.CreateDirectory(paths.Data(app));
             // The engine has no install step: run-app stages the verified APK (and splits) for each run.
             // This record is what a problem report shows about the import.
@@ -178,9 +196,9 @@ public sealed class LibraryService(AppPaths paths,
         var apk = paths.Apk(app.Sha256);
         var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
         var settings = Settings;
-        var windowModes = EngineSupportsWindowModes(EngineCommands.EnsureConfigured(settings, app.Engine));
-        var microG = settings.MicroG && MicroG.Installed && EngineSupportsMicroG(EngineCommands.EnsureConfigured(settings, app.Engine)) ? MicroG : null;
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, microG);
+        var engine = EngineCommands.EnsureConfigured(settings, app.Engine);
+        var windowModes = EngineSupportsWindowModes(engine);
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine));
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
@@ -188,7 +206,9 @@ public sealed class LibraryService(AppPaths paths,
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
-        var process = start(CommandRunner.StartInfo(command)) ?? throw new IOException("Could not start the AndroDos engine.");
+        var started = CommandRunner.StartInfo(command);
+        if (DrawsWithCpu(app)) started.Environment["ANDRODOS_GPU"] = "0";
+        var process = start(started) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
         var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
         Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular

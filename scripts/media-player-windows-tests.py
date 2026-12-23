@@ -177,6 +177,10 @@ def run(mode, engine, runtime, apk, framework, out, ui, gpu_built):
     record['surface_lines'] = len(surface)
     record['player_lines'] = [l for l in lines if l.startswith(('ANDRODOS_MEDIA_PLAYER ', 'ANDRODOS_MEDIA_SURFACE ', 'ANDRODOS_MEDIA_CODEC_CONFIGURE ',
                                                                 'ANDRODOS_MEDIA_CODEC_STATS ', 'ANDRODOS_PLAYER_AUDIO_CLOCK '))][:300]
+    # Where the time went (for reading a failure; nothing is checked here): the
+    # output's opening, each picture's release and the processors' idle and
+    # this process's own time at it.
+    record['timing_lines'] = [l for l in lines if l.startswith(('ANDRODOS_AUDIO_OUTPUT ', 'ANDRODOS_VIDEO_FRAME '))][:200]
     record['gpu'] = {'lines': [l for l in lines if l.startswith(('ANDRODOS_GPU_SELECT=', 'ANDRODOS_GPU_HWUI=', 'ANDRODOS_GPU_PRESENTER='))][:20],
                      'selection': tests.gpu_selections(stderr), 'frame_stats': tests.frame_stats(stderr)}
     try:

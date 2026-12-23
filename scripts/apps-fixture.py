@@ -5,7 +5,7 @@ do that failed in beta 5 and that no other fixture did.
 The APK is v2-signed with a temporary key. Public Android APIs only, compiled
 against the official Android 35 SDK like the other fixtures. No APK is
 committed: CI builds it from these sources."""
-import argparse, atexit, hashlib, json, os, re, shutil, subprocess, zipfile
+import argparse, atexit, hashlib, json, os, random, re, shutil, subprocess, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,49 @@ VERSION_CODE = 1
 
 def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def packed_library(run, ndk, source, work):
+    """libpacked.so (jni/packed.c): random bytes in its executable section with the encrypted
+    code of jni/payload.c in the middle. Some of the bytes read as `mov $N,%eax; syscall`."""
+    build = [ndk / 'bin/clang', '--target=x86_64-linux-android26', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror']
+    run([*build, '-fno-asynchronous-unwind-tables', '-fcf-protection=none', '-c', '-o', work / 'payload.o', source / 'jni/payload.c'], 'ndk-payload')
+    run([ndk / 'bin/llvm-objcopy', '-O', 'binary', '--only-section=.text', work / 'payload.o', work / 'payload.bin'], 'ndk-payload-bytes')
+    if 'RELOCATION RECORDS' in run([ndk / 'bin/llvm-objdump', '-r', work / 'payload.o'], 'ndk-payload-check'):
+        raise ValueError('The payload must not refer to anything outside itself')
+    # Between other instructions, as in a real library's code: next to random bytes a few
+    # instructions alone could not be told from chance.
+    code, key = bytearray(b'\x90' * 48 + (work / 'payload.bin').read_bytes() + b'\x90' * 48), 20261222
+    k = key
+    for i in range(len(code)):
+        k = (k * 1103515245 + 12345) & 0xffffffff
+        code[i] ^= (k >> 16) & 255
+    rnd = random.Random(20261222)
+    around = [bytearray(rnd.randbytes(96 * 1024)) for _ in range(2)]
+    for part in around:
+        for at in range(1024, len(part), 4096):
+            part[at:at + 7] = b'\xb8' + bytes([rnd.randrange(200), 0, 0, 0]) + b'\x0f\x05'
+    total = 1
+    for byte in around[0] + code + around[1]:
+        total = (total * 31 + byte) & 0xffffffff
+
+    def lines(data):
+        return ''.join('.byte ' + ','.join(map(str, data[i:i + 32])) + '\n' for i in range(0, len(data), 32))
+    (work / 'packed.S').write_text(
+        '.section .text.packed,"ax",@progbits\n.p2align 12\n.hidden packed_start,packed_code,packed_code_end,packed_end,packed_sum,packed_key\n'
+        '.globl packed_start,packed_code,packed_code_end,packed_end,packed_sum,packed_key\npacked_start:\n' + lines(around[0]) +
+        'packed_code:\n' + lines(code) + 'packed_code_end:\n' + lines(around[1]) + 'packed_end:\n.p2align 12\n'
+        '.section .rodata,"a",@progbits\n.p2align 2\npacked_sum: .long %d\npacked_key: .long %d\n.section .note.GNU-stack,"",@progbits\n' % (total, key))
+    run([*build, '-shared', '-Wl,-z,max-page-size=16384', '-o', work / 'libpacked.so', source / 'jni/packed.c', work / 'packed.S'], 'ndk-packed')
+    return (work / 'libpacked.so').read_bytes()
+
+
+def ndk_library(run, ndk, source, work):
+    """libndk.so (jni/ndk*.c, *.cpp): calls the NDK's system libraries, as real apps' native code does."""
+    run([ndk / 'bin/clang', '--target=x86_64-linux-android35', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-Wl,--no-undefined',
+         '-Wl,-z,max-page-size=16384', '-o', work / 'libndk.so', *sorted((source / 'jni').glob('ndk*.c*')),
+         '-landroid', '-ljnigraphics', '-lmediandk', '-lnativewindow', '-llog', '-lsync', '-lnativehelper'], 'ndk-library')
+    return (work / 'libndk.so').read_bytes()
 
 
 def main():
@@ -32,6 +75,9 @@ def main():
     android = sdk / 'platforms/android-35/android.jar'
     if not android.is_file():
         raise ValueError('Official Android 35 compile-time API required')
+    ndks = sorted((sdk / 'ndk').glob('*/toolchains/llvm/prebuilt/linux-x86_64'))
+    if not ndks:
+        raise ValueError('Official Android NDK required')
     source = ROOT / 'samples/art-apps'
     work = out / 'work'
     work.mkdir()
@@ -57,6 +103,8 @@ def main():
     dex = work / 'dex'
     dex.mkdir()
     run([tools / 'd8', '--min-api', '26', '--lib', android, '--output', dex, *sorted(classes.rglob('*.class'))], 'd8')
+    packed = packed_library(run, ndks[-1], source, work)
+    ndk = ndk_library(run, ndks[-1], source, work)
     apps = {}
     for name, package in APPS.items():
         linked = work / (name + '-linked.apk')
@@ -67,6 +115,8 @@ def main():
             for info in z.infolist():
                 o.writestr(info, z.read(info.filename))
             o.writestr(zipfile.ZipInfo('classes.dex', (1980, 1, 1, 0, 0, 0)), (dex / 'classes.dex').read_bytes(), zipfile.ZIP_DEFLATED)
+            o.writestr(zipfile.ZipInfo('lib/x86_64/libpacked.so', (1980, 1, 1, 0, 0, 0)), packed, zipfile.ZIP_STORED)
+            o.writestr(zipfile.ZipInfo('lib/x86_64/libndk.so', (1980, 1, 1, 0, 0, 0)), ndk, zipfile.ZIP_STORED)
         key = work / ('temporary-%s-key.p12' % name)
         run(['keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-alias', 'fixture', '-storepass', 'androdos-fixture-only',
              '-keypass', 'androdos-fixture-only', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '3650',

@@ -52,6 +52,11 @@ void pictures() {
     const Square square = test_square(w, h, 10);
     expect(square.x == 80 && square.side == 60 && picture[(square.y + 5) * w + square.x + 5] == 0 && picture[(square.y + 5) * w + square.x - 3] != 0, "the square");
     expect(test_square(w, h, 11).x == square.x + 8 && test_square(w, h, 1000000007).x + 60 <= w, "it moves and stays inside");
+    // The beat: grey quarters, the same square, in the first fifth of a second.
+    std::vector<uint8_t> grey(source.size());
+    test_picture(grey.data(), w, h, 10, true);
+    expect(grey[0] == 0x80 && grey[1] == 0x80 && grey[2] == 0x80 && grey[(static_cast<size_t>(square.y) * w + square.x) * 4] == 0, "a grey picture with the square");
+    expect(test_beat(5000000000) && test_beat(5199999999) && !test_beat(5200000000) && !test_beat(5999999999), "the beat's time");
     // Bottom row first, as some webcams store a picture.
     std::vector<uint8_t> turned(source.size()), again(picture.size());
     for (uint32_t y = 0; y < h; ++y) std::memcpy(&turned[(h - 1 - y) * w * 4], &source[y * w * 4], w * 4);

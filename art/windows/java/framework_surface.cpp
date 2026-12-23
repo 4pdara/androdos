@@ -21,6 +21,7 @@
 #undef NOGDI
 #include <windows.h>
 #include <jni.h>
+#include "app_uid.h"
 #include "framework_gpu.h"
 #include "frame_clock.h"
 #include <nativehelper/jni_macros.h>
@@ -2083,7 +2084,12 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         auto layer=layer_of(window);bool visible=false;
         if(layer){std::lock_guard<std::mutex> hold(compositor);visible=!(layer->state_flags&kHidden) && layer->buffer;}
         OwnPositioning own;  // showing is not a move
-        if(visible && !IsWindowVisible(window))ShowWindow(window,SW_SHOWNOACTIVATE);
+        if(visible && !IsWindowVisible(window)) {
+            ShowWindow(window,SW_SHOWNOACTIVATE);
+            // A system app's screen (UIDs below the apps' 10600, engine/src/sandbox.cpp): the app that
+            // opened it allowed it to come forward (HostDesktop.allowForeground). Else Windows refuses.
+            if(AndroDosAppUid()>=10500 && AndroDosAppUid()<10600)SetForegroundWindow(window);
+        }
         if(!visible && IsWindowVisible(window))ShowWindow(window,SW_HIDE);
         InvalidateRect(window,nullptr,FALSE);return 0;}
     // The window keeps the display size even where the desktop is smaller.

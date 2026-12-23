@@ -2569,7 +2569,16 @@
    "source": [
     "https://android.googlesource.com/platform/external/guava/+/fb19f600f55ed80a743390dd9059b4d1df88c37a"
    ],
-   "covers": [],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/external/guava",
+     "revision": "fb19f600f55ed80a743390dd9059b4d1df88c37a"
+    },
+    {
+     "source": "github.com/publicsuffix/list",
+     "revision": "64b89a3287905733e7791d3d8c443d6c8547cb43"
+    }
+   ],
    "copyright": [
     "Copyright (C) The Guava Authors"
    ],

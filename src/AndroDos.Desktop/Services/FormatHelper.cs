@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using AndroDos.Core;
 
 namespace AndroDos.Desktop.Services;
 
@@ -34,26 +35,8 @@ public static class FormatHelper
         }
     }
 
-    public static long GetDirectorySizeBytes(string path, int maxFiles = 5000)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return 0;
-        long total = 0;
-        var count = 0;
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
-            {
-                if (++count > maxFiles) break;
-                try { total += new FileInfo(file).Length; }
-                catch { }
-            }
-        }
-        catch
-        {
-            // Ignore inaccessible subdirectories inside isolated profiles.
-        }
-        return total;
-    }
+    /// <summary>For the details and the settings, which wait for it: at most this many files.</summary>
+    public static long GetDirectorySizeBytes(string path, int maxFiles = 5000) => AppSizes.Folder(path, maxFiles);
 
     public static string GetDriveFreeSpaceSummary(string path)
     {

@@ -51,6 +51,8 @@ final class HostLegacyCamera extends HostCameraLoop {
     private boolean withBuffers;
     private final ArrayDeque<byte[]> buffers = new ArrayDeque<>();
     private int photo;  // CAMERA_MSG_* wanted of a photo not yet taken
+    private Surface recorded;  // a video encoder's input, while MediaRecorder records
+    private int[] recordedSize;  // {width, height, pictures a second}
     private int degrees;
     private int started = HostCamera.OPENED;
 
@@ -122,6 +124,7 @@ final class HostLegacyCamera extends HostCameraLoop {
         }
         camera.end();
         camera.show(null, false);
+        camera.record(null, null);
         HostLog.record("camera1.release");
     }
 
@@ -224,7 +227,7 @@ final class HostLegacyCamera extends HostCameraLoop {
     }
 
     static void autoFocus(long token) {
-        event(of(token).camera, FOCUS, 1, 0, null);  // fixed focus: it is where it always is
+        of(token).tell(FOCUS, 1, null);  // fixed focus: it is where it always is
     }
 
     static void takePicture(long token, int types) {
@@ -235,6 +238,69 @@ final class HostLegacyCamera extends HostCameraLoop {
             }
             camera.photo = types == 0 ? COMPRESSED_IMAGE : types;
             camera.notifyAll();
+        }
+    }
+
+    // ---- MediaRecorder (art/framework/windows/mediacodec/jni/media_recorder.cpp).
+
+    static boolean allowed() {
+        return HostCamera.allowed();
+    }
+
+    /** A camera for a recorder the app gave none: its token, or a negative errno. */
+    static long openRecorder(int id, Surface preview) {
+        long token = setup(null, id);
+        if (token > 0 && preview != null) {
+            of(token).show(preview, true);
+        }
+        return token;
+    }
+
+    /**
+     * Every picture goes to a video encoder too, as the camera sees it (its
+     * preview starts if there is none), until this is called without a surface.
+     */
+    static boolean record(long token, Surface surface, int width, int height, int fps) {
+        HostLegacyCamera camera;
+        synchronized (HostLegacyCamera.class) {
+            camera = current != null && current.token == token ? current : null;
+        }
+        if (camera == null || surface != null && !HostCamera.offered(width, height)) {
+            if (surface != null) {
+                surface.release();
+            }
+            return false;
+        }
+        camera.record(surface, surface == null ? null : new int[] {width, height, Math.max(1, Math.min(60, fps))});
+        HostLog.record("camera1.record " + (surface == null ? "off" : width + "x" + height));
+        if (surface != null) {
+            try {
+                camera.startPreview();
+            } catch (RuntimeException e) {
+                camera.record(null, null);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void record(Surface surface, int[] size) {
+        Surface old;
+        synchronized (this) {
+            old = recorded;
+            recorded = surface;
+            recordedSize = size;
+            notifyAll();
+        }
+        if (old != null) {
+            old.release();
+        }
+    }
+
+    /** To the app's Camera; a recorder's own has none. */
+    private void tell(int what, int arg1, Object data) {
+        if (camera != null) {
+            event(camera, what, arg1, 0, data);
         }
     }
 
@@ -290,7 +356,7 @@ final class HostLegacyCamera extends HostCameraLoop {
             "auto-exposure-lock-supported", "false", "auto-whitebalance-lock-supported", "false", "max-num-metering-areas", "0",
             "zoom-supported", "false", "smooth-zoom-supported", "false", "zoom", "0", "max-zoom", "0",
             "max-num-detected-faces-hw", "0", "max-num-detected-faces-sw", "0",
-            "video-snapshot-supported", "false", "video-stabilization-supported", "false", "recording-hint", "false",
+            "video-snapshot-supported", "true", "video-stabilization-supported", "false", "recording-hint", "false",
         };
         Map<String, String> map = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
@@ -410,13 +476,21 @@ final class HostLegacyCamera extends HostCameraLoop {
         int[] shown = size("preview-size");
         int[] taken = size("picture-size");
         int[] larger = shown[0] * shown[1] >= taken[0] * taken[1] ? shown : taken;
-        return new int[] {larger[0], larger[1], Math.max(1, number(parameters.get("preview-fps-range").split(",")[1]) / 1000)};
+        int rate = Math.max(1, number(parameters.get("preview-fps-range").split(",")[1]) / 1000);
+        if (recordedSize != null) {
+            // A recorder's own camera has nobody else to see it.
+            larger = camera == null || recordedSize[0] * recordedSize[1] > larger[0] * larger[1] ? recordedSize : larger;
+            rate = Math.max(rate, recordedSize[2]);
+        }
+        return new int[] {larger[0], larger[1], rate};
     }
 
     @Override
     void picture(long time) {
         Surface surface;
         Surface second;
+        Surface third;
+        int[] video;
         int[] size;
         int turned;
         boolean yv12;
@@ -435,6 +509,8 @@ final class HostLegacyCamera extends HostCameraLoop {
             notifyAll();
             surface = preview;
             second = callbackSurface;
+            third = recorded;
+            video = recordedSize;
             size = size("preview-size");
             turned = degrees;
             yv12 = "yuv420p".equals(parameters.get("preview-format"));
@@ -454,9 +530,12 @@ final class HostLegacyCamera extends HostCameraLoop {
             photoSize = size("picture-size");
             rotation = number(parameters.get("rotation"));
             quality = number(parameters.get("jpeg-quality"));
-            if (types != 0) {
-                previewing = false;  // a photo ends the preview
+            if (types != 0 && recorded == null) {
+                previewing = false;  // a photo ends the preview, but not a video
             }
+        }
+        if (third != null) {
+            HostCamera.post(third, video[0], video[1], 0, false);
         }
         if (surface != null) {
             HostCamera.post(surface, size[0], size[1], turned, id == HostCamera.FRONT);
@@ -469,25 +548,25 @@ final class HostLegacyCamera extends HostCameraLoop {
                 data = new byte[bytes];
             }
             if (HostCamera.copy(data, size[0], size[1], yv12)) {
-                event(camera, PREVIEW_FRAME, 0, 0, data);
+                tell(PREVIEW_FRAME, 0, data);
             }
         }
         if (types == 0) {
             return;
         }
         if ((types & SHUTTER) != 0) {
-            event(camera, SHUTTER, 0, 0, null);
+            tell(SHUTTER, 0, null);
         }
         if ((types & RAW_IMAGE) != 0) {
-            event(camera, RAW_IMAGE, 0, 0, null);
+            tell(RAW_IMAGE, 0, null);
         }
         if ((types & POSTVIEW_FRAME) != 0) {
-            event(camera, POSTVIEW_FRAME, 0, 0, null);
+            tell(POSTVIEW_FRAME, 0, null);
         }
         if ((types & COMPRESSED_IMAGE) != 0) {
             byte[] file = HostCamera.jpeg(photoSize[0], photoSize[1], rotation, quality);
             HostLog.record("camera1.photo " + photoSize[0] + "x" + photoSize[1] + " " + (file == null ? "failed" : "taken"));
-            event(camera, COMPRESSED_IMAGE, 0, 0, file);
+            tell(COMPRESSED_IMAGE, 0, file);
         }
     }
 
@@ -502,7 +581,7 @@ final class HostLegacyCamera extends HostCameraLoop {
             notifyAll();
         }
         if (running) {
-            event(camera, ERROR, why == HostCamera.DENIED ? DISABLED : SERVER_DIED, 0, null);
+            tell(ERROR, why == HostCamera.DENIED ? DISABLED : SERVER_DIED, null);
         }
     }
 }

@@ -13,6 +13,27 @@ if (args.Length > 0 && args[0] == "--stand-in-engine")
     return 7;
 }
 
+// For the system apps gate (scripts/system-app-processes-windows-tests.py): the manager's import of delivered Google
+// packages, with a list of our own fixtures in place of the built-in one, which has nothing in it yet.
+// --google-import LOCK DELIVERED ROOT: one JSON line, exit 0 when installed and 3 when refused.
+if (args.Length == 4 && args[0] == "--google-import")
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    var google = new GooglePackages(new AppPaths(args[3]), GoogleLock.Parse(File.ReadAllText(args[1])));
+    try
+    {
+        await google.ImportAsync(args[2]);
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { google.Installed, google.SystemApps.Folder, google.SystemApps.ManifestSha256 }));
+        return google.Installed ? 0 : 1;
+    }
+    catch (GooglePackagesException refused)
+    {
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { google.Installed, Refused = refused.Reason.ToString(), refused.Files, refused.Text,
+            Kept = Directory.Exists(google.Root) || Directory.EnumerateFileSystemEntries(Path.Combine(args[3], "staging")).Any() }));
+        return 3;
+    }
+}
+
 var tests = new List<(string Name, Func<Task> Run)>();
 void Test(string name, Func<Task> run) => tests.Add((name, run));
 void Assert(bool condition, string message = "Assertion failed") { if (!condition) throw new Exception(message); }
@@ -144,6 +165,84 @@ Test("microG: off by default, pinned files only, passed to an engine that knows 
     try { await micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(changed)), Signed, small); Assert(false, "changed file accepted"); } catch (IOException) { }
     await Reject(() => micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(body)), (f, t) => Task.FromResult(Signed(f, t).Result with { Signers = new string('b', 64) }), small));
     Assert(!Directory.Exists(micro.Root) && Directory.GetFileSystemEntries(paths.Staging).Length == 0, "nothing is kept after a refusal");
+});
+// art/google/gms-inputs.lock.json with one package, as scripts/gms-lock-entries.py writes it.
+string GoogleList(byte[] apk, string change = "", string with = "")
+{
+    var text = "{\"schema\":1,\"packages\":[{\"file\":\"play.apk\",\"package\":\"com.google.android.gms\",\"version_code\":7,\"bytes\":" + apk.Length + ",\"sha256\":\"" +
+        Convert.ToHexStringLower(SHA256.HashData(apk)) + "\",\"signer_sha256\":[\"" + new string('a', 64) + "\"],\"directory\":\"priv-app/GmsCore\",\"user\":\"com.google.uid.shared\",\"persistent\":true}]," +
+        "\"configuration\":[{\"file\":\"google.xml\",\"path\":\"etc/sysconfig/google.xml\",\"bytes\":3,\"sha256\":\"" + Convert.ToHexStringLower(SHA256.HashData("abc"u8.ToArray())) + "\"}]}";
+    Assert(change == "" || text.Contains(change));
+    return change == "" ? text : text.Replace(change, with);
+}
+Test("Google packages: nothing is offered while the list is empty, and only a pinned file is accepted", async () =>
+{
+    Assert(GoogleLock.Current.IsEmpty, "the built-in list pins packages now: docs/GOOGLE-SERVICES.md has the steps for that day");
+    var paths = new AppPaths(Path.Combine(temporary, "google"));
+    var none = new GooglePackages(paths);
+    Assert(!none.Offered && !none.Installed && !new Settings().Google);
+    await Reject(() => none.ImportAsync(temporary));
+    var body = UpdateTestFile();
+    var list = GoogleLock.Parse(GoogleList(body));
+    Assert(list.Manifest.Split('\n') is ["androdos-system-apps 2", "package com.google.android.gms priv-app/GmsCore com.google.uid.shared persistent", var etc, var apk, ""]
+        && etc.EndsWith(" 3 etc/sysconfig/google.xml") && apk.EndsWith(" " + body.Length + " priv-app/GmsCore/play.apk"), list.Manifest);
+    // A list that is incomplete or could write elsewhere is refused as a whole.
+    foreach (var (change, with) in new[] { ("play.apk", "../play.apk"), ("priv-app/GmsCore", "etc/GmsCore"), ("etc/sysconfig/google.xml", "etc/init/google.xml"), (new string('a', 64), "a"),
+                 ("\"bytes\":3", "\"bytes\":0"), ("\"persistent\":true", "\"persistent\":1"), ("\"user\":", "\"owner\":"), ("\"schema\":1", "\"schema\":2"), ("com.google.uid.shared", "com.google uid") })
+        await Reject(() => { GoogleLock.Parse(GoogleList(body, change, with)); return Task.CompletedTask; });
+    var google = new GooglePackages(paths, list);
+    var delivered = Directory.CreateDirectory(Path.Combine(temporary, "delivered")).FullName;
+    async Task<GooglePackagesException> Refused(GoogleRefusal reason, string file)
+    {
+        try { await google.ImportAsync(delivered); }
+        catch (GooglePackagesException refused)
+        {
+            Assert(refused.Reason == reason && refused.Files.Contains(file) && refused.Text.Contains(file), refused.Message);
+            Assert(!google.Installed && !Directory.Exists(google.Root) && Directory.GetFileSystemEntries(paths.Staging).Length == 0, "nothing is kept after a refusal");
+            return refused;
+        }
+        throw new Exception("accepted");
+    }
+    File.WriteAllBytes(Path.Combine(delivered, "play.apk"), body);
+    Assert((await Refused(GoogleRefusal.Missing, "google.xml")).Files.Count == 1);
+    File.WriteAllText(Path.Combine(delivered, "google.xml"), "abd");
+    await Refused(GoogleRefusal.Changed, "google.xml");
+    File.WriteAllText(Path.Combine(delivered, "google.xml"), "abc");
+    await Refused(GoogleRefusal.Signer, "play.apk");  // the pinned bytes, but not an APK that is signed
+    // Never inside a source tree.
+    Directory.CreateDirectory(Path.Combine(temporary, "source", ".git"));
+    try { await new GooglePackages(new AppPaths(Path.Combine(temporary, "source", "data")), list).ImportAsync(delivered); Assert(false, "installed in a repository"); }
+    catch (GooglePackagesException refused) { Assert(refused.Reason == GoogleRefusal.Place); }
+});
+Test("Google packages and microG exclude one another, and go only to an engine that can run them", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "google-launch"));
+    var google = new GooglePackages(paths, GoogleLock.Parse(GoogleList(UpdateTestFile())));
+    using var library = new LibraryService(paths) { Google = google, EngineSupportsMicroG = _ => true, EngineSupportsSystemProcesses = _ => true };
+    await Reject(() => { library.SaveSettings(new Settings(MicroG: true, Google: true)); return Task.CompletedTask; });
+    // As installed: the engine is what checks the bytes at each run.
+    foreach (var (path, bytes) in new[] { ("priv-app/GmsCore/play.apk", google.List.Packages[0].Bytes), ("etc/sysconfig/google.xml", 3L) })
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(google.Folder, path))!);
+        File.WriteAllBytes(Path.Combine(google.Folder, path), new byte[bytes]);
+    }
+    File.WriteAllText(Path.Combine(google.Folder, "system-apps.sha256"), google.List.Manifest);
+    foreach (var package in MicroG.Packages)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(library.MicroG.Folder, package.SystemPath))!);
+        using var file = File.Create(Path.Combine(library.MicroG.Folder, package.SystemPath));
+        file.SetLength(package.Bytes);
+    }
+    File.WriteAllText(Path.Combine(library.MicroG.Folder, "system-apps.sha256"), MicroG.Manifest);
+    var engine = new EngineBundle("", "", "", "", "");
+    Assert(google.Installed && library.MicroG.Installed);
+    Assert(library.SystemApps(new Settings(), engine) is null);
+    Assert(library.SystemApps(new Settings(Google: true), engine) == new SystemAppsFolder(google.Folder, google.List.ManifestSha256));
+    Assert(library.SystemApps(new Settings(MicroG: true), engine) == library.MicroG.SystemApps);
+    library.EngineSupportsSystemProcesses = _ => false;
+    Assert(library.SystemApps(new Settings(Google: true), engine) is null && library.SystemApps(new Settings(MicroG: true, Google: true), engine) is null);
+    Directory.CreateDirectory(Path.Combine(google.Data, "com.google.uid.shared", "first"));
+    Assert(google.Remove() && !google.Installed && !Directory.Exists(google.Data), "accounts go with the packages");
 });
 Test("the list of changes has this version and is shown once after an update", () =>
 {
@@ -382,6 +481,10 @@ Test("a v3.1 signer rotated from API 33 is the app's signer, and every block mus
     var signed = TestApk.Sign(Unsigned(), rsa, v2: false, rotated: ec);
     Assert(ApkVerifier.Verify(Write(signed)) is { Scheme: 3 } identity && identity.Signers == ec.CertificateSha256, "the rotated signer");
     Assert(ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec))).Signers == ec.CertificateSha256, "with a v2 block of the older signer");
+    // An entry that comes twice, as in WhatsApp's own file: the first counts, as on Android, whatever the second says.
+    Assert(ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec, again: ec))).Signers == ec.CertificateSha256, "the same entry twice");
+    Assert(ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec, again: TestApk.Rsa("Other")))).Signers == ec.CertificateSha256, "the first of two");
+    await Reject(() => { ApkVerifier.Verify(Write(TestApk.Sign(Unsigned(), rsa, rotated: ec with { Certificate = rsa.Certificate }, again: ec))); return Task.CompletedTask; });
     // The older block: changed content is refused, and so is a file whose older signer does not verify.
     var changed = (byte[])signed.Clone(); changed[60] ^= 1;
     await Reject(() => { ApkVerifier.Verify(Write(changed)); return Task.CompletedTask; });
@@ -519,6 +622,18 @@ Test("modified stored APK is blocked before launch", async () =>
     File.WriteAllText(paths.Apk(app.Sha256), "changed");
     await Reject(async () => { await library.LaunchAsync(app); });
     Assert(started == 0);
+});
+Test("software drawing: the engine is told only when the user chose it", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "drawing"));
+    var told = new List<string?>();
+    using var library = Library(paths, new FakeVerifier(Facts()), info => { told.Add(info.Environment.TryGetValue("ANDRODOS_GPU", out var value) ? value : null); return null; });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    async Task Launch() { try { await library.LaunchAsync(app); } catch (IOException) { /* nothing is started here */ } }
+    await Launch();
+    library.DrawsWithCpu = x => x.Id == app.Id;
+    await Launch();
+    Assert(told.Count == 2 && told[0] == Environment.GetEnvironmentVariable("ANDRODOS_GPU") && told[1] == "0", string.Join(" | ", told));
 });
 Test("run-app command: engine bundle, stored APK, data root, app ID, window mode; --internet only for INTERNET", async () =>
 {
@@ -1284,6 +1399,176 @@ Test("window mode: automatic by default, stored by name, passed to the engine, k
     await Reject(async () => { await library.SetWindowModeAsync(Guid.NewGuid().ToString("N"), AppWindowMode.Phone); });
     Assert(library.Apps.Single().WindowMode == AppWindowMode.Tablet, "a refused mode changed the app");
 });
+static AppFacts Listed(string id, string name, bool pinned = false, int installed = 1, int? used = null, long? size = null) =>
+    new(id, name, pinned, new DateTimeOffset(2026, 12, installed, 0, 0, 0, TimeSpan.Zero), used is { } day ? new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero) : null, size);
+static string Ordered(IEnumerable<AppFacts> apps, AppSort sort, string? culture = null) =>
+    string.Concat(AppOrder.Sort(apps, sort, x => x, culture is null ? null : System.Globalization.CultureInfo.GetCultureInfo(culture)).Select(x => x.Id));
+Test("order of the apps: by name as the language orders it, without case, the same whatever the catalog's order", () =>
+{
+    AppFacts[] apps = [Listed("1", "תזכורות"), Listed("2", "markor"), Listed("3", "אבטחה"), Listed("4", "Aegis"), Listed("5", "Zulip"), Listed("6", "נגן"), Listed("7", "Éclair")];
+    foreach (var culture in new[] { "he-IL", "en-US" })
+    {
+        var (up, down) = (Ordered(apps, default, culture), Ordered(apps, new(AppSortKey.Name, true), culture));
+        // Which script comes first is the language's choice; inside each one the order is the alphabet's.
+        Assert(up is "4725361" or "3614725", culture + " " + up);
+        Assert(down == string.Concat(up.Reverse()), culture + " " + down);
+    }
+    // The same name: by ID, in both directions, from any starting order.
+    AppFacts[] same = [Listed("b", "Notes"), Listed("c", "notes"), Listed("a", "NOTES")];
+    foreach (var sort in Enum.GetValues<AppSortKey>().SelectMany(x => new AppSort[] { new(x), new(x, true) }))
+        Assert(Ordered(same, sort) == "abc" && Ordered(same.Reverse(), sort) == "abc", sort.ToString());
+    Assert(default(AppSort) == new AppSort(AppSortKey.Name, false) && AppSort.Of(AppSortKey.Name) == default, "the default order");
+    return Task.CompletedTask;
+});
+Test("order of the apps: by date, use and size in both directions; unknown last, pinned first and ordered among themselves", () =>
+{
+    AppFacts[] apps =
+    [
+        Listed("1", "ד", installed: 3, used: 9, size: 50), Listed("2", "ג", installed: 1, used: null, size: 700),
+        Listed("3", "ב", installed: 2, used: 12, size: null), Listed("4", "א", installed: 4, used: null, size: 0)
+    ];
+    string Of(AppSortKey key, bool descending) => Ordered(apps, new(key, descending));
+    Assert(Of(AppSortKey.Installed, true) == "4132" && Of(AppSortKey.Installed, false) == "2314", "date");
+    Assert(Of(AppSortKey.LastUsed, true) == "3142" && Of(AppSortKey.LastUsed, false) == "1342", "never used: last both ways, by name");
+    Assert(Of(AppSortKey.Size, true) == "2143" && Of(AppSortKey.Size, false) == "4123", "an unknown size is last; an empty one is a size");
+    apps = [.. apps.Select(x => x with { Pinned = x.Id is "1" or "2" })];
+    Assert(Of(AppSortKey.Name, false) == "2143" && Of(AppSortKey.Name, true) == "1234", "pinned, name");
+    Assert(Of(AppSortKey.Installed, true) == "1243" && Of(AppSortKey.LastUsed, true) == "1234" && Of(AppSortKey.LastUsed, false) == "1234" && Of(AppSortKey.Size, true) == "2143", "pinned");
+    // Every order says something else, and what a choice starts with is the useful direction.
+    var all = Enum.GetValues<AppSortKey>().SelectMany(x => new AppSort[] { new(x), new(x, true) }).ToList();
+    Assert(all.Select(AppSortText.Changed).Distinct().Count() == 8);
+    Assert(AppSortText.Changed(AppSort.Of(AppSortKey.Installed)) == "הרשימה מסודרת לפי תאריך התקנה, מהחדש לישן." && AppSort.Of(AppSortKey.Size).Descending);
+    return Task.CompletedTask;
+});
+Test("order and look of the apps are kept in the settings; old, unknown and damaged values are the default", () =>
+{
+    var file = Path.Combine(temporary, "arranged.json");
+    foreach (var sort in Enum.GetValues<AppSortKey>().SelectMany(x => new AppSort[] { new(x), new(x, true) }))
+        foreach (var look in Enum.GetValues<AppsLook>())
+        {
+            var used = new DateTimeOffset(2026, 12, 22, 21, 5, 6, 789, TimeSpan.FromHours(2));
+            JsonFiles.Save(file, new Arranged { Sort = sort, Look = look, Used = used, After = 5 });
+            var kept = JsonFiles.Load(file, new Arranged());
+            Assert(kept.Sort == sort && kept.Look == look && kept.Used == used && kept.After == 5, File.ReadAllText(file));
+        }
+    Assert(File.ReadAllText(file).Contains("\"size-descending\"") && File.ReadAllText(file).Contains("\"icons\""));
+    JsonFiles.Save(file, new Arranged());
+    Assert(JsonFiles.Load(file, new Arranged { Used = DateTimeOffset.UtcNow }).Used is null);
+    // A file from before, words of a later version, and damage: the default, and what stands after them is still read.
+    foreach (var bad in new[] { "", "\"Sort\":X,\"Look\":X,\"Used\":X," })
+        foreach (var value in new[] { "null", "7", "true", "\"\"", "\"rating\"", "\"Installed\"", "\"installed-\"", "\"-descending\"", "[1,[2]]", "{\"Key\":{\"a\":1}}", "\"\\ud800\"" })
+        {
+            File.WriteAllText(file, "{" + bad.Replace("X", value) + "\"After\":5}");
+            var read = JsonFiles.Load(file, new Arranged());
+            Assert(read.Sort == default && read.Look == AppsLook.Cards && read.Used is null && read.After == 5, value);
+        }
+    return Task.CompletedTask;
+});
+Test("last use from the launch logs' names, and an app's size with its splits and data", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "use and size"));
+    string a = new('a', 32), b = new('b', 32);
+    foreach (var name in new[] { "20261220-101112-013-launch-" + a + ".stdout.txt", "20261221-080000-000-launch-" + a + ".stderr.txt", "20261219-080000-000-launch-" + a + ".exit.json",
+        "20261201-000000-500-launch-" + b + ".stdout.txt", "20261222-000000-000-install-" + b + ".json", "20261399-000000-000-launch-" + b + ".stdout.txt", "x-launch-y.txt" })
+        File.WriteAllText(Path.Combine(paths.Logs, name), "");
+    var used = AppUse.FromLogs(paths);
+    Assert(used.Count == 2 && used[a] == new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero) && used[b] == new DateTimeOffset(2026, 12, 1, 0, 0, 0, 500, TimeSpan.Zero));
+    var app = new ManagedApp(a, Facts(), EngineKind.AndroDos, new string('1', 64), "App", DateTimeOffset.UtcNow, [new string('2', 64)], ["config.x86_64"]);
+    Assert(AppSizes.Total(paths, app) is null, "without its APK the size is not known");
+    File.WriteAllBytes(paths.Apk(app.Sha256), new byte[1000]);
+    Assert(AppSizes.Total(paths, app) is null, "nor without a split");
+    File.WriteAllBytes(paths.Apk(app.Splits![0]), new byte[200]);
+    Assert(AppSizes.Total(paths, app) == 1200, "never opened: no data folder yet");
+    var deep = Directory.CreateDirectory(Path.Combine(paths.Data(app), "first", "files")).FullName;
+    File.WriteAllBytes(Path.Combine(deep, "one"), new byte[30]);
+    File.WriteAllBytes(Path.Combine(deep, ".hidden"), new byte[4]);
+    Assert(AppSizes.Total(paths, app) == 1234 && AppSizes.Folder(deep, 1) is 30 or 4);
+    // What a link leads to is not the app's.
+    if (!OperatingSystem.IsWindows())
+    {
+        Directory.CreateSymbolicLink(Path.Combine(deep, "link"), paths.Store);
+        Assert(AppSizes.Total(paths, app) == 1234, "a link");
+    }
+    Assert(AppSizes.Total(paths, app with { Id = "../outside" }) is null);
+    return Task.CompletedTask;
+});
+Test("installation date: an update keeps the first one, also through more updates; old catalogs load", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "installed at"));
+    var verifier = new FakeVerifier(Facts());
+    using var library = Library(paths, verifier);
+    var first = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    Assert(first.FirstImportedAt is null && first.InstalledAt == first.ImportedAt && !File.ReadAllText(paths.CatalogFile).Contains("InstalledAt") && !File.ReadAllText(paths.CatalogFile).Contains("FirstImportedAt"));
+    for (var version = 2; version <= 3; version++)
+    {
+        await Task.Delay(20);
+        verifier.Verification = Facts(version: version);
+        var updated = await library.ImportAsync(Fixture(temporary, "AndroidManifest.xml", "classes.dex", "v" + version), EngineKind.AndroDos);
+        Assert(updated.Id == first.Id && updated.ImportedAt > first.ImportedAt && updated.InstalledAt == first.ImportedAt && library.Apps.Single().InstalledAt == first.ImportedAt, "version " + version);
+    }
+});
+Test("arrows in the grid of icons: by row and column, to the end of a short last row, never outside", () =>
+{
+    // 0 1 2 3 / 4 5 6 7 / 8 9
+    int At(int index, GridStep step, int count = 10, int columns = 4) => IconGrid.Move(index, count, columns, step);
+    Assert(At(0, GridStep.Next) == 1 && At(3, GridStep.Next) == 4 && At(9, GridStep.Next) == 9 && At(4, GridStep.Previous) == 3 && At(0, GridStep.Previous) == 0);
+    Assert(At(1, GridStep.Down) == 5 && At(5, GridStep.Down) == 9 && At(7, GridStep.Down) == 9 && At(8, GridStep.Down) == 8);
+    Assert(At(9, GridStep.Up) == 5 && At(2, GridStep.Up) == 2 && At(6, GridStep.First) == 0 && At(6, GridStep.Last) == 9);
+    Assert(At(0, GridStep.Down, 1) == 0 && At(0, GridStep.Down, 0) == -1 && At(0, GridStep.Down, 3, 0) == 1);
+    Assert(IconGrid.Columns(853, 124) == 6 && IconGrid.Columns(40, 124) == 1);
+    return Task.CompletedTask;
+});
+Test("theme colours: WCAG 2.2 AA contrast in light, dark and the contrast themes of Windows 11", () =>
+{
+    static double Ratio(string first, string second)
+    {
+        static double Light(string hex)
+        {
+            var rgb = Convert.FromHexString(hex[^6..]).Select(x => x / 255.0).Select(x => x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4)).ToArray();
+            return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        }
+        double a = Light(first), b = Light(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+    Dictionary<string, string> Brushes(string theme) => System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Themes", theme + ".xaml")).Descendants()
+        .Where(x => x.Name.LocalName == "SolidColorBrush").ToDictionary(x => x.Attributes().Single(a => a.Name.LocalName == "Key").Value, x => x.Attribute("Color")!.Value);
+    // Text (4.5) and shapes that carry meaning: borders of controls, icons, the focus ring (3).
+    var text = new List<(string Front, string Back)>();
+    foreach (var back in new[] { "BgCanvas", "BgNav", "BgSurface", "BgElevated", "BgInput", "BgSubtle", "BgDropZone", "BgHoverSoft" })
+        foreach (var front in new[] { "TextPrimary", "TextSecondary", "TextMuted" }) text.Add((front, back));
+    foreach (var back in new[] { "BgCanvas", "BgNav", "BgSurface", "BgElevated", "AccentSoftBg" }) text.Add(("AccentSoftFg", back));
+    foreach (var back in new[] { "BgHover", "BgPressed" }) text.Add(("TextOnHover", back));
+    foreach (var back in new[] { "AccentPrimary", "AccentHover", "AccentPressed" }) text.Add(("TextOnAccent", back));
+    foreach (var back in new[] { "DangerPrimary", "DangerHover", "DangerPressed" }) text.Add(("TextOnDanger", back));
+    foreach (var back in new[] { "DangerSubtleBg", "BgSurface", "BgElevated" }) text.Add(("DangerSubtleFg", back));
+    foreach (var status in new[] { "Works", "Partial", "Broken", "Untested", "Running", "Info" }) text.Add(($"Status{status}Fg", $"Status{status}Bg"));
+    for (var i = 0; i < 6; i++) text.Add(($"Tile{i}Fg", $"Tile{i}Bg"));
+    var shapes = (from back in new[] { "BgCanvas", "BgNav", "BgSurface", "BgElevated" } from front in new[] { "BorderControl", "FocusRing", "AccentPrimary" } select (front, back)).ToList();
+    shapes.Add(("BorderControl", "BgInput"));
+    shapes.Add(("BorderDropZone", "BgDropZone"));
+    shapes.Add(("FocusHalo", "FocusRing"));
+    var low = new List<string>();
+    void Check(string theme, Func<string, string> color)
+    {
+        foreach (var (pairs, least) in new[] { (text, 4.5), (shapes, 3.0) })
+            foreach (var (front, back) in pairs)
+                if (Ratio(color(front + "Brush"), color(back + "Brush")) is var ratio && ratio < least) low.Add($"{theme}: {front} on {back} {ratio:0.00}");
+    }
+    foreach (var theme in new[] { "Light", "Dark" }) { var brushes = Brushes(theme); Check(theme, x => brushes[x]); }
+    // High contrast takes only system colours; here with the colours each contrast theme starts with.
+    var contrast = Brushes("HighContrast");
+    foreach (var (theme, window, windowText, hotTrack, highlight, highlightText) in new[]
+    {
+        ("Aquatic", "202020", "FFFFFF", "75E9FC", "8EE3F0", "263B50"), ("Desert", "FFFAEF", "3D3D3D", "1C5E75", "903909", "FFF5E3"),
+        ("Dusk", "2D3236", "FFFFFF", "70EBDE", "A1BFDE", "212D3B"), ("Night sky", "000000", "FFFFFF", "8080FF", "D6B4FD", "2B2B2B")
+    })
+        Check(theme, x => contrast[x].Split("SystemColors.")[1].Split("ColorKey")[0] switch
+        {
+            "Window" => window, "WindowText" => windowText, "HotTrack" => hotTrack, "Highlight" => highlight, "HighlightText" => highlightText, var other => throw new Exception(x + " " + other)
+        });
+    Assert(low.Count == 0, string.Join("; ", low));
+    return Task.CompletedTask;
+});
 var failed = 0;
 try
 {
@@ -1297,6 +1582,15 @@ finally { Directory.Delete(temporary, true); }
 Console.WriteLine($"{tests.Count - failed}/{tests.Count} passed");
 return failed == 0 ? 0 : 1;
 
+/// <summary>The order and the look as the manager's settings file holds them, with something after them.</summary>
+sealed class Arranged
+{
+    public AppSort Sort { get; set; }
+    public AppsLook Look { get; set; }
+    [System.Text.Json.Serialization.JsonConverter(typeof(LenientTimeJson))]
+    public DateTimeOffset? Used { get; set; }
+    public int After { get; set; }
+}
 sealed class FakeVerifier(ApkIdentity verification)
 {
     public ApkIdentity Verification { get; set; } = verification;

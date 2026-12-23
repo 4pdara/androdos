@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -41,6 +42,16 @@ public partial class StatusPill : UserControl
     {
         get => (string)GetValue(CustomTextProperty);
         set => SetValue(CustomTextProperty, value);
+    }
+
+    /// <summary>One text for a screen reader, not a group with the same text in it.</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new PillPeer(this);
+
+    private sealed class PillPeer(StatusPill owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
+        protected override string GetClassNameCore() => nameof(StatusPill);
+        protected override List<AutomationPeer>? GetChildrenCore() => null;
     }
 
     private static void OnVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

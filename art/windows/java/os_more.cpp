@@ -22,13 +22,14 @@
 #include <string>
 #include <vector>
 #include "windows_path.hpp"
+#include "app_uid.h"
 #include "guest_environment.hpp"
 
 namespace {
 #define ADR_OS_CONSTANT(name,value) [[maybe_unused]] constexpr jint k##name=value;
 #include "os-constants.inc"
 #undef ADR_OS_CONSTANT
-constexpr jint kApplicationUid=10000;  // as os_bootstrap.cpp
+const jint kApplicationUid=static_cast<jint>(AndroDosAppUid());  // as os_bootstrap.cpp
 
 // A call refused with one errno, and one that succeeds and changes nothing;
 // the arguments after the errno and the result are the call's parameter types.

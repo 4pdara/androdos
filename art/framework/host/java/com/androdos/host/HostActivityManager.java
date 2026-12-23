@@ -129,7 +129,7 @@ public final class HostActivityManager extends IActivityManager.Default {
             }
         }
         if (provider == null) {
-            return HostSystemApps.provider(name, android.os.Binder.getCallingUid());
+            return HostSystemApps.provider(name, android.os.Process.myUid());
         }
         ProviderInfo info;
         synchronized (PROVIDERS) {
@@ -208,7 +208,7 @@ public final class HostActivityManager extends IActivityManager.Default {
     public android.content.Intent registerReceiverWithFeature(IApplicationThread caller, String callerPackage,
             String callingFeatureId, String receiverId, android.content.IIntentReceiver receiver,
             android.content.IntentFilter filter, String requiredPermission, int userId, int flags) {
-        return HostBroadcasts.register(receiver, filter);
+        return HostBroadcasts.register(receiver, filter, requiredPermission, flags);
     }
 
     @Override
@@ -226,7 +226,7 @@ public final class HostActivityManager extends IActivityManager.Default {
             android.content.Intent intent, String resolvedType, android.content.IIntentReceiver resultTo, int resultCode,
             String resultData, android.os.Bundle map, String[] requiredPermissions, String[] excludePermissions,
             String[] excludePackages, int appOp, android.os.Bundle options, boolean serialized, boolean sticky, int userId) {
-        return HostBroadcasts.deliver(intent, resolvedType, resultTo, resultCode, resultData, map);
+        return HostBroadcasts.deliver(intent, resolvedType, requiredPermissions, resultTo, resultCode, resultData, map);
     }
 
     @Override
@@ -258,6 +258,10 @@ public final class HostActivityManager extends IActivityManager.Default {
     @Override
     public android.app.ActivityManager.PendingIntentInfo getInfoForIntentSender(android.content.IIntentSender sender) {
         HostBroadcasts.Sender s = HostBroadcasts.find(sender);
+        android.app.ActivityManager.PendingIntentInfo other = s == null && sender != null ? HostPeer.senderInfo(sender) : null;
+        if (other != null) {
+            return other;
+        }
         if (s == null) {
             return new android.app.ActivityManager.PendingIntentInfo(null, -1, false,
                     android.app.ActivityManager.INTENT_SENDER_UNKNOWN);
@@ -289,7 +293,8 @@ public final class HostActivityManager extends IActivityManager.Default {
     @Override
     public boolean registerIntentSenderCancelListenerEx(android.content.IIntentSender sender,
             com.android.internal.os.IResultReceiver receiver) {
-        return HostBroadcasts.addCancelListener(sender, receiver);
+        // Another process's: its end is not watched here (false would mean it is cancelled).
+        return sender != null && HostPeer.maker(sender.asBinder()) != null || HostBroadcasts.addCancelListener(sender, receiver);
     }
 
     @Override
@@ -302,7 +307,7 @@ public final class HostActivityManager extends IActivityManager.Default {
     public int sendIntentSender(IApplicationThread caller, android.content.IIntentSender target, IBinder whitelistToken,
             int code, android.content.Intent intent, String resolvedType, android.content.IIntentReceiver finishedReceiver,
             String requiredPermission, android.os.Bundle options) {
-        return HostBroadcasts.send(target, code, intent, resolvedType, finishedReceiver);
+        return HostBroadcasts.send(target, code, intent, resolvedType, finishedReceiver, requiredPermission);
     }
 
     @Override

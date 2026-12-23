@@ -6,7 +6,8 @@ for example a private release or storage folder) and, if it needs one,
 GMS_SOURCE_TOKEN (sent as a Bearer token) come from the environment, in CI from
 repository secrets. Every file must match its pinned size and SHA-256, verify
 with the Android SDK's apksigner using a v2, v3 or v3.1 signature (JAR-only is
-refused), and be signed only by the pinned certificates. Files are written
+refused), and be signed only by the pinned certificates; a configuration file
+(*.xml) by its size and SHA-256 alone. Files are written
 only to --output, which must lie outside the repository, so a licensed
 package can never be committed by accident. Nothing is uploaded or shipped.
 
@@ -18,7 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / 'art/google/gms-inputs.lock.json'
-FIELDS = ('file', 'package', 'version_code', 'bytes', 'sha256', 'signer_sha256')
+FIELDS = ('file', 'package', 'version_code', 'bytes', 'sha256', 'signer_sha256', 'directory', 'user', 'persistent')
+CONFIGURATION_FIELDS = ('file', 'path', 'bytes', 'sha256')
 
 
 def sha(path):
@@ -45,6 +47,22 @@ def check_lock(lock):
             problems.append('entry %d: sha256 must be 64 lower-case hex digits' % i)
         if not p['signer_sha256'] or not all(re.fullmatch(r'[0-9a-f]{64}', d) for d in p['signer_sha256']):
             problems.append('entry %d: signer_sha256 must list 64-hex certificate digests' % i)
+        if not re.fullmatch(r'(priv-app|app)/[A-Za-z0-9_-][A-Za-z0-9._-]*', p['directory']):
+            problems.append('entry %d: directory must be priv-app/NAME or app/NAME' % i)
+        if not re.fullmatch(r'[A-Za-z0-9_.]{1,48}', p['user']) or not isinstance(p['persistent'], bool):
+            problems.append('entry %d: user must be a package-like name, persistent true or false' % i)
+    for i, c in enumerate(lock.get('configuration', [])):
+        missing = [k for k in CONFIGURATION_FIELDS if k not in c]
+        if missing:
+            problems.append('configuration %d lacks %s' % (i, ', '.join(missing)))
+            continue
+        if not re.fullmatch(r'[A-Za-z0-9._-]+\.xml', c['file']) or c['file'] in names:
+            problems.append('configuration %d: file name must be a plain, unique *.xml name' % i)
+        names.add(c['file'])
+        if not re.fullmatch(r'etc/(permissions|sysconfig|default-permissions)/[A-Za-z0-9_-][A-Za-z0-9._-]*\.xml', c['path']):
+            problems.append('configuration %d: path must be under etc/permissions, etc/sysconfig or etc/default-permissions' % i)
+        if not re.fullmatch(r'[0-9a-f]{64}', c['sha256']):
+            problems.append('configuration %d: sha256 must be 64 lower-case hex digits' % i)
     return problems
 
 
@@ -87,7 +105,8 @@ def verify_signature(tool, apk):
     text = proc.stdout + proc.stderr
     schemes = {s: bool(re.search(r'Verified using %s scheme \(.*\): true' % re.escape(s), text)) for s in ('v1', 'v2', 'v3', 'v3.1')}
     return {'verifies': proc.returncode == 0, 'schemes': schemes,
-            'certificates_sha256': sorted(set(re.findall(r'certificate SHA-256 digest: ([0-9a-f]{64})', text)))}
+            # The certificate of a source stamp (which store passed the file on) signs nothing here.
+            'certificates_sha256': sorted(set(re.findall(r'^(?!.*Source Stamp).*certificate SHA-256 digest: ([0-9a-f]{64})', text, re.M)))}
 
 
 def main():
@@ -138,7 +157,17 @@ def main():
             target.unlink()
         ok = ok and row['verified']
         report['packages'].append(row)
-    return finish(ok, verified=sum(1 for r in report['packages'] if r['verified']), pinned=len(lock['packages']))
+    report['configuration'] = []
+    for c in lock.get('configuration', []):
+        target = a.output / c['file']
+        error = download(base.rstrip('/') + '/' + urllib.parse.quote(c['file']), target, token)
+        verified = not error and target.stat().st_size == c['bytes'] and sha(target) == c['sha256']
+        if not verified and target.exists():
+            target.unlink()
+        ok = ok and verified
+        report['configuration'].append({'file': c['file'], 'verified': verified, **({} if verified else {'error': error or 'pinned size or SHA-256 mismatch'})})
+    rows = report['packages'] + report['configuration']
+    return finish(ok, verified=sum(1 for r in rows if r['verified']), pinned=len(rows))
 
 
 if __name__ == '__main__':

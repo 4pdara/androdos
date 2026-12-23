@@ -1,6 +1,7 @@
 <Window x:Class="AndroDos.Desktop.Dialogs.AppMessageDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
         Title="AndroDos"
         Width="520"
         SizeToContent="Height"
@@ -48,6 +49,7 @@
         <TextBlock x:Name="TitleText"
                    Grid.Column="1"
                    Style="{StaticResource TitleSectionTextStyle}"
+                   AutomationProperties.HeadingLevel="Level1"
                    VerticalAlignment="Center" />
       </Grid>
     </Border>
@@ -61,7 +63,7 @@
                    Foreground="{DynamicResource TextPrimaryBrush}" />
 
         <!-- Optional Collapsible Technical Details (Error Pattern #2 from 08-errors.html) -->
-        <Expander x:Name="TechnicalExpander"
+        <Expander x:Name="TechnicalExpander" AutomationProperties.Name="פרטים טכניים"
                   Visibility="Collapsed"
                   Margin="0,14,0,0">
           <Expander.Header>
@@ -101,7 +103,7 @@
                 IsCancel="True"
                 Click="SecondaryAction_Click" />
       </WrapPanel>
-          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
+          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
       </StackPanel>
     </Border>
   </Grid>

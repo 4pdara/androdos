@@ -1,6 +1,7 @@
 <Window x:Class="AndroDos.Desktop.Dialogs.LegalDocumentDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
         Title="AndroDos"
         Width="660"
         Height="600"
@@ -32,7 +33,7 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock x:Name="DocTitleText" Style="{StaticResource TitleSectionTextStyle}" VerticalAlignment="Center" />
+        <TextBlock x:Name="DocTitleText" Style="{StaticResource TitleSectionTextStyle}" AutomationProperties.HeadingLevel="Level1" VerticalAlignment="Center" />
         <Button Grid.Column="1"
                 Style="{StaticResource CardActionButtonStyle}"
                 Width="36"
@@ -106,7 +107,7 @@
                 AutomationProperties.Name="רישיונות קוד פתוח"
                 AutomationProperties.HelpText="פותח חלון עם הרכיבים והרישיונות שלהם" />
       </StackPanel>
-          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
+          <TextBlock Text="© 2026 AndroDos. כל הזכויות שמורות." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,8,0,0" AutomationProperties.Name="© 2026 AndroDos. כל הזכויות שמורות." />
       </StackPanel>
     </Border>
   </Grid>

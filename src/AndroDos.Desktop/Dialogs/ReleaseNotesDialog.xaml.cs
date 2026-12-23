@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Shapes;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Dialogs;
@@ -17,6 +18,7 @@ public partial class ReleaseNotesDialog : Window
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
+        WindowFit.Apply(this);
         if (updated is null) ShowAll();
         else
         {

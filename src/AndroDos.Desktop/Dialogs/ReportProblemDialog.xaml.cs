@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Dialogs;
@@ -22,6 +23,7 @@ public partial class ReportProblemDialog : Window
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
+        WindowFit.Apply(this);
         this.library = library;
         apps = library.Apps.OrderBy(x => x.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
 
@@ -31,6 +33,7 @@ public partial class ReportProblemDialog : Window
             ReportFormPanel.Visibility = Visibility.Collapsed;
             FooterPrimaryButtons.Visibility = Visibility.Collapsed;
             CloseButton.Content = "סגור";
+            FocusKeeper.ForDialog(this, () => FocusKeeper.First(NoAppsPanel));
             return;
         }
 
@@ -46,7 +49,7 @@ public partial class ReportProblemDialog : Window
         // After a crash everything is filled in: one press on "שלח דוח תקלה" sends it.
         if (note is not null) NoteBox.Text = note;
         LoadDraftForApp(initial);
-        if (note is not null) Loaded += (_, _) => SendReportButton.Focus();
+        FocusKeeper.ForDialog(this, () => note is not null ? SendReportButton : AppSelectorPanel.IsVisible ? AppSelectorCombo : NoteBox);
     }
 
     private void LoadDraftForApp(ManagedApp app)

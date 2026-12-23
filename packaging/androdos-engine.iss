@@ -91,7 +91,8 @@ begin
   Result := ExpandConstant('{localappdata}\AndroDos Engine');
 end;
 
-// The apps' AppContainer profiles (run-app's AndroDos.App.<id>): Windows keeps
+// The apps' AppContainer profiles (run-app's AndroDos.App.<id>, and AndroDos.System.<name>
+// of system apps, art/framework/SYSTEM-APPS.md): Windows keeps
 // them in the user's registry and %LOCALAPPDATA%\Packages; they go with the data.
 procedure RemoveAppProfiles();
 var
@@ -102,7 +103,7 @@ begin
   if RegGetSubkeyNames(HKCU, MappingsKey, Names) then
     for I := 0 to GetArrayLength(Names) - 1 do
       if RegQueryStringValue(HKCU, MappingsKey + '\' + Names[I], 'Moniker', Moniker) then
-        if Pos('androdos.app.', Lowercase(Moniker)) = 1 then
+        if (Pos('androdos.app.', Lowercase(Moniker)) = 1) or (Pos('androdos.system.', Lowercase(Moniker)) = 1) then
           if DeleteAppContainerProfile(Moniker) = 0 then
             Log('AndroDos data: removed AppContainer profile ' + Moniker)
           else

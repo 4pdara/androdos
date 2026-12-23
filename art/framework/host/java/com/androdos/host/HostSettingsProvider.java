@@ -48,6 +48,10 @@ import java.util.TreeMap;
  * <li>{@code location_mode}: high accuracy (3) while the PC's location is
  * on, else off (0) ({@link HostLocationManager#mode}); older apps read it
  * instead of LocationManager.isLocationEnabled.</li>
+ * <li>{@code tts_default_synth}, {@code tts_default_rate} and
+ * {@code tts_default_pitch}: the one text to speech engine
+ * ({@link HostTextToSpeech}) at its own rate and pitch.
+ * {@code tts_default_locale} is unset: the system's language.</li>
  * </ul>
  */
 final class HostSettingsProvider extends ContentProvider {
@@ -62,6 +66,9 @@ final class HostSettingsProvider extends ContentProvider {
         system.put("screen_brightness_mode", "0");
         secure.put("default_input_method", HostInputMethodManager.IME_ID);
         secure.put("enabled_input_methods", HostInputMethodManager.IME_ID);
+        secure.put(android.provider.Settings.Secure.TTS_DEFAULT_SYNTH, HostTextToSpeech.PACKAGE);
+        secure.put(android.provider.Settings.Secure.TTS_DEFAULT_RATE, "100");
+        secure.put(android.provider.Settings.Secure.TTS_DEFAULT_PITCH, "100");
         return true;
     }
 

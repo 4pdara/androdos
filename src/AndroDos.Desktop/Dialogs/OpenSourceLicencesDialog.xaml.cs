@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using AndroDos.Core;
+using AndroDos.Desktop.Controls;
 using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Dialogs;
@@ -20,6 +21,7 @@ public partial class OpenSourceLicencesDialog : Window
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
+        WindowFit.Apply(this);
         try
         {
             notices = OpenSourceNotices.Load(NoticesFile);

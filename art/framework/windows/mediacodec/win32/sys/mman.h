@@ -1,9 +1,9 @@
 #pragma once
 // <sys/mman.h> for the descriptors of the host dma-buf heap
-// (BufferAllocator/BufferAllocator.h): a descriptor owns a Windows section
-// object, and mmap maps a view of it (MapViewOfFile), at an offset rounded
-// down to the allocation granularity; munmap unmaps it. Only descriptors of
-// sections are mappable (mediacodec/windows/mman.cpp); others fail with EBADF.
+// (BufferAllocator/BufferAllocator.h), whose memory is mapped where it is,
+// and for C runtime descriptors of files, of which mmap maps a view
+// (MapViewOfFile), at an offset rounded down to the allocation granularity;
+// munmap ends either (mediacodec/win32/mman.cpp). Others fail with EBADF.
 #include <stddef.h>
 #include <sys/types.h>
 #define PROT_NONE 0x0

@@ -53,7 +53,7 @@ public partial class App : Application
             error.Handled = true;
         };
 
-        var mainWindow = new MainWindow(root, Value("--smoke-output"));
+        var mainWindow = new MainWindow(root, Value("--smoke-output"), Value("--accessibility-output"));
         MainWindow = mainWindow;
         mainWindow.Show();
     }

@@ -56,6 +56,19 @@ extern "C" int androidSetThreadPriority(pid_t tid, int priority) {
 #endif
 }
 
+// The time all processors were idle and the processor time this process used,
+// so far (-1: not known): what a gap in a playback was spent on
+// (ANDRODOS_VIDEO_FRAME, jni/media_codec.cpp).
+extern "C" void AndroDosMediaCpuTimes(int64_t* idleUs, int64_t* processUs) {
+    *idleUs = *processUs = -1;
+#ifdef _WIN32
+    const auto us = [](const FILETIME& t) { return static_cast<int64_t>((static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime) / 10); };
+    FILETIME idle, created, ended, kernel, user;
+    if (GetSystemTimes(&idle, nullptr, nullptr)) *idleUs = us(idle);
+    if (GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user)) *processUs = us(kernel) + us(user);
+#endif
+}
+
 // The codec's Surface renderer (jni/media_codec.cpp) holds a picture until
 // its present time, as SurfaceFlinger latches a buffer at the first vsync on
 // or after its desired present time. A plain sleep on Windows wakes at the

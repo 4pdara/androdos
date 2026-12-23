@@ -25,6 +25,7 @@ public sealed class DesktopPreferencesStore
             var prefs = JsonFiles.Load(filePath, new DesktopPreferences());
             prefs.PinnedAppIds ??= [];
             prefs.AppSettings ??= new Dictionary<string, PerAppPreferences>(StringComparer.Ordinal);
+            foreach (var damaged in prefs.AppSettings.Where(x => x.Value is null).Select(x => x.Key).ToList()) prefs.AppSettings.Remove(damaged);
             return prefs;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)

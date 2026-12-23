@@ -1,7 +1,7 @@
 """Offer a published AndroDos version to installed managers (services/report-relay,
 "Updates"). The owner runs it on their own PC after the release was published:
 
-    python scripts/owner/publish-update.py --tag v0.2.0-beta.7
+    python scripts/owner/publish-update.py --tag v0.2.0-beta.8
 
 It needs, on that PC only: `gh` signed in (the repository may be private),
 wrangler signed in, OpenSSL 3 (Git for Windows has it), the update signing key
@@ -72,7 +72,7 @@ def main():
     p.add_argument('--token-file', default=str(Path.home() / 'androdos-report-admin-token.txt'))
     p.add_argument('--wrangler', default=r'C:\dev\tools\wrangler\node_modules\.bin\wrangler.cmd')
     a = p.parse_args()
-    require(re.fullmatch(r'v\d+\.\d+\.\d+(-beta\.\d+)?', a.tag), 'the tag looks like v0.2.0-beta.7')
+    require(re.fullmatch(r'v\d+\.\d+\.\d+(-beta\.\d+)?', a.tag), 'the tag looks like v0.2.0-beta.8')
     version = a.tag[1:]
     name = 'AndroDos-Setup-%s-x64.exe' % version
     workflow = (ROOT / '.github/workflows/release-alpha.yml').read_text(encoding='utf-8')
