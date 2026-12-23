@@ -58,6 +58,7 @@ public final class HostActivityManager extends IActivityManager.Default {
     private static HostSettingsProvider settings;
     private static HostDocumentsProvider documents;
     private static HostMediaProvider media;
+    private static HostDownloadProvider downloads;
     private static final java.util.Map<android.content.ContentProvider, ProviderInfo> infos = new java.util.HashMap<>();
 
     private static ProviderInfo providerInfo(String authority, String className, String packageName) {
@@ -96,7 +97,8 @@ public final class HostActivityManager extends IActivityManager.Default {
     /**
      * System content providers: {@code settings}, the shared-storage
      * documents ({@code com.android.externalstorage.documents}) and
-     * {@code media} (no index). Each is created on first use with the system
+     * {@code media} (no index), and {@code downloads}
+     * ({@link HostDownloadProvider}). Each is created on first use with the system
      * context, as system_server and the system apps host them, and handed out
      * like any external provider (no reference counting needed).
      */
@@ -123,6 +125,13 @@ public final class HostActivityManager extends IActivityManager.Default {
                             providerInfo(HostMediaProvider.AUTHORITY, HostMediaProvider.class.getName(), "com.android.providers.media"));
                 }
                 provider = media;
+            } else if (HostDownloadProvider.AUTHORITY.equals(name)) {
+                if (downloads == null) {
+                    ProviderInfo info = providerInfo(HostDownloadProvider.AUTHORITY, HostDownloadProvider.class.getName(), "com.android.providers.downloads");
+                    info.grantUriPermissions = true;
+                    downloads = attach(new HostDownloadProvider(), info);
+                }
+                provider = downloads;
             } else {
                 // A system app's provider (art/framework/SYSTEM-APPS.md), or none.
                 provider = null;
@@ -189,6 +198,7 @@ public final class HostActivityManager extends IActivityManager.Default {
 
     @Override
     public void unbindFinished(IBinder token, android.content.Intent service) {
+        HostServiceRecords.unbindFinished(token, service);
     }
 
     @Override
