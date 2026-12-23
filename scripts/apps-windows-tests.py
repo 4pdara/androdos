@@ -121,7 +121,8 @@ def start(engine, runtime, apk, framework, root, gpu=None, extra={}, app=APP_ID)
     env = {**{k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}, **extra}
     if gpu:
         env['ANDRODOS_GPU'] = gpu
-    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app, '--window', 'auto'],
+    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app, '--window', 'auto',
+                             '--internet'],  # as the manager starts an app that asks for INTERNET
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
     output = {}
     readers = [threading.Thread(target=lambda key, stream: output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)
