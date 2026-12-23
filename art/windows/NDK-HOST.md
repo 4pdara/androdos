@@ -461,8 +461,8 @@ reported on standard error with its number and name):
 | 146 | sched_get_priority_max | implemented |  |
 | 147 | sched_get_priority_min | implemented |  |
 | 148 | sched_rr_get_interval | -ENOSYS (logged) |  |
-| 149 | mlock | -ENOSYS (logged) |  |
-| 150 | munlock | -ENOSYS (logged) |  |
+| 149 | mlock | implemented | VirtualLock; -ENOMEM past Windows' working set limit |
+| 150 | munlock | implemented | VirtualUnlock |
 | 151 | mlockall | -ENOSYS (logged) |  |
 | 152 | munlockall | -ENOSYS (logged) |  |
 | 157 | prctl | implemented | PR_SET_NAME/GET_NAME, PR_GET/SET_DUMPABLE; PR_SET_VMA -EINVAL (logged); others -ENOSYS (logged) |
@@ -504,13 +504,13 @@ reported on standard error with its number and name):
 | 218 | set_tid_address | implemented | records the clear-tid address of clone children |
 | 220 | semtimedop | -ENOSYS (logged) |  |
 | 221 | fadvise64 | -ENOSYS (logged) |  |
-| 222 | timer_create | implemented | SIGEV_THREAD (bionic: SIGEV_THREAD_ID) and SIGEV_NONE; SIGEV_SIGNAL -ENOSYS (logged) |
+| 222 | timer_create | implemented | SIGEV_THREAD (bionic: SIGEV_THREAD_ID) and SIGEV_NONE; SIGEV_SIGNAL for arm64 code, its handler on a thread of its own, else -ENOSYS (logged) |
 | 223 | timer_settime | implemented | as timerfd_settime |
 | 224 | timer_gettime | implemented |  |
 | 225 | timer_getoverrun | implemented |  |
 | 226 | timer_delete | implemented |  |
 | 227 | clock_settime | -ENOSYS (logged) |  |
-| 228 | clock_gettime | implemented | REALTIME, MONOTONIC(_RAW/_COARSE), BOOTTIME, process and thread CPU time |
+| 228 | clock_gettime | implemented | REALTIME, MONOTONIC(_RAW/_COARSE), BOOTTIME, CPU time of the process, of the thread and of another thread (pthread_getcpuclockid) |
 | 229 | clock_getres | implemented |  |
 | 230 | clock_nanosleep | implemented | relative and TIMER_ABSTIME |
 | 231 | exit_group | implemented | the process ends (logged) |

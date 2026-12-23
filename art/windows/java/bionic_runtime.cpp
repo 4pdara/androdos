@@ -493,9 +493,9 @@ LinuxTimespec monotonic() {
     LARGE_INTEGER c;QueryPerformanceCounter(&c);
     return {c.QuadPart/frequency,static_cast<int64_t>((c.QuadPart%frequency)*1000000000/frequency)};
 }
-LinuxTimespec cpu_time(bool thread) {
+LinuxTimespec cpu_time(bool thread,HANDLE which=GetCurrentThread()) {
     FILETIME a,b,k,u;
-    const BOOL ok=thread?GetThreadTimes(GetCurrentThread(),&a,&b,&k,&u):GetProcessTimes(GetCurrentProcess(),&a,&b,&k,&u);
+    const BOOL ok=thread?GetThreadTimes(which,&a,&b,&k,&u):GetProcessTimes(GetCurrentProcess(),&a,&b,&k,&u);
     if(!ok)return {0,0};
     const uint64_t t=((static_cast<uint64_t>(k.dwHighDateTime)<<32)|k.dwLowDateTime)+((static_cast<uint64_t>(u.dwHighDateTime)<<32)|u.dwLowDateTime);
     return {static_cast<int64_t>(t/10000000),static_cast<int64_t>((t%10000000)*100)};
@@ -506,8 +506,18 @@ int64_t clock_now(int64_t clock,LinuxTimespec& ts) {
     case 1:case 4:case 6:case 7:case 8:case 9:ts=monotonic();return 0;  // MONOTONIC(_RAW/_COARSE), BOOTTIME(_ALARM), REALTIME_ALARM uses realtime
     case 2:ts=cpu_time(false);return 0;                                  // PROCESS_CPUTIME_ID
     case 3:ts=cpu_time(true);return 0;                                   // THREAD_CPUTIME_ID
-    default:return -kEINVAL;
+    default:break;
     }
+    // pthread_getcpuclockid, clock_getcpuclockid: ~id << 3, bit 2 for a thread, then which time (2: all of it).
+    clock=static_cast<int32_t>(clock);if(clock>=0 || (clock&3)==3)return -kEINVAL;
+    const auto id=static_cast<DWORD>(~(clock>>3));
+    if(!(clock&4)){if(id && id!=GetCurrentProcessId())return -kEINVAL;ts=cpu_time(false);return 0;}
+    if(!id || id==GetCurrentThreadId()){ts=cpu_time(true);return 0;}
+    const HANDLE thread=OpenThread(THREAD_QUERY_LIMITED_INFORMATION,FALSE,id);
+    const bool ours=thread && GetProcessIdOfThread(thread)==GetCurrentProcessId();
+    if(ours)ts=cpu_time(true,thread);
+    if(thread)CloseHandle(thread);
+    return ours?0:-kEINVAL;
 }
 int64_t to_ns(const LinuxTimespec& t){return t.sec*1000000000LL+t.nsec;}
 // Sleeps for `ns` nanoseconds with a high-resolution waitable timer.
@@ -2428,7 +2438,8 @@ void broken_pipe(int64_t nr,bool nosignal){if(!nosignal)send_self(nr,13,-6);}
 // rt_sigtimedwait and asks for a kernel timer that sends it that signal. The expirations are
 // counted from the clock when the thread looks (struct Timer, as timerfd); a signal another thread
 // sends to one that waits for it (timer_delete's pthread_kill) is queued.
-struct PosixTimer {int tid=0,signo=0;uint64_t value=0;int32_t overrun=0;Timer timer;};
+struct PosixTimer {int tid=0,signo=0;uint64_t value=0;int32_t overrun=0;std::atomic<bool> deleted{false};Timer timer;};
+void timer_signal_thread(std::shared_ptr<PosixTimer> t,int32_t id);  // bionic_arm64.inc
 std::mutex g_waited_lock;
 std::map<int32_t,std::shared_ptr<PosixTimer>> g_posix_timers;  // by the kernel's timer id
 struct SentSignal {int tid;LinuxSiginfo info;};
@@ -2481,22 +2492,25 @@ struct LinuxSigevent {uint64_t value;int32_t signo,notify,tid,pad[11];};
 int64_t do_timer_create(int64_t clock,const LinuxSigevent* event,int32_t* id) {
     if(clock!=0 && clock!=1 && clock!=7 && clock!=8 && clock!=9)return unsupported_option(222,"clock",clock,-kEINVAL);
     if(!id)return -kEFAULT;
-    // Told to a thread that waits (SIGEV_THREAD_ID) or to nobody (SIGEV_NONE); a handler run in the
-    // middle of the app's code (SIGEV_SIGNAL) is not possible here.
-    if(!event || (event->notify!=1 && event->notify!=4))return unimplemented(222,"SIGEV_SIGNAL");
-    if(event->notify==4 && (event->signo<1 || event->signo>64 || event->tid<=0))return -kEINVAL;
+    // Told to a thread that waits (SIGEV_THREAD_ID) or to nobody (SIGEV_NONE). SIGEV_SIGNAL goes to
+    // any thread of the process that does not block the signal: for arm64 code a thread of its own.
+    const bool own_thread=event && event->notify==0 && adr_arm64::active();
+    if(!event || (event->notify!=1 && event->notify!=4 && !own_thread))return unimplemented(222,"SIGEV_SIGNAL");
+    if(event->notify!=1 && (event->signo<1 || event->signo>64 || (event->notify==4 && event->tid<=0)))return -kEINVAL;
     auto t=std::make_shared<PosixTimer>();t->timer.clock=clock==8?0:clock==9?7:static_cast<int>(clock);
-    if(event->notify==4){t->tid=event->tid;t->signo=event->signo;t->value=event->value;}
+    if(event->notify!=1){t->tid=own_thread?0:event->tid;t->signo=event->signo;t->value=event->value;}
     t->timer.wake=CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE,PVOID,PTP_TIMER){notify_ready();},nullptr,nullptr);
     if(!t->timer.wake)return -kEAGAIN;
     std::lock_guard<std::mutex> guard(g_waited_lock);
     int32_t free_id=0;while(g_posix_timers.count(free_id))++free_id;
-    g_posix_timers[free_id]=t;*id=free_id;return 0;
+    g_posix_timers[free_id]=t;*id=free_id;
+    if(own_thread)std::thread(timer_signal_thread,t,free_id).detach();
+    return 0;
 }
 std::shared_ptr<PosixTimer> posix_timer(int64_t id,bool remove=false) {
     std::lock_guard<std::mutex> guard(g_waited_lock);const auto it=g_posix_timers.find(static_cast<int32_t>(id));
     if(it==g_posix_timers.end())return nullptr;
-    auto t=it->second;if(remove)g_posix_timers.erase(it);return t;
+    auto t=it->second;if(remove){t->deleted=true;g_posix_timers.erase(it);}return t;
 }
 // timerfd_settime, timer_settime: flags bit 0 is an absolute time; value null only reads.
 int64_t timer_program(Timer& timer,int64_t flags,const LinuxItimerspec* value,LinuxItimerspec* current) {
@@ -3531,6 +3545,9 @@ int64_t dispatch(SyscallFrame* f) {
         TerminateProcess(GetCurrentProcess(),static_cast<UINT>(a1&0xff));for(;;)Sleep(INFINITE);
     case 61:case 247:return -kECHILD;  // wait4, waitid: an app process has no children here
     // ---- time
+    // Kept out of the page file, as far as the process may (Windows' working set limit, as RLIMIT_MEMLOCK).
+    case 149:return !a2 || VirtualLock(ptr<void>(a1),static_cast<SIZE_T>(a2))?0:-kENOMEM;
+    case 150:return !a2 || VirtualUnlock(ptr<void>(a1),static_cast<SIZE_T>(a2)) || GetLastError()==ERROR_NOT_LOCKED?0:-kENOMEM;
     case 228:{LinuxTimespec t;if(int64_t r=clock_now(a1,t))return r;if(!a2)return -kEFAULT;*ptr<LinuxTimespec>(a2)=t;return 0;}
     case 229: {  // clock_getres
         LinuxTimespec t;if(int64_t r=clock_now(a1,t))return r;
@@ -3650,7 +3667,7 @@ int64_t dispatch(SyscallFrame* f) {
     case 223:case 224:case 225:case 226: {  // timer_settime, timer_gettime, timer_getoverrun, timer_delete
         const auto t=posix_timer(a1,nr==226);if(!t)return -kEINVAL;
         if(nr==225)return t->overrun;
-        if(nr==226)return 0;
+        if(nr==226){notify_ready();return 0;}
         if(nr==224)return a2?timer_program(t->timer,0,nullptr,ptr<LinuxItimerspec>(a2)):-kEFAULT;
         return a3?timer_program(t->timer,a2,ptr<const LinuxItimerspec>(a3),ptr<LinuxItimerspec>(a4)):-kEINVAL;
     }

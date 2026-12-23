@@ -403,6 +403,27 @@ std::string signals() {
     NEED(timer_settime(timer, 0, &every, nullptr) == 0);
     for (int i = 0; i < 400 && ticks < 15; ++i) usleep(5000);
     NEED(ticks >= 15 && timer_gettime(timer, &left) == 0 && left.it_interval.tv_nsec == 5000000 && timer_delete(timer) == 0);
+    // A timer whose signal is for the process (GHC's run-time system): some thread runs the handler.
+    static std::atomic<int> alarms;
+    alarms = 0;
+    action.sa_sigaction = [](int number, siginfo_t* info, void*) {
+        if (number == SIGVTALRM && info->si_code == SI_TIMER && info->si_value.sival_int == 7) ++alarms;
+    };
+    NEED(sigaction(SIGVTALRM, &action, &old) == 0);
+    event = {};
+    event.sigev_notify = SIGEV_SIGNAL;
+    event.sigev_signo = SIGVTALRM;
+    event.sigev_value.sival_int = 7;
+    NEED(timer_create(CLOCK_MONOTONIC, &event, &timer) == 0 && timer_settime(timer, 0, &every, nullptr) == 0);
+    for (int i = 0; i < 400 && alarms < 3; ++i) usleep(5000);
+    NEED(alarms >= 3 && timer_delete(timer) == 0);
+    usleep(20000);  // a signal already on its way
+    NEED(sigaction(SIGVTALRM, &old, nullptr) == 0);
+    // The CPU time of a thread and of the process by their own clocks.
+    clockid_t clock = 0;
+    timespec used{};
+    NEED(pthread_getcpuclockid(pthread_self(), &clock) == 0 && clock_gettime(clock, &used) == 0);
+    NEED(clock_getcpuclockid(0, &clock) == 0 && clock_gettime(clock, &used) == 0 && used.tv_sec * 1000000000LL + used.tv_nsec > 0);
     return kOk;
 }
 std::string code() {

@@ -21,7 +21,8 @@
     "org.eehouse.android.xw4",
     "net.nullsum.freedoom",
     "org.opensurge2d.surgeengine",
-    "com.geeksville.mesh"
+    "com.geeksville.mesh",
+    "chat.simplex.app"
   ],
   "apps": [
     {
@@ -346,6 +347,68 @@
       ],
       "license": "GPL-3.0-only",
       "fdroid_page": "https://f-droid.org/packages/com.geeksville.mesh/"
+    },
+    {
+      "id": "chat.simplex.app",
+      "name": "SimpleX Chat",
+      "area": "chat: a Haskell core with encrypted SQLite, Jetpack Compose",
+      "version_name": "7.1.6",
+      "version_code": 402,
+      "file": "chat.simplex.app_402.apk",
+      "urls": [
+        "https://f-droid.org/repo/chat.simplex.app_402.apk",
+        "https://f-droid.org/archive/chat.simplex.app_402.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/chat.simplex.app_402.apk"
+      ],
+      "bytes": 93349553,
+      "sha256": "923acb06a368ce2ce7ce7f85537672ab17d90a1763970de7cf06969b1bbba11e",
+      "signer_sha256": [
+        "aec195dcfd4614bd3a91ec26d1d514c87571c5cc8dcf48083f9283143ca2b9a6"
+      ],
+      "min_sdk": 26,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "abi_class": "arm-only",
+      "settle_seconds": 60,
+      "license": "AGPL-3.0-only",
+      "fdroid_page": "https://f-droid.org/packages/chat.simplex.app/",
+      "steps": [
+        {
+          "name": "get-started",
+          "click": [
+            640,
+            708
+          ],
+          "wait": 8,
+          "hold": 0.2,
+          "changes": 0.03
+        },
+        {
+          "name": "name-field",
+          "click": [
+            100,
+            556
+          ],
+          "wait": 3
+        },
+        {
+          "name": "name",
+          "type": "test",
+          "wait": 3
+        },
+        {
+          "name": "create-profile",
+          "click": [
+            640,
+            732
+          ],
+          "wait": 25,
+          "hold": 0.2,
+          "changes": 0.02
+        }
+      ]
     },
     {
       "id": "net.liujiacai.flauth",

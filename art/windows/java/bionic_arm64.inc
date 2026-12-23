@@ -132,6 +132,25 @@ void arm64_deliver_pending(adr_arm64::State& s) {
     log_delivery(sig,si.code,"self, arm64");
     // Others that are ready wait for the next system call: rt_sigreturn makes one.
 }
+// A SIGEV_SIGNAL timer (GHC's run-time system ticks with one): its signal is for the process, so any
+// thread may run the handler. This one does nothing else.
+void timer_signal_thread(std::shared_ptr<PosixTimer> t,int32_t id) {
+    std::strcpy(t_name,"posix-timer");
+    while(!t->deleted) {
+        const uint64_t seen=ready_generation();LinuxSiginfo si{};
+        {std::lock_guard<std::mutex> guard(t->timer.lock);timer_update(t->timer);
+         if(t->timer.pending){t->overrun=static_cast<int32_t>(std::min<uint64_t>(t->timer.pending-1,INT32_MAX));t->timer.pending=0;si.signo=t->signo;}}
+        if(!si.signo){wait_change(seen,-1);continue;}
+        si.code=-2;std::memcpy(si.u.raw,&id,4);std::memcpy(si.u.raw+4,&t->overrun,4);std::memcpy(si.u.raw+8,&t->value,8);  // SI_TIMER
+        const KernelSigaction a=action_of(si.signo);
+        if(a.handler==1 || (a.handler==0 && default_ignored(si.signo)))continue;
+        if(a.handler==0){FaultSignal f;f.sig=si.signo;f.code=si.code;arm64_crash(adr_arm64::state(),f);}
+        Arm64Ucontext uc{};uc.mc.pc=a.handler;const uint64_t mask=t_sigmask;
+        t_sigmask|=a.mask|sigbit(si.signo);
+        adr_arm64::call(a.handler,si.signo,&si,&uc);
+        t_sigmask=mask;
+    }
+}
 // A fault of translated code: a signal to the app's handler, or the crash report.
 void arm64_stopped(adr_arm64::State& s,const AndroDosArmStop& stop) {
     FaultSignal f;uint64_t esr=0;

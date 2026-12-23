@@ -1190,6 +1190,15 @@ public final class HostActivityLauncher {
                 finished = true;
             }
         }
+        // An app that runs its own Looper.loop on the main thread (SimpleX, to
+        // catch every exception there) never returns to the engine's loop,
+        // which would see that the task ended: the process ends from here.
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            if ("loop".equals(frame.getMethodName()) && "android.os.Looper".equals(frame.getClassName())) {
+                System.err.println("ANDRODOS_MAIN_LOOP=app");
+                System.exit(0);
+            }
+        }
     }
 
     private static void schedule(ClientTransactionItem... items) {
