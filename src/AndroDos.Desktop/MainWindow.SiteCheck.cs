@@ -133,6 +133,14 @@ public partial class MainWindow
         await Page().CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new { expression = "navigator.permissions.query({name:'geolocation'}).then(() => new Promise(done => navigator.geolocation.getCurrentPosition(() => done('given'), e => done('denied ' + e.code)))).then(x => document.title = x)", userGesture = true }));
         await UntilAsync("the answer about the location", () => Page().DocumentTitle.StartsWith("denied", StringComparison.Ordinal) || Page().DocumentTitle == "given");
         result.Permission = Page().DocumentTitle;
+        // For some seconds after a click the browser itself calls what the page starts the user's.
+        for (var i = 0; ; i++)
+        {
+            var active = await Page().CallDevToolsProtocolMethodAsync("Runtime.evaluate", JsonSerializer.Serialize(new { expression = "String(navigator.userActivation.isActive)" }));
+            if (JsonDocument.Parse(active).RootElement.GetProperty("result").GetProperty("value").GetString() == "false") break;
+            if (i == 100) throw new TimeoutException("Waited for: the browser to forget the click");
+            await Task.Delay(200);
+        }
         SitePage.ForgetClick();
         await RunAsync("location.href = '/app.apk'", asUser: false);
         await UntilAsync("the question about a file without a click", () => result.Asked.Count == 1);
