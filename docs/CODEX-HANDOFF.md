@@ -20,6 +20,9 @@ Memory of the small fixture off the screen: 233 to 238 MB working set after 5 an
   window can be minimised and has a bar at the top edge (Ctrl+Alt+Home).
 - **Sound** goes on in the next output device after one is lost (`ANDRODOS_AUDIO_TEST`, MEDIA-HOST.md).
 - **Only a real PC can show**: a radio and pairing, headphones, the icon behind the arrow, Win+M, a screen reader on the icon's menu.
+- **For beta 13** (owner's report, beta 11, a clock from F-Droid): there are no system sounds at all (default alarm, ringtone and
+  notification URIs, internal MediaStore audio, ringtone picker), so an alarm may be silent, and every `android.settings.*` screen
+  ends in one message. Being written; known limit in beta 12's notes.
 - Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
 
 ## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts
