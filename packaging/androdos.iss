@@ -37,21 +37,26 @@ Root: HKCU; Subkey: "Software\Classes\AndroDos.App"; ValueType: string; ValueDat
 Root: HKCU; Subkey: "Software\Classes\AndroDos.App\DefaultIcon"; ValueType: string; ValueData: "{app}\AndroDos.exe,0"
 Root: HKCU; Subkey: "Software\Classes\AndroDos.App\shell\open"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "AndroDos"
 Root: HKCU; Subkey: "Software\Classes\AndroDos.App\shell\open\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
-#sub AppFile
-Root: HKCU; Subkey: "Software\Classes\{#Ext}"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('{#Ext}')
-Root: HKCU; Subkey: "Software\Classes\{#Ext}\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\{#Ext}\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\{#Ext}\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\{#Ext}\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
-#endsub
-#define Ext ".apk"
-#expr AppFile
-#define Ext ".apks"
-#expr AppFile
-#define Ext ".apkm"
-#expr AppFile
-#define Ext ".xapk"
-#expr AppFile
+Root: HKCU; Subkey: "Software\Classes\.apk"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.apk')
+Root: HKCU; Subkey: "Software\Classes\.apk\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apk\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apk\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apk\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.apks"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.apks')
+Root: HKCU; Subkey: "Software\Classes\.apks\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apks\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apks\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apks\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.apkm"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.apkm')
+Root: HKCU; Subkey: "Software\Classes\.apkm\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apkm\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apkm\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.apkm\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.xapk"; ValueType: string; ValueData: "AndroDos.App"; Flags: uninsdeletekeyifempty; Check: OpensNothing('.xapk')
+Root: HKCU; Subkey: "Software\Classes\.xapk\OpenWithProgids"; ValueType: string; ValueName: "AndroDos.App"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xapk\shell\AndroDos"; ValueType: string; ValueName: "MUIVerb"; ValueData: "פתח ב-AndroDos"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xapk\shell\AndroDos"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\AndroDos.exe,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.xapk\shell\AndroDos\command"; ValueType: string; ValueData: """{app}\AndroDos.exe"" ""%1"""
 [Icons]
 Name: "{group}\AndroDos"; Filename: "{app}\AndroDos.exe"
 [Run]
