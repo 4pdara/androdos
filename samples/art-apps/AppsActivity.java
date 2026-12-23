@@ -97,6 +97,11 @@ public class AppsActivity extends Activity {
     }
 
     @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return Pad.takes(this, event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (state == null) {
@@ -121,6 +126,10 @@ public class AppsActivity extends Activity {
         }
         if (new File(getFilesDir(), "backs").exists()) {  // the sixth runs
             Backs.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "pad").exists()) {  // the run with a number pad
+            Pad.start(this);
             return;
         }
         if (new File(getFilesDir(), "away").exists()) {  // the runs that minimise it

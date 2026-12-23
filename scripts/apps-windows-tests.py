@@ -891,6 +891,72 @@ def away_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, res
             user.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
 
 
+def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need, gpu=None):
+    """The PC's keys on a number pad of the app's own (WINDOW-HOST.md, "Keys on a number pad")."""
+    name = 'pad' + ('-' + gpu if gpu else '')
+    record = result.setdefault('pad', {})[name] = {}
+    for flag in ('notices', 'clips', 'backs', 'away', 'sound'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'pad').write_text('')
+    proc, output, readers = start(engine, runtime, apk, framework, root, gpu)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def key(what, code, field, want):
+        """The key does exactly what it should, once."""
+        ui.key(window, code)
+        wait(lambda: said(field) == want or not alive(), 10, 0.1)
+        time.sleep(0.5)  # a second press would have come
+        record.setdefault('keys', []).append([what, field, said(field)])
+        need(said(field) == want, '%s: %s: %s is %r, not %r' % (name, what, field, said(field), want))
+
+    try:
+        window = ui.window(420)
+        require(window and wait(lambda: said('pad') is not None or not alive(), 60) and said('pad') is not None, 'no app window with a number pad')
+        time.sleep(1.5)
+        key('1', ord('1'), 'pad', '1')
+        key('5', ord('5'), 'pad', '15')  # the display shows a digit as well
+        key('5 again', ord('5'), 'pad', '155')
+        key('+ of the numeric keypad', 0x6B, 'pad', '155+')
+        key('7 of the numeric keypad', 0x67, 'pad', '155+7')
+        key('* of the numeric keypad', 0x6A, 'pad', '155+7\u00d7')
+        key('the point', 0xBE, 'pad', '155+7\u00d7.')
+        key('Enter', 0x0D, 'pad', '155+7\u00d7.=')
+        key('=', 0xBB, 'pad', '155+7\u00d7.==')
+        # Typed faster than the app takes them: the same order.
+        for code in (ord('2'), 0x6B, ord('3')):
+            ui.key(window, code)
+        key('2+3 and Enter at once', 0x0D, 'pad', '155+7\u00d7.==2+3=')
+        pressed = said('pad')
+        key('9, which the app takes', ord('9'), 'own', '1')
+        key('Q, which no button has', ord('Q'), 'pad', pressed)
+        need(said('pad') == pressed, '%s: the app took the 9 and its button was pressed too: %r' % (name, said('pad')))
+        (out / (name + '.bmp')).write_bytes(ui.capture(window, bool(gpu)))
+        # With a text field, what is typed is text and no button.
+        key('E opens a text field', ord('E'), 'field', 'true')
+        key('4 in the field', ord('4'), 'text', '4')
+        need(said('pad') == pressed, '%s: a digit for the text field pressed a button: %r' % (name, said('pad')))
+        record['report'] = pick.read_report(files / 'apps.txt')
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the %s run ended with %r' % (name, proc.returncode))
+        # What is typed can be a PIN: the log says that a button was touched, and not which.
+        lines = record['log'] = [l for l in output.get('stderr', '').splitlines() if 'ANDRODOS_KEYPAD' in l or 'keypad ' in l]
+        need(len(lines) == len(pressed) and all(l.strip() == 'ANDRODOS_KEYPAD=touched' for l in lines), '%s: the log: %r' % (name, lines))
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / (name + '.stderr.log')).write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'pad').unlink(missing_ok=True)
+
+
 def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, need, test):
     """The app plays while its sound device goes away ('lost'), or with none at the start ('late')."""
     record = result.setdefault('sound', {})[test] = {}
@@ -1428,6 +1494,8 @@ def main():
             back_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, languages, chosen, direction)
         for mode, languages, gpu in AWAY_RUNS:
             away_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, mode, languages, gpu)
+        for gpu in (None, 'warp'):
+            pad_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, gpu)
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
         background_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)

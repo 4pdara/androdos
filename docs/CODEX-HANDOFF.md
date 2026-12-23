@@ -35,6 +35,20 @@ Memory of the small fixture off the screen: 233 to 238 MB working set after 5 an
   starts from this one; they are merged here.
 - Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
 
+## 23 December 2026, night: fixes session (branch claude/great-edison-sdgr14), to be merged by the development session
+
+- **The PC's keys on a number pad of the app's own** (owner's report on Fossify Calculator 1.4.0, beta 11). The app has no code
+  for keys, so on a phone with a keyboard it does nothing either; beta 11 delivers the keys and the app leaves them. Now
+  a key the app did not handle touches the button with that character, for every app that shows a whole pad 0 to 9 (views
+  and Compose); Enter is "=". Rules and limits: `art/framework/WINDOW-HOST.md`, "Keys on a number pad".
+  `HostKeypad.java`, `framework_input.cpp`, `typed_by` in `framework_surface.cpp`. **Engine change: needs a new engine and
+  the full gate.** It is not in beta 12's tested engine.
+- Checked on Linux only: both C++ files with MinGW (syntax), the host class against Android 16's framework, and the finding and
+  the touch under Robolectric (Android 16's own views and input stages; Fossify's own layout, a Compose pad, a calendar, a covered pad).
+  That harness is not in the repository. **Not run on Windows:** `pad_run` in `scripts/apps-windows-tests.py` (fixture `Pad.java`,
+  CPU and WARP), the keyboard layouts through `ToUnicodeEx`, and the calculator itself on the owner's PC.
+- For the lists of changes of the version that carries it: "אפשר להקליד מהמקלדת במחשבונים ובמסכי קוד שיש בהם רק כפתורים. Enter הוא =".
+
 ## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts
 
 Beta 10 is offered inside the program since 23 December (the relay serves 0.2.0-beta.10).

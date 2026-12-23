@@ -191,6 +191,43 @@ MessageQueue; the queue's Windows event wakes the Looper (the qualified
 `framework_queue.cpp` wait) and the original `dispatchInputEvent` runs.
 `finishInputEvent` acknowledges each event back to the dispatcher.
 
+### Keys on a number pad
+
+A calculator, a dialler or a PIN screen made for a phone has buttons and often no
+code for keys, so a keyboard does nothing in it, on an Android device as well.
+Found by a report on Fossify Calculator 1.4.0: its source has no key handling at
+all, so the keys that beta 11 delivers were left unhandled. On a PC the keyboard
+is what the user reaches for, so AndroDos touches the button for them:
+
+- **The app is first.** The key goes to it as before, and only a press that
+  `finishInputEvent` reports as not handled goes on
+  (`framework_input.cpp` `receiver_finish`, then `HostKeypad`).
+- **Only on a whole number pad:** each of the digits 0 to 9 on one enabled,
+  visible, clickable button of the focused window, and no text field that takes
+  text. A calendar, a list or a single "5" is not one. A display that can be
+  pressed and shows one digit is told from the button by its size.
+- **What is found:** the text of a view, or its description (a picture), its own
+  or inside the clickable view around it ("2" over "ABC"); in Jetpack Compose the
+  accessibility nodes. `*`, `/`, `-` and the decimal point are found under the
+  signs calculators show (`×`, `÷`, `−`, `,`), a Latin letter also while Windows
+  types Hebrew (C). Backspace needs a button `⌫`, `←` or `DEL`: a "C" deletes one
+  character in some calculators and everything in others, so it is not guessed.
+- **The character** is what Windows' keyboard layout types with the modifiers
+  held (`typed_by`, `ToUnicodeEx` without changing the layout's state), so
+  Shift+8 is `*`. Shortcuts and repeats press nothing.
+- **Enter is "="**, decided before the app gets it, and only in touch mode: there
+  the framework takes the first Enter to leave touch mode, or it presses the view
+  that gets the focus then. With the focus moved by Tab or the arrows, Enter
+  presses the focused view as always.
+- **It is a touch** at the middle of the button, through the window's own input
+  channel, so any kind of button takes it; not when something clickable covers it.
+  It goes before the keys that already wait, so fast typing keeps its order.
+- **Never in a log:** what is typed can be a PIN. `ANDRODOS_KEYPAD=touched` says
+  that a button was touched and not which.
+
+Windows check: `pad_run` in `scripts/apps-windows-tests.py` (fixture
+`samples/art-apps/Pad.java`), on the CPU and GPU paths. **Not run yet.**
+
 ## A window that reaches past the screen
 
 Windows sometimes cuts the first paint of a window that was just shown at the
