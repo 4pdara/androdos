@@ -220,17 +220,22 @@ never answers a connection.
 ## Evidence
 
 On Linux (23 December 2026):
-- the wire, the broker's session and the simulated device with g++, also with ASan,
-  UBSan and TSan;
+- the wire, the broker's session and sockets, the reading of service records and
+  the simulated devices with g++, also with ASan, UBSan and TSan;
 - the engine's Windows parts only through a compiler's syntax check against the
-  C++/WinRT headers, `sandbox.cpp` included;
+  C++/WinRT headers, `sandbox.cpp` included; so are Winsock's sockets and the audio endpoints;
 - the whole path under Wine, without an AppContainer: this framework, the host
   classes and the natives in the app's process, the fixture, and the broker built
-  with mingw around it, with the simulated device. All runs of the gate but
+  with mingw around it, with the simulated devices, Low Energy and classic. All runs of the gate but
   `windows` gave the reports the gate expects.
 
 Not shown yet: the MSVC build, anything on Windows, the AppContainer around it. The
 gate's first run is the evidence to wait for. Hosted runners have no Bluetooth
 radio, so Windows' own Bluetooth and the boxes about pairing need a real PC and a
 real device: finding it, connecting, services, values, notifications, pairing,
-turning on and off, and a device that goes out of reach.
+turning on and off, and a device that goes out of reach. For a classic device: that a
+search finds it with its class and name, its services, a secure and an insecure
+socket, whether Windows shows a pairing question of its own, and that paired headphones
+are told as connected while they are and not while they are not. The names of
+the audio endpoints' drivers, the shared container id and the strength of the signal
+are from how Windows is known to work, not from a page of Microsoft's that promises them.
