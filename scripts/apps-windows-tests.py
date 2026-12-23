@@ -38,7 +38,17 @@ From outside:
   AndroDos itself: swipes of a touchpad as Windows sends them to a window
   (WM_MOUSEHWHEEL), and the Back button in the title bar: its place, its name,
   its press, and that it takes no focus. A touchpad itself is not in a CI
-  machine: that its fingers give these messages is not tested here.
+  machine: that its fingers give these messages is not tested here;
+- then the window is minimised and shown again (WINDOW-HOST.md, "Minimising"),
+  in the automatic window and in full screen: by the message a click on the
+  taskbar button sends, by the app itself (moveTaskToBack), with a see-through
+  screen over the first, and by the bar at the top of a full-screen window,
+  with the pointer and with the keyboard. Each time the app must be told what
+  Android tells it, keep its one desktop window, and draw again. The taskbar
+  itself is not pressed;
+- and it plays while its sound device goes away, and with none at the start
+  (MEDIA-HOST.md, "The output device"; ANDRODOS_AUDIO_TEST puts a device of the
+  test's own in place of Windows': a CI machine has none).
 """
 import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
@@ -123,11 +133,11 @@ def message_text(dialogs, box):
     return '\n'.join(texts)
 
 
-def start(engine, runtime, apk, framework, root, gpu=None, extra={}, app=APP_ID):
+def start(engine, runtime, apk, framework, root, gpu=None, extra={}, app=APP_ID, window='auto'):
     env = {**{k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}, **extra}
     if gpu:
         env['ANDRODOS_GPU'] = gpu
-    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app, '--window', 'auto',
+    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app, '--window', window,
                              '--internet'],  # as the manager starts an app that asks for INTERNET
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
     output = {}
@@ -483,6 +493,7 @@ def clips_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         clipboard.close()
 
 
+AWAY_RUNS = [('auto', 'en-US', None), ('fullscreen', 'he-IL;en-US', None), ('fullscreen', 'en-US', 'warp')]
 BACK_RUNS = [('he-IL;en-US', None, 'rtl'), ('en-US', None, 'ltr'), ('he-IL;en-US', 'ltr', 'ltr')]
 
 
@@ -646,6 +657,263 @@ def back_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, res
         (out / ('back-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
         if aware:
             user.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+
+
+def away_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need, mode, languages, gpu=None):
+    """The window is minimised and shown again, in every way that needs no taskbar, and the app with it."""
+    from ctypes import wintypes
+    full, rtl = mode == 'fullscreen', languages.startswith('he')
+    name = 'away-%s%s' % (mode, '-' + gpu if gpu else '')
+    record = result.setdefault('away', {})[name] = {}
+    for flag in ('notices', 'clips', 'backs', 'sound'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'away').write_text('')
+    proc, output, readers = start(engine, runtime, apk, framework, root, gpu, {'ANDRODOS_UI_LANGUAGES': languages}, window=mode)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    user.GetWindow.restype, user.GetWindow.argtypes = wintypes.HWND, [wintypes.HWND, wintypes.UINT]
+    user.GetWindowLongPtrW.restype, user.GetWindowLongPtrW.argtypes = ctypes.c_ssize_t, [wintypes.HWND, ctypes.c_int]
+    user.GetForegroundWindow.restype = user.FindWindowExW.restype = wintypes.HWND
+    user.IsIconic.argtypes = user.IsWindowVisible.argtypes = [wintypes.HWND]
+    user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user.GetSystemMenu.restype, user.GetSystemMenu.argtypes = wintypes.HMENU, [wintypes.HWND, wintypes.BOOL]
+    user.GetMenuState.restype, user.GetMenuState.argtypes = wintypes.UINT, [wintypes.HMENU, wintypes.UINT, wintypes.UINT]
+    user.SetThreadDpiAwarenessContext.restype, user.SetThreadDpiAwarenessContext.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    aware = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # physical pixels, as the engine's windows
+    other = Clipboard()  # another program, with a window
+
+    def rect(h):
+        r = wintypes.RECT()
+        require(user.GetWindowRect(h, ctypes.byref(r)), 'GetWindowRect')
+        return [r.left, r.top, r.right, r.bottom]
+
+    def bar():
+        """The full-screen window's bar while it is shown."""
+        h = None
+        while True:
+            h = user.FindWindowExW(None, h, 'AndroDosFullScreenBar', None)
+            if not h or user.GetWindow(h, 4) == window and user.IsWindowVisible(h):  # GW_OWNER
+                return h
+
+    def buttons(h):
+        """The bar's buttons in the order the keyboard goes through them."""
+        found = [None]
+        while True:
+            found.append(user.FindWindowExW(h, found[-1], 'AndroDosFullScreenBarButton', None))
+            if not found[-1]:
+                return found[1:-1]
+
+    def keys(*codes):
+        for code in codes:
+            user.keybd_event(code, 0, 1 if code in (0x24, 0x25, 0x27) else 0, 0)  # KEYEVENTF_EXTENDEDKEY
+            time.sleep(0.05)
+        for code in reversed(codes):
+            user.keybd_event(code, 0, 2 | (1 if code in (0x24, 0x25, 0x27) else 0), 0)
+            time.sleep(0.05)
+
+    def told(what, act, want, iconic):
+        """After act the app was told exactly want, and its one window is (or is not) in the taskbar."""
+        before = said('life')
+        act()
+        now = lambda: said('life')[len(before):].strip(',').split(',') if said('life') != before else []
+        wait(lambda: len(now()) >= len(want) and bool(user.IsIconic(window)) == iconic or not alive(), 15, 0.1)
+        time.sleep(0.6)  # what should not come would have come
+        record.setdefault('told', []).append([what, now()])
+        need(now() == want, '%s: %s: told %r, not %r' % (name, what, now(), want))
+        need(bool(user.IsIconic(window)) == iconic, '%s: %s: in the taskbar %r' % (name, what, not iconic))
+        need(app_windows(dialogs) == [window], '%s: %s: another window, or none' % (name, what))
+
+    def back_again(what, want, act=None):
+        """Shown again as a click on its taskbar button does: the same window, and the app draws in it."""
+        drawn = int(said('drawn'))
+        told(what, act or (lambda: user.ShowWindow(window, 9)), want, False)  # SW_RESTORE
+        need(wait(lambda: int(said('drawn')) == drawn + 1 or not alive(), 15), '%s: %s: the app did not draw' % (name, what))
+        need(rect(window) == place and user.GetWindowLongPtrW(window, -16) & 0xffff0000 == style & 0xffff0000,
+             '%s: %s: the window is %r 0x%x, not %r 0x%x' % (name, what, rect(window), user.GetWindowLongPtrW(window, -16), place, style))
+
+    left, returned = ['first leave', 'first pause', 'first stop'], ['first start', 'first resume']
+    minimize = lambda: ui.user.PostMessageW(window, 0x0112, 0xF020, 0)  # WM_SYSCOMMAND SC_MINIMIZE, as the taskbar sends it
+    try:
+        window = ui.window(420)
+        require(window and wait(lambda: said('drawn') or not alive(), 60) and said('drawn'), 'no app window to minimise')
+        time.sleep(1.5)
+        place, style = rect(window), user.GetWindowLongPtrW(window, -16)
+        record['window'], record['style'] = place, '0x%x' % (style & 0xffffffff)
+        need(style & 0x20000 and style & 0x80000, '%s: no WS_MINIMIZEBOX or WS_SYSMENU: 0x%x' % (name, style))
+        need(said('life') == 'first start,first resume', '%s: at the start: %r' % (name, said('life')))
+
+        told('minimised', minimize, left, True)
+        need(wait(lambda: int(said('importance') or 0) >= 400 or not alive(), 5), '%s: in the taskbar the app is still in the foreground: %r' % (name, said('importance')))
+        back_again('shown again', returned)
+        (out / (name + '.bmp')).write_bytes(ui.capture(window, True))
+        told('minimised by another program', lambda: user.ShowWindow(window, SW_MINIMIZE), left, True)
+        back_again('shown after that', returned)
+        # The app does it itself: no onUserLeaveHint, as on Android.
+        told('moveTaskToBack', lambda: ui.key(window, ord('M')), left[1:], True)
+        need(said('moved') == 'true', '%s: moveTaskToBack: %r' % (name, said('moved')))
+        back_again('shown after moveTaskToBack', returned)
+        # A see-through screen over the first: both are visible, both stop and start.
+        told('a second screen', lambda: ui.key(window, ord('O')), ['first leave', 'first pause', 'over create', 'over start', 'over resume'], False)
+        told('minimised with two screens', minimize, ['over leave', 'over pause', 'over stop', 'first stop'], True)
+        told('two screens shown again', lambda: user.ShowWindow(window, 9), ['over start', 'over resume', 'first start'], False)
+        told('back from the second', lambda: ui.key(window, VK_ESCAPE), ['over pause', 'over stop', 'over destroy', 'first resume'], False)
+        # What it starts from there brings it back.
+        told('a screen opened from the taskbar', lambda: ui.key(window, ord('N')),
+             ['first pause', 'first stop', 'over create', 'over start', 'over resume', 'first start'], False)
+        told('back from that', lambda: ui.key(window, VK_ESCAPE), ['over pause', 'over stop', 'over destroy', 'first resume'], False)
+
+        if full:
+            monitor = [0, 0, user.GetSystemMetrics(0), user.GetSystemMetrics(1)]
+            need(place == monitor and style & 0x80000000 and style & 0x00C00000 != 0x00C00000, '%s: not a window over the screen without a frame: %r 0x%x' % (name, place, style))
+            menu = user.GetSystemMenu(window, False)
+            need(menu and user.GetMenuState(menu, 0xF020, 0) != 0xffffffff and user.GetMenuState(menu, 0xF060, 0) != 0xffffffff
+                 and user.GetMenuState(menu, 0xF010, 0) == 0xffffffff, '%s: the system menu' % name)
+            need(not bar(), '%s: the bar is there without being asked for' % name)
+            front = record['front'] = other.front(window)
+            need(front, '%s: the window cannot be brought to the front' % name)
+            words = ['חזור', 'מזעור', 'סגירה'] if rtl else ['Back', 'Minimize', 'Close']
+            # The keyboard: Ctrl+Alt+Home, Enter on Back; again, on to Minimise.
+            before = int(said('backs') or 0)
+            keys(0x11, 0x12, 0x24)
+            need(wait(bar, 5, 0.1), '%s: Ctrl+Alt+Home shows no bar' % name)
+            h = bar()
+            if h:
+                time.sleep(0.3)
+                (out / (name + '-bar.bmp')).write_bytes(screen(ui, rect(h)))
+                row = buttons(h)
+                need([dialogs.title(b) for b in row] == words and 'Ctrl+Alt+Home' in dialogs.title(h), '%s: the bar says %r' % (name, [dialogs.title(b) for b in [h, *row]]))
+                xs = [rect(b)[0] for b in row]
+                need(xs == sorted(xs, reverse=rtl) and rect(h)[1] == place[1], '%s: the buttons are at %r' % (name, xs))
+                keys(0x0D)
+                need(wait(lambda: int(said('backs') or 0) == before + 1, 5) and not bar(), '%s: Enter on Back: %r after %d' % (name, said('backs'), before))
+                keys(0x11, 0x12, 0x24)
+                need(wait(bar, 5, 0.1), '%s: Ctrl+Alt+Home shows the bar once only' % name)
+                keys(0x1B)
+                need(wait(lambda: not bar(), 5, 0.1) and user.GetForegroundWindow() == window and int(said('backs')) == before + 1, '%s: Escape closes the bar and no more' % name)
+                keys(0x11, 0x12, 0x24)
+                need(wait(bar, 5, 0.1), '%s: no third bar' % name)
+                told('minimised from the bar with the keyboard', lambda: (keys(0x09), keys(0x20)), left, True)  # Tab, Space
+                need(not bar(), '%s: the bar stayed when the window went' % name)
+                back_again('shown after the bar', returned)
+            # The pointer: where this machine has one that Windows shows.
+            other.front(window)
+            class Cursor(ctypes.Structure):
+                _fields_ = [('size', wintypes.DWORD), ('flags', wintypes.DWORD), ('cursor', wintypes.HANDLE), ('at', wintypes.POINT)]
+            cursor = Cursor(ctypes.sizeof(Cursor))
+            middle = (place[0] + place[2]) // 2
+            def move(x, y):
+                user.SetCursorPos(x - 1, y)
+                user.mouse_event(1, 1, 0, 0, 0)  # a movement of the mouse itself
+                user.SetCursorPos(x, y)
+            move(middle, (place[1] + place[3]) // 2)
+            time.sleep(1.5)
+            need(not bar(), '%s: the bar is there with the pointer in the middle' % name)
+            user.GetCursorInfo(ctypes.byref(cursor))
+            record['pointer'] = cursor.flags
+            move(middle, place[1])
+            if cursor.flags == 1:  # CURSOR_SHOWING
+                need(wait(bar, 5, 0.1), '%s: the pointer rests at the top edge and no bar comes' % name)
+                move(middle, place[1] + 300)
+                need(wait(lambda: not bar(), 1, 0.05), '%s: the bar stays when the pointer has left' % name)
+                user.mouse_event(2, 0, 0, 0, 0)  # the left button is held, as in a game
+                move(middle, place[1])
+                time.sleep(1.5)
+                need(not bar(), '%s: the bar came while a button was held' % name)
+                user.mouse_event(4, 0, 0, 0, 0)
+                move(middle, place[1] + 300)
+                time.sleep(0.5)
+                move(middle, place[1])
+                need(wait(bar, 5, 0.1), '%s: the bar does not come again' % name)
+                h = bar()
+                if h:
+                    at = rect(buttons(h)[1])
+                    def click():
+                        move(at[0] + 12, (at[1] + at[3]) // 2 + 6)
+                        time.sleep(0.3)
+                        user.mouse_event(2, 0, 0, 0, 0)
+                        time.sleep(0.1)
+                        user.mouse_event(4, 0, 0, 0, 0)
+                    told('minimised from the bar with the mouse', click, left, True)
+                    back_again('shown after the mouse', returned)
+            else:
+                time.sleep(1.5)
+                need(not bar(), '%s: the bar came without a pointer' % name)
+            # Close, as a screen reader presses it.
+            other.front(window)
+            keys(0x11, 0x12, 0x24)
+            h = wait(bar, 5, 0.1) and bar()
+            need(h, '%s: no bar to close with' % name)
+            if h:
+                ui.user.PostMessageW(buttons(h)[2], BM_CLICK, 0, 0)
+        elif alive():
+            told('minimised to be closed there', minimize, left, True)
+            ui.close(window)
+        if alive() and full and not h:
+            ui.close(window)
+        record['report'] = pick.read_report(files / 'apps.txt')
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the %s run ended with %r' % (name, proc.returncode))
+        faults = [l[:200] for l in output.get('stderr', '').splitlines() if pick.FAULTS.search(l)][:5]
+        need(not faults, '%s: faults in the log: %r' % (name, faults))
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        other.user.DestroyWindow(other.window)
+        (out / (name + '.stderr.log')).write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'away').unlink(missing_ok=True)
+        if aware:
+            user.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+
+
+def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, need, test):
+    """The app plays while its sound device goes away ('lost'), or with none at the start ('late')."""
+    record = result.setdefault('sound', {})[test] = {}
+    for flag in ('notices', 'clips', 'backs', 'away'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'sound').write_text('')
+    proc, output, readers = start(engine, runtime, apk, framework, root, extra={'ANDRODOS_AUDIO_TEST': test})
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    try:
+        window = ui.window(420)
+        need(window and wait(lambda: said('sound_end') or proc.poll() is not None, 90) and said('sound_end'), 'sound %s: it did not end' % test)
+        record['report'] = pick.read_report(files / 'apps.txt')
+        if window and proc.poll() is None:
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        frames, ms, longest = (int(said(key) or -1) for key in ('sound_frames', 'sound_ms', 'sound_longest_ms'))
+        need(said('sound_error') is None and frames > 6 * 48000, 'sound %s: %r' % (test, record['report']))
+        need(abs(frames / 48 - ms) < 400, 'sound %s: %d frames in %d ms: not in real time' % (test, frames, ms))
+        need(0 <= longest < 500, 'sound %s: the sound stood still for %d ms' % (test, longest))
+        need(said('sound_back') == '0' and int(said('sound_stamps') or 0) > 100, 'sound %s: positions or timestamps went back, or none came: %r' % (test, record['report']))
+        need(said('noisy') == ('1' if test == 'lost' else None), 'sound %s: ACTION_AUDIO_BECOMING_NOISY %r times' % (test, said('noisy')))
+        stderr = output.get('stderr', '')
+        lines = record['log'] = [l[l.index('ANDRODOS_AUDIO_'):][:200] for l in stderr.splitlines() if 'ANDRODOS_AUDIO_DEVICE' in l or 'ANDRODOS_AUDIO_OUTPUT' in l]
+        text = '\n'.join(lines)
+        for want in (['ANDRODOS_AUDIO_OUTPUT sink=test', 'ANDRODOS_AUDIO_DEVICE lost', 'failed_tries=2', 'noisy=told'] if test == 'lost'
+                     else ['ANDRODOS_AUDIO_OUTPUT sink=capture', 'failed_tries=1']):
+            need(want in text, 'sound %s: no %r in %r' % (test, want, lines))
+        need(text.count('ANDRODOS_AUDIO_DEVICE opened') == 1, 'sound %s: %r' % (test, lines))
+        need(proc.returncode == 0, 'the sound %s run ended with %r' % (test, proc.returncode))
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / ('sound-%s.stderr.log' % test)).write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'sound').unlink(missing_ok=True)
 
 
 def screen(ui, area):
@@ -859,6 +1127,10 @@ def main():
         clips_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         for languages, chosen, direction in BACK_RUNS:
             back_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, languages, chosen, direction)
+        for mode, languages, gpu in AWAY_RUNS:
+            away_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, mode, languages, gpu)
+        for test in ('lost', 'late'):
+            sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}

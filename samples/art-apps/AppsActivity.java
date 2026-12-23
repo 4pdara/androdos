@@ -119,6 +119,14 @@ public class AppsActivity extends Activity {
             Backs.start(this);
             return;
         }
+        if (new File(getFilesDir(), "away").exists()) {  // the runs that minimise it
+            Away.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "sound").exists()) {  // the runs without a sound device
+            Sound.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
             Notices.start(this);
             return;
@@ -185,6 +193,11 @@ public class AppsActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         Notices.opened(this, intent);
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        Away.leaves(this);
     }
 
     @Override
