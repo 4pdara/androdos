@@ -99,8 +99,9 @@ public final class HostActivityManager extends IActivityManager.Default {
      * documents ({@code com.android.externalstorage.documents}) and
      * {@code media} (no index), {@code downloads}
      * ({@link HostDownloadProvider}) and the calendar ({@link HostCalendar}).
-     * Each is created on first use with the system context, as system_server and the system apps host them, and handed out
-     * like any external provider (no reference counting needed).
+     * Each is created on first use with the system context, as system_server
+     * and the system apps host them, and handed out like any external provider (no
+     * reference counting needed).
      */
     @Override
     public ContentProviderHolder getContentProvider(IApplicationThread caller, String callingPackage,

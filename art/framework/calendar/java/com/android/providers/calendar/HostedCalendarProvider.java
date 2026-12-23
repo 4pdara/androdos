@@ -8,6 +8,7 @@ import android.content.AttributionSource;
 import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.IContentProvider;
@@ -46,13 +47,16 @@ import java.util.Set;
  *     on its own thread; the broadcasts go to the app alone;
  * <li>the start of the process is its boot: alarms are not kept, so they are
  *     made again from the reminders;
- * <li>a calendar stays until the app deletes it, whatever its account.
+ * <li>a calendar stays until the app deletes it, whatever its account;
+ * <li>a single occurrence of a repeating event can be changed and deleted in a
+ *     calendar without an account too.
  * </ul>
  */
 public final class HostedCalendarProvider extends CalendarProvider2 {
     /** Marks the provider's own use of itself; an app's context has the tags of its manifest. */
     private static final String OWN = "androdos.calendar.provider";
     private static final String CHECK_PREFERENCES = "sanity.xml";  // CalendarConfidenceChecker's
+    private static final String LOCAL = "(SELECT _id FROM Calendars WHERE account_type='" + CalendarContract.ACCOUNT_TYPE_LOCAL + "')";
     private final File directory;
     private final String app;
     private volatile boolean reads;
@@ -109,6 +113,45 @@ public final class HostedCalendarProvider extends CalendarProvider2 {
             throw new SecurityException("Permission Denial: " + what + " " + CalendarProvider2.class.getName() + " uri " + uri
                     + " from pid=" + pid + ", uid=" + uid + " requires " + permission + ", or grantUriPermission()");
         }
+    }
+
+    // One occurrence of a repeating event.
+
+    /**
+     * The original takes the occurrence that an exception replaces or cancels
+     * out of the instances by the repeating event's {@code _sync_id}, which only
+     * a server's adapter gives. So on a device "only this event" leaves the old
+     * occurrence of a calendar without an account in place. Here such an event
+     * has an id from the start, as if it were synchronized.
+     */
+    @Override
+    protected Uri insertInTransaction(Uri uri, ContentValues values, boolean callerIsSyncAdapter) {
+        Uri made = super.insertInTransaction(uri, values, callerIsSyncAdapter);
+        if (made != null && ofEvents(uri)) {
+            mDb.execSQL("UPDATE Events SET _sync_id='androdos-'||_id WHERE _id=? AND _sync_id IS NULL AND calendar_id IN " + LOCAL,
+                    new Object[] {ContentUris.parseId(made)});
+        }
+        return made;
+    }
+
+    /**
+     * An event with an id is only marked as deleted, for its adapter to tell the
+     * server and remove it, and its exceptions wait for the same. Nothing would
+     * remove them here: they go at once, as those without an id do.
+     */
+    @Override
+    protected int deleteInTransaction(Uri uri, String selection, String[] selectionArgs, boolean callerIsSyncAdapter) {
+        int count = super.deleteInTransaction(uri, selection, selectionArgs, callerIsSyncAdapter);
+        if (count > 0 && ofEvents(uri)) {
+            mDb.execSQL("DELETE FROM Events WHERE deleted=1 AND calendar_id IN " + LOCAL);
+            mDb.execSQL("DELETE FROM Events WHERE original_id IS NOT NULL AND original_id NOT IN (SELECT _id FROM Events) AND calendar_id IN " + LOCAL);
+        }
+        return count;
+    }
+
+    private static boolean ofEvents(Uri uri) {
+        String table = uri.getPathSegments().isEmpty() ? "" : uri.getPathSegments().get(0);
+        return "events".equals(table) || "exception".equals(table);
     }
 
     /** Who changed an event (Events.MUTATORS): the app is the only caller. */
