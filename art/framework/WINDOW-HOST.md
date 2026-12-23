@@ -156,6 +156,10 @@ screen.
 Window size changes from the user (resize, maximize) come back as
 `IWindow.resized` with new frames, as on a device.
 
+The X (`WM_CLOSE`) ends the app, or hides its windows and leaves it running
+behind an icon in the notification area when its user chose that:
+[BACKGROUND-HOST.md](BACKGROUND-HOST.md).
+
 ## Frame clock
 
 `DisplayEventReceiver.nativeScheduleVsync` arms one vsync for the receiver's

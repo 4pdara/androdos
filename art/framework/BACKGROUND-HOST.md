@@ -17,10 +17,10 @@ it wakes.
 
 `DATA_ROOT\APP_ID\background.txt` holds `close=background\n`. No file, or
 anything else in it, means that the X closes the app. The manager writes it
-(`AppBackground` in AndroDos.Core; `androdos-cli background ID on|off`); the
+(`AppBackground` in AndroDos.Core; `AndroDos.Cli background ID [on|off|open|close]`); the
 app cannot. The engine reads it at each X, so a change holds for an app that
 runs. The manager offers the switch only for an engine whose `doctor` says
-`"background_apps":true`.
+`"background_apps":true`; for an older one it is disabled and says so.
 
 ## Who does what
 
@@ -131,6 +131,10 @@ the same place. Without any activity the launcher activity starts anew.
   tells of it, as for an open app.
 - **The manager is closed**: background apps go on; their icons are there.
 
+Known limits: an app that ended all its activities and stayed gets its first
+screen again when it is opened. The windows of a system app (Google's, microG's)
+that the app opened are processes of their own and do not hide with it.
+
 ## Memory
 
 Five and sixty seconds after the window went, the engine writes
@@ -146,10 +150,19 @@ app too, not only with the fixture.
 - engine/tests/background_tests.cpp: the file, the name in the icon, the
   events' names.
 - tests/AndroDos.Tests: the choice, the same names from C#.
+- scripts/windows-smoke.py: the switch, the list of what runs in the background
+  (made-up apps) in both themes and three languages, their accessibility, and
+  the choice through AndroDos.Cli.
 - scripts/apps-windows-tests.py, `background_run`: the X with the choice on,
-  hidden window and living process, an alarm and a notification while hidden, a
-  refused start, the icon's messages as Explorer sends them, the same
-  activities after opening, a second launch, Close, and the X by default.
+  hidden window and living process, two alarms and a notification while hidden,
+  a refused start, the icon's messages as Explorer sends them, the same
+  activity after opening, a click on the notification, a second launch, the
+  icon's menu, Close, an app that hangs, the end of the session, a minute in the
+  background with its memory, and the X once the choice was taken back (by
+  default it ends every other run of that script). Fixture:
+  samples/art-apps/Background.java. It needs a taskbar and starts Explorer on a
+  runner without one.
+- Not run on Windows yet (23 December 2026).
 - What only a person sees: the icon's look, where Windows puts it (a new icon
   usually goes behind the arrow; the user can drag it out), and the menu with a
   screen reader.

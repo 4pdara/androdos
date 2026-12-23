@@ -89,6 +89,22 @@ file is the app's own, where the app writes it.
   open to choice only for a device the app requests. `AndroDos.Cli device ID
   [microphone|location|camera allowed|denied|ask]` does the same.
 
+## In the background
+
+An app whose window is closed and that goes on (BACKGROUND-HOST.md) has less
+than the user's Yes gives. The engine decides it, where the devices are read
+(`device_usable`), not the app:
+
+- the camera gives no pictures;
+- the microphone and the location go on only when they were in use as the window
+  closed (a call, a recording, navigation). Once such a use ends, or if there was
+  none, a new one is refused until the window is open again. The microphone has
+  three seconds of grace, for an app that closes and opens it between two parts.
+
+The permission itself stays held, as on Android, so the app is not told of a No
+that the user never gave. An app whose location was refused so hears nothing
+until it asks again with its window open.
+
 ## Tests
 
 - `engine/tests/desktop_tests.cpp` (file and names), `tests/AndroDos.Tests`
