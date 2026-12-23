@@ -465,9 +465,37 @@ struct Slot {std::shared_ptr<File> file;bool cloexec=false;int standard=-1;};
 std::mutex g_files_lock;std::vector<Slot>& g_fds=*new std::vector<Slot>;
 constexpr size_t kMaxFds=32768;
 void init_fds(){if(g_fds.empty()){g_fds.resize(3);for(int i=0;i<3;++i)g_fds[i].standard=i;}}
+// Java's files have their own table (owned_files.cpp), whose numbers start where this one's end.
+// An app hands such a number to its native code (ParcelFileDescriptor.getFd, detachFd): it is the
+// same open file there, with one position, for every call here, and close closes it for both. What
+// is kept here of it goes when Java closes the number (AndroDosArtVmJavaFileClosed).
+constexpr int64_t kJavaFiles=32768;
+static_assert(kJavaFiles>=static_cast<int64_t>(kMaxFds));
+std::mutex g_java_files_lock;std::map<int64_t,std::shared_ptr<File>>& g_java_files=*new std::map<int64_t,std::shared_ptr<File>>;
+template<class F> F javacore_function(const char* name) {
+    HMODULE javacore=GetModuleHandleW(L"libjavacore.so");
+    return javacore?reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(javacore,name))):nullptr;
+}
+Slot java_slot(int64_t fd) {
+    std::lock_guard<std::mutex> guard(g_java_files_lock);
+    auto it=g_java_files.find(fd);
+    if(it==g_java_files.end()) {
+        static const auto access=javacore_function<int (*)(int32_t)>("AndroDosGuestFileAccess");
+        static const auto open=javacore_function<HANDLE (*)(int32_t)>("AndroDosGuestFileHandle");
+        const int may=access && open?access(static_cast<int32_t>(fd)):0;  // 1 read, 2 write, 4 append, 8 a SharedMemory
+        HANDLE handle=may?open(static_cast<int32_t>(fd)):nullptr;
+        if(!handle)return {};
+        auto file=std::make_shared<File>();file->handle=handle;
+        file->status=((may&3)==3?kO_RDWR:(may&2)?kO_WRONLY:0)|((may&4)?kO_APPEND:0);
+        if(may&8)file->memory=(may&2)?7:5;
+        it=g_java_files.emplace(fd,std::move(file)).first;
+    }
+    Slot s;s.file=it->second;s.cloexec=true;return s;
+}
 Slot slot_of(int64_t fd) {
-    std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
     fd=static_cast<int32_t>(fd);  // a descriptor is an int to the kernel
+    if(fd>=kJavaFiles)return java_slot(fd);
+    std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
     if(fd<0 || static_cast<size_t>(fd)>=g_fds.size())return {};
     return g_fds[fd];
 }
@@ -3384,6 +3412,10 @@ int64_t dispatch(SyscallFrame* f) {
     case 295:{int64_t o=a4;return vector_rw(a1,ptr<const IoVec>(a2),a3,false,&o);}
     case 296:{int64_t o=a4;return vector_rw(a1,ptr<const IoVec>(a2),a3,true,&o);}
     case 3: {  // close
+        if(static_cast<int32_t>(a1)>=kJavaFiles) {  // Java's file, detached for this code
+            static const auto close_java=javacore_function<bool (*)(int32_t)>("AndroDosGuestCloseFile");
+            return close_java && close_java(static_cast<int32_t>(a1))?0:-kEBADF;
+        }
         std::shared_ptr<File> held;
         {std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
          if(a1<0 || static_cast<size_t>(a1)>=g_fds.size() || !valid(g_fds[a1]))return -kEBADF;
@@ -4004,6 +4036,11 @@ int64_t memory_size(int fd) {
     LARGE_INTEGER size{};if(!s.file || s.file->memory<0)return -kENOTTY;
     return GetFileSizeEx(s.file->handle,&size)?size.QuadPart:-linux_error(GetLastError());
 }
+void java_file_closed(int fd) {
+    std::shared_ptr<File> held;
+    {std::lock_guard<std::mutex> guard(g_java_files_lock);auto it=g_java_files.find(fd);if(it==g_java_files.end())return;held=std::move(it->second);g_java_files.erase(it);}
+    release_posix_locks(*held);
+}
 HANDLE file_handle(int fd) {
     const Slot s=slot_of(fd);HANDLE copy=nullptr;
     if(!s.file || s.file->kind!=Kind::file || s.file->directory || s.file->pipe || s.file->handle==INVALID_HANDLE_VALUE)return nullptr;
@@ -4112,6 +4149,8 @@ const AdrUnixSockets* unix_sockets(){return &g_unix_sockets;}
 }  // namespace adr_bionic
 
 // libcore's socket table (owned_sockets.cpp, in libjavacore.so) finds this by name.
+// For libjavacore.so (owned_files.cpp): Java closed this number.
+extern "C" __attribute__((visibility("default"))) void AndroDosArtVmJavaFileClosed(int fd) {adr_bionic::java_file_closed(fd);}
 extern "C" __attribute__((visibility("default"))) const AdrUnixSockets* AndroDosArtVmUnixSockets() noexcept {return adr_bionic::unix_sockets();}
 
 extern "C" int64_t adr_bionic_syscall(void* frame) noexcept {

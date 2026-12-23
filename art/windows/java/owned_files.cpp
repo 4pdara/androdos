@@ -36,7 +36,7 @@ namespace {
 #undef ADR_OS_CONSTANT
 struct Entry {
     HANDLE handle=INVALID_HANDLE_VALUE;
-    bool writable=false,append=false;
+    bool readable=true,writable=false,append=false;
     bool memory=false;  // SharedMemory (an ashmem region on a device)
     std::mutex position;
     std::atomic<bool> closing{false};
@@ -45,7 +45,7 @@ struct Entry {
 };
 std::mutex table_lock;
 std::unordered_map<jint,std::shared_ptr<Entry>> table;
-uint64_t next_descriptor=64;
+uint64_t next_descriptor=32768;  // above every number of native code (kJavaFiles, bionic_runtime.cpp), which knows these files by them
 constexpr size_t maximum_files=1024;
 struct View {
     HANDLE section=nullptr;void* address=nullptr;uint64_t length=0,charged=0;
@@ -157,7 +157,7 @@ jobject Linux_open(JNIEnv* env,jobject,jstring name,jint flags,jint) {
     else if((flags&kO_CREAT) && (flags&kO_TRUNC))disposition=CREATE_ALWAYS;
     else if(flags&kO_CREAT)disposition=OPEN_ALWAYS;
     else if(flags&kO_TRUNC)disposition=TRUNCATE_EXISTING;
-    entry->writable=writing;entry->append=(flags&kO_APPEND)!=0;
+    entry->readable=access!=kO_WRONLY;entry->writable=writing;entry->append=(flags&kO_APPEND)!=0;
     entry->handle=CreateFileW(path.c_str(),rights,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,disposition,
         FILE_ATTRIBUTE_NORMAL|(writing?0:FILE_FLAG_BACKUP_SEMANTICS)|((flags&kO_NOFOLLOW)?FILE_FLAG_OPEN_REPARSE_POINT:0),nullptr);
     if(entry->handle==INVALID_HANDLE_VALUE) {
@@ -383,6 +383,7 @@ void signal_close(JNIEnv* env,jclass,jobject fd) {
     {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end())entry=found->second;}
     if(entry){entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);}
 }
+void closed_for_native(jint id);
 void Linux_close(JNIEnv* env,jobject,jobject fd) {
     auto field=descriptor_field(env,fd);if(!field)return;
     auto type=env->GetObjectClass(fd);if(!type)return;
@@ -395,7 +396,7 @@ void Linux_close(JNIEnv* env,jobject,jobject fd) {
         if(AndroDosCloseSocket(id)){env->SetIntField(fd,field,-1);return;}
         adr_java::errno_exception(env,"close",kEBADF);return;
     }
-    env->SetIntField(fd,field,-1);entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);
+    env->SetIntField(fd,field,-1);closed_for_native(id);entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);
     // In-flight operations retain a shared reference; CloseHandle runs only
     // after the final operation returns. Descriptor IDs are never recycled.
 }
@@ -806,10 +807,18 @@ void FileDispatcherImpl_preClose0(JNIEnv* env,jclass,jobject fd) {
     AndroDosSocketPreClose(id);
 }
 // A number of either table; false when it is neither's.
+// Native code may have been given this number: what it keeps of the file goes with it (bionic_runtime.cpp).
+void closed_for_native(jint id) {
+    static const auto closed=[] {
+        HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+        return vm?reinterpret_cast<void (*)(jint)>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmJavaFileClosed"))):nullptr;
+    }();
+    if(closed)closed(id);
+}
 bool close_number(jint id) {
     std::shared_ptr<Entry> entry;
     {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(id);if(found!=table.end()){entry=found->second;table.erase(found);}}
-    if(entry){entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);return true;}
+    if(entry){closed_for_native(id);entry->closing.store(true,std::memory_order_release);CancelIoEx(entry->handle,nullptr);return true;}
     return AndroDosCloseSocket(id);
 }
 void FileDispatcherImpl_closeIntFD(JNIEnv* env,jclass,jint id) {
@@ -907,6 +916,12 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle
 extern "C" __attribute__((visibility("default"))) bool AndroDosGuestFileWritable(jint descriptor) {
     std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(descriptor);return found!=table.end() && found->second->writable;
 }
+// What that descriptor may do, for native code that is given its number: 1 read, 2 write, 4 append, 8 a SharedMemory. 0: not one of this table's.
+extern "C" __attribute__((visibility("default"))) int AndroDosGuestFileAccess(jint descriptor) {
+    std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(descriptor);
+    if(found==table.end() || found->second->closing.load(std::memory_order_acquire))return 0;
+    const Entry& entry=*found->second;return (entry.readable?1:0)|(entry.writable?2:0)|(entry.append?4:0)|(entry.memory?8:0);
+}
 // The file an app names by its path to native code that opens it itself, for
 // reading (MediaExtractor.setDataSource(String), whose path reaches
 // libdatasource's FileSource): the guest's name, resolved as Linux.open does.
@@ -974,12 +989,12 @@ bool AndroDosFileFcntl(jint id,jint command,jint* result,int* error) {
     if(entry->closing.load(std::memory_order_acquire)){*error=kEBADF;return true;}
     switch(command) {
     case kF_GETFD:*result=kFD_CLOEXEC;return true;
-    case kF_GETFL:*result=(entry->writable?kO_RDWR:kO_RDONLY)|(entry->append?kO_APPEND:0);return true;
+    case kF_GETFL:*result=(!entry->readable?kO_WRONLY:entry->writable?kO_RDWR:kO_RDONLY)|(entry->append?kO_APPEND:0);return true;
     case kF_SETFD:case kF_SETFL:*result=0;return true;
     case kF_DUPFD:case kF_DUPFD_CLOEXEC:break;
     default:*error=kEINVAL;return true;
     }
-    auto copy=std::make_shared<Entry>();copy->writable=entry->writable;copy->append=entry->append;copy->memory=entry->memory;
+    auto copy=std::make_shared<Entry>();copy->readable=entry->readable;copy->writable=entry->writable;copy->append=entry->append;copy->memory=entry->memory;
     if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy->handle,0,FALSE,DUPLICATE_SAME_ACCESS)) {
         copy->handle=INVALID_HANDLE_VALUE;*error=adr_java::error(GetLastError());return true;
     }

@@ -34,6 +34,8 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/system_properties.h>
 #include <time.h>
 #include <unistd.h>
 // thermal.h names these types as C++ does.
@@ -274,6 +276,38 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_stopThreads(JNIEnv* 
 #include "../../native/own_pages.h"
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_ownPages(JNIEnv* env,jclass c) {
     (void)c;const char* wrong=own_pages();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
+// java_file: the number of a file that Java opened is the same file here. The first four bytes after 100 are for Java.
+static jstring file_wrong(JNIEnv* env,const char* what){char text[120];snprintf(text,sizeof text,"%s: %d",what,errno);return (*env)->NewStringUTF(env,text);}
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_useFile(JNIEnv* env,jclass c,jint fd) {
+    (void)c;struct stat status;char path[64],target[300];
+    if(ftruncate(fd,4096)!=0)return file_wrong(env,"ftruncate");
+    if(fstat(fd,&status)!=0 || status.st_size!=4096 || !S_ISREG(status.st_mode))return file_wrong(env,"fstat");
+    if((fcntl(fd,F_GETFL)&O_ACCMODE)!=O_RDWR)return file_wrong(env,"F_GETFL");
+    char* mapped=mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+    if(mapped==MAP_FAILED)return file_wrong(env,"mmap");
+    memcpy(mapped+100,"java",4);
+    if(munmap(mapped,4096)!=0)return file_wrong(env,"munmap");
+    const int other=dup(fd);
+    if(other<0 || pread(other,target,4,100)!=4 || memcmp(target,"java",4)!=0)return file_wrong(env,"dup");
+    if(lseek(other,100,SEEK_SET)!=100 || close(other)!=0)return file_wrong(env,"lseek");
+    snprintf(path,sizeof path,"/proc/self/fd/%d",fd);
+    const ssize_t length=readlink(path,target,sizeof target-1);
+    if(length<=0)return file_wrong(env,"readlink");
+    target[length]=0;
+    if(!strstr(target,"/java file.bin"))return (*env)->NewStringUTF(env,target);
+    char version[92]="";
+    if(__system_property_get("ro.build.display.id",version)<=0)return file_wrong(env,"no ro.build.display.id");
+    return NULL;
+}
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_closeFile(JNIEnv* env,jclass c,jint fd) {
+    (void)c;char byte;
+    if((fcntl(fd,F_GETFL)&O_ACCMODE)!=O_RDONLY || read(fd,&byte,1)!=1)return file_wrong(env,"read only");
+    if(close(fd)!=0)return file_wrong(env,"close");
+    if(read(fd,&byte,1)!=-1 || errno!=EBADF)return file_wrong(env,"read after close");
+    if(close(fd)!=-1 || errno!=EBADF)return file_wrong(env,"second close");
+    return NULL;
 }
 
 // critical: native methods that get their Java arguments alone.

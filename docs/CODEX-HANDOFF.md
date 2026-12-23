@@ -72,7 +72,9 @@ Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of be
   writes APKPure's and APKMirror's sites inside the store (one search row after the results); **APKMirror stays out of a release until the whole
   signed permission was seen** (only its top part was).
 
-## 24 December 2026: beta 14 (engine), written, not run on Windows
+## 24 December 2026: beta 13 and 14 become one beta 13 (engine 0.2.0.12), written, not run on Windows
+
+Both engine parts go out together: their commits are mixed on the branch, and beta 12 is still on its way. Version number, notes and lists of changes are written.
 
 - **Signals between threads** (1f25e6d): AstroWings4 and every game with the Boehm collector. Checks `ndk_stop_threads`, `stop_threads`.
 - **mmap with MAP_FIXED over a loaded library's own pages** (report #20, Anker soundcore: libexec.so packed with UPX got ENOMEM and ended
@@ -81,6 +83,13 @@ Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of be
 - **A start by an activity-alias's name** (WhatsApp, `ClassNotFoundException` for `TextAndDirectChatDeepLink`).
 - **Waze** (report #22, `StackOverflowError: stack size 984KB`): an app's main thread had Windows' 1 MB of stack instead of Android's 8. About 840 frames,
   each layout inside another, no endless recursion. More may follow in Waze after this. Check `main_stack`.
+- **A file Java opened, used by native code through its number** (report #23, MDY דף יומי: androidx DataStore's shared counter, `ftruncate` gave EBADF).
+  Java's files (`owned_files.cpp`) and native code's (`bionic_runtime.cpp`) had two tables that did not know each other. Now Java's numbers start at 32768
+  and every call of native code takes them (`java_slot`); closing one closes it for both. Sockets and pipes of Java are still not reachable that way,
+  nor native code's own numbers from Java. Check `ndk_java_file`. The same report: Dart's `Platform.operatingSystemVersion` threw without
+  `ro.build.display.id` (Supabase in every Flutter app). **MDY itself will still not open:** its copy protection (com.pairip) asks Google Play for a
+  licence ("wrong installer", no licensing service) and shows its licence screen; that is not to be bypassed. It opens only with Google's services or
+  from an APK its makers give without that protection.
 - **Calendar** (report #19, Etar): Android's own calendar provider for each app (`art/framework/CALENDAR-HOST.md`; new build step and jar). Etar 1.0.59
   made an offline calendar and an event under Wine; the check `calendar_run` waits for Windows. In Etar the user first adds "יומן לא מקוון".
   For the list of changes and the policy: events stay in the app's data on this PC and go with the app (do not promise that an app with network access keeps them).

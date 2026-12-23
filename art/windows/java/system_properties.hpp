@@ -32,6 +32,8 @@ inline constexpr SystemProperty kSystemProperties[]={
     {"persist.sys.timezone","windows"},  // Windows' time zone (device_time_zone.cpp)
     {"ro.build.version.release_or_codename","16"},
     {"ro.build.version.release_or_preview_display","16"},
+    {"ro.build.id","AndroDos"},
+    {"ro.build.display.id","AndroDos 16"},  // Dart's Platform.operatingSystemVersion throws without it (Supabase in Flutter apps)
     {"ro.product.manufacturer","AndroDos"},
     {"ro.product.brand","AndroDos"},
     {"ro.product.model","AndroDos"},

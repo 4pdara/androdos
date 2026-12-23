@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "media_video", "surface_control", "critical", "stop_threads", "own_pages"};
+        "media_audio", "media_images", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "java_file"};
 
     private Ndk() {
     }
@@ -50,12 +50,44 @@ final class Ndk {
         return sum == 20000L * 7 ? null : "nothing: " + sum;
     }
 
+    private static native String useFile(int fd);
+    private static native String closeFile(int fd);
+
+    /** A file that Java opened, used by native code through its number: androidx DataStore's counter (MDY) does this, and players of picked files. */
+    private static String javaFile(File file) {
+        file.delete();
+        try (android.os.ParcelFileDescriptor opened = android.os.ParcelFileDescriptor.open(file,
+                android.os.ParcelFileDescriptor.MODE_READ_WRITE | android.os.ParcelFileDescriptor.MODE_CREATE)) {
+            String wrong = useFile(opened.getFd());
+            if (wrong != null) {
+                return wrong;
+            }
+            byte[] read = new byte[4];
+            int count = new java.io.FileInputStream(opened.getFileDescriptor()).read(read);  // goes on where native code stopped
+            if (count != 4 || !"java".equals(new String(read, 0, 4)) || file.length() != 4096) {
+                return "Java read " + count + " " + java.util.Arrays.toString(read) + " of " + file.length();
+            }
+        } catch (java.io.IOException e) {
+            return e.toString();
+        }
+        int number;
+        try {
+            number = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).detachFd();
+        } catch (java.io.IOException e) {
+            return e.toString();
+        }
+        String wrong = closeFile(number);
+        return wrong != null ? wrong : file.delete() ? null : "not deleted";
+    }
+
     /** null when right, else what was wrong. */
     static String run(String name, File cache) {
         System.loadLibrary("ndk");
         switch (name) {
             case "trace":
                 return trace();
+            case "java_file":
+                return javaFile(new File(cache, "java file.bin"));
             case "own_pages":
                 return ownPages();
             case "stop_threads":
