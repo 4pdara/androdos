@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using AndroDos.Core;
@@ -154,6 +155,7 @@ public partial class AppsView : UserControl
     public void ShowLanguage()
     {
         ShowArrangement();
+        ChooseColumns(ActualWidth);
         if (crashedApp is { } crashed) ShowCrashBanner(crashed, crash.Failure, crash.SuggestBroken);
         if (worksPromptApp is { } prompted) ShowWorksPrompt(prompted, worksPromptMark);
     }
@@ -247,10 +249,49 @@ public partial class AppsView : UserControl
     private void OnViewSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var width = e.NewSize.Width;
-        var nextColumns = width >= 760 ? 3 : width >= 500 ? 2 : 1;
-        if (GridColumns != nextColumns) GridColumns = nextColumns;
+        ChooseColumns(width);
         // Without the page's margins and the scroll bar.
         IconColumns = IconGrid.Columns(width - 66, 124);
+    }
+
+    /// <summary>As many cards beside each other as have room for their words, up to three.</summary>
+    private void ChooseColumns(double width)
+    {
+        if (width <= 0) return;
+        if (cardLanguage != UiLanguages.Current) (cardLanguage, cardWidth) = (UiLanguages.Current, NeededCardWidth());
+        // The page's margins and the scroll bar, without the margin outside the first and the last card.
+        var next = Math.Clamp((int)((width - 52) / cardWidth), 1, 3);
+        if (GridColumns != next) GridColumns = next;
+    }
+
+    private UiLanguage? cardLanguage;
+    private double cardWidth;
+
+    /// <summary>What a card takes with the longest mark and with its buttons, in the language of now: the same parts as in the
+    /// card's template, measured.</summary>
+    private double NeededCardWidth()
+    {
+        // The font comes from the window, so the parts are measured inside a panel that has it.
+        var panel = new Canvas();
+        TextElement.SetFontFamily(panel, FontFamily);
+        double Width(FrameworkElement part)
+        {
+            panel.Children.Add(part);
+            part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return part.DesiredSize.Width;
+        }
+        Style Named(string key) => (Style)FindResource(key);
+        StackPanel Row(double before, UIElement last) => new() { Orientation = Orientation.Horizontal, Children = { new Border { Width = before }, last } };
+
+        var marks = new[] { StatusPillKind.Works, StatusPillKind.Partial, StatusPillKind.Broken, StatusPillKind.NotTested }.Max(x => Width(new StatusPill { Kind = x }));
+        // The icon and its margin; the arrow of the mark's menu; the margin after it.
+        var top = 60 + marks + 19 + 6;
+        var buttons = Width(new Button { Style = Named("PrimarySmallButtonStyle"), Content = Strings.Open })
+            + Width(new ToggleButton { Style = Named("CardPinToggleStyle"), Content = new Border { Width = 15 } }) + 4
+            + Width(new Button { Style = Named("CardActionButtonStyle"), Content = Row(19, new TextBlock { Text = Strings.ReportShort, FontSize = 12.5, FontWeight = FontWeights.SemiBold }) }) + 4
+            + Width(new Button { Style = Named("CardActionButtonStyle"), Content = new Border { Width = 16 } });
+        // The card's padding, border and margin, and a pixel for rounding.
+        return Math.Ceiling(Math.Max(top, buttons)) + 24 + 2 + 14 + 1;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();

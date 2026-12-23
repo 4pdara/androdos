@@ -375,7 +375,14 @@ try:
     assert (root / "apks" / (offered["Sha256"] + ".apk")).stat().st_size == offered["Bytes"]
     command("store", "install", "org.example.not.there", success=False)
     summary["store"] = {"apps": refreshed["Apps"], "timestamp": refreshed["Timestamp"], "installed": offered["Package"], "version": offered["Version"]}
-    summary["accessibility"] = {x: require_accessible_ui(x) for x in LANGUAGES}
+    # All three languages before it fails: a run on Windows tells everything it found.
+    summary["accessibility"], problems = {}, []
+    for x in LANGUAGES:
+        try:
+            summary["accessibility"][x] = require_accessible_ui(x)
+        except AssertionError as error:
+            problems.append(str(error))
+    assert not problems, "\n".join(problems)
     summary["accessibility_from_outside"] = {x: require_accessible_from_outside(summary["empty_ui"]["ReleaseNotes"]["All"][0], x) for x in LANGUAGES}
     summary["success"] = True
 finally:
