@@ -19,7 +19,7 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   not touched), `AndroDos.Core/OpenRequests.cs` hands the file to the AndroDos that is open, and
   `MainWindow.OpenFile.cs` opens an installed app at once or shows the file with "install and open".
   Tested by real double clicks in `scripts/combined-setup-windows-test.py`, step 5.
-- **Languages, for beta 12, not in beta 11's notes**: the manager, Core, Setup, the engine's questions and the
+- **Languages**: the manager, Core, Setup, the engine's questions and the
   host's dialogs in Hebrew, English and French. Texts: `src/AndroDos.Core/Languages/Strings*.cs`, the three side by
   side (docs/ui/DESIGN.md 6.1); `LanguageTests.cs` finds a text left in one language. Windows' language until the
   user chooses (`Language` null in desktop-ui.json); settings that say "he" keep Hebrew. The switch is at once. The
@@ -43,8 +43,8 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - **Back** (owner, 23 December): swipes are mirrored in Hebrew as in Chrome, a Back button in the title
   bar (59101e1). Written, not yet run on Windows; run 51340878830 was stopped while still building, so
   that one gate carries all of it. A real touchpad only the owner can try. 
-  Beta 11's gate is 51346267185 on 31b3dca; the languages are on the branch after it (beta 12), and the
-  button there also says "Retour". If beta 11 needs another gate, take the languages into it.
+  Gate 51346267185 (31b3dca) was stopped before any test: Ubuntu's mirror stalled while the fixtures were
+  built. The next gate carries the languages too, so they are part of beta 11.
 - Next: full gate, installer with 40 minutes, main, pins, beta 11; then the apps above on the owner's PC.
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)
