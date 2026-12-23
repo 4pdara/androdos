@@ -250,6 +250,8 @@ public static class FDroidIndex
 public sealed class StoreService(AppPaths paths, Func<string, CancellationToken, Task<Stream>>? open = null, string certificate = FDroidIndex.Certificate)
 {
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);
+    /// <summary>The waits before a file is asked for again when the server or the connection failed for a moment; replaceable in tests.</summary>
+    public IReadOnlyList<TimeSpan> RetryWaits { get; init; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(6)];
     private static readonly Lazy<HttpClient> Http = new(() =>
     {
         var http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -345,8 +347,30 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
     }
 
-    // Exactly the signed size (or at most the limit when no size is signed), and the signed digest.
+    // From the start again after a failure that can pass: F-Droid answers "502 Bad Gateway" now and then. A file that
+    // does not match what was signed, an answer that says no (404) and a computer without a network are final. An icon
+    // (exact: false) is asked for once.
     private async Task CopyAsync(string name, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact = true)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { await CopyOnceAsync(name, output, limit, sha256, progress, token, exact); return; }
+            catch (Exception e) when (exact && attempt < RetryWaits.Count && !token.IsCancellationRequested && Passes(e)) { }
+            await Task.Delay(RetryWaits[attempt], token);
+            output.SetLength(0);
+        }
+    }
+
+    private static bool Passes(Exception e) => e switch
+    {
+        HttpRequestException { StatusCode: { } status } => (int)status >= 500 || status is System.Net.HttpStatusCode.RequestTimeout or System.Net.HttpStatusCode.TooManyRequests,
+        HttpRequestException { HttpRequestError: HttpRequestError.SecureConnectionError or HttpRequestError.NameResolutionError } => false,
+        HttpRequestException or HttpIOException or IOException { InnerException: System.Net.Sockets.SocketException } => true,
+        _ => false,
+    };
+
+    // Exactly the signed size (or at most the limit when no size is signed), and the signed digest.
+    private async Task CopyOnceAsync(string name, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact)
     {
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
         idle.CancelAfter(TimeSpan.FromSeconds(60));

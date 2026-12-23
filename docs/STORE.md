@@ -21,7 +21,9 @@ fetches Google Play files is used.
   tested; a newer one says "גרסה קודמת נבדקה".
 - **Network**: nothing before the user's first click in the store. Then the
   index (about 25 MB compressed) at most once a day, on entering the store,
-  and icons of the cards shown. Search is local.
+  and icons of the cards shown. Search is local. A server error (F-Droid
+  answers "502 Bad Gateway" now and then) or a broken connection is tried
+  again twice, after 2 and 6 seconds; then the user is told which of them it was.
 - **Updates** of installed apps: same package and signer, higher version, on
   the user's click.
 - **Progress**: a download shows on the app's own button, at the top of the

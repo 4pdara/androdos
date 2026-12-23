@@ -157,6 +157,7 @@ public partial class MainWindow
             {
                 InvalidOperationException => "מנוע ההרצה עוד לא מוגדר. אפשר להגדיר אותו בהגדרות.",
                 InvalidDataException => "הקובץ לא עבר את הבדיקה, ולכן לא הותקן.",
+                HttpRequestException { StatusCode: >= System.Net.HttpStatusCode.InternalServerError } => "השרת של F-Droid לא זמין כרגע. נסה שוב בעוד כמה דקות.",
                 _ => "ההורדה נכשלה. בדוק את החיבור לאינטרנט ואת המקום הפנוי בדיסק, ונסה שוב.",
             }, e.Message);
         }

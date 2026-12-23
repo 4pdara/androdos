@@ -130,6 +130,18 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     var file = await service.DownloadAsync(app);
     Assert(File.ReadAllBytes(file).SequenceEqual(good));
     File.Delete(file);
+    // "502 Bad Gateway" and a connection that broke: asked again, from the start. "404" is an answer.
+    foreach (var (failures, status, asks) in new[] { (2, System.Net.HttpStatusCode.BadGateway, 3), (3, System.Net.HttpStatusCode.BadGateway, 3), (1, System.Net.HttpStatusCode.NotFound, 1) })
+    {
+        var asked = 0;
+        var weak = new StoreService(paths, (_, _) => ++asked <= failures
+            ? asked == 2 ? Task.FromResult<Stream>(new BrokenStream(good.AsSpan(0, 100).ToArray())) : throw new HttpRequestException("no", null, status)
+            : Task.FromResult<Stream>(new MemoryStream(good))) { RetryWaits = [TimeSpan.Zero, TimeSpan.Zero] };
+        string? got = null;
+        try { got = await weak.DownloadAsync(app); } catch (HttpRequestException) { }
+        Assert(asked == asks && got is null == failures >= asks && (got is null || File.ReadAllBytes(got).SequenceEqual(good)), $"{status} {failures} times: asked {asked}");
+        if (got is not null) File.Delete(got);
+    }
     served = Apk(5, "arm64-v8a");
     await Reject(() => service.DownloadAsync(app));
     // The right digest, but a signer the index does not name.
@@ -1610,4 +1622,11 @@ sealed class FakeVerifier(ApkIdentity verification)
     public ApkIdentity Verification { get; set; } = verification;
     public int Calls { get; private set; }
     public Task<ApkIdentity> Verify(string apk, CancellationToken token) { Calls++; return Task.FromResult(Verification); }
+}
+
+/// <summary>A download whose connection breaks after some bytes.</summary>
+sealed class BrokenStream(byte[] start) : MemoryStream(start)
+{
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default) =>
+        await base.ReadAsync(buffer, token) is > 0 and var read ? read : throw new HttpIOException(HttpRequestError.ResponseEnded);
 }

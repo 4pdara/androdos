@@ -29,7 +29,7 @@ $b.RotateFlip('RotateNoneFlipX') # a right-to-left window prints mirrored
 $b.Save($Path)
 '''
 # UI Automation: set a text box's value (the search box).
-SET = base.UIA.replace("if ($Action -eq 'text')", "if ($Action -like 'set:*') { $found.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Action.Substring(4)); 'set'; exit 0 }\n      if ($Action -eq 'text')")
+SET = base.UIA.replace("if ($Action -eq 'text')", "if ($Action -like 'set:*') { $found.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Action.Substring(4)); 'set'; exit 0 }\n      if ($Action -eq 'expand') { $found.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand(); 'open'; exit 0 }\n      if ($Action -eq 'text')")
 
 
 def main():
@@ -79,6 +79,18 @@ def main():
         result.update(title=title, icons=len(list(icons.iterdir())))
         apps = root / 'apps.json'
 
+        def arrived(package, seconds):
+            # The confirmation is closed by now: a message that is open says why the app was not installed.
+            time.sleep(2)
+            there = lambda: apps.is_file() and package in apps.read_text(encoding='utf-8')
+            wait(lambda: there() or ui('text', 'MessageText', 0), seconds, 1)
+            if not there():
+                said = ui('text', 'MessageText', 0)
+                if said:
+                    ui('expand', 'TechnicalExpander', 5)
+                    said += ' | %s' % ui('text', 'TechnicalDetailsText', 5)
+                raise RuntimeError('the app was not installed: %s: %s' % (package, said))
+
         def install(package, words):
             require(ui('set:' + words, 'StoreSearchBox'), 'the search box')
             time.sleep(3)
@@ -86,7 +98,7 @@ def main():
             require(ui('press', 'Store-' + package), 'the app was not found: ' + package)
             require(ui('text', 'TitleText'), 'no confirmation')
             require(ui('press', 'PrimaryActionButton'), 'the confirmation')
-            require(wait(lambda: apps.is_file() and package in apps.read_text(encoding='utf-8'), 180, 1), 'the app was not installed: ' + package)
+            arrived(package, 180)
             time.sleep(2)
 
         install(PACKAGE, 'olauncher')
@@ -108,7 +120,7 @@ def main():
         picture('store-queue.png')
         require(not during or 'ממתין בתור' in (said or ''), 'the waiting app does not say so: %r' % said)
         for package in (LARGE, QUEUED):
-            require(wait(lambda: package in apps.read_text(encoding='utf-8'), 400, 2), 'the app was not installed: ' + package)
+            arrived(package, 400)
         result['queue'] = {'said': said, 'chosen_during_download': during}
         time.sleep(2)
         require(ui('press', 'LibraryNav'), 'the library page')
