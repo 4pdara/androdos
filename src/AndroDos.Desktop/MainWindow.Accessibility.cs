@@ -136,8 +136,13 @@ public partial class MainWindow
     private static T Named<T>(DependencyObject root, string name) where T : FrameworkElement =>
         AccessibilityAudit.Within<T>(root).First(x => x.Name == name || System.Windows.Automation.AutomationProperties.GetAutomationId(x) == name);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
     private async Task AuditAllAsync()
     {
+        // The keys are what is checked. A menu that opens under the pointer starts from the entry there, not from its first.
+        SetCursorPos(0, 0);
         App.Theme.SetMode(Theme.Light);
         Activate();
         await SettleAsync();
