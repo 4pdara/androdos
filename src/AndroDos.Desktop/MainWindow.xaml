@@ -387,6 +387,7 @@
       <Grid Grid.Row="0">
         <views:AppsView x:Name="AppsPage" Visibility="Visible" />
         <views:StoreView x:Name="StorePage" Visibility="Collapsed" />
+        <views:SiteStoreView x:Name="SitePage" Visibility="Collapsed" />
         <views:InstallApkView x:Name="InstallPage" Visibility="Collapsed" />
         <views:AppDetailsView x:Name="DetailsPage" Visibility="Collapsed" />
         <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />

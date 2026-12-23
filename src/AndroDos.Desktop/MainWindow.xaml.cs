@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     private readonly bool smokeRun;
     private bool busy;
 
-    public MainWindow(string? root, string? smokeOutput, string? accessibilityOutput = null)
+    public MainWindow(string? root, string? smokeOutput, string? accessibilityOutput = null, (string Output, string Address)? siteCheck = null)
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
             library.SaveSettings(library.Settings with { EngineBundle = installed.Root });
         prefsStore = new DesktopPreferencesStore(paths);
         prefs = prefsStore.Load();
-        smokeRun = smokeOutput is not null || accessibilityOutput is not null;
+        smokeRun = smokeOutput is not null || accessibilityOutput is not null || siteCheck is not null;
         // The compatibility list from the last download (a user's own mark always wins over it).
         compatCache = new CompatCache(paths);
         compatList = prefs.CompatibilityListEnabled ? compatCache.Load() : null;
@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             App.Theme.ThemeChanged -= OnThemeChanged;
+            CloseSites();
             library.Dispose();
         };
 
@@ -90,6 +91,10 @@ public partial class MainWindow : Window
         else if (accessibilityOutput is not null)
         {
             ContentRendered += async (_, _) => await RunAccessibilityAsync(accessibilityOutput);
+        }
+        else if (siteCheck is { } check)
+        {
+            ContentRendered += async (_, _) => await RunSiteCheckAsync(check.Output, check.Address);
         }
         else
         {
@@ -135,7 +140,7 @@ public partial class MainWindow : Window
         // A screen reader (or any UI Automation client) selects a navigation item without a click:
         // the page follows the selection, however it was made.
         NavApps.Checked += (_, _) => FollowSelection(NavApps, ShowAppsPage, AppsPage, DetailsPage);
-        NavStore.Checked += (_, _) => FollowSelection(NavStore, ShowStorePage, StorePage);
+        NavStore.Checked += (_, _) => FollowSelection(NavStore, ShowStorePage, StorePage, SitePage);
         NavInstall.Checked += (_, _) => FollowSelection(NavInstall, ShowInstallPage, InstallPage);
         NavSettings.Checked += (_, _) => FollowSelection(NavSettings, ShowSettingsPage, SettingsPage);
 
@@ -151,6 +156,7 @@ public partial class MainWindow : Window
             await InstallPage.InspectFileAsync(file);
         };
         WireStore();
+        WireSites();
         AppsPage.LaunchRequested += async app => await LaunchAppAsync(app);
         AppsPage.DetailsRequested += ShowDetailsPage;
         AppsPage.ReportRequested += OpenReportDialog;
@@ -370,6 +376,8 @@ public partial class MainWindow : Window
         DetailsPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Collapsed;
         StorePage.Visibility = Visibility.Collapsed;
+        SitePage.Visibility = Visibility.Collapsed;
+        if (activePage != SitePage) SitePage.Leave();
         activePage.Visibility = Visibility.Visible;
     }
 
@@ -905,6 +913,7 @@ public partial class MainWindow : Window
         FirstRunOverlay.ShowLanguage();
         AppsPage.ShowLanguage();
         InstallPage.ShowLanguage();
+        SitePage.ShowLanguage();
         StorePage.ShowStatus(null);
         StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
         if (!updateBusy) ShowUpdateOffer(updateOffer);
@@ -994,6 +1003,8 @@ public partial class MainWindow : Window
         if (busy || FirstRunOverlay.Visibility == Visibility.Visible) return;
         // Esc closes an open list first.
         if (e.Key == Key.Escape && Keyboard.FocusedElement is System.Windows.Controls.ComboBoxItem or System.Windows.Controls.ComboBox { IsDropDownOpen: true }) return;
+
+        if (SitePage.IsVisible && SitePage.TakesKey(e)) return;
 
         // After a shortcut the focus is on the item of the page it opened: a screen reader says which one.
         var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;

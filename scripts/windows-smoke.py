@@ -25,11 +25,13 @@ No accounts, no mock verifier.
 """
 import argparse
 import hashlib
+import http.server
 import json
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import threading
 import urllib.request
 import zipfile
 
@@ -128,7 +130,7 @@ def screenshot_ui(name, language="he"):
 
 SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "library after an app that needs Google", "library with apps in the background", "app details", "remove an app",
            "problem report", "works report", "sending marks", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
-           "store, first visit", "store", "status bar", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
+           "store, first visit", "store", "status bar", "store, nothing found", "a site in the store", "a site without a browser", "install, a file from a site", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
            "changes after an update", "an error", "a question", "settings in the smallest window", "library in the smallest window",
            "apps as icons in the smallest window", "library with large text", "apps as icons with large text", "settings with large text", "problem report with large text", "a deletion with large text"]
 # What a screen reader must be told without being asked: a crash, errors, progress (not every percent), results.
@@ -203,6 +205,79 @@ Add-Type -TypeDefinition $code -ReferencedAssemblies UIAutomationClient, UIAutom
     # "none": Windows did not bring the window to the front, so no key was pressed. The walk inside the manager is still required.
     assert keys == "none" or int(keys) > 20, keys
     return {"pages": pages, "real_tab_keys": keys}
+
+
+def require_site_pages(apk, language):
+    """A site inside the store (SiteStoreView.xaml.cs, MainWindow.SiteCheck.cs), with the real WebView2 and two small servers on this
+    computer in place of the site and of the address its files come from. No site is contacted: AndroDos takes no other address here."""
+    good, asked = apk.read_bytes(), []
+    page = """<!doctype html><title>page</title><body style="background:#dff">
+<a id=foreign href="https://foreign.invalid/page">another site</a> <a id=away href=/away>another site after a redirect</a>
+<a id=window href=/second target=_blank>new window</a> <a id=program href="androdos-check:run">program</a>
+<a id=exe href=/setup.exe>exe</a> <a id=double href=/double>app.apk.exe</a> <a id=apk href=/app.apk>app</a>
+<a id=moved href=/moved>app from another address</a> <a id=broken href=/broken.apk>damaged app</a>"""
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append((self.server.server_port, self.path))
+            name, body, kind = None, page.encode(), "text/html; charset=utf-8"
+            place = self.path.split("?")[0]
+            if place in ("/away", "/moved"):
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:%d/%s" % (files.server_port, "page" if place == "/away" else "app.apk"))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if place == "/setup.exe": name, body = "setup.exe", b"MZ not a program"
+            if place == "/double": name, body = "app.apk.exe", b"MZ not a program"
+            if place == "/app.apk": name, body = "RPN app.apk", good
+            if place == "/broken.apk": name, body = "broken.apk", good[:1000] + b"changed" + good[1007:]
+            if name: kind = "application/vnd.android.package-archive" if name.endswith(".apk") else "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            if name: self.send_header("Content-Disposition", 'attachment; filename="%s"' % name)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_): pass
+
+    site, files = (http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site) for _ in range(2))
+    for server in (site, files): threading.Thread(target=server.serve_forever, daemon=True).start()
+    path = out / ("site.%s.json" % language)
+    path.unlink(missing_ok=True)
+    home = "http://127.0.0.1:%d/" % site.server_port
+    try:
+        proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(out / ("site profile " + language)), "--site-output", str(path), "--site-address", home, "--language", language], timeout=400)
+        error = Path(str(path) + ".error.txt")
+        assert proc.returncode == 0, (error.read_text(encoding="utf-8") if error.exists() else proc.returncode, json.loads(path.read_text(encoding="utf-8")) if path.exists() else None, asked)
+        # Any other address is refused before anything is opened.
+        for other in ("https://example.com/", "http://192.0.2.1/", "http://127.0.0.1@example.com/"):
+            refused = out / "site-refused.json"
+            assert subprocess.run([str(Path(args.desktop).resolve()), "--root", str(out / "site profile refused"), "--site-output", str(refused), "--site-address", other], timeout=60).returncode == 1, other
+            assert "Not a server on this computer" in Path(str(refused) + ".error.txt").read_text(encoding="utf-8")
+    finally:
+        for server in (site, files): server.shutdown(); server.server_close()
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["Complete"] is True, result
+    # Nothing before the click; then the site's own search for the typed words, as one value.
+    assert result["DataBeforeClick"] is False and result["FirstAddress"] == home + "search?q=clock%20%26%20%3Cb%3E", result
+    assert next(x for x in asked if x[0] == site.server_port)[1] == "/search?q=clock%20%26%20%3Cb%3E", asked
+    assert "clock & <b>" in result["RowText"] and "clock & <b>" in result["ButtonName"], result
+    # Other sites: only in the user's browser, once for each click, and none of what the page tried by itself.
+    assert result["Outside"] == ["https://foreign.invalid/page", "http://127.0.0.1:%d/page" % files.server_port], result
+    assert result["AfterForeignLink"].startswith(home) and result["AfterForeignRedirect"].startswith(home) and result["AfterPopup"] == home + "second", result
+    # Files: no program, no file without a click; the app comes to the page before the installation and is deleted after it.
+    assert result["StagedAfterRefusals"] == 0 and len(result["Asked"]) == 1 and result["Permission"].startswith("denied"), result
+    assert result["Package"] == result["RedirectedPackage"] == "com.ath0.rpn" and result["StagedWhileReviewed"] == 1, result
+    assert result["Origin"] and "127.0.0.1" in result["OriginFrom"] and "RPN app.apk" in result["ProgressSaid"], result
+    assert result["RefusedFile"] and result["StagedAfterLeaving"] == result["StagedAfterRefusedFile"] == result["StagedAtEnd"] == 0, result
+    assert result["WordsKept"] and result["NoBrowserShown"], result
+    # "none": Windows did not bring the window to the front, so no click was made.
+    assert result["MousePlace"] in ("left", "none"), result["MousePlace"]
+    for shot in (".results.png", ".around.png", ".page.png", ".install.png", ".no-browser.png"):
+        assert Path(str(path) + shot).stat().st_size > 1_000, shot
+    return {x: result[x] for x in ("BrowserVersion", "MousePlace", "FirstAddress", "Outside", "Permission")}
 
 
 def require_marked_ui(name, metadata, app, language="he"):
@@ -399,6 +474,7 @@ try:
     second = command("store", "install", "moe.henry_zhr.force_dark")
     assert json.loads(second.stdout)["Identity"]["Package"] == "moe.henry_zhr.force_dark", second.stdout
     summary["store"] = {"apps": refreshed["Apps"], "sources": refreshed["Sources"], "timestamp": refreshed["Timestamp"], "installed": offered["Package"], "version": offered["Version"]}
+    summary["site_in_the_store"] = {x: require_site_pages(apk, x) for x in ("he", "en")}
     # All three languages before it fails: a run on Windows tells everything it found.
     summary["accessibility"], problems = {}, []
     for x in LANGUAGES:

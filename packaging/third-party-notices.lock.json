@@ -3345,13 +3345,14 @@
   },
   {
    "id": "webview2-sdk",
-   "name": "Microsoft Edge WebView2 SDK (headers and static loader)",
+   "name": "Microsoft Edge WebView2 SDK",
    "version": "1.0.4370.26",
    "spdx": "BSD-3-Clause",
    "products": [
-    "engine"
+    "engine",
+    "manager"
    ],
-   "where": "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll, runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt",
+   "where": "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll, runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt; Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.Wpf.dll, Microsoft.Web.WebView2.WinForms.dll and WebView2Loader.dll beside AndroDos.exe",
    "files": [
     "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
     "runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt"
@@ -3365,11 +3366,18 @@
      "revision": "1.0.4370.26"
     }
    ],
+   "nuget": [
+    "Microsoft.Web.WebView2",
+    "Microsoft.Web.WebView2.Core",
+    "Microsoft.Web.WebView2.Wpf",
+    "Microsoft.Web.WebView2.WinForms"
+   ],
    "notes": [
     "The WebView2 Runtime itself is part of Windows and is not in AndroDos."
    ],
    "texts": [
-    "webview2:LICENSE.txt"
+    "webview2:LICENSE.txt",
+    "webview2:NOTICE.txt"
    ]
   },
   {
@@ -5446,6 +5454,15 @@
    "archive_sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4",
    "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
    "text_sha256": "9995174528dba139ca753d02d8667dbec49f65ab17e65c643a914f2b58cfb4a2"
+  },
+  {
+   "id": "webview2:NOTICE.txt",
+   "title": "WebView2 SDK NOTICE.txt",
+   "url": "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg",
+   "member": "NOTICE.txt",
+   "archive_sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4",
+   "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+   "text_sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
   },
   {
    "id": "cppwinrt:LICENSE",

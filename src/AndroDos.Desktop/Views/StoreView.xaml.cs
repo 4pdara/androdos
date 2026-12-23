@@ -97,6 +97,8 @@ public partial class StoreView : UserControl
     public event Action? RefreshRequested;
     public event Action<StoreCard>? ActionRequested;
     public event Action<IReadOnlyList<StoreCard>>? IconsWanted;
+    /// <summary>A site was chosen for the typed words (none: its home page).</summary>
+    public event Action<SiteRecord, string>? SiteRequested;
     public int RenderedCards => Cards.Items.Count;
     public bool WelcomeRendered => WelcomePanel.IsVisible && StartStoreButton.IsVisible;
 
@@ -192,8 +194,42 @@ public partial class StoreView : UserControl
         UpdatesTitle.Text = Strings.StoreUpdatesTitle(updates.Count);
         UpdatesText.Text = string.Join("\n", updates.Select(x => Strings.StoreUpdateLine(x.Offered.ShownName, x.Installed.Identity.VersionName, x.Offered.Version)));
         SourceText.Text = Strings.StoreSourceLine(string.Join(", ", StoreSource.All.Except(catalog.Missing).Select(x => x.Name)), FormatHelper.FormatDate(catalog.Fetched));
+        ShowSites(string.Join(' ', words), found.Count == 0);
         IconsWanted?.Invoke(cards);
     }
+
+    /// <summary>The sites in the row after the results.</summary>
+    public IReadOnlyList<SiteRecord> Sites { get; set; } = SiteRecord.Shown;
+
+    /// <summary>One row after the results. It stands out only when nothing was found.</summary>
+    private void ShowSites(string words, bool nothingFound)
+    {
+        SitesRow.Visibility = Sites.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (Sites.Count == 0) return;
+        SitesText.Text = words.Length > 0 ? Strings.SitesSearch(words.Length > 60 ? words[..(char.IsHighSurrogate(words[59]) ? 59 : 60)] + "…" : words) : Strings.SitesMore;
+        SitesNote.Text = Strings.SitesNote + (Sites.Count > 1 ? " " + Strings.SitesSecond(Sites[^1].Name, Sites[0].Name) : "");
+        if (nothingFound) SitesRow.SetResourceReference(StyleProperty, "CardBorderStyle"); else SitesRow.ClearValue(StyleProperty);
+        // The same buttons for every search, so the focus stays on them.
+        if (!SiteButtons.Children.OfType<Button>().Select(x => x.Tag).SequenceEqual(Sites))
+        {
+            SiteButtons.Children.Clear();
+            foreach (var site in Sites)
+            {
+                var button = new Button { Content = site.Name, Tag = site, Margin = new Thickness(0, 0, 8, 8) };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(button, "Site-" + site.Id);
+                button.Click += (_, _) => SiteRequested?.Invoke(site, SearchBox.Text);
+                SiteButtons.Children.Add(button);
+            }
+        }
+        foreach (var button in SiteButtons.Children.OfType<Button>())
+        {
+            var name = ((SiteRecord)button.Tag).Name;
+            button.SetResourceReference(StyleProperty, nothingFound && button == SiteButtons.Children[0] ? "PrimarySmallButtonStyle" : "SecondarySmallButtonStyle");
+            System.Windows.Automation.AutomationProperties.SetName(button, words.Length > 0 ? Strings.SiteSearchName(words, name) : Strings.SiteOpenName(name));
+        }
+    }
+
+    public Button? SiteButton(SiteRecord site) => SiteButtons.Children.OfType<Button>().FirstOrDefault(x => Equals(x.Tag, site));
 
     /// <summary>A decoded, frozen icon from a checked file, or null when it is not a usable picture.</summary>
     public static ImageSource? LoadIcon(string file)
