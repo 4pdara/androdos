@@ -12,11 +12,14 @@ public sealed class RunLog : IDisposable
     private readonly FileStream file;
     private readonly Encoder encoder = new UTF8Encoding(false).GetEncoder();
     private readonly int max;
+    private readonly Action<string>? lines;
     private readonly StringBuilder line = new();  // the last one, until it is whole
     private const int MaxLine = 64 * 1024;
 
-    public RunLog(string path, int max = 8 * 1024 * 1024)
+    /// <param name="lines">Is given the lines too, before their personal details are covered.</param>
+    public RunLog(string path, int max = 8 * 1024 * 1024, Action<string>? lines = null)
     {
+        this.lines = lines;
         this.max = max;
         file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
     }
@@ -28,6 +31,7 @@ public sealed class RunLog : IDisposable
         var whole = all.Length > MaxLine ? all.Length : all.LastIndexOf('\n') + 1;
         if (whole == 0) return;
         line.Clear().Append(all, whole, all.Length - whole);
+        lines?.Invoke(all[..whole]);
         await WriteLinesAsync(LogPrivacy.MaskAll(all[..whole]).AsMemory());
     }
 

@@ -1443,6 +1443,24 @@ Test("log digest: no per-frame lines, repeats counted, the crash is kept in a sm
     Assert(LogDigest.Reduce("a 1\na 2\na 3\nb\n", 1000) == "a 1\n[AndroDos: 2 more lines like this]\nb\n" && LogDigest.Reduce("", 10) == "");
     return Task.CompletedTask;
 });
+Test("app window: known from the run's log once it drew, and nothing when the run ends without one", async () =>
+{
+    var file = Path.Combine(temporary, "window.stderr.txt");
+    var window = new AppWindow();
+    using (var log = new RunLog(file, lines: window.Read))
+    {
+        await log.WriteAsync("I App: ANDRODOS_WINDOW_IDENTITY window=0000000000000001 title=x\nANDRODOS_WINDOW_IDENTITY window=00000000000A".AsMemory());
+        Assert(!window.Ready.IsCompleted);
+        await log.WriteAsync("0B2C title=Lightning icon_big=48\nANDRODOS_FIRST_FR".AsMemory());
+        Assert(!window.Ready.IsCompleted);
+        await log.WriteAsync("AME uptime_ms=1\nANDRODOS_WINDOW_IDENTITY window=0000000000000002 title=y\n".AsMemory());
+    }
+    Assert(await window.Ready.WaitAsync(TimeSpan.FromSeconds(5)) is 0xA0B2C or 2);
+    var none = new AppWindow();
+    none.Read("ANDRODOS_WINDOW_IDENTITY window=00000000000A0B2C title=x\n");
+    none.Ended();
+    Assert(await none.Ready == 0 && !await AppWindow.BringForwardAsync(0, true));
+});
 Test("run log: a long run keeps its start and its end, where the crash is", async () =>
 {
     var file = Path.Combine(temporary, "long.stderr.txt");

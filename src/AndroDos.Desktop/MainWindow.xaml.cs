@@ -513,8 +513,21 @@ public partial class MainWindow : Window
             PreferencesOf(app).LastUsed = DateTimeOffset.UtcNow;
             prefsStore.Save(prefs);
             AppsPage.ClearCrashBanner();
+            lastLaunch = launch;
+            _ = BringForwardAsync(launch);
             _ = TrackLaunchCompletionAsync(app, launch);
         }, Strings.AppNotOpened(app.DisplayName));
+    }
+
+    private AppLaunch? lastLaunch;
+
+    /// <summary>The app that was opened last also gets the keyboard; one opened before it comes up without it. An open
+    /// dialog of this window goes first.</summary>
+    private async Task BringForwardAsync(AppLaunch launch)
+    {
+        var window = await launch.Window.Ready;
+        if (OwnedWindows.Count > 0) return;
+        await AppWindow.BringForwardAsync(window, takeKeyboard: ReferenceEquals(launch, lastLaunch));
     }
 
     private async Task TrackLaunchCompletionAsync(ManagedApp app, AppLaunch launch)

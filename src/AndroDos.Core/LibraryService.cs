@@ -5,7 +5,7 @@ namespace AndroDos.Core;
 /// <summary>A launch of one app: the engine process, its log name (logs\{Log}.stdout.txt,
 /// .stderr.txt, .exit.json) and a task that completes with the engine's exit code once
 /// its output is recorded.</summary>
-public sealed record AppLaunch(Process Process, string Log, Task<int> Completion);
+public sealed record AppLaunch(Process Process, string Log, Task<int> Completion, AppWindow Window);
 
 public sealed class LibraryService(AppPaths paths,
     Func<string, CancellationToken, Task<ApkIdentity>>? verifier = null,
@@ -241,19 +241,20 @@ public sealed class LibraryService(AppPaths paths,
         if (NavigationDirection(InterfaceLanguage()) is { } direction) started.Environment["ANDRODOS_NAVIGATION_DIRECTION"] = direction;
         var process = start(started) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
-        var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));
+        var window = new AppWindow();
+        var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name), window);
         Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular
             ? Strings.LibraryLaunchAsked
             : Strings.LibraryLaunchOldEngine);
-        return new(process, name, completion);
+        return new(process, name, completion, window);
     }
-    private async Task<int> MonitorLaunchAsync(Process process, string log)
+    private async Task<int> MonitorLaunchAsync(Process process, string log, AppWindow window)
     {
-        async Task Drain(StreamReader reader, string file)
+        async Task Drain(StreamReader reader, string file, Action<string>? lines = null)
         {
             try
             {
-                using var log = new RunLog(file);
+                using var log = new RunLog(file, lines: lines);
                 var buffer = new char[4096];
                 int count;
                 while ((count = await reader.ReadAsync(buffer)) > 0) await log.WriteAsync(buffer.AsMemory(0, count));
@@ -263,7 +264,7 @@ public sealed class LibraryService(AppPaths paths,
         try
         {
             var output = Drain(process.StandardOutput, log + ".stdout.txt");
-            var error = Drain(process.StandardError, log + ".stderr.txt");
+            var error = Drain(process.StandardError, log + ".stderr.txt", window.Read);
             await process.WaitForExitAsync();
             // The engine waits for its app process; the bound only guards against a
             // stray child that keeps an inherited pipe open.
@@ -274,6 +275,7 @@ public sealed class LibraryService(AppPaths paths,
             return process.ExitCode;
         }
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { return -1; }
+        finally { window.Ended(); }
     }
     /// <summary>Removes an app as a phone uninstalls it: its data (also what it saved in its own storage), its logs and
     /// its APK files, except those another app in the library uses. True when nothing was left behind.</summary>
