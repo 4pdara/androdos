@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, or several of the words (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, or several of the words; arm64 runs the ARM apps' job beside it (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -853,7 +853,7 @@ jobs:
   # (docs/ARM-TRANSLATION.md): each opened and used beyond its first screen.
   app-arm64:
     needs: [build, resource-apk, angle]
-    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && inputs.diagnose_only == ''
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'arm64'))
     uses: ./.github/workflows/app-matrix-windows.yml
     with:
       build_run: ${{ inputs.diagnose_build }}
