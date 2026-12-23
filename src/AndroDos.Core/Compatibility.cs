@@ -309,7 +309,10 @@ public static class CrashSummary
     public static string? Find(string text)
     {
         var lines = text.Split('\n');
-        var fatal = Array.FindLastIndex(lines, x => x.Contains("FATAL EXCEPTION", StringComparison.Ordinal));
+        // The main thread's exception, which ends the run, comes after the engine's own line; an exception of
+        // another thread is only logged, unless the app then ends itself.
+        var fatal = Array.FindLastIndex(lines, x => x.Contains("ANDRODOS_ACTIVITY_FAILURE_LINE", StringComparison.Ordinal));
+        if (fatal < 0) fatal = Array.FindLastIndex(lines, x => x.Contains("FATAL EXCEPTION", StringComparison.Ordinal));
         if (fatal >= 0)
         {
             var thrown = lines.Skip(fatal).Take(400).Select(x => Thrown.Match(x)).Where(x => x.Success).Select(x => x.Value).ToList();

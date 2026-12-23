@@ -217,11 +217,7 @@ public partial class ReportProblemDialog : Window
                 ["note"] = note,
             });
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-            using var form = new System.Net.Http.MultipartFormDataContent
-            {
-                { new System.Net.Http.StringContent(meta), "meta" },
-                { new System.Net.Http.ByteArrayContent(await File.ReadAllBytesAsync(temp)), "report", "report.zip" },
-            };
+            using var form = ReportForm.Create(meta, await File.ReadAllBytesAsync(temp));
             using var response = await http.PostAsync(ReportRelay, form);
             var body = await response.Content.ReadAsStringAsync();
             // 502 with a number: the service has the report, only the notice about it was not opened.

@@ -124,8 +124,10 @@ public final class HostActivityLauncher {
      * every split (an app bundle's native code is in its ABI split,
      * split_config.x86_64.apk) and copies that ABI's libraries from each APK.
      * Plain file names only; existing copies are replaced.
+     *
+     * @return the ABI chosen, or null when no APK has native libraries for one the device runs.
      */
-    static void extractNativeLibraries(List<String> apkPaths, String directory) throws java.io.IOException {
+    static String extractNativeLibraries(List<String> apkPaths, String directory) throws java.io.IOException {
         String[] abis = HostAppAbi.wanted();
         List<java.util.zip.ZipFile> zips = new ArrayList<>();
         try {
@@ -171,8 +173,9 @@ public final class HostActivityLauncher {
                 }
                 HostLog.record("installer.nativeLibraries " + abi + " " + found.size());
                 HostAppAbi.chosen(abi);
-                return;
+                return abi;
             }
+            return null;
         } finally {
             for (java.util.zip.ZipFile zip : zips) {
                 zip.close();
@@ -267,6 +270,7 @@ public final class HostActivityLauncher {
             if (!"new".equals(state)) {
                 throw new IllegalStateException("AndroDos activity host already prepared");
             }
+            HostProcessStart.apply();
             // The modules' service managers (telephony, media, Bluetooth, NFC and so on), which
             // ActivityThread.main sets before the process attaches; the host drives
             // ActivityThread itself. Without them their classes end in a
@@ -338,7 +342,8 @@ public final class HostActivityLauncher {
             }
             // The installer's part (A4, art/windows/NDK-HOST.md): the APK's
             // native libraries for this machine's ABI go to nativeLibraryDir.
-            extractNativeLibraries(installed.codePaths, app.nativeLibraryDir);
+            // PackageManager's record of the ABI it chose: null for an app without native code.
+            app.primaryCpuAbi = extractNativeLibraries(installed.codePaths, app.nativeLibraryDir);
             // A5 (art/framework/GPU-HOST.md): with ANDRODOS_GPU and HWUI's GPU
             // renderer installed, windows are drawn by the original
             // ThreadedRenderer (HWUI's RenderThread, SkiaOpenGLPipeline over

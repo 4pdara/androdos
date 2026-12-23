@@ -17,7 +17,11 @@ bool check_directory_lists(JNIEnv* env,jclass file_type,jmethodID constructor,jo
         auto file=env->NewObjectA(file_type,constructor,argument);DIRECTORY_CHECK(file && !env->ExceptionCheck());
         auto entries=static_cast<jobjectArray>(env->CallObjectMethodA(file,list,nullptr));DIRECTORY_CHECK(entries && !env->ExceptionCheck());
         std::vector<std::string> expected=directory[0]=='b'?std::vector<std::string>{"core-oj.jar","core-libart.jar","okhttp.jar","bouncycastle.jar","apache-xml.jar","core-icu4j.jar","conscrypt.jar"}:std::vector<std::string>{"icudt76l.dat"};
-        if(std::strcmp(directory,"tzdata")==0)expected={"androdos-directory-fixture-שלום","denied-directory-fixture"};
+        if(std::strcmp(directory,"tzdata")==0){
+            expected={"androdos-directory-fixture-שלום","denied-directory-fixture"};
+            // The time zone data, in a runtime that ships it.
+            if(GetFileAttributesW(L"tzdata\\etc\\tz\\tzdata")!=INVALID_FILE_ATTRIBUTES)expected.push_back("etc");
+        }
         else if(directory[0]=='t')expected.clear();
         DIRECTORY_CHECK(env->GetArrayLength(entries)==static_cast<jsize>(expected.size()));
         for(jsize i=0;i<env->GetArrayLength(entries);++i) {

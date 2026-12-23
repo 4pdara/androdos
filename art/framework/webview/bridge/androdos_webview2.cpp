@@ -278,6 +278,9 @@ const wchar_t kOrigin[] = L"https://appassets.androdos.test/";
 const wchar_t kHostClass[] = L"AndroDosWebViewHost";
 const wchar_t kMessageClass[] = L"AndroDosWebView2Bridge";
 constexpr UINT kTestDone = WM_APP + 40;
+// From the engine's window thread to a host window in it: the activity's window is about to be
+// destroyed (framework_surface.cpp, release_web_views).
+constexpr UINT kParkMessage = WM_APP + 41;
 
 struct PendingRequest {
     int32_t view = 0;
@@ -367,8 +370,10 @@ View* view_of(int32_t id) {
     return at == g_views.end() ? nullptr : at->second.get();
 }
 
+void park(HWND host);
 LRESULT CALLBACK host_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     if (message == WM_ERASEBKGND) return 1;
+    if (message == kParkMessage) { park(window); return 1; }
     return DefWindowProcW(window, message, w, l);
 }
 void report_test(std::wstring text);
@@ -566,7 +571,7 @@ void apply_cover(View& view, int width, int height) {
 void apply_bounds(View& view) {
     if (!view.host) return;
     const int cw = std::max<LONG>(0, view.clip.right - view.clip.left), ch = std::max<LONG>(0, view.clip.bottom - view.clip.top);
-    const bool shown = view.visible && cw > 0 && ch > 0;
+    const bool shown = view.parent && view.visible && cw > 0 && ch > 0;
     if (shown) {
         SetWindowPos(view.host, HWND_TOP, view.clip.left, view.clip.top, cw, ch, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     } else {
@@ -605,6 +610,26 @@ bool attach(View& view, HWND parent) {
     view.parent = parent;
     view.detached = false;
     return true;
+}
+// The window of an activity that is stopped (another one covers it) is destroyed, and a new one
+// is made when it comes back. The page stays, as Android's does: its host waits outside, never
+// shown, until attach() puts it into the new window.
+void park(HWND host) {
+    for (auto& [id, view] : g_views) {
+        if (view->host != host || view->hidden_service || !view->parent) continue;
+        ShowWindow(host, SW_HIDE);
+        if (!SetParent(host, nullptr)) {
+            log_line("park view=" + std::to_string(id) + " error=" + std::to_string(GetLastError()));
+            return;
+        }
+        SetWindowLongPtrW(host, GWL_STYLE, static_cast<LONG_PTR>(WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS));
+        SetWindowLongPtrW(host, GWL_EXSTYLE, WS_EX_TOOLWINDOW);
+        view->parent = nullptr;
+        view->detached = true;
+        apply_bounds(*view);
+        log_line("park view=" + std::to_string(id));
+        return;
+    }
 }
 void read_geometry(View& view, const AdwMessage& m) {
     if (m.int_count >= 9) {

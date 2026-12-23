@@ -697,6 +697,18 @@ Test("removing an app deletes its data and APK, never what a link leads to; diag
     Assert(File.ReadAllText(Path.Combine(outside, "kept.txt")) == "kept");
     Assert(await library.RemoveFromLibraryAsync(shared.Id) && library.Apps.Count == 0 && !File.Exists(paths.Apk(app.Sha256)));
     Assert(File.Exists(downloaded)); // the user's own file stays where it is
+    Assert(!Directory.EnumerateFileSystemEntries(paths.DataRoot).Any());
+    // What a removal could not delete goes at the next start; an app in the library and other folders stay.
+    var kept = await library.ImportAsync(downloaded, EngineKind.AndroDos, "Kept");
+    var left = Guid.NewGuid().ToString("N");
+    foreach (var folder in new[] { left, ".runtime", "other" }) { Directory.CreateDirectory(Path.Combine(paths.DataRoot, folder)); File.WriteAllText(Path.Combine(paths.DataRoot, folder, "x"), "x"); }
+    File.WriteAllLines(Path.Combine(paths.DataRoot, left + ".removed"), [kept.Sha256, new string('a', 64), "..\\outside"]);
+    File.WriteAllText(paths.Apk(new string('a', 64)), "unused");
+    File.WriteAllText(Path.Combine(paths.DataRoot, kept.Id + ".removed"), "");
+    File.WriteAllText(Path.Combine(paths.DataRoot, "other.removed"), "");
+    await library.FinishRemovalsAsync();
+    Assert(Directory.GetDirectories(paths.DataRoot).Select(Path.GetFileName).Order().SequenceEqual(new[] { ".runtime", kept.Id, "other" }.Order()));
+    Assert(File.Exists(paths.Apk(kept.Sha256)) && !File.Exists(paths.Apk(new string('a', 64))) && !Directory.EnumerateFiles(paths.DataRoot, "*.removed").Any());
 });
 Test("shell metacharacters stay in a single argument and credentials are filtered", () =>
 {
@@ -1241,12 +1253,25 @@ Test("launch failure: every kind of failure is told apart, not only the engine's
         FailureKind.MissingFeature, "MISSING-NullPointerException");
     Is(Java("java.lang.OutOfMemoryError: Failed to allocate"), FailureKind.Memory, "MEMORY");
     Is(Java("java.io.IOException: write failed: ENOSPC (No space left on device)"), FailureKind.Storage, "STORAGE");
+    // The engine's own line, without Android's (engines before 0.2.0.10): the same exception and cause.
+    Is("ANDRODOS_ACTIVITY_FAILURE_LINE=146\njava.lang.UnsatisfiedLinkError: No implementation found for void a.b.c()\n\tat a.b.c(Native Method)\nAppContainer child exit 3: \n",
+        FailureKind.MissingFeature, "MISSING-UnsatisfiedLinkError");
+    Is("FATAL EXCEPTION: pool-1\njava.lang.IllegalStateException: other thread\nANDRODOS_ACTIVITY_FAILURE_LINE=146\nFATAL EXCEPTION: main\njava.lang.SecurityException: x\nAppContainer child exit 3: \n",
+        FailureKind.AppError, "JAVA-SecurityException");
+    Is("ANDRODOS_FIRST_FRAME uptime_ms=1\nANDRODOS_APP_SYSTEM_EXIT status=1\nAppContainer child exit 1: ", FailureKind.ClosedItself, "SELF-EXIT-1");
+    Is("FATAL EXCEPTION: pool-1\njava.lang.IllegalStateException: x\nANDRODOS_APP_SYSTEM_EXIT status=1\nAppContainer child exit 1: ", FailureKind.AppError, "JAVA-IllegalStateException");
     Is("ANDRODOS_BIONIC_CALLER libnesec.so+0x1234\nAppContainer child exit 134: ", FailureKind.NativeAbort, "ABORT", "libnesec.so");
     Is("ANDRODOS_ENGINE_CRASH pc=1 module=? library=libgame.so\nAppContainer child exit 3221225477: ", FailureKind.NativeCrash, "NATIVE-C0000005", "libgame.so");
     Is("AppContainer child exit 139: ", FailureKind.NativeCrash, "SIGNAL-11");
     Is("Cannot open the runtime", FailureKind.NotStarted, "START");
     Is("ANDRODOS_FIRST_FRAME uptime_ms=1\nAppContainer child exit 9: ", FailureKind.Unknown, "EXIT-9");
     return Task.CompletedTask;
+});
+Test("a problem report's form names its fields in quotes, as the report service reads them", async () =>
+{
+    using var form = ReportForm.Create("{\"appName\":\"שלום\"}", [0x50, 0x4b, 3, 4]);
+    var text = await form.ReadAsStringAsync();
+    Assert(text.Contains("form-data; name=\"meta\"\r\n") && text.Contains("form-data; name=\"report\"; filename=\"report.zip\"\r\n") && !text.Contains("name=meta"), text);
 });
 Test("log digest: no per-frame lines, repeats counted, the crash is kept in a small result", () =>
 {

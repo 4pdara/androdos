@@ -2076,6 +2076,18 @@ void timed_paint(HWND window,HDC dc) {
         record_stage(AndroDosStageDisplay,vblank-end);record_stage(AndroDosStageToScreen,vblank-frame->start_ns);
     }
 }
+// The pages of the window's WebViews live in child windows (art/framework/webview/bridge), on this
+// thread. An activity that another one covers is stopped and its window destroyed, but its WebView
+// stays: each host leaves the window before Windows destroys it with its children. The message
+// is the bridge's kParkMessage.
+void release_web_views(HWND window) {
+    std::vector<HWND> hosts;
+    for(HWND child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+        wchar_t name[32]{};
+        if(GetClassNameW(child,name,32) && !std::wcscmp(name,L"AndroDosWebViewHost"))hosts.push_back(child);
+    }
+    for(HWND host:hosts)SendMessageW(host,WM_APP+41,0,0);
+}
 LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
     case kFrameMessage:{
@@ -2182,7 +2194,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
     case kNavigateMessage:send_navigation(window,wparam!=0);return 0;
-    case kDestroyMessage:DestroyWindow(window);return 0;
+    case kDestroyMessage:release_web_views(window);DestroyWindow(window);return 0;
     case WM_DESTROY:
         report_placement(window,"closed");
         // The presenter releases the window's EGL surface while the HWND exists.

@@ -96,6 +96,7 @@ public partial class MainWindow : Window
             Loaded += (_, _) => StartUpdateCheck();
             // After the window is on the screen: the dialog is centred on it.
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Loaded += async (_, _) => await FinishRemovalsAsync();
             Loaded += async (_, _) => await NameAppsAsync();
             Loaded += async (_, _) => await TakeLastUseFromLogsAsync();
         }
@@ -235,6 +236,13 @@ public partial class MainWindow : Window
     private void OnThemeChanged()
     {
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
+    }
+
+    /// <summary>What an earlier removal could not delete because it was in use.</summary>
+    private async Task FinishRemovalsAsync()
+    {
+        try { await Task.Run(() => library.FinishRemovalsAsync()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException or System.Text.Json.JsonException) { /* tried again at the next start */ }
     }
 
     /// <summary>Apps added under their installation file's name get the name they give themselves.</summary>

@@ -283,6 +283,28 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
+/**
+ * The request's form, or null. Managers before 0.2.0-beta.11 name the fields without quotes
+ * (name=meta), which formData() refuses: the names are quoted then, and it is read again.
+ */
+export async function readForm(request) {
+  const type = request.headers.get("content-type") || "";
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  const parse = async (body) => { try { return await new Response(body, { headers: { "content-type": type } }).formData(); } catch { return null; } };
+  return await parse(bytes) || await parse(quoteFormNames(bytes));
+}
+
+export function quoteFormNames(bytes) {
+  // One character for each byte, so the file's bytes stay as they are.
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  text = text.replace(/(\r\nContent-Disposition: form-data)((?:; [a-z]+\*?=[^\r\n;]*)+)(?=\r\n)/gi, (_, start, fields) => start +
+    fields.replace(/; ([a-z]+)=([^";\r\n]*)(?=;|$)/gi, '; $1="$2"').replace(/; filename\*=[^;]*/gi, ""));
+  const out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+  return out;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -348,8 +370,8 @@ export default {
       const max = Number(env.MAX_REPORT_BYTES || 2097152);
       const length = Number(request.headers.get("content-length") || "0");
       if (!length || length > max + 16384) return json(413, { error: "report too large" });
-      let form;
-      try { form = await request.formData(); } catch { return json(400, { error: "expected multipart/form-data" }); }
+      const form = await readForm(request);
+      if (!form) return json(400, { error: "expected multipart/form-data" });
       const checked = validateMeta(String(form.get("meta") || ""));
       if (checked.error) return json(400, { error: checked.error });
       const file = form.get("report");

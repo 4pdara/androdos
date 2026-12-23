@@ -2708,6 +2708,10 @@ void AndroDosAppFree(void* memory) {
 extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
     auto* library=static_cast<Library*>(handle);if(!library || !name)return nullptr;
     const auto* s=find_symbol(*library,name);
+    // As dlsym on a device: the library, then those it depends on. An app may load a
+    // small library whose code is in another one it needs (YouTube: libelements.so
+    // needs libgoogle3.so, which has the Java_* functions).
+    if(!s)for(Library* d:lookup_order(*library))if(!d->system && (s=find_symbol(*d,name))){library=d;break;}
     void* address=s?library->base+s->st_value-library->min_vaddr:nullptr;
     if(!address)return nullptr;
     try {

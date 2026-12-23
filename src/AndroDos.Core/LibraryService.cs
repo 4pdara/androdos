@@ -200,6 +200,8 @@ public sealed class LibraryService(AppPaths paths,
         var settings = Settings;
         var engine = EngineCommands.EnsureConfigured(settings, app.Engine);
         var windowModes = EngineSupportsWindowModes(engine);
+        // An app added before the intake refused it: said now, instead of a failure in the engine.
+        InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
         var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine));
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
@@ -261,11 +263,43 @@ public sealed class LibraryService(AppPaths paths,
             var used = apps.SelectMany(Files).ToHashSet(StringComparer.Ordinal);
             var unused = Files(app).Where(x => !used.Contains(x)).ToList();
             AppNotifications.Forget(app);
-            return await Task.Run(() => unused.Aggregate(FileTree.Delete(paths.Data(app)), (all, digest) => FileTree.Delete(paths.Apk(digest)) && all), CancellationToken.None);
+            // What is still in use now is deleted the next time the manager starts (FinishRemovalsAsync).
+            var pending = Path.Combine(paths.DataRoot, app.Id + PendingRemoval);
+            Directory.CreateDirectory(paths.DataRoot);
+            await File.WriteAllLinesAsync(pending, unused, CancellationToken.None);
+            return await Task.Run(() => FinishRemoval(pending, apps), CancellationToken.None);
 
             static IEnumerable<string> Files(ManagedApp x) => (x.Splits ?? []).Prepend(x.Sha256);
         }
         finally { gate.Release(); }
+    }
+    private const string PendingRemoval = ".removed";
+    /// <summary>Deletes what an earlier removal could not (a file that was in use). Only folders and APKs a removal
+    /// named, and that no app in the library uses.</summary>
+    public async Task FinishRemovalsAsync(CancellationToken token = default)
+    {
+        if (!Directory.Exists(paths.DataRoot) || !Directory.EnumerateFiles(paths.DataRoot, "*" + PendingRemoval).Any()) return;
+        await gate.WaitAsync(token);
+        try
+        {
+            await using var stateLock = await StateLock.AcquireAsync(paths, token);
+            var apps = Apps;
+            await Task.Run(() => { foreach (var file in Directory.GetFiles(paths.DataRoot, "*" + PendingRemoval)) FinishRemoval(file, apps); }, token);
+        }
+        finally { gate.Release(); }
+    }
+    private bool FinishRemoval(string pending, IReadOnlyCollection<ManagedApp> apps)
+    {
+        try
+        {
+            var id = Path.GetFileNameWithoutExtension(pending);
+            var used = apps.SelectMany(x => (x.Splits ?? []).Prepend(x.Sha256)).ToHashSet(StringComparer.Ordinal);
+            var all = Guid.TryParseExact(id, "N", out _) && apps.All(x => x.Id != id) ? FileTree.Delete(Path.Combine(paths.DataRoot, id)) : true;
+            foreach (var digest in File.ReadAllLines(pending))
+                if (digest.Length == 64 && digest.All(char.IsAsciiHexDigitLower) && !used.Contains(digest)) all &= FileTree.Delete(paths.Apk(digest));
+            return all && FileTree.Delete(pending);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
     /// <summary>Sets or clears (null) the user's own mark for an app. Only the user sets it: a crash or a
     /// launch without a window may lead the UI to suggest "לא עובד", never to set it.</summary>

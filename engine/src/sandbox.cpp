@@ -1251,6 +1251,18 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         const auto destination = runtime / L"AndroDosFrameworkResources.dll";
         stage(source / L"AndroDosFrameworkResources.dll", destination, "Framework resource JNI", 64 * 1024 * 1024);
     }
+    // Android's time zone data (system/timezone, pinned by tzdata-inputs.lock.json),
+    // as in the com.android.tzdata module: Java reads the folder of its data format's
+    // version (TzDataSetVersion), bionic the tzdata beside it. Read-only for the app.
+    if (fs::is_regular_file(source / L"etc/tz/tzdata")) {
+        const auto tz = runtime / L"tzdata/etc/tz";
+        for (const auto& directory : {runtime / L"tzdata/etc", tz, tz / L"versioned", tz / L"versioned/9"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        for (const auto& name : {L"tzdata", L"tzlookup.xml", L"telephonylookup.xml"})
+            stage(source / L"etc/tz" / name, tz / L"versioned/9" / name, "time zone data", 4 * 1024 * 1024);
+        stage(source / L"etc/tz/tzdata", tz / L"tzdata", "time zone data", 4 * 1024 * 1024);
+    }
     // Android's trusted CA certificates (system/ca-certificates, pinned by
     // cacerts-inputs.lock.json), where Conscrypt reads them
     // (ANDROID_ROOT/etc/security/cacerts, the app's ANDROID_ROOT being

@@ -2,9 +2,10 @@
 // /proc for an app process: the files apps and their libraries read about
 // their own process and the device. Each is made from what Windows reports at
 // the moment it is opened. They name guest things only: no Windows module,
-// path, account or other process appears (a mapping that is not one of the
-// app's own libraries is listed without a name, as Linux lists anonymous
-// memory).
+// path, account or other process appears. A mapping is named when it is one of
+// the app's own libraries, or the runtime itself, which has the names it has on
+// a device (libart.so, linker64); any other is listed without a name, as Linux
+// lists anonymous memory.
 #include "guest_proc.h"
 #include <windows.h>
 #include "app_uid.h"
@@ -40,8 +41,14 @@ const char* permissions(const MEMORY_BASIC_INFORMATION& m) {
     default:return "---p";
     }
 }
+// This module is the app's Java runtime and its linker: on a device that is
+// libart.so, and the names in its path are how apps and their libraries tell a
+// 64-bit process ("/lib64/libart.so"; packers choose their library by it).
+constexpr const char* kRuntimePath="/apex/com.android.art/lib64/libart.so";
+constexpr const char* kLinkerPath="/apex/com.android.runtime/bin/linker64";
 void maps(std::string& out) {
     const auto known=libraries();
+    MEMORY_BASIC_INFORMATION own{};VirtualQuery(reinterpret_cast<const void*>(&kPage),&own,sizeof own);
     const auto line=[&](uint64_t start,uint64_t end,const char* access,uint64_t offset,uint64_t inode,const std::string& path) {
         char head[128];const int n=std::snprintf(head,sizeof head,"%08" PRIx64 "-%08" PRIx64 " %s %08" PRIx64 " %s %" PRIu64 " ",
             start,end,access,offset,inode?"fe:00":"00:00",inode);
@@ -59,7 +66,10 @@ void maps(std::string& out) {
             for(size_t i=0;i<known.size();++i)if(start>=known[i].start && start<known[i].end){library=&known[i];index=i;break;}
             uint64_t offset=0;
             if(library)for(const auto& s:library->segments)if(start>=s.address && start<s.address+((s.size+kPage-1)&~(kPage-1)))offset=s.offset+(start-s.address);
-            line(start,end,permissions(m),offset,library?1000+index:0,library?library->path:std::string());
+            // ld-android.so has no file of its own on a device: the linker's functions are the linker's.
+            if(library)line(start,end,permissions(m),offset,1000+index,library->path.ends_with("/ld-android.so")?kLinkerPath:library->path);
+            else if(m.AllocationBase==own.AllocationBase)line(start,end,permissions(m),start-reinterpret_cast<uint64_t>(own.AllocationBase),900,kRuntimePath);
+            else line(start,end,permissions(m),0,0,std::string());
         }
         at=reinterpret_cast<const char*>(end);
     }

@@ -122,7 +122,7 @@ Components
 - Perfetto trace formats android-16.0.0_r1: Apache-2.0
 - TagSoup android-16.0.0_r1: Apache-2.0
 - XZ for Java android-16.0.0_r1: LicenseRef-XZ-public-domain
-- IANA time zone data android-16.0.0_r1: LicenseRef-IANA-tzdata-public-domain
+- IANA time zone data 2025b (android-16.0.0_r4), and android-16.0.0_r1 in the framework: LicenseRef-IANA-tzdata-public-domain AND Apache-2.0
 - UKEY2 messages (com.google.security.cryptauth.lib) in Android 16: Apache-2.0
 - ANGLE, with parts of the Chromium base library chromium/8127: BSD-3-Clause
 - Abseil C++ (in ANGLE) 9a0a43cbad88: Apache-2.0
@@ -2197,16 +2197,19 @@ Licence texts:
 === COMPONENT tzdata | IANA time zone data ===
 
 Name:      IANA time zone data
-Version:   android-16.0.0_r1
-Licence:   LicenseRef-IANA-tzdata-public-domain (SPDX)
+Version:   2025b (android-16.0.0_r4), and android-16.0.0_r1 in the framework
+Licence:   LicenseRef-IANA-tzdata-public-domain AND Apache-2.0 (SPDX)
 Part of:   AndroDos Engine
-Where:     framework/framework.jar, runtime/icu/icudt76l.dat
-Source:    https://android.googlesource.com/platform/system/timezone/+/3584420250d8375c82809f0c20782844bedd3629
+Where:     runtime/etc/tz (unchanged), framework/framework.jar, runtime/icu/icudt76l.dat
+Source:    https://android.googlesource.com/platform/system/timezone/+/eb1eda717eca4335d9f15109a86efe91fcb78c13
+           https://android.googlesource.com/platform/system/timezone/+/3584420250d8375c82809f0c20782844bedd3629
            https://www.iana.org/time-zones
 
-The time zone database is in the public domain.
+The time zone database (tzdata) is in the public domain. tzlookup.xml and telephonylookup.xml, which
+say what zones each country and network uses, are part of Android (Apache-2.0).
 
-Licence texts: none
+Licence texts:
+  T060  Apache License 2.0, as in AOSP build/soong/licenses/LICENSE
 
 === COMPONENT ukey2 | UKEY2 messages (com.google.security.cryptauth.lib) ===
 

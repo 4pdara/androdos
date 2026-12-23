@@ -466,6 +466,9 @@ jobs:
       - name: Verify Android's original CA certificates
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/framework-native-sources.py --profile cacerts --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-cacerts
+      - name: Verify Android's original time zone data
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/framework-native-sources.py --profile tzdata --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-tzdata
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         with:
@@ -596,6 +599,10 @@ jobs:
           if [ -d artifacts/windows-framework-pdf-sources ]; then
             python3 scripts/pdf-windows-build.py --sources artifacts/windows-framework-pdf-sources --graphics-sources artifacts/windows-framework-graphics-sources --fonts artifacts/windows-framework-fonts --codecs artifacts/windows-framework-codecs --skia artifacts/windows-framework-skia --resources artifacts/windows-framework-resources --core-build artifacts/windows-vm --core-link artifacts/windows-vm-runtime --java-native artifacts/windows-java-native --output artifacts/windows-pdf --jobs 4
             cp artifacts/windows-pdf/runtime/libpdfclient.so artifacts/windows-pdf/runtime/PDFIUM-NOTICE.txt artifacts/windows-java-native/runtime/
+          fi
+          if [ -d artifacts/windows-framework-tzdata ]; then
+            mkdir -p artifacts/windows-java-native/runtime/etc/tz
+            (cd artifacts/windows-framework-tzdata/source/system/timezone/output_data && cp iana/tzdata android/tzlookup.xml android/telephonylookup.xml "$GITHUB_WORKSPACE/artifacts/windows-java-native/runtime/etc/tz/")
           fi
           if [ -d artifacts/windows-framework-cacerts ]; then
             mkdir -p artifacts/windows-java-native/runtime/etc/security/cacerts
@@ -781,6 +788,7 @@ jobs:
             artifacts/windows-java-native/runtime/boot/*.jar
             artifacts/windows-java-native/runtime/icu/*.dat
             artifacts/windows-java-native/runtime/etc/security/cacerts/*
+            artifacts/windows-java-native/runtime/etc/tz/*
             artifacts/windows-vm-java/java-build-report.json
             artifacts/windows-vm-runtime/*.json
             artifacts/windows-vm-runtime/*.log

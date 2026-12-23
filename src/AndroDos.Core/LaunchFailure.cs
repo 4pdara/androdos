@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace AndroDos.Core;
 
-public enum FailureKind { MissingFeature, Memory, Storage, AppError, NativeCrash, NativeAbort, NotStarted, Unknown }
+public enum FailureKind { MissingFeature, Memory, Storage, AppError, NativeCrash, NativeAbort, NotStarted, ClosedItself, Unknown }
 
 /// <summary>
 /// Why a run failed. The engine itself always ends with exit code 1 when the app failed; the app's own end
@@ -13,6 +13,7 @@ public enum FailureKind { MissingFeature, Memory, Storage, AppError, NativeCrash
 public sealed record LaunchFailure(FailureKind Kind, string Code, string? Component = null)
 {
     static readonly Regex Child = new(@"child exit (\d+)", RegexOptions.CultureInvariant);
+    static readonly Regex SystemExit = new(@"ANDRODOS_APP_SYSTEM_EXIT status=(-?\d+)", RegexOptions.CultureInvariant);
     static readonly Regex Library = new(@"ANDRODOS_BIONIC_CALLER ([\w.+-]+\.so)\+|\blibrary=([\w.+-]+\.so)", RegexOptions.CultureInvariant);
     static readonly Regex Name = new(@"(?:[a-z_][\w$]*\.)+([A-Z][\w$]*)", RegexOptions.CultureInvariant);
     static readonly Regex MissingService = new(@"\.I[A-Z]\w+\.\w+\(.*on a null object reference|null object.*\bI[A-Z]\w+Service", RegexOptions.CultureInvariant);
@@ -26,6 +27,7 @@ public sealed record LaunchFailure(FailureKind Kind, string Code, string? Compon
         FailureKind.AppError => "הייתה שגיאה בקוד של האפליקציה בזמן שרצה.",
         FailureKind.NativeCrash => Component is null ? "רכיב פנימי קרס בזמן שהאפליקציה רצה." : $"רכיב פנימי של האפליקציה קרס ({Component}).",
         FailureKind.NativeAbort => Component is null ? "רכיב פנימי של האפליקציה זיהה תקלה ועצר אותה." : $"רכיב פנימי של האפליקציה ({Component}) זיהה תקלה ועצר אותה.",
+        FailureKind.ClosedItself => "האפליקציה סגרה את עצמה בלי לומר למה. אפליקציות מסוימות, למשל של בנקים, עושות זאת במכשיר שהן לא מכירות.",
         FailureKind.NotStarted => "AndroDos לא הצליח להפעיל את האפליקציה.",
         _ => "הסיבה לא נרשמה ביומן.",
     };
@@ -52,6 +54,8 @@ public sealed record LaunchFailure(FailureKind Kind, string Code, string? Compon
         if (child == 134) return new(FailureKind.NativeAbort, "ABORT", library);
         if (child is >= 0xC0000000 or (> 128 and < 160)) return new(FailureKind.NativeCrash, child < 160 ? "SIGNAL-" + (child - 128) : $"NATIVE-{child:X8}", library);
         if (summary is not null) return new(FailureKind.NativeCrash, "NATIVE", library);
+        // System.exit with an error status, and no exception in the log.
+        if (SystemExit.Matches(text).LastOrDefault() is { } exit) return new(FailureKind.ClosedItself, "SELF-EXIT-" + exit.Groups[1].Value);
         if (child is null && !text.Contains(LaunchOutcomes.FirstFrameLine, StringComparison.Ordinal)) return new(FailureKind.NotStarted, "START");
         return new(FailureKind.Unknown, "EXIT-" + (child ?? unchecked((uint)exitCode)));
     }

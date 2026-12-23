@@ -516,6 +516,8 @@ def webview_checks(record, number, runtime_version, failures):
     check(first(files, 'js_default') == 'focus=false', 'Android\'s own dialog did not open: %r' % first(files, 'js_default'))
     check(first(files, 'js_before_unload') == 'asked url=%s main=true' % page and first(files, 'js_end') == 'left=about:blank',
           'leaving a page that asks: %r %r' % (first(files, 'js_before_unload'), first(files, 'js_end')))
+    # Another activity over the page destroys its activity's window; the page itself stays, and is in the new one.
+    check(first(files, 'covered_page') == '"kept true visible" shown=true', 'the page after another activity covered it: %r' % first(files, 'covered_page'))
     during, after = record.get('dialog_over_page') or [[], []]
     check(any(a.get('middle') == 0 and a.get('corner') and b.get('middle') == 1 for a, b in zip(during, after)), 'the dialog over the page: %r %r' % (during, after))
     check('hidden_called' not in files, 'a method without @JavascriptInterface was callable')

@@ -3083,25 +3083,34 @@
   {
    "id": "tzdata",
    "name": "IANA time zone data",
-   "version": "android-16.0.0_r1",
-   "spdx": "LicenseRef-IANA-tzdata-public-domain",
+   "version": "2025b (android-16.0.0_r4), and android-16.0.0_r1 in the framework",
+   "spdx": "LicenseRef-IANA-tzdata-public-domain AND Apache-2.0",
    "products": [
     "engine"
    ],
-   "where": "framework/framework.jar, runtime/icu/icudt76l.dat",
+   "where": "runtime/etc/tz (unchanged), framework/framework.jar, runtime/icu/icudt76l.dat",
    "files": [
+    "runtime/etc/tz/*",
     "framework/framework.jar",
     "runtime/icu/icudt76l.dat"
    ],
    "source": [
+    "https://android.googlesource.com/platform/system/timezone/+/eb1eda717eca4335d9f15109a86efe91fcb78c13",
     "https://android.googlesource.com/platform/system/timezone/+/3584420250d8375c82809f0c20782844bedd3629",
     "https://www.iana.org/time-zones"
    ],
-   "covers": [],
-   "notes": [
-    "The time zone database is in the public domain."
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/system/timezone",
+     "revision": "eb1eda717eca4335d9f15109a86efe91fcb78c13"
+    }
    ],
-   "texts": []
+   "notes": [
+    "The time zone database (tzdata) is in the public domain. tzlookup.xml and telephonylookup.xml, which say what zones each country and network uses, are part of Android (Apache-2.0)."
+   ],
+   "texts": [
+    "apache-2.0"
+   ]
   },
   {
    "id": "ukey2",

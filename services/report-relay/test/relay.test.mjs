@@ -45,6 +45,21 @@ test("the issue body quotes user text and neutralises mentions", () => {
   assert.ok(!/\n@someone/.test(body));
 });
 
+test("a form whose names have no quotes (managers before 0.2.0-beta.11) is read, byte for byte", async () => {
+  const file = new Uint8Array(3000); for (let i = 0; i < file.length; i++) file[i] = i % 256; file.set(zip.subarray(0, 4));
+  const head = Buffer.from("--b-1\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: form-data; name=meta\r\n\r\n" + JSON.stringify({ ...meta, note: "שלום" }) +
+    "\r\n--b-1\r\nContent-Disposition: form-data; name=report; filename=report.zip; filename*=utf-8''report.zip\r\n\r\n", "utf-8");
+  const body = Buffer.concat([head, file, Buffer.from("\r\n--b-1--\r\n")]);
+  const e = env({ MAX_REPORT_BYTES: "10000" });
+  const send = (b) => worker.fetch(new Request("https://relay.example/v1/report", { method: "POST", body: b,
+    headers: { "content-type": 'multipart/form-data; boundary="b-1"', "content-length": String(b.length) } }), e.value);
+  const response = await send(body);
+  assert.equal(response.status, 201, await response.clone().text());
+  assert.deepEqual([...[...e.store.values()][0]], [...file]);
+  assert.ok(e.issues[0].body.body.includes("שלום"));
+  assert.equal((await send(Buffer.from("not a form"))).status, 400);
+});
+
 test("a valid report is stored and opens one issue", async () => {
   const e = env();
   const response = await worker.fetch(post(form()), e.value);

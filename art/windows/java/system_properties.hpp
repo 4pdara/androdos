@@ -11,6 +11,7 @@
 // property.
 #pragma once
 #include <cstddef>
+#include "device_time_zone.hpp"
 
 namespace androdos {
 struct SystemProperty {const char* name;const char* value;};
@@ -24,11 +25,13 @@ inline constexpr SystemProperty kSystemProperties[]={
     {"ro.product.cpu.abilist","x86_64"},
     {"ro.product.cpu.abilist64","x86_64"},
     {"ro.product.cpu.abilist32",""},
-    {"ro.hardware","androdos"}
+    {"ro.hardware","androdos"},
+    {"persist.sys.timezone","windows"}  // Windows' time zone (device_time_zone.cpp)
 };
 // The app's code is arm64-v8a, translated (guest_arm64.hpp): that is the ABI it sees.
 inline const char* system_property_value(const SystemProperty& p,bool arm64) {
     const char* v=p.value;
+    if(v[0]=='w')return device_time_zone();
     return arm64 && v[0]=='x' && v[1]=='8' && v[2]=='6'?"arm64-v8a":v;
 }
 inline constexpr std::size_t kSystemPropertyCount=sizeof(kSystemProperties)/sizeof(kSystemProperties[0]);

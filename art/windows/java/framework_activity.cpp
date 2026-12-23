@@ -27,7 +27,8 @@ void print_string(JNIEnv* env,const char* label,jobject value) {
 }
 bool failed(JNIEnv* env,int line) {
     std::fprintf(stderr,"ANDRODOS_ACTIVITY_FAILURE_LINE=%d\n",line);std::fflush(stderr);
-    if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+    // As RuntimeInit names an exception that ends an app.
+    if(env->ExceptionCheck()){std::fprintf(stderr,"FATAL EXCEPTION: main\n");std::fflush(stderr);env->ExceptionDescribe();env->ExceptionClear();}
     return true;
 }
 void report(JNIEnv* env,jclass launcher) {

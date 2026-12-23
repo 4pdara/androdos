@@ -1,0 +1,39 @@
+{
+ "schema": 1,
+ "purpose": "Android's original time zone data (system/timezone output_data, IANA 2025b, format 9.1): what libcore, ICU's TimeZone and bionic read at ANDROID_TZDATA_ROOT/etc/tz. Without it every zone is GMT. A source snapshot is not runtime proof.",
+ "archives": [],
+ "files": [
+  {
+   "project": "platform/system/timezone",
+   "commit": "eb1eda717eca4335d9f15109a86efe91fcb78c13",
+   "file": "output_data/iana/tzdata",
+   "destination": "system/timezone/output_data/iana/tzdata",
+   "bytes": 408757,
+   "sha256": "1c537580b23504a31eef95ba9c720b6d52305c6ec48236c8224a0aafb67fc955"
+  },
+  {
+   "project": "platform/system/timezone",
+   "commit": "eb1eda717eca4335d9f15109a86efe91fcb78c13",
+   "file": "output_data/android/tzlookup.xml",
+   "destination": "system/timezone/output_data/android/tzlookup.xml",
+   "bytes": 36850,
+   "sha256": "cca2829898002452246218a53ae7ff062d5cc80ce6b3db85dd0a763284aec440"
+  },
+  {
+   "project": "platform/system/timezone",
+   "commit": "eb1eda717eca4335d9f15109a86efe91fcb78c13",
+   "file": "output_data/android/telephonylookup.xml",
+   "destination": "system/timezone/output_data/android/telephonylookup.xml",
+   "bytes": 18646,
+   "sha256": "4a0fd3094ffb18e0e2af217a03c6292f12e3858d7bf41c70ca611636564c2b5c"
+  },
+  {
+   "project": "platform/system/timezone",
+   "commit": "eb1eda717eca4335d9f15109a86efe91fcb78c13",
+   "file": "output_data/iana/NOTICE",
+   "destination": "system/timezone/output_data/iana/NOTICE",
+   "bytes": 243,
+   "sha256": "baeffa28c50efd6c1c25877009de318b0d3b53b117cad703a4dfcfb155952f21"
+  }
+ ]
+}

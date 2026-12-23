@@ -355,8 +355,46 @@ public final class WebViewActivity extends Activity {
             record("js_end", how);
             root.removeView(decoder);
             decoder.destroy();
-            writeFile("done.txt", "done");
+            // Another activity over the page, then back: the page is the same one, and still runs.
+            web.evaluateJavascript("window.kept='kept';window.ticks=0;setInterval(function(){ticks++},100);kept", new ValueCallback<String>() {
+                @Override public void onReceiveValue(String value) {
+                    covering = true;
+                    startActivity(new android.content.Intent(WebViewActivity.this, CoverActivity.class));
+                }
+            });
+            main.postDelayed(new Runnable() {
+                @Override public void run() {
+                    writeFile("done.txt", "done");
+                }
+            }, 20000);
         }
+    }
+
+    private boolean covering, stopped;
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        stopped = true;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!covering || !stopped) {
+            return;
+        }
+        covering = false;
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                web.evaluateJavascript("window.kept+' '+(ticks>20)+' '+document.visibilityState", new ValueCallback<String>() {
+                    @Override public void onReceiveValue(String value) {
+                        record("covered_page", value + " shown=" + web.isShown());
+                        writeFile("done.txt", "done");
+                    }
+                });
+            }
+        }, 2000);
     }
 
     private void finishRun() {
