@@ -72,6 +72,7 @@ public partial class AppDetailsView : UserControl
             currentPaths = paths;
 
             AppNameTitle.Text = app.DisplayName;
+            AutomationProperties.SetName(CopyNameButton, app.DisplayName);
             var status = CompatibilityText.StatusOf(compatibility);
             StatusBadge.Kind = CompatibilityText.PillOf(status);
             StatusBadge.CustomText = CompatibilityText.Label(compatibility);
@@ -501,21 +502,15 @@ public partial class AppDetailsView : UserControl
         if (currentApp is not null) ClearDataRequested?.Invoke(currentApp);
     }
 
-    private void CopySignerHash_Click(object sender, RoutedEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(SignerShaText.Text))
-        {
-            Clipboard.SetText(SignerShaText.Text);
-            StatusMessage?.Invoke(Strings.SignerCopied);
-        }
-    }
+    private void CopyName_Click(object sender, RoutedEventArgs e) => Copy(AppNameTitle.Text, Strings.AppNameCopied);
+    private void CopySignerHash_Click(object sender, RoutedEventArgs e) => Copy(SignerShaText.Text, Strings.SignerCopied);
+    private void CopyApkHash_Click(object sender, RoutedEventArgs e) => Copy(ApkShaText.Text, Strings.ApkDigestCopied);
 
-    private void CopyApkHash_Click(object sender, RoutedEventArgs e)
+    private void Copy(string text, string done)
     {
-        if (!string.IsNullOrWhiteSpace(ApkShaText.Text))
-        {
-            Clipboard.SetText(ApkShaText.Text);
-            StatusMessage?.Invoke(Strings.ApkDigestCopied);
-        }
+        if (string.IsNullOrWhiteSpace(text)) return;
+        try { Clipboard.SetText(text); }
+        catch (System.Runtime.InteropServices.ExternalException) { StatusMessage?.Invoke(Strings.NotCopied); return; }  // another program holds the clipboard
+        StatusMessage?.Invoke(done);
     }
 }

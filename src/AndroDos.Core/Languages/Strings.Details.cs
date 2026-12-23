@@ -334,6 +334,15 @@ public static partial class Strings
         $"לא ניתן לפתוח את תיקיית הנתונים: {reason}",
         $"The data folder could not be opened: {reason}",
         $"Impossible d’ouvrir le dossier de données : {reason}");
+    public static string CopyAppName => T("העתקת שם האפליקציה", "Copy the app’s name", "Copier le nom de l’application");
+    public static string AppNameCopied => T(
+        "שם האפליקציה הועתק ללוח.",
+        "The app’s name was copied to the clipboard.",
+        "Le nom de l’application est copié dans le Presse-papiers.");
+    public static string NotCopied => T(
+        "לא הצלחנו להעתיק, כי תוכנה אחרת משתמשת בלוח. נסו שוב.",
+        "Nothing was copied, because another program is using the clipboard. Try again.",
+        "Rien n’a été copié : un autre programme utilise le Presse-papiers. Réessayez.");
     public static string SignerCopied => T(
         "טביעת האצבע של החותם הועתקה ללוח.",
         "The signer’s fingerprint was copied to the clipboard.",
