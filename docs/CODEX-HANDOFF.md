@@ -34,8 +34,9 @@
 - **Third full gate 51268842965** (d69be59): the MediaPlayer reports passed on both hosts, the third
   in a row. One job failed, the ARM app matrix on windows-2025, by a fault of the test and not of the
   product: Open Surge's key press had no length (docs/ARM-TRANSLATION.md, "Status"). Its earlier
-  passes showed only the menu. Fixed in the test (the key is held, the shares are higher); the ARM
-  matrix runs again on that same build.
+  passes showed only the menu. Fixed in the test (the key is held, the shares are higher); on that
+  same build the ARM matrix then passed on both hosts, all seven apps, CPU and GPU (51284754875; its
+  "windows" jobs stop at the owner bundle, which a run without resource_probe cannot assemble).
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 

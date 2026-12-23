@@ -7,7 +7,9 @@ Surge that pass proved only its menu: the test's key press had no length, the
 game looks at the keys once a frame and missed it, and the menu's moving
 background counted as the change the step asked for. In the next full gate
 (51268842965) the game did start on windows-2025, and the pause was missed. The
-key is now held for 0.4 s, and the steps ask for 40% and 15% of the picture. The
+key is now held for 0.4 s, and the steps ask for 40% and 15% of the picture. With
+that, on the build of 51268842965, all seven apps passed on both hosts, CPU and
+GPU (run 51284754875), and the pictures show the level and the pause menu. The
 pictures of the other six apps were looked at on both hosts: each did what its
 row below says. Of all 11 ARM apps tried in run 51251449856: Hoop Draw also
 passed; MuPDF failed its GPU pass on windows-2025; Flauth opens no window and Helio stays
