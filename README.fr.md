@@ -12,7 +12,7 @@ AndroDos exécute des applications Android (fichiers APK) directement sous Windo
 2. Windows affiche un avertissement SmartScreen, car il n’y a pas encore de certificat commercial de signature : choisissez « Informations complémentaires », puis « Exécuter quand même ».
 3. Ouvrez AndroDos depuis le menu Démarrer, puis faites glisser un fichier APK ou un lot (.apkm, .apks, .xapk) dans la fenêtre.
 
-À partir de la version bêta 12, AndroDos est en français, en anglais et en hébreu. La langue est celle de Windows, jusqu’à ce que vous en choisissiez une autre dans les paramètres.
+À partir de la version bêta 11, AndroDos est en français, en anglais et en hébreu. La langue est celle de Windows, jusqu’à ce que vous en choisissiez une autre dans les paramètres.
 
 La désinstallation d’AndroDos supprime aussi le moteur et conserve les données des applications.
 

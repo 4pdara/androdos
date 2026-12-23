@@ -150,7 +150,7 @@ public static class Ed25519
 /// <summary>What the signed manifest offers.</summary>
 public sealed record UpdateOffer(string Version, string Published, string Notes, string FileName, long Bytes, string Sha256)
 {
-    /// <summary>The notes in English and French: in manifests from beta 12 on.</summary>
+    /// <summary>The notes in English and French: in manifests from beta 11 on.</summary>
     public string? EnglishNotes { get; init; }
     public string? FrenchNotes { get; init; }
 

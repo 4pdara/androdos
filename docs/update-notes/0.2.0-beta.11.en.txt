@@ -6,3 +6,5 @@
 • Sending a problem report from the program works again
 • Removing an app always deletes all of its data, even if a file was in use during the removal
 • Every window has a “Back” button in its title bar, and a two-finger swipe on the touchpad goes back and forward, also in web pages (in English: right goes back, left goes forward; in Hebrew the other way round)
+• The program and its Setup are also in English and French. The language is that of Windows, and you can change it in the settings
+• Each app is kept on the computer once instead of twice. The extra copy is removed when you open the app
