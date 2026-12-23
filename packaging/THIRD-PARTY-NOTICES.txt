@@ -539,7 +539,7 @@ Licence:   Apache-2.0 (SPDX)
 Part of:   AndroDos Engine
 Where:     framework/framework.jar, runtime/AndroDosFrameworkResources.dll,
            runtime/libsoundpool.so, runtime/libaudioeffect_jni.so, runtime/system/etc/*.xml,
-           runtime/libpdfclient.so
+           runtime/libpdfclient.so, runtime/media/audio (Android's own sounds, unchanged)
 Source:    https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827
 
 Copyright lines:

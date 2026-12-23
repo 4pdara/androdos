@@ -479,6 +479,9 @@ jobs:
       - name: Verify Android's original time zone data
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/framework-native-sources.py --profile tzdata --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-tzdata
+      - name: Verify Android's original alarm, ringtone and notification sounds
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/framework-native-sources.py --profile sounds --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-sounds
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         with:
@@ -613,6 +616,10 @@ jobs:
           if [ -d artifacts/windows-framework-tzdata ]; then
             mkdir -p artifacts/windows-java-native/runtime/etc/tz
             (cd artifacts/windows-framework-tzdata/source/system/timezone/output_data && cp iana/tzdata android/tzlookup.xml android/telephonylookup.xml "$GITHUB_WORKSPACE/artifacts/windows-java-native/runtime/etc/tz/")
+          fi
+          if [ -d artifacts/windows-framework-sounds ]; then
+            mkdir -p artifacts/windows-java-native/runtime/media
+            cp -r artifacts/windows-framework-sounds/source/media/audio artifacts/windows-java-native/runtime/media/
           fi
           if [ -d artifacts/windows-framework-cacerts ]; then
             mkdir -p artifacts/windows-java-native/runtime/etc/security/cacerts
@@ -804,6 +811,7 @@ jobs:
             artifacts/windows-java-native/runtime/icu/*.dat
             artifacts/windows-java-native/runtime/etc/security/cacerts/*
             artifacts/windows-java-native/runtime/etc/tz/*
+            artifacts/windows-java-native/runtime/media/audio/**
             artifacts/windows-vm-java/java-build-report.json
             artifacts/windows-vm-runtime/*.json
             artifacts/windows-vm-runtime/*.log

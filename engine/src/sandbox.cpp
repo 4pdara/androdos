@@ -1323,6 +1323,29 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
             stage(item.path(), target, "CA certificate", 64 * 1024);
         }
     }
+    // Android's alarm, ringtone, notification and camera sounds (frameworks/base
+    // data/sounds, pinned by sounds-inputs.lock.json), where a device has them:
+    // /system/media/audio (SOUNDS-HOST.md). Plain names, read-only for the app.
+    if (fs::is_directory(source / L"media/audio")) {
+        for (const auto& directory : {runtime / L"system", runtime / L"system/media", runtime / L"system/media/audio"}) {
+            fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
+        }
+        size_t count = 0;
+        for (const auto* kind : {L"alarms", L"ringtones", L"notifications", L"ui"}) {
+            const auto from = source / L"media/audio" / kind, to = runtime / L"system/media/audio" / kind;
+            if (!fs::is_directory(from)) continue;
+            fs::create_directories(to); set_acl(to, user, {app}, false, true);
+            for (const auto& item : fs::directory_iterator(from)) {
+                const auto name = item.path().filename().wstring();
+                const bool form = name.size() > 4 && name.size() <= 64 && name.ends_with(L".ogg") &&
+                    std::all_of(name.begin(), name.end() - 4, [](wchar_t c) {
+                        return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || c == L'_'; });
+                if (!form || !item.is_regular_file() || item.is_symlink() || ++count > 64)
+                    throw std::runtime_error("Unexpected system sound entry");
+                stage(item.path(), to / name, "system sound", 1024 * 1024);
+            }
+        }
+    }
     // A5 GPU path (art/framework/GPU-HOST.md): ANGLE's libEGL and libGLESv2,
     // built from the pinned Chromium source, beside the resource provider that
     // loads them (only with ANDRODOS_GPU). They load D3D11/DXGI from System32.
