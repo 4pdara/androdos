@@ -650,16 +650,23 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         with:
           path: artifacts/arm64-translator-cache
-          key: arm64-translator-originals-${{ hashFiles('art/windows/arm/dynarmic.lock.json') }}
+          key: arm64-translator-originals-${{ hashFiles('art/windows/arm/*.lock.json') }}
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch'
         id: arm64-translator
         with:
           path: artifacts/windows-bionic/arm64/translator
-          key: arm64-translator-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/arm/**', 'scripts/arm64-translator-build.py') }}
+          key: arm64-translator-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/arm/**', 'tests/arm64/**', 'scripts/arm64-translator-build.py', 'scripts/arm64-instruction-tests.py') }}
       - name: Build the ARM translator AndroDosArm.dll from the pinned dynarmic
         if: github.event_name == 'workflow_dispatch' && steps.arm64-translator.outputs.cache-hit != 'true'
         run: python3 scripts/arm64-translator-build.py --cache artifacts/arm64-translator-cache --work artifacts/arm64-translator-work --output artifacts/windows-bionic/arm64/translator --jobs 3
+      # The cache is saved only when the job passes, so a translator from the cache passed these.
+      - name: Run AOSP's arm64 instruction tests through the same translator
+        if: github.event_name == 'workflow_dispatch' && steps.arm64-translator.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          python3 scripts/arm64-translator-build.py --linux --cache artifacts/arm64-translator-cache --work artifacts/arm64-translator-linux-work --output artifacts/arm64-translator-linux --jobs 3
+          python3 scripts/arm64-instruction-tests.py --translator artifacts/arm64-translator-linux --cache artifacts/arm64-translator-cache --work artifacts/arm64-instruction-tests-work --output artifacts/windows-bionic/arm64/translator --jobs 3
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}

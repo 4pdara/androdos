@@ -3679,6 +3679,10 @@
   {
    "file": "art/framework/app-arm64.lock.json",
    "reason": "Apps that only CI installs"
+  },
+  {
+   "file": "art/windows/arm/instruction-tests.lock.json",
+   "reason": "Instruction tests that only CI builds"
   }
  ],
  "texts": [
