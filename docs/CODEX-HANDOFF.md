@@ -29,7 +29,7 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   windows.yml shows every screen in the three languages; the engine and host parts need the full gate.
 - **Gate 51367308583** (775fc3a) failed once on windows-2025, "Restored state not shown"; the pictures show why: the
   part of the window past the runner's small screen was left white by the first paint. Fixed in the engine
-  (WINDOW-HOST.md, "A window that reaches past the screen"); the test is as it was. The next full gate carries it.
+  (WINDOW-HOST.md, "A window that reaches past the screen"); the test is as it was. Gate 51386475921 (36cdfcc) must prove it.
 - **Marks are sent by themselves** (owner, 23 December: every mark, "works", "partial" and "broken", without a click
   each): `AndroDos.Core/MarkReports.cs`, `MainWindow.Marks.cs`. The first mark asks once (law and policy: a new use
   needs consent); after a yes every mark goes 4 seconds after it was made, and what could not go waits. No queue: what is
