@@ -82,16 +82,43 @@ final class HostBroadcasts {
             }
             HostLog.record("broadcast.register " + filter.countActions() + " actions");
         }
-        // The one sticky broadcast is the network's state (no battery state is
-        // published): a registration returns it, and its receiver gets it.
-        if (filter == null || !filter.hasAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION)) {
-            return null;
+        // Sticky broadcasts: a registration returns the first that matches, and
+        // its receiver gets each of them, as ActivityManagerService does.
+        Intent first = null;
+        for (int i = 0; filter != null && i < filter.countActions(); i++) {
+            Intent state = sticky(filter.getAction(i));
+            if (state == null) {
+                continue;
+            }
+            if (first == null) {
+                first = state;
+            }
+            if (receiver != null) {
+                toReceivers(java.util.Collections.singletonList(receiver), state, true);
+            }
         }
-        Intent state = HostConnectivityManager.state();
-        if (receiver != null) {
-            toReceivers(java.util.Collections.singletonList(receiver), state, true);
+        return first;
+    }
+
+    /** What the system's sticky broadcast of an action says now, or null: a device without one of it (no headset, no dock) has none. */
+    private static Intent sticky(String action) {
+        switch (action == null ? "" : action) {
+            case android.net.ConnectivityManager.CONNECTIVITY_ACTION:
+                return HostConnectivityManager.state();
+            case Intent.ACTION_BATTERY_CHANGED:
+                return HostBattery.state();
+            case android.net.wifi.WifiManager.WIFI_STATE_CHANGED_ACTION:
+                return HostWifiManager.wifiState();
+            case android.net.wifi.WifiManager.NETWORK_STATE_CHANGED_ACTION:
+                return HostWifiManager.networkState();
+            case android.media.AudioManager.RINGER_MODE_CHANGED_ACTION:
+                return new Intent(action).putExtra(android.media.AudioManager.EXTRA_RINGER_MODE, HostAudioService.ringer());
+            case android.media.AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED:
+                return new Intent(action).putExtra(android.media.AudioManager.EXTRA_SCO_AUDIO_STATE,
+                        android.media.AudioManager.SCO_AUDIO_STATE_DISCONNECTED);
+            default:
+                return null;
         }
-        return state;
     }
 
     /** The system's sticky broadcast, changed: to the run-time receivers alone, as Android sends this one since 7. */

@@ -140,4 +140,15 @@ final class HostPowerManager extends IPowerManager.Default {
     public boolean isLowPowerStandbyEnabled() {
         return false;
     }
+
+    /** What PowerManager.isInteractive and isScreenOn ask. */
+    @Override
+    public boolean isDisplayInteractive(int displayId) {
+        return true;
+    }
+
+    @Override
+    public boolean areAutoPowerSaveModesEnabled() {
+        return false;
+    }
 }

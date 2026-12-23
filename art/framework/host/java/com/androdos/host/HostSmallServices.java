@@ -8,11 +8,18 @@ import android.hardware.ISensorPrivacyManager;
 import android.hardware.SensorPrivacyManager;
 import android.hardware.usb.IUsbManager;
 import android.hardware.usb.UsbDevice;
+import android.content.pm.verify.domain.DomainVerificationInfo;
+import android.content.pm.verify.domain.DomainVerificationUserState;
+import android.content.pm.verify.domain.IDomainVerificationManager;
+import android.media.IMediaCommunicationService;
+import android.media.MediaParceledListSlice;
 import android.media.metrics.IMediaMetricsManager;
 import android.os.Binder;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.DropBoxManager;
 import android.os.IBinder;
+import android.os.IDeviceIdentifiersPolicyService;
 import android.os.ParcelFileDescriptor;
 import android.os.UserHandle;
 
@@ -22,6 +29,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Services that every device publishes and that have little to say here: an
@@ -39,6 +47,10 @@ final class HostSmallServices {
         HostServiceManager.register("media_metrics", new MediaMetrics().asBinder());
         HostServiceManager.register("usb", new Usb().asBinder());
         HostServiceManager.register("sensor_privacy", new SensorPrivacy().asBinder());
+        HostServiceManager.register(HostTelephonyRegistry.SERVICE, new HostTelephonyRegistry().asBinder());
+        HostServiceManager.register("device_identifiers", new DeviceIdentifiers().asBinder());
+        HostServiceManager.register("media_communication", new MediaCommunication().asBinder());
+        HostServiceManager.register("domain_verification", new DomainVerification().asBinder());
     }
 
     private static SecurityException denied(String permission) {
@@ -230,6 +242,94 @@ final class HostSmallServices {
         @Override
         public List<String> getCameraPrivacyAllowlist() {
             return Collections.emptyList();
+        }
+    }
+
+    /** Build.getSerial: identifiers of the device are for its owner's and the carrier's apps, as since Android 10. */
+    private static final class DeviceIdentifiers extends IDeviceIdentifiersPolicyService.Default {
+        private final Binder binder = new Binder("android.os.IDeviceIdentifiersPolicyService");
+
+        DeviceIdentifiers() {
+            binder.attachInterface(this, "android.os.IDeviceIdentifiersPolicyService");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        @Override
+        public String getSerial() {
+            return getSerialForPackage(null, null);
+        }
+
+        @Override
+        public String getSerialForPackage(String callingPackage, String callingFeatureId) {
+            android.content.pm.ApplicationInfo app = HostActivityLauncher.applicationInfo();
+            if (app != null && app.targetSdkVersion < Build.VERSION_CODES.Q
+                    && HostPermissions.holds(android.Manifest.permission.READ_PHONE_STATE, app.uid)) {
+                return Build.UNKNOWN;
+            }
+            throw new SecurityException("getSerial: The user " + android.os.Process.myUid()
+                    + " does not meet the requirements to access device identifiers.");
+        }
+    }
+
+    /** Media2 sessions of other apps: none. */
+    private static final class MediaCommunication extends IMediaCommunicationService.Default {
+        private final Binder binder = new Binder("android.media.IMediaCommunicationService");
+
+        MediaCommunication() {
+            binder.attachInterface(this, "android.media.IMediaCommunicationService");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        @Override
+        public MediaParceledListSlice getSession2Tokens(int user) {
+            return MediaParceledListSlice.emptyList();
+        }
+    }
+
+    /**
+     * No link is verified to belong to an app: links open in the Windows
+     * user's browser ({@link HostDesktop}). An app asks for its own state only.
+     */
+    private static final class DomainVerification extends IDomainVerificationManager.Default {
+        private final Binder binder = new Binder("android.content.pm.verify.domain.IDomainVerificationManager");
+
+        DomainVerification() {
+            binder.attachInterface(this, "android.content.pm.verify.domain.IDomainVerificationManager");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        @Override
+        public DomainVerificationUserState getDomainVerificationUserState(String packageName, int user) {
+            HostPackageManager packages = HostActivityLauncher.packages();
+            Map<String, Integer> hosts = packages == null ? null : packages.webHosts(packageName);
+            if (hosts == null) {
+                // DomainVerificationManager.ERROR_NAME_NOT_FOUND
+                throw new android.os.ServiceSpecificException(1, packageName);
+            }
+            return hosts.isEmpty() ? null : new DomainVerificationUserState(java.util.UUID.nameUUIDFromBytes(packageName.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                    packageName, UserHandle.of(user), true, hosts);
+        }
+
+        @Override
+        public DomainVerificationInfo getDomainVerificationInfo(String packageName) {
+            throw denied("android.permission.DOMAIN_VERIFICATION_AGENT");
+        }
+
+        @Override
+        public List<String> queryValidVerificationPackageNames() {
+            throw denied("android.permission.DOMAIN_VERIFICATION_AGENT");
         }
     }
 }

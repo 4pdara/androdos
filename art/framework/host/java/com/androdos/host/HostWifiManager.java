@@ -168,4 +168,29 @@ final class HostWifiManager extends IWifiManager.Default {
             multicastLocks.remove(lock);
         }
     }
+
+    // What ConnectivityService's and WifiService's sticky broadcasts say (HostBroadcasts).
+
+    static android.content.Intent wifiState() {
+        return new android.content.Intent(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                .putExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_ENABLED)
+                .putExtra(WifiManager.EXTRA_PREVIOUS_WIFI_STATE, WifiManager.WIFI_STATE_ENABLED);
+    }
+
+    static android.content.Intent networkState() {
+        return new android.content.Intent(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+                .putExtra(WifiManager.EXTRA_NETWORK_INFO, HostNetwork.now().info());
+    }
+
+    // Lists a device answers empty, never null.
+
+    @Override
+    public com.android.wifi.x.com.android.modules.utils.ParceledListSlice<android.net.wifi.WifiNetworkSuggestion> getNetworkSuggestions(String packageName) {
+        return com.android.wifi.x.com.android.modules.utils.ParceledListSlice.emptyList();
+    }
+
+    @Override
+    public com.android.wifi.x.com.android.modules.utils.ParceledListSlice<android.net.wifi.hotspot2.PasspointConfiguration> getPasspointConfigurations(String packageName) {
+        return com.android.wifi.x.com.android.modules.utils.ParceledListSlice.emptyList();
+    }
 }
