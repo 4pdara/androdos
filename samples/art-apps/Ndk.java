@@ -6,19 +6,21 @@ import android.hardware.HardwareBuffer;
 import android.os.SharedMemory;
 import android.system.ErrnoException;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 /** The NDK's system libraries, called from native code (jni/ndk.c). */
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
-        "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture"};
+        "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
+        "media_audio", "media_images", "media_video"};
 
     private Ndk() {
     }
 
     /** null when right, else what was wrong. */
-    static String run(String name) {
+    static String run(String name, File cache) {
         System.loadLibrary("ndk");
         switch (name) {
             case "trace":
@@ -48,6 +50,14 @@ final class Ndk {
                 String error = texture(texture);
                 texture.release();
                 return error;
+            case "media_format":
+                return format();
+            case "media_audio":
+                return audio();
+            case "media_images":
+                return images();
+            case "media_video":
+                return video(cache.getPath() + "/ndk.webm");
             default:
                 return "no check " + name;
         }
@@ -87,4 +97,12 @@ final class Ndk {
     private static native String image(Bitmap bitmap);
 
     private static native String texture(SurfaceTexture texture);
+
+    private static native String format();
+
+    private static native String audio();
+
+    private static native String images();
+
+    private static native String video(String path);
 }

@@ -896,6 +896,11 @@ ANativeWindow* AndroDosWindowOfQueue(void* queue) {
     auto* window=new AppWindow(window_bridge(),queue);window->incStrong(nullptr);
     line("ANDRODOS_APP_GL_WINDOW=%d from-queue",window->id());return window;
 }
+void* AndroDosQueueOfWindow(ANativeWindow* window) {
+    const auto* bridge=window_bridge();auto* w=app_window(window);return bridge && w?bridge->retain(w->queue()):nullptr;
+}
+void AndroDosAcquireWindow(ANativeWindow* window){ndk_acquire(window);}
+void AndroDosReleaseWindow(ANativeWindow* window){ndk_release(window);}
 jobject AndroDosSurfaceOfWindow(JNIEnv* env,ANativeWindow* window) {
     const auto* bridge=window_bridge();auto* w=app_window(window);return bridge && w?bridge->queue_surface(env,w->queue()):nullptr;
 }

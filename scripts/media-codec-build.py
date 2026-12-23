@@ -666,8 +666,9 @@ def main():
                 directory = 'encoder' if name in ('video_input.cpp', 'encoder_thread.cpp', 'host_encoder.cpp') else 'jni'
                 selected.append({'name': 'media-jni-host/' + name, 'path': HOST / directory / name, 'lang': 'c++',
                                  'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI'], 'includes': [HOST / 'player'] + jni_dirs})
-            selected.append({'name': 'media-jni-host/ndk_host.cpp', 'path': HOST / 'jni/ndk_host.cpp', 'lang': 'c++',
-                             'flags': ['-D__ANDROID__'] + ndk_flags, 'includes': jni_dirs + [src / AV / 'ndk']})
+            for name in ['ndk_host.cpp', 'ndk_media.cpp']:
+                selected.append({'name': 'media-jni-host/' + name, 'path': HOST / 'jni' / name, 'lang': 'c++',
+                                 'flags': ['-D__ANDROID__'] + ndk_flags, 'includes': jni_dirs + [src / AV / 'ndk']})
         else:
             # Linux (milestone 3): the reference tool also plays clips through
             # the original MediaPlayer client and NuPlayer (--play), so it

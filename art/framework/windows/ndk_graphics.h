@@ -9,6 +9,9 @@
 extern "C" __declspec(dllexport) void* AndroDosNdkGraphicsSymbol(const char* name);
 // surface_texture.cpp: ASurfaceTexture_* and ANativeWindow_toSurface.
 void* AndroDosNdkSurfaceSymbol(const char* name);
+// libmediandk.so's: ndk_image_reader.cpp, and mediacodec/jni/ndk_media.cpp for all but images.
+extern "C" __declspec(dllexport) void* AndroDosNdkMediaLibrarySymbol(const char* name);
+void* AndroDosNdkMediaSymbol(const char* name);
 JavaVM* AndroDosResourceJavaVm();  // resource_runtime.cpp
 // A Linux system call on the descriptors of the app's native code: its result
 // or -errno; null without the VM's module.

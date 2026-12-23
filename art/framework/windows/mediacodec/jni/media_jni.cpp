@@ -75,6 +75,11 @@ sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv* env, jobject surfa
     if (!window) return nullptr;
     return sp<HostSurfaceProducer>(new HostSurfaceProducer(bridge, window));
 }
+sp<HostSurfaceProducer> HostSurfaceProducer::FromQueue(void* queue) {
+    std::fprintf(stderr, "ANDRODOS_MEDIA_SURFACE queue=%d\n", queue ? 1 : 0);
+    std::fflush(stderr);
+    return queue ? sp<HostSurfaceProducer>(new HostSurfaceProducer(WindowBridge(), queue)) : nullptr;
+}
 HostSurfaceProducer::~HostSurfaceProducer() {
     static_cast<const AndroDosNativeWindowBridge*>(mBridge)->release(mWindow);
 }
@@ -174,6 +179,7 @@ void MediaHostReady(JavaVM* vm) {
     AndroDosMediaHostInit();
 }
 }  // namespace
+void AndroDosMediaHostReady(JavaVM* vm) { MediaHostReady(vm); }  // ndk_media.cpp
 
 // android_media_SoundPool.cpp's own JNI_OnLoad (renamed by the build). It is
 // defined with jni.h's JNICALL, which in this engine's nativehelper view is

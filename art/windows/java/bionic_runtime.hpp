@@ -62,6 +62,9 @@ int64_t memory_create(uint64_t size);
 int64_t memory_adopt(HANDLE handle,int allowed);
 int64_t memory_size(int fd);
 int memory_protect(int fd,int prot);
+// A new handle to the open file behind a descriptor of the app's native code (the position is
+// shared, as by dup), or null for anything but a file.
+HANDLE file_handle(int fd);
 // A Linux system call made by the engine (the same dispatcher, no signal delivery): the result
 // or -errno. The native Looper (app_native.cpp) makes its epoll, eventfd and descriptor calls so.
 int64_t host_syscall(int64_t nr,int64_t a1=0,int64_t a2=0,int64_t a3=0,int64_t a4=0,int64_t a5=0,int64_t a6=0);

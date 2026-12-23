@@ -3757,6 +3757,11 @@ int64_t memory_size(int fd) {
     LARGE_INTEGER size{};if(!s.file || s.file->memory<0)return -kENOTTY;
     return GetFileSizeEx(s.file->handle,&size)?size.QuadPart:-linux_error(GetLastError());
 }
+HANDLE file_handle(int fd) {
+    const Slot s=slot_of(fd);HANDLE copy=nullptr;
+    if(!s.file || s.file->kind!=Kind::file || s.file->directory || s.file->pipe || s.file->handle==INVALID_HANDLE_VALUE)return nullptr;
+    return DuplicateHandle(GetCurrentProcess(),s.file->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS)?copy:nullptr;
+}
 int memory_protect(int fd,int prot) {
     const Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
     if(!s.file || s.file->memory<0)return -kENOTTY;

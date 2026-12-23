@@ -33,5 +33,10 @@ void AndroDosImageFormatOf(void* context,AndroDosImageFormat*);
 int AndroDosImagePostNv21(JNIEnv*,void* context,const uint8_t* nv21,int width,int height,int64_t time_ns);
 // A JPEG file, for a reader of ImageFormat.JPEG.
 int AndroDosImagePostJpeg(JNIEnv*,void* context,const uint8_t* file,size_t size,int64_t time_ns);
+// A frame (BGRA, premultiplied) in a reader's format; false for a format or a size it cannot have.
+bool AndroDosImageFromBgra(int hal_format,const uint32_t* bgra,int width,int height,std::vector<uint8_t>& out);
+// Where a plane of a reader's picture lies in its bytes; false for a plane it does not have.
+struct AndroDosImagePlaneAt {size_t start,size,row;int pixel;};
+bool AndroDosImagePlane(int hal_format,int width,int height,size_t bytes,int index,AndroDosImagePlaneAt* out);
 // NV21 to Android's YV12: three planes, rows and chroma rows a multiple of 16 bytes.
 void AndroDosNv21ToYv12(const uint8_t* nv21,int width,int height,std::vector<uint8_t>& out);
