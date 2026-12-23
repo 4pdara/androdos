@@ -2794,6 +2794,44 @@
    ]
   },
   {
+   "id": "calendar-provider",
+   "name": "Android's calendar provider and recurrence library",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/boot/CalendarProvider.jar (CalendarProvider2.java with one log line changed, and AndroDos' own class HostedCalendarProvider)",
+   "files": [
+    "runtime/boot/CalendarProvider.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/packages/providers/CalendarProvider/+/77bed8f978646fc416a7d90f9e97485421961641",
+    "https://android.googlesource.com/platform/frameworks/opt/calendar/+/0a8f0578813b86ea2e37dd3ad02723d7eae08301",
+    "https://android.googlesource.com/platform/frameworks/ex/+/06933c05c643430497ea48c713db04c0feb70d2e"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/packages/providers/CalendarProvider",
+     "revision": "77bed8f978646fc416a7d90f9e97485421961641"
+    },
+    {
+     "source": "android.googlesource.com/platform/frameworks/opt/calendar",
+     "revision": "0a8f0578813b86ea2e37dd3ad02723d7eae08301"
+    },
+    {
+     "source": "android.googlesource.com/platform/frameworks/ex",
+     "revision": "06933c05c643430497ea48c713db04c0feb70d2e"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "apache-2.0"
+   ]
+  },
+  {
    "id": "brotli",
    "name": "Brotli decoder",
    "version": "android-16.0.0_r1",
