@@ -1,5 +1,13 @@
 # AndroDos — handoff to Codex
 
+## Where it stands (24 December 2026, 01:20 Israel)
+
+- **Beta 12:** full gate 51431738767 green on both hosts (Bluetooth, classic too, against the simulated device); merged to main (dde5bc9). Setup with 40
+  minutes of stability: run 51460534238. **Next:** `pin_windows` values into windows.yml on main, windows.yml on main, identity in pictures, pins in
+  release-alpha.yml, docs-only commit, publish, then see that the job `offer` signed and opened the update (its first real run).
+- **Beta 13:** full gate 51460369613 at e8ec5d3; the program: 51458757401 at cddb654. The runs before it (51451559059 at 13b3a72, 51459275556) are not its evidence.
+- **Store:** APKPure's and APKMirror's sites are written by a helper; merge, windows.yml, then a beta.
+
 ## 23 December 2026, evening: beta 12 (engine 0.2.0.11), being tested on Windows
 
 Asked for by the owner on 23 December, written by three agents, joined on the branch; checked on Linux and partly under
