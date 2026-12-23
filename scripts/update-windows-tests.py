@@ -99,7 +99,7 @@ def main():
     for name in ('good', 'other'):
         keys[name] = work / (name + '.pem')
         subprocess.run([owner.openssl(), 'genpkey', '-algorithm', 'ED25519', '-out', str(keys[name])], check=True, capture_output=True)
-    payload = owner.build(OFFERED, '2026-12-22', 'בדיקת עדכון', setup)
+    payload = owner.build(OFFERED, '2026-12-22', 'בדיקת עדכון', setup, 'Update test', 'Essai de mise à jour')
     sound = setup.read_bytes()
     changed = bytearray(sound)
     changed[len(changed) // 2] ^= 1
@@ -139,7 +139,8 @@ def main():
     def open_manager(automatic, seen=None):
         shutil.rmtree(root, ignore_errors=True)
         root.mkdir()
-        (root / 'desktop-ui.json').write_text(json.dumps({'FirstRunCompleted': True, 'AutoUpdatesEnabled': automatic, 'CompatibilityListEnabled': False, 'LastSeenVersion': seen}), encoding='utf-8')
+        # In Hebrew, as the settings of everyone from before the other languages say, on a Windows in English.
+        (root / 'desktop-ui.json').write_text(json.dumps({'Language': 'he', 'FirstRunCompleted': True, 'AutoUpdatesEnabled': automatic, 'CompatibilityListEnabled': False, 'LastSeenVersion': seen}), encoding='utf-8')
         requests.clear()
         return subprocess.Popen([str(exe), '--root', str(root)], env=env)
 

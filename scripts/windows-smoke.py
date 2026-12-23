@@ -19,6 +19,8 @@ Accessibility (docs/ui/DESIGN.md, section 5) has two parts of its own, each with
 walks through its screens and dialogs by itself (require_accessible_ui), and a UI Automation client reads it
 from outside and presses real keys (require_accessible_from_outside). The order of the apps and the icon grid are
 chosen with keys in the first, and rendered in light and dark in the screenshots.
+The screenshots of an empty and of a full library and both parts about accessibility are made in Hebrew, in English and
+in French, with the same demands, and each screenshot run switches between the three while the window is open.
 No accounts, no mock verifier.
 """
 import argparse
@@ -56,9 +58,25 @@ def command(*items, success=True):
     return proc
 
 
-def screenshot_ui(name):
+LANGUAGES = ("he", "en", "fr")
+# What the window says in each language, as in src/AndroDos.Core/Languages. A space that does not break a line is written as a space.
+WORDS = {
+    "he": {"sort": "מיון: שם, מא׳ עד ת׳", "beta": "בטא", "works": "עובד טוב", "now": "השפה הוחלפה לעברית.",
+           "download": "מוריד את אפליקציה 3", "dark": "ערכת הנושא הוחלפה לכהה"},
+    "en": {"sort": "Sort: Name, A to Z", "beta": "beta", "works": "Works well", "now": "The language is now English.",
+           "download": "Downloading App 3", "dark": "The theme changed to dark"},
+    "fr": {"sort": "Tri : Nom, De A à Z", "beta": "bêta", "works": "Fonctionne bien", "now": "La langue est maintenant le français.",
+           "download": "Téléchargement d’Application 3", "dark": "Le thème est passé au mode sombre"},
+}
+
+
+def plain(text):
+    return text.replace("\u00a0", " ")
+
+
+def screenshot_ui(name, language="he"):
     path = out / (name + ".png")
-    proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(root), "--smoke-output", str(path)], timeout=60)
+    proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(root), "--smoke-output", str(path), "--language", language], timeout=60)
     assert proc.returncode == 0 and path.stat().st_size > 10_000
     metadata = json.loads(Path(str(path) + ".json").read_text(encoding="utf-8"))
     assert metadata["WindowRendered"] and metadata["SettingsRendered"] and metadata["LightThemeRendered"] and metadata.get("DarkThemeRendered") is True
@@ -67,12 +85,12 @@ def screenshot_ui(name):
     assert metadata.get("CompatListSwitchRendered") is True, metadata
     # The order of the apps (by name until the user chooses) and the icon grid: every app as an icon, then the cards again.
     arranged = metadata["Arrangement"]
-    assert arranged["SortName"].startswith("מיון: שם, מא׳ עד ת׳") and arranged["Icons"] == metadata["LibraryCount"], arranged
+    assert plain(arranged["SortName"]).startswith(WORDS[language]["sort"]) and arranged["Icons"] == metadata["LibraryCount"], arranged
     assert arranged["IconRendered"] and arranged["SortNoteShown"] and arranged["BackToCards"], arranged
     for shot in (".sorted.png", ".icons.png", ".icons.dark.png"):
         assert Path(str(path) + shot).stat().st_size > 10_000, shot
     # The update offer (made up: nothing is requested) with its button, in light and dark; the beta number is shown.
-    assert metadata.get("UpdateOfferRendered") is True and "בטא" in metadata["Version"], metadata
+    assert metadata.get("UpdateOfferRendered") is True and WORDS[language]["beta"] in metadata["Version"], metadata
     # The store: nothing is fetched before the user agrees; then seven tested apps of nine (made up) are shown.
     assert metadata.get("StoreWelcomeRendered") is True and metadata.get("StoreCards") == 7, metadata
     assert not (root / "store" / "catalog.json").exists()
@@ -97,6 +115,12 @@ def screenshot_ui(name):
     assert metadata["LowestToolTipContrast"] >= 4.5, metadata["LowestToolTipContrast"]
     for shot in (".settings-update.png", ".settings-update.dark.png"):
         assert Path(str(path) + shot).stat().st_size > 10_000, shot
+    # The language of the run, and the switch to each of the others in the open window: nothing is left in the language before,
+    # and the window turns around.
+    assert metadata["Language"] == language and [x["Language"] for x in metadata["Languages"]] == [x for x in LANGUAGES if x != language] + [language], metadata["Languages"]
+    for shown in metadata["Languages"]:
+        assert not shown["Left"] and shown["Texts"] > 60 and plain(shown["Status"]) == WORDS[shown["Language"]]["now"], shown
+        assert shown["RightToLeft"] is shown["SidebarOnTheRight"] is (shown["Language"] == "he"), shown
     return metadata
 
 
@@ -106,23 +130,31 @@ SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing
            "changes after an update", "an error", "a question", "settings in the smallest window", "library in the smallest window",
            "apps as icons in the smallest window", "library with large text", "apps as icons with large text", "settings with large text", "problem report with large text", "a deletion with large text"]
 # What a screen reader must be told without being asked: a crash, errors, progress (not every percent), results.
-ANNOUNCED = ["נסגרה באופן לא צפוי", "לא ניתן לקרוא את הקובץ", "בודק שלמות קובץ", "החתימות של כל חלקי החבילה אומתו", "לא נמצאו אפליקציות",
-             "סומנה כ״עובד טוב״", "אינה חבילת מנוע שלמה", "24% מתוך", "בוטלה", "מוריד את העדכון… 10%", "זו הגרסה העדכנית ביותר",
-             "הרשימה מסודרת לפי תאריך התקנה, מהחדש לישן", "הרשימה מסודרת לפי גודל", "האפליקציות מוצגות כסמלים"]
+ANNOUNCED = {
+    "he": ["נסגרה באופן לא צפוי", "לא ניתן לקרוא את הקובץ", "בודק שלמות קובץ", "החתימות של כל חלקי החבילה אומתו", "לא נמצאו אפליקציות",
+           "סומנה כ״עובד טוב״", "אינה חבילת מנוע שלמה", "24% מתוך", "בוטלה", "מוריד את העדכון… 10%", "זו הגרסה העדכנית ביותר",
+           "הרשימה מסודרת לפי תאריך התקנה, מהחדש לישן", "הרשימה מסודרת לפי גודל", "האפליקציות מוצגות כסמלים"],
+    "en": ["closed unexpectedly", "The file could not be read", "Checking the file’s integrity", "The signatures of all the bundle’s parts were verified", "No apps match",
+           "was marked as “Works well”", "is not a complete engine package", "24% of", "was cancelled", "Downloading the update… 10%", "This is the latest version",
+           "The list is sorted by Date installed: Newest first", "The list is sorted by Size", "The apps are shown as icons"],
+    "fr": ["s’est fermée de façon inattendue", "Impossible de lire le fichier", "Vérification de l’intégrité du fichier", "Les signatures de tous les éléments du lot sont vérifiées", "Aucune application ne correspond",
+           "est marquée « Fonctionne bien »", "n’est pas un moteur complet", "24 % sur", "est annulé", "Téléchargement de la mise à jour… 10 %", "C’est la dernière version",
+           "La liste est triée par Date d’installation : De la plus récente", "La liste est triée par Taille", "Les applications sont affichées en icônes"],
+}
 
 
-def require_accessible_ui():
+def require_accessible_ui(language):
     """Every screen and dialog, with made-up apps (AccessibilityAudit.cs, MainWindow.Accessibility.cs): names, headings, texts that
-    are not exposed, contrast (light, dark, high contrast), focus order from right to left, every control reached with Tab,
+    are not exposed, contrast (light, dark, high contrast), focus order from right to left (left to right in English and French), every control reached with Tab,
     nothing that loses or traps the focus, visible focus, target size, Enter and Esc, and where the focus is afterwards."""
-    path = out / "accessibility.json"
+    path = out / ("accessibility.json" if language == "he" else "accessibility.%s.json" % language)
     path.unlink(missing_ok=True)
-    proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(out / "accessibility profile"), "--accessibility-output", str(path)], timeout=240)
+    proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(out / ("accessibility profile " + language)), "--accessibility-output", str(path), "--language", language], timeout=240)
     error = Path(str(path) + ".error.txt")
     assert proc.returncode == 0, error.read_text(encoding="utf-8") if error.exists() else proc.returncode
     result = json.loads(path.read_text(encoding="utf-8"))
     problems = [screen["Screen"] + ": " + problem for screen in result["Screens"] for problem in screen["Problems"]] + result["Focus"]
-    assert not problems, "\n" + "\n".join(problems)
+    assert not problems, "\n".join([language + ":"] + problems)
     assert result["Complete"] is True and [x["Screen"] for x in result["Screens"]] == SCREENS, [x["Screen"] for x in result["Screens"]]
     # The walk itself is not empty: each screen has controls, and the busy ones as many as they show.
     stops = {x["Screen"]: x["TabStops"] for x in result["Screens"]}
@@ -130,17 +162,18 @@ def require_accessible_ui():
     # The icons are one stop with the arrows inside; 200 of them are drawn at once (they are not virtualised).
     assert 8 < stops["apps as icons"] < 20, stops
     assert 0 < result["ManyAppsMilliseconds"] < 2000, result["ManyAppsMilliseconds"]
-    unsaid = [x for x in ANNOUNCED if not any(x in said for said in result["Announced"])]
-    assert not unsaid and sum("מוריד את אפליקציה 3" in x for x in result["Announced"]) <= 4, (unsaid, result["Announced"])
+    unsaid = [x for x in ANNOUNCED[language] if not any(x in plain(said) for said in result["Announced"])]
+    assert not unsaid and sum(WORDS[language]["download"] in plain(x) for x in result["Announced"]) <= 4, (unsaid, result["Announced"])
     return {"screens": len(SCREENS), "milliseconds_for_200_icons": result["ManyAppsMilliseconds"], "controls": sum(x["Controls"] for x in result["Screens"]), "tab_stops": sum(stops.values()), "announced": result["Announced"]}
 
 
-def require_accessible_from_outside(version):
-    """scripts/uia-audit.cs: names of all controls on the four pages, real Tab keys around the window, and an announcement."""
-    profile = out / "accessibility from outside"
+def require_accessible_from_outside(version, language):
+    """scripts/uia-audit.cs: names of all controls on the four pages, real Tab keys around the window, and an announcement.
+    The language is the one the user's settings say."""
+    profile = out / ("accessibility from outside " + language)
     profile.mkdir(exist_ok=True)
     # As a user who finished the first run and turned the daily requests off. The order and the look are damaged: only they are lost.
-    (profile / "desktop-ui.json").write_text(json.dumps({"FirstRunCompleted": True, "AutoUpdatesEnabled": False, "CompatibilityListEnabled": False, "LastSeenVersion": version,
+    (profile / "desktop-ui.json").write_text(json.dumps({"FirstRunCompleted": True, "AutoUpdatesEnabled": False, "CompatibilityListEnabled": False, "LastSeenVersion": version, "Language": language,
                                                          "AppSort": {"Key": 1}, "AppsLook": "wheel"}), encoding="utf-8")
     script = out / "uia-audit.ps1"
     script.write_text("""param([int]$Process)
@@ -158,23 +191,23 @@ Add-Type -TypeDefinition $code -ReferencedAssemblies UIAutomationClient, UIAutom
         manager.kill()
         manager.wait(timeout=20)
     lines = proc.stdout.decode("utf-8", "replace").lstrip("\ufeff").splitlines()
-    (out / "uia-audit.txt").write_text("\n".join(lines) + "\n" + proc.stderr.decode("utf-8", "replace"), encoding="utf-8")
+    (out / ("uia-audit.txt" if language == "he" else "uia-audit.%s.txt" % language)).write_text("\n".join(lines) + "\n" + proc.stderr.decode("utf-8", "replace"), encoding="utf-8")
     assert proc.returncode == 0, proc.stderr.decode("utf-8", "replace")
     assert not [x for x in lines if x.startswith("PROBLEM")], "\n" + "\n".join(lines)
     pages = {x.split()[1]: int(x.split()[2]) for x in lines if x.startswith("PAGE")}
     assert len(pages) == 4 and min(pages.values()) >= 8 and pages["SettingsNav"] > 25, pages
-    assert any(x.startswith("SAID") and "ערכת הנושא הוחלפה לכהה" in x for x in lines), lines
+    assert any(x.startswith("SAID") and WORDS[language]["dark"] in plain(x) for x in lines), lines
     keys = next(x for x in lines if x.startswith("KEYS")).split()[1]
     # "none": Windows did not bring the window to the front, so no key was pressed. The walk inside the manager is still required.
     assert keys == "none" or int(keys) > 20, keys
     return {"pages": pages, "real_tab_keys": keys}
 
 
-def require_marked_ui(name, metadata, app):
+def require_marked_ui(name, metadata, app, language="he"):
     """The marked app's card (light, dark), details mark choices and the works report dialog (light, dark)."""
     card = metadata.get("MarkedCard")
     assert metadata.get("MarkedAppCount") == 1 and card, metadata
-    assert card["Mark"] == "Works" and card["StatusText"] == "עובד טוב", card
+    assert card["Mark"] == "Works" and card["StatusText"] == WORDS[language]["works"], card
     assert card["CardLightRendered"] and card["CardDarkRendered"], card
     assert card["DetailsMarkChoicesRendered"] and card["DetailsCheckedMark"] == "Works", card
     assert card["WorksDialogLightRendered"] and card["WorksDialogDarkRendered"] and card["WorksDialogFields"] == 9, card
@@ -214,6 +247,7 @@ def require_marked_ui(name, metadata, app):
 
 try:
     summary["empty_ui"] = screenshot_ui("androdos-empty")
+    summary["empty_ui_in_other_languages"] = [screenshot_ui("androdos-empty." + x, x) for x in LANGUAGES[1:]]
     apk = out / "RPN original.apk"
     expected = "52e1f234710ebdf087e6760d0a0e4ff5d969f142b44ab61d1ce05ff526bd2bda"
     last_error = None
@@ -282,6 +316,7 @@ try:
     placement.write_text("androdos-window-placement 1 mode=phone x=40 y=30 width=500 height=640 dpi=96\n", encoding="utf-8")
     summary["marked_ui"] = screenshot_ui("androdos-marked")
     summary["marked_ui_checked"] = require_marked_ui("androdos-marked", summary["marked_ui"], app)
+    summary["marked_ui_in_other_languages"] = {x: require_marked_ui("androdos-marked." + x, screenshot_ui("androdos-marked." + x, x), app, x) for x in LANGUAGES[1:]}
     # The user's decisions about the PC's devices, in the file the engine reads (engine/src/device_access.cpp).
     decided = root / "data" / app["Id"] / "device-access.txt"
     assert json.loads(command("device", app["Id"]).stdout) == {"microphone": "unasked", "location": "unasked", "camera": "unasked"} and not decided.exists()
@@ -340,8 +375,8 @@ try:
     assert (root / "apks" / (offered["Sha256"] + ".apk")).stat().st_size == offered["Bytes"]
     command("store", "install", "org.example.not.there", success=False)
     summary["store"] = {"apps": refreshed["Apps"], "timestamp": refreshed["Timestamp"], "installed": offered["Package"], "version": offered["Version"]}
-    summary["accessibility"] = require_accessible_ui()
-    summary["accessibility_from_outside"] = require_accessible_from_outside(summary["empty_ui"]["ReleaseNotes"]["All"][0])
+    summary["accessibility"] = {x: require_accessible_ui(x) for x in LANGUAGES}
+    summary["accessibility_from_outside"] = {x: require_accessible_from_outside(summary["empty_ui"]["ReleaseNotes"]["All"][0], x) for x in LANGUAGES}
     summary["success"] = True
 finally:
     (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

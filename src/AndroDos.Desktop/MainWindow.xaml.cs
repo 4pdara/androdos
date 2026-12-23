@@ -1204,6 +1204,8 @@ public partial class MainWindow : Window
 
             var licences = await CaptureLicencesAsync(smokeOutput);
             var releaseNotes = await CaptureReleaseNotesAsync(smokeOutput);
+            var version = VersionText.Text;
+            var languages = await CaptureLanguagesAsync(smokeOutput);
             JsonFiles.Save(smokeOutput + ".json", new
             {
                 WindowRendered = true,
@@ -1226,7 +1228,9 @@ public partial class MainWindow : Window
                 StoreProgressInSight = storeProgressInSight,
                 WheelMouse = Math.Round(wheelMouse, 2),
                 WheelTouchpad = Math.Round(wheelTouchpad, 2),
-                Version = VersionText.Text,
+                Version = version,
+                Language = UiLanguages.CurrentCode,
+                Languages = languages,
                 MarkedAppCount = library.Apps.Count(x => x.Mark is not null),
                 MarkedCard = markedCard,
             });

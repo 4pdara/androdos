@@ -62,7 +62,8 @@ def main():
         code = subprocess.run([str(Path(a.setup).resolve()), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=900).returncode
         require(code == 0, 'Setup failed: %r' % code)
         root.mkdir()
-        (root / 'desktop-ui.json').write_text(json.dumps({'FirstRunCompleted': True, 'AutoUpdatesEnabled': False, 'CompatibilityListEnabled': True, 'LastSeenVersion': '9999.0.0'}), encoding='utf-8')
+        # In Hebrew, as the settings of everyone from before the other languages say, on a Windows in English.
+        (root / 'desktop-ui.json').write_text(json.dumps({'Language': 'he', 'FirstRunCompleted': True, 'AutoUpdatesEnabled': False, 'CompatibilityListEnabled': True, 'LastSeenVersion': '9999.0.0'}), encoding='utf-8')
         manager = subprocess.Popen([str(app / 'AndroDos.exe'), '--root', str(root)])
         require(wait((root / 'compat/compat.json').is_file, 120), 'the compatibility list did not arrive')
         require(ui('press', 'StoreNav') and ui('text', 'StartStoreButton'), 'the store page did not open')
