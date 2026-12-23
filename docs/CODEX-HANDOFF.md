@@ -27,8 +27,10 @@
     the runtime, which the shared copy moved. The dump now goes to ANDROID_DATA.
   - Location gate, windows-2022: the coarse run raced its own first question; the fixture asks
     nothing it already holds.
-  All fixed in e47a8ae. Second full gate 51251449856 (running): its ARM
-  matrix, all seven apps, is green on both hosts.
+  All fixed in e47a8ae. **Second full gate 51251449856: green on both hosts**, with the MediaPlayer
+  reports (the second of the three full green runs in a row) and the seven ARM apps. Launch to first
+  frame 0.6 to 0.8 s with the shared copy there, 2.5 to 3.4 s when a run makes it. Then to main; the
+  engine installer with two hours of stability, and a third full gate on main's commit.
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 
@@ -44,6 +46,7 @@ and runs, checked whole at each start; design, requirements and tests: engine/SH
   in run 51251449856. Before that, under wine with a stand-in for AppContainer and without ACLs: an app alone, with system processes, two apps at once, an update
   while an app ran, a copy that could not be started.
 - The first start after an update makes the copy and is slower than the ones after it.
+
 ## 23 December 2026: beta 8 as it ships
 
 - Commit 5d7ecf3, on main since 4e7c9fd. Full gate 51234057699, engine installer with 40 minutes
