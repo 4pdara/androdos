@@ -398,7 +398,7 @@ public class AppsActivity extends Activity {
         });
         check("native_libcore", new Check() {
             @Override public String run() throws Exception {
-                return Natives.libcore();
+                return Natives.libcore(AppsActivity.this);
             }
         });
         check("native_metadata", new Check() {

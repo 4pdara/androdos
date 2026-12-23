@@ -26,6 +26,14 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception
   (a missing `AndroidCharacter.getMirror`). To be tried again on the owner's PC with beta 11. If a
   bank then refuses on purpose, it is documented and not worked around.
+- **First full gate** 51324712682 (d82b518): every beta 11 fix passed on Windows (time zone, a library
+  of a library, the covered WebView, services, battery). One check failed and was wrong: java.util.prefs
+  belongs in `/.java` (user.home is empty), which no app can write on a device either; the fixture now
+  names its own folder, as apps that use it do. Installer run 51335577792 (16f29a6) is green with the
+  double clicks.
+- **One APK on the disk** (owner's question): `place_library_apk`, ACTIVITY-HOST.md. In the second gate.
+- **Back** (owner, 23 December): swipes are mirrored in Hebrew as in Chrome, a Back button in the title
+  bar. Being written. **English and French** (decided 6 December, never done): being written, beta 12.
 - Next: full gate, installer with 40 minutes, main, pins, beta 11; then the apps above on the owner's PC.
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)

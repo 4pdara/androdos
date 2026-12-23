@@ -654,7 +654,7 @@ def main():
         need('ANDRODOS_APP_KILLED_ITSELF signal=9' in second_output.get('stderr', ''), 'the app did not end its own process')
         need(result['reopened'] and second.returncode == 0, 'run again at once: opened %r exit %r' % (result['reopened'], second.returncode))
         # One file on the disk under two names, as a phone keeps one APK of an app; a full copy that an engine before
-        # 0.2.0.11 left is replaced by it at the next run.
+        # 0.2.0.10 left is replaced by it at the next run.
         same = result['one_apk'] = {'first': placed.is_file() and os.path.samefile(placed, stored)}
         placed.unlink(missing_ok=True)
         shutil.copy(stored, placed)
