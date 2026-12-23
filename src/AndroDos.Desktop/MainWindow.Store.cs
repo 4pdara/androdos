@@ -136,7 +136,7 @@ public partial class MainWindow
         if (card.PillKind == Models.StatusPillKind.NotTested) lines.Add(Strings.StoreNotTested);
         if (app.Translated) lines.Add(FormatHelper.TranslatedNote);
         if (storeBusy) lines.Add(Strings.StoreWillWait);
-        if (!AppMessageDialog.Confirm(this, update ? Strings.StoreUpdateTitle(app.Name) : Strings.StoreInstallTitle(app.Name), string.Join("\n", lines), update ? Strings.Update : Strings.Install, Strings.Cancel)) return;
+        if (!AppMessageDialog.Confirm(this, update ? Strings.StoreUpdateTitle(app.ShownName) : Strings.StoreInstallTitle(app.ShownName), string.Join("\n", lines), update ? Strings.Update : Strings.Install, Strings.Cancel)) return;
         storeQueue.Enqueue(card);
         StorePage.SetJob(app.Package, Strings.StoreWaiting);
         await InstallQueuedAsync();
@@ -161,7 +161,7 @@ public partial class MainWindow
         void Show(double part)
         {
             if (!storeBusy || download.IsCancellationRequested) return;
-            ShowDownload(Strings.StoreDownloading(app.Name, UiFormat.Percent(part), FormatHelper.FormatBytes(app.Bytes), storeQueue.Count), part, canCancel: true);
+            ShowDownload(Strings.StoreDownloading(app.ShownName, UiFormat.Percent(part), FormatHelper.FormatBytes(app.Bytes), storeQueue.Count), part, canCancel: true);
             StorePage.SetJob(app.Package, Strings.StoreDownloadingShort(UiFormat.Percent(part)));
         }
         try
@@ -169,12 +169,12 @@ public partial class MainWindow
             Show(0);
             file = await Store.DownloadAsync(app, new Progress<double>(part => { if (downloading) Show(part); }), download.Token);
             downloading = false;
-            ShowDownload(Strings.StoreInstalling(app.Name), 1);
+            ShowDownload(Strings.StoreInstalling(app.ShownName), 1);
             StorePage.SetJob(app.Package, Strings.StoreInstallingShort);
-            var added = await library.ImportAsync(file, EngineKind.AndroDos, card.Installed?.DisplayName ?? app.Name);
+            var added = await library.ImportAsync(file, EngineKind.AndroDos, card.Installed?.DisplayName ?? app.ShownName);
             message = update ? Strings.StoreUpdated(added.DisplayName) : Strings.StoreInstalled(added.DisplayName);
         }
-        catch (OperationCanceledException) when (download.IsCancellationRequested) { message = Strings.StoreCancelled(app.Name); }
+        catch (OperationCanceledException) when (download.IsCancellationRequested) { message = Strings.StoreCancelled(app.ShownName); }
         catch (Exception e) when (IsStoreFailure(e) || e is InvalidOperationException)
         {
             failure = (e switch
@@ -197,7 +197,7 @@ public partial class MainWindow
             StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
         }
         // Still busy while the message is open: the next app starts after it.
-        if (failure is { } f) AppMessageDialog.ShowError(this, update ? Strings.StoreNotUpdated(app.Name) : Strings.StoreNotInstalled(app.Name), f.Text, f.Detail);
+        if (failure is { } f) AppMessageDialog.ShowError(this, update ? Strings.StoreNotUpdated(app.ShownName) : Strings.StoreNotInstalled(app.ShownName), f.Text, f.Detail);
         storeBusy = false;
     }
 

@@ -23,13 +23,13 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
 
     public StoreApp App => app;
     public ManagedApp? Installed => installed;
-    public string Name => app.Name;
+    public string Name => app.ShownName;
     public string Package => app.Package;
-    public string Summary => app.Summary;
+    public string Summary => app.ShownSummary;
     public string Version => app.Version;
     public string Size => FormatHelper.FormatBytes(app.Bytes);
     public string AuthorLine => string.Join(" • ", new[] { app.Author, app.License }.Where(x => x.Length > 0));
-    public string MonogramLetter => StringInfo.GetNextTextElement(app.Name).ToUpperInvariant();
+    public string MonogramLetter => StringInfo.GetNextTextElement(app.ShownName).ToUpperInvariant();
     public int PaletteIndex => app.Package.Sum(c => c) % 6;
 
     /// <summary>The list tests exact versions: a newer one says so instead of claiming it was tested.</summary>
@@ -54,7 +54,7 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     }
     public bool IsIdle => job is null;
     public string ActionText => job ?? Action switch { StoreAction.Install => Strings.ButtonInstall, StoreAction.Update => Strings.ButtonUpdate, _ => Strings.Open };
-    public string ActionName => $"{ActionText}: {app.Name}";
+    public string ActionName => $"{ActionText}: {app.ShownName}";
     /// <summary>What the card shows besides the name, for a screen reader that stands on its button.</summary>
     public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, Strings.VersionNamed(Version), Size, "F-Droid" }.Where(x => x.Length > 0));
     public override string ToString() => Name;
@@ -171,11 +171,11 @@ public partial class StoreView : UserControl
         bool Has(string text, string word) => compare.IndexOf(text, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
         var found = catalog.Apps
             .Where(x => (group is null || x.Group == group) && (!onlyTested || known.ContainsKey((x.Package, x.Signer)))
-                && words.All(w => Has(x.Name, w) || Has(x.Author, w) || Has(x.Package, w) || Has(x.Summary, w)))
+                && words.All(w => Has(x.ShownName, w) || Has(x.Name, w) || x.EnglishName is { } english && Has(english, w) || Has(x.Author, w) || Has(x.Package, w) || Has(x.ShownSummary, w)))
             .Select(x => (App: x, Exact: tested?.Match(x.Identity)))
-            .OrderByDescending(x => words.Length > 0 && Has(x.App.Name, words[0]))
+            .OrderByDescending(x => words.Length > 0 && Has(x.App.ShownName, words[0]))
             .ThenByDescending(x => installed.TryGetValue(x.App.Package, out var own) && own.Identity.Signers == x.App.Signer && x.App.VersionCode > own.Identity.VersionCode)
-            .ThenByDescending(x => x.Exact is not null).ThenByDescending(x => x.App.Updated, StringComparer.Ordinal).ThenBy(x => x.App.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenByDescending(x => x.Exact is not null).ThenByDescending(x => x.App.Updated, StringComparer.Ordinal).ThenBy(x => x.App.ShownName, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         var cards = found.Take(shown).Select(x => new StoreCard(x.App, installed.GetValueOrDefault(x.App.Package),
             x.Exact ?? known.GetValueOrDefault((x.App.Package, x.App.Signer)), x.Exact is not null) { Job = JobOf(x.App.Package) }).ToList();
@@ -187,7 +187,7 @@ public partial class StoreView : UserControl
         var updates = StoreService.Updates(catalog, library);
         UpdatesPanel.Visibility = updates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdatesTitle.Text = Strings.StoreUpdatesTitle(updates.Count);
-        UpdatesText.Text = string.Join("\n", updates.Select(x => Strings.StoreUpdateLine(x.Offered.Name, x.Installed.Identity.VersionName, x.Offered.Version)));
+        UpdatesText.Text = string.Join("\n", updates.Select(x => Strings.StoreUpdateLine(x.Offered.ShownName, x.Installed.Identity.VersionName, x.Offered.Version)));
         SourceText.Text = Strings.StoreSourceLine(FormatHelper.FormatDate(catalog.Fetched));
         IconsWanted?.Invoke(cards);
     }

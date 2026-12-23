@@ -109,7 +109,7 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     };
     var metadata = new Dictionary<string, object>
     {
-        ["name"] = new Dictionary<string, string> { ["en-US"] = "Notes", ["he"] = "פתקים\u202e" }, ["summary"] = new Dictionary<string, string> { ["en-US"] = "Short" },
+        ["name"] = new Dictionary<string, string> { ["en-US"] = "Notes", ["he"] = "פתקים\u202e", ["fr-FR"] = "Notes en français" }, ["summary"] = new Dictionary<string, string> { ["en-US"] = "Short" },
         ["categories"] = new[] { "Note" }, ["license"] = "MIT", ["sourceCode"] = "javascript:alert(1)", ["preferredSigner"] = key.CertificateSha256,
     };
     var index = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
@@ -127,6 +127,15 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     // Only 32-bit ARM code is offered by no engine; only arm64-v8a code, by one that translates. A version with x86_64 code comes before a newer one without.
     Assert(read.Count == 2 && !app.Translated && read[1] is { Package: "org.example.armonly", VersionCode: 2, Translated: true }, string.Join("\n", read));
     Assert(app is { Package: "org.example.notes", Name: "פתקים", Version: "5.0", VersionCode: 5, Group: StoreGroup.Tools, SourceCode: "", Internet: false } && app.Notes.SequenceEqual(["Ads"]), app.ToString());
+    string Shown(StoreApp x)
+    {
+        var said = new List<string>();
+        foreach (var language in new[] { UiLanguage.English, UiLanguage.French, UiLanguage.Hebrew }) { UiLanguages.Use(language); said.Add(x.ShownName + "/" + x.ShownSummary); }
+        return string.Join(' ', said);
+    }
+    // The user's language where the index has it, else English; the same after the catalog was kept.
+    var kept = System.Text.Json.JsonSerializer.Deserialize<StoreApp>(System.Text.Json.JsonSerializer.Serialize(app))!;
+    Assert(Shown(app) == "Notes/Short Notes en français/Short פתקים/Short" && Shown(kept) == Shown(app) && Shown(read[1]) == "org.example.armonly/ org.example.armonly/ org.example.armonly/", Shown(app));
     var paths = new AppPaths(Path.Combine(temporary, "store"));
     var served = good;
     var service = new StoreService(paths, (url, _) => Task.FromResult<Stream>(new MemoryStream(url == "https://f-droid.org/repo/entry.jar" ? fdroidEntry : url.EndsWith("_5.apk") ? served : index)));

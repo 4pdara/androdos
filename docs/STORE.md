@@ -29,7 +29,10 @@ fetches Google Play files is used.
 - **Progress**: a download shows on the app's own button, at the top of the
   store and in the status bar of every screen, with cancel; more apps wait in
   a queue.
-- F-Droid's anti-features are shown in Hebrew before installing, with the
+- **Texts**: an app's name and summary in the language of AndroDos where F-Droid has
+  them, else in English. The kept catalog has all three languages, so a change of the
+  language needs no request; a catalog that beta 11 kept gets them at the next daily refresh.
+- F-Droid's anti-features are shown in the language of AndroDos before installing, with the
   license and whether the app asks for the network.
 - **Tests**: AndroDos.Tests (F-Droid's real signed entry, changed parts, index
   rules, downloads); windows-smoke.py renders the page (light, dark) and

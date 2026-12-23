@@ -15,15 +15,31 @@ public enum StoreGroup { Communication, Tools, Media, Navigation, Games, Other }
 /// <summary>One app the store offers: its newest version that this engine can run, from F-Droid's signed index.</summary>
 /// <param name="File">The APK's name in the repository; <paramref name="Sha256"/> and <paramref name="Bytes"/> are the index's.</param>
 /// <param name="Translated">It has arm64-v8a code and no version with x86_64 code: only an engine that translates runs it.</param>
+/// <param name="Name">In Hebrew where F-Droid has it, else in English, as <paramref name="Summary"/>. What the user sees is
+/// <see cref="ShownName"/> and <see cref="ShownSummary"/>.</param>
 /// <param name="Notes">F-Droid's anti-feature names (for example NonFreeNet, Tracking), shown to the user.</param>
 public sealed record StoreApp(string Package, string Name, string Summary, string Author, StoreGroup Group, string License, string SourceCode,
     string Version, long VersionCode, long Bytes, string File, string Sha256, string Signer, int MinSdk, int TargetSdk, bool Internet,
     string Updated, string? Icon, string? IconSha256, string[] Notes, bool Translated = false)
 {
+    /// <summary>In English and in French, where the index has other words than <see cref="Name"/> and <see cref="Summary"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnglishName { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FrenchName { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnglishSummary { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FrenchSummary { get; init; }
+
+    [JsonIgnore] public string ShownName => UiLanguages.Pick(Name, EnglishName ?? Name, FrenchName ?? EnglishName ?? Name);
+    [JsonIgnore] public string ShownSummary => UiLanguages.Pick(Summary, EnglishSummary ?? Summary, FrenchSummary ?? EnglishSummary ?? Summary);
+
     [JsonIgnore] public ApkIdentity Identity => new(Package, VersionCode, Version, Signer, 0, Translated ? "arm64-v8a" : "", MinSdk, TargetSdk, Internet);
 }
 
-public sealed record StoreCatalog(long Timestamp, string IndexSha256, DateTimeOffset Fetched, IReadOnlyList<StoreApp> Apps);
+public sealed record StoreCatalog(long Timestamp, string IndexSha256, DateTimeOffset Fetched, IReadOnlyList<StoreApp> Apps)
+{
+    /// <summary>Whether the apps have their texts in every language of AndroDos. Not in a catalog that beta 11 or older kept:
+    /// it is read again at the next daily refresh, also when the index did not change.</summary>
+    public bool EveryLanguage { get; init; }
+}
 
 /// <summary>
 /// F-Droid's repository index, version 2: entry.jar is signed with F-Droid's key (pinned here) and names index-v2.json
@@ -182,18 +198,27 @@ public static class FDroidIndex
                 || !Regex.IsMatch(digest, @"^[0-9a-f]{64}\z") || !Regex.IsMatch(signer, @"^[0-9a-f]{64}\z")) return null;
             var sdk = manifest.TryGetProperty("usesSdk", out var uses) ? uses : default;
             int Sdk(string key) => sdk.ValueKind == JsonValueKind.Object && sdk.TryGetProperty(key, out var level) ? level.GetInt32() : 1;
-            var icon = Localized(metadata, "icon");
+            var icon = Localized(metadata, "icon", UiLanguage.Hebrew);
             string? iconName = null, iconSha256 = null;
             if (icon is { ValueKind: JsonValueKind.Object } picture && picture.GetProperty("name").GetString() is { } path
                 && Regex.IsMatch(path, @"^/[A-Za-z0-9._/@=+-]{1,300}\.(png|jpe?g)\z") && !path.Contains("..", StringComparison.Ordinal))
                 (iconName, iconSha256) = (path, picture.GetProperty("sha256").GetString());
-            return new(package.Name, Short(Localized(metadata, "name")?.GetString() ?? package.Name, 80), Short(Localized(metadata, "summary")?.GetString() ?? "", 200),
+            string Name(UiLanguage language) => Short(Localized(metadata, "name", language)?.GetString() ?? package.Name, 80);
+            string Summary(UiLanguage language) => Short(Localized(metadata, "summary", language)?.GetString() ?? "", 200);
+            static string? Other(string text, string shown) => text == shown ? null : text;
+            var (appName, english) = (Name(UiLanguage.Hebrew), Name(UiLanguage.English));
+            var (summary, englishSummary) = (Summary(UiLanguage.Hebrew), Summary(UiLanguage.English));
+            return new(package.Name, appName, summary,
                 Short(Text(metadata, "authorName"), 80), Group(metadata), Short(Text(metadata, "license"), 60), Web(Text(metadata, "sourceCode")),
                 Short(Text(manifest, "versionName"), 60), bestCode, file.GetProperty("size").GetInt64(), name, digest, signer, Sdk("minSdkVersion"), Sdk("targetSdkVersion"),
                 manifest.TryGetProperty("usesPermission", out var permissions) && permissions.EnumerateArray().Any(x => Text(x, "name") == EngineCommands.InternetPermission),
                 DateTimeOffset.FromUnixTimeMilliseconds(chosen.GetProperty("added").GetInt64()).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 iconName, iconSha256,
-                chosen.TryGetProperty("antiFeatures", out var notes) && notes.ValueKind == JsonValueKind.Object ? [.. notes.EnumerateObject().Select(x => x.Name).Take(20)] : [], translated);
+                chosen.TryGetProperty("antiFeatures", out var notes) && notes.ValueKind == JsonValueKind.Object ? [.. notes.EnumerateObject().Select(x => x.Name).Take(20)] : [], translated)
+            {
+                EnglishName = Other(english, appName), FrenchName = Other(Name(UiLanguage.French), english),
+                EnglishSummary = Other(englishSummary, summary), FrenchSummary = Other(Summary(UiLanguage.French), englishSummary)
+            };
         }
         // One malformed app does not take the store down; it is not offered.
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or ArgumentOutOfRangeException) { return null; }
@@ -219,10 +244,13 @@ public static class FDroidIndex
         return clean.Length <= length ? clean : clean[..(length - 1)] + "…";
     }
 
-    private static JsonElement? Localized(JsonElement metadata, string name)
+    private static readonly string[] InHebrew = ["he", "iw", "he-IL", "iw-IL"], InEnglish = ["en-US", "en", "en-GB"], InFrench = ["fr", "fr-FR", "fr-CA", "fr-BE", "fr-CH"];
+
+    // In the language, else in English, else in the first there is.
+    private static JsonElement? Localized(JsonElement metadata, string name, UiLanguage wanted)
     {
         if (!metadata.TryGetProperty(name, out var values) || values.ValueKind != JsonValueKind.Object) return null;
-        foreach (var language in new[] { "he", "iw", "he-IL", "iw-IL", "en-US", "en", "en-GB" })
+        foreach (var language in (wanted switch { UiLanguage.Hebrew => InHebrew, UiLanguage.French => InFrench, _ => [] }).Concat(InEnglish))
             if (values.TryGetProperty(language, out var value)) return value;
         foreach (var first in values.EnumerateObject()) return first.Value;
         return null;
@@ -279,11 +307,11 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         // An older signed index is refused: it could hide a security update.
         if (kept is not null && entry.Timestamp < kept.Timestamp) throw new InvalidDataException("The repository offered an older index.");
         StoreCatalog next;
-        if (kept is not null && kept.IndexSha256 == entry.IndexSha256) next = kept with { Fetched = now, Timestamp = entry.Timestamp };
+        if (kept is { EveryLanguage: true } && kept.IndexSha256 == entry.IndexSha256) next = kept with { Fetched = now, Timestamp = entry.Timestamp };
         else
         {
             var index = await FetchAsync(entry.IndexName, entry.IndexBytes, entry.IndexSha256, progress, token);
-            try { next = new(entry.Timestamp, entry.IndexSha256, now, await Task.Run(() => FDroidIndex.ReadIndex(index), token)); }
+            try { next = new(entry.Timestamp, entry.IndexSha256, now, await Task.Run(() => FDroidIndex.ReadIndex(index), token)) { EveryLanguage = true }; }
             catch (Exception e) when (e is JsonException or KeyNotFoundException) { throw new InvalidDataException("The repository's index is not valid.", e); }
         }
         Directory.CreateDirectory(Folder);

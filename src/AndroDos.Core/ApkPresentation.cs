@@ -11,7 +11,7 @@ public sealed record ApkPicture(string File, string Entry);
 /// icons and its Hebrew there). For showing only: nothing is decided by it, and anything unexpected in the
 /// files gives no name or no icon.
 /// </summary>
-/// <param name="Label">The app's name in Hebrew when it has one, else its default.</param>
+/// <param name="Label">The app's name in the language of AndroDos when it has one, else its default.</param>
 /// <param name="Icons">Pictures of the icon (PNG, WebP or JPEG), the sharpest first.</param>
 /// <param name="Drawn">The icon's drawn form (adaptive, vector), when it has one: its layers, back to front. The only form of
 /// many new apps, and the other choice when the pictures are WebP and this Windows has no WebP decoder.</param>
@@ -157,7 +157,8 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
         public string? Text(uint id)
         {
             var found = Values(id).Where(x => x.Type == 0x03).ToList();
-            foreach (var language in new[] { "iw", "he", "", "en" })
+            // "" is the app's default, in most apps English.
+            foreach (var language in UiLanguages.Current switch { UiLanguage.Hebrew => new[] { "iw", "he", "", "en" }, UiLanguage.French => ["fr", "", "en"], _ => ["en", "", "iw"] })
                 if (found.Where(x => x.Language == language).Select(x => (Found?)x).FirstOrDefault() is { } value) return value.Text;
             return found.Count > 0 ? found[0].Text : null;
         }
