@@ -98,8 +98,9 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
   memory counters). Proven on Windows by the full gate above.
 - **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception
-  (a missing `AndroidCharacter.getMirror`). To be tried again on the owner's PC with beta 11. If a
-  bank then refuses on purpose, it is documented and not worked around.
+  (a missing `AndroidCharacter.getMirror`). Tried on the owner's PC with beta 11: it
+  opens, and then asks to be installed again from the store. That is the bank's own check: documented in
+  APP-COMPATIBILITY.md, not worked around.
 - **First full gate** 51324712682 (d82b518): every beta 11 fix passed on Windows (time zone, a library
   of a library, the covered WebView, services, battery). One check failed and was wrong: java.util.prefs
   belongs in `/.java` (user.home is empty), which no app can write on a device either; the fixture now
