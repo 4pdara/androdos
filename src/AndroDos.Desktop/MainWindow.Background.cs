@@ -18,6 +18,7 @@ public partial class MainWindow
     private bool oldEngine;  // it cannot keep an app in the background
 
     private bool Runs(string id) => runningAppIds.Contains(id) || aliveIds.Contains(id);
+    private bool IsOpen(string id) => Runs(id) && !closingIds.Contains(id);
 
     private void WireBackground()
     {
@@ -44,8 +45,8 @@ public partial class MainWindow
     /// <summary>The badges and the list of what runs in the background; the cards stay as they are.</summary>
     private void ShowBackgroundApps()
     {
-        AppsPage.ShowRunning(Runs, hiddenIds);
-        if (DetailsPage.CurrentApp is { } shown) DetailsPage.ShowRunning(Runs(shown.Id), hiddenIds.Contains(shown.Id));
+        AppsPage.ShowRunning(IsOpen, hiddenIds);
+        if (DetailsPage.CurrentApp is { } shown) DetailsPage.ShowRunning(IsOpen(shown.Id), hiddenIds.Contains(shown.Id));
     }
 
     private void BindKeepRunning(ManagedApp app)
@@ -54,7 +55,7 @@ public partial class MainWindow
         try { keeps = AppBackground.Read(library.Paths, app); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { keeps = null; }
         DetailsPage.BindKeepRunning(keeps, able: !oldEngine);
-        DetailsPage.ShowRunning(Runs(app.Id), hiddenIds.Contains(app.Id));
+        DetailsPage.ShowRunning(IsOpen(app.Id), hiddenIds.Contains(app.Id));
         if (!smokeRun) _ = AskEngineAsync(app);
     }
 
@@ -110,7 +111,7 @@ public partial class MainWindow
     /// <summary>Before the app's files change: one in the background is closed, one with a window is left alone.</summary>
     private async Task EndBackgroundRunAsync(ManagedApp app)
     {
-        if (!AppBackground.IsHidden(library.Paths, app)) return;
+        if (!closingIds.Contains(app.Id) && !AppBackground.IsHidden(library.Paths, app)) return;
         StatusText.Text = Strings.ClosingApp(app.DisplayName);
         if (!await EndAsync(app)) throw new InvalidOperationException(Strings.AppNotClosed(app.DisplayName) + ". " + Strings.AppNotClosedText);
         LookForBackgroundApps();

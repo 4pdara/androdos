@@ -214,6 +214,11 @@ public static partial class Strings
         "פתח תיקיית נתונים של האפליקציה בסייר הקבצים",
         "Open data folder of the app in File Explorer",
         "Ouvrir le dossier de données de l’application dans l’Explorateur");
+    public static string ClearCache => T("נקה מטמון", "Clear cache", "Vider le cache");
+    public static string ClearCacheTip => T(
+        "מוחק קבצים זמניים בלבד. ההגדרות, החשבונות והקבצים שלך נשארים.",
+        "Deletes temporary files only. Your settings, accounts and files stay.",
+        "Supprime uniquement les fichiers temporaires. Vos réglages, comptes et fichiers restent.");
     public static string ClearAppData => T("נקה נתוני אפליקציה", "Clear app data", "Effacer les données de l’application");
     public static string PackageId => T("מזהה חבילה", "Package name", "Nom du package");
     public static string AndroidVersions => T(

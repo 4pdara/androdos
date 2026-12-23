@@ -798,6 +798,14 @@
                     Margin="0,0,8,6"
                     Click="OpenDataFolder_Click"
                     AutomationProperties.Name="{l:Text OpenDataFolderName}" />
+            <Button Content="{l:Text ClearCache}"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Margin="0,0,8,6"
+                    Click="ClearCache_Click"
+                    ToolTip="{l:Text ClearCacheTip}"
+                    AutomationProperties.AutomationId="DetailsClearCache"
+                    AutomationProperties.HelpText="{l:Text ClearCacheTip}"
+                    AutomationProperties.Name="{l:Text ClearCache}" />
             <Button Content="{l:Text ClearAppData}"
                     Style="{StaticResource DangerSubtleSmallButtonStyle}"
                     Margin="0,0,0,6"

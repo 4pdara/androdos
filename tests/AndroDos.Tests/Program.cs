@@ -1456,10 +1456,35 @@ Test("app window: known from the run's log once it drew, and nothing when the ru
         await log.WriteAsync("AME uptime_ms=1\nANDRODOS_WINDOW_IDENTITY window=0000000000000002 title=y\n".AsMemory());
     }
     Assert(await window.Ready.WaitAsync(TimeSpan.FromSeconds(5)) is 0xA0B2C or 2);
+    Assert(!window.Closed.IsCompleted);
+    window.Read("I App: ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed\nANDRODOS_ACTIVITY_STAGE=App-ran\n");
+    Assert(!window.Closed.IsCompleted);
+    window.Read("x\nANDRODOS_ACTIVITY_STAGE=App-ran-and-closed\r\n");
+    Assert(window.Closed.IsCompleted);
     var none = new AppWindow();
     none.Read("ANDRODOS_WINDOW_IDENTITY window=00000000000A0B2C title=x\n");
     none.Ended();
     Assert(await none.Ready == 0 && !await AppWindow.BringForwardAsync(0, true));
+});
+Test("app cache: cleared as on a phone, and nothing else", () =>
+{
+    var clean = new AppPaths(Path.Combine(temporary, "cache-root"));
+    var app = new ManagedApp(Guid.NewGuid().ToString("N"), Facts(), EngineKind.AndroDos, new string('d', 64), "Cache", DateTimeOffset.UtcNow);
+    string Write(string name, int bytes) { var file = Path.Combine(clean.Data(app), "first", name); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, new byte[bytes]); return file; }
+    Assert(AppFiles.ClearCache(clean, app) == (0, true));
+    var gone = new[] { Write($"user/0/{app.Id}/cache/a/b.bin", 100), Write($"user/0/{app.Id}/code_cache/c.dex", 20), Write("media/0/Android/data/org.example/cache/p.png", 3) };
+    var kept = new[] { Write($"user/0/{app.Id}/files/cache/d", 5), Write($"user/0/{app.Id}/shared_prefs/s.xml", 5), Write("media/0/Android/data/org.example/files/f", 5), Write("media/0/Download/cache/g", 5) };
+    File.SetAttributes(gone[0], FileAttributes.ReadOnly);
+    var elsewhere = Path.Combine(temporary, "cache-elsewhere");
+    Directory.CreateDirectory(elsewhere);
+    File.WriteAllText(Path.Combine(elsewhere, "mine.txt"), "x");
+    Directory.CreateDirectory(Path.Combine(clean.Data(app), "first", "user", "0", "linked"));
+    var links = true;
+    try { Directory.CreateSymbolicLink(Path.Combine(clean.Data(app), "first", "user", "0", "linked", "cache"), elsewhere); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { links = false; }  // Windows without developer mode
+    Assert(AppFiles.ClearCache(clean, app) == (123, true));
+    Assert(!gone.Any(File.Exists) && kept.All(File.Exists) && File.Exists(Path.Combine(elsewhere, "mine.txt")) && Directory.Exists(Path.Combine(clean.Data(app), "first", "user", "0", app.Id, "cache")), "links " + links);
+    return Task.CompletedTask;
 });
 Test("run log: a long run keeps its start and its end, where the crash is", async () =>
 {

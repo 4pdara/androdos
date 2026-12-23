@@ -157,6 +157,8 @@ public partial class MainWindow : Window
         AppsPage.CrashReportRequested += app => OpenReportDialog(app, crashNotes.GetValueOrDefault(app.Id));
         AppsPage.CopyFilesRequested += async app => await CopyFilesToAppAsync(app);
         AppsPage.OpenFilesRequested += OpenAppFiles;
+        AppsPage.ClearCacheRequested += async app => await ClearCacheAsync(app);
+        AppsPage.ClearDataRequested += async app => await ClearAppDataAsync(app);
         AppsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         AppsPage.PinToggled += OnPinToggled;
         WireArrangement();
@@ -188,6 +190,7 @@ public partial class MainWindow : Window
         DetailsPage.OpenFilesRequested += OpenAppFiles;
         DetailsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         DetailsPage.ClearDataRequested += async app => await ClearAppDataAsync(app);
+        DetailsPage.ClearCacheRequested += async app => await ClearCacheAsync(app);
         DetailsPage.GraphicsOverrideChanged += SetAppGraphicsOverride;
         DetailsPage.StatusMessage += msg => StatusText.Text = msg;
         DetailsPage.MarkRequested += async (app, mark) => await SetMarkAsync(app, mark);
@@ -280,7 +283,7 @@ public partial class MainWindow : Window
                 paletteIndex,
                 sizeText,
                 pinnedSet.Contains(app.Id),
-                Runs(app.Id))
+                IsOpen(app.Id))
             {
                 InBackground = hiddenIds.Contains(app.Id),
                 LastUsed = prefs.AppSettings.GetValueOrDefault(app.Id)?.LastUsed,
@@ -318,7 +321,7 @@ public partial class MainWindow : Window
                     library.Paths,
                     iconLoader,
                     pinnedSet.Contains(latest.Id),
-                    Runs(latest.Id),
+                    IsOpen(latest.Id),
                     GetAppGraphicsOverride(latest.Id),
                     CompatibilityOf(latest),
                     library.HasWindowPlacement(latest));
@@ -405,7 +408,7 @@ public partial class MainWindow : Window
             library.Paths,
             iconLoader,
             pinned,
-            Runs(app.Id),
+            IsOpen(app.Id),
             GetAppGraphicsOverride(app.Id),
             CompatibilityOf(app),
             library.HasWindowPlacement(app));
@@ -500,7 +503,7 @@ public partial class MainWindow : Window
     private async Task LaunchAppAsync(ManagedApp app)
     {
         // Its window, open or closed to the background: the app that runs goes on.
-        if (AppBackground.Open(library.Paths, app))
+        if (!closingIds.Contains(app.Id) && AppBackground.Open(library.Paths, app))
         {
             PreferencesOf(app).LastUsed = DateTimeOffset.UtcNow;
             prefsStore.Save(prefs);
@@ -515,11 +518,25 @@ public partial class MainWindow : Window
             AppsPage.ClearCrashBanner();
             lastLaunch = launch;
             _ = BringForwardAsync(launch);
+            _ = SayClosedAsync(app, launch);
             _ = TrackLaunchCompletionAsync(app, launch);
         }, Strings.AppNotOpened(app.DisplayName));
     }
 
     private AppLaunch? lastLaunch;
+    private readonly HashSet<string> closingIds = new(StringComparer.Ordinal);  // no screen left, the engine is ending
+
+    /// <summary>For the user an app is closed once its last window is; its engine may take a moment more.</summary>
+    private async Task SayClosedAsync(ManagedApp app, AppLaunch launch)
+    {
+        await launch.Window.Closed;
+        if (launch.Completion.IsCompleted || !runningAppIds.Contains(app.Id)) return;
+        closingIds.Add(app.Id);
+        ShowBackgroundApps();
+        StatusText.Text = Strings.ClosedStatus(app.DisplayName);
+        await launch.Completion;
+        closingIds.Remove(app.Id);
+    }
 
     /// <summary>The app that was opened last also gets the keyboard; one opened before it comes up without it. An open
     /// dialog of this window goes first.</summary>
@@ -583,7 +600,7 @@ public partial class MainWindow : Window
     {
         LookForBackgroundApps();
         var hidden = hiddenIds.Contains(app.Id);
-        if (!hidden && Runs(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenText); return; }
+        if (!hidden && IsOpen(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenText); return; }
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
             Strings.RemoveTitle(app.DisplayName),
@@ -611,6 +628,8 @@ public partial class MainWindow : Window
     private async Task ClearAppDataAsync(ManagedApp app)
     {
         LookForBackgroundApps();
+        // Deleting under an open app would break it, and it would write part of its data again.
+        if (!hiddenIds.Contains(app.Id) && IsOpen(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenClearText); return; }
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
             Strings.ClearTitle(app.DisplayName),
@@ -627,6 +646,16 @@ public partial class MainWindow : Window
             StatusText.Text = clean ? Strings.Cleared(app.DisplayName) : Strings.ClearedPartly(app.DisplayName);
         }, Strings.ClearFailed);
     }
+
+    /// <summary>As on a phone: no question, and an open app stays open.</summary>
+    private Task ClearCacheAsync(ManagedApp app) => WorkAsync(async () =>
+    {
+        staleSizes.Add(app.Id);
+        var (bytes, all) = await Task.Run(() => AppFiles.ClearCache(library.Paths, app));
+        DetailsPage.RefreshDataUsage();
+        var size = FormatHelper.FormatBytes(bytes);
+        StatusText.Text = all ? Strings.CacheCleared(app.DisplayName, size) : Strings.CacheClearedPartly(app.DisplayName, size);
+    }, Strings.CacheNotCleared);
 
     // The window mode is saved without disabling the page, so keyboard focus stays on the choice.
     private async Task SetWindowModeAsync(ManagedApp app, AppWindowMode mode)

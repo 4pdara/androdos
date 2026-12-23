@@ -144,6 +144,9 @@ public partial class AppsView
         Add(Strings.ReportAProblem, "IconStatusPartial", () => ReportRequested?.Invoke(item.App));
         Add(Strings.CopyFilesToApp, "IconCopy", () => CopyFilesRequested?.Invoke(item.App));
         Add(Strings.OpenAppFilesFolder, "IconFolder", () => OpenFilesRequested?.Invoke(item.App));
+        menu.Items.Add(new Separator());
+        Add(Strings.ClearCache, "IconRefresh", () => ClearCacheRequested?.Invoke(item.App));
+        Add(Strings.ClearAppData, "IconTrash", () => ClearDataRequested?.Invoke(item.App), "DangerMenuItemStyle");
         Add(Strings.RemoveFromLibrary, "IconTrash", () => RemoveRequested?.Invoke(item.App), "DangerMenuItemStyle");
         tile.ContextMenu = menu;
         menu.IsOpen = true;

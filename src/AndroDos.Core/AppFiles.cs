@@ -21,6 +21,33 @@ public static class AppFiles
         return folder.FullName;
     }
 
+    /// <summary>Deletes what Android calls the app's cache: what it can make or load again. Its data, its settings and
+    /// the user's files stay. The bytes that went, and whether nothing is left (an open app keeps some files in use).</summary>
+    public static (long Bytes, bool All) ClearCache(AppPaths paths, ManagedApp app)
+    {
+        var first = Path.Combine(paths.Data(app), "first");
+        var own = Folders(Path.Combine(first, "user", "0")).SelectMany(x => new[] { Path.Combine(x, "cache"), Path.Combine(x, "code_cache") });
+        var shared = Folders(Path.Combine(paths.SharedStorage(app), "Android", "data")).Select(x => Path.Combine(x, "cache"));
+        long bytes = 0;
+        var all = true;
+        foreach (var cache in own.Concat(shared).Where(IsFolder).ToList())
+        {
+            var before = AppSizes.Folder(cache);
+            all &= FileTree.DeleteContents(cache);
+            bytes += before - AppSizes.Folder(cache);
+        }
+        return (Math.Max(0, bytes), all);
+
+        // The app can write there: a link it made may lead elsewhere, and nothing is deleted through one.
+        bool IsFolder(string path)
+        {
+            for (var at = new DirectoryInfo(path); at is not null && at.FullName.Length > first.Length; at = at.Parent)
+                if (!at.Exists || (at.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            return true;
+        }
+        IEnumerable<string> Folders(string path) => IsFolder(path) ? Directory.EnumerateDirectories(path) : [];
+    }
+
     /// <summary>Copies the files in; a name that is taken gets a number, nothing is replaced. A copy that
     /// fails leaves no part of itself behind. The files keep the folder's permissions, not their own.</summary>
     public static IReadOnlyList<string> CopyIn(AppPaths paths, ManagedApp app, IEnumerable<string> files)

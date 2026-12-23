@@ -237,6 +237,10 @@ public static partial class Strings
         "סגור את החלון שלה, ואז הסר אותה.",
         "Close its window, and then remove it.",
         "Fermez sa fenêtre, puis retirez-la.");
+    public static string AppIsOpenClearText => T(
+        "סגור את החלון שלה, ואז נקה את הנתונים.",
+        "Close its window, and then clear its data.",
+        "Fermez sa fenêtre, puis effacez ses données.");
     public static string RemoveTitle(object? app) => T($"הסרת \"{app}\"", $"Remove “{app}”", $"Retirer « {app} »");
     public static string RemoveText(object? app) => T(
         $"להסיר את \"{app}\" ולמחוק את כל הנתונים שלה מהמחשב?\n\nיימחקו גם קבצים שהאפליקציה הורידה או שמרה באחסון שלה, ועותק ההתקנה ש־AndroDos שמר. קובץ APK שהורדת בעצמך, ועותקים של קבצים שנשמרו בתיקיית ההורדות של Windows, נשארים במקומם. אי אפשר לבטל את המחיקה.",
@@ -266,6 +270,15 @@ public static partial class Strings
         $"חלק מהנתונים של \"{app}\" לא נמחקו. סגור את האפליקציה ונסה שוב.",
         $"Some of the data of “{app}” was not deleted. Close the app and try again.",
         $"Certaines données de « {app} » n’ont pas été supprimées. Fermez l’application et réessayez.");
+    public static string CacheCleared(object? app, object? size) => T(
+        $"המטמון של \"{app}\" נוקה. התפנו {size}.",
+        $"The cache of “{app}” was cleared: {size}.",
+        $"Le cache de « {app} » a été vidé : {size}.");
+    public static string CacheClearedPartly(object? app, object? size) => T(
+        $"המטמון של \"{app}\" נוקה חלקית, כי חלק מהקבצים בשימוש. התפנו {size}. אחרי סגירת האפליקציה אפשר לנקות שוב.",
+        $"The cache of “{app}” was cleared in part, because some files are in use: {size}. Clear it again after the app is closed.",
+        $"Le cache de « {app} » a été vidé en partie, car des fichiers sont utilisés : {size}. Recommencez après avoir fermé l’application.");
+    public static string CacheNotCleared => T("לא ניתן לנקות את המטמון", "The cache could not be cleared", "Impossible de vider le cache");
     public static string ClearFailed => T(
         "לא ניתן לנקות את נתוני האפליקציה",
         "The app’s data could not be cleared",

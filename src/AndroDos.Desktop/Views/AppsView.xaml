@@ -748,6 +748,12 @@
                           <MenuItem Header="{l:Text OpenAppFilesFolder}"
                                     Style="{StaticResource AppMenuItemStyle}"
                                     Click="MoreOpenFilesMenuItem_Click" />
+                          <MenuItem Header="{l:Text ClearCache}"
+                                    Style="{StaticResource AppMenuItemStyle}"
+                                    Click="MoreClearCacheMenuItem_Click" />
+                          <MenuItem Header="{l:Text ClearAppData}"
+                                    Style="{StaticResource DangerMenuItemStyle}"
+                                    Click="MoreClearDataMenuItem_Click" />
                           <MenuItem Header="{l:Text RemoveFromLibrary}"
                                     Style="{StaticResource DangerMenuItemStyle}"
                                     Click="MoreRemoveMenuItem_Click" />

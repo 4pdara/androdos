@@ -30,6 +30,7 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp>? CopyFilesRequested;
     public event Action<ManagedApp>? OpenFilesRequested;
     public event Action<ManagedApp>? ClearDataRequested;
+    public event Action<ManagedApp>? ClearCacheRequested;
     public event Action<ManagedApp, AppGraphicsOverride>? GraphicsOverrideChanged;
     public event Action<string>? StatusMessage;
     /// <summary>The user chose a mark (null: clear it).</summary>
@@ -495,6 +496,11 @@ public partial class AppDetailsView : UserControl
     private void OpenFiles_Click(object sender, RoutedEventArgs e)
     {
         if (currentApp is not null) OpenFilesRequested?.Invoke(currentApp);
+    }
+
+    private void ClearCache_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is not null) ClearCacheRequested?.Invoke(currentApp);
     }
 
     private void ClearAppData_Click(object sender, RoutedEventArgs e)

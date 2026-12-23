@@ -13,16 +13,22 @@ namespace AndroDos.Core;
 public sealed class AppWindow
 {
     private static readonly Regex Identity = new(@"^ANDRODOS_WINDOW_IDENTITY window=(?:0x)?([0-9A-Fa-f]{1,16}) ", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex LastScreen = new(@"^ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private readonly TaskCompletionSource<nint> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private nint window;
     private bool drew;
 
     /// <summary>The window, once it drew its first picture; 0 when the run ended without one.</summary>
     public Task<nint> Ready => ready.Task;
 
+    /// <summary>The app's last screen closed. Its process may still be saving for a moment.</summary>
+    public Task Closed => closed.Task;
+
     /// <summary>Whole lines of the run's log, as they come.</summary>
     public void Read(string lines)
     {
+        if (LastScreen.IsMatch(lines)) closed.TrySetResult();
         if (ready.Task.IsCompleted) return;
         foreach (Match match in Identity.Matches(lines))
             window = unchecked((nint)long.Parse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
@@ -30,7 +36,11 @@ public sealed class AppWindow
         if (drew && window != 0) ready.TrySetResult(window);
     }
 
-    public void Ended() => ready.TrySetResult(0);
+    public void Ended()
+    {
+        ready.TrySetResult(0);
+        closed.TrySetResult();
+    }
 
     /// <summary>Brings the window in front of this program's, or only above it when <paramref name="takeKeyboard"/> is
     /// false. Does nothing when the user is in another program. True when the window is in front.</summary>

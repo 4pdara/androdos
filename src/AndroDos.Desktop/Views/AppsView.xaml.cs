@@ -47,6 +47,8 @@ public partial class AppsView : UserControl
     /// <summary>Copy files of this computer into the app's storage, or show that folder in Explorer.</summary>
     public event Action<ManagedApp>? CopyFilesRequested;
     public event Action<ManagedApp>? OpenFilesRequested;
+    public event Action<ManagedApp>? ClearCacheRequested;
+    public event Action<ManagedApp>? ClearDataRequested;
     public event Action<ManagedApp>? CrashReportRequested;
     public event Action<ManagedApp, bool>? PinToggled;
     public event Action? ConfigureEngineRequested;
@@ -397,6 +399,16 @@ public partial class AppsView : UserControl
     private void MoreOpenFilesMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (GetContextApp(sender) is ManagedApp app) OpenFilesRequested?.Invoke(app);
+    }
+
+    private void MoreClearCacheMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) ClearCacheRequested?.Invoke(app);
+    }
+
+    private void MoreClearDataMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) ClearDataRequested?.Invoke(app);
     }
 
     private void MoreRemoveMenuItem_Click(object sender, RoutedEventArgs e)
