@@ -1115,7 +1115,7 @@ Root causes behind the classes (from the logs' last `Caused by`, final run):
 
 Registered as AIDL services (`art/framework/host/java/com/androdos/host`):
 shortcut (ShortcutService's limits, checks and default activity), clipboard,
-textservices, jobscheduler (jobs kept pending, never reported as run), power,
+textservices, jobscheduler (jobs kept pending then; they run since 23 December 2026), power,
 appwidget, role, uimode, restrictions, device_policy; notification channels
 kept and listed; `getAppTasks` returns an empty list. Effect: Simple
 Keyboard, Aegis and URLCheck now pass on both hosts; Fossify Gallery, Etar,

@@ -248,8 +248,11 @@ those runs this section read "implemented, not yet qualified on Windows".
   and `FileProvider`).
 - **Permissions.** `HostPermissions` is the only policy. It answers
   `IActivityManager`, `IPackageManager`, `IPermissionManager` and `appops`
-  (the AIDL defaults would grant everything). The storage permissions and
-  INTERNET are granted when the app requests them; the microphone, location and
+  (the AIDL defaults would grant everything). Every permission the platform
+  defines as normal (framework-res's manifest) is granted when the app requests
+  it, as at an installation, whether the thing behind it exists here or not;
+  so are the storage and media ones, behind which is only the app's own
+  storage. Other dangerous ones (contacts, phone, SMS) are denied; the microphone, location and
   camera are the Windows user's decision (DEVICE-ACCESS.md). An app for API 22
   or older holds the normal and dangerous permissions it requests from the
   start, as on Android. URI permissions hold only for the app's own
@@ -445,7 +448,7 @@ those runs this section read "implemented, not yet qualified on Windows".
   delivers exactly on the main thread through the listener or the pending
   intent; `HostBroadcasts` keeps pending intents with Android's key and flags
   and delivers broadcasts to run-time receivers and explicit ones to manifest
-  receivers. Service pending intents are refused loudly (no services yet).
+  receivers. See "What every phone answers" below for the sticky ones.
   The fixture requires `alarm=true main=true same=true creator=true`
   (run 47739414800, both hosts).
 - **AndroidKeyStore.** `HostKeystore` serves keystore2
@@ -649,3 +652,47 @@ Plain text goes both ways between an app's clipboard and Windows'.
   context menu with Cut, Copy and Paste. The step "menu" of the same run
   presses it on a selected text, copies from the menu and reads Windows'
   clipboard. (Locally under Wine: passed, 22 December 2026.)
+
+## What every phone answers (23 December 2026)
+
+Apps ask these without a check, because no device fails them. An answer is
+what a phone without the thing says, never a value of another maker's device;
+nothing here answers for attestation or certification.
+
+- **Packages.** `android` is a package (its permissions, groups, uid 1000), and
+  Home resolves to it: the intent succeeds and the app stays in its window.
+  Installation times are those of the app's files. The app's own installer
+  sessions are an empty list and a new one is a `SecurityException`
+  (`HostInstallSessions`). The installed lists have the app, `android`, the
+  WebView, text to speech and the system apps.
+- **Process and task** (`HostProcessInfo`, `HostTask`): running processes,
+  memory from `/proc`, app tasks, running services; `finishAffinity`,
+  `finishActivity(request)`, `finishAndRemoveTask`, `navigateUpTo`, `noHistory`
+  and `FLAG_ACTIVITY_REORDER_TO_FRONT`. `moveTaskToBack` returns true and does
+  not minimise the window.
+- **Services.** A service is bound once for each different intent, with
+  `onRebind` when it asked for it.
+- **Jobs** (`HostJobScheduler`): run by latency, deadline, network, period and
+  backoff, with work items, `cancel` and `onStopJob`. They live as long as the
+  process, also persisted ones (WorkManager schedules its own again at start).
+  Jobs for a content change or an idle device stay pending.
+- **Downloads** (`HostDownloadProvider`, authority `downloads`): the original
+  `DownloadManager` over a list in the app's own data (`.androdos/downloads.db`),
+  HTTP and HTTPS in the app's process, redirects, retries, waiting for a
+  network. The end is `ACTION_DOWNLOAD_COMPLETE`. A file in the shared Download
+  folder also goes to the Windows user's (`HostPublicFiles`). No progress
+  notification; a download stops with the app.
+- **State broadcasts** (sticky): battery, connectivity, Wi-Fi, ringer mode, SCO.
+  The battery is a device on mains without a battery, 100 %, whatever the PC
+  has: a laptop's real state needs a native method.
+- **Telephony and SIM listeners** are accepted and told "no service, idle".
+  Device identifiers are a `SecurityException`, as since Android 10.
+- **Settings and properties** (`HostSettingsProvider.defaults`,
+  `system_properties.hpp`): the values of AOSP's SettingsProvider for the keys
+  apps read; developer options and adb are off. `Build.MANUFACTURER`, `BRAND`
+  and `MODEL` are AndroDos; there is no fingerprint or security patch.
+- **Not there**: `android.settings.*` does not resolve in `resolveActivity`
+  (starting it works), `mailto:` and `tel:` need the engine's desktop requests,
+  Health Connect, AppSearch and BlobStore have no service.
+- **Test**: `samples/art-apps/DeviceAnswers.java`, in the first run of
+  `scripts/apps-windows-tests.py`. Not run on Windows yet (23 December 2026).
