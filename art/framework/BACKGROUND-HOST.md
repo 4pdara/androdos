@@ -1,0 +1,181 @@
+# Background work
+
+An app whose window the user closed goes on, when its user chose that: its
+services, alarms, jobs and notifications continue, and it stands in the
+notification area (the icons beside the clock, behind the taskbar's arrow)
+with its own icon and name. By default the X ends the app, as before.
+
+Milestone 1 (below) keeps the app's process alive. Milestone 2 (the last
+section) is a design only: nothing of it is built.
+
+Messages that a sender pushes through Google (FCM) depend on Google's own
+services and are no part of this; no text in the manager may promise them.
+Nothing runs while the PC sleeps: an alarm whose time passed then fires when
+it wakes.
+
+## The user's choice
+
+`DATA_ROOT\APP_ID\background.txt` holds `close=background\n`. No file, or
+anything else in it, means that the X closes the app. The manager writes it
+(`AppBackground` in AndroDos.Core; `androdos-cli background ID on|off`); the
+app cannot. The engine reads it at each X, so a change holds for an app that
+runs. The manager offers the switch only for an engine whose `doctor` says
+`"background_apps":true`.
+
+## Who does what
+
+| | process | file |
+| --- | --- | --- |
+| the icon, its menu, the choice, the forced end | the engine, outside the AppContainer | engine/src/background.cpp |
+| what is plain logic (file, texts, names) | the same, tested on every host | engine/src/background_text.cpp |
+| hiding and showing the windows | the app's process | framework_surface.cpp (`compositor_background`) |
+| what the app sees | the app's process | HostBackground, HostTask |
+| the switch, the list, Open and Close | the manager | AppBackground, MainWindow.Background.cs |
+
+The icon belongs to the engine's process, which already shows the app's
+notifications: a program in an AppContainer cannot be trusted with an icon
+whose menu ends it, and an app that hangs or crashes must still be closable.
+There is one engine process per running app, so one icon each.
+
+The host opens a channel with `background open` on the desktop pipe
+(engine/src/app_channel.h). The app's messages:
+
+    size                                          -> <pixels>
+    identity <name bytes> <size>\n<name><RGBA>    -> ok | failed
+    closing                                       -> background | close
+    shown                                         -> ok
+    ending                                        -> ok
+
+and the engine's events: `open`, `close`.
+
+**Untrusted.** The name and the pixels come from the app. The name is the one
+the manager wrote (`app-name.txt`); only without it is the app's own used, cut
+to 64 characters and without control and direction characters
+(`notification_text`). The icon is raw pixels of the size the engine named,
+from which the engine makes the icon itself; no image file is parsed. The menu
+holds only the engine's words. No name is logged.
+
+**Never hidden without an icon.** `closing` answers `background` only when the
+choice is on and Windows took the icon. Any failure (no taskbar, no channel)
+closes the app as before.
+
+**Names others can use.** While the app runs, the engine holds three events in
+the user's session, `Local\AndroDos.App.<hash>.open`, `.close` and `.hidden`
+(the last is set while the app is in the background). `<hash>` is FNV-1a over
+the UTF-16 path of `DATA_ROOT\APP_ID` with A-Z made small. The manager, also
+one started later, lists and controls background apps with them; they end with
+the engine's process, however it ends. An AppContainer has a namespace of its
+own and no access to these.
+
+## What the app sees
+
+As behind another app on a phone:
+
+1. The windows leave the screen and the taskbar at once.
+2. The activities pause and stop, top first; none is destroyed. An app's own
+   `finish()` still works, and an app without activities stays, too.
+3. `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)`, then `TRIM_MEMORY_BACKGROUND` five
+   seconds later, and one garbage collection.
+4. `getRunningAppProcesses`, `getMyMemoryState` and `getUidProcessState` say a
+   foreground service, a service or a cached process instead of the top one.
+5. Services, alarms (HostAlarmManager), jobs (HostJobScheduler), broadcasts,
+   sound and notifications go on.
+6. It cannot open a window by itself: `startActivity` answers `START_ABORTED`
+   (as since Android 10), and a waiting caller gets `RESULT_CANCELED`. This
+   holds for full screen intents: a notification is shown, and the user
+   decides. For ten seconds after the user clicked its notification or Open it
+   may.
+7. Devices: the camera is off. The microphone and the location go on only when
+   they were in use as the window closed; a new use is refused until the
+   window is open. The engine enforces this (DEVICE-ACCESS.md). The clipboard
+   is closed to an app that is not in front, as before.
+
+Back at the first activity does nothing, as before; `moveTaskToBack` and
+minimising belong to WINDOW-HOST.md.
+
+**Opening again** resumes the top activity in the same state, in a window at
+the same place. Without any activity the launcher activity starts anew.
+
+## Situations
+
+- **Icon.** A click, Enter or Space opens the window. The right mouse button
+  and the menu key show Open and Close, in the manager's language, right to
+  left in Hebrew.
+- **Close** (icon or manager) ends the activities as the X does and then the
+  process. An app that has not ended ten seconds later is ended with its job,
+  WebView's processes with it; that is a normal end, not a crash
+  (`"closed_unanswered":true` in the run's report, exit code 0).
+- **Opened a second time** from the manager, a shortcut or an APK file: the
+  second engine finds the events, sets `open` and ends with
+  `"opened_running_app":true`. If the first run was just ending, it waits and
+  starts the app, as before.
+- **A click on a notification** sends its intent; if that opens an activity,
+  the window comes back with it, in front.
+- **Removal, clearing the data** while it is in the background: the manager
+  closes it first (it asks for the removal anyway). An app with an open window
+  must be closed by the user, as before.
+- **Update of the app**: the running one keeps its files; the manager closes a
+  background run after the update, so the next opening is the new version.
+- **Update of the engine or AndroDos**: refused while an app runs, as before;
+  when only background apps run, the manager offers to close them. Setup
+  run by hand asks Windows to close the engine's processes, which reach the
+  icon's window as `WM_ENDSESSION`.
+- **Sign-out, shutdown**: `WM_ENDSESSION` closes the app, for at most three
+  seconds. Its activities were stopped before, so what it keeps in `onPause`
+  and `onStop` is kept.
+- **Explorer restarts** (`TaskbarCreated`): the icon is added again.
+- **The app crashes**: the icon goes with the engine's process and the manager
+  tells of it, as for an open app.
+- **The manager is closed**: background apps go on; their icons are there.
+
+## Memory
+
+Five and sixty seconds after the window went, the engine writes
+
+    ANDRODOS_BACKGROUND_MEMORY after_s=5 app_working_set_mb=… app_private_mb=… job_processes=… job_working_set_mb=… job_private_mb=… engine_private_mb=…
+
+`job` is the app with WebView's processes. The gate records the lines
+(`background.memory` in its result); a beta needs them measured, with a real
+app too, not only with the fixture.
+
+## Tests
+
+- engine/tests/background_tests.cpp: the file, the name in the icon, the
+  events' names.
+- tests/AndroDos.Tests: the choice, the same names from C#.
+- scripts/apps-windows-tests.py, `background_run`: the X with the choice on,
+  hidden window and living process, an alarm and a notification while hidden, a
+  refused start, the icon's messages as Explorer sends them, the same
+  activities after opening, a second launch, Close, and the X by default.
+- What only a person sees: the icon's look, where Windows puts it (a new icon
+  usually goes behind the arrow; the user can drag it out), and the menu with a
+  screen reader.
+
+## Milestone 2: waking an app that is not running (design, not built)
+
+Both choices are off by default and offered only for an app whose X already
+keeps it in the background.
+
+**Its own exact alarms.** `HostAlarmManager` would tell the engine the time of
+the app's next alarm that is exact and may wake the phone (`setExact…`,
+`setAlarmClock`), over the same channel: `alarm <unix ms>` or `alarm none`. The
+engine, not the app, keeps one Windows task per app
+(`\AndroDos\<app id>`, the current user, no elevation, no waking of the PC),
+which starts the engine through a small file of the run's arguments that the
+manager wrote. A task's time is bounded: at most one start in fifteen minutes,
+none more than a year ahead. The app starts without a window
+(`--start-hidden`): its application and the alarm's receiver run, no activity,
+and the icon is there from the start. Since a pending intent cannot be kept
+across processes, only alarms whose intent is explicit and holds no binder can
+be sent again; for the others the app gets `BOOT_COMPLETED`, as after a
+restart of a phone, and sets its alarms anew. `BOOT_COMPLETED` goes only to an
+app that holds `RECEIVE_BOOT_COMPLETED`.
+
+**Starting with Windows.** One entry of the manager in the user's `Run` key,
+which starts the engines of the apps the user chose, one after the other, with
+`--start-hidden`. Windows' own list of startup apps can turn it off, and the
+manager must then say so.
+
+**Before it is built**: the removal of an app or of AndroDos must remove its
+task and entry (Setup's uninstaller, too), and an app that fails to start
+twice in a row must not be started again until its user opens it.
