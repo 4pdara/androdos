@@ -362,12 +362,17 @@
             </Button>
           </Grid>
 
-          <!-- The order of the apps, and cards or icons: one group, so that they stay side by side -->
-          <StackPanel x:Name="ArrangePanel" Orientation="Horizontal" Margin="0,0,12,8" VerticalAlignment="Center">
+          <!-- The order of the apps, and cards or icons: one group, so that they stay side by side. Where the words of the
+               order have no room (French in a small window) they end in three dots; the name has all of them -->
+          <Grid x:Name="ArrangePanel" Margin="0,0,12,8" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <Button x:Name="SortButton"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     MinHeight="38"
-                    MinWidth="188"
+                    MinWidth="160"
                     HorizontalContentAlignment="Stretch"
                     Click="SortButton_Click"
                     ToolTip="{l:Text SortTip}"
@@ -379,11 +384,11 @@
                 <Viewbox DockPanel.Dock="Right" Width="11" Height="11" Margin="8,0,0,0" FlowDirection="LeftToRight">
                   <Path Data="{StaticResource IconChevronDown}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
-                <TextBlock x:Name="SortLabel" Text="{l:Text SortByName}" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap" VerticalAlignment="Center"
+                <TextBlock x:Name="SortLabel" Text="{l:Text SortByName}" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
               </DockPanel>
             </Button>
-            <Border Margin="8,0,0,0"
+            <Border Grid.Column="1" Margin="8,0,0,0"
                     Padding="2"
                     CornerRadius="{StaticResource RadiusControl}"
                     Background="{DynamicResource BgSubtleBrush}"
@@ -402,7 +407,7 @@
                   <Path Data="{StaticResource IconLookIcons}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                 </Viewbox>
                 </RadioButton>
-              </StackPanel>
+              </Grid>
             </Border>
           </StackPanel>
 

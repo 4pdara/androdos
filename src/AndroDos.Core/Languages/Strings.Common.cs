@@ -45,7 +45,7 @@ public static partial class Strings
         "טביעת אצבע של החותם (SHA-256)",
         "Signer’s fingerprint (SHA-256)",
         "Empreinte du signataire (SHA-256)");
-    public static string CopySignerName => T("העתק טביעת אצבע של החותם", "Copy the signer’s fingerprint", "Copier l’empreinte du signataire");
+    public static string CopySignerName => T("העתק טביעת אצבע של החותם", "Copy the fingerprint of the signer", "Copier l’empreinte du signataire");
     public static string FilterAll => T("הכל", "All", "Toutes");
     public static string InterfaceLanguage => T("שפת הממשק", "Language", "Langue");
     /// <summary>The names of the languages, each in itself.</summary>

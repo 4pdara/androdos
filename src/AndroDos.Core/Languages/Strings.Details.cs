@@ -11,7 +11,7 @@ public static partial class Strings
     public static string ForwardArrow => T("←", "→", "→");
     public static string BackToAppsArrow => T("→ חזרה לאפליקציות", "← Back to apps", "← Retour aux applications");
     public static string OpenApp => T("פתח את האפליקציה", "Open the app", "Ouvrir l’application");
-    public static string PinToTop => T("הצמד לראש הרשימה", "Pin to top", "Épingler en haut");
+    public static string PinToTop => T("הצמד לראש הרשימה", "Pin to the top of the list", "Épingler en haut de la liste");
     public static string ReportThisAppName => T(
         "דווח על תקלה באפליקציה זו",
         "Report a problem with this app",

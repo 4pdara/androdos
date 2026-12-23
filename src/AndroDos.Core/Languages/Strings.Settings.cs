@@ -173,7 +173,7 @@ public static partial class Strings
     public static string OpenTermsAndLicences => T(
         "פתח תנאי שימוש ורישיונות קוד פתוח",
         "Open the terms of use and open source licences",
-        "Ouvrir les conditions d’utilisation et les licences open source");
+        "Ouvrir : conditions d’utilisation et licences open source");
     public static string TermsAndLicences => T(
         "תנאי שימוש ורישיונות קוד פתוח",
         "Terms of use and open source licences",

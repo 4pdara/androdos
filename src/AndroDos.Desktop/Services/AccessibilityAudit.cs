@@ -42,7 +42,7 @@ public static class AccessibilityAudit
             var name = peer.GetName();
             if (string.IsNullOrWhiteSpace(name) || name.Contains("AndroDos.", StringComparison.Ordinal) && name.Contains("Desktop", StringComparison.Ordinal) || name.StartsWith("System.", StringComparison.Ordinal))
                 problems.Add($"no name: {Describe(peer)}");
-            else if (peer is UIElementAutomationPeer { Owner: ButtonBase button } && VisibleLabel(button) is { Length: > 0 } label && !Words(name).Contains(Words(label), StringComparison.Ordinal))
+            else if (peer is UIElementAutomationPeer { Owner: ButtonBase button } && VisibleLabel(button) is { Length: > 0 } label && !Words(name).Contains(Words(label), StringComparison.OrdinalIgnoreCase))  // who speaks the words says no capitals
                 problems.Add($"the name \"{name}\" does not contain the visible text \"{label}\"");
         }
         Headings(headings, problems, isPage);
@@ -65,7 +65,7 @@ public static class AccessibilityAudit
             if (Keyboard.FocusedElement != expected) { problems.Add($"the arrows go to {Label(Keyboard.FocusedElement)} instead of {Label(expected)}"); break; }
             var name = UIElementAutomationPeer.CreatePeerForElement(expected).GetName();
             var shown = Within<TextBlock>(expected).Where(x => x.IsVisible).Select(x => x.Text).FirstOrDefault(HasLetters) ?? "";
-            if (string.IsNullOrWhiteSpace(name) || !Words(name).Contains(Words(shown), StringComparison.Ordinal)) problems.Add($"the name \"{name}\" does not contain the visible text \"{shown}\"");
+            if (string.IsNullOrWhiteSpace(name) || !Words(name).Contains(Words(shown), StringComparison.OrdinalIgnoreCase)) problems.Add($"the name \"{name}\" does not contain the visible text \"{shown}\"");
         }
         return problems;
     }
