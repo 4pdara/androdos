@@ -31,9 +31,10 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   belongs in `/.java` (user.home is empty), which no app can write on a device either; the fixture now
   names its own folder, as apps that use it do. Installer run 51335577792 (16f29a6) is green with the
   double clicks.
-- **One APK on the disk** (owner's question): `place_library_apk`, ACTIVITY-HOST.md. In the second gate.
+- **One APK on the disk** (owner's question): `place_library_apk`, ACTIVITY-HOST.md. Not yet run on Windows.
 - **Back** (owner, 23 December): swipes are mirrored in Hebrew as in Chrome, a Back button in the title
-  bar. Being written. **English and French** (decided 6 December, never done): being written, beta 12.
+  bar (59101e1). Written, not yet run on Windows; run 51340878830 was stopped while still building, so
+  that one gate carries all of it. A real touchpad only the owner can try. **English and French** (decided 6 December, never done): being written, beta 12.
 - Next: full gate, installer with 40 minutes, main, pins, beta 11; then the apps above on the owner's PC.
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)
