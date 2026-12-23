@@ -10,6 +10,7 @@
 int register_android_graphics_Bitmap(JNIEnv*);
 int register_android_graphics_CreateJavaOutputStreamAdaptor(JNIEnv*);
 int register_android_graphics_BitmapRegionDecoder(JNIEnv*);  // outside the namespace, as its file has it
+int register_android_graphics_RuntimeXfermode(JNIEnv*);  // global in the original
 namespace android {
 int register_android_graphics_Canvas(JNIEnv*);
 int register_android_graphics_Paint(JNIEnv*);
@@ -36,6 +37,15 @@ int register_android_graphics_Picture(JNIEnv*);
 int register_android_graphics_Color(JNIEnv*);
 int register_android_graphics_PathIterator(JNIEnv*);
 int register_android_graphics_pdf_PdfDocument(JNIEnv*);
+int register_android_graphics_Mesh(JNIEnv*);
+int register_android_graphics_MeshSpecification(JNIEnv*);
+int register_android_graphics_DrawFilter(JNIEnv*);
+#endif
+#if defined(ANDRODOS_SQLITE)  // core/jni of the same pinned sources
+int register_android_text_AndroidCharacter(JNIEnv*);
+int register_android_util_CharsetUtils(JNIEnv*);
+int register_android_content_res_ObbScanner(JNIEnv*);
+int register_com_android_internal_util_ArrayUtils(JNIEnv*);
 #endif
 }
 #if defined(ANDRODOS_HWUI_CPU)
@@ -46,6 +56,8 @@ int register_android_graphics_RenderEffect(JNIEnv*);
 int register_android_graphics_Shader(JNIEnv*);
 int register_android_graphics_Camera(JNIEnv*);
 int register_android_graphics_drawable_AnimatedImageDrawable(JNIEnv*);
+int register_android_graphics_YuvImage(JNIEnv*);
+bool AndroDosRegisterHardwareBufferRenderer(JNIEnv*);
 #endif
 #if defined(ANDRODOS_HWUI_CPU)
 bool AndroDosRegisterVirtualRefBasePtr(JNIEnv*);
@@ -105,6 +117,20 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     // Animated GIF and WebP (ImageDecoder), and writing PDF files.
     if(::register_android_graphics_drawable_AnimatedImageDrawable(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_pdf_PdfDocument(env)!=JNI_OK || env->ExceptionCheck())return false;
+    // Mesh, runtime xfermodes, PaintFlagsDrawFilter, YuvImage (JPEG of a camera picture) and HardwareBufferRenderer.
+    if(android::register_android_graphics_MeshSpecification(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_Mesh(env)<0 || env->ExceptionCheck())return false;
+    if(::register_android_graphics_RuntimeXfermode(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_android_graphics_DrawFilter(env)<0 || env->ExceptionCheck())return false;
+    if(::register_android_graphics_YuvImage(env)<0 || env->ExceptionCheck())return false;
+    if(!AndroDosRegisterHardwareBufferRenderer(env))return false;
+#if defined(ANDRODOS_SQLITE)
+    // AndroidCharacter (Bank Hapoalim ended at getMirror), CharsetUtils, ObbScanner and ArrayUtils.zeroize.
+    if(android::register_android_text_AndroidCharacter(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_android_util_CharsetUtils(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_android_content_res_ObbScanner(env)<0 || env->ExceptionCheck())return false;
+    if(android::register_com_android_internal_util_ArrayUtils(env)<0 || env->ExceptionCheck())return false;
+#endif
     if(android::register_android_graphics_text_GraphemeBreak(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_LineBreaker(env)<0 || env->ExceptionCheck())return false;
     if(android::register_android_graphics_text_MeasuredText(env)<0 || env->ExceptionCheck())return false;

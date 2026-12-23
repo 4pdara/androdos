@@ -4,9 +4,11 @@
 int register_android_graphics_BitmapFactory(JNIEnv*);
 int register_android_graphics_ImageDecoder(JNIEnv*);
 int register_android_graphics_NinePatch(JNIEnv*);
+int register_android_graphics_ByteBufferStreamAdaptor(JNIEnv*);
 bool AndroDosRegisterImages(JNIEnv* env) {
     return register_android_graphics_ImageDecoder(env)==JNI_OK && !env->ExceptionCheck()
         && register_android_graphics_NinePatch(env)==JNI_OK && !env->ExceptionCheck()
+        && register_android_graphics_ByteBufferStreamAdaptor(env)==JNI_OK && !env->ExceptionCheck()  // ImageDecoder of a read-only heap ByteBuffer
         && register_android_graphics_BitmapFactory(env)==JNI_OK && !env->ExceptionCheck();
 }
 bool AndroDosCheckImages(JNIEnv* env,jbyteArray encoded,jint red,jint blue) {
