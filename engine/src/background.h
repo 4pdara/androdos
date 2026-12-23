@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// An app that goes on after its window closed, and its icon in Windows'
+// notification area (art/framework/BACKGROUND-HOST.md): the engine's part
+// outside the AppContainer. See background.cpp.
+#pragma once
+#include "app_channel.h"
+#include <windows.h>
+#include <atomic>
+#include <filesystem>
+#include <string>
+#include <thread>
+
+namespace androdos {
+
+class BackgroundBroker {
+public:
+    // home: DATA_ROOT\APP_ID, which the app cannot write to; app: its process id.
+    BackgroundBroker(std::filesystem::path home, DWORD app);
+    ~BackgroundBroker();
+    BackgroundBroker(const BackgroundBroker&) = delete;
+    BackgroundBroker& operator=(const BackgroundBroker&) = delete;
+    std::string open(HANDLE process);
+    // After the app process ended: the icon goes. False as AppChannel::finish.
+    bool finish();
+
+private:
+    static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+    LRESULT handle(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+    std::string answer(const std::string& message);
+    std::string identity(const std::string& arguments, const std::string& body);
+    void run();
+    bool wanted() const;
+    bool add_icon();
+    void remove_icon();
+    void menu(int x, int y);
+    void bring();
+    void hide();
+    void shown();
+    void close(const char* by);
+    void withdraw();
+    void force();
+    void end_session();
+    void measure(unsigned after) const;
+    const std::filesystem::path home_;
+    const DWORD app_;
+    std::thread thread_;
+    HANDLE ready_ = nullptr, stop_ = nullptr;
+    std::atomic<HWND> window_{nullptr};
+    std::atomic<int> icon_size_{16};
+    // Below: the window's thread only.
+    HANDLE open_event_ = nullptr, close_event_ = nullptr, hidden_event_ = nullptr;
+    UINT taskbar_created_ = 0;
+    HICON icon_ = nullptr;
+    std::wstring text_;
+    bool hidden_ = false, added_ = false, closing_ = false;
+    AppChannel channel_;
+};
+
+// The app's window in front, or its taskbar button flashing. Lets the app take
+// the foreground itself, too, when it has no window yet.
+bool bring_app_forward(DWORD app);
+
+// One engine process runs one app; its job, null once the app ended.
+void background_job(HANDLE job);
+// Whether the app is in the background. What it may then use of the PC's
+// devices is decided by who asks (DEVICE-ACCESS.md, "In the background").
+bool in_background();
+// The user closed the app and it did not end: the engine ended it.
+bool ended_unanswered();
+// A second run of an app that runs: its window opens. False when none runs.
+bool open_running_app(const std::filesystem::path& home);
+// Whether one runs that is not ending.
+bool running_app(const std::filesystem::path& home);
+
+}  // namespace androdos

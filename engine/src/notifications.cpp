@@ -20,6 +20,7 @@
 // registration lasts as long as the run; the manager removes one a killed
 // engine left, with the app.
 #include "notifications.h"
+#include "background.h"
 #include "device_access.h"
 #include "ui_language.h"
 #include <objbase.h>
@@ -62,30 +63,6 @@ bool numbers(const std::string& text, std::vector<unsigned>& values) {
         at = read.ptr;
     }
     return at == end;
-}
-
-struct AppWindow { DWORD app; HWND window; };
-BOOL CALLBACK find_window(HWND window, LPARAM parameter) {
-    auto& wanted = *reinterpret_cast<AppWindow*>(parameter);
-    DWORD owner = 0;
-    wchar_t name[32]{};
-    if (!IsWindowVisible(window) || !GetWindowThreadProcessId(window, &owner) || owner != wanted.app || !GetClassNameW(window, name, 32) ||
-        std::wstring(name) != L"AndroDosWindow")
-        return TRUE;
-    wanted.window = window;
-    return FALSE;
-}
-
-bool bring_forward(DWORD app) {
-    AppWindow found{app, nullptr};
-    EnumWindows(find_window, reinterpret_cast<LPARAM>(&found));
-    if (!found.window) return false;
-    if (IsIconic(found.window)) ShowWindowAsync(found.window, SW_RESTORE);
-    AllowSetForegroundWindow(app);
-    if (SetForegroundWindow(found.window)) return true;
-    FLASHWINFO flash{sizeof(flash), found.window, FLASHW_TRAY | FLASHW_TIMERNOFG, 3, 0};
-    FlashWindowEx(&flash);
-    return false;
 }
 
 bool replace_file(const std::filesystem::path& path, const std::string& bytes) {
@@ -137,7 +114,7 @@ struct NotificationBroker::Shown {
     void clicked(unsigned key) {
         const std::lock_guard<std::mutex> hold(lock);
         if (!channel) return;
-        const bool front = bring_forward(app);
+        const bool front = bring_app_forward(app);  // an app in the background has no window until its intent opened one
         std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS clicked key=" << key << " window_in_front=" << front << "\n";
         channel->event("clicked " + std::to_string(key));
     }

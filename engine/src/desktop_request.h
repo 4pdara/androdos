@@ -5,6 +5,7 @@
 // saving a file where the user chooses. The engine's part outside the
 // AppContainer. See desktop_request.cpp.
 #pragma once
+#include "background.h"
 #include "clipboard.h"
 #include "notifications.h"
 #include "speech.h"
@@ -61,6 +62,7 @@ private:
     std::string notifications(const std::string& arguments);
     std::string clipboard(const std::string& arguments);
     std::string speech(const std::string& arguments);
+    std::string background(const std::string& arguments);
     std::string settings(const std::string& page);
     void recall();
     void remember();
@@ -84,6 +86,7 @@ private:
     std::unique_ptr<NotificationBroker> notifications_;
     std::unique_ptr<ClipboardBroker> clipboard_;
     std::unique_ptr<SpeechBroker> speech_;
+    std::unique_ptr<BackgroundBroker> background_;
 };
 
 }  // namespace androdos

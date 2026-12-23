@@ -132,7 +132,7 @@ the same place. Without any activity the launcher activity starts anew.
 
 Five and sixty seconds after the window went, the engine writes
 
-    ANDRODOS_BACKGROUND_MEMORY after_s=5 app_working_set_mb=… app_private_mb=… job_processes=… job_working_set_mb=… job_private_mb=… engine_private_mb=…
+    ANDRODOS_BACKGROUND_MEMORY after_s=5 app_working_set_mb=… app_commit_mb=… job_processes=… job_working_set_mb=… job_commit_mb=… engine_working_set_mb=… engine_commit_mb=…
 
 `job` is the app with WebView's processes. The gate records the lines
 (`background.memory` in its result); a beta needs them measured, with a real
