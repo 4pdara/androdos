@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace adr_bionic {
@@ -51,6 +52,16 @@ void register_code_image(uintptr_t start,uintptr_t end,void* library);
 // The netd DNS proxy client (libnetd_client.so's dnsOpenProxy, which the loader gives libc): a
 // descriptor of the app's native code connected to the in-process proxy, or -1.
 int dns_open_proxy();
+// A descriptor of the app's native code that the engine answers later, from any thread (the
+// resolver's android_res_nsend): `end` is the engine's side; answer() writes and ends the stream.
+int64_t open_answer(std::shared_ptr<void>& end);
+void answer(const std::shared_ptr<void>& end,const std::string& bytes);
+// Memory files of the app's native code (ASharedMemory): a new one, or one over the file of a
+// handle, which it takes; the size; and the protections a mapping may still have. -errno.
+int64_t memory_create(uint64_t size);
+int64_t memory_adopt(HANDLE handle,int allowed);
+int64_t memory_size(int fd);
+int memory_protect(int fd,int prot);
 // A Linux system call made by the engine (the same dispatcher, no signal delivery): the result
 // or -errno. The native Looper (app_native.cpp) makes its epoll, eventfd and descriptor calls so.
 int64_t host_syscall(int64_t nr,int64_t a1=0,int64_t a2=0,int64_t a3=0,int64_t a4=0,int64_t a5=0,int64_t a6=0);

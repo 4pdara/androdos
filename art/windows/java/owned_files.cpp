@@ -903,6 +903,10 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestFileHandle
     if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS))return nullptr;
     return copy;
 }
+// Whether that descriptor may write (a SharedMemory whose setProtect took writing away may not).
+extern "C" __attribute__((visibility("default"))) bool AndroDosGuestFileWritable(jint descriptor) {
+    std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(descriptor);return found!=table.end() && found->second->writable;
+}
 // The file an app names by its path to native code that opens it itself, for
 // reading (MediaExtractor.setDataSource(String), whose path reaches
 // libdatasource's FileSource): the guest's name, resolved as Linux.open does.

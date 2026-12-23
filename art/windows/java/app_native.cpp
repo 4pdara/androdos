@@ -46,6 +46,7 @@
 #include "linux_sysconf.h"
 #include "guest_system_mount.hpp"
 #include "bionic_runtime.hpp"
+#include "ndk_symbols.h"
 #include "elf_rewrite.hpp"
 
 // ELF64 definitions (the System V gABI; MinGW has no <elf.h>).
@@ -330,19 +331,15 @@ SYSV int app_vsprintf(char* buffer,const char* fmt,SysVaList* ap){return app_vsn
 SYSV int app_vprintf(const char* fmt,SysVaList* ap){const std::string t=format(fmt,ap);std::fwrite(t.data(),1,t.size(),stderr);return static_cast<int>(t.size());}
 SYSV int app_vfprintf(void*,const char* fmt,SysVaList* ap){return app_vprintf(fmt,ap);}
 SYSV int app_android_log_vprint(int priority,const char* tag,const char* fmt,SysVaList* ap) {
-    const std::string t=format(fmt,ap);
-    std::fprintf(stderr,"ANDRODOS_APP_LOG %d %s: %s\n",priority,tag?tag:"",t.c_str());std::fflush(stderr);return 1;
+    return AndroDosNdkLog(0,priority,tag,format(fmt,ap).c_str());
 }
-SYSV int app_android_log_write(int priority,const char* tag,const char* text) {
-    std::fprintf(stderr,"ANDRODOS_APP_LOG %d %s: %s\n",priority,tag?tag:"",text?text:"");std::fflush(stderr);return 1;
-}
+SYSV int app_android_log_write(int priority,const char* tag,const char* text){return AndroDosNdkLog(0,priority,tag,text);}
 SYSV int app_puts(const char* s){std::fprintf(stderr,"%s\n",s);return 1;}
 // liblog's __android_log_assert: the message (or the failed condition) at the fatal priority,
 // then the process ends as abort() ends it (SIGABRT's default action, 128+6).
 [[noreturn]] SYSV void app_android_log_assert_v(const char* condition,const char* tag,const char* fmt,SysVaList* ap) {
     std::string text=fmt?format(fmt,ap):(condition?std::string("Assertion failed: ")+condition:std::string("Unspecified assertion failed"));
-    std::fprintf(stderr,"ANDRODOS_APP_LOG 7 %s: %s\nANDRODOS_APP_NATIVE __android_log_assert: the app aborts\n",tag?tag:"",text.c_str());std::fflush(stderr);
-    TerminateProcess(GetCurrentProcess(),128+6);for(;;)Sleep(INFINITE);
+    AndroDosNdkLogAbort(tag,text.c_str());for(;;)Sleep(INFINITE);
 }
 }
 
@@ -367,6 +364,7 @@ SYSV int adr_sprintf_v(char* b,const char* f,SysVaList* ap){return app_vsprintf(
 SYSV int adr_printf_v(const char* f,SysVaList* ap){return app_vprintf(f,ap);}
 SYSV int adr_fprintf_v(void* s,const char* f,SysVaList* ap){return app_vfprintf(s,f,ap);}
 SYSV int adr_log_print_v(int p,const char* t,const char* f,SysVaList* ap){return app_android_log_vprint(p,t,f,ap);}
+SYSV int adr_log_buf_print_v(int b,int p,const char* t,const char* f,SysVaList* ap){return AndroDosNdkLog(b,p,t,format(f,ap).c_str());}
 SYSV void adr_log_assert_v(const char* c,const char* t,const char* f,SysVaList* ap){app_android_log_assert_v(c,t,f,ap);}
 SYSV int adr_snprintf(char*,size_t,const char*,...);
 SYSV int adr_sprintf(char*,const char*,...);
@@ -374,6 +372,7 @@ SYSV int adr_printf(const char*,...);
 SYSV int adr_fprintf(void*,const char*,...);
 SYSV int adr_log_print(int,const char*,const char*,...);
 SYSV void adr_log_assert(const char*,const char*,const char*,...);
+SYSV int adr_log_buf_print(int,int,const char*,const char*,...);
 }
 ADR_SYSV_VARIADIC(adr_snprintf,adr_snprintf_v,3,rcx)
 ADR_SYSV_VARIADIC(adr_sprintf,adr_sprintf_v,2,rdx)
@@ -381,6 +380,7 @@ ADR_SYSV_VARIADIC(adr_printf,adr_printf_v,1,rsi)
 ADR_SYSV_VARIADIC(adr_fprintf,adr_fprintf_v,2,rdx)
 ADR_SYSV_VARIADIC(adr_log_print,adr_log_print_v,3,rcx)
 ADR_SYSV_VARIADIC(adr_log_assert,adr_log_assert_v,3,rcx)
+ADR_SYSV_VARIADIC(adr_log_buf_print,adr_log_buf_print_v,4,r8)
 
 namespace {
 // -------------------------------------------------------------- threads ----
@@ -839,6 +839,7 @@ struct Library {
     bool gl=false;                                     // DT_NEEDED libEGL.so or libGLESv*.so (the resource module's app GL layer)
     bool sles=false;                                   // DT_NEEDED libOpenSLES.so (the resource module's subset)
     bool vulkan=false;                                 // DT_NEEDED libvulkan.so (the loader without a driver, below)
+    std::vector<const void*> ndk;                      // DT_NEEDED libraries of ndk_symbols.h (AndroDosNdkLibrary)
     size_t tls_module=0;                               // an app library's ELF TLS: its dynamic TLS module ID (original mode)
     struct Ifunc {uint64_t* where;uint64_t resolver;int64_t addend;};
     std::vector<Ifunc> ifuncs;                         // resolved after the other relocations
@@ -885,7 +886,7 @@ const ImportEntry kImports[]={
     ENTRY("vprintf",app_vprintf),ENTRY("vfprintf",app_vfprintf),ENTRY("puts",app_puts),
     ENTRY("snprintf",adr_snprintf),ENTRY("sprintf",adr_sprintf),ENTRY("printf",adr_printf),ENTRY("fprintf",adr_fprintf),
     ENTRY("__android_log_print",adr_log_print),ENTRY("__android_log_vprint",app_android_log_vprint),
-    ENTRY("__android_log_write",app_android_log_write),ENTRY("__android_log_assert",adr_log_assert),
+    ENTRY("__android_log_write",app_android_log_write),ENTRY("__android_log_assert",adr_log_assert),ENTRY("__android_log_buf_print",adr_log_buf_print),
     ENTRY("pthread_create",app_pthread_create),ENTRY("pthread_join",app_pthread_join),ENTRY("pthread_detach",app_pthread_detach),
     ENTRY("pthread_self",app_pthread_self),ENTRY("pthread_exit",app_pthread_exit),ENTRY("pthread_equal",app_pthread_equal),
     ENTRY("pthread_attr_init",app_pthread_attr_init),ENTRY("pthread_attr_destroy",app_pthread_attr_ok),
@@ -926,7 +927,7 @@ const ImportEntry kImports[]={
 #undef ENTRY
 void* system_import(const char* name) {
     for(const auto& entry:kImports)if(std::strcmp(entry.name,name)==0)return entry.address;
-    return nullptr;
+    return AndroDosNdkLogSymbol(name);
 }
 // The NDK system libraries this module implements (the bionic subset).
 // libm.so is the original from /system/lib64 when staged, else this subset;
@@ -947,10 +948,6 @@ bool gl_system_library(const std::string& name) {
 }
 bool app_gl_available();
 bool opensles_available();
-// libmediandk.so loads with no function yet: every import of it is the loud
-// stub and dlsym finds none of its symbols, as on an Android release before
-// them (VLC's libvlc.so links it and looks its functions up with dlsym).
-bool empty_system_library(const std::string& name){return name=="libmediandk.so";}
 // libandroid.so and libnativewindow.so: this module's subset (kAndroidImports).
 bool android_library(const std::string& name){return name=="libandroid.so" || name=="libnativewindow.so";}
 // System libraries whose devices or services this runtime does not have. An
@@ -959,7 +956,7 @@ bool android_library(const std::string& name){return name=="libandroid.so" || na
 // all the same, with the loud stub for the functions it imports from it: most
 // are for a feature the app may never use.
 bool absent_device_library(const std::string& name) {
-    for(const char* known:{"libOpenMAXAL.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libsync.so","libbinder_ndk.so",
+    for(const char* known:{"libOpenMAXAL.so","libaaudio.so","libamidi.so","libcamera2ndk.so","libbinder_ndk.so",
             "libneuralnetworks.so","libicu.so"})if(name==known)return true;
     return false;
 }
@@ -971,7 +968,7 @@ bool unavailable_system_library(const std::string& name) {
 
 constexpr uint32_t kTypeNone=0,kType64=1,kTypeGlobDat=6,kTypeJumpSlot=7,kTypeRelative=8,kTypeDtpmod64=16,kTypeDtpoff64=17,kTypeTpoff64=18,
     kTypeTlsdesc=36,kTypeIrelative=37;
-constexpr unsigned kSttTls=6;
+constexpr unsigned kSttObject=1,kSttTls=6;
 // The library is copied into memory, so it is opened sharing read, write and
 // delete like the guest's own opens (app_open): a file the app still holds
 // open for writing (SoLoader's unpacked libraries) loads as it does on Linux.
@@ -1160,7 +1157,19 @@ bool links_opensles(Library& library) {
     for(Library* d:lookup_order(library))if(d->sles)return true;
     return false;
 }
-void* resolve(Library& library,const char* name,bool weak,bool& okay) {
+// libmediandk.so, libsync.so, libnativehelper.so (ndk_symbols.h).
+void* ndk_import(Library& library,const char* name) {
+    for(const void* ndk:library.ndk)if(void* address=AndroDosNdkLibrarySymbol(ndk,name))return address;
+    for(Library* d:lookup_order(library))for(const void* ndk:d->ndk)if(void* address=AndroDosNdkLibrarySymbol(ndk,name))return address;
+    return nullptr;
+}
+// An imported variable that no library here has. A device without it refuses the library; here the
+// library runs without the feature (as with the loud stub), and code that reads the variable finds
+// zeros, never the bytes of a function. The pages cannot be written.
+void* missing_data() {
+    static void* const zeros=VirtualAlloc(nullptr,65536,MEM_RESERVE|MEM_COMMIT,PAGE_READONLY);return zeros;
+}
+void* resolve(Library& library,const char* name,bool weak,bool data,bool& okay) {
     if(original_mode()) {
         for(Library* dependency:lookup_order(library))
             if(const auto* s=find_symbol(*dependency,name))return defined_value(*dependency,*s);
@@ -1170,6 +1179,7 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
         if(links_gl(library))if(void* address=gl_import(name))return address;
         if(links_opensles(library))if(void* address=opensles_import(name))return address;
         if(links_vulkan(library))if(void* address=vulkan_import(name))return address;
+        if(void* address=ndk_import(library,name))return address;
     } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
@@ -1179,9 +1189,10 @@ void* resolve(Library& library,const char* name,bool weak,bool& okay) {
     if(links_gl(library))if(void* address=gl_import(name))return address;
     if(links_opensles(library))if(void* address=opensles_import(name))return address;
     if(links_vulkan(library))if(void* address=vulkan_import(name))return address;
+    if(void* address=ndk_import(library,name))return address;
     }
     if(!weak) {
-        void* stub=missing_stub(name);
+        void* stub=data?missing_data():missing_stub(name);
         if(!stub){okay=false;set_loader_error("cannot create a stub for "+std::string(name));return nullptr;}
         library.stubbed.push_back(name);return stub;
     }
@@ -1198,7 +1209,7 @@ bool relocate(Library& library,uint64_t offset,uint32_t type,uint32_t symbol,int
         if(symbol>=library.symbols)return fail_load("relocation symbol out of range");
         const auto& s=library.symtab[symbol];bool okay=true;
         void* address=s.st_shndx!=SHN_UNDEF?library.base+s.st_value-library.min_vaddr:
-            resolve(library,library.strtab+s.st_name,ELF64_ST_BIND(s.st_info)==STB_WEAK,okay);
+            resolve(library,library.strtab+s.st_name,ELF64_ST_BIND(s.st_info)==STB_WEAK,(s.st_info&0xf)==kSttObject,okay);
         // A missing import is collected; the load fails after all relocations.
         if(!okay){missing_imports=true;return true;}
         // An IFUNC of this library (libc.so's memset): its resolver runs once every other
@@ -1481,7 +1492,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
             if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
             if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
             if(dependency=="libvulkan.so"){raw->vulkan=true;continue;}
-            if(empty_system_library(dependency))continue;
+            if(const void* ndk=AndroDosNdkLibrary(dependency.c_str())){raw->ndk.push_back(ndk);continue;}
             if(absent_device_library(dependency)){adr_bionic::log_line("ANDRODOS_APP_NATIVE %s links %s, which this runtime does not have",name.c_str(),dependency.c_str());continue;}
             if(system_library(dependency) || unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which the original-libc mode does not provide");return nullptr;}
         }
@@ -1504,7 +1515,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         if(gl_system_library(dependency) && app_gl_available()){raw->gl=true;continue;}
         if(dependency=="libOpenSLES.so" && opensles_available()){raw->sles=true;continue;}
         if(dependency=="libvulkan.so"){raw->vulkan=true;continue;}
-        if(empty_system_library(dependency))continue;
+        if(const void* ndk=AndroDosNdkLibrary(dependency.c_str())){raw->ndk.push_back(ndk);continue;}
         if(unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which AndroDos does not provide yet");return nullptr;}
         if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return nullptr;}
         std::wstring wide(dependency.begin(),dependency.end());
@@ -1620,9 +1631,9 @@ char global_handle;  // dlopen(nullptr): the whole process
 // socket, connect, accept4, send* and netIdForResolv stay libc's own.
 char netd_client_handle;
 // libEGL.so and libGLESv*.so (the app GL layer), libandroid.so and
-// libjnigraphics.so (this module's subset) and libmediandk.so (no function
-// yet) by name: dlsym gives what an import of them would bind to, or fails.
-char gl_handle,android_handle,empty_handle,sles_handle,vulkan_handle;
+// libjnigraphics.so (this module's subset) and liblog.so by name: dlsym gives
+// what an import of them would bind to, or fails. So do AndroDosNdkLibrary's.
+char gl_handle,android_handle,log_handle,sles_handle,vulkan_handle;
 SYSV int netd_dns_open_proxy(){return adr_bionic::dns_open_proxy();}
 SYSV void netd_init_dns_open_proxy(void* slot){if(slot)*static_cast<void**>(slot)=reinterpret_cast<void*>(&netd_dns_open_proxy);}
 Library* library_containing(const void* address) {
@@ -1643,7 +1654,8 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
     if(base=="libOpenSLES.so" && opensles_available())return &sles_handle;
     if(base=="libvulkan.so")return &vulkan_handle;
     if(android_library(base) || base=="libjnigraphics.so")return &android_handle;
-    if(empty_system_library(base))return &empty_handle;
+    if(base=="liblog.so")return &log_handle;
+    if(const void* ndk=AndroDosNdkLibrary(base.c_str()))return const_cast<void*>(ndk);
     std::wstring path,directory;
     if(slash!=std::string::npos) {
         const int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,request.c_str(),-1,nullptr,0);
@@ -1675,9 +1687,9 @@ SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* ca
         if(!std::strcmp(symbol,"netdClientInitDnsOpenProxy"))return reinterpret_cast<void*>(&netd_init_dns_open_proxy);
         set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
     }
-    if(handle==&gl_handle || handle==&android_handle || handle==&empty_handle || handle==&sles_handle || handle==&vulkan_handle) {
+    if(handle==&gl_handle || handle==&android_handle || handle==&log_handle || handle==&sles_handle || handle==&vulkan_handle || AndroDosNdkIsLibrary(handle)) {
         void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?android_import(symbol):handle==&sles_handle?opensles_import(symbol):
-            handle==&vulkan_handle?vulkan_import(symbol):nullptr;
+            handle==&vulkan_handle?vulkan_import(symbol):handle==&log_handle?(liblog_symbol(symbol)?system_import(symbol):nullptr):AndroDosNdkLibrarySymbol(handle,symbol);
         if(!address)set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);
         return address;
     }
@@ -2144,7 +2156,6 @@ void build_tables() {
 //   that thread, as Android's MessageQueue polls the thread's Looper.
 //   Flutter's message loops (Aves) and Realm's scheduler use them.
 #include "../../framework/windows/ndk_assets.h"
-#include "ndk_symbols.h"
 #include "../../framework/windows/ndk_windows.h"
 namespace {
 const AndroDosNdkAssets* ndk_assets() {
@@ -2510,6 +2521,7 @@ int AndroDosAppLooperAddFd(void* looper,int fd,int ident,int events,void* callba
     return looper_add_fd(looper,fd,ident,events,reinterpret_cast<LooperCallback>(callback),data);
 }
 int AndroDosAppLooperRemoveFd(void* looper,int fd){return looper_remove_fd(looper,fd);}
+void* AndroDosAppLooper(){return current_looper(false);}
 JNIEnv* AndroDosAppRealEnv(JNIEnv* env){return unshadowed(env);}
 void* AndroDosAppAssetManager(JNIEnv* env,jobject manager){return a_manager_from_java(env,manager);}
 ANativeWindow* AndroDosAppWindowFromSurface(JNIEnv* env,jobject surface){return app_gl_available()?window_from_surface(env,surface):nullptr;}
@@ -2518,19 +2530,20 @@ void AndroDosAppWindowSize(ANativeWindow* window,int32_t* width,int32_t* height)
 bool AndroDosAppWindowIsSurface(JNIEnv* env,ANativeWindow* window,jobject surface) {
     auto* t=ndk_windows();return t && window && surface && t->is_surface(env,window,surface);
 }
+void* AndroDosAppLibcSymbol(const char* name) {
+    std::lock_guard<std::recursive_mutex> guard(loader_lock);
+    if(!original_mode())return system_import(name);
+    std::lock_guard<std::mutex> g(phdr_lock);
+    for(const auto& l:libraries)if(l->system && l->name=="libc.so")if(const auto* s=find_symbol(*l,name))return defined_value(*l,*s);
+    return nullptr;
+}
+void AndroDosAppSetErrno(int error) {
+    static int* (SYSV* const location)()=reinterpret_cast<int* (SYSV*)()>(AndroDosAppLibcSymbol("__errno"));
+    adr_bionic::ensure_thread();if(location)*location()=error;
+}
 void AndroDosAppFree(void* memory) {
-    if(!memory)return;
-    void* address=nullptr;
-    {
-        std::lock_guard<std::recursive_mutex> guard(loader_lock);
-        if(original_mode()) {
-            std::lock_guard<std::mutex> g(phdr_lock);
-            for(const auto& l:libraries)if(l->system && l->name=="libc.so")if(const auto* s=find_symbol(*l,"free"))address=defined_value(*l,*s);
-            if(!address)return;  // the app's memory without the app's C library: kept
-        }
-    }
-    if(address)reinterpret_cast<void (SYSV*)(void*)>(address)(memory);
-    else app_free(memory);
+    // Without the app's C library, its memory is kept.
+    if(memory)if(void* address=AndroDosAppLibcSymbol("free"))reinterpret_cast<void (SYSV*)(void*)>(address)(memory);
 }
 
 // Exports ART looks up: JNI_OnLoad gets the shadow JavaVM and Java_* methods

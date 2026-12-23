@@ -189,6 +189,8 @@ def main():
                     ('vm/framework_webview.cpp',REPO/'art/windows/java/framework_webview.cpp',native_flags),  # A7 WebView loader and provider natives
                     ('vm/app_native.cpp',REPO/'art/windows/java/app_native.cpp',native_flags),  # A4: app ELF libraries
                     ('vm/ndk_android.cpp',REPO/'art/windows/java/ndk_android.cpp',native_flags),  # libandroid's functions outside app_native.cpp
+                    ('vm/ndk_net.cpp',REPO/'art/windows/java/ndk_net.cpp',native_flags),  # libandroid's multinetwork API
+                    ('vm/ndk_log.cpp',REPO/'art/windows/java/ndk_log.cpp',native_flags),  # liblog, libsync, libnativehelper
                     ('vm/bionic_runtime.cpp',REPO/'art/windows/java/bionic_runtime.cpp',native_flags),  # A4: the original libc's system call layer
                     ('vm/guest_proc.cpp',REPO/'art/windows/java/guest_proc.cpp',native_flags),  # /proc/self/maps, status, cpuinfo...
                     ('vm/guest_environment.cpp',REPO/'art/windows/java/guest_environment.cpp',native_flags)]  # the app's environment (Java and native)
@@ -249,7 +251,7 @@ def main():
                 result['jit_compiler']={'compiler_report_sha256':digest(compiler/'report.json'),'groups':creport['jit_link']['groups'],
                                         'objects':len(jit_objects),'linked':True}
             command=[('-Wl,--out-implib,'+str(runtime/'AndroDosArtVm.dll.a')) if x.startswith('-Wl,--out-implib,') else x for x in command]
-            command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]))+['-luser32','-lgdi32']+math_wrap;run(command,log)  # window presentation (A2)
+            command[-1]=str(runtime/'AndroDosArtVm.dll');command[-2:-2]=list(map(str,vm_objects+[vmdef]))+['-luser32','-lgdi32','-ldnsapi']+math_wrap;run(command,log)  # window presentation (A2)
             shutil.copyfile(core/'AndroDos.ArtPalette.System.dll',runtime/'AndroDos.ArtPalette.System.dll')
             icu_objects=objects_for('icu/')
             icudef=export_def(out/'icu-exports.def',icu_objects,

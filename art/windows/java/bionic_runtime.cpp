@@ -451,6 +451,7 @@ struct File {
     std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;uint64_t device_offset=0;std::string text;std::shared_ptr<Timer> timer;  // text: a /proc file's
     // Record locks: the file's identity, and this open file description's OFD locks.
     std::string lock_id;std::unique_ptr<LockOwner> ofd;
+    std::atomic<int> memory{-1};  // a memory file (memfd_create, ASharedMemory): the protections a mapping may have
     ~File();
 };
 struct Slot {std::shared_ptr<File> file;bool cloexec=false;int standard=-1;};
@@ -2882,6 +2883,21 @@ int64_t do_getdents(int64_t fd,uint8_t* buffer,size_t size) {
     }
     return static_cast<int64_t>(used);
 }
+// A memory file: a temporary file that goes with its last handle, as Java's SharedMemory
+// (owned_files.cpp), or the file of `handle`, which it takes.
+int64_t memory_file(HANDLE handle,uint64_t size,int allowed,bool cloexec) {
+    if(handle==INVALID_HANDLE_VALUE) {
+        wchar_t directory[MAX_PATH+1]{},path[MAX_PATH+1]{};const DWORD length=GetTempPathW(MAX_PATH+1,directory);
+        if(!length || length>MAX_PATH || !GetTempFileNameW(directory,L"mfd",0,path))return -linux_error(GetLastError());
+        handle=CreateFileW(path,GENERIC_READ|GENERIC_WRITE|GENERIC_EXECUTE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_ALWAYS,
+            FILE_ATTRIBUTE_TEMPORARY|FILE_FLAG_DELETE_ON_CLOSE,nullptr);
+        if(handle==INVALID_HANDLE_VALUE){const DWORD error=GetLastError();DeleteFileW(path);return -linux_error(error);}
+        FILE_END_OF_FILE_INFO end{};end.EndOfFile.QuadPart=static_cast<int64_t>(size);
+        if(size && !SetFileInformationByHandle(handle,FileEndOfFileInfo,&end,sizeof end)){const DWORD error=GetLastError();CloseHandle(handle);return -linux_error(error);}
+    }
+    auto f=std::make_shared<File>();f->handle=handle;f->status=kO_RDWR;f->guest="/memfd:";f->memory=allowed;
+    return install(std::move(f),cloexec);
+}
 int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,int64_t offset) {
     if(!length || (offset&(kPage-1)))return -kEINVAL;
     const size_t size=round_up(length,kPage);
@@ -2910,6 +2926,7 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
     Slot s=slot_of(fd);if(!s.file || s.file->directory)return -kEBADF;
     const bool write=prot&kPROT_WRITE,shared=flags&kMAP_SHARED;
     if(write && shared && (s.file->status&kO_ACCMODE)==0)return -kEACCES;
+    if(shared && s.file->memory>=0 && (prot&7&~s.file->memory))return -kEPERM;
     if(s.file->kind==Kind::device && s.file->device==kPropertyDevice) {
         // The property area (above): a view of its section, from its start.
         const auto& area=property_area();
@@ -3291,6 +3308,13 @@ int64_t dispatch(SyscallFrame* f) {
         std::lock_guard<std::mutex> guard(s.file->position);
         FILE_END_OF_FILE_INFO eof;eof.EndOfFile.QuadPart=a2;
         return SetFileInformationByHandle(s.file->handle,FileEndOfFileInfo,&eof,sizeof eof)?0:-linux_error(GetLastError());
+    }
+    case 319: {  // memfd_create(name, flags)
+        // MFD_CLOEXEC, MFD_NOEXEC_SEAL and MFD_EXEC; no seals (MFD_ALLOW_SEALING) and no huge
+        // pages: EINVAL, as by a kernel without them.
+        const auto* name=ptr<const char>(a1);if(!name)return -kEFAULT;
+        if(strnlen(name,250)>249 || (a2&~0x19LL))return -kEINVAL;
+        return memory_file(INVALID_HANDLE_VALUE,0,7,(a2&1)!=0);
     }
     case 285: {  // fallocate(fd, mode, offset, len)
         // Mode 0 reserves the range and extends the size to its end;
@@ -3726,6 +3750,28 @@ void register_code_image(uintptr_t start,uintptr_t end,void* library) {
 }
 uint64_t fs_restores(){return g_restores;}
 int dns_open_proxy(){const int64_t fd=open_dns_proxy();return fd<0?-1:static_cast<int>(fd);}
+int64_t memory_create(uint64_t size){return memory_file(INVALID_HANDLE_VALUE,size,7,true);}
+int64_t memory_adopt(HANDLE handle,int allowed){return memory_file(handle,0,allowed,true);}
+int64_t memory_size(int fd) {
+    const Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
+    LARGE_INTEGER size{};if(!s.file || s.file->memory<0)return -kENOTTY;
+    return GetFileSizeEx(s.file->handle,&size)?size.QuadPart:-linux_error(GetLastError());
+}
+int memory_protect(int fd,int prot) {
+    const Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
+    if(!s.file || s.file->memory<0)return -kENOTTY;
+    if(prot&~s.file->memory)return -kEINVAL;  // protections are only taken away
+    s.file->memory=prot;return 0;
+}
+int64_t open_answer(std::shared_ptr<void>& end) {
+    auto f=new_unix_end(kSOCK_STREAM,0);f->channel=new_channel(kSOCK_STREAM);f->side=0;end=f->channel;
+    return install(std::move(f),true,0);
+}
+void answer(const std::shared_ptr<void>& end,const std::string& bytes) {
+    Channel& c=*static_cast<Channel*>(end.get());
+    {std::lock_guard<std::mutex> guard(c.lock);if(!c.closed[0]){c.queue[0].push_back(bytes);c.bytes[0]+=bytes.size();}c.closed[1]=true;++c.arrivals[0];}
+    notify_ready();
+}
 void log_line(const char* format,...) {
     va_list ap;va_start(ap,format);va_list copy;va_copy(copy,ap);
     const int n=std::vsnprintf(nullptr,0,format,copy);va_end(copy);

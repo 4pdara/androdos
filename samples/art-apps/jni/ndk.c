@@ -2,10 +2,42 @@
 // Copyright 2026 AndroDos contributors
 // Calls the NDK's system libraries as real apps' native code does; each check returns null, or
 // what was wrong (Ndk.java).
+#define _GNU_SOURCE
+#include <stdbool.h>
+#include <android/choreographer.h>
+#include <android/file_descriptor_jni.h>
+#include <android/log.h>
+#include <android/looper.h>
+#include <android/multinetwork.h>
+#include <android/obb.h>
+#include <android/performance_hint.h>
+#include <android/permission_manager.h>
+#include <android/sharedmem.h>
+#include <android/sharedmem_jni.h>
+#include <android/storage_manager.h>
+#include <android/sync.h>
 #include <android/trace.h>
+#include <arpa/inet.h>
+#include <arpa/nameser.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <jni.h>
+#include <math.h>
+#include <netdb.h>
+#include <poll.h>
+#include <pthread.h>
+#include <semaphore.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+// thermal.h names these types as C++ does.
+typedef enum AThermalStatus AThermalStatus;
+typedef struct AThermalHeadroomThreshold AThermalHeadroomThreshold;
+#include <android/thermal.h>
 #define CHECK(name) JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_##name(JNIEnv* env,jclass c)
 #define FAIL(...) do{char text[256];snprintf(text,sizeof text,__VA_ARGS__);return (*env)->NewStringUTF(env,text);}while(0)
 
@@ -21,4 +53,169 @@ CHECK(trace) {
     if(dlsym(android,"ATrace_isEnabled")!=(void*)&ATrace_isEnabled)FAIL("dlsym gives another function");
     if(dlsym(android,"ATrace_noSuchFunction"))FAIL("dlsym gives a function that does not exist");
     return NULL;
+}
+
+// Cronet's resolver queries. Offline the answer is an error or SERVFAIL: its form is what is checked.
+CHECK(resolver) {
+    (void)c;
+    net_handle_t network=1,unknown=((net_handle_t)100<<32)|0xcafed00d;
+    if(android_getprocnetwork(&network) || network!=NETWORK_UNSPECIFIED)FAIL("process network %llx",(unsigned long long)network);
+    errno=0;if(android_setprocnetwork(5)!=-1 || errno!=EINVAL)FAIL("bad handle: %d",errno);
+    errno=0;if(android_setprocnetwork(unknown)!=-1 || errno!=ENONET)FAIL("unknown network: %d",errno);
+    if(android_setprocnetwork(NETWORK_UNSPECIFIED))FAIL("default network: %d",errno);
+    int ends[2],udp=socket(AF_INET,SOCK_DGRAM,0);if(udp<0 || pipe(ends))FAIL("descriptors: %d",errno);
+    if(android_setsocknetwork(NETWORK_UNSPECIFIED,udp))FAIL("socket: %d",errno);
+    if(android_tag_socket(udp,7) || android_untag_socket(udp))FAIL("tag");
+    errno=0;if(android_setsocknetwork(NETWORK_UNSPECIFIED,ends[0])!=-1 || errno!=ENOTSOCK)FAIL("pipe: %d",errno);
+    close(udp);close(ends[0]);close(ends[1]);
+    struct addrinfo* found=NULL;
+    int r=android_getaddrinfofornetwork(NETWORK_UNSPECIFIED,"127.0.0.1",NULL,NULL,&found);
+    if(r || !found || ((struct sockaddr_in*)found->ai_addr)->sin_addr.s_addr!=htonl(INADDR_LOOPBACK))FAIL("getaddrinfo %d",r);
+    freeaddrinfo(found);
+    uint8_t answer[4096];int rcode=-1;
+    if((r=android_res_nquery(unknown,"localhost",ns_c_in,ns_t_a,0))!=-ENONET)FAIL("query on an unknown network: %d",r);
+    char longest[300];memset(longest,'a',299);longest[299]=0;
+    if((r=android_res_nquery(NETWORK_UNSPECIFIED,longest,ns_c_in,ns_t_a,0))!=-EMSGSIZE)FAIL("long name: %d",r);
+    int fd=android_res_nsend(NETWORK_UNSPECIFIED,(const uint8_t*)"abc",3,0);
+    if(fd<0 || (r=android_res_nresult(fd,&rcode,answer,sizeof answer))!=-EINVAL)FAIL("broken query: %d %d",fd,r);
+    const int types[]={ns_t_a,ns_t_aaaa,65};
+    for(int i=0;i<3;++i) {
+        fd=android_res_nquery(NETWORK_UNSPECIFIED,"localhost",ns_c_in,types[i],0);
+        if(fd<0)FAIL("query: %d",fd);
+        struct pollfd ready={fd,POLLIN,0};
+        if(poll(&ready,1,60000)!=1)FAIL("no answer");
+        r=android_res_nresult(fd,&rcode,answer,sizeof answer);
+        if(r>=0 && (r<12+15 || !(answer[2]&0x80) || (answer[3]&15)!=rcode || answer[5]!=1 || memcmp(answer+12,"\011localhost",11)))FAIL("answer %d rcode %d",r,rcode);
+        errno=0;if(fcntl(fd,F_GETFD)!=-1)FAIL("the descriptor stays open");
+    }
+    fd=android_res_nquery(NETWORK_UNSPECIFIED,"localhost",ns_c_in,ns_t_a,0);if(fd<0)FAIL("query: %d",fd);
+    android_res_cancel(fd);
+    return NULL;
+}
+
+static char logged[128];
+static void keep_log(const struct __android_log_message* message) {
+    snprintf(logged,sizeof logged,"%d %d %s %s",message->buffer_id,message->priority,message->tag,message->message);
+}
+// The app's own logger, the least priority, libsync over what is no fence, a FileDescriptor's number.
+CHECK(log) {
+    (void)c;
+    __android_log_set_default_tag("ndk");__android_log_set_logger(keep_log);
+    int r=__android_log_print(ANDROID_LOG_INFO,"tag","%d %s %.1f",7,"text",1.5);
+    const int first=strcmp(logged,"0 4 tag 7 text 1.5");
+    __android_log_buf_print(LOG_ID_CRASH,ANDROID_LOG_WARN,NULL,"%s-%d-%d-%d","a",1,2,3);
+    const int second=strcmp(logged,"4 5 ndk a-1-2-3");
+    __android_log_set_minimum_priority(ANDROID_LOG_ERROR);
+    const int refused=__android_log_write(ANDROID_LOG_INFO,"tag","hidden"),loggable=__android_log_is_loggable(ANDROID_LOG_ERROR,"tag",ANDROID_LOG_FATAL);
+    const int least=__android_log_set_minimum_priority(ANDROID_LOG_DEFAULT);
+    __android_log_set_logger(__android_log_logd_logger);
+    if(r!=1 || first)FAIL("print %d",r);
+    if(second)FAIL("buf_print %s",logged);
+    if(refused!=-EPERM || !loggable || least!=ANDROID_LOG_ERROR)FAIL("priority %d %d %d",refused,loggable,least);
+    void* log=dlopen("liblog.so",RTLD_NOW);
+    if(!log || dlsym(log,"__android_log_print")!=(void*)&__android_log_print || dlsym(log,"ATrace_isEnabled"))FAIL("dlopen liblog.so");
+    int ends[2];if(pipe(ends))FAIL("pipe %d",errno);
+    errno=0;r=sync_merge("fence",ends[0],ends[1]);if(r!=-1 || errno!=ENOTTY)FAIL("sync_merge %d %d",r,errno);
+    close(ends[0]);close(ends[1]);
+    errno=0;if(sync_file_info(ends[0]) || errno!=EBADF)FAIL("sync_file_info %d",errno);
+    jobject descriptor=AFileDescriptor_create(env);
+    if(!descriptor || AFileDescriptor_getFd(env,descriptor)!=-1)FAIL("AFileDescriptor_create");
+    AFileDescriptor_setFd(env,descriptor,77);
+    r=AFileDescriptor_getFd(env,descriptor);AFileDescriptor_setFd(env,descriptor,-1);
+    if(r!=77)FAIL("AFileDescriptor_getFd %d",r);
+    return NULL;
+}
+
+static int64_t now_ns(void) {struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000000000LL+t.tv_nsec;}
+struct Frames {AChoreographer* choreographer;int count;int64_t time[8];int64_t late,vsync,deadline,shown,period;size_t timelines;bool without;};
+static void on_frame(int64_t time,void* data) {
+    struct Frames* f=data;f->time[f->count++]=time;const int64_t late=now_ns()-time;if(late>f->late)f->late=late;
+    if(f->count<8)AChoreographer_postFrameCallback64(f->choreographer,on_frame,f);
+}
+static void on_vsync(const AChoreographerFrameCallbackData* data,void* context) {
+    struct Frames* f=context;f->vsync=AChoreographerFrameCallbackData_getFrameTimeNanos(data);
+    f->timelines=AChoreographerFrameCallbackData_getFrameTimelinesLength(data);
+    const size_t i=AChoreographerFrameCallbackData_getPreferredFrameTimelineIndex(data);
+    f->deadline=AChoreographerFrameCallbackData_getFrameTimelineDeadlineNanos(data,i);
+    f->shown=AChoreographerFrameCallbackData_getFrameTimelineExpectedPresentationTimeNanos(data,i);
+}
+static void on_rate(int64_t period,void* data) {((struct Frames*)data)->period=period;}
+static void* frame_thread(void* data) {
+    struct Frames* f=data;
+    f->without=AChoreographer_getInstance()==NULL;
+    ALooper_prepare(0);f->choreographer=AChoreographer_getInstance();if(!f->choreographer)return NULL;
+    AChoreographer_registerRefreshRateCallback(f->choreographer,on_rate,f);
+    AChoreographer_postFrameCallback64(f->choreographer,on_frame,f);
+    AChoreographer_postVsyncCallback(f->choreographer,on_vsync,f);
+    const int64_t end=now_ns()+20000000000LL;
+    while((f->count<8 || !f->vsync || !f->period) && now_ns()<end)ALooper_pollOnce(1000,NULL,NULL,NULL);
+    AChoreographer_unregisterRefreshRateCallback(f->choreographer,on_rate,f);
+    return NULL;
+}
+// Frame callbacks on a native Looper: one a tick, with the ticks' own times (Flutter draws so).
+CHECK(choreographer) {
+    (void)c;
+    struct Frames f;memset(&f,0,sizeof f);pthread_t thread;
+    if(pthread_create(&thread,NULL,frame_thread,&f))FAIL("thread");
+    pthread_join(thread,NULL);
+    if(!f.without)FAIL("a choreographer without a Looper");
+    if(!f.choreographer || f.count!=8)FAIL("%d frames",f.count);
+    if(f.period<=0 || f.period>100000000)FAIL("period %lld",(long long)f.period);
+    for(int i=1;i<8;++i)if(f.time[i]<=f.time[i-1] || (f.time[i]-f.time[i-1])%f.period)FAIL("frame %d after %lld ns",i,(long long)(f.time[i]-f.time[i-1]));
+    if(f.late<0 || f.late>5000000000LL)FAIL("late %lld",(long long)f.late);
+    if(f.timelines<1 || f.deadline<=f.vsync || f.shown<=f.deadline)FAIL("timeline %lld %lld",(long long)(f.deadline-f.vsync),(long long)(f.shown-f.vsync));
+    return NULL;
+}
+
+static sem_t told;static int told_status;
+static void on_thermal(void* data,AThermalStatus status) {(void)data;told_status=status;sem_post(&told);}
+static void on_obb(const char* name,int32_t state,void* data) {(void)name;(void)data;told_status=state;sem_post(&told);}
+static bool wait_told(void) {struct timespec t;clock_gettime(CLOCK_REALTIME,&t);t.tv_sec+=30;return !sem_timedwait(&told,&t);}
+// The services a device answers for: no heat, no performance hints, the app's permissions, no OBB.
+CHECK(services) {
+    (void)c;sem_init(&told,0,0);
+    AThermalManager* thermal=AThermal_acquireManager();
+    if(!thermal || AThermal_getCurrentThermalStatus(thermal)!=ATHERMAL_STATUS_NONE)FAIL("thermal status");
+    told_status=-9;
+    if(AThermal_registerThermalStatusListener(thermal,on_thermal,NULL) || !wait_told() || told_status!=ATHERMAL_STATUS_NONE)FAIL("thermal listener %d",told_status);
+    if(AThermal_registerThermalStatusListener(thermal,on_thermal,NULL)!=EINVAL)FAIL("thermal listener twice");
+    if(AThermal_unregisterThermalStatusListener(thermal,on_thermal,NULL) || AThermal_unregisterThermalStatusListener(thermal,on_thermal,NULL)!=EINVAL)FAIL("thermal unregister");
+    if(!isnan(AThermal_getThermalHeadroom(thermal,0)))FAIL("headroom");
+    AThermal_releaseManager(thermal);
+    if(APerformanceHint_getManager())FAIL("performance hints");
+    int32_t result=9;
+    if(APermissionManager_checkPermission("android.permission.INTERNET",getpid(),getuid(),&result)!=PERMISSION_MANAGER_STATUS_OK || result!=PERMISSION_MANAGER_PERMISSION_GRANTED)FAIL("INTERNET %d",result);
+    if(APermissionManager_checkPermission("android.permission.REBOOT",getpid(),getuid(),&result)!=PERMISSION_MANAGER_STATUS_OK || result!=PERMISSION_MANAGER_PERMISSION_DENIED)FAIL("REBOOT %d",result);
+    AStorageManager* storage=AStorageManager_new();if(!storage)FAIL("storage");
+    if(AStorageManager_isObbMounted(storage,"/sdcard/main.obb") || AStorageManager_getMountedObbPath(storage,"/sdcard/main.obb"))FAIL("mounted");
+    AStorageManager_unmountObb(storage,"/sdcard/main.obb",0,on_obb,NULL);
+    if(!wait_told() || told_status!=AOBB_STATE_ERROR_NOT_MOUNTED)FAIL("unmount %d",told_status);
+    AStorageManager_delete(storage);
+    if(AObbScanner_getObbInfo("/proc/self/maps"))FAIL("OBB of another file");
+    return NULL;
+}
+
+// memory: a SharedMemory of 8192 bytes whose first bytes are "java".
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_memory(JNIEnv* env,jclass c,jobject memory) {
+    (void)c;
+    if(ASharedMemory_create("none",0)!=-EINVAL)FAIL("size 0");
+    int fd=ASharedMemory_create("ndk",100000);if(fd<0)FAIL("create %d",errno);
+    if(ASharedMemory_getSize(fd)!=100000)FAIL("size %zu",ASharedMemory_getSize(fd));
+    char* writer=mmap(NULL,100000,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(writer==MAP_FAILED)FAIL("map %d",errno);
+    memset(writer,0x5a,100000);
+    if(ASharedMemory_setProt(fd,PROT_READ))FAIL("setProt %d",errno);
+    errno=0;if(mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0)!=MAP_FAILED || errno!=EPERM)FAIL("writable after setProt: %d",errno);
+    errno=0;if(ASharedMemory_setProt(fd,PROT_READ|PROT_WRITE)!=-1 || errno!=EINVAL)FAIL("writing given back: %d",errno);
+    const char* reader=mmap(NULL,100000,PROT_READ,MAP_SHARED,fd,0);
+    if(reader==MAP_FAILED || reader[0]!=0x5a || reader[99999]!=0x5a)FAIL("second map");
+    writer[70000]=1;if(reader[70000]!=1)FAIL("the maps differ");
+    munmap((void*)reader,100000);munmap(writer,100000);close(fd);
+    if(ASharedMemory_getSize(fd))FAIL("size of a closed descriptor");
+    fd=ASharedMemory_dupFromJava(env,memory);if(fd<0)FAIL("dupFromJava %d",errno);
+    if(ASharedMemory_getSize(fd)!=8192)FAIL("Java's size %zu",ASharedMemory_getSize(fd));
+    writer=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(writer==MAP_FAILED)FAIL("Java's map %d",errno);
+    const bool right=!memcmp(writer,"java",4);memcpy(writer+4096,"native",6);munmap(writer,8192);close(fd);
+    if(!right)FAIL("Java's bytes");
+    fd=memfd_create("memory",MFD_CLOEXEC);if(fd<0 || ftruncate(fd,5000) || write(fd,"abc",3)!=3 || lseek(fd,0,SEEK_END)!=5000)FAIL("memfd %d",errno);
+    close(fd);return NULL;
 }
