@@ -29,7 +29,8 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   windows.yml shows every screen in the three languages; the engine and host parts need the full gate.
 - **Gate 51367308583** (775fc3a) failed once on windows-2025, "Restored state not shown"; the pictures show why: the
   part of the window past the runner's small screen was left white by the first paint. Fixed in the engine
-  (WINDOW-HOST.md, "A window that reaches past the screen"); the test is as it was. Gate 51386475921 (36cdfcc) must prove it.
+  (WINDOW-HOST.md, "A window that reaches past the screen"); the test is as it was. Gate 51386475921 (36cdfcc): the
+  probe passed on both hosts; the rest of the gate was still running at 19:42 Israel time.
 - **Marks are sent by themselves** (owner, 23 December: every mark, "works", "partial" and "broken", without a click
   each): `AndroDos.Core/MarkReports.cs`, `MainWindow.Marks.cs`. The first mark asks once (law and policy: a new use
   needs consent); after a yes every mark goes 4 seconds after it was made, and what could not go waits. No queue: what is
@@ -39,6 +40,11 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   9087af63-5038-44ba-9e39-0702941a09b8), from C:\dev\tools\relay-b342530 on their PC. It takes "broken" and refuses a
   bad code; the list (48) and the update (beta 10) answer as before. No real mark was sent yet.
 - **Relay**: `readForm` also reads the reports of older managers (deployed with the marks).
+- **Store**: a server that goes silent for a minute is retried like any other failed download (e5210af). windows.yml
+  51389238505 is green on both hosts: screens and accessibility in three languages, Setup, the real store.
+- **Reports are gone over every week** (owner, 23 December): a scheduled task on the owner's account, Sundays 10:23
+  Israel time, reads the marks and the problem reports, fixes on its own branch and sends the owner a summary. It never
+  publishes, merges, deploys, or closes reports. Two trial runs of its access passed on 23 December.
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
   memory counters). Nothing of this is proven on Windows until the full gate is green.
 - **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception
