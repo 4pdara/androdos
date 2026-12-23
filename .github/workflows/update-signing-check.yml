@@ -1,0 +1,28 @@
+name: Check the update signing secrets (manual)
+# Whether the secrets of the environment "update-signing" are there and work
+# (scripts/owner/publish-update.py --check). It offers no update and prints no
+# secret. The environment lets only main in: from another branch GitHub must
+# refuse the job.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: androdos-pre-release-publication
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: update-signing
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Check each secret without printing it
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python3 -u scripts/owner/publish-update.py --check
