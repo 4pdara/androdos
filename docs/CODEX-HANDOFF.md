@@ -23,6 +23,16 @@ Memory of the small fixture off the screen: 233 to 238 MB working set after 5 an
 - **For beta 13** (owner's report, beta 11, a clock from F-Droid): there are no system sounds at all (default alarm, ringtone and
   notification URIs, internal MediaStore audio, ringtone picker), so an alarm may be silent, and every `android.settings.*` screen
   ends in one message. Being written; known limit in beta 12's notes.
+- **Owner's reports of 23 December, 23:20-23:30 (beta 11):** Docs opens, finds no Google account and finishes itself without a word:
+  the manager now says so (`LaunchOutcome.NeedsGoogle`, beta 12). Wikipedia showed a white page: OkHttp replaces a cache entry
+  that another request still reads, and `MoveFileExW` refuses that (`AccessDeniedException` in the log). `replace_file.hpp`
+  renames with POSIX semantics, for Java and for native code, with the check `replace_open_file` in the apps fixture:
+  **engine change, for beta 13, not run on Windows yet**. Text typed in a field started lower and further in than its
+  example (Padding counted twice, `Controls.xaml`): fixed in beta 12, measured by `AccessibilityAudit.Fields`.
+- **Beta 12 is merged from e4b352b plus later docs only**: the engine sources after it (replace_file.hpp) are not in the tested engine.
+- **Two sessions since 23 December, 23:50 (owner's decision):** this branch is the development and the only one that merges to
+  main, runs the shared full gate and publishes. Fixes from reports are written in another session on its own branch, which
+  starts from this one; they are merged here.
 - Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
 
 ## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts

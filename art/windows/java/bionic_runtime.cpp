@@ -46,6 +46,7 @@
 #include "guest_arm64.hpp"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
+#include "replace_file.hpp"
 #include "system_properties.hpp"
 #include "unix_sockets.h"
 
@@ -3410,7 +3411,7 @@ int64_t dispatch(SyscallFrame* f) {
     case 316: {  // renameat2
         if(a5&~1L)return unsupported_option(316,"flags",a5,-kEINVAL);
         std::wstring from,to;if(int64_t r=resolve(a1,ptr<const char>(a2),from))return r;if(int64_t r=resolve(a3,ptr<const char>(a4),to))return r;
-        return MoveFileExW(from.c_str(),to.c_str(),(a5&1)?0:MOVEFILE_REPLACE_EXISTING)?0:-linux_error(GetLastError());
+        return adr_java::replace_file(from,to,!(a5&1))?0:-linux_error(GetLastError());
     }
     case 269:case 439: {  // faccessat, faccessat2
         if(device_of(ptr<const char>(a2))==kProcDevice)return (a3&3)?-kEACCES:0;

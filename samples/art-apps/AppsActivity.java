@@ -666,6 +666,31 @@ public class AppsActivity extends Activity {
                 return vpn != null && getPackageManager().resolveActivity(vpn, 0) != null ? null : "vpn " + vpn;
             }
         });
+        // A cache replaces an entry while another request still reads the old one (OkHttp): the reader goes on with
+        // what it opened, and the name has the new file.
+        check("replace_open_file", new Check() {
+            @Override public String run() throws Exception {
+                File directory = new File(getCacheDir(), "replace open");
+                directory.mkdirs();
+                File entry = new File(directory, "entry.1"), next = new File(directory, "entry.1.tmp");
+                for (int way = 0; way < 3; way++) {
+                    try (FileOutputStream out = new FileOutputStream(entry)) { out.write(("old " + way).getBytes("UTF-8")); }
+                    try (FileOutputStream out = new FileOutputStream(next)) { out.write(("new " + way).getBytes("UTF-8")); }
+                    try (java.io.FileInputStream reader = new java.io.FileInputStream(entry)) {
+                        if (reader.read() != 'o') return "way " + way + ": the old file is not there";
+                        if (way == 0) java.nio.file.Files.move(next.toPath(), entry.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        else if (way == 1) Os.rename(next.getPath(), entry.getPath());
+                        else if (!next.renameTo(entry)) return "renameTo refused";
+                        byte[] rest = new byte[16];
+                        int count = reader.read(rest);
+                        if (count != 4 || !new String(rest, 0, count, "UTF-8").equals("ld " + way)) return "way " + way + ": the reader lost the old file, " + count;
+                    }
+                    String now = new String(java.nio.file.Files.readAllBytes(entry.toPath()), "UTF-8");
+                    if (!now.equals("new " + way) || next.exists()) return "way " + way + ": " + now + ", " + next.exists();
+                }
+                return null;
+            }
+        });
         check("file_dup", new Check() {
             @Override public String run() throws Exception {
                 java.io.File file = new java.io.File(getFilesDir(), "dup.txt");

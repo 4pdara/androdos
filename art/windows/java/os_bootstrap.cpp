@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "windows_path.hpp"
+#include "replace_file.hpp"
 #include "app_uid.h"
 #include "guest_environment.hpp"
 #include "linux_sysconf.h"
@@ -188,12 +189,12 @@ int path_errno(DWORD code) {
     default:return adr_java::error(code);
     }
 }
-// rename replaces an existing file, as POSIX rename does (SharedPreferences
-// and atomic-file writers depend on it).
+// rename replaces an existing file, also one that is open, as POSIX rename does
+// (SharedPreferences, atomic-file writers and OkHttp's cache depend on it).
 void Linux_rename(JNIEnv* env,jobject,jstring from,jstring to) {
     std::wstring source,target;
     if(!data_path(env,from,"rename",source) || !data_path(env,to,"rename",target))return;
-    if(!MoveFileExW(source.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING))adr_java::errno_exception(env,"rename",path_errno(GetLastError()));
+    if(!adr_java::replace_file(source,target))adr_java::errno_exception(env,"rename",path_errno(GetLastError()));
 }
 bool is_directory(const std::wstring& path) {
     const auto attributes=GetFileAttributesW(path.c_str());
