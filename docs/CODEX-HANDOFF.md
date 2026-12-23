@@ -51,6 +51,10 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   it (`HostAlarmManager`, `HostJobScheduler`), so no message or reminder comes. To design first: what stays running or
   wakes the app at its time, a switch for each app, the memory it costs, starting with Windows, and how the user sees and
   stops what runs. Other gaps the owner was shown, not decided: game controllers, HEVC, OBB, contacts, sensors, Vulkan.
+  With it (owner, 23 December): an app can be minimised to the notification area (the icons behind the taskbar's arrow):
+  its own icon and name there, a click opens it, a menu with Open and Close, reachable by keyboard and screen reader.
+- **Minimising, found while answering the owner:** a full-screen window (`WS_POPUP`) has no `WS_MINIMIZEBOX`, so neither a
+  button nor a click on its taskbar button minimises it; `moveTaskToBack` returns true and does nothing. For the beta after 11.
 - **Reports are gone over every week** (owner, 23 December): a scheduled task on the owner's account, Sundays 10:23
   Israel time, reads the marks and the problem reports, fixes on its own branch and sends the owner a summary. It never
   publishes, merges, deploys, or closes reports. Two trial runs of its access passed on 23 December.
