@@ -687,6 +687,11 @@ jobs:
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}
+      - name: No native method of the runtime image is missing without a reason
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.hwui_probe && inputs.canvas_probe && inputs.image_probe && inputs.font_probe && inputs.system_font_probe
+        run: |
+          A=artifacts; J=(); for x in core-oj core-libart okhttp bouncycastle apache-xml conscrypt core-icu4j; do J+=(--jar "$A/windows-vm-java/$x.classes.jar"); done
+          python3 scripts/framework-natives-audit.py "${J[@]}" --jar $A/windows-framework/framework.classes.jar --jar $A/windows-framework-host/androdos-host.classes.jar --build $A/windows-vm --build $A/windows-vm-runtime --build $A/windows-java-native --build $A/windows-media-codec --build $A/windows-framework-resource-jni --build $A/windows-connectivity --source $A/windows-framework-conscrypt-sources/source/external/conscrypt/common/src/jni/main/cpp/conscrypt/native_crypto.cc --source $A/windows-framework-pdf-sources/source/packages/providers/MediaProvider/pdf/framework/libs/pdfClient/pdf_document_jni.cc --output $A/natives-audit.json
       - name: Preserve only successful audited Framework conversions
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && steps.framework-conversion.outputs.cache-hit != 'true'
         run: cp -a artifacts/windows-framework artifacts/framework-conversion-cache
