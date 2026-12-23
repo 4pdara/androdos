@@ -19,6 +19,7 @@
 #include <iostream>
 #include <map>
 #include <syncstream>
+#include <thread>
 
 namespace androdos {
 namespace {
@@ -41,18 +42,22 @@ std::string to_utf8(const wchar_t* text) {
 
 std::string primary(const std::string& language) { return language.substr(0, language.find('-')); }
 
-// The value of an operation, or none when it failed, took too long or stop became true.
+// Whether an operation completed: not when it failed, took too long or stop became true. Its
+// status is asked: wait_for of C++/WinRT sets the operation's one completion handler, and a
+// second call fails (E_ILLEGAL_DELEGATE_ASSIGNMENT), so a text that took Windows more than one
+// wait was never spoken.
 template <typename Operation>
 bool finished(const Operation& operation, const std::atomic<bool>& stop) {
     const auto end = std::chrono::steady_clock::now() + kLongestWait;
     for (;;) {
-        const AsyncStatus status = operation.wait_for(std::chrono::milliseconds(100));
+        const AsyncStatus status = operation.Status();
         if (status == AsyncStatus::Completed) return true;
         if (status != AsyncStatus::Started) return false;
         if (stop || std::chrono::steady_clock::now() >= end) {
             operation.Cancel();
             return false;
         }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 }
 
