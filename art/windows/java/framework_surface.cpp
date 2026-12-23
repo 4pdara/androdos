@@ -25,6 +25,7 @@
 #include "framework_parcel.h"
 #include "ndk_symbols.h"
 #include "frame_clock.h"
+#include "back_button.h"
 #include <nativehelper/jni_macros.h>
 #include <algorithm>
 #include <atomic>
@@ -1437,7 +1438,9 @@ constexpr UINT kCreateMessage=WM_APP+2,kDestroyMessage=WM_APP+3,kCountsMessage=W
     // and the check of the DPI of the monitor a new window was placed on.
     kIdentityMessage=WM_APP+12,kDpiCheckMessage=WM_APP+13,
     // Back or Forward (send_navigation) from the host.
-    kNavigateMessage=WM_APP+14;
+    kNavigateMessage=WM_APP+14,
+    // The title bar's Back button takes its place again (back_button_changed).
+    kBackButtonMessage=WM_APP+15;
 // A child window of an activity (dialog, popup menu): no Win32 window of its
 // own; composited into its activity's window at x,y as SurfaceFlinger
 // composites it, with its own input channel. WindowManager.LayoutParams
@@ -1468,10 +1471,13 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     // The user (or another program) moved or resized the window: its
     // placement is reported for the next run (report_placement).
     bool user_placed=false;
-    // The touchpad swipe under way (swipe()): its movement, when it last moved,
-    // whether its steps are a touchpad's (not a wheel's whole notches), and
-    // whether it already did its work.
-    int swipe_across=0,swipe_along=0;int64_t swipe_time=0;bool swipe_fine=false,swipe_started=false,swipe_done=false;};
+    // The touchpad swipe under way (swipe()): its movement, when it last moved
+    // (GetMessageTime), whether its steps are a touchpad's (not a wheel's whole
+    // notches), and whether it already did its work.
+    int swipe_across=0,swipe_along=0;DWORD swipe_time=0;bool swipe_fine=false,swipe_started=false,swipe_done=false;
+    // The Back button in its title bar (back_button.h), and whether
+    // kBackButtonMessage is on its way.
+    HWND back_button=nullptr;bool back_pending=false,back_restyle=false;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
 // called from this thread attached to the VM for the call only.
 jclass ime_class=nullptr;jmethodID ime_typed=nullptr,ime_editor=nullptr;
@@ -1592,6 +1598,33 @@ void send_navigation(HWND window,bool forward) {
     const int64_t now=AndroDosUptimeNanos();
     std::fprintf(stderr,"ANDRODOS_NAVIGATION=%s\n",forward?"forward":"back");std::fflush(stderr);
     for(int32_t action:{0,1})AndroDosInputSendKey(focused_input(entry),action,forward?125:4,0,0,0,0x8 /*FLAG_FROM_SYSTEM*/,now,now);
+}
+// The language of the interface around the apps (HostLocaleManager.nativeNavigation,
+// before any window): in a right-to-left one the last screen is to the right, so
+// the Back arrow points right and the two directions of a swipe change places.
+std::atomic<bool> right_to_left{false},hebrew{false};
+void press_back(HWND window){send_navigation(window,false);}
+// The window's Back button (back_button.h): made when the window first has a
+// title bar to put it in, then moved, coloured, shown and hidden with it. A
+// window that is not a frame (full screen) has none.
+void back_button_changed(HWND window,bool restyle) {
+    auto* entry=entry_of(window);if(!entry)return;
+    if(!entry->back_button) {
+        if((GetWindowLongPtrW(window,GWL_STYLE)&WS_CAPTION)!=WS_CAPTION || !IsWindowVisible(window))return;
+        const bool text=hebrew.load();
+        entry->back_button=androdos_back::create(window,text?L"\u05d7\u05d6\u05d5\u05e8":L"Back",text?L"\u05d7\u05d6\u05d5\u05e8 (Esc)":L"Back (Esc)",right_to_left.load(),press_back);
+        std::fprintf(stderr,"ANDRODOS_BACK_BUTTON=%s arrow=%s\n",entry->back_button?"made":"failed",right_to_left.load()?"right":"left");std::fflush(stderr);
+        if(!entry->back_button)return;
+        restyle=true;
+    }
+    androdos_back::update(entry->back_button,restyle);
+}
+// Once more when Windows is done with what it is doing now: a title bar that
+// was just shown, sized or coloured says where its buttons are only then.
+void back_button_later(HWND window,bool restyle) {
+    auto* entry=entry_of(window);if(!entry)return;
+    entry->back_restyle=entry->back_restyle || restyle;
+    if(!entry->back_pending)entry->back_pending=PostMessageW(window,kBackButtonMessage,0,0)!=FALSE;
 }
 // The desktop closes the window: the host finishes the activity (the original
 // pause/stop/destroy), as Back or finish() would. Called on this thread
@@ -1825,24 +1858,33 @@ void hover_exit(HWND window) {
     POINT p{};GetCursorPos(&p);ScreenToClient(window,&p);
     send_hover(window,10,static_cast<float>(p.x),static_cast<float>(p.y));  // ACTION_HOVER_EXIT
 }
-// Two fingers across the touchpad: Back (to the right) and Forward (to the
-// left), as in Windows browsers. The app may scroll sideways itself, so the
-// host decides (HostWindowSession.desktopSwipe): it looks at what is under the
-// pointer when the swipe starts, and is told when the swipe was long enough.
-constexpr int64_t kSwipePause=200000000;constexpr int kSwipeLength=360;
+// Two fingers across the touchpad: Back and Forward, as in Windows browsers.
+// The fingers move the screen they are on away and the last one in, so Back is
+// fingers to the right, and fingers to the left where the interface is
+// right-to-left (right_to_left; Chromium has the same rule, gesture_nav_simple.cc).
+// A positive delta scrolls the content to the right: fingers to the left.
+// The app may scroll sideways itself, so the host decides
+// (HostWindowSession.desktopSwipe): it looks at what is under the pointer when
+// the swipe starts, and is told when the swipe was long enough. A touchpad
+// moves in steps smaller than a wheel's notch, but some drivers send whole
+// notches only: those need a longer swipe, so that a wheel tilted once, or a
+// few times, does nothing. After its work a swipe is over at a short pause (the
+// touchpad's own slowing down has none), else at a longer one.
+constexpr DWORD kSwipePause=200,kSwipeDonePause=80;constexpr int kSwipeLength=240,kSwipeNotches=5*WHEEL_DELTA;
 void swipe(HWND window,WindowEntry* entry,int delta,bool horizontal,int x,int y) {
-    const int64_t now=AndroDosUptimeNanos();
-    if(now-entry->swipe_time>kSwipePause){entry->swipe_across=entry->swipe_along=0;entry->swipe_fine=entry->swipe_started=entry->swipe_done=false;}
+    const DWORD now=static_cast<DWORD>(GetMessageTime());
+    if(now-entry->swipe_time>(entry->swipe_done?kSwipeDonePause:kSwipePause)){entry->swipe_across=entry->swipe_along=0;entry->swipe_fine=entry->swipe_started=entry->swipe_done=false;}
     entry->swipe_time=now;
     if(delta%WHEEL_DELTA)entry->swipe_fine=true;
     if(horizontal)entry->swipe_across+=delta;else entry->swipe_along+=std::abs(delta);
     if(!horizontal || entry->swipe_done || !vm || !session_class)return;
-    const bool start=!entry->swipe_started,enough=entry->swipe_fine && std::abs(entry->swipe_across)>=kSwipeLength && entry->swipe_along*3<std::abs(entry->swipe_across);
+    const bool start=!entry->swipe_started,right=entry->swipe_across>0,forward=right!=right_to_left.load(),
+        enough=std::abs(entry->swipe_across)>=(entry->swipe_fine?kSwipeLength:kSwipeNotches) && entry->swipe_along*2<std::abs(entry->swipe_across);
     if(!start && !enough)return;
     JNIEnv* env=nullptr;JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AndroDosWindowInput"),nullptr};
     if(vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
     const auto call=[&](bool done){env->CallStaticVoidMethod(session_class,session_swipe,static_cast<jlong>(reinterpret_cast<intptr_t>(window)),x,y,
-        static_cast<jboolean>(entry->swipe_across>0),static_cast<jboolean>(done));if(env->ExceptionCheck())env->ExceptionClear();};
+        static_cast<jboolean>(right),static_cast<jboolean>(forward),static_cast<jboolean>(done));if(env->ExceptionCheck())env->ExceptionClear();};
     if(start){entry->swipe_started=true;call(false);}
     if(enough){entry->swipe_done=true;call(true);}
     vm->DetachCurrentThread();
@@ -2279,6 +2321,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
             if(AndroDosAppUid()>=10500 && AndroDosAppUid()<10600)SetForegroundWindow(window);
         }
         if(!visible && IsWindowVisible(window))ShowWindow(window,SW_HIDE);
+        if(auto* entry=entry_of(window);entry && visible && !entry->back_button)back_button_later(window,true);
         InvalidateRect(window,nullptr,FALSE);return 0;}
     // The window keeps the display size even where the desktop is smaller.
     case WM_GETMINMAXINFO:{
@@ -2365,7 +2408,20 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         const auto* position=reinterpret_cast<const WINDOWPOS*>(lparam);
         if(!own_positioning && position && (position->flags&(SWP_NOMOVE|SWP_NOSIZE))!=(SWP_NOMOVE|SWP_NOSIZE))
             if(auto* entry=entry_of(window))entry->user_placed=true;
-        break;}  // DefWindowProc sends WM_SIZE and WM_MOVE
+        const LRESULT result=DefWindowProcW(window,message,wparam,lparam);  // sends WM_SIZE and WM_MOVE
+        back_button_changed(window,false);back_button_later(window,false);
+        return result;}
+    // What the title bar's Back button is drawn from: whether the window is
+    // active, its title and style, and the colours of the desktop.
+    case WM_NCACTIVATE:{
+        const LRESULT result=DefWindowProcW(window,message,wparam,lparam);
+        if(auto* entry=entry_of(window))androdos_back::set_active(entry->back_button,wparam!=0);
+        return result;}
+    case WM_SETTEXT:case WM_STYLECHANGED:case WM_SETTINGCHANGE:case WM_THEMECHANGED:case WM_SYSCOLORCHANGE:
+    case 0x0320 /*WM_DWMCOLORIZATIONCOLORCHANGED*/:back_button_later(window,true);break;
+    case kBackButtonMessage:if(auto* entry=entry_of(window)) {
+            const bool restyle=entry->back_restyle;entry->back_pending=entry->back_restyle=false;back_button_changed(window,restyle);}
+        return 0;
     case WM_EXITSIZEMOVE:report_placement(window,"moved");return 0;
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
@@ -2399,7 +2455,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case kIdentityMessage:return apply_identity(window,*reinterpret_cast<const IdentityRequest*>(lparam))?1:0;
     // Per-monitor DPI (v2): the window moved to a monitor with another DPI
     // (or the monitor's scale changed); lparam is the size Windows suggests.
-    case WM_DPICHANGED:dpi_changed(window,HIWORD(wparam),reinterpret_cast<const RECT*>(lparam));return 0;
+    case WM_DPICHANGED:dpi_changed(window,HIWORD(wparam),reinterpret_cast<const RECT*>(lparam));back_button_later(window,true);return 0;
     // A new window: the monitor Windows placed it on may have another DPI
     // than the display the app laid it out for.
     case kDpiCheckMessage:dpi_changed(window,window_dpi(window),nullptr);return 0;
@@ -2486,6 +2542,7 @@ DWORD WINAPI window_thread_main(void*) {
     // Shutdown: destroy whatever is left (each WM_NCDESTROY unregisters it).
     while(!windows_on_thread().empty())DestroyWindow(windows_on_thread().back().window);
     if(registered)UnregisterClassW(kWindowClass,type.hInstance);
+    androdos_back::unregister();
     if(com && api.com_uninitialize)api.com_uninitialize();
     return 0;
 }
@@ -2956,6 +3013,21 @@ jintArray display_window_plan(JNIEnv* env,jclass,jint kind,jint width_dp,jint he
     auto result=env->NewIntArray(5);if(!result)return nullptr;
     env->SetIntArrayRegion(result,0,5,values);return result;
 }
+// HostLocaleManager.nativeNavigation: the direction of Back and Forward (the
+// Back button's arrow, a swipe on the touchpad) from the language the apps are
+// given, before there is a window. When the user chose a left-to-right language
+// for AndroDos itself, the manager says so for this run
+// (ANDRODOS_NAVIGATION_DIRECTION, forwarded by the engine only when it is ltr
+// or rtl) and that decides. The apps' own language stays as it is. Returns
+// whether the direction is right-to-left.
+jboolean locale_navigation(JNIEnv*,jclass,jboolean rtl,jboolean is_hebrew) {
+    wchar_t chosen[8]{};const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_NAVIGATION_DIRECTION",chosen,8);
+    const std::wstring direction=length>0 && length<8?std::wstring(chosen,length):std::wstring();
+    const bool set=direction==L"ltr" || direction==L"rtl",right=set?direction==L"rtl":rtl!=JNI_FALSE;
+    right_to_left=right;hebrew=right && is_hebrew;
+    std::fprintf(stderr,"ANDRODOS_BACK_DIRECTION=%s source=%s\n",right?"rtl":"ltr",set?"controller":"language");std::fflush(stderr);
+    return right?JNI_TRUE:JNI_FALSE;
+}
 // HostLocaleManager.nativeWindowsLanguages: {source, language names...}:
 // the Windows user's display languages in order of preference
 // (GetUserPreferredUILanguages: "he-IL", "en-US"), source "windows"; the
@@ -3000,7 +3072,8 @@ JNINativeMethod display_methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeWindowPlan","(III)[I",display_window_plan)
 };
 JNINativeMethod locale_methods[]={
-    MAKE_JNI_NATIVE_METHOD("nativeWindowsLanguages","()[Ljava/lang/String;",locale_windows_languages)
+    MAKE_JNI_NATIVE_METHOD("nativeWindowsLanguages","()[Ljava/lang/String;",locale_windows_languages),
+    MAKE_JNI_NATIVE_METHOD("nativeNavigation","(ZZ)Z",locale_navigation)
 };
 bool register_class(JNIEnv* env,const char* name,const JNINativeMethod* methods,size_t count) {
     auto type=env->FindClass(name);if(!type)return false;
@@ -3203,6 +3276,6 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     session_class=static_cast<jclass>(env->NewGlobalRef(session));env->DeleteLocalRef(session);if(!session_class)return false;
     session_resized=env->GetStaticMethodID(session_class,"desktopResized","(III)V");if(!session_resized)return false;
     session_dpi=env->GetStaticMethodID(session_class,"desktopDpiChanged","(II)V");if(!session_dpi)return false;
-    session_swipe=env->GetStaticMethodID(session_class,"desktopSwipe","(JIIZZ)V");if(!session_swipe)return false;
+    session_swipe=env->GetStaticMethodID(session_class,"desktopSwipe","(JIIZZZ)V");if(!session_swipe)return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }

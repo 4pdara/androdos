@@ -32,7 +32,13 @@ From outside:
 - a fifth run copies and pastes with this script as the other program
   ("The clipboard" there): text both ways, a sensitive text with Windows'
   formats that keep it out of the history, a text of another program marked so,
-  nothing read or written while another window is in front, no log of a text.
+  nothing read or written while another window is in front, no log of a text;
+- the last runs go back and forward (art/framework/WINDOW-HOST.md, "Back"), in
+  Hebrew, in English, and in Hebrew with a left-to-right language chosen for
+  AndroDos itself: swipes of a touchpad as Windows sends them to a window
+  (WM_MOUSEHWHEEL), and the Back button in the title bar: its place, its name,
+  its press, and that it takes no focus. A touchpad itself is not in a CI
+  machine: that its fingers give these messages is not tested here.
 """
 import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
@@ -477,6 +483,194 @@ def clips_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         clipboard.close()
 
 
+BACK_RUNS = [('he-IL;en-US', None, 'rtl'), ('en-US', None, 'ltr'), ('he-IL;en-US', 'ltr', 'ltr')]
+
+
+def back_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need, languages, chosen, direction):
+    """Back and Forward in one language: the touchpad's swipe and the title bar's button."""
+    from ctypes import wintypes
+    name = languages.split(';')[0] + ('-' + chosen if chosen else '')
+    record = result.setdefault('back', {})[name] = {'direction': direction}
+    for flag in ('notices', 'clips'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'backs').write_text('')
+    proc, output, readers = start(engine, runtime, apk, framework, root,
+                                  extra={'ANDRODOS_UI_LANGUAGES': languages, **({'ANDRODOS_NAVIGATION_DIRECTION': chosen} if chosen else {})})
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+    user, dwm = ctypes.WinDLL('user32', use_last_error=True), ctypes.WinDLL('dwmapi')
+    user.GetWindow.restype, user.GetWindow.argtypes = wintypes.HWND, [wintypes.HWND, wintypes.UINT]
+    user.GetWindowLongPtrW.restype, user.GetWindowLongPtrW.argtypes = ctypes.c_ssize_t, [wintypes.HWND, ctypes.c_int]
+    user.GetForegroundWindow.restype = wintypes.HWND
+    user.SetForegroundWindow.argtypes = user.IsWindowVisible.argtypes = [wintypes.HWND]
+    user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+    user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+    dwm.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    user.SetThreadDpiAwarenessContext.restype, user.SetThreadDpiAwarenessContext.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    aware = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # physical pixels, as the engine's windows
+
+    def rect(h):
+        r = wintypes.RECT()
+        require(user.GetWindowRect(h, ctypes.byref(r)), 'GetWindowRect')
+        return [r.left, r.top, r.right, r.bottom]
+
+    def button(window):
+        """The visible Back button of the window."""
+        found = []
+        def each(h, _):
+            if dialogs.class_name(h) == 'AndroDosBackButton' and user.GetWindow(h, 4) == window and user.IsWindowVisible(h):  # GW_OWNER
+                found.append(h)
+            return True
+        dialogs.user.EnumWindows(dialogs.proc_type(each), 0)
+        return found[0] if len(found) == 1 else None
+
+    def in_title_bar(window, what):
+        """The button is in the window's title bar, just before Windows' own buttons."""
+        h = None
+        for _ in range(20):
+            h = button(window)
+            if h:
+                break
+            time.sleep(0.25)
+        need(h, '%s %s: no Back button' % (name, what))
+        if not h:
+            return None
+        time.sleep(0.5)
+        outer, at, client, own = rect(window), rect(h), wintypes.POINT(0, 0), wintypes.RECT()
+        user.ClientToScreen(window, ctypes.byref(client))
+        known = dwm.DwmGetWindowAttribute(window, 5, ctypes.byref(own), ctypes.sizeof(own)) == 0  # DWMWA_CAPTION_BUTTON_BOUNDS
+        record.setdefault('places', []).append({'what': what, 'window': outer, 'button': at, 'client_top': client.y, 'windows_buttons': [own.left, own.top, own.right, own.bottom] if known else None})
+        need(outer[0] < at[0] < at[2] < outer[2] and outer[1] <= at[1] < at[3] <= client.y, '%s %s: the button %r is not in the title bar of %r (client %d)' % (name, what, at, outer, client.y))
+        if known:
+            need(abs(outer[0] + own.left - at[2]) <= 2 and at[3] - at[1] == own.bottom - own.top, '%s %s: the button %r is not beside Windows\' own %r' % (name, what, at, record['places'][-1]))
+        return h
+
+    counted = lambda: (int(said('backs') or 0), int(said('forwards') or 0))
+    points = {}
+
+    def swipe(what, where, steps, want):
+        """Wheel messages at a place of the window, 12 ms apart as a touchpad's, and the keys the app got of them."""
+        before = counted()
+        p = wintypes.POINT(*points[where])
+        user.ClientToScreen(window, ctypes.byref(p))
+        for across, along in steps:
+            for message, delta in ((0x020E, across), (0x020A, along)):  # WM_MOUSEHWHEEL, WM_MOUSEWHEEL
+                if delta:
+                    require(ui.user.PostMessageW(window, message, (delta & 0xffff) << 16, (p.y & 0xffff) << 16 | (p.x & 0xffff)), 'Post wheel')
+            time.sleep(0.012)
+        want = {'back': (1, 0), 'forward': (0, 1), None: (0, 0)}[want]
+        wait(lambda: counted() != before or not alive(), 5 if any(want) else 1.2)
+        time.sleep(0.4)  # a second one would have come
+        got = tuple(now - then for now, then in zip(counted(), before))
+        record.setdefault('swipes', {})[what] = got
+        need(got == want, '%s: %s: (back, forward) %r, not %r' % (name, what, got, want))
+
+    try:
+        window = ui.window(420)
+        require(window and wait(lambda: said('back_points') or not alive(), 60) and said('back_points'), 'no app window for Back')
+        x1, y1, x2, y2 = map(int, said('back_points').split())
+        points.update(text=(x1, y1), list=(x2, y2))
+        user.SetForegroundWindow(window)
+        time.sleep(1)
+        # Fingers to the right turn the wheel to the left: negative.
+        right, left = ('forward', 'back') if direction == 'rtl' else ('back', 'forward')
+        swipe('fingers right', 'text', [(-30, 0)] * 12, right)
+        swipe('fingers left', 'text', [(30, 0)] * 12, left)
+        swipe('one long swipe is one step', 'text', [(-30, 4)] * 40, right)
+        swipe('a short one', 'text', [(-30, 0)] * 5, None)
+        swipe('mostly down', 'text', [(-30, -40)] * 12, None)
+        swipe('a wheel tilted once', 'text', [(-120, 0)], None)
+        swipe('a wheel tilted three times', 'text', [(120, 0)] * 3, None)
+        swipe('a touchpad of whole notches', 'text', [(-120, 0)] * 6, right)
+        swipe('the list at its start, away from it', 'list', [(-30, 0)] * 12, right)
+        need(not int(said('scrolled') or 0), '%s: the list moved: %r' % (name, said('scrolled')))
+        swipe('the list scrolls itself', 'list', [(30, 0)] * 12, None)
+        need(int(said('scrolled') or 0) > 0, '%s: the list did not scroll: %r' % (name, said('scrolled')))
+        swipe('and back to its start', 'list', [(-30, 0)] * 12, None)
+
+        h = in_title_bar(window, 'opened')
+        if h:
+            text = 'חזור' if direction == 'rtl' else 'Back'
+            need(dialogs.title(h) == text, '%s: the button is named %r' % (name, dialogs.title(h)))
+            style = user.GetWindowLongPtrW(h, -20)
+            need(style & 0x08000000 and style & 0x80 and not style & 0x40000, '%s: the button\'s style 0x%x: it could be in Alt+Tab or take the focus' % (name, style))
+            (out / ('back-%s.bmp' % name)).write_bytes(screen(ui, rect(window)))
+            front, before = user.GetForegroundWindow(), counted()
+            middle = (rect(h)[3] - rect(h)[1]) // 2 << 16 | (rect(h)[2] - rect(h)[0]) // 2
+            ui.user.PostMessageW(h, 0x201, 1, middle)
+            time.sleep(0.2)
+            ui.user.PostMessageW(h, 0x202, 0, middle)
+            need(wait(lambda: counted() == (before[0] + 1, before[1]) or not alive(), 5), '%s: a click on the button: %r after %r' % (name, counted(), before))
+            ui.user.PostMessageW(h, BM_CLICK, 0, 0)  # as a screen reader presses it
+            need(wait(lambda: counted() == (before[0] + 2, before[1]) or not alive(), 5), '%s: the button pressed by a screen reader: %r after %r' % (name, counted(), before))
+            ui.user.PostMessageW(h, 0x201, 1, middle)
+            time.sleep(0.2)
+            ui.user.PostMessageW(h, 0x202, 0, 400 << 16 | 1)  # let go elsewhere
+            time.sleep(1)
+            need(counted() == (before[0] + 2, before[1]), '%s: a press let go outside the button went back' % name)
+            after = user.GetForegroundWindow()
+            record['front'] = [front == window, after == window]
+            need(after != h and (after == window or front != window), '%s: the button took the window\'s place in front' % name)
+            place = rect(window)
+            user.SetWindowPos(window, None, place[0] + 40, place[1] + 30, place[2] - place[0] + 120, place[3] - place[1], 0x14)  # SWP_NOZORDER|SWP_NOACTIVATE
+            in_title_bar(window, 'moved and wider')
+            user.ShowWindow(window, SW_MINIMIZE)
+            time.sleep(1.5)
+            need(not button(window), '%s: the button stayed when the window was minimized' % name)
+            user.ShowWindow(window, 9)  # SW_RESTORE
+            in_title_bar(window, 'restored')
+            user.ShowWindow(window, 3)  # SW_MAXIMIZE
+            time.sleep(1)
+            need(button(window), '%s: no button in the maximized window' % name)
+            user.ShowWindow(window, 9)
+            time.sleep(1)
+        record['report'] = pick.read_report(files / 'apps.txt')
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the %s run for Back ended with %r' % (name, proc.returncode))
+        stderr = output.get('stderr', '')
+        for line in ('ANDRODOS_BACK_DIRECTION=%s source=%s' % (direction, 'controller' if chosen else 'language'),
+                     'ANDRODOS_BACK_BUTTON=made arrow=%s' % ('right' if direction == 'rtl' else 'left')):
+            need(line in stderr, '%s: no %r in the log' % (name, line))
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / ('back-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
+        if aware:
+            user.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+
+
+def screen(ui, area):
+    """A part of the desktop as the user sees it, as a 24-bit BMP (for a person to look at)."""
+    left, top, width, height = area[0], area[1], area[2] - area[0], area[3] - area[1]
+    ui.gdi.BitBlt.argtypes = [ui.w.HDC] + [ctypes.c_int] * 4 + [ui.w.HDC, ctypes.c_int, ctypes.c_int, ui.w.DWORD]
+    desktop = ui.user.GetDC(None)
+    memory = ui.gdi.CreateCompatibleDC(desktop)
+    bitmap = ui.gdi.CreateCompatibleBitmap(desktop, width, height)
+    before = ui.gdi.SelectObject(memory, bitmap)
+    try:
+        ui.gdi.BitBlt(memory, 0, 0, width, height, desktop, left, top, 0x40CC0020)  # SRCCOPY|CAPTUREBLT
+        stride = (width * 3 + 3) & ~3
+        header = (ctypes.c_uint32 * 10)(40, width, height, 1 | (24 << 16), 0, stride * height, 0, 0, 0, 0)
+        pixels = ctypes.create_string_buffer(stride * height)
+        info = bytes(header)
+        ui.gdi.GetDIBits(memory, bitmap, 0, height, pixels, header, 0)
+        return b'BM' + (54 + len(pixels.raw)).to_bytes(4, 'little') + b'\0\0\0\0' + (54).to_bytes(4, 'little') + info + pixels.raw
+    finally:
+        ui.gdi.SelectObject(memory, before)
+        ui.gdi.DeleteObject(bitmap)
+        ui.gdi.DeleteDC(memory)
+        ui.user.ReleaseDC(None, desktop)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'angle', 'output']:
@@ -663,6 +857,8 @@ def main():
         need(same['first'] and same['after_a_copy'] and same['unchanged'], 'the APK is on the disk twice, or changed: %r' % same)
         notices_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         clips_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
+        for languages, chosen, direction in BACK_RUNS:
+            back_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, languages, chosen, direction)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}

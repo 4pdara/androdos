@@ -38,6 +38,14 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>Whether the user chose software (CPU) drawing for this app. Otherwise the engine chooses by itself: the
     /// graphics card after a self-check, else the CPU (art/framework/GPU-HOST.md, "Automatic selection").</summary>
     public Func<ManagedApp, bool> DrawsWithCpu { get; set; } = _ => false;
+
+    /// <summary>The language the user set for AndroDos itself ("he", "en", "fr"), or null.</summary>
+    public Func<string?> InterfaceLanguage { get; set; } = () => null;
+
+    /// <summary>What the engine is told about the direction of Back and Forward in the apps' windows
+    /// (art/framework/WINDOW-HOST.md, "Back"): left-to-right when the user chose such a language for AndroDos, also on a
+    /// Hebrew Windows. Hebrew is what nobody chose, so it says nothing: then the language of the apps decides.</summary>
+    public static string? NavigationDirection(string? language) => language is "en" or "fr" ? "ltr" : null;
     /// <summary>Whether the configured engine runs system apps in processes of their own; replaceable in tests.</summary>
     public Func<EngineBundle, bool> EngineSupportsSystemProcesses { get; set; } = EngineCapabilities.SystemAppProcesses;
     /// <summary>Google's own packages; nothing to offer while the pinned list is empty.</summary>
@@ -212,6 +220,7 @@ public sealed class LibraryService(AppPaths paths,
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
         var started = CommandRunner.StartInfo(command);
         if (DrawsWithCpu(app)) started.Environment["ANDRODOS_GPU"] = "0";
+        if (NavigationDirection(InterfaceLanguage()) is { } direction) started.Environment["ANDRODOS_NAVIGATION_DIRECTION"] = direction;
         var process = start(started) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
         var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name));

@@ -657,6 +657,17 @@ Test("software drawing: the engine is told only when the user chose it", async (
     await Launch();
     Assert(told.Count == 2 && told[0] == Environment.GetEnvironmentVariable("ANDRODOS_GPU") && told[1] == "0", string.Join(" | ", told));
 });
+Test("direction of Back and Forward: the engine is told only when the user chose a left-to-right language", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "direction"));
+    var told = new List<string?>();
+    using var library = Library(paths, new FakeVerifier(Facts()), info => { told.Add(info.Environment.TryGetValue("ANDRODOS_NAVIGATION_DIRECTION", out var value) ? value : null); return null; });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    async Task Launch(string? language) { library.InterfaceLanguage = () => language; try { await library.LaunchAsync(app); } catch (IOException) { /* nothing is started here */ } }
+    foreach (var language in new[] { null, "he", "en", "fr", "he", "xx" }) await Launch(language);
+    var before = Environment.GetEnvironmentVariable("ANDRODOS_NAVIGATION_DIRECTION");
+    Assert(told.SequenceEqual([before, before, "ltr", "ltr", before, before]), string.Join(" | ", told));
+});
 Test("run-app command: engine bundle, stored APK, data root, app ID, window mode; --internet only for INTERNET", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "command"));

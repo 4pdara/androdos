@@ -598,6 +598,26 @@ How it works:
   (`Emulation.setFocusEmulationEnabled`) without taking Windows' focus from
   the app's window. A real mouse and keyboard on the WebView2 child window
   reach Chromium directly, with Windows' own IME.
+- **Back and Forward:** the wheel over a page goes to Edge's own window, and
+  after a click in the page so does the keyboard, so the app's window sees
+  neither a swipe on the touchpad nor Escape there (in beta 9 neither did
+  anything). The bridge watches in the page (`swipe_script.h`): a script in a
+  JavaScript world of its own (`Page.addScriptToEvaluateOnNewDocument` with a
+  `worldName`), which reports through a binding that exists only in that world
+  (`Runtime.addBinding` with `executionContextName`). The page sees neither,
+  `IsWebMessageEnabled` stays off, and only the user's own events count
+  (`isTrusted`): a page cannot press Back. The rules are the window's
+  (WINDOW-HOST.md, "Back"); an element or page that can scroll that way, and a
+  page that takes the wheel (`preventDefault`), keep the swipe. It works with
+  JavaScript off too. Escape, Alt with an arrow, a keyboard's Back and Forward
+  keys (`AcceleratorKeyPressed`) and the mouse's side buttons go the same way.
+  Back is always the app's Back key: it goes a page back if the app does so.
+  Forward is the app's `KEYCODE_FORWARD`; when the app does not take it, the
+  page goes forward if it can. Edge's own swipe through its history
+  (`IsSwipeNavigationEnabled`) is off: it would be a second step the app does
+  not know of. The page no longer gets Escape, as on a phone, where Back is
+  never the page's. Known gap: a frame of another site (its own process) has
+  no such script, so a swipe that starts over one does nothing.
 - **`WebSettings`:** JavaScript on/off, the user agent, DOM storage (without
   it `window.localStorage` and `sessionStorage` are null, Android's default),
   zoom controls, file and content access; the others are kept and reported

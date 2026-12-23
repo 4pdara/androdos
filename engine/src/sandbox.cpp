@@ -740,6 +740,13 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (resources && !languages_value.empty() && languages_value.find_first_not_of(
                 L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_;") == std::wstring::npos)
             entries.push_back(L"ANDRODOS_UI_LANGUAGES=" + languages_value);
+        // The direction of Back and Forward in the app's windows (art/framework/WINDOW-HOST.md
+        // "Back"): the user chose a language for AndroDos itself. Unset: the apps' language decides.
+        wchar_t direction[8]{};
+        const auto direction_length = GetEnvironmentVariableW(L"ANDRODOS_NAVIGATION_DIRECTION", direction, 8);
+        const std::wstring direction_value = direction_length > 0 && direction_length < 8 ? std::wstring(direction, direction_length) : std::wstring();
+        if (resources && (direction_value == L"ltr" || direction_value == L"rtl"))
+            entries.push_back(L"ANDRODOS_NAVIGATION_DIRECTION=" + direction_value);
     }
     // Only the native positive control receives this synthetic value. Never
     // copy the controller's full environment into a guest process.

@@ -115,6 +115,10 @@ public class AppsActivity extends Activity {
             Microphone.start(this, microphone.length() > 0);
             return;
         }
+        if (new File(getFilesDir(), "backs").exists()) {  // the sixth runs
+            Backs.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
             Notices.start(this);
             return;

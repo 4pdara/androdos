@@ -28,6 +28,14 @@ run-app process:
   and the engine's job: widened to WebView2 only, every WebView2 process in
   the app's AppContainer, and (run 1, ANDRODOS_WEBVIEW_TEST=spawn-foreign) a
   child that is not WebView2, started from the app, killed by the engine.
+- two runs, in Hebrew and in English, go back and forward over a page
+  (WEBVIEW-HOST.md, "Back and Forward"): sideways wheel input of Windows
+  itself over WebView2's own window (SendInput's MOUSEEVENTF_HWHEEL, in steps
+  smaller than a wheel's notch, as a touchpad's), a page element that scrolls
+  sideways and one that takes the wheel keep it, events a page makes do
+  nothing, Escape after a click in the page, the mouse's side buttons, the
+  title bar's Back button, and a page with JavaScript off. A touchpad itself
+  is not in a CI machine.
 """
 import argparse, ctypes, hashlib, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time, urllib.request, zipfile
 from pathlib import Path
@@ -349,6 +357,143 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
     return record
 
 
+def back_fixture(engine, runtime, apk, framework, root, out, ui, languages, direction, failures):
+    """Back and Forward over a page, with Windows' own mouse and keyboard input."""
+    from ctypes import wintypes
+    name = languages.split(';')[0]
+    files = root / APP_ID / 'first/user/0' / APP_ID / 'files'
+    files.mkdir(parents=True, exist_ok=True)
+    for stale in ['webview.txt', 'done.txt', 'geometry.txt', 'scripts-off']:
+        (files / stale).unlink(missing_ok=True)
+    (files / 'backs').write_text('')
+    env = {**{k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST', 'ANDRODOS_WEBVIEW_TEST', 'ANDRODOS_NAVIGATION_DIRECTION')},
+           'ANDRODOS_UI_LANGUAGES': languages}
+    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
+    output = {}
+    readers = [threading.Thread(target=lambda key, stream: output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)
+               for key, stream in [('stdout', proc.stdout), ('stderr', proc.stderr)]]
+    for reader in readers:
+        reader.start()
+    record = {'run': 'back-' + name, 'direction': direction, 'steps': {}}
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    user.mouse_event.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
+    user.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
+    user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+    user.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+    user.WindowFromPoint.restype, user.WindowFromPoint.argtypes = wintypes.HWND, [wintypes.POINT]
+    user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user.FindWindowW.restype, user.FindWindowW.argtypes = wintypes.HWND, [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user.SetThreadDpiAwarenessContext.restype, user.SetThreadDpiAwarenessContext.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+    aware = user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    last = lambda key: (read_files(files).get(key) or [None])[-1]
+    state = lambda: (int(last('backs') or 0), int(last('forwards') or 0), last('page'))
+
+    def need(ok, what):
+        if not ok:
+            failures.append('back-%s: %s' % (name, what))
+
+    def step(what, act, backs, forwards, page):
+        """One act of the user; the keys the app got of it, and the page that shows after it."""
+        before = state()
+        act()
+        want = (before[0] + backs, before[1] + forwards, page)
+        wait_for(lambda: state() == want and want != before or proc.poll() is not None, 10 if want != before else 1.5, 0.2)
+        time.sleep(0.7)  # a second one would have come
+        record['steps'][what] = got = list(state())
+        need(tuple(got) == want, '%s: (backs, forwards, page) %r, not %r' % (what, got, want))
+
+    try:
+        h = ui.window(300)
+        require(h and wait_for(lambda: last('ready') or proc.poll() is not None, 240) and last('ready'), 'the pages did not load: %r' % read_files(files))
+        user.SetWindowPos(h, wintypes.HWND(-1), 0, 0, 0, 0, 0x3)  # HWND_TOPMOST, SWP_NOSIZE|SWP_NOMOVE: nothing between the pointer and the page
+        user.SetForegroundWindow(h)
+        time.sleep(1)
+        x, y = map(int, last('web').split())
+        numbers = list(map(int, last('places').split()))
+        places = {key: (x + numbers[2 * i], y + numbers[2 * i + 1]) for i, key in enumerate(('plain', 'wide', 'own'))}
+
+        def pointer(where):
+            p = wintypes.POINT(*places[where])
+            user.ClientToScreen(h, ctypes.byref(p))
+            user.SetCursorPos(p.x, p.y)
+            time.sleep(0.3)
+            return p
+
+        def swipe(where, delta, count):
+            def act():
+                pointer(where)
+                for _ in range(count):
+                    user.mouse_event(0x1000, 0, 0, delta & 0xffffffff, 0)  # MOUSEEVENTF_HWHEEL
+                    time.sleep(0.012)
+            return act
+
+        def click(down, up, data=0):
+            def act():
+                pointer('plain')
+                user.mouse_event(down, 0, 0, data, 0)
+                time.sleep(0.1)
+                user.mouse_event(up, 0, 0, data, 0)
+            return act
+
+        def key(code):
+            def act():
+                user.keybd_event(code, 0, 0, 0)
+                time.sleep(0.05)
+                user.keybd_event(code, 0, 2, 0)
+            return act
+
+        under = ctypes.create_unicode_buffer(64)
+        user.GetClassNameW(user.WindowFromPoint(pointer('plain')), under, 64)
+        record['under_the_pointer'] = under.value
+        need(under.value.startswith('Chrome_'), 'the pointer is over %r, not over the page' % under.value)
+        need(state() == (0, 0, '3'), 'before any input: %r' % (state(),))  # the page's own events did nothing
+        need(set(read_files(files).get('visible') or []) == {'undefined undefined 0'}, 'the page sees %r' % read_files(files).get('visible'))
+        # Fingers to the right turn the wheel to the left: negative.
+        back, forward = (30, -30) if direction == 'rtl' else (-30, 30)
+        step('swipe back', swipe('plain', back, 14), 1, 0, '2')
+        step('swipe forward', swipe('plain', forward, 14), 0, 1, '3')
+        step('a wheel tilted once', swipe('plain', 120 if back > 0 else -120, 1), 0, 0, '3')
+        step('a short swipe', swipe('plain', back, 4), 0, 0, '3')
+        step('over what scrolls sideways', swipe('wide', 30, 14), 0, 0, '3')
+        need(int(last('scrolled') or 0) > 0, 'the element did not scroll: %r' % last('scrolled'))
+        step('over what takes the wheel, left', swipe('own', 30, 14), 0, 0, '3')
+        step('over what takes the wheel, right', swipe('own', -30, 14), 0, 0, '3')
+        step('a click in the page', click(0x2, 0x4), 0, 0, '3')
+        step('Escape after the click', key(0x1B), 1, 0, '2')
+        need('Escape' not in (read_files(files).get('page_key') or []), 'the page got the Escape that is Back')
+        step('the mouse\'s forward button', click(0x80, 0x100, 2), 0, 1, '3')
+        step('the mouse\'s back button', click(0x80, 0x100, 1), 1, 0, '2')
+        button = user.FindWindowW('AndroDosBackButton', None)
+        need(button, 'no Back button in the title bar')
+        if button:
+            step('the button in the title bar', lambda: ui.user.PostMessageW(button, 0xF5, 0, 0), 1, 0, '1')  # BM_CLICK
+        (files / 'scripts-off').write_text('')
+        need(wait_for(lambda: last('page') == 'off', 30), 'the page without JavaScript did not load')
+        time.sleep(2)
+        step('swipe back, JavaScript off', swipe('plain', back, 14), 1, 0, '1')
+        record['files'] = read_files(files)
+        if proc.poll() is None:
+            ui.close(h)
+        proc.wait(timeout=180)
+        need(proc.returncode == 0, 'exit %r' % proc.returncode)
+    except Exception as error:
+        failures.append('back-%s: %s: %s' % (name, type(error).__name__, error))
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (files / 'backs').unlink(missing_ok=True)
+        (out / ('back-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
+        record['lines'] = [l for l in output.get('stderr', '').splitlines() if l.startswith(('ANDRODOS_PAGE_NAVIGATION', 'ANDRODOS_BACK', 'ANDRODOS_NAVIGATION'))]
+        if aware:
+            user.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
+    return record
+
+
 def page_seen(ui, screen, h, gx, gy, gw, gh, file):
     """Where the page's own blue is in the window: how much of its middle, and in its lower corner."""
     seen = []
@@ -602,6 +747,9 @@ def main():
             webview_checks(record, number, runtime_version, failures)
             sids.add((record.get('proof') or {}).get('profile_sid'))
             result['runs'].append(record)
+            save()
+        for languages, direction in [('he-IL;en-US', 'rtl'), ('en-US', 'ltr')]:
+            result['runs'].append(back_fixture(engine, native / 'runtime', apk, framework, root, out, ui, languages, direction, failures))
             save()
         if len(sids) != 1:
             failures.append('the app SID changed between runs: %r' % sids)

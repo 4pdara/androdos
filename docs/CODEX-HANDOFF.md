@@ -191,6 +191,7 @@ owner publishes.
 | Playing PC files in VLC | manager: "העתקת קבצים מהמחשב לאפליקציה…" |
 | Removing an app keeps its data | the manager deletes the app's data and APK copy |
 | Store progress, touchpad scrolling, Back and Forward, engine icon | done |
+| No way back in an app without an arrow (beta 9) | the swipe is mirrored in Hebrew, also works over web pages, and every title bar has a Back button (WINDOW-HOST.md, "Back") |
 
 New in the gate: the app patterns gate (scripts/apps-windows-tests.py) and, on
 request, `app_reported` (docs/APP-COMPATIBILITY.md, "Reported apps").

@@ -100,35 +100,91 @@ final class HostWindowSession extends IWindowSession.Default {
         });
     }
 
-    // Main thread: whether what is under the pointer took the swipe under way.
-    private static boolean swipeTaken;
+    // Main thread: whether what is under the pointer scrolls to its left and to
+    // its right, asked when the swipe under way started.
+    private static boolean scrollsLeft;
+    private static boolean scrollsRight;
 
     /**
      * Two fingers move across the touchpad (the engine's window thread, at a
-     * point of the focused window): Back or Forward, unless something under
-     * the pointer can itself scroll that way. That is asked when the swipe
-     * starts: a list that reaches its end during the swipe took it.
+     * point of the window): Back or Forward, unless something under the
+     * pointer can itself scroll that way. right: the content would scroll to
+     * its right (the fingers move to the left); which of Back and Forward that
+     * is depends on the interface's direction. What scrolls is asked when the
+     * swipe starts: a list that reaches its end during the swipe took it.
      */
-    static void desktopSwipe(final long window, final int x, final int y, final boolean forward, final boolean done) {
+    static void desktopSwipe(final long window, final int x, final int y, final boolean right, final boolean forward,
+            final boolean done) {
         HostActivityLauncher.post(new Runnable() {
             @Override public void run() {
                 if (!done) {
-                    swipeTaken = false;
-                    for (android.view.View root : WindowManagerGlobal.getInstance().getWindowViews()) {
-                        if (root.hasWindowFocus() && scrolls(root, x, y, forward ? 1 : -1)) {
-                            swipeTaken = true;
-                        }
-                    }
-                } else if (!swipeTaken) {
+                    scrollsLeft = under(x, y, -1);
+                    scrollsRight = under(x, y, 1);
+                    return;
+                }
+                boolean taken = right ? scrollsRight : scrollsLeft;
+                System.err.print("ANDRODOS_SWIPE=" + (forward ? "forward" : "back") + " fingers=" + (right ? "left" : "right")
+                        + " taken=" + (taken ? 1 : 0) + "\n");
+                if (!taken) {
                     HostCompositor.navigate(window, forward);
                 }
             }
         });
     }
 
+    /**
+     * Whether something at the point of the focused window scrolls sideways in
+     * the direction. The pointer may be on a window that is not the desktop's
+     * active one: then no window has the focus, and all of them are asked.
+     */
+    private static boolean under(int x, int y, int direction) {
+        java.util.List<android.view.View> roots = WindowManagerGlobal.getInstance().getWindowViews();
+        boolean focused = false;
+        for (android.view.View root : roots) {
+            focused |= root.hasWindowFocus();
+        }
+        for (android.view.View root : roots) {
+            if ((!focused || root.hasWindowFocus()) && scrolls(root, x, y, direction)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Whether the view, or one of its views at the point, scrolls sideways in the direction. */
     private static boolean scrolls(android.view.View view, float x, float y, int direction) {
-        if (view.canScrollHorizontally(direction)) {
+        if (view instanceof android.webkit.WebView) {
+            // The page decides, from the same wheel (swipe_script.h).
+            return true;
+        }
+        android.view.accessibility.AccessibilityNodeProvider nodes = null;
+        if (view instanceof android.view.ViewGroup) {
+            try {
+                nodes = view.getAccessibilityNodeProvider();
+            } catch (RuntimeException e) {
+                HostLog.record("swipe.nodes " + e);
+            }
+        }
+        if (nodes != null) {
+            // Jetpack Compose draws a whole screen in one view, and that view
+            // answers canScrollHorizontally for the last place that was
+            // touched. Its accessibility nodes say what is at the point.
+            int[] origin = new int[2];
+            view.getLocationOnScreen(origin);
+            try {
+                if (nodeScrolls(nodes, android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID,
+                        origin[0] + (int) x, origin[1] + (int) y, direction, 0)) {
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                HostLog.record("swipe.nodes " + e);
+            }
+        } else if (view instanceof android.widget.TextView
+                && ((android.widget.TextView) view).getMovementMethod() == null) {
+            // A line of text reports the width of its layout as a range to
+            // scroll, but only a movement method scrolls it.
+            return false;
+        } else if (view.canScrollHorizontally(direction)) {
             return true;
         }
         if (view instanceof android.view.ViewGroup) {
@@ -141,6 +197,35 @@ final class HostWindowSession extends IWindowSession.Default {
                         && inX < child.getWidth() && inY < child.getHeight() && scrolls(child, inX, inY, direction)) {
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    /** The same for the accessibility nodes a view draws its content as: those at the point of the screen. */
+    private static boolean nodeScrolls(android.view.accessibility.AccessibilityNodeProvider nodes, int id, int x, int y,
+            int direction, int depth) {
+        android.view.accessibility.AccessibilityNodeInfo node = nodes.createAccessibilityNodeInfo(id);
+        if (node == null || depth > 100) {
+            return false;
+        }
+        android.graphics.Rect bounds = new android.graphics.Rect();
+        node.getBoundsInScreen(bounds);
+        if (depth > 0 && !bounds.contains(x, y)) {
+            return false;
+        }
+        if (node.getActionList().contains(direction > 0
+                ? android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT
+                : android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT)) {
+            return true;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            long child = node.getChildId(i);
+            int virtual = android.view.accessibility.AccessibilityNodeInfo.getVirtualDescendantId(child);
+            // A real child view of the view (none of its own nodes) is asked with the views.
+            if (virtual != android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID && virtual != id
+                    && nodeScrolls(nodes, virtual, x, y, direction, depth + 1)) {
+                return true;
             }
         }
         return false;
