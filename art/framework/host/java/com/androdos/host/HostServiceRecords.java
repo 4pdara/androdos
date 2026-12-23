@@ -59,11 +59,32 @@ final class HostServiceRecords {
         final IServiceConnection connection;
         final Intent intent;
         final long flags;
+        Binding binding;
 
         Connection(IServiceConnection connection, Intent intent, long flags) {
             this.connection = connection;
             this.intent = intent;
             this.flags = flags;
+        }
+    }
+
+    /**
+     * One onBind of a service (IntentBindRecord): the service is asked once
+     * for each distinct intent (Intent.FilterComparison), so a media app's
+     * MediaBrowserService action and its own binder stay apart.
+     */
+    private static final class Binding {
+        final Intent.FilterComparison filter;
+        final Intent intent;
+        IBinder published;
+        boolean requested;  // onBind was asked for
+        boolean received;   // and answered, maybe with null
+        boolean bound;      // the service has it bound now
+        boolean rebind;     // onUnbind asked for onRebind
+
+        Binding(Intent intent) {
+            this.intent = new Intent(intent);
+            this.filter = new Intent.FilterComparison(this.intent);
         }
     }
 
@@ -74,8 +95,7 @@ final class HostServiceRecords {
         boolean created;
         boolean started;
         int lastStartId;
-        IBinder published;
-        boolean bindRequested;
+        final List<Binding> bindings = new ArrayList<>();
         boolean foreground;
         final long since = android.os.SystemClock.elapsedRealtime();
         int notification;  // the one it shows while it runs in the foreground, or 0
@@ -85,6 +105,45 @@ final class HostServiceRecords {
             this.info = info;
             this.name = new ComponentName(info.packageName, info.name);
         }
+
+        Binding binding(Intent intent) {
+            Intent.FilterComparison filter = new Intent.FilterComparison(intent);
+            for (Binding b : bindings) {
+                if (b.filter.equals(filter)) {
+                    return b;
+                }
+            }
+            return null;
+        }
+
+        void connect(Connection connection) {
+            Binding b = binding(connection.intent);
+            if (b == null) {
+                b = new Binding(connection.intent);
+                bindings.add(b);
+            }
+            connection.binding = b;
+            connections.add(connection);
+        }
+
+        boolean used(Binding b) {
+            for (Connection c : connections) {
+                if (c.binding == b) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** ActiveServices.requestServiceBindingLocked (under LOCK). */
+    private static void request(Record r, Binding b, boolean rebind) throws RemoteException {
+        b.requested = true;
+        b.bound = true;
+        b.rebind = false;
+        HostActivityLauncher.applicationThread().scheduleBindService(r.token, new Intent(b.intent), rebind,
+                ActivityManager.PROCESS_STATE_SERVICE, 0);
+        HostLog.record("service." + (rebind ? "rebind " : "bind ") + r.name.getShortClassName());
     }
 
     private static final List<Record> records = new ArrayList<>();
@@ -209,20 +268,14 @@ final class HostServiceRecords {
                 r.started = true;
                 startId = ++r.lastStartId;
             }
-            boolean pendingBind;
-            Intent bindIntent = null;
             synchronized (LOCK) {
                 // Connections that waited for the service (bound without
                 // BIND_AUTO_CREATE) are bound now that it exists.
-                pendingBind = !r.connections.isEmpty() && !r.bindRequested;
-                if (pendingBind) {
-                    r.bindRequested = true;
-                    bindIntent = new Intent(r.connections.get(0).intent);
+                for (Binding b : r.bindings) {
+                    if (!b.requested && r.used(b)) {
+                        request(r, b, false);
+                    }
                 }
-            }
-            if (pendingBind) {
-                HostActivityLauncher.applicationThread().scheduleBindService(r.token, bindIntent, false,
-                        ActivityManager.PROCESS_STATE_SERVICE, 0);
             }
             List<ServiceStartArgs> args = new ArrayList<>();
             args.add(new ServiceStartArgs(false, startId, 0, new Intent(service)));
@@ -334,8 +387,9 @@ final class HostServiceRecords {
         }
         try {
             Record r;
-            IBinder published;
-            boolean requestBind;
+            Connection added = new Connection(connection, new Intent(service), flags);
+            IBinder published = null;
+            boolean answered;
             synchronized (LOCK) {
                 r = find(new ComponentName(info.packageName, info.name));
                 if ((r == null || !r.created) && (flags & android.content.Context.BIND_AUTO_CREATE) == 0) {
@@ -345,20 +399,23 @@ final class HostServiceRecords {
                         r = new Record(info);
                         records.add(r);
                     }
-                    r.connections.add(new Connection(connection, new Intent(service), flags));
+                    r.connect(added);
                     return 1;
                 }
                 r = ensure(info);
-                r.connections.add(new Connection(connection, new Intent(service), flags));
-                published = r.published;
-                requestBind = !r.bindRequested;
-                r.bindRequested = true;
+                r.connect(added);
+                Binding b = added.binding;
+                answered = b.received;
+                published = b.published;
+                if (!b.requested) {
+                    request(r, b, false);
+                } else if (b.rebind) {
+                    request(r, b, true);
+                } else {
+                    b.bound = true;
+                }
             }
-            if (requestBind) {
-                HostActivityLauncher.applicationThread().scheduleBindService(r.token, new Intent(service), false,
-                        ActivityManager.PROCESS_STATE_SERVICE, 0);
-                HostLog.record("service.bind " + r.name.getShortClassName());
-            } else if (published != null) {
+            if (answered) {
                 connection.connected(r.name, published, false);
             }
             return 1;
@@ -376,8 +433,18 @@ final class HostServiceRecords {
             if (r == null) {
                 return;
             }
-            r.published = service;
-            targets = new ArrayList<>(r.connections);
+            Binding b = intent == null ? null : r.binding(intent);
+            if (b == null || b.received) {
+                return;
+            }
+            b.published = service;
+            b.received = true;
+            targets = new ArrayList<>();
+            for (Connection c : r.connections) {
+                if (c.binding == b) {
+                    targets.add(c);
+                }
+            }
             name = r.name;
         }
         HostLog.record("service.publish " + name.getShortClassName() + " -> " + targets.size());
@@ -386,6 +453,26 @@ final class HostServiceRecords {
                 c.connection.connected(name, service, false);
             } catch (RemoteException e) {
                 HostLog.record("service.connected " + e);
+            }
+        }
+    }
+
+    /** onUnbind returned true: the next client is told with onRebind; one that came meanwhile, now. */
+    static void unbindFinished(IBinder token, Intent intent) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            Binding b = r == null || intent == null ? null : r.binding(intent);
+            if (b == null) {
+                return;
+            }
+            try {
+                if (r.used(b)) {
+                    request(r, b, true);
+                } else {
+                    b.rebind = true;
+                }
+            } catch (RemoteException e) {
+                HostLog.record("service.unbindFinished " + e);
             }
         }
     }
@@ -417,15 +504,19 @@ final class HostServiceRecords {
                         found = true;
                     }
                 }
-                if (found && r.connections.isEmpty() && r.created && r.bindRequested) {
-                    try {
-                        HostActivityLauncher.applicationThread().scheduleUnbindService(r.token, new Intent().setComponent(r.name));
-                        r.bindRequested = false;
-                        r.published = null;
-                        destroyIfIdle(r);
-                    } catch (RemoteException e) {
-                        HostLog.record("service.unbind " + e);
+                if (!found || !r.created) {
+                    continue;
+                }
+                try {
+                    for (Binding b : r.bindings) {
+                        if (b.bound && !r.used(b)) {
+                            b.bound = false;
+                            HostActivityLauncher.applicationThread().scheduleUnbindService(r.token, new Intent(b.intent));
+                        }
                     }
+                    destroyIfIdle(r);
+                } catch (RemoteException e) {
+                    HostLog.record("service.unbind " + e);
                 }
             }
             return found;
@@ -493,7 +584,8 @@ final class HostServiceRecords {
         ServiceInfo info = resolve(service, resolvedType);
         synchronized (LOCK) {
             Record r = info == null ? null : find(new ComponentName(info.packageName, info.name));
-            return r == null ? null : r.published;
+            Binding b = r == null ? null : r.binding(service);
+            return b == null ? null : b.published;
         }
     }
 
