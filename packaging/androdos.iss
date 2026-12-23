@@ -1,4 +1,4 @@
-﻿#define AppVersion "0.2.0-beta.12"
+﻿#define AppVersion "0.2.0-beta.13"
 ; One Setup for the manager and the engine: when EngineSetup is defined (the
 ; pinned, CI-signed engine installer, see windows.yml), it is unpacked to {tmp}
 ; and run silently after the manager is installed; uninstalling AndroDos runs
@@ -17,7 +17,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
-OutputBaseFilename=AndroDos-Setup-0.2.0-beta.12-x64
+OutputBaseFilename=AndroDos-Setup-0.2.0-beta.13-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

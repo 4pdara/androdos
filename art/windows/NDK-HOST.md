@@ -785,7 +785,8 @@ devices (1:3, 1:5, 1:9) and anonymous inodes as Linux does.
   `AndroDosArtVmUnixSockets`): libcore's `Os.socket(AF_UNIX)` and `socketpair`,
   and `LocalSocket`/`LocalServerSocket` (LocalSocketImpl's natives,
   `owned_sockets.cpp`), so Java and native code of one app can connect to each
-  other. The two sides keep separate descriptor tables: a descriptor sent
+  other. The two sides keep separate descriptor tables (a regular file of Java's is known to native code by its
+  number, 32768 and up: `java_slot`): a descriptor sent
   from Java to native code or back is closed, with MSG_CTRUNC and a log line.
 - Network access is the AppContainer's: without the internetClient
   capability Windows refuses the connections and the queries, as for the
