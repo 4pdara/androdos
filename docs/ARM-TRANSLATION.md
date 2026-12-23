@@ -1,8 +1,9 @@
 # ARM apps on x64
 
-Status, 23 December 2026: **built (stage 1 and most of stage 2), checked under
-Wine on Linux only. No Windows run yet**: the ARM gate and the app matrix's
-kind `arm64` decide. What is in the engine: "As built" below. The
+Status, 23 December 2026: **built (stage 1 and most of stage 2)**. On Windows
+Server 2022 and 2025 (run 51243746788) the ARM gate passed, and the seven
+ARM-only apps of the matrix opened and drew; five passed all their steps. The
+matrix is not green yet (docs/CODEX-HANDOFF.md). What is in the engine: "As built" below. The
 recommendation and the prototype's numbers before it are of 22 December.
 Owner decision (docs/CODEX-HANDOFF.md): the final version includes apps whose
 native libraries are ARM only.

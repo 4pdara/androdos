@@ -17,7 +17,17 @@
   (engine/src/broker_pointer.h). First full gate 51236357157: MSVC builds
   it, then every app gate stopped in the test harness (an argument lost in a merge) and the
   shared-runtime test at one reason text; both fixed in e51e1b0. Diagnose run on that build:
-  51242449198. No Windows evidence yet that apps run.
+  51242449198 (line endings of the ARM lock, the ARM fixture not uploaded, two shared copies made
+  within one clock tick: fixed in db2a3d2), then 51243746788:
+  - **ARM on Windows, both hosts**: the ARM gate passed (CPU, WARP and the crash run). In the ARM app
+    matrix all seven ARM-only apps opened and drew. Five passed all their steps (Box Smasher, Turns of
+    War, Freedoom, Open Surge, SimpleX Chat). CrossWords and Meshtastic stopped at a step of the test
+    list that was wrong for a fresh install in Hebrew.
+  - Every app run was still marked failed by one check: the tests' JIT code dump was written beside
+    the runtime, which the shared copy moved. The dump now goes to ANDROID_DATA.
+  - Location gate, windows-2022: the coarse run raced its own first question; the fixture asks
+    nothing it already holds.
+  All fixed in e47a8ae. Second full gate, with the ARM matrix: 51251449856 (running).
 
 ## 23 December 2026: for beta 9, apps open faster (one runtime copy for all apps)
 
