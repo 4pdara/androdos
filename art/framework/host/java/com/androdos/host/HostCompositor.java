@@ -62,6 +62,13 @@ final class HostCompositor {
     /** Presses Back or Forward in the window (an HWND from HostWindowSession.desktopSwipe). */
     static native boolean navigate(long window, boolean forward);
 
+    /**
+     * Minimises the app's desktop windows, or shows them again, through
+     * {@code layer}'s (null when there is none); the next window follows. The
+     * window thread says when it is so (HostWindowSession.desktopAway).
+     */
+    static native void minimize(SurfaceControl layer, boolean away);
+
     /** Posts a mouse move without buttons to a client point of the layer's window. */
     static native boolean hover(SurfaceControl layer, int x, int y);
 
@@ -89,6 +96,12 @@ final class HostCompositor {
 
     /** Posts the desktop's close request (WM_CLOSE) to the layer's window. */
     static native boolean close(SurfaceControl layer);
+
+    /**
+     * The app went to the background: its windows leave the screen and the taskbar at once, and none is
+     * shown ({@code true}); or it comes back: they do, not minimised, and in front ({@link HostBackground}).
+     */
+    static native void background(boolean on);
 
     /** Gives ({@code true}) or takes the window's input focus (a FocusEvent). */
     static native boolean focus(SurfaceControl layer, boolean focused);

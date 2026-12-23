@@ -5,7 +5,7 @@
 //
 // What the app can do: write requests of 32 bytes (every field is checked,
 // microphone_protocol.h) and read the answers, read the section and wait on
-// one event. A recording starts only when device_allowed() says that the user
+// one event. A recording starts only when device_usable() says that the user
 // allowed this app the microphone; it is asked again for every start. Windows
 // converts the default capture device's sound to what the app asked for
 // (shared mode); this file writes it to the recording's ring and counts it. The sound is
@@ -244,7 +244,8 @@ Answer MicrophoneBroker::answer(const Request& request) {
     stop(request.stream);
     if (request.command == kStop) return reply;
     Stream& stream = streams_[request.stream];
-    if (!device_allowed(home_, Device::Microphone)) reply.status = kNotAllowed;
+    // A recorder that starts its next file goes on with one recording.
+    if (!device_usable(home_, Device::Microphone, used_ && GetTickCount64() - used_ < 3000)) reply.status = kNotAllowed;
     else {
         reply.generation = ++generation_;
         ResetEvent(stream.stop);
@@ -253,6 +254,7 @@ Answer MicrophoneBroker::answer(const Request& request) {
         WaitForSingleObject(stream.opened, INFINITE);
         reply.status = stream.status;
         if (reply.status != kOk) stream.thread.join();
+        else used_ = GetTickCount64();
     }
     std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE start stream=" << request.stream << " rate=" << request.rate << " channels=" << request.channels
               << " sample=" << (request.sample == kFloat ? "float" : "pcm16") << " source=" << (test_ ? "tone" : "device") << " answer="
@@ -266,6 +268,7 @@ void MicrophoneBroker::stop(uint32_t index) {
     if (!stream.thread.joinable()) return;
     SetEvent(stream.stop);
     stream.thread.join();
+    used_ = GetTickCount64();
 }
 
 // One recording, from its start to its stop, on a thread of its own.
@@ -307,7 +310,8 @@ void MicrophoneBroker::record(uint32_t index, Request request) {
             if (const int64_t now = ticks_now(); now - asked > second) {
                 asked = now;
                 const bool was = allowed;
-                allowed = device_allowed(home_, Device::Microphone);
+                allowed = device_usable(home_, Device::Microphone, true);
+                used_ = GetTickCount64();
                 if (was != allowed) std::osyncstream(std::cerr) << "ANDRODOS_MICROPHONE stream=" << index << (allowed ? " allowed=again\n" : " allowed=withdrawn\n");
                 if (!allowed && capture.sound()) {
                     capture.close();

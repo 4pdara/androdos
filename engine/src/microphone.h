@@ -54,6 +54,7 @@ private:
     uint8_t* view_ = nullptr;
     Stream streams_[microphone::kStreams];
     uint32_t generation_ = 0;
+    std::atomic<uint64_t> used_{0};  // when the app last recorded (GetTickCount64), or 0
     std::thread thread_;
     std::atomic<bool> finished_{false};
 };

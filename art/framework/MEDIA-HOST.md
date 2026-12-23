@@ -165,9 +165,45 @@ to a **capture sink** that keeps the 48 kHz clock from `CLOCK_MONOTONIC`, so
 positions, markers and blocking writes advance in real time exactly as with
 a device.
 
+## The output device
+
+Until beta 11 the server opened its device once. When that went away
+(headphones pulled out, Bluetooth headphones switched off, the audio service
+restarted) it took no more frames, and every track stood still until the app was
+closed. Now (`audio_output.h`, `Output`; `audio_flinger.cpp`, `Devices`):
+
+- **Any failure of the endpoint**, or a full endpoint that takes nothing for three
+  seconds, closes it. The capture sink's clock takes over at that moment:
+  positions, timestamps, markers and blocking writes go on in real time and
+  never back. What was in the device's buffer (40 ms) is not heard.
+- **Another one** is opened by a thread of its own, so the mixer never waits for
+  Windows: at once, then after 0.5, 1 and every 2 seconds, and only while
+  something plays. When Windows names another default device it is tried at once
+  (`IMMNotificationClient`). A PC that gets its first output later is the same
+  case.
+- **`ACTION_AUDIO_BECOMING_NOISY`** (`HostAudioService.becomingNoisy`) goes to
+  the app's run-time receivers when Windows says that the default output is no
+  longer active and that it was headphones or a headset (its form factor). For
+  anything else, and where Windows does not say, nothing is sent. A Bluetooth
+  device that Windows calls a speaker is a speaker.
+- `ANDRODOS_AUDIO_DEVICE` in the log: `watch=<HRESULT> default=<0|1> worn=<0|1>`
+  (whether Windows tells the app of changes), `failed=<HRESULT>`, `lost`,
+  `opened … failed_tries=N`, `noisy=told`. No name or identity of a device.
+- `ANDRODOS_AUDIO_TEST` (tests; the engine passes on `lost` and `late` only) puts
+  a device of the test's own in place of Windows': `lost`, headphones that go
+  away after half a second of sound, two failed tries and another device; `late`,
+  none until the second try. It plays into nothing.
+- The microphone had no such fault: the engine opens a lost capture device again
+  ("The microphone").
+
+Tests: `engine/tests/audio_output_tests.cpp` (the clock through every change,
+each call failing, the times of the tries) and `sound_run` in
+`scripts/apps-windows-tests.py`. **Only a real PC can show** the change from one
+real device to another, and Windows' notifications inside an AppContainer.
+
 ## Proof lines (stderr)
 
-- `ANDRODOS_AUDIO_OUTPUT sink=wasapi|capture rate=48000 channels=2 period=480
+- `ANDRODOS_AUDIO_OUTPUT sink=wasapi|capture|test rate=48000 channels=2 period=480
   buffer=… com=… activate=… enumerator=… endpoint=… initialize=… service=…
   open_us=… at_us=…`: the renderer chosen, the HRESULT of every activation step
   (`0x00000001` = not tried), how long opening took and when it was done.

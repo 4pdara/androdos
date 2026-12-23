@@ -353,15 +353,15 @@ public final class HostActivityManager extends IActivityManager.Default {
         return HostServiceRecords.describe(maxNum);
     }
 
-    /** In the foreground, for the app itself: its process lives while its window is open. */
+    /** For the app itself ({@link HostProcessInfo#state}). */
     @Override
     public int getUidProcessState(int uid, String callingPackage) {
-        return HostPermissions.ownUid(uid) ? android.app.ActivityManager.PROCESS_STATE_TOP : android.app.ActivityManager.PROCESS_STATE_NONEXISTENT;
+        return HostPermissions.ownUid(uid) ? HostProcessInfo.state() : android.app.ActivityManager.PROCESS_STATE_NONEXISTENT;
     }
 
     @Override
     public int getPackageProcessState(String packageName, String callingPackage) {
-        return HostActivityLauncher.packageName().equals(packageName) ? android.app.ActivityManager.PROCESS_STATE_TOP
+        return HostActivityLauncher.packageName().equals(packageName) ? HostProcessInfo.state()
                 : android.app.ActivityManager.PROCESS_STATE_NONEXISTENT;
     }
 

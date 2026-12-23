@@ -147,11 +147,15 @@ final class HostActivityClientController extends IActivityClientController.Defau
         return HostActivityLauncher.interactive() && HostTask.navigateUp(token, target, resultCode, resultData);
     }
 
-    /** Moving the task to the back always succeeds on a device; here the app stays in its window. */
+    /** The app's window is minimised, and the task pauses and stops as on a device. */
     @Override
     public boolean moveActivityTaskToBack(IBinder token, boolean nonRoot) {
         HostLog.record("client.moveActivityTaskToBack");
-        return HostActivityLauncher.interactive() && HostTask.taskFor(token, !nonRoot) >= 0;
+        if (!HostActivityLauncher.interactive() || HostTask.taskFor(token, !nonRoot) < 0) {
+            return false;
+        }
+        HostTask.moveToBack();
+        return true;
     }
 
     @Override

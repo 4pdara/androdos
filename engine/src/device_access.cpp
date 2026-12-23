@@ -6,6 +6,7 @@
 // press nor repeat at will, and changed by the manager in the same file
 // (src/AndroDos.Core/DeviceAccess.cs).
 #include "device_access.h"
+#include "background.h"
 #include "desktop_text.h"
 #include "ui_language.h"
 #include <iostream>
@@ -118,6 +119,10 @@ int ask_user(const std::wstring& text, const std::wstring& title) {
     const int answer = ui_message_box(text, title, MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION);
     if (hook) UnhookWindowsHookEx(hook);
     return answer;
+}
+
+bool device_usable(const std::filesystem::path& home, Device device, bool in_use) {
+    return (!in_background() || (in_use && device != Device::Camera)) && device_allowed(home, device);
 }
 
 DeviceDecision device_decision(const std::filesystem::path& home, Device device) {

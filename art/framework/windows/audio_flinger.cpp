@@ -13,6 +13,9 @@
 //    AppContainer capability (only capture does).
 //  - without an endpoint (hosted CI runners have no audio device): a capture
 //    sink that keeps the same 48 kHz clock and records what it received.
+// An endpoint that goes away is followed by the capture sink's clock and by
+// Windows' next default endpoint, opened on a thread of its own (Devices;
+// audio_output.h has the part that decides).
 // Each track's consumed bytes and the renderer's track-carrying frames are
 // hashed (SHA-256) and printed, so a test can prove that the samples the app
 // wrote reached the renderer unchanged.
@@ -25,8 +28,15 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cwchar>
+#include <memory>
+#include <string>
+#include <jni.h>
 #include "audio_host.h"
+#include "audio_output.h"
 #include "timer_resolution.h"
+
+JavaVM* AndroDosAudioJavaVm();  // audio_runtime.cpp
 
 namespace androdos::audio {
 
@@ -118,6 +128,8 @@ constexpr GUID kDeviceEnumeratorClass={0xbcde0395,0xe52f,0x467c,{0x8e,0x3d,0xc4,
 constexpr GUID kDeviceEnumerator={0xa95664d2,0x9614,0x4f35,{0xa7,0x46,0xde,0x8d,0xb6,0x36,0x17,0xe6}};
 constexpr GUID kCompletionHandler={0x41d949ab,0x9862,0x444a,{0x80,0xf6,0xc2,0x61,0x33,0x4d,0xa5,0xeb}};
 constexpr GUID kAgileObject={0x94ea2b94,0xe9cc,0x49e0,{0xc0,0xff,0xee,0x64,0xca,0x8f,0x5b,0x90}};
+constexpr GUID kNotificationClient={0x7991eec9,0x7e89,0x4d85,{0x83,0x90,0x6c,0x70,0x3c,0xec,0x60,0xc0}};
+constexpr PROPERTYKEY kFormFactor={{0x1da5d803,0xd492,0x4edd,{0x8c,0x23,0xe0,0xc0,0xff,0xee,0x7f,0x0e}},0};  // PKEY_AudioEndpoint_FormFactor
 constexpr GUID kUnknown={0x00000000,0x0000,0x0000,{0xc0,0x00,0x00,0x00,0x00,0x00,0x00,0x46}};
 
 // The completion handler ActivateAudioInterfaceAsync calls (agile: any thread).
@@ -138,18 +150,56 @@ private:
 };
 using ActivateAsync=HRESULT (WINAPI*)(LPCWSTR,REFIID,PROPVARIANT*,IActivateAudioInterfaceCompletionHandler*,IActivateAudioInterfaceAsyncOperation**);
 
-struct Renderer {
-    bool wasapi=false;
-    IAudioClient* client=nullptr;
-    IAudioRenderClient* render=nullptr;
-    UINT32 bufferFrames=0;
-    bool started=false;
+// A WASAPI shared-mode stream on an endpoint. Any failure means that the
+// endpoint is gone (AUDCLNT_E_DEVICE_INVALIDATED, the audio service stopped).
+class WasapiEndpoint final : public Endpoint {
+public:
     // What each step answered (0 = S_OK; 1 = not tried).
-    HRESULT activate=1,enumerator=1,endpoint=1,initialize=1,service=1;
-    int64_t clockStart=0;   // capture sink: its 48 kHz clock
-    uint64_t clockFrames=0;
+    struct Steps{HRESULT activate=1,enumerator=1,endpoint=1,initialize=1,service=1;};
 
-    IAudioClient* activateDefault() {
+    // Windows' default endpoint now, or null.
+    static std::unique_ptr<Endpoint> open(Steps& steps) {
+        IAudioClient* client=activateDefault(steps);
+        if(!client)client=enumerateDefault(steps);
+        if(!client)return nullptr;
+        IAudioRenderClient* render=nullptr;UINT32 frames=0;
+        WAVEFORMATEX format{};format.wFormatTag=WAVE_FORMAT_PCM;format.nChannels=kOutputChannels;format.nSamplesPerSec=kOutputRate;
+        format.wBitsPerSample=16;format.nBlockAlign=format.nChannels*2;format.nAvgBytesPerSec=format.nSamplesPerSec*format.nBlockAlign;
+        constexpr DWORD flags=AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        steps.initialize=client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,REFERENCE_TIME(kOutputLatencyMs)*10000,0,&format,nullptr);
+        if(SUCCEEDED(steps.initialize))steps.initialize=client->GetBufferSize(&frames);
+        if(SUCCEEDED(steps.initialize))steps.service=client->GetService(kRenderClient,reinterpret_cast<void**>(&render));
+        if(SUCCEEDED(steps.initialize) && SUCCEEDED(steps.service) && render && frames>=kOutputPeriodFrames)
+            return std::unique_ptr<Endpoint>(new WasapiEndpoint(client,render,frames));
+        if(render)render->Release();
+        client->Release();
+        return nullptr;
+    }
+    ~WasapiEndpoint() override {
+        client->Stop();render->Release();client->Release();
+        if(FAILED(result)){
+            std::fprintf(stderr,"ANDRODOS_AUDIO_DEVICE failed=0x%08lx\n",static_cast<unsigned long>(result));std::fflush(stderr);
+        }
+    }
+    size_t bufferFrames() const override {return buffer;}
+    bool start() override {return ok(client->Start());}
+    void stop() override {client->Stop();client->Reset();}  // gone meanwhile: the next start finds it
+    bool queued(size_t& frames) override {
+        UINT32 padding=0;if(!ok(client->GetCurrentPadding(&padding)))return false;
+        frames=padding;return true;
+    }
+    bool write(const int16_t* frames,size_t count) override {
+        BYTE* target=nullptr;
+        if(!ok(render->GetBuffer(static_cast<UINT32>(count),&target)))return false;
+        std::memcpy(target,frames,count*kOutputChannels*sizeof(int16_t));
+        return ok(render->ReleaseBuffer(static_cast<UINT32>(count),0));
+    }
+private:
+    WasapiEndpoint(IAudioClient* c,IAudioRenderClient* r,UINT32 frames):client(c),render(r),buffer(frames){}
+    bool ok(HRESULT hr){if(FAILED(hr))result=hr;return SUCCEEDED(hr);}
+
+    static IAudioClient* activateDefault(Steps& steps) {
+        HRESULT& activate=steps.activate;
         HMODULE module=LoadLibraryExW(L"mmdevapi.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         auto function=module?reinterpret_cast<ActivateAsync>(reinterpret_cast<void*>(GetProcAddress(module,"ActivateAudioInterfaceAsync"))):nullptr;
         if(!function){activate=HRESULT_FROM_WIN32(GetLastError());return nullptr;}
@@ -171,65 +221,163 @@ struct Renderer {
         handler->Release();
         return result;
     }
-    IAudioClient* enumerateDefault() {
+    static IAudioClient* enumerateDefault(Steps& steps) {
         IMMDeviceEnumerator* devices=nullptr;IMMDevice* device=nullptr;IAudioClient* result=nullptr;
-        enumerator=CoCreateInstance(kDeviceEnumeratorClass,nullptr,CLSCTX_ALL,kDeviceEnumerator,reinterpret_cast<void**>(&devices));
-        if(SUCCEEDED(enumerator)){
-            endpoint=devices->GetDefaultAudioEndpoint(eRender,eConsole,&device);
-            if(SUCCEEDED(endpoint))endpoint=device->Activate(kAudioClient,CLSCTX_ALL,nullptr,reinterpret_cast<void**>(&result));
+        steps.enumerator=CoCreateInstance(kDeviceEnumeratorClass,nullptr,CLSCTX_ALL,kDeviceEnumerator,reinterpret_cast<void**>(&devices));
+        if(SUCCEEDED(steps.enumerator)){
+            steps.endpoint=devices->GetDefaultAudioEndpoint(eRender,eConsole,&device);
+            if(SUCCEEDED(steps.endpoint))steps.endpoint=device->Activate(kAudioClient,CLSCTX_ALL,nullptr,reinterpret_cast<void**>(&result));
         }
         if(device)device->Release();
         if(devices)devices->Release();
         return result;
     }
-    void open() {
-        client=activateDefault();
-        if(!client)client=enumerateDefault();
-        if(!client)return;
-        WAVEFORMATEX format{};format.wFormatTag=WAVE_FORMAT_PCM;format.nChannels=kOutputChannels;format.nSamplesPerSec=kOutputRate;
-        format.wBitsPerSample=16;format.nBlockAlign=format.nChannels*2;format.nAvgBytesPerSec=format.nSamplesPerSec*format.nBlockAlign;
-        constexpr DWORD flags=AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-        initialize=client->Initialize(AUDCLNT_SHAREMODE_SHARED,flags,REFERENCE_TIME(kOutputLatencyMs)*10000,0,&format,nullptr);
-        if(SUCCEEDED(initialize))initialize=client->GetBufferSize(&bufferFrames);
-        if(SUCCEEDED(initialize))service=client->GetService(kRenderClient,reinterpret_cast<void**>(&render));
-        if(SUCCEEDED(initialize) && SUCCEEDED(service) && render && bufferFrames>=kOutputPeriodFrames){wasapi=true;return;}
-        if(render){render->Release();render=nullptr;}
-        client->Release();client=nullptr;
-    }
-    // The output starts empty: WASAPI takes its whole buffer at once, and the
-    // capture sink one period at once (its clock starts a period back), so a
-    // track that becomes ready is played, and has a position, at once.
-    void start() {
-        if(started)return;
-        started=true;
-        if(wasapi)client->Start();
-        else{clockStart=monotonicNanos()-static_cast<int64_t>(kOutputPeriodFrames)*INT64_C(1000000000)/kOutputRate;clockFrames=0;}
-    }
-    void stop() {
-        if(!started)return;
-        started=false;
-        if(wasapi){client->Stop();client->Reset();}
-    }
-    // Frames the renderer can take now.
-    size_t writable() {
-        if(wasapi){
-            UINT32 padding=0;
-            if(FAILED(client->GetCurrentPadding(&padding)) || padding>bufferFrames)return 0;
-            return bufferFrames-padding;
-        }
-        const uint64_t due=static_cast<uint64_t>((monotonicNanos()-clockStart)*static_cast<double>(kOutputRate)/1e9);
-        return due>clockFrames ? static_cast<size_t>(std::min<uint64_t>(due-clockFrames,4*kOutputPeriodFrames)) : 0;
-    }
-    void write(const int16_t* frames,size_t count) {
-        if(wasapi){
-            BYTE* target=nullptr;
-            if(SUCCEEDED(render->GetBuffer(static_cast<UINT32>(count),&target))){
-                std::memcpy(target,frames,count*kOutputChannels*sizeof(int16_t));
-                render->ReleaseBuffer(static_cast<UINT32>(count),0);
-            }
-        }else clockFrames+=count;
-    }
+
+    IAudioClient* const client;
+    IAudioRenderClient* const render;
+    const UINT32 buffer;
+    HRESULT result=S_OK;
 };
+
+// The output device for the mixer, and who wears it. A thread of its own opens
+// a device while the mixer wants one (opening takes up to 45 ms, and longer
+// when a device is on its way out: the mixer keeps the time meanwhile), and
+// hears from Windows about the default device: a new one is tried at once, and
+// headphones that went away while they were the default are what Android calls
+// becoming noisy (ACTION_AUDIO_BECOMING_NOISY: the sound goes on in the room).
+// That is said only when Windows itself says both: that the device was
+// headphones or a headset (its form factor) and that it is no longer there.
+// No name or identity of a device is logged.
+class Devices final : public IMMNotificationClient {
+public:
+    // ANDRODOS_AUDIO_TEST, tests only: "lost", headphones that go away after half
+    // a second of sound, two failed tries and then another device; "late", no
+    // device until the second try.
+    enum Test{kNone,kLost,kLate};
+    Test test=kNone;
+
+    Devices() {
+        wchar_t value[8]{};const DWORD length=GetEnvironmentVariableW(L"ANDRODOS_AUDIO_TEST",value,8);
+        if(length==4)test=std::wcscmp(value,L"lost")==0?kLost:std::wcscmp(value,L"late")==0?kLate:kNone;
+    }
+    std::unique_ptr<Endpoint> open(WasapiEndpoint::Steps& steps) {
+        if(test==kNone)return WasapiEndpoint::open(steps);
+        const int now=tries++;
+        const bool there=test==kLost?now==0 || now>=3:now>=2;
+        const int64_t life=test==kLost && now==0?kSecondNs/2:0;
+        return there?std::make_unique<TestEndpoint>(kOutputRate,static_cast<size_t>(kOutputRate)*kOutputLatencyMs/1000,life,monotonicNanos):nullptr;
+    }
+    // After the mixer's own first try. had: it opened a device.
+    void watch(bool had) {
+        {std::lock_guard<std::mutex> l(lock);if(had)retry.lost(monotonicNanos());else retry.absent(monotonicNanos());}
+        if(HANDLE thread=CreateThread(nullptr,0,[](void* self)->DWORD{static_cast<Devices*>(self)->run();return 0;},this,0,nullptr))CloseHandle(thread);
+    }
+    // The mixer plays without a device: one that was opened, or null for now. lost: one just went away.
+    std::unique_ptr<Endpoint> take(bool lost) {
+        std::lock_guard<std::mutex> l(lock);
+        if(lost){retry.lost(monotonicNanos());went=true;}
+        if(ready)return std::move(ready);
+        if(!wanted || lost){wanted=true;wake.notify_all();}
+        return nullptr;
+    }
+    // Nothing plays, or a device does.
+    void enough() {std::lock_guard<std::mutex> l(lock);wanted=false;}
+
+    // IMMNotificationClient, on Windows' threads: only notes what happened.
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) override {
+        if(!out)return E_POINTER;
+        if(IsEqualGUID(id,kUnknown) || IsEqualGUID(id,kNotificationClient)){*out=this;return S_OK;}
+        *out=nullptr;return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override {return 1;}   // never destroyed
+    ULONG STDMETHODCALLTYPE Release() override {return 1;}
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR id,DWORD state) override {if(state!=DEVICE_STATE_ACTIVE)removed(id);return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR id) override {removed(id);return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow,ERole role,LPCWSTR) override {
+        if(flow!=eRender || role!=eConsole)return S_OK;
+        std::lock_guard<std::mutex> l(lock);changed=true;wake.notify_all();return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override {return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR,const PROPERTYKEY) override {return S_OK;}
+
+private:
+    // A default device: whether it is worn, and since when it is not the default (0: it is).
+    struct Known{std::wstring id;bool worn=false;int64_t until=0;};
+    void removed(LPCWSTR id) {
+        std::lock_guard<std::mutex> l(lock);
+        // Windows may name the next default before it says that the last one is gone.
+        const int64_t now=monotonicNanos();
+        for(Known* known:{&current,&previous})
+            if(id && known->worn && known->id==id && (!known->until || now-known->until<2*kSecondNs)){known->worn=false;noisy=true;wake.notify_all();}
+    }
+    // Windows' default device now.
+    static Known look(IMMDeviceEnumerator* devices) {
+        Known known;IMMDevice* device=nullptr;
+        if(!devices || FAILED(devices->GetDefaultAudioEndpoint(eRender,eConsole,&device)) || !device)return known;
+        LPWSTR id=nullptr;if(SUCCEEDED(device->GetId(&id)) && id){known.id=id;CoTaskMemFree(id);}
+        IPropertyStore* store=nullptr;
+        if(SUCCEEDED(device->OpenPropertyStore(STGM_READ,&store)) && store){
+            PROPVARIANT value{};
+            if(SUCCEEDED(store->GetValue(kFormFactor,&value)) && value.vt==VT_UI4)known.worn=value.ulVal==3 /*Headphones*/ || value.ulVal==5 /*Headset*/;
+            PropVariantClear(&value);store->Release();
+        }
+        device->Release();
+        return known;
+    }
+    static void tell() {
+        JavaVM* vm=AndroDosAudioJavaVm();JNIEnv* env=nullptr;
+        JavaVMAttachArgs args{JNI_VERSION_1_6,const_cast<char*>("AudioDevices"),nullptr};
+        if(!vm || vm->AttachCurrentThreadAsDaemon(&env,&args)!=JNI_OK || !env)return;
+        jclass service=env->FindClass("com/androdos/host/HostAudioService");
+        jmethodID noisy=service?env->GetStaticMethodID(service,"becomingNoisy","()V"):nullptr;
+        if(noisy)env->CallStaticVoidMethod(service,noisy);
+        const bool failed=env->ExceptionCheck() || !noisy;
+        if(env->ExceptionCheck()){env->ExceptionDescribe();env->ExceptionClear();}
+        if(service)env->DeleteLocalRef(service);
+        vm->DetachCurrentThread();
+        std::fprintf(stderr,"ANDRODOS_AUDIO_DEVICE noisy=%s\n",failed?"failed":"told");std::fflush(stderr);
+    }
+    void run() {
+        CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+        IMMDeviceEnumerator* devices=nullptr;
+        if(test==kNone && SUCCEEDED(CoCreateInstance(kDeviceEnumeratorClass,nullptr,CLSCTX_ALL,kDeviceEnumerator,reinterpret_cast<void**>(&devices))) && devices){
+            const HRESULT heard=devices->RegisterEndpointNotificationCallback(this);
+            Known first=look(devices);
+            // Whether an app can be told at all in this AppContainer, without naming the device.
+            std::fprintf(stderr,"ANDRODOS_AUDIO_DEVICE watch=0x%08lx default=%d worn=%d\n",static_cast<unsigned long>(heard),first.id.empty()?0:1,first.worn?1:0);std::fflush(stderr);
+            std::lock_guard<std::mutex> l(lock);current=std::move(first);
+        }
+        int failed=0;
+        std::unique_lock<std::mutex> l(lock);
+        for(;;){
+            const auto due=[&]{return changed || noisy || (went && test==kLost) || (wanted && !ready && !retry.left(monotonicNanos()));};
+            if(wanted && !ready)wake.wait_for(l,std::chrono::nanoseconds(std::max<int64_t>(retry.left(monotonicNanos()),1000000)),due);
+            else wake.wait(l,[&]{return changed || noisy || (went && test==kLost) || (wanted && !ready);});
+            if(went && test==kLost)noisy=true;  // the test's device was headphones
+            went=false;
+            if(noisy){noisy=false;l.unlock();tell();l.lock();}
+            if(changed){
+                changed=false;l.unlock();Known next=look(devices);l.lock();
+                if(next.id!=current.id){previous=std::move(current);previous.until=monotonicNanos();current=std::move(next);}
+                if(!current.id.empty())retry.soon(monotonicNanos());
+            }
+            if(!wanted || ready || retry.left(monotonicNanos()))continue;
+            l.unlock();WasapiEndpoint::Steps steps;auto opened=open(steps);l.lock();
+            if(!opened){++failed;retry.failed(monotonicNanos());continue;}
+            std::fprintf(stderr,"ANDRODOS_AUDIO_DEVICE opened buffer=%zu failed_tries=%d at_us=%lld\n",opened->bufferFrames(),failed,static_cast<long long>(monotonicNanos()/1000));std::fflush(stderr);
+            failed=0;ready=std::move(opened);
+        }
+    }
+
+    std::mutex lock;
+    std::condition_variable wake;
+    Retry retry;
+    std::unique_ptr<Endpoint> ready;
+    bool wanted=false,went=false,changed=false,noisy=false;
+    Known current,previous;
+    int tries=0;   // of the test's devices: the mixer's first one, then the thread's
+};
+Devices& devices(){static Devices* d=new Devices();return *d;}  // never destroyed, as the mixer
 
 // ---------------------------------------------------------------- the server
 struct Server {
@@ -329,18 +477,21 @@ void pull(TrackShared& t,float* mix,uint8_t* carried,size_t n) {
     t.timestampPosition=t.consumed;t.timestampNanos=monotonicNanos();
 }
 
-const char* sinkName(const Renderer& r){return r.wasapi?"wasapi":"capture";}
+const char* sinkName(const Output& r){return !r.device()?"capture":devices().test?"test":"wasapi";}
 
 DWORD WINAPI mixerMain(void*) {
     const int64_t opening=monotonicNanos();
     const HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-    Renderer renderer;renderer.open();
-    std::fprintf(stderr,"ANDRODOS_AUDIO_OUTPUT sink=%s rate=%u channels=%u period=%zu buffer=%u com=0x%08lx activate=0x%08lx enumerator=0x%08lx endpoint=0x%08lx initialize=0x%08lx service=0x%08lx open_us=%lld at_us=%lld\n",
-        sinkName(renderer),kOutputRate,kOutputChannels,kOutputPeriodFrames,renderer.bufferFrames,static_cast<unsigned long>(com),
-        static_cast<unsigned long>(renderer.activate),static_cast<unsigned long>(renderer.enumerator),static_cast<unsigned long>(renderer.endpoint),
-        static_cast<unsigned long>(renderer.initialize),static_cast<unsigned long>(renderer.service),
+    WasapiEndpoint::Steps steps;
+    Output renderer(kOutputRate,kOutputPeriodFrames,monotonicNanos);renderer.attach(devices().open(steps));
+    std::fprintf(stderr,"ANDRODOS_AUDIO_OUTPUT sink=%s rate=%u channels=%u period=%zu buffer=%zu com=0x%08lx activate=0x%08lx enumerator=0x%08lx endpoint=0x%08lx initialize=0x%08lx service=0x%08lx open_us=%lld at_us=%lld\n",
+        sinkName(renderer),kOutputRate,kOutputChannels,kOutputPeriodFrames,renderer.bufferFrames(),static_cast<unsigned long>(com),
+        static_cast<unsigned long>(steps.activate),static_cast<unsigned long>(steps.enumerator),static_cast<unsigned long>(steps.endpoint),
+        static_cast<unsigned long>(steps.initialize),static_cast<unsigned long>(steps.service),
         static_cast<long long>((monotonicNanos()-opening)/1000),static_cast<long long>(monotonicNanos()/1000));
     std::fflush(stderr);
+    devices().watch(renderer.device());
+    unsigned lost=renderer.lost();
     // One "burst" runs from the first active track to the moment none is
     // active: what the renderer received in it is reported then.
     Sha256 burstHash;uint64_t burstFrames=0,burstCarried=0;bool burst=false;
@@ -364,12 +515,19 @@ DWORD WINAPI mixerMain(void*) {
                     static_cast<unsigned long long>(burstFrames),static_cast<unsigned long long>(burstCarried),burstHash.hex().c_str());
                 std::fflush(stderr);burst=false;burstFrames=burstCarried=0;
             }
-            renderer.stop();ticks.set(false);
+            renderer.stop();ticks.set(false);devices().enough();
             std::unique_lock<std::mutex> w(s.wakeLock);
             s.wake.wait_for(w,std::chrono::milliseconds(100),[&]{return s.wakes!=seen;});
             continue;
         }
         burst=true;ticks.set(true);renderer.start();
+        if(!renderer.device()){
+            // The capture sink's clock runs until there is a device again.
+            const bool went=renderer.lost()!=lost;
+            if(went){std::fprintf(stderr,"ANDRODOS_AUDIO_DEVICE lost at_us=%lld\n",static_cast<long long>(monotonicNanos()/1000));std::fflush(stderr);}
+            if(auto device=devices().take(went)){renderer.attach(std::move(device));devices().enough();}
+            lost=renderer.lost();
+        }
         size_t frames=renderer.writable();
         if(frames<kOutputPeriodFrames){Sleep(2);continue;}
         frames-=frames%kOutputPeriodFrames;

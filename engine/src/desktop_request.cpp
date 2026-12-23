@@ -16,6 +16,7 @@
 //   notifications ask   -> allowed | denied | unasked  (notifications.cpp)
 //   clipboard open      -> handles <requests> <answers> | failed  (clipboard.cpp)
 //   speech open         -> handles <requests> <answers> | failed  (speech.cpp)
+//   background open     -> handles <requests> <answers> <events> | failed  (background.cpp)
 //   settings speech     -> opened | declined | failed   (Windows' page for voices, no other)
 // Every byte of a request comes from the app and is not trusted: a line is
 // UTF-8 of at most 8 KiB, a link must pass web_link and the user must confirm
@@ -126,6 +127,7 @@ DesktopRequests::~DesktopRequests() {
     if (notifications_ && !notifications_->finish()) static_cast<void>(notifications_.release());
     if (clipboard_ && !clipboard_->finish()) static_cast<void>(clipboard_.release());
     if (speech_ && !speech_->finish()) static_cast<void>(speech_.release());
+    if (background_ && !background_->finish()) static_cast<void>(background_.release());
     for (HANDLE h : {requests_, answers_, child_requests_, child_answers_, app_})
         if (h) CloseHandle(h);
     while (!files_.empty()) close_file(files_.begin()->first);
@@ -199,6 +201,7 @@ std::string DesktopRequests::answer(const std::string& line) {
     if (verb == "notifications") return notifications(rest);
     if (verb == "clipboard") return clipboard(rest);
     if (verb == "speech") return speech(rest);
+    if (verb == "background") return background(rest);
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest)
         : verb == "keep" ? keep(rest) : verb == "kept" || verb == "drop" ? kept(rest, verb == "kept") : verb == "settings" ? settings(rest) : "failed";
@@ -236,6 +239,12 @@ std::string DesktopRequests::speech(const std::string& arguments) {
     if (arguments != "open") return "failed";
     if (!speech_) speech_ = std::make_unique<SpeechBroker>();
     return speech_->open(app_);
+}
+
+std::string DesktopRequests::background(const std::string& arguments) {
+    if (arguments != "open" || background_) return "failed";
+    background_ = std::make_unique<BackgroundBroker>(home_, app_process_);
+    return background_->open(app_);
 }
 
 // Windows' page where voices are added. The user is asked, as for a link; the

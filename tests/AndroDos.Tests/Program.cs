@@ -1345,6 +1345,8 @@ Test("launch outcome: crash by exit code, no window without the first-frame line
     File.WriteAllText(Path.Combine(paths.Logs, "c.stderr.txt"), "");
     Assert(LaunchOutcomes.Read(paths, "a", 0) == LaunchOutcome.Ran);
     Assert(LaunchOutcomes.Read(paths, "a", 3) == LaunchOutcome.Crashed);
+    File.WriteAllText(Path.Combine(paths.Logs, "again.stderr.txt"), LaunchOutcomes.OpenedRunningLine + "\n");
+    Assert(LaunchOutcomes.Read(paths, "again", 0) == LaunchOutcome.Ran);
     Assert(LaunchOutcomes.Read(paths, "b", 0) == LaunchOutcome.NoWindow);
     Assert(LaunchOutcomes.Read(paths, "c", 0) == LaunchOutcome.Unknown && LaunchOutcomes.Read(paths, "missing", 0) == LaunchOutcome.Unknown);
     return Task.CompletedTask;
@@ -1515,6 +1517,46 @@ Test("notifications: shown until refused for API 32, asked first for API 33, in 
     AppNotifications.Set(paths, newer, DeviceDecision.Denied);
     Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
 });
+Test("background: the X closes unless the user chose otherwise, in the engine's file; a running app by its events", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "background"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat");
+    var file = Path.Combine(paths.DataRoot, app.Id, "background.txt");
+    Assert(!File.Exists(file) && !AppBackground.Read(paths, app));
+    AppBackground.Set(paths, app, false);
+    AppBackground.Set(paths, app, true);
+    AppBackground.Set(paths, app, true);
+    Assert(File.ReadAllText(file) == "close=background\n" && AppBackground.Read(paths, app) && !File.Exists(file + ".new"));
+    foreach (var broken in new[] { "", "close=background", "close=background\r\n", "close=close\n", "CLOSE=background\n", "x" })
+    {
+        File.WriteAllText(file, broken);
+        Assert(!AppBackground.Read(paths, app), broken);
+    }
+    AppBackground.Set(paths, app, true);
+    AppBackground.Set(paths, app, false);
+    Assert(!File.Exists(file) && !AppBackground.Read(paths, app));
+
+    // The same as in engine/tests/background_tests.cpp.
+    const string folder = "C:\\Users\\\u05D3\u05E0\u05D4\\AppData\\Local\\AndroDos\\data\\0123456789abcdef0123456789abcdef";
+    Assert(AppBackground.EventName(folder, "open") == @"Local\AndroDos.App.5412870079557929667.open");
+    Assert(AppBackground.EventName(folder.Replace("AppData", "APPDATA"), "open") == AppBackground.EventName(folder, "open"));
+    Assert(!AppBackground.IsRunning(paths, app) && !AppBackground.IsHidden(paths, app) && !AppBackground.Open(paths, app) && !AppBackground.Close(paths, app));
+    if (OperatingSystem.IsWindows())
+    {
+        // As an engine holds them.
+        using var open = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "open"));
+        using var close = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "close"));
+        using var hidden = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(paths.Data(app), "hidden"));
+        Assert(AppBackground.IsRunning(paths, app) && !AppBackground.IsHidden(paths, app));
+        hidden.Set();
+        Assert(AppBackground.IsHidden(paths, app) && AppBackground.IsHidden(paths, app) && !open.WaitOne(0));
+        Assert(AppBackground.Open(paths, app) && open.WaitOne(0) && !close.WaitOne(0));
+        Assert(AppBackground.Close(paths, app) && close.WaitOne(0));
+    }
+    AppBackground.Set(paths, app, true);
+    Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
+});
 Test("window mode: automatic by default, stored by name, passed to the engine, kept by updates; a new mode or reset deletes the kept size", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "window modes"));
@@ -1543,6 +1585,7 @@ Test("window mode: automatic by default, stored by name, passed to the engine, k
     // An engine from before window modes (its doctor report has no window_modes) is run without --window;
     // a file that is not an engine cannot be asked and has none.
     Assert(!EngineCapabilities.WindowModes(EngineBundle.Open(settings.EngineBundle)), "a placeholder engine reported window modes");
+    Assert(!EngineCapabilities.BackgroundApps(EngineBundle.Open(settings.EngineBundle)), "a placeholder engine reported background work");
     Assert(!EngineCommands.App(settings, app, paths.Apk(app.Sha256), paths.DataRoot, windowModes: false).Arguments.Contains("--window"));
     foreach (var supported in new[] { true, false })
     {

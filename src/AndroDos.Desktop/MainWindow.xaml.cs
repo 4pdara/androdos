@@ -160,6 +160,7 @@ public partial class MainWindow : Window
         AppsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         AppsPage.PinToggled += OnPinToggled;
         WireArrangement();
+        WireBackground();
         AppsPage.ConfigureEngineRequested += ShowSettingsPage;
         AppsPage.OpenFirstRunGuideRequested += ShowFirstRun;
         AppsPage.RetryWithSoftwareRenderingRequested += async app =>
@@ -279,14 +280,17 @@ public partial class MainWindow : Window
                 paletteIndex,
                 sizeText,
                 pinnedSet.Contains(app.Id),
-                runningAppIds.Contains(app.Id))
+                Runs(app.Id))
             {
+                InBackground = hiddenIds.Contains(app.Id),
                 LastUsed = prefs.AppSettings.GetValueOrDefault(app.Id)?.LastUsed,
                 TotalBytes = appSizes.GetValueOrDefault(app.Id).Bytes
             };
         }).ToList();
 
         AppsPage.SetData(cards, configured);
+        knownApps = [.. cards.Select(x => x.App)];
+        AppsPage.ShowRunning(Runs, hiddenIds);
         MeasureSizes();
         InstallPage.SetEngineConfigured(configured);
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
@@ -314,10 +318,11 @@ public partial class MainWindow : Window
                     library.Paths,
                     iconLoader,
                     pinnedSet.Contains(latest.Id),
-                    runningAppIds.Contains(latest.Id),
+                    Runs(latest.Id),
                     GetAppGraphicsOverride(latest.Id),
                     CompatibilityOf(latest),
                     library.HasWindowPlacement(latest));
+                BindKeepRunning(latest);
                 ShowMarkSending(latest);
             }
             else
@@ -400,10 +405,11 @@ public partial class MainWindow : Window
             library.Paths,
             iconLoader,
             pinned,
-            runningAppIds.Contains(app.Id),
+            Runs(app.Id),
             GetAppGraphicsOverride(app.Id),
             CompatibilityOf(app),
             library.HasWindowPlacement(app));
+        BindKeepRunning(app);
         ShowMarkSending(app);
         ShowPage(DetailsPage);
     }
@@ -464,6 +470,7 @@ public partial class MainWindow : Window
             library.BundleOptions = new BundleOptions(DisplayDensity.EngineAndroidDpi());
             var installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
             added = installed;
+            await EndBackgroundRunAsync(installed);  // of the version before this one
             InstallPage.Reset();
             ShowAppsPage();
             StatusText.Text = Strings.AppAddedStatus(installed.DisplayName, CompatibilityText.Label(CompatibilityOf(installed)));
@@ -473,6 +480,13 @@ public partial class MainWindow : Window
 
     private async Task LaunchAppAsync(ManagedApp app)
     {
+        // Its window, open or closed to the background: the app that runs goes on.
+        if (AppBackground.Open(library.Paths, app))
+        {
+            PreferencesOf(app).LastUsed = DateTimeOffset.UtcNow;
+            prefsStore.Save(prefs);
+            return;
+        }
         await WorkAsync(async () =>
         {
             var launch = await library.LaunchAsync(app);
@@ -495,6 +509,7 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(() =>
         {
             runningAppIds.Remove(app.Id);
+            LookForBackgroundApps();
             // What went wrong is said in this window.
             if (aside && outcome is (LaunchOutcome.Crashed or LaunchOutcome.NoWindow)) ComeForward();
             staleSizes.Add(app.Id);
@@ -518,7 +533,8 @@ public partial class MainWindow : Window
                 AppsPage.ShowCrashBanner(current ?? app, null, suggestBroken);
                 StatusText.Text = Strings.ClosedNoWindowStatus(app.DisplayName);
             }
-            else
+            // This run may have only opened the window of an app that was running.
+            else if (!Runs(app.Id))
             {
                 StatusText.Text = Strings.ClosedStatus(app.DisplayName);
             }
@@ -527,16 +543,19 @@ public partial class MainWindow : Window
 
     private async Task RemoveAppAsync(ManagedApp app)
     {
-        if (runningAppIds.Contains(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenText); return; }
+        LookForBackgroundApps();
+        var hidden = hiddenIds.Contains(app.Id);
+        if (!hidden && Runs(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenText); return; }
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
             Strings.RemoveTitle(app.DisplayName),
-            Strings.RemoveText(app.DisplayName),
+            Strings.RemoveText(app.DisplayName) + (hidden ? "\n\n" + Strings.ClosedFirstNote : ""),
             Strings.ConfirmRemoveAndDelete);
         if (!confirmed) return;
 
         await WorkAsync(async () =>
         {
+            await EndBackgroundRunAsync(app);
             StatusText.Text = Strings.Removing(app.DisplayName);
             var clean = await library.RemoveFromLibraryAsync(app.Id);
             prefs.PinnedAppIds.Remove(app.Id);
@@ -553,15 +572,17 @@ public partial class MainWindow : Window
 
     private async Task ClearAppDataAsync(ManagedApp app)
     {
+        LookForBackgroundApps();
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
             Strings.ClearTitle(app.DisplayName),
-            Strings.ClearText(app.DisplayName),
+            Strings.ClearText(app.DisplayName) + (hiddenIds.Contains(app.Id) ? "\n\n" + Strings.ClosedFirstNote : ""),
             Strings.ClearConfirm);
         if (!confirmed) return;
 
         await WorkAsync(async () =>
         {
+            await EndBackgroundRunAsync(app);
             staleSizes.Add(app.Id);
             var clean = await Task.Run(() => FileTree.DeleteContents(library.Paths.Data(app)));
             DetailsPage.RefreshDataUsage();
@@ -1091,6 +1112,9 @@ public partial class MainWindow : Window
                 DevicesUnrequested = "",
                 Notifications = "",
                 NotificationsAsked = "",
+                KeepRunning = "",
+                InBackground = "",
+                BackgroundRendered = false,
                 Devices = "",
                 DevicesCardRendered = false,
             };
@@ -1141,6 +1165,7 @@ public partial class MainWindow : Window
                 DetailsPage.RefreshDevices();
                 App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
                 await Task.Delay(150);
+                var (keepRunning, inBackground, backgroundRendered) = await CaptureBackgroundAsync(marked, smokeOutput);
 
                 var dialog = new WorksReportDialog(marked, MarkReportOf(marked), asks: true) { Owner = this };
                 dialog.Show();
@@ -1184,6 +1209,9 @@ public partial class MainWindow : Window
                     DevicesUnrequested = devicesUnrequested,
                     Notifications = notifications,
                     NotificationsAsked = notificationsAsked,
+                    KeepRunning = keepRunning,
+                    InBackground = inBackground,
+                    BackgroundRendered = backgroundRendered,
                     Devices = devices,
                     DevicesCardRendered = devicesLight && devicesDark,
                 };

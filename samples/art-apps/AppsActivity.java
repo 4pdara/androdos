@@ -115,8 +115,20 @@ public class AppsActivity extends Activity {
             Microphone.start(this, microphone.length() > 0);
             return;
         }
+        if (new File(getFilesDir(), "background").exists()) {  // the last runs
+            Background.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "backs").exists()) {  // the sixth runs
             Backs.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "away").exists()) {  // the runs that minimise it
+            Away.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "sound").exists()) {  // the runs without a sound device
+            Sound.start(this);
             return;
         }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
@@ -184,7 +196,16 @@ public class AppsActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        Notices.opened(this, intent);
+        if (intent.hasExtra("background")) {
+            Background.opened(this, intent);
+        } else {
+            Notices.opened(this, intent);
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        Away.leaves(this);
     }
 
     @Override

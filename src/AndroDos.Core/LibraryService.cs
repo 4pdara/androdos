@@ -55,6 +55,8 @@ public sealed class LibraryService(AppPaths paths,
     public SystemAppsFolder? SystemApps(Settings settings, EngineBundle engine) =>
         settings.Google ? Google.Installed && EngineSupportsSystemProcesses(engine) ? Google.SystemApps : null
         : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps : null;
+    /// <summary>Whether the configured engine can keep an app running after its window closed (<see cref="AppBackground"/>).</summary>
+    public Func<EngineBundle, bool> EngineSupportsBackground { get; set; } = EngineCapabilities.BackgroundApps;
     /// <summary>Whether the configured engine translates arm64-v8a apps; replaceable in tests.</summary>
     public Func<EngineBundle, bool> EngineSupportsArm64 { get; set; } = EngineCapabilities.Arm64;
 

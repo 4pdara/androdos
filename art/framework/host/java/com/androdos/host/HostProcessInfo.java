@@ -14,8 +14,8 @@ import java.util.List;
 
 /**
  * What ActivityManager tells an app about its own process and the memory of
- * the device. The app is in the foreground while it runs: it lives with its
- * window. Libraries look for their own process in the list to learn whether
+ * the device. The app is in the foreground while its window is on the screen,
+ * and what its services make it while that is minimised. Libraries look for their own process in the list to learn whether
  * they are in the main one, and use it without a null check.
  */
 final class HostProcessInfo {
@@ -40,11 +40,24 @@ final class HostProcessInfo {
             out.processName = app.processName != null ? app.processName : app.packageName;
             out.pkgList = new String[] {app.packageName};
         }
-        out.importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        int state = state();
+        out.importance = ActivityManager.RunningAppProcessInfo.procStateToImportance(state);
         out.importanceReasonCode = ActivityManager.RunningAppProcessInfo.REASON_UNKNOWN;
-        out.processState = ActivityManager.PROCESS_STATE_TOP;
-        out.isFocused = true;
+        out.processState = state;
+        out.isFocused = state == ActivityManager.PROCESS_STATE_TOP;
         out.flags = ActivityManager.RunningAppProcessInfo.FLAG_HAS_ACTIVITIES;
+    }
+
+    /** ActivityManager's PROCESS_STATE_ of the app: on the screen, or what keeps it when it is minimised or hidden. */
+    static int state() {
+        if (!HostTask.inBack()) {
+            return ActivityManager.PROCESS_STATE_TOP;
+        }
+        int state = ActivityManager.PROCESS_STATE_LAST_ACTIVITY;
+        for (ActivityManager.RunningServiceInfo service : HostServiceRecords.describe(Integer.MAX_VALUE)) {
+            state = Math.min(state, service.foreground ? ActivityManager.PROCESS_STATE_FOREGROUND_SERVICE : ActivityManager.PROCESS_STATE_SERVICE);
+        }
+        return state;
     }
 
     /** The memory /proc/meminfo tells of. */
