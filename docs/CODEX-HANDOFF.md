@@ -33,7 +33,9 @@ AndroDos, 0.2.0-beta.11 / 0.2.0.11, publisher AndroDos, (c) line, Start menu lin
 v0.2.0-beta.11 by run 51423585760 at 51a942b; the published files match the pins. Offered inside
 the program since 23 December 22:45 (signed on the owner's PC; the relay serves 0.2.0-beta.11, file and signature checked). **From beta 12 on** the owner wants the update signed in
 GitHub after each release, with no approval click: job `offer` in release-alpha.yml, environment `update-signing` (main only,
-services/report-relay/README.md "Updates"). Not run yet: the owner creates the environment and pastes the secrets. The
+services/report-relay/README.md "Updates"). The owner set it
+up on 23 December; run 51440211198 on main: all four secrets work, and 51439928992 shows that GitHub refuses another branch. It
+also removes older Setups from R2 (all but the offered one and the one before). The job itself first runs with beta 12. The
 engine's own Setup had no copyright line in its Properties; beta 12 adds it.
 Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 
