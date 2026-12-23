@@ -54,6 +54,10 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
   alone (51365168160): the button was made before the window's first paint, so the comparison of the
   window's pixels asked too early and waited 17 seconds. Now the app's first picture comes before the
   button, and the comparison asks once there is a paint (775fc3a). Gate 51367308583 must prove it.
+  In 51357888714 also one ARM app (Open Surge, GPU pass, windows-2025) failed its pause step: the game
+  paused, but the picture had only the part of the window on the runner's 1024x768 screen. The runner of
+  the app jobs now asks for a screen that holds the window (`SCREEN_ROOM`); being proven alone with
+  `diagnose_only=arm64` (run 51371489997, on the build of 51357888714).
 - **The languages on Windows**: windows.yml 51353719325 (4bdbfab) is green on both hosts: every screen in
   Hebrew, English and French (names, contrast, focus, cut texts, the switch), Setup in each language and
   the file menus that follow it. Cards in a row: as many as the measured words need (`NeededCardWidth`).
