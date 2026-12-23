@@ -98,8 +98,10 @@ public partial class StoreView : UserControl
     public int RenderedCards => Cards.Items.Count;
     public bool WelcomeRendered => WelcomePanel.IsVisible && StartStoreButton.IsVisible;
 
-    public void Bind(StoreCatalog? next, IReadOnlyList<ManagedApp> apps, CompatList? compatibility)
+    /// <param name="translates">The engine runs apps that have ARM code only; without it they are not offered.</param>
+    public void Bind(StoreCatalog? next, IReadOnlyList<ManagedApp> apps, CompatList? compatibility, bool translates = false)
     {
+        if (next is not null && !translates) next = next with { Apps = [.. next.Apps.Where(x => !x.Translated)] };
         (catalog, library, tested) = (next, apps, compatibility);
         WelcomePanel.Visibility = next is null ? Visibility.Visible : Visibility.Collapsed;
         CatalogPanel.Visibility = Filters.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;

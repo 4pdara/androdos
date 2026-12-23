@@ -21,6 +21,13 @@ public partial class MainWindow
     private CancellationTokenSource storeIcons = new();
     private StoreService Store => store ??= new StoreService(library.Paths);
 
+    /// <summary>Whether the engine runs apps with ARM code only; without a usable engine they are not offered.</summary>
+    private bool TranslatesArm()
+    {
+        try { return InstallPage.EngineRunsArm64(); }
+        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
     private void WireStore()
     {
         StorePage.RefreshRequested += async () => await RefreshStoreAsync(force: true);
@@ -60,7 +67,7 @@ public partial class MainWindow
         NavStore.IsChecked = true;
         ShowPage(StorePage);
         storeCatalog ??= await Task.Run(Store.Load);
-        StorePage.Bind(storeCatalog, library.Apps, compatList);
+        StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
         if (storeCatalog is not null) await RefreshStoreAsync(force: false);
     }
 
@@ -87,7 +94,7 @@ public partial class MainWindow
             storeBusy = false;
             EndDownload(null);
             StorePage.ShowStatus(message);
-            StorePage.Bind(storeCatalog, library.Apps, compatList);
+            StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
         }
         await InstallQueuedAsync();
     }
@@ -102,6 +109,7 @@ public partial class MainWindow
         if (app.Internet) lines.Add("האפליקציה מבקשת גישה לאינטרנט.");
         lines.AddRange(app.Notes.Select(StoreNotes.Explain).OfType<string>().Select(x => "F-Droid מציין: " + x));
         if (card.PillKind == Models.StatusPillKind.NotTested) lines.Add("האפליקציה עוד לא נבדקה ב־AndroDos, וייתכן שלא תעבוד.");
+        if (app.Translated) lines.Add(FormatHelper.TranslatedNote);
         if (storeBusy) lines.Add("הורדה אחרת כבר פעילה. האפליקציה תיכנס לתור ותותקן אחריה.");
         if (!AppMessageDialog.Confirm(this, (update ? "לעדכן את " : "להתקין את ") + app.Name + "?", string.Join("\n", lines), update ? "עדכן" : "התקן", "ביטול")) return;
         storeQueue.Enqueue(card);
@@ -161,7 +169,7 @@ public partial class MainWindow
             StorePage.SetJob(app.Package, null);
             RefreshAll();
             EndDownload(message);
-            StorePage.Bind(storeCatalog, library.Apps, compatList);
+            StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
         }
         // Still busy while the message is open: the next app starts after it.
         if (failure is { } f) AppMessageDialog.ShowError(this, $"{app.Name}: {(update ? "העדכון לא הותקן" : "האפליקציה לא הותקנה")}", f.Text, f.Detail);

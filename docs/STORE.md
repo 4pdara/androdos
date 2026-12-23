@@ -12,6 +12,10 @@ fetches Google Play files is used.
 - **What is offered**: each app's newest version, by its preferred signer,
   without native code or with x86_64 code, for Android 16. About 4,760 of
   5,150 on 21 December 2026.
+  An app that has only arm64-v8a code (369 more on 23 December 2026) is
+  offered when the installed engine translates it (docs/ARM-TRANSLATION.md),
+  and its dialog says that this is experimental. A version with x86_64 code
+  comes before a newer one without.
 - **"רק אפליקציות שנבדקו"** (on by default) shows apps whose package and signer
   are in the compatibility list. "נבדק ועובד" is said only of the exact version
   tested; a newer one says "גרסה קודמת נבדקה".

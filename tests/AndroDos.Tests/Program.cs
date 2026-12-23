@@ -114,12 +114,15 @@ Test("store: the index gives each app's newest version this engine runs; downloa
         packages = new Dictionary<string, object>
         {
             ["org.example.notes"] = new { metadata, versions = new { a = Version(4), b = Version(5, ["arm64-v8a", "x86_64"]), c = Version(6, ["arm64-v8a"]) } },
-            ["org.example.armonly"] = new { metadata = new { }, versions = new { a = Version(1, ["arm64-v8a"]) } },
+            ["org.example.armonly"] = new { metadata = new { }, versions = new { a = Version(1, ["arm64-v8a"]), b = Version(2, ["arm64-v8a", "armeabi-v7a"]), c = Version(3, ["armeabi-v7a"]) } },
             ["org.example.path"] = new { metadata = new { }, versions = new { a = Version(1, null, "/../../x.apk") } },
             ["org.example.broken"] = new { metadata = Array.Empty<int>(), versions = new { a = new { } } },
         },
     });
-    var app = FDroidIndex.ReadIndex(index).Single();
+    var read = FDroidIndex.ReadIndex(index);
+    var app = read[0];
+    // Only 32-bit ARM code is offered by no engine; only arm64-v8a code, by one that translates. A version with x86_64 code comes before a newer one without.
+    Assert(read.Count == 2 && !app.Translated && read[1] is { Package: "org.example.armonly", VersionCode: 2, Translated: true }, string.Join("\n", read));
     Assert(app is { Package: "org.example.notes", Name: "פתקים", Version: "5.0", VersionCode: 5, Group: StoreGroup.Tools, SourceCode: "", Internet: false } && app.Notes.SequenceEqual(["Ads"]), app.ToString());
     var paths = new AppPaths(Path.Combine(temporary, "store"));
     var served = good;

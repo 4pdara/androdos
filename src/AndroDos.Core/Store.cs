@@ -14,12 +14,13 @@ public enum StoreGroup { Communication, Tools, Media, Navigation, Games, Other }
 
 /// <summary>One app the store offers: its newest version that this engine can run, from F-Droid's signed index.</summary>
 /// <param name="File">The APK's name in the repository; <paramref name="Sha256"/> and <paramref name="Bytes"/> are the index's.</param>
+/// <param name="Translated">It has arm64-v8a code and no version with x86_64 code: only an engine that translates runs it.</param>
 /// <param name="Notes">F-Droid's anti-feature names (for example NonFreeNet, Tracking), shown to the user.</param>
 public sealed record StoreApp(string Package, string Name, string Summary, string Author, StoreGroup Group, string License, string SourceCode,
     string Version, long VersionCode, long Bytes, string File, string Sha256, string Signer, int MinSdk, int TargetSdk, bool Internet,
-    string Updated, string? Icon, string? IconSha256, string[] Notes)
+    string Updated, string? Icon, string? IconSha256, string[] Notes, bool Translated = false)
 {
-    [JsonIgnore] public ApkIdentity Identity => new(Package, VersionCode, Version, Signer, 0, "", MinSdk, TargetSdk, Internet);
+    [JsonIgnore] public ApkIdentity Identity => new(Package, VersionCode, Version, Signer, 0, Translated ? "arm64-v8a" : "", MinSdk, TargetSdk, Internet);
 }
 
 public sealed record StoreCatalog(long Timestamp, string IndexSha256, DateTimeOffset Fetched, IReadOnlyList<StoreApp> Apps);
@@ -142,7 +143,8 @@ public static class FDroidIndex
         }
     }
 
-    /// <summary>The apps with a version this engine can run: no native code or x86_64 code, for this platform level.</summary>
+    /// <summary>The apps with a version an engine can run: no native code or x86_64 code, for this platform level; or,
+    /// where no version is so, arm64-v8a code (<see cref="StoreApp.Translated"/>).</summary>
     public static IReadOnlyList<StoreApp> ReadIndex(ReadOnlyMemory<byte> index)
     {
         using var json = JsonDocument.Parse(index);
@@ -160,14 +162,15 @@ public static class FDroidIndex
             var preferred = Text(metadata, "preferredSigner");
             JsonElement? best = null;
             long bestCode = -1;
+            var translated = true;
             foreach (var version in package.Value.GetProperty("versions").EnumerateObject())
             {
                 var candidate = version.Value.GetProperty("manifest");
                 var code = candidate.GetProperty("versionCode").GetInt64();
-                if (code <= bestCode || !Runs(candidate) || preferred.Length > 0 && Signer(candidate) != preferred
+                if (Runs(candidate) is not { } arm || (arm == translated ? code <= bestCode : arm) || preferred.Length > 0 && Signer(candidate) != preferred
                     || version.Value.TryGetProperty("releaseChannels", out var channels) && channels.GetArrayLength() > 0) continue;
                 best = version.Value;
-                bestCode = code;
+                (bestCode, translated) = (code, arm);
             }
             if (best is not { } chosen) return null;
             var manifest = chosen.GetProperty("manifest");
@@ -190,16 +193,19 @@ public static class FDroidIndex
                 manifest.TryGetProperty("usesPermission", out var permissions) && permissions.EnumerateArray().Any(x => Text(x, "name") == EngineCommands.InternetPermission),
                 DateTimeOffset.FromUnixTimeMilliseconds(chosen.GetProperty("added").GetInt64()).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 iconName, iconSha256,
-                chosen.TryGetProperty("antiFeatures", out var notes) && notes.ValueKind == JsonValueKind.Object ? [.. notes.EnumerateObject().Select(x => x.Name).Take(20)] : []);
+                chosen.TryGetProperty("antiFeatures", out var notes) && notes.ValueKind == JsonValueKind.Object ? [.. notes.EnumerateObject().Select(x => x.Name).Take(20)] : [], translated);
         }
         // One malformed app does not take the store down; it is not offered.
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or ArgumentOutOfRangeException) { return null; }
     }
 
-    private static bool Runs(JsonElement manifest)
+    // Null: no engine runs it; true: only one that translates ARM code.
+    private static bool? Runs(JsonElement manifest)
     {
-        if (manifest.TryGetProperty("usesSdk", out var sdk) && sdk.TryGetProperty("minSdkVersion", out var min) && min.GetInt32() > PlatformSdk) return false;
-        return !manifest.TryGetProperty("nativecode", out var native) || native.GetArrayLength() == 0 || native.EnumerateArray().Any(x => x.GetString() == "x86_64");
+        if (manifest.TryGetProperty("usesSdk", out var sdk) && sdk.TryGetProperty("minSdkVersion", out var min) && min.GetInt32() > PlatformSdk) return null;
+        if (!manifest.TryGetProperty("nativecode", out var native) || native.GetArrayLength() == 0) return false;
+        var abis = native.EnumerateArray().Select(x => x.GetString()).ToList();
+        return abis.Contains("x86_64") ? false : abis.Contains("arm64-v8a") ? true : null;
     }
 
     private static string Signer(JsonElement manifest) =>
