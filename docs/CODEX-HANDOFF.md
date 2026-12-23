@@ -6,6 +6,17 @@
   minutes of stability: run 51460534238. **Next:** `pin_windows` values into windows.yml on main, windows.yml on main, identity in pictures, pins in
   release-alpha.yml, docs-only commit, publish, then see that the job `offer` signed and opened the update (its first real run).
 - **Beta 13:** full gate 51460369613 at e8ec5d3; the program: 51458757401 at cddb654. The runs before it (51451559059 at 13b3a72, 51459275556) are not its evidence.
+- **Beta 13's sites in the store:** `windows.yml` 51461659255 and 51463004476 failed in the new check: a second download was
+  denied without a word (fixed, 8b85401), then the check itself did not wait for the browser to forget its last click (6bed099).
+  Running: 51464111144.
+- **After beta 13 (owner's decision, 24 December 2026): Google account sign-in and push notifications through microG.**
+  Today microG runs inside each app (`MICROG-HOST.md` "Limits"): no sign-in screen, no push, nothing shared. Plan:
+  1. microG as a system app in its own process (`SYSTEM-APPS.md` version 2): one account and one push connection for all apps.
+  2. What version 2 lacks for it: account chooser and access dialogs, file descriptors between processes, broadcasts to
+     an app that is closed (with the background work of beta 12).
+  3. A fixture for each on both hosts. A real sign-in is the owner's to do.
+  microG stays off by default, its attestation services stay removed, the device's identity and the install source stay true.
+  Later candidates, not decided: install sessions from a store app that runs in AndroDos, `BiometricPrompt` through Windows Hello.
 - **Sites in the store** (docs/STORE.md, "Sites inside the store"): merged. APKPure on, APKMirror off by its switch in `SiteRecord` until its whole signed
   permission was seen. WebView2 shows the site, AndroDos takes only app files and checks them. Never run on Windows or on the real sites: the search
   addresses and file domains are from memory (`SiteStore.cs`); the owner tries them in beta 13.
