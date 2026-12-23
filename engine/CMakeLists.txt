@@ -76,10 +76,17 @@ if(WIN32)
   target_compile_options(androdos-memory-tests PRIVATE /W4 /WX /permissive-)
   add_test(NAME windows-memory COMMAND androdos-memory-tests)
   set_tests_properties(windows-memory PROPERTIES TIMEOUT 60)
+  add_executable(androdos-shared-runtime-tests tests/shared_runtime_tests.cpp src/shared_runtime.cpp)
+  target_include_directories(androdos-shared-runtime-tests PRIVATE include)
+  target_link_libraries(androdos-shared-runtime-tests PRIVATE advapi32 bcrypt userenv)
+  target_compile_definitions(androdos-shared-runtime-tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+  target_compile_options(androdos-shared-runtime-tests PRIVATE /W4 /WX /permissive- /utf-8)
+  add_test(NAME shared-runtime COMMAND androdos-shared-runtime-tests)
+  set_tests_properties(shared-runtime PROPERTIES TIMEOUT 300)
   # The icon and the name Task Manager shows for a running app (src/engine.rc).
   enable_language(RC)
   add_subdirectory(../art/windows/palette "${CMAKE_CURRENT_BINARY_DIR}/art-palette")
-  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp src/palette.cpp src/art_memmap.cpp src/art_dex.cpp src/webview_job.cpp src/file_pick.cpp src/desktop_request.cpp src/desktop_text.cpp src/device_access.cpp src/device_decisions.cpp src/camera.cpp src/microphone.cpp src/app_channel.cpp src/notifications.cpp src/notification_text.cpp src/clipboard.cpp src/speech.cpp src/speech_text.cpp src/speech_windows.cpp src/binder_hub.cpp src/system_host.cpp src/gpu_diagnose.cpp src/engine.rc)
+  add_executable(AndroDos.Engine src/main.cpp src/sandbox.cpp src/image.cpp src/runtime.cpp src/memory.cpp src/native_activity.cpp src/palette.cpp src/art_memmap.cpp src/art_dex.cpp src/webview_job.cpp src/file_pick.cpp src/desktop_request.cpp src/desktop_text.cpp src/device_access.cpp src/device_decisions.cpp src/camera.cpp src/microphone.cpp src/app_channel.cpp src/notifications.cpp src/notification_text.cpp src/clipboard.cpp src/speech.cpp src/speech_text.cpp src/speech_windows.cpp src/binder_hub.cpp src/system_host.cpp src/shared_runtime.cpp src/gpu_diagnose.cpp src/engine.rc)
   add_dependencies(AndroDos.Engine androdos_art_palette_bridge)
   add_custom_command(TARGET AndroDos.Engine POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:androdos_art_palette_bridge> $<TARGET_FILE_DIR:AndroDos.Engine>

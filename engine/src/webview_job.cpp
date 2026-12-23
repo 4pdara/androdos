@@ -310,10 +310,10 @@ WebViewRuntime detect_webview_runtime(bool simulate_missing) {
     return runtime;
 }
 
-WebViewJob::WebViewJob(HANDLE job, const JOBOBJECT_EXTENDED_LIMIT_INFORMATION& limits, std::wstring app_sid)
-    : job_(job), limits_(limits), app_sid_(std::move(app_sid)) {
-    const std::wstring test = environment_value(L"ANDRODOS_WEBVIEW_TEST");
-    runtime_ = detect_webview_runtime(test == L"no-runtime");
+WebViewRuntime find_webview_runtime() { return detect_webview_runtime(environment_value(L"ANDRODOS_WEBVIEW_TEST") == L"no-runtime"); }
+
+WebViewJob::WebViewJob(HANDLE job, const JOBOBJECT_EXTENDED_LIMIT_INFORMATION& limits, std::wstring app_sid, WebViewRuntime runtime)
+    : job_(job), limits_(limits), app_sid_(std::move(app_sid)), runtime_(std::move(runtime)) {
     wchar_t system_directory[MAX_PATH]{};
     if (GetSystemDirectoryW(system_directory, MAX_PATH)) {
         const Identity conhost = identity(std::wstring(system_directory) + L"\\conhost.exe");
