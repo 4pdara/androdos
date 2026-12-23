@@ -245,6 +245,29 @@ public partial class MainWindow
         AccessibilityAudit.Press(Key.Enter);
         await ExpectFocusAsync("after more apps are shown", x => Inside(x, StorePage) && x is FrameworkElement { DataContext: StoreCard card } && card.Package != offered[0].Package);
 
+        // The sites after the results, whichever of them are offered now; no browser is opened.
+        StorePage.Sites = SiteRecord.All;
+        Named<TextBox>(StorePage, "SearchBox").Text = Strings.SampleNothing;
+        await Task.Delay(400);
+        await AuditAsync("store, nothing found", this, StorePage);
+        siteOpened = SiteRecord.All[0];
+        StorePage.SiteButton(siteOpened)!.Focus();
+        SitePage.Show(siteOpened);
+        ShowPage(SitePage);
+        await ExpectFocusAsync("a site in the store", x => Inside(x, SitePage));
+        await AuditAsync("a site in the store", this, SitePage);
+        SitePage.ShowFailure(() => Strings.SiteNoBrowser, () => Strings.SiteNoBrowserText, getBrowser: true);
+        await AuditAsync("a site without a browser", this, SitePage);
+        Named<Button>(SitePage, "ResultsButton").Focus();
+        AccessibilityAudit.Press(Key.Enter);
+        await ExpectFocusAsync("back from a site", x => x == StorePage.SiteButton(SiteRecord.All[0]));
+        StorePage.Sites = SiteRecord.Shown;
+        ShowInstallPage();
+        InstallPage.OriginOf = _ => SignerOrigin.OtherThanDeveloper;
+        InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", Strings.SampleApp, () => null, new SiteFile(SiteRecord.All[0].Name, SiteRecord.Readable(SiteRecord.All[0].Home)));
+        await AuditAsync("install, a file from a site", this, InstallPage);
+        InstallPage.Reset();
+
         ShowSettingsPage();
         await ExpectFocusAsync("settings", x => Inside(x, SettingsPage));
         ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", Strings.SampleNotes, "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));

@@ -1,0 +1,50 @@
+<UserControl x:Class="AndroDos.Desktop.Views.SiteStoreView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
+             xmlns:controls="clr-namespace:AndroDos.Desktop.Controls">
+  <!-- A site's own pages, as a page of the store (docs/STORE.md). Windows draws the web page over everything WPF puts in its place. -->
+  <DockPanel LastChildFill="True">
+    <Border DockPanel.Dock="Top" Padding="24,16,24,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+      <StackPanel>
+        <Button x:Name="ResultsButton" Style="{StaticResource SubtleSmallButtonStyle}" HorizontalAlignment="Left" Margin="0,0,0,8"
+                Click="Results_Click" AutomationProperties.Name="{l:Text SiteBackToResults}" AutomationProperties.AutomationId="SiteBackToResults">
+          <TextBlock Text="{l:Text SiteBackToResultsArrow}" FontWeight="SemiBold" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        </Button>
+        <WrapPanel>
+          <TextBlock x:Name="SiteTitle" Style="{StaticResource TitlePageTextStyle}" VerticalAlignment="Center" Margin="0,0,18,8" />
+          <WrapPanel VerticalAlignment="Center">
+            <Button x:Name="BackButton" Content="{l:Text SiteGoBack}" Style="{StaticResource SecondarySmallButtonStyle}" Margin="0,0,8,8" Click="Back_Click" />
+            <Button x:Name="ForwardButton" Content="{l:Text SiteGoForward}" Style="{StaticResource SecondarySmallButtonStyle}" Margin="0,0,8,8" Click="Forward_Click" />
+            <Button x:Name="ReloadButton" Content="{l:Text SiteReload}" Style="{StaticResource SecondarySmallButtonStyle}" Margin="0,0,8,8" Click="Reload_Click" />
+            <Button x:Name="HomeButton" Content="{l:Text SiteHome}" Style="{StaticResource SecondarySmallButtonStyle}" Margin="0,0,8,8" Click="Home_Click" />
+            <Button x:Name="ClearButton" Content="{l:Text SiteClear}" Style="{StaticResource SubtleSmallButtonStyle}" Margin="0,0,0,8" Click="Clear_Click" />
+          </WrapPanel>
+        </WrapPanel>
+        <TextBlock x:Name="AddressText" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="13" AutomationProperties.AutomationId="SiteAddress" />
+        <TextBlock x:Name="NoticeText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        <!-- Its place is kept, so the web page does not jump -->
+        <Grid Height="4" Margin="0,8,0,0">
+          <ProgressBar x:Name="LoadingBar" Height="4" IsIndeterminate="True" Visibility="Hidden" Foreground="{DynamicResource AccentPrimaryBrush}"
+                       Background="{DynamicResource BgSubtleBrush}" BorderThickness="0" AutomationProperties.Name="{l:Text SiteLoading}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+    <Grid>
+      <Grid x:Name="WebPlace" />
+      <ScrollViewer x:Name="FailurePanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed" Background="{DynamicResource BgCanvasBrush}">
+        <Border Style="{StaticResource CardBorderStyle}" Margin="24,20,24,24" VerticalAlignment="Top">
+          <StackPanel>
+            <TextBlock x:Name="FailureTitle" Style="{StaticResource TitleSectionTextStyle}" />
+            <TextBlock x:Name="FailureText" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,8,0,0" controls:Announcer.Live="Polite" />
+            <WrapPanel Margin="0,14,0,0">
+              <Button x:Name="RetryButton" Content="{l:Text SiteTryAgain}" Style="{StaticResource PrimarySmallButtonStyle}" Margin="0,0,8,0" Click="Retry_Click" />
+              <Button x:Name="GetBrowserButton" Content="{l:Text SiteGetBrowser}" Style="{StaticResource SecondarySmallButtonStyle}" Click="GetBrowser_Click" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

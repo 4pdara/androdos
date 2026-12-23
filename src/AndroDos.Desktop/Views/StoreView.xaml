@@ -268,6 +268,16 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Button x:Name="MoreButton" Content="{l:Text ShowMore}" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="More_Click" />
+        <!-- The same words on a site of its own (SiteStoreView): one row, only with the sites that are offered -->
+        <Border x:Name="SitesRow" Margin="0,18,0,0" Visibility="Collapsed">
+          <StackPanel>
+            <WrapPanel>
+              <TextBlock x:Name="SitesText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,8" />
+              <WrapPanel x:Name="SiteButtons" VerticalAlignment="Center" />
+            </WrapPanel>
+            <TextBlock x:Name="SitesNote" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
       </StackPanel>
 
     </StackPanel>
