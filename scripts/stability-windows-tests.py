@@ -149,7 +149,7 @@ def launches(engine, apks, ui, out, result, failures):
     for app_id in APPS:
         root = Path(tempfile.mkdtemp(prefix='AndroDos stability '))
         tests.delete_app_profile('AndroDos.App.' + app_id)
-        record = {'app': app_id, 'clean': 0, 'first_frame_seconds': [], 'problems': []}
+        record = {'app': app_id, 'clean': 0, 'first_frame_seconds': [], 'start_times': [], 'problems': []}
         result['launches'].append(record)
         for number in range(1, LAUNCHES + 1):
             app = App(engine, apks[app_id], root, app_id)
@@ -163,6 +163,7 @@ def launches(engine, apks, ui, out, result, failures):
                 problems = app.finish(ui)
             else:
                 problems = app.finish(ui) + ['no first frame']
+            record['start_times'].append(tests.start_record('\n'.join(app.lines))['start_times'])
             if problems:
                 record['problems'].append({'run': number, 'problems': problems})
                 (out / ('%s-%02d.stderr.log' % (app_id, number))).write_text('\n'.join(app.lines), encoding='utf-8')
@@ -172,7 +173,11 @@ def launches(engine, apks, ui, out, result, failures):
         shutil.rmtree(root, ignore_errors=True)
         if record['clean'] != LAUNCHES:
             failures.append('%s: %d of %d runs ended cleanly: %r' % (app_id, record['clean'], LAUNCHES, record['problems'][:3]))
-        print(json.dumps({'launches': app_id, 'clean': record['clean']}), flush=True)
+        # Measured, not judged: the first start makes the runtime all runs share, the others use it.
+        first, later = record['first_frame_seconds'][:1], record['first_frame_seconds'][1:]
+        record['start_seconds'] = {'first': first[0] if first else None, 'later_median': statistics.median(later) if later else None}
+        print(json.dumps({'launches': app_id, 'clean': record['clean'], 'start_seconds': record['start_seconds'],
+            'start_times': record['start_times'][:3]}), flush=True)
 
 
 def soak(engine, apk, minutes, ui, out, result, failures):

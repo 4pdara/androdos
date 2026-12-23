@@ -147,6 +147,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     record['boot_image_used']=any(l.startswith('ANDRODOS_BOOT_IMAGE loaded=1 ') for l in record['boot_image_lines'])
     # A6 M-c: ART's JIT in this run (its own report, the app's methods with JIT code, the code gate).
     record['jit']=tests.jit_record(stderr,Path(root)/app['id']/'first',out,name)
+    record.update(tests.start_record(stderr))  # the stages of this start (engine/SHARED-RUNTIME.md)
     try:proof=json.loads(output.get('stdout','') or 'null')
     except ValueError:proof=None
     record['proof']=proof
@@ -223,7 +224,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','resources','boot_image_used','webview_ok','guest_paths_ok','guest_paths_error']},'gpu':record['gpu'],'crash':record['crash'],
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','start_times','resources','boot_image_used','webview_ok','guest_paths_ok','guest_paths_error']},'gpu':record['gpu'],'crash':record['crash'],
         'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 
