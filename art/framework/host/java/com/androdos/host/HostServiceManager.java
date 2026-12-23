@@ -62,9 +62,15 @@ public final class HostServiceManager extends IServiceManager.Stub {
         }
     }
 
-    private synchronized IBinder lookup(String method, String name) {
-        calls.add(method + " " + name);
-        return name == null ? null : services.get(name);
+    private IBinder lookup(String method, String name) {
+        record(method + " " + name);
+        if (HostBluetooth.SERVICE.equals(name)) {
+            // Only a PC with Bluetooth has it; whether this is one is known when an app asks.
+            return HostBluetooth.present() ? HostBluetooth.get().asBinder() : null;
+        }
+        synchronized (this) {
+            return name == null ? null : services.get(name);
+        }
     }
 
     private synchronized void record(String call) {

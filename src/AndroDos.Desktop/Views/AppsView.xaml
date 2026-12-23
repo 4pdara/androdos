@@ -189,7 +189,8 @@
                     Margin="0,0,8,4"
                     Click="CrashReportButton_Click"
                     AutomationProperties.Name="{l:Text CrashReportName}" />
-            <Button Content="{l:Text CrashRetry}"
+            <Button x:Name="CrashRetryButton"
+                    Content="{l:Text CrashRetry}"
                     Style="{StaticResource SecondarySmallButtonStyle}"
                     Margin="0,0,8,4"
                     Click="CrashRetrySoftwareButton_Click"
@@ -209,6 +210,60 @@
                     Click="CrashDismissButton_Click"
                     AutomationProperties.Name="{l:Text DismissCrashName}" />
           </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- What runs in the background, always in sight and each with its own Close -->
+      <Border x:Name="BackgroundStrip"
+              Visibility="Collapsed"
+              Style="{StaticResource CardBorderStyle}"
+              Padding="16,13"
+              Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock x:Name="BackgroundStripTitle"
+                     AutomationProperties.HeadingLevel="Level2"
+                     Text="{l:Text BackgroundNow}"
+                     FontWeight="Bold"
+                     controls:Announcer.Live="Polite" />
+          <TextBlock Text="{l:Text BackgroundNowText}"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,2,0,0" />
+          <ItemsControl x:Name="BackgroundList"
+                        Focusable="False"
+                        Margin="0,8,0,0"
+                        AutomationProperties.Name="{l:Text BackgroundNow}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,4,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding DisplayName}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip="{Binding DisplayName}"
+                             Margin="0,0,12,0"
+                             AutomationProperties.Name="{Binding BackgroundRowName}" />
+                  <Button Grid.Column="1"
+                          Content="{l:Text Open}"
+                          Style="{StaticResource SecondarySmallButtonStyle}"
+                          Margin="0,0,8,0"
+                          Click="BackgroundOpen_Click"
+                          AutomationProperties.AutomationId="BackgroundOpenButton"
+                          AutomationProperties.Name="{Binding OpenAutomationName}" />
+                  <Button Grid.Column="2"
+                          Content="{l:Text Close}"
+                          Style="{StaticResource SecondarySmallButtonStyle}"
+                          Click="BackgroundClose_Click"
+                          AutomationProperties.AutomationId="BackgroundCloseButton"
+                          AutomationProperties.Name="{Binding CloseAutomationName}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </Border>
 
@@ -595,7 +650,7 @@
                           </Viewbox>
                         </StackPanel>
                       </Button>
-                      <controls:StatusPill Kind="Running"
+                      <controls:StatusPill Kind="{Binding RunningKind}"
                                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
                                            Margin="0,0,0,4" />
                     </WrapPanel>
@@ -771,7 +826,7 @@
                     <Path Data="{StaticResource IconPin}" Width="24" Height="24" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                   </Viewbox>
                 </Border>
-                <controls:StatusPill Kind="Running"
+                <controls:StatusPill Kind="{Binding RunningKind}"
                                      Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
                                      Margin="-20,0"
                                      HorizontalAlignment="Center"

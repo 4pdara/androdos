@@ -13,6 +13,7 @@ import android.app.servertransaction.LaunchActivityItem;
 import android.app.servertransaction.NewIntentItem;
 import android.app.servertransaction.PauseActivityItem;
 import android.app.servertransaction.ResumeActivityItem;
+import android.app.servertransaction.StartActivityItem;
 import android.app.servertransaction.StopActivityItem;
 import android.content.ComponentName;
 import android.content.IIntentSender;
@@ -25,6 +26,7 @@ import android.content.res.TypedArray;
 import android.graphics.Rect;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.MergedConfiguration;
 import android.window.ActivityWindowInfo;
 
@@ -64,9 +66,25 @@ final class HostTask {
     private static final List<Record> stack = new ArrayList<>();
     private static final List<Record> pending = new ArrayList<>();
     private static Intent root;  // what started the task, also when that activity is gone
+    private static ActivityInfo first;  // the launcher activity
     private static int idents;
     private static boolean closing;
     private static boolean ended;
+    private static Place place = Place.SCREEN;
+    private static int leavings;       // how often it left the screen
+    private static boolean userLeaves; // by the user, not by moveTaskToBack
+    private static boolean comesBack;  // something started in it, or was delivered to it, while it was minimised
+    private static long asked = Long.MIN_VALUE / 2;  // asked()
+
+    /**
+     * Where the task is: on the screen, in the taskbar (minimised), or without
+     * a window behind its icon in the notification area ({@link HostBackground}).
+     * In the last two it is behind the Home screen for the app ({@link #leave}).
+     */
+    private enum Place { SCREEN, TASKBAR, HIDDEN }
+
+    /** How long a start brings the app back after {@link #asked}: Android's grace period (BackgroundActivityStartController). */
+    private static final long GRACE_MILLIS = 10_000;
 
     private enum State { LAUNCHING, RESUMED, PAUSING, PAUSED, STOPPING, STOPPED, DESTROYING, DESTROYED }
 
@@ -103,6 +121,10 @@ final class HostTask {
         boolean launched;
         /** The app's process whose task it is in, when another's; it ends with that. Else 0. */
         int client;
+        /** Stopped with the task (leave), not behind another activity: its desktop window stays, minimised. */
+        boolean parked;
+        /** Configuration changes it gets when it is resumed. */
+        int missed;
 
         Record(ActivityInfo info, Intent intent, Record resultTo, String resultWho, int requestCode, Origin origin, int client) {
             this.origin = origin;
@@ -162,6 +184,7 @@ final class HostTask {
     static void start(ActivityInfo launcher, Intent intent) {
         synchronized (LOCK) {
             root = intent;
+            first = launcher;
             pending.add(new Record(launcher, intent, null, null, -1, null, 0));
         }
         post();
@@ -389,6 +412,13 @@ final class HostTask {
             HostLog.record("task.startActivity unresolved " + intent);
             return ActivityManager.START_INTENT_NOT_RESOLVED;
         }
+        if (refuses()) {
+            System.err.println("ANDRODOS_ACTIVITY_REFUSED activity=" + resolved.activityInfo.packageName + "/" + resolved.activityInfo.name + " reason=background");
+            System.err.flush();
+            answered(resultTo, resultWho, requestCode, android.app.Activity.RESULT_CANCELED, null);
+            HostPeer.answer(origin == null ? null : origin.caller, android.app.Activity.RESULT_CANCELED, null);
+            return ActivityManager.START_ABORTED;
+        }
         ActivityInfo info = resolved.activityInfo;
         if (info.targetActivity != null) {
             // An alias runs its target activity, as the activity manager does.
@@ -449,6 +479,14 @@ final class HostTask {
                 post();
                 return ActivityManager.START_SUCCESS;
             }
+            Record waits = wanted || place != Place.TASKBAR || pending.isEmpty() ? null : pending.get(pending.size() - 1);
+            if (waits != null && waits.runs(info) && onTop(info, launch)) {
+                HostLog.record("task.newIntent " + waits.name() + " waits");
+                comesBack |= returns(origin);
+                waits.newIntents.add(new ReferrerIntent(launch, HostActivityLauncher.packageName()));
+                post();
+                return ActivityManager.START_DELIVERED_TO_TOP;
+            }
             Record there = !wanted && pending.isEmpty() ? reused(info, launch) : null;
             if (there != null) {
                 boolean front = there == top();
@@ -456,6 +494,7 @@ final class HostTask {
                     stack.get(i).finishing = true;
                 }
                 HostLog.record("task.newIntent " + there.name() + (front ? " front" : ""));
+                comesBack |= returns(origin);
                 there.client = client;  // the last that brought it to the front
                 there.newIntents.add(new ReferrerIntent(launch, HostActivityLauncher.packageName()));
                 post();
@@ -466,12 +505,15 @@ final class HostTask {
                 stack.remove(there);
                 stack.add(there);  // step() pauses the one that was in front first
                 HostLog.record("task.reorder " + there.name());
+                comesBack |= returns(origin);
                 there.newIntents.add(new ReferrerIntent(launch, HostActivityLauncher.packageName()));
                 post();
                 return ActivityManager.START_TASK_TO_FRONT;
             }
             if (!wanted && isLaunch(launch)) {
                 HostLog.record("task.front");
+                comesBack |= returns(origin);
+                post();
                 return ActivityManager.START_TASK_TO_FRONT;
             }
             Record caller = resultTo != null ? find(resultTo) : null;
@@ -501,6 +543,7 @@ final class HostTask {
                 }
             }
             pending.add(record);
+            comesBack |= returns(origin);
             HostLog.record("task.startActivity " + record.name() + " request=" + requestCode
                     + (record.translucent ? " translucent" : ""));
         }
@@ -518,9 +561,8 @@ final class HostTask {
         if ((flags & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0) {
             return null;
         }
-        boolean one = info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
-                || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK;
-        boolean top = one || info.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP || (flags & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0;
+        boolean one = single(info);
+        boolean top = onTop(info, intent);
         boolean anywhere = one || top && (flags & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0;
         for (int i = stack.size() - 1; top && i >= 0 && (anywhere || i == stack.size() - 1); i--) {
             if (!stack.get(i).finishing && stack.get(i).runs(info)) {
@@ -528,6 +570,17 @@ final class HostTask {
             }
         }
         return null;
+    }
+
+    private static boolean single(ActivityInfo info) {
+        return info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
+                || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK;
+    }
+
+    /** Whether an activity in front gets the intent instead of another copy of it. */
+    private static boolean onTop(ActivityInfo info, Intent intent) {
+        return (intent.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TASK) == 0 && (single(info)
+                || info.launchMode == ActivityInfo.LAUNCH_SINGLE_TOP || (intent.getFlags() & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0);
     }
 
     /** FLAG_ACTIVITY_REORDER_TO_FRONT: the running activity that comes to the front as it is; CLEAR_TOP goes before it. */
@@ -747,10 +800,10 @@ final class HostTask {
             info.topActivity = component(top);
             info.topActivityInfo = top.info;
             info.numActivities = stack.size();
-            info.lastActiveTime = android.os.SystemClock.elapsedRealtime();
-            info.isFocused = true;
-            info.isVisible = true;
-            info.isVisibleRequested = true;
+            info.lastActiveTime = SystemClock.elapsedRealtime();
+            info.isFocused = place == Place.SCREEN;
+            info.isVisible = place == Place.SCREEN;
+            info.isVisibleRequested = place == Place.SCREEN;
             info.configuration.setTo(HostActivityLauncher.currentConfiguration());
             info.taskDescription = new ActivityManager.TaskDescription();
             return true;
@@ -842,7 +895,10 @@ final class HostTask {
                 return;
             }
             switch (what) {
-                case "resumed": r.state = State.RESUMED; break;
+                case "resumed":
+                    r.state = State.RESUMED;
+                    unpark(r);
+                    break;
                 case "paused": r.state = State.PAUSED; break;
                 case "stopped": r.state = State.STOPPED; break;
                 case "destroyed":
@@ -863,6 +919,201 @@ final class HostTask {
         }
     }
 
+    /**
+     * The task's desktop window was minimised, or is shown again: the task
+     * went behind the Home screen, or came back (art/framework/WINDOW-HOST.md
+     * "Minimising"). The window says so (HostWindowSession.desktopAway), for
+     * every way there is to minimise one. A hidden task has none to minimise.
+     */
+    static void inBack(boolean now) {
+        synchronized (LOCK) {
+            if (place == Place.HIDDEN || (place == Place.TASKBAR) == now || !HostActivityLauncher.interactive()) {
+                return;
+            }
+            if (now) {
+                left(Place.TASKBAR, true);
+            } else {
+                place = Place.SCREEN;
+            }
+            HostLog.record("task." + (now ? "back" : "front"));
+        }
+        post();
+    }
+
+    /** Not on the screen: minimised or hidden. */
+    static boolean inBack() {
+        synchronized (LOCK) {
+            return place != Place.SCREEN;
+        }
+    }
+
+    static boolean hidden() {
+        synchronized (LOCK) {
+            return place == Place.HIDDEN;
+        }
+    }
+
+    /** Whether it is hidden since the {@code leaving}th time that it left the screen. */
+    static boolean hiddenSince(int leaving) {
+        synchronized (LOCK) {
+            return place == Place.HIDDEN && leavings == leaving;
+        }
+    }
+
+    /** Under LOCK. Hidden while it was minimised, only the place changes: the activities are told nothing. */
+    private static void left(Place to, boolean byUser) {
+        if (place == Place.SCREEN) {
+            leavings++;
+            userLeaves = byUser;
+        }
+        place = to;
+        comesBack = false;
+        // The user pressed Home: no grace. An app that goes itself has it.
+        asked = byUser ? Long.MIN_VALUE / 2 : SystemClock.uptimeMillis();
+    }
+
+    /** Activity.moveTaskToBack: the app's window leaves the screen for the taskbar. */
+    static void moveToBack() {
+        synchronized (LOCK) {
+            comesBack = false;
+            if (place == Place.HIDDEN) {
+                return;
+            }
+            if (place == Place.SCREEN) {
+                left(Place.TASKBAR, false);  // no onUserLeaveHint: the app decided
+                HostLog.record("task.moveToBack");
+            }
+        }
+        HostWindowSession.minimize(true);
+        post();
+    }
+
+    /** The user closed the window of an app that goes on ({@link HostBackground}), also of a minimised one. */
+    static void hide() {
+        synchronized (LOCK) {
+            left(Place.HIDDEN, true);
+            HostLog.record("task.hide activities=" + stack.size());
+        }
+        post();
+    }
+
+    /**
+     * The user opened the hidden app again: the top activity resumes; when
+     * none is left the launcher activity starts anew.
+     */
+    static void show() {
+        synchronized (LOCK) {
+            place = Place.SCREEN;
+            comesBack = false;
+            boolean left = !pending.isEmpty();
+            for (Record r : stack) {
+                left |= !r.finishing;
+            }
+            if (!left && !closing && !ended) {
+                Intent again = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setComponent(new ComponentName(first.packageName, first.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                root = again;
+                pending.add(new Record(first, again, null, null, -1, null, 0));
+            }
+            HostLog.record("task.show activities=" + stack.size());
+        }
+        post();
+    }
+
+    /** The user asked for the app (its icon, one of its notifications): what it opens now may come to the screen. */
+    static void asked() {
+        synchronized (LOCK) {
+            asked = SystemClock.uptimeMillis();
+        }
+    }
+
+    /**
+     * Whether an activity started now is refused: the app is hidden, and its
+     * user did not just ask for it. If the user did, the app comes back.
+     */
+    private static boolean refuses() {
+        synchronized (LOCK) {
+            if (place != Place.HIDDEN) {
+                return false;
+            }
+            if (SystemClock.uptimeMillis() - asked > GRACE_MILLIS) {
+                return true;
+            }
+        }
+        HostBackground.bring();
+        return false;
+    }
+
+    /**
+     * Whether what is started now brings a minimised task back (under LOCK).
+     * Else it waits in the task until the user does, as Android keeps it for
+     * an app that is on the Recents screen. Another process has a window on
+     * the screen when it starts something here.
+     */
+    private static boolean returns(Origin origin) {
+        return place == Place.TASKBAR && (origin != null || HostRemote.user() != 0
+                || SystemClock.uptimeMillis() - asked <= GRACE_MILLIS);
+    }
+
+    /** Whether the activity's desktop window stays while it is stopped. */
+    static boolean parked(IBinder token) {
+        synchronized (LOCK) {
+            Record r = find(token);
+            return r != null && r.parked;
+        }
+    }
+
+    /** A window's first frame is there: a task that is in the back has a taskbar button now. */
+    static void drawn() {
+        if (inBack()) {
+            post();
+        }
+    }
+
+    /**
+     * The next transition of a task that left the screen: what was visible of
+     * it pauses, then stops, from the top; true when every activity is
+     * stopped. One the user must not return to (noHistory) ends then, but
+     * stays in the taskbar: its window is what the user opens the app with.
+     */
+    private static boolean leave(List<ClientTransactionItem> items) {
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            Record r = stack.get(i);
+            if (place == Place.HIDDEN && (r.state == State.PAUSED || r.state == State.STOPPED) && noHistory(r)) {
+                end(r, android.app.Activity.RESULT_CANCELED, null);
+            }
+            if (r.state == State.RESUMED) {
+                r.state = State.PAUSING;
+                items.add(new PauseActivityItem(r.token, r.finishing, userLeaves, false, false));
+            } else if (r.finishing && (r.state == State.PAUSED || r.state == State.STOPPED)) {
+                r.state = State.DESTROYING;
+                items.add(new DestroyActivityItem(r.token, true));
+            } else if (r.state == State.PAUSED) {
+                r.state = State.STOPPING;
+                r.parked = true;
+                items.add(new StopActivityItem(r.token));
+            } else if (r.state == State.STOPPED) {
+                continue;
+            }
+            return false;  // its report comes, and the next step with it
+        }
+        return true;
+    }
+
+    /** It is seen again, or behind another activity: what changed meanwhile reaches it. Under LOCK. */
+    private static void unpark(final Record r) {
+        r.parked = false;
+        if (r.missed != 0) {
+            final int changes = r.missed;
+            r.missed = 0;
+            HostActivityLauncher.post(new Runnable() {
+                @Override public void run() {
+                    configurationChanged(changes, HostActivityLauncher.currentConfiguration(), r);
+                }
+            });
+        }
+    }
+
     private static void post() {
         HostActivityLauncher.post(new Runnable() {
             @Override public void run() {
@@ -874,11 +1125,30 @@ final class HostTask {
     /** One decision per call; each transaction's report posts the next step. */
     private static void step() {
         List<ClientTransactionItem> items = new ArrayList<>();
+        List<IBinder> covered = new ArrayList<>();
         boolean again = false;
+        boolean stopped = false;
+        boolean show;
+        int leaving;
+        boolean hidden;
+        synchronized (LOCK) {
+            show = comesBack && place == Place.TASKBAR;
+            comesBack = false;
+            if (show) {
+                place = Place.SCREEN;
+            }
+        }
+        if (show) {
+            HostLog.record("task.comesBack");
+            HostWindowSession.minimize(false);
+        }
+        boolean window = HostWindowSession.drawn();
         synchronized (LOCK) {
             if (ended) {
                 return;
             }
+            leaving = leavings;
+            hidden = place == Place.HIDDEN;
             Record top = top();
             for (int i = 0; i < stack.size() - 1; i++) {
                 // Reordered: what was in front pauses before the new top resumes.
@@ -892,12 +1162,16 @@ final class HostTask {
                 }
             }
             boolean busy = top != null && (top.state == State.LAUNCHING || top.state == State.PAUSING
-                    || top.state == State.DESTROYING || top.state == State.STOPPING && top.finishing);
+                    || top.state == State.DESTROYING || top.state == State.STOPPING);
             if (busy) {
                 return;
             }
             if (!items.isEmpty()) {
                 // The pause above goes first.
+            } else if (!closing && (hidden || place == Place.TASKBAR && window && top != null && !top.finishing)) {
+                // What was started meanwhile waits. (A minimised task without a
+                // window goes on until it has one: the user gets it back there.)
+                stopped = leave(items);
             } else if (!pending.isEmpty()) {
                 if (top != null && top.state == State.RESUMED) {
                     // The user leaves the top activity for the new one.
@@ -940,26 +1214,36 @@ final class HostTask {
                 again = true;
             } else if (top != null) {
                 // The top is resumed: below it, finished activities are
-                // destroyed and covered ones stop.
-                boolean covered = !top.translucent;
+                // destroyed, covered ones stop, and one that stopped with the
+                // task and is seen again starts.
+                boolean hides = !top.translucent;
                 for (int i = stack.size() - 2; i >= 0 && items.isEmpty(); i--) {
                     Record r = stack.get(i);
                     if (r.finishing && (r.state == State.PAUSED || r.state == State.STOPPED)) {
                         r.state = State.DESTROYING;
                         items.add(new DestroyActivityItem(r.token, true));
                         again = true;
-                    } else if (covered && r.state == State.PAUSED && noHistory(r)) {
+                    } else if (hides && r.state == State.PAUSED && noHistory(r)) {
                         r.finishing = true;  // as ActivityRecord.stopIfPossible ends one the user must not return to
                         r.answer(android.app.Activity.RESULT_CANCELED, null);
                         r.state = State.DESTROYING;
                         items.add(new DestroyActivityItem(r.token, true));
                         again = true;
-                    } else if (covered && r.state == State.PAUSED) {
+                    } else if (hides && r.state == State.PAUSED) {
                         r.state = State.STOPPING;
                         items.add(new StopActivityItem(r.token));
+                    } else if ((r.parked || !hides && !r.finishing) && r.state == State.STOPPED) {
+                        unpark(r);
+                        if (hides) {
+                            covered.add(r.token);
+                        } else {
+                            r.state = State.PAUSED;
+                            items.add(new StartActivityItem(r.token, null));
+                            again = true;
+                        }
                     }
                     if (!r.translucent) {
-                        covered = true;
+                        hides = true;
                     }
                 }
             } else if (top == null && HostRemote.user() != 0) {
@@ -970,8 +1254,15 @@ final class HostTask {
                 HostLog.record("task.ended");
             }
         }
+        for (IBinder token : covered) {
+            HostWindowSession.leave(token);
+        }
+        if (stopped) {
+            HostBackground.stopped(leaving, hidden);
+        }
         if (items.isEmpty()) {
             if (ended()) {
+                HostBackground.ending();
                 HostActivityLauncher.taskEnded();
             }
             return;
@@ -1007,12 +1298,24 @@ final class HostTask {
      * gets the new configuration when it next launches or relaunches.
      */
     static void configurationChanged(int changes, Configuration config) {
+        configurationChanged(changes, config, null);
+    }
+
+    private static void configurationChanged(int changes, Configuration config, Record only) {
         List<ClientTransactionItem[]> transactions = new ArrayList<>();
         synchronized (LOCK) {
             if (ended) {
                 return;
             }
             for (Record r : stack) {
+                if (only != null && r != only) {
+                    continue;
+                }
+                if (r.parked) {
+                    // Relaunched now it would lose the window it comes back in.
+                    r.missed |= changes;
+                    continue;
+                }
                 if (!r.launched || r.finishing
                         || (r.state != State.RESUMED && r.state != State.PAUSED && r.state != State.STOPPED)) {
                     continue;

@@ -16,7 +16,7 @@ public final class HostLog {
     private HostLog() {}
 
     static void record(String call) {
-        String kept = withoutPosition(call);
+        String kept = withoutAddress(withoutPosition(call));
         synchronized (CALLS) {
             CALLS.add(kept);
         }
@@ -32,6 +32,19 @@ public final class HostLog {
             return text;
         }
         return Positions.PAIR.matcher(text).replaceAll("(position)");
+    }
+
+    /** {@code text} without any Bluetooth address, which names a device of the user's. */
+    static String withoutAddress(String text) {
+        if (text == null || text.indexOf(':') < 0) {
+            return text;
+        }
+        return Addresses.ONE.matcher(text).replaceAll("(address)");
+    }
+
+    /** AA:BB:CC:DD:EE:FF. */
+    private static final class Addresses {
+        static final java.util.regex.Pattern ONE = java.util.regex.Pattern.compile("\\p{XDigit}{2}(?::\\p{XDigit}{2}){5}");
     }
 
     /** Two numbers with a fraction side by side, as they are or percent-encoded. */

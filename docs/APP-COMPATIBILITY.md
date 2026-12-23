@@ -1212,6 +1212,14 @@ script gives the facts per app):
 - What AndroDos needs: the x86_64 split or translation; Play services
   (a Google license); the bank's acceptance of the environment.
 
+**Bank Hapoalim, 23 December 2026, owner's PC, beta 11:** it opens now (it ended by itself until beta 10: a missing
+function of ours) and then shows its own screen, "Install the app again from the app store". Its button leads to Google
+Play in the browser, after the engine's question, which cannot install into AndroDos. The likely reason, not proven: the
+app asks where it was installed from. AndroDos answers what is so, that no store installed it
+(`HostPackageManager.getInstallSourceInfo`). It will not name Google Play instead: that would get around the bank's
+check. Other possible reasons: a changed copy of the APK, or no Play Integrity verdict. What can change it: Google's
+licence for AndroDos, or the bank.
+
 ### Who decides
 
 | App | Can work on AndroDos without a third party's decision? | Blocked by |

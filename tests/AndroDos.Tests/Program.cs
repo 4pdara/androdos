@@ -1345,7 +1345,18 @@ Test("launch outcome: crash by exit code, no window without the first-frame line
     File.WriteAllText(Path.Combine(paths.Logs, "c.stderr.txt"), "");
     Assert(LaunchOutcomes.Read(paths, "a", 0) == LaunchOutcome.Ran);
     Assert(LaunchOutcomes.Read(paths, "a", 3) == LaunchOutcome.Crashed);
+    File.WriteAllText(Path.Combine(paths.Logs, "again.stderr.txt"), LaunchOutcomes.OpenedRunningLine + "\n");
+    Assert(LaunchOutcomes.Read(paths, "again", 0) == LaunchOutcome.Ran);
     Assert(LaunchOutcomes.Read(paths, "b", 0) == LaunchOutcome.NoWindow);
+    // An app that found no Google services and closed itself after one frame; one that a user went on using; one that only crashed.
+    LaunchOutcome Google(string stats, int exit = 0, string missing = "W GooglePlayServicesUtil: com.example requires the Google Play Store, but it is missing.\n")
+    {
+        File.WriteAllText(Path.Combine(paths.Logs, "google.stderr.txt"), missing + LaunchOutcomes.FirstFrameLine + " uptime_ms=1\n" + stats + "\n");
+        return LaunchOutcomes.Read(paths, "google", exit);
+    }
+    const string One = "ANDRODOS_FRAME_STATS software=0 hwui=1 renderer=hwui presenter=egl software_ms=none hwui_ms=avg=6.17,n=1 producer=0";
+    Assert(Google(One) == LaunchOutcome.NeedsGoogle && Google(One.Replace("hwui=1 ", "hwui=240 ")) == LaunchOutcome.Ran && Google(One.Replace("producer=0", "producer=90")) == LaunchOutcome.Ran);
+    Assert(Google(One, missing: "") == LaunchOutcome.Ran && Google("") == LaunchOutcome.Ran && Google(One, exit: 1) == LaunchOutcome.Crashed);
     Assert(LaunchOutcomes.Read(paths, "c", 0) == LaunchOutcome.Unknown && LaunchOutcomes.Read(paths, "missing", 0) == LaunchOutcome.Unknown);
     return Task.CompletedTask;
 });
@@ -1454,7 +1465,7 @@ Test("engine version for reports: installer version, bundle, or not configured",
     Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
     return Task.CompletedTask;
 });
-Test("microphone, location, camera: asked by default, kept in the engine's file, only the devices the manifest requests", async () =>
+Test("microphone, location, camera, Bluetooth: asked by default, kept in the engine's file, only the devices the manifest requests", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "devices"));
     using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
@@ -1462,29 +1473,33 @@ Test("microphone, location, camera: asked by default, kept in the engine's file,
     var file = paths.DeviceAccess(app);
     Assert(file == Path.Combine(paths.DataRoot, app.Id, "device-access.txt"));
     string Shown() => string.Join(' ', DeviceAccess.Read(paths, app).OrderBy(x => x.Key).Select(x => x.Value));
-    Assert(!File.Exists(file) && Shown() == "Unasked Unasked Unasked");
+    Assert(!File.Exists(file) && Shown() == "Unasked Unasked Unasked Unasked");
     DeviceAccess.Set(paths, app, AppDevice.Camera, DeviceDecision.Denied);
     DeviceAccess.Set(paths, app, AppDevice.Microphone, DeviceDecision.Allowed);
-    Assert(File.ReadAllText(file) == "microphone=allowed\ncamera=denied\n" && Shown() == "Allowed Unasked Denied");
+    Assert(File.ReadAllText(file) == "microphone=allowed\ncamera=denied\n" && Shown() == "Allowed Unasked Denied Unasked");
     DeviceAccess.Set(paths, app, AppDevice.Microphone, DeviceDecision.Unasked);
     DeviceAccess.Set(paths, app, AppDevice.Location, DeviceDecision.Allowed);
-    Assert(File.ReadAllText(file) == "location=allowed\ncamera=denied\n" && Shown() == "Unasked Allowed Denied");
+    Assert(File.ReadAllText(file) == "location=allowed\ncamera=denied\n" && Shown() == "Unasked Allowed Denied Unasked");
+    DeviceAccess.Set(paths, app, AppDevice.Bluetooth, DeviceDecision.Allowed);
+    Assert(File.ReadAllText(file) == "location=allowed\ncamera=denied\nbluetooth=allowed\n" && Shown() == "Unasked Allowed Denied Allowed");
     // A file that is not as written decides nothing, as in the engine; the next decision replaces it.
     foreach (var broken in new[] { "microphone=allowed", "microphone=allowed\r\n", "microphone=yes\n", "\n", "camera=denied\ncamera=allowed\n",
                                    "microphone=allowed\nfiles=allowed\n", "location=allowed=x\n", new string('x', 300) + "\n" })
     {
         File.WriteAllText(file, broken);
-        Assert(Shown() == "Unasked Unasked Unasked", broken);
+        Assert(Shown() == "Unasked Unasked Unasked Unasked", broken);
     }
     DeviceAccess.Set(paths, app, AppDevice.Camera, DeviceDecision.Allowed);
     Assert(File.ReadAllText(file) == "camera=allowed\n");
     // Another process has the file open for a moment (the engine writing an answer): waited for.
     var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
     var release = Task.Run(async () => { await Task.Delay(100); held.Dispose(); });
-    Assert(Shown() == "Unasked Unasked Allowed");
+    Assert(Shown() == "Unasked Unasked Allowed Unasked");
     await release;
     Assert(DeviceAccess.Requested(["android.permission.CAMERA", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.INTERNET"])
         .Order().SequenceEqual([AppDevice.Location, AppDevice.Camera]) && DeviceAccess.Requested(["RECORD_AUDIO"]).Count == 0);
+    // Android 12's permissions, and the ones of the apps from before it.
+    Assert(DeviceAccess.Requested(["android.permission.BLUETOOTH_CONNECT"]).SetEquals([AppDevice.Bluetooth]) && DeviceAccess.Requested(["android.permission.BLUETOOTH"]).SetEquals([AppDevice.Bluetooth]));
     Assert(DeviceAccess.All.All(x => DeviceAccess.Parse(DeviceAccess.EngineName(x)) == x));
     DeviceAccess.WriteName(paths, app with { DisplayName = "Two\nlines" });
     Assert(File.ReadAllText(paths.EngineAppName(app)) == "Twolines\n" + app.Identity.Package + "\n");
@@ -1515,6 +1530,46 @@ Test("notifications: shown until refused for API 32, asked first for API 33, in 
     AppNotifications.Set(paths, newer, DeviceDecision.Denied);
     Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
 });
+Test("background: the X closes unless the user chose otherwise, in the engine's file; a running app by its events", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "background"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat");
+    var file = Path.Combine(paths.DataRoot, app.Id, "background.txt");
+    Assert(!File.Exists(file) && !AppBackground.Read(paths, app));
+    AppBackground.Set(paths, app, false);
+    AppBackground.Set(paths, app, true);
+    AppBackground.Set(paths, app, true);
+    Assert(File.ReadAllText(file) == "close=background\n" && AppBackground.Read(paths, app) && !File.Exists(file + ".new"));
+    foreach (var broken in new[] { "", "close=background", "close=background\r\n", "close=close\n", "CLOSE=background\n", "x" })
+    {
+        File.WriteAllText(file, broken);
+        Assert(!AppBackground.Read(paths, app), broken);
+    }
+    AppBackground.Set(paths, app, true);
+    AppBackground.Set(paths, app, false);
+    Assert(!File.Exists(file) && !AppBackground.Read(paths, app));
+
+    // The same as in engine/tests/background_tests.cpp.
+    const string folder = "C:\\Users\\\u05D3\u05E0\u05D4\\AppData\\Local\\AndroDos\\data\\0123456789abcdef0123456789abcdef";
+    Assert(AppBackground.EventName(folder, "open") == @"Local\AndroDos.App.5412870079557929667.open");
+    Assert(AppBackground.EventName(folder.Replace("AppData", "APPDATA"), "open") == AppBackground.EventName(folder, "open"));
+    Assert(!AppBackground.IsRunning(paths, app) && !AppBackground.IsHidden(paths, app) && !AppBackground.Open(paths, app) && !AppBackground.Close(paths, app));
+    if (OperatingSystem.IsWindows())
+    {
+        // As an engine holds them.
+        using var open = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "open"));
+        using var close = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "close"));
+        using var hidden = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(paths.Data(app), "hidden"));
+        Assert(AppBackground.IsRunning(paths, app) && !AppBackground.IsHidden(paths, app));
+        hidden.Set();
+        Assert(AppBackground.IsHidden(paths, app) && AppBackground.IsHidden(paths, app) && !open.WaitOne(0));
+        Assert(AppBackground.Open(paths, app) && open.WaitOne(0) && !close.WaitOne(0));
+        Assert(AppBackground.Close(paths, app) && close.WaitOne(0));
+    }
+    AppBackground.Set(paths, app, true);
+    Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));
+});
 Test("window mode: automatic by default, stored by name, passed to the engine, kept by updates; a new mode or reset deletes the kept size", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "window modes"));
@@ -1543,6 +1598,7 @@ Test("window mode: automatic by default, stored by name, passed to the engine, k
     // An engine from before window modes (its doctor report has no window_modes) is run without --window;
     // a file that is not an engine cannot be asked and has none.
     Assert(!EngineCapabilities.WindowModes(EngineBundle.Open(settings.EngineBundle)), "a placeholder engine reported window modes");
+    Assert(!EngineCapabilities.BackgroundApps(EngineBundle.Open(settings.EngineBundle)), "a placeholder engine reported background work");
     Assert(!EngineCommands.App(settings, app, paths.Apk(app.Sha256), paths.DataRoot, windowModes: false).Arguments.Contains("--window"));
     foreach (var supported in new[] { true, false })
     {

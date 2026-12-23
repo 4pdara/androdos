@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 AndroDos contributors
+// The plain parts of background work (art/framework/BACKGROUND-HOST.md); no
+// Windows calls, so that it is tested on every host (engine/tests/background_tests.cpp).
+#pragma once
+#include <cstdint>
+#include <string>
+
+namespace androdos {
+
+// DATA_ROOT\APP_ID\background.txt: whether the X keeps the app running. Only
+// what the manager writes for "yes" is a yes.
+bool keeps_running(const std::string& file);
+
+// What the icon in the notification area says: the app's name as the manager
+// wrote it (known), else as the app calls itself, else `id`; then AndroDos.
+std::string icon_text(const std::string& known, const std::string& own, const std::string& id);
+
+// The name shared by an app's events in the user's session: FNV-1a over the
+// UTF-16 units of its folder's full path, with A-Z made small. The manager
+// makes the same (AppBackground.EventName in AndroDos.Core).
+std::u16string background_event(const std::u16string& folder, const std::u16string& what);
+
+// A notification icon's number: Windows remembers by it where the user put the icon.
+uint32_t icon_number(const std::u16string& folder);
+
+}  // namespace androdos

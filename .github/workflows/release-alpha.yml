@@ -131,3 +131,27 @@ jobs:
           if [ -n "$SOURCES_SHA256" ]; then files+=(dist/"$SOURCES_ARCHIVE"); fi
           gh release create "$TAG" "${files[@]}" \
             --repo "$REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes-file notes.md
+  # The same version, offered inside the program: signed here instead of on the
+  # owner's PC (owner's decision, 23 December 2026; no approval click). The
+  # secrets are in the environment "update-signing", which only main may use:
+  # no other branch, pull request or fork gets them. Without them this job only
+  # warns. A failure here leaves the release as it is; run the failed job again.
+  offer:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: update-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Sign the published Setup's manifest and offer it to installed managers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python3 -u scripts/owner/publish-update.py --github

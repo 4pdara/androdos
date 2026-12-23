@@ -39,8 +39,10 @@ int main() {
     androdos::DeviceDecisions decisions{};
     expect(androdos::parse_decisions("", decisions) && decisions == androdos::DeviceDecisions{}, "nobody was asked");
     expect(androdos::parse_decisions("camera=denied\nmicrophone=allowed\n", decisions) && decisions[0] == DeviceDecision::Allowed &&
-               decisions[1] == DeviceDecision::Unasked && decisions[2] == DeviceDecision::Denied, "decisions");
+               decisions[1] == DeviceDecision::Unasked && decisions[2] == DeviceDecision::Denied && decisions[3] == DeviceDecision::Unasked, "decisions");
     expect(androdos::format_decisions(decisions) == "microphone=allowed\ncamera=denied\n", "written");
+    expect(androdos::parse_decisions("bluetooth=allowed\nlocation=denied\n", decisions) && decisions[3] == DeviceDecision::Allowed &&
+               androdos::format_decisions(decisions) == "location=denied\nbluetooth=allowed\n", "Bluetooth too");
     for (const char* bad : {"microphone=allowed", "microphone=allowed\r\n", "microphone=yes\n", "Microphone=allowed\n", "=allowed\n", "microphone\n", "\n",
                             "microphone=allowed\nmicrophone=denied\n", "microphone=allowed\nfiles=allowed\n", "microphone=allowed\n=", "location= allowed\n"}) {
         decisions.fill(DeviceDecision::Allowed);

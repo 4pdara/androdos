@@ -153,6 +153,9 @@ public static class EngineCapabilities
     /// <summary>The engine translates apps whose native code is arm64-v8a only (docs/ARM-TRANSLATION.md).</summary>
     public static bool Arm64(EngineBundle bundle) => Has(bundle, "\"arm64_apps\":true");
 
+    /// <summary>The engine can keep an app running after its window closed: art/framework/BACKGROUND-HOST.md.</summary>
+    public static bool BackgroundApps(EngineBundle bundle) => Has(bundle, "\"background_apps\":true");
+
     private static bool Has(EngineBundle bundle, string fact)
     {
         string key;

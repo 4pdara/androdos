@@ -6,6 +6,7 @@
 // press nor repeat at will, and changed by the manager in the same file
 // (src/AndroDos.Core/DeviceAccess.cs).
 #include "device_access.h"
+#include "background.h"
 #include "desktop_text.h"
 #include "ui_language.h"
 #include <iostream>
@@ -72,9 +73,9 @@ LRESULT CALLBACK hold_yes(int code, WPARAM window, LPARAM parameter) {
 
 // "The app asks to use this PC's <device>: ... Allow it? ..."
 std::wstring question(const std::wstring& app, Device device) {
-    const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4"};
-    const wchar_t* const english[] = {L"microphone", L"location", L"camera"};
-    const wchar_t* const french[] = {L"le micro", L"la position", L"la cam\u00E9ra"};
+    const wchar_t* const hebrew[] = {L"\u05D1\u05DE\u05D9\u05E7\u05E8\u05D5\u05E4\u05D5\u05DF", L"\u05D1\u05DE\u05D9\u05E7\u05D5\u05DD", L"\u05D1\u05DE\u05E6\u05DC\u05DE\u05D4", L"\u05D1\u2011Bluetooth"};
+    const wchar_t* const english[] = {L"microphone", L"location", L"camera", L"Bluetooth"};
+    const wchar_t* const french[] = {L"le micro", L"la position", L"la cam\u00E9ra", L"le Bluetooth"};
     const size_t i = static_cast<size_t>(device);
     switch (ui_language()) {
     case UiLanguage::Hebrew:
@@ -118,6 +119,10 @@ int ask_user(const std::wstring& text, const std::wstring& title) {
     const int answer = ui_message_box(text, title, MB_YESNOCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION);
     if (hook) UnhookWindowsHookEx(hook);
     return answer;
+}
+
+bool device_usable(const std::filesystem::path& home, Device device, bool in_use) {
+    return (!in_background() || (in_use && device != Device::Camera)) && device_allowed(home, device);
 }
 
 DeviceDecision device_decision(const std::filesystem::path& home, Device device) {

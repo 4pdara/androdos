@@ -71,9 +71,9 @@ public static partial class Strings
         "App permissions and isolation",
         "Autorisations et isolation de l’application");
     public static string PermissionsText => T(
-        "הרשאות הרשת נקבעות ישירות לפי המניפסט המאומת של ה־APK ונאכפות על ידי Windows AppContainer. על ההתראות, המיקרופון, המיקום והמצלמה מחליטים אתם, לכל אפליקציה בנפרד.",
-        "Network access follows the APK’s verified manifest and is enforced by Windows AppContainer. Notifications, the microphone, location and the camera are your decision, for each app separately.",
-        "L’accès au réseau suit le manifeste vérifié de l’APK et est imposé par Windows AppContainer. Pour les notifications, le micro, la position et la caméra, c’est vous qui décidez, application par application.");
+        "הרשאות הרשת נקבעות ישירות לפי המניפסט המאומת של ה־APK ונאכפות על ידי Windows AppContainer. על ההתראות, המיקרופון, המיקום, המצלמה וה־Bluetooth מחליטים אתם, לכל אפליקציה בנפרד.",
+        "Network access follows the APK’s verified manifest and is enforced by Windows AppContainer. Notifications, the microphone, location, the camera and Bluetooth are your decision, for each app separately.",
+        "L’accès au réseau suit le manifeste vérifié de l’APK et est imposé par Windows AppContainer. Pour les notifications, le micro, la position, la caméra et le Bluetooth, c’est vous qui décidez, application par application.");
     public static string IsolatedStorageText => T(
         "גישה לתיקיית הנתונים המבודדת של האפליקציה בלבד (ללא גישה לשאר קובצי המחשב).",
         "Access only to the app’s own isolated data folder (no access to the other files on the computer).",
@@ -126,6 +126,11 @@ public static partial class Strings
     public static string CameraAskName => T("מצלמה: לשאול", "Camera: Ask", "Caméra : Demander");
     public static string CameraAllowName => T("מצלמה: מותר", "Camera: Allow", "Caméra : Autoriser");
     public static string CameraBlockName => T("מצלמה: חסום", "Camera: Block", "Caméra : Bloquer");
+    public static string Bluetooth => T("Bluetooth", "Bluetooth", "Bluetooth");
+    public static string BluetoothGroupName => T("גישת האפליקציה: Bluetooth", "The app’s access: Bluetooth", "Accès de l’application : Bluetooth");
+    public static string BluetoothAskName => T("Bluetooth: לשאול", "Bluetooth: Ask", "Bluetooth : Demander");
+    public static string BluetoothAllowName => T("Bluetooth: מותר", "Bluetooth: Allow", "Bluetooth : Autoriser");
+    public static string BluetoothBlockName => T("Bluetooth: חסום", "Bluetooth: Block", "Bluetooth : Bloquer");
     public static string GraphicsAndLaunch => T("גרפיקה והפעלה", "Graphics", "Graphismes");
     public static string AppGraphics => T("מצב גרפיקה לאפליקציה זו", "Graphics mode for this app", "Mode graphique de cette application");
     public static string GraphicsAsSystem => T("לפי הגדרת המערכת", "Use the setting for all apps", "Selon le réglage général");

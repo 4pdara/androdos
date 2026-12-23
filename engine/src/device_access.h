@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// Whether the Windows user lets an app use the PC's microphone, location or
-// camera (art/framework/DEVICE-ACCESS.md). The engine's part outside the
+// Whether the Windows user lets an app use the PC's microphone, location,
+// camera or Bluetooth (art/framework/DEVICE-ACCESS.md). The engine's part outside the
 // AppContainer; see device_access.cpp.
 #pragma once
 #include "device_decisions.h"
@@ -17,6 +17,9 @@ DeviceDecision device_decision(const std::filesystem::path& home, Device device)
 inline bool device_allowed(const std::filesystem::path& home, Device device) {
     return device_decision(home, device) == DeviceDecision::Allowed;
 }
+// The same for a device in use, or about to be. Off the screen (in_background())
+// the camera is off, and the others go on only when they were in use before.
+bool device_usable(const std::filesystem::path& home, Device device, bool in_use);
 // Asks the user when there is no decision yet and keeps the answer. Closing the
 // question without an answer is Denied for this time and is not kept; after two
 // of those the app is not asked about again in this run. One question at a time;

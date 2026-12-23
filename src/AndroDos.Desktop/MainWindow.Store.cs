@@ -172,6 +172,7 @@ public partial class MainWindow
             ShowDownload(Strings.StoreInstalling(app.ShownName), 1);
             StorePage.SetJob(app.Package, Strings.StoreInstallingShort);
             var added = await library.ImportAsync(file, EngineKind.AndroDos, card.Installed?.DisplayName ?? app.ShownName);
+            await EndBackgroundRunAsync(added);  // of the version before this one
             message = update ? Strings.StoreUpdated(added.DisplayName) : Strings.StoreInstalled(added.DisplayName);
         }
         catch (OperationCanceledException) when (download.IsCancellationRequested) { message = Strings.StoreCancelled(app.ShownName); }

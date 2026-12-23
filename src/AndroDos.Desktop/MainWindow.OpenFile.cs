@@ -80,7 +80,8 @@ public partial class MainWindow
             InstallPage.Reset();
         }
         ShowAppsPage();
-        if (runningAppIds.Contains(installed.Id))
+        // An engine without background work cannot be asked for its window.
+        if (runningAppIds.Contains(installed.Id) && !AppBackground.IsRunning(library.Paths, installed) && AppBackground.HasEngine(library.Paths, installed))
         {
             ComeForward();
             StatusText.Text = Strings.AppAlreadyOpen(installed.DisplayName);

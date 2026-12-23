@@ -30,6 +30,7 @@ AppVersion={#AppVersion}
 AppVerName=AndroDos Engine {#AppVersion}
 VersionInfoVersion={#AppVersion}
 AppPublisher=AndroDos
+AppCopyright=© 2026 AndroDos. כל הזכויות שמורות.
 AppPublisherURL=https://github.com/4pdara/androdos
 DefaultDirName={localappdata}\Programs\AndroDos Engine
 DefaultGroupName=AndroDos Engine

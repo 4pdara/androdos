@@ -665,6 +665,7 @@ public final class HostActivityLauncher {
         }
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
+        HostBackground.start();
         if (interactive()) {
             // Product run: the app's task (back stack, results, close) drives it.
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -1642,10 +1643,12 @@ public final class HostActivityLauncher {
         main.postDelayed(again, 16);
     }
 
-    /** The desktop closed the window (WM_CLOSE): finish the resumed activity. */
+    /** The desktop closed the window (WM_CLOSE): the app goes to the background, or its activities finish. */
     public static void windowCloseRequested() {
         if (interactive()) {
-            HostTask.closeAll();
+            if (!HostBackground.closeRequested()) {
+                HostTask.closeAll();
+            }
             return;
         }
         main.post(new Runnable() {
@@ -1854,7 +1857,11 @@ public final class HostActivityLauncher {
     /** The windows could not be switched to software: the app closes as when its window is closed. */
     private static void finishAfterGpuLoss() {
         System.err.print("ANDRODOS_APP_END=gpu-lost-without-software-fallback\n");
-        windowCloseRequested();
+        if (interactive()) {
+            HostTask.closeAll();
+        } else {
+            windowCloseRequested();
+        }
     }
 
     /**

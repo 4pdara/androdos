@@ -112,11 +112,25 @@ offer another file. It checks at most once a day, sends only its version
 After a release is published (release-alpha.yml), in an up-to-date checkout of
 main on the owner's PC:
 
-    python scripts/owner/publish-update.py --tag v0.2.0-beta.11
+    python scripts/owner/publish-update.py --tag v0.2.0-beta.12
 
 It checks the published Setup against its pin, uploads it, signs the manifest
 with `docs/update-notes/VERSION.he.txt` and reads both back. Tests:
 `scripts/update-windows-tests.py` (windows.yml, both hosts).
+
+From GitHub instead, without the PC: the job `offer` of release-alpha.yml does
+the same after the release is out. Its secrets are in the environment
+`update-signing`, limited to the branch `main`: `UPDATE_SIGNING_KEY` (the
+key's file as it is), and an R2 API token with **Object Read & Write** on the
+bucket `androdos-reports` alone: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+`R2_ACCOUNT_ID`. The job stores the manifest in R2 itself, so it does not need
+the admin token, and then removes older Setups from R2: the offered one and the
+one before it stay, all are on the releases page. Whoever can push to main can then sign an update.
+update-signing-check.yml (run by hand on main) tells whether the four secrets
+work, without offering anything.
+In a private repository environments need GitHub Pro (on Free, GitHub ignores
+the environment's secrets once the repository is private), so before that
+change: Pro, or the owner's PC again.
 
 ## Tests
 

@@ -279,7 +279,7 @@ struct CameraBroker::Capture {
     // second the webcam closes, whatever the app does, or opens again.
     void watch() {
         while (WaitForSingleObject(over, kDecisionMs) == WAIT_TIMEOUT) {
-            const bool allowed = device_allowed(home, Device::Camera);
+            const bool allowed = device_usable(home, Device::Camera, true);
             if (stop || allowed == !blocked) continue;
             blocked = !allowed;
             std::osyncstream(std::cerr) << (allowed ? "ANDRODOS_CAMERA allowed=again\n" : "ANDRODOS_CAMERA allowed=withdrawn\n");
@@ -516,7 +516,7 @@ std::string CameraBroker::open(const std::string& line) {
     // The user's decision first: without it the app learns nothing more. An app
     // that had the camera in this run may set up its preview anew while the user
     // blocks it: black pictures. (Opening a camera anew is refused by its service.)
-    const bool allowed = device_allowed(home_, Device::Camera);
+    const bool allowed = device_usable(home_, Device::Camera, false);
     if (!allowed && !had_) return "denied";
     had_ = true;
     if (capture_ && capture_->stop) close();  // one that ended late

@@ -126,7 +126,7 @@ def screenshot_ui(name, language="he"):
     return metadata
 
 
-SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "app details", "remove an app",
+SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "library after an app that needs Google", "library with apps in the background", "app details", "remove an app",
            "problem report", "works report", "sending marks", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
            "store, first visit", "store", "status bar", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
            "changes after an update", "an error", "a question", "settings in the smallest window", "library in the smallest window",
@@ -223,12 +223,16 @@ def require_marked_ui(name, metadata, app, language="he"):
     # The window mode card: five choices, phone checked, reset enabled (a kept size exists).
     assert card["WindowModeChoicesRendered"] and card["WindowModeChecked"] == "Phone" and card["WindowResetEnabled"], card
     assert card["WindowModeCardLightRendered"] and card["WindowModeCardDarkRendered"], card
-    # The microphone, location and camera: this app requests none, so nothing can be chosen; with made-up
+    # The microphone, location, camera and Bluetooth: this app requests none, so nothing can be chosen; with made-up
     # requests and decisions each row shows its choice.
     assert card["DevicesUnrequested"] == "" and card["DevicesCardRendered"], card
-    assert card["Devices"] == "microphone=allowed location=denied camera=ask", card
+    assert card["Devices"] == "microphone=allowed location=denied camera=ask bluetooth=allowed", card
     # Notifications: an app for API 32 may show them until its user says no; one for API 33 asks.
     assert card["Notifications"] == "allowed/denied=allowed" and card["NotificationsAsked"] == "ask/allowed/denied=ask", card
+    # Keeping the app running in the background: off until the user turns it on, kept in the engine's file, Close while
+    # it runs so, off again; an engine that cannot do it leaves the switch disabled. Then the list on the apps page.
+    assert card["KeepRunning"] == "off on=True on,close off=False off,disabled", card
+    assert card["InBackground"] == app["DisplayName"] + "|" and card["BackgroundRendered"], card
     text = card["WorksDialogPayload"]
     assert app["Id"] not in text and app["Sha256"] not in text and str(root) not in text, "an identifier is in the works report"
     # Whole windows are large PNGs; a card crop is small (about 240 x 170 pixels, 8-10 KB).
@@ -237,7 +241,10 @@ def require_marked_ui(name, metadata, app, language="he"):
                                                     (".works-dialog.dark.png", 480, 450, 10_000), (".details-window.png", 800, 600, 10_000),
                                                     (".crash.png", 800, 600, 10_000), (".report-dialog.png", 480, 400, 10_000),
                                                     (".window-mode.light.png", 400, 150, 3_000), (".window-mode.dark.png", 400, 150, 3_000),
-                                                    (".devices.light.png", 400, 300, 3_000), (".devices.dark.png", 400, 300, 3_000)):
+                                                    (".devices.light.png", 400, 300, 3_000), (".devices.dark.png", 400, 300, 3_000),
+                                                    (".background.light.png", 400, 120, 3_000), (".background.dark.png", 400, 120, 3_000),
+                                                    (".background-apps.light.png", 400, 60, 2_000), (".background-apps.dark.png", 400, 60, 2_000),
+                                                    (".background-apps.png", 800, 600, 10_000)):
         shot = out / (name + ".png" + suffix)
         assert shot.exists(), shot
         data = shot.read_bytes()
@@ -321,9 +328,9 @@ try:
     summary["marked_ui_in_other_languages"] = {x: require_marked_ui("androdos-marked." + x, screenshot_ui("androdos-marked." + x, x), app, x) for x in LANGUAGES[1:]}
     # The user's decisions about the PC's devices, in the file the engine reads (engine/src/device_access.cpp).
     decided = root / "data" / app["Id"] / "device-access.txt"
-    assert json.loads(command("device", app["Id"]).stdout) == {"microphone": "unasked", "location": "unasked", "camera": "unasked"} and not decided.exists()
+    assert json.loads(command("device", app["Id"]).stdout) == {"microphone": "unasked", "location": "unasked", "camera": "unasked", "bluetooth": "unasked"} and not decided.exists()
     command("device", app["Id"], "camera", "denied")
-    assert json.loads(command("device", app["Id"], "microphone", "allowed").stdout) == {"microphone": "allowed", "location": "unasked", "camera": "denied"}
+    assert json.loads(command("device", app["Id"], "microphone", "allowed").stdout) == {"microphone": "allowed", "location": "unasked", "camera": "denied", "bluetooth": "unasked"}
     assert decided.read_bytes() == b"microphone=allowed\ncamera=denied\n"
     command("device", app["Id"], "screen", "allowed", success=False)
     command("device", app["Id"], "camera", "ask")
@@ -338,6 +345,17 @@ try:
     command("notifications", app["Id"], "maybe", success=False)
     assert json.loads(command("notifications", app["Id"], "ask").stdout) == {"notifications": "allowed"} and not decided.exists()
     summary["notification_decision_round_trip"] = True
+    # What the X of the app's window does, in the file the engine reads (engine/src/background_text.cpp).
+    decided = root / "data" / app["Id"] / "background.txt"
+    state = {"KeepsRunning": False, "Running": False, "Hidden": False}
+    def background(*arguments):
+        said = json.loads(command("background", app["Id"], *arguments).stdout)
+        return {x: said[x] for x in state}
+    assert background() == state and not decided.exists()
+    assert background("on") == {**state, "KeepsRunning": True} and decided.read_bytes() == b"close=background\n"
+    command("background", app["Id"], "maybe", success=False)
+    assert background("off") == state and not decided.exists()
+    summary["background_choice_round_trip"] = True
     reset = json.loads(command("window", app["Id"], "reset").stdout)
     assert reset == {"Id": app["Id"], "Window": "Phone", "PlacementReset": True} and not placement.exists(), reset
     assert json.loads(command("window", app["Id"], "reset").stdout)["PlacementReset"] is False

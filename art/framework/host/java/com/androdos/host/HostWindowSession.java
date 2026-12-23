@@ -100,6 +100,81 @@ final class HostWindowSession extends IWindowSession.Default {
         });
     }
 
+    /**
+     * The app's window was minimised, or is shown again (the engine's window
+     * thread calls this): the task pauses and stops, or resumes
+     * ({@link HostTask#inBack}).
+     */
+    static void desktopAway(final boolean away) {
+        HostActivityLauncher.post(new Runnable() {
+            @Override public void run() {
+                HostTask.inBack(away);
+            }
+        });
+    }
+
+    /** Minimises the app's window, or shows it again; a window that is still to come follows. */
+    static void minimize(boolean away) {
+        final HostWindowSession session;
+        synchronized (HostWindowSession.class) {
+            session = current;
+        }
+        SurfaceControl layer = null;
+        if (session != null) {
+            synchronized (session.layers) {
+                layer = session.drawnLayer();
+            }
+        }
+        HostCompositor.minimize(layer, away);
+    }
+
+    // The layers with a desktop window of their own that have shown a frame.
+    private final java.util.Set<SurfaceControl> drawn = new java.util.HashSet<>();
+
+    private SurfaceControl drawnLayer() {
+        drawn.retainAll(layers.values());
+        return drawn.isEmpty() ? null : drawn.iterator().next();
+    }
+
+    /** Whether the app has a desktop window that is or was shown. */
+    static boolean drawn() {
+        final HostWindowSession session;
+        synchronized (HostWindowSession.class) {
+            session = current;
+        }
+        if (session == null) {
+            return false;
+        }
+        synchronized (session.layers) {
+            return session.drawnLayer() != null;
+        }
+    }
+
+    /** An activity that stopped with its task is behind another one now: its desktop window goes, as when it stops there. */
+    static void leave(IBinder activityToken) {
+        final HostWindowSession session;
+        synchronized (HostWindowSession.class) {
+            session = current;
+        }
+        if (session == null) {
+            return;
+        }
+        synchronized (session.layers) {
+            IBinder key = session.baseWindow(activityToken, null);
+            SurfaceControl layer = key == null ? null : session.layers.remove(key);
+            if (layer == null) {
+                return;
+            }
+            session.frames.remove(key);
+            session.early.remove(key);
+            session.hidden.add(layer);
+        }
+        for (SurfaceControl gone : session.drainHidden()) {
+            HostCompositor.dismiss(gone);
+            gone.release();
+        }
+    }
+
     // Main thread: whether what is under the pointer scrolls to its left and to
     // its right, asked when the swipe under way started.
     private static boolean scrollsLeft;
@@ -770,7 +845,13 @@ final class HostWindowSession extends IWindowSession.Default {
                 outRelayoutResult.surfaceControl.copyFrom(layer, "HostWindowSession.relayout");
             } else {
                 outRelayoutResult.surfaceControl.release();
-                if (layer != null && viewVisibility != View.VISIBLE && HostActivityLauncher.interactive()) {
+                if (layer != null && viewVisibility != View.VISIBLE && parent == null
+                        && p.type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION && HostTask.parked(p.token)) {
+                    // Minimised: the window keeps its place in the taskbar and
+                    // its last picture; the app gets a new surface when it is
+                    // shown again.
+                    early.add(key);
+                } else if (layer != null && viewVisibility != View.VISIBLE && HostActivityLauncher.interactive()) {
                     // Product run: a window the app hides (its activity
                     // stopped behind another) leaves the desktop; showing it
                     // again presents a new layer and Win32 window.
@@ -796,8 +877,12 @@ final class HostWindowSession extends IWindowSession.Default {
     public void finishDrawing(IWindow window, SurfaceControl.Transaction postDrawTransaction, int seqId) {
         HostLog.record("session.finishDrawing seq=" + seqId);
         SurfaceControl layer;
+        boolean first;
         synchronized (layers) {
             layer = layers.get(window.asBinder());
+            WindowManager.LayoutParams p = params.get(window.asBinder());
+            first = layer != null && p != null && p.type == WindowManager.LayoutParams.TYPE_BASE_APPLICATION
+                    && parentOf(window.asBinder()) == null && drawn.add(layer);
         }
         // As the window manager does once a window has drawn: apply the app's
         // post-draw transaction together with showing the window's layer.
@@ -816,6 +901,9 @@ final class HostWindowSession extends IWindowSession.Default {
         final boolean compare = !HostActivityLauncher.interactive();
         if (layer != null && !compare) {
             HostCompositor.showFrame(layer);
+            if (first) {
+                HostTask.drawn();
+            }
         }
         int[] frame = layer != null && compare ? HostCompositor.capture(layer) : null;
         int[] shown = layer != null && compare ? HostCompositor.readWindow(layer) : null;

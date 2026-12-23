@@ -21,7 +21,7 @@ public partial class AppsView : UserControl
     private IReadOnlyList<AppCardItem> allItems = [];
     private StatusFilterKind activeFilter = StatusFilterKind.All;
     private ManagedApp? crashedApp;
-    private (LaunchFailure? Failure, bool SuggestBroken) crash;
+    private (LaunchFailure? Failure, bool SuggestBroken, bool NeedsGoogle) crash;
 
     public AppsView()
     {
@@ -116,18 +116,54 @@ public partial class AppsView : UserControl
     /// <param name="failure">Why the app failed; null when the engine exited cleanly but the app never drew a window.</param>
     /// <param name="suggestBroken">Offer "לסמן 'לא עובד'" (the user's mark is not already "לא עובד").
     /// Only a suggestion: nothing is marked unless the user presses it.</param>
-    public void ShowCrashBanner(ManagedApp app, LaunchFailure? failure, bool suggestBroken = false)
+    /// <param name="needsGoogle">The app closed itself at once for want of Google's services: another way of drawing does not help.</param>
+    public void ShowCrashBanner(ManagedApp app, LaunchFailure? failure, bool suggestBroken = false, bool needsGoogle = false)
     {
         crashedApp = app;
-        crash = (failure, suggestBroken);
-        CrashBannerTitle.Text = failure is null
+        crash = (failure, suggestBroken, needsGoogle);
+        CrashBannerTitle.Text = needsGoogle
+            ? Strings.NeedsGoogleTitle(app.DisplayName)
+            : failure is null
             ? Strings.ClosedNoWindowTitle(app.DisplayName)
             : Strings.CrashTitle(app.DisplayName);
-        CrashBannerBody.Text = (failure is null ? "" : Strings.CrashReason(failure.Text, failure.Code)) + (suggestBroken
+        CrashRetryButton.Visibility = needsGoogle ? Visibility.Collapsed : Visibility.Visible;
+        CrashBannerBody.Text = needsGoogle ? Strings.NeedsGoogleAdvice : (failure is null ? "" : Strings.CrashReason(failure.Text, failure.Code)) + (suggestBroken
             ? Strings.CrashAdviceMark
             : Strings.CrashAdvice);
         CrashMarkBrokenButton.Visibility = suggestBroken ? Visibility.Visible : Visibility.Collapsed;
         CrashBanner.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>The user opens or ends an app that runs in the background.</summary>
+    public event Action<ManagedApp>? BackgroundOpenRequested;
+    public event Action<ManagedApp>? BackgroundCloseRequested;
+
+    /// <summary>The badges of the apps that run, and the list of those in the background (without a window).</summary>
+    public void ShowRunning(Func<string, bool> runs, IReadOnlySet<string> background)
+    {
+        foreach (var item in allItems)
+        {
+            item.IsRunning = runs(item.App.Id);
+            item.InBackground = background.Contains(item.App.Id);
+        }
+        var listed = allItems.Where(x => x.InBackground).OrderBy(x => x.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
+        // The same apps keep their row, and with it the focus.
+        if (BackgroundList.ItemsSource is not IEnumerable<AppCardItem> shown || !shown.SequenceEqual(listed)) BackgroundList.ItemsSource = listed;
+        BackgroundStrip.Visibility = listed.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>For the smoke run: the apps in the list of what runs in the background.</summary>
+    public string BackgroundText => BackgroundStrip.IsVisible ? string.Join(", ", BackgroundList.Items.OfType<AppCardItem>().Select(x => x.DisplayName)) : "";
+    public FrameworkElement BackgroundStripElement => BackgroundStrip;
+
+    private void BackgroundOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AppCardItem item) BackgroundOpenRequested?.Invoke(item.App);
+    }
+
+    private void BackgroundClose_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is AppCardItem item) BackgroundCloseRequested?.Invoke(item.App);
     }
 
     public void ClearCrashBanner()
@@ -141,7 +177,7 @@ public partial class AppsView : UserControl
     {
         ShowArrangement();
         ChooseColumns(ActualWidth);
-        if (crashedApp is { } crashed) ShowCrashBanner(crashed, crash.Failure, crash.SuggestBroken);
+        if (crashedApp is { } crashed) ShowCrashBanner(crashed, crash.Failure, crash.SuggestBroken, crash.NeedsGoogle);
     }
 
     private void UpdateCounts()

@@ -174,7 +174,21 @@ public partial class MainWindow
         AccessibilityAudit.Press(Key.Enter);
         await ExpectFocusAsync("after closing the crash banner", x => Inside(x, AppsPage));
 
+        AppsPage.ShowCrashBanner(samples[1], null, suggestBroken: true, needsGoogle: true);
+        await AuditAsync("library after an app that needs Google", this, AppsPage);
+        AppsPage.ClearCrashBanner();
+
+        // Two of them as if they went on after their windows closed (nothing runs).
+        (aliveIds, hiddenIds) = ([samples[0].Id, samples[2].Id], [samples[0].Id, samples[2].Id]);
+        ShowBackgroundApps();
+        await AuditAsync("library with apps in the background", this, AppsPage);
+        AccessibilityAudit.Within<Button>(AppsPage).First(x => System.Windows.Automation.AutomationProperties.GetAutomationId(x) == "BackgroundCloseButton" && x.DataContext is AppCardItem card && card.App.Id == samples[2].Id).Focus();
+        (aliveIds, hiddenIds) = ([samples[0].Id], [samples[0].Id]);
+        ShowBackgroundApps();
+        await ExpectFocusAsync("after an app in the background ended", x => Inside(x, AppsPage));
+
         ShowDetailsPage(samples[0]);
+        DetailsPage.BindKeepRunning(true, able: true);
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
         DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
         await AuditAsync("app details", this, DetailsPage);
@@ -188,6 +202,9 @@ public partial class MainWindow
         await AuditDialogAsync("sending marks", Named<Button>(DetailsPage, "ReportButton"), () => AskToSendMarks(samples[0]),
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); },
             starts: x => x is Button { IsCancel: true });
+
+        (aliveIds, hiddenIds) = ([], []);
+        ShowBackgroundApps();
 
         ShowInstallPage();
         await ExpectFocusAsync("install", x => Inside(x, InstallPage) || Inside(x, SidebarPanel));

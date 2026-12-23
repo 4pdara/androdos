@@ -32,7 +32,9 @@
 #include <tuple>
 #include <vector>
 #include "webview_job.h"
+#include "background.h"
 #include "broker_pointer.h"
+#include "bluetooth.h"
 #include "camera.h"
 #include "device_access.h"
 #include "desktop_request.h"
@@ -716,6 +718,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (resources && (fault_value == L"self-check-fail" || fault_value == L"device-lost" || fault_value == L"luid-candidate" ||
                           fault_value == L"concurrent-contexts"))
             entries.push_back(L"ANDRODOS_GPU_TEST=" + fault_value);
+        // Tests only: a sound device that goes away or comes late (audio_flinger.cpp), which
+        // plays into nothing. Exact values only, for run-app.
+        wchar_t sound[8]{};
+        const auto sound_length = GetEnvironmentVariableW(L"ANDRODOS_AUDIO_TEST", sound, 8);
+        const std::wstring sound_value = sound_length > 0 && sound_length < 8 ? std::wstring(sound, sound_length) : std::wstring();
+        if (app && resources && (sound_value == L"lost" || sound_value == L"late")) entries.push_back(L"ANDRODOS_AUDIO_TEST=" + sound_value);
         // A4 (art/windows/NDK-HOST.md): which C library app native code runs over. Unset: the
         // hand-written subset; only the exact values original and subset are forwarded, to app
         // processes with the resource JNI (the fixture's probes and run-app). The app
@@ -901,6 +909,10 @@ struct SharedRun {
 };
 // Windows' WebView2 runtime, looked for while the rest of a start goes on (its signature takes a while).
 static std::future<WebViewRuntime> webview_runtime;
+// Two normal ends of a run without the app's own report (art/framework/BACKGROUND-HOST.md): the user
+// closed an app that did not answer, and the app was running already and shows its window.
+struct ClosedUnanswered {};
+struct OpenedRunningApp {};
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
                              bool native_activity = false, bool java = false, bool app = false, const SharedRun* shared = nullptr) {
@@ -970,6 +982,12 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         try { location.reset(new LocationBroker(own.parent_path().parent_path())); }
         catch (const std::exception& error) { std::cerr << "ANDRODOS_LOCATION unavailable reason=\"" << error.what() << "\"\n"; }
     }
+    // run-app: the PC's Bluetooth, once the app asks and the user allows it (bluetooth.cpp).
+    BrokerPointer<BluetoothBroker> bluetooth;
+    if (app && profile) {
+        try { bluetooth.reset(new BluetoothBroker(own.parent_path().parent_path())); }
+        catch (const std::exception& error) { std::cerr << "ANDRODOS_BLUETOOTH unavailable reason=\"" << error.what() << "\"\n"; }
+    }
     SIZE_T size = 0;
     InitializeProcThreadAttributeList(nullptr, profile ? 2 : 1, 0, &size);
     std::vector<uint8_t> storage(size);
@@ -985,6 +1003,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (camera) { inherited.push_back(camera->requests_for_child()); inherited.push_back(camera->answers_for_child()); }
     if (microphone) for (HANDLE handle : microphone->handles_for_child()) inherited.push_back(handle);
     if (location) { inherited.push_back(location->commands_for_child()); inherited.push_back(location->records_for_child()); }
+    if (bluetooth) { inherited.push_back(bluetooth->commands_for_child()); inherited.push_back(bluetooth->events_for_child()); }
     const bool hub = app && profile && hub_link;
     if (hub) { inherited.push_back(hub_link->from_hub_for_child()); inherited.push_back(hub_link->to_hub_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
@@ -1023,6 +1042,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (camera) { const auto entries = camera->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (microphone) { const auto entries = microphone->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (location) { const auto entries = location->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
+    if (bluetooth) { const auto entries = bluetooth->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     if (hub) { const auto entries = hub_link->environment(); extra.insert(extra.end(), entries.begin(), entries.end()); }
     auto env = environment(own.parent_path(), profile == nullptr, java, resources, app, extra, shared ? shared->android_data : L"../first");
     STARTUPINFOEXW startup{}; startup.StartupInfo.cb = sizeof(startup);
@@ -1042,12 +1062,15 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     std::unique_ptr<StreamDrain> stream;
     try {
         require(AssignProcessToJobObject(job.get(), process.get()) != FALSE, "Assign child job");
+        struct AppJob { ~AppJob() { background_job(nullptr); } } app_job;
+        if (app) background_job(job.get());
         if (webview) webview->start(info.dwProcessId);
         if (picker) picker->start();
         if (desktop) desktop->start(process.get());
         if (camera) camera->start(process.get());
         if (microphone) microphone->start();
         if (location) location->start();
+        if (bluetooth) bluetooth->start();
         if (process_sid(process.get()) != expected) throw std::runtime_error("Parent token inspection rejected child identity");
         drain = std::make_unique<ReportDrain<>>(read.get());
         if (app) stream = std::make_unique<StreamDrain>(error_read.get());
@@ -1056,6 +1079,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         // The product run has no time limit: the user closes the app.
         const auto wait = WaitForSingleObject(process.get(), app ? INFINITE : (java ? 120000 : 15000));
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
+        background_job(nullptr);
         // WebView2 processes the app left end with it, before its streams are drained.
         if (webview) { webview->finish(); last_webview = webview->report_json(); }
         if (picker) picker->finish();
@@ -1063,6 +1087,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (camera) camera->finish();
         if (microphone) microphone->finish();
         if (location) location->finish();
+        if (bluetooth) bluetooth->finish();
         DWORD exit_code = 0; require(GetExitCodeProcess(process.get(), &exit_code) != FALSE, "Read child exit");
         {
             last_usage = {};
@@ -1097,6 +1122,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
             std::cerr.write(diagnostics->bytes.data(), diagnostics->received);
             require(diagnostics->ok && !diagnostics->overflow, "Read bounded ART diagnostics");
         }
+        if (app && ended_unanswered()) throw ClosedUnanswered{};
         if (exit_code != 0) throw std::runtime_error(std::string(profile ? "AppContainer" : "Positive control") + " child exit " + std::to_string(exit_code) + ": " + std::string(drain->bytes.data(), drain->received));
         require(drain->ok && !drain->overflow && drain->received == sizeof(ChildReport), "Read child report");
         ChildReport result{}; std::memcpy(&result, drain->bytes.data(), sizeof(result));
@@ -2025,14 +2051,29 @@ static void write_placement(const fs::path& file, const std::wstring& mode, cons
 // and an AppContainer has a namespace of its own, so no app can hold it.
 class AppRun {
 public:
-    explicit AppRun(const fs::path& root) {
+    // An app that is running shows its window instead: OpenedRunningApp.
+    explicit AppRun(const fs::path& root, bool open_running) {
         std::wstring key = root.wstring();
         for (auto& c : key) c = static_cast<wchar_t>(towlower(c));
         uint64_t hash = 14695981039346656037ull;
         for (const wchar_t c : key) hash = (hash ^ static_cast<uint64_t>(c)) * 1099511628211ull;
         mutex_ = CreateMutexW(nullptr, FALSE, (L"Local\\AndroDos.AppRun." + std::to_wstring(hash)).c_str());
         if (!mutex_) throw std::runtime_error("Create the app's run lock");
-        const DWORD first = WaitForSingleObject(mutex_, 0);
+        DWORD first = WaitForSingleObject(mutex_, 0);
+        if (first == WAIT_TIMEOUT && open_running && open_running_app(root)) {
+            // One that was just ending did not hear it: within these two seconds it gives up
+            // its events or ends, and this run goes on.
+            bool runs = true;
+            for (int i = 0; i < 20 && runs && first == WAIT_TIMEOUT; ++i) {
+                first = WaitForSingleObject(mutex_, 100);
+                runs = running_app(root);
+            }
+            if (first == WAIT_TIMEOUT && runs) {
+                CloseHandle(mutex_);
+                std::cerr << "ANDRODOS_APP_RUN=opened the running app\n";
+                throw OpenedRunningApp{};
+            }
+        }
         const DWORD wait = first == WAIT_TIMEOUT ? (std::cerr << "ANDRODOS_APP_RUN=waiting for the previous run\n", WaitForSingleObject(mutex_, 30000)) : first;
         if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
             CloseHandle(mutex_);
@@ -2407,7 +2448,7 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     const auto apks = system_user ? std::vector<std::pair<fs::path, std::wstring>>{} : app_apks(apk_input, splits);
     fs::create_directories(data_root);
     const auto root = (system_user ? system_folder(data_root) : data_root) / app_id;
-    const AppRun only(root);
+    const AppRun only(root, system_user == 0);
     Profile profile(Profile::Persistent{}, app_id, system_user != 0);
     profile.internet = internet;
     const auto user = user_sid(), sid = sid_text(profile.sid);
@@ -2622,7 +2663,14 @@ int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wst
     (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode;
     throw ElfError("The product run requires Windows x64");
 #else
-    return run_profiled(runtime, apk, framework, framework_sha256, data_root, app_id, internet, splits, system_apps, system_apps_sha256, window_mode, 0, 0);
+    try {
+        return run_profiled(runtime, apk, framework, framework_sha256, data_root, app_id, internet, splits, system_apps, system_apps_sha256, window_mode, 0, 0);
+    } catch (const OpenedRunningApp&) {
+        std::cout << "{\"product_run\":true,\"app_id\":\"" << narrow(app_id) << "\",\"opened_running_app\":true}\n" << std::flush;
+    } catch (const ClosedUnanswered&) {
+        std::cout << "{\"product_run\":true,\"app_id\":\"" << narrow(app_id) << "\",\"closed_unanswered\":true}\n" << std::flush;
+    }
+    return 0;
 #endif
 }
 

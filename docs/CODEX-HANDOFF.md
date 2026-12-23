@@ -1,5 +1,30 @@
 # AndroDos — handoff to Codex
 
+## 23 December 2026, evening: beta 12 (engine 0.2.0.11), being tested on Windows
+
+Asked for by the owner on 23 December, written by three agents, joined on the branch; checked on Linux and partly under
+Wine first. **First full gate 51414713592** (cdd441e): on both hosts Low Energy, the background, minimising and the sound
+did what they should; two steps failed on expectations of their own tests (the apps fixture has five activities now; a
+Bluetooth permission the user has given stays given on a PC without a radio), corrected; the apps gate then passed in
+the quick run 51428392661. Classic Bluetooth was merged after that. **Next:** the full gate at this head, on both hosts.
+Memory of the small fixture off the screen: 233 to 238 MB working set after 5 and 60 s; a real app is still to be measured.
+
+- **Bluetooth Low Energy** (central): a broker in the engine, fourth decision `bluetooth`, contract
+  `art/framework/BLUETOOTH-HOST.md`; simulated device `ANDRODOS_BLUETOOTH_TEST`; the "Bluetooth gate" step. Classic
+  (RFCOMM client sockets, search, pairing, which paired headphones are connected) is in since the first gate. Bluetooth goes on when the app is off the screen.
+- **Apps in the background** (`art/framework/BACKGROUND-HOST.md`): for each app, the X can leave it running behind an icon in the
+  notification area; off by default (`DATA_ROOT\APP_ID\background.txt`). Alarms, jobs and notifications go on while the PC
+  is awake. Waking an app that does not run is a design only. The memory has to be measured before the beta (promised to the owner).
+- **Minimised and hidden are one state** (`HostTask.Place`; WINDOW-HOST.md "Minimising", DEVICE-ACCESS.md "Off the screen"): the app
+  is paused and stopped, the camera is off, the microphone and the location only go on. `moveTaskToBack` minimises. A full-screen
+  window can be minimised and has a bar at the top edge (Ctrl+Alt+Home).
+- **Sound** goes on in the next output device after one is lost (`ANDRODOS_AUDIO_TEST`, MEDIA-HOST.md).
+- **Only a real PC can show**: a radio and pairing, headphones, the icon behind the arrow, Win+M, a screen reader on the icon's menu.
+- **For beta 13** (owner's report, beta 11, a clock from F-Droid): there are no system sounds at all (default alarm, ringtone and
+  notification URIs, internal MediaStore audio, ringtone picker), so an alarm may be silent, and every `android.settings.*` screen
+  ends in one message. Being written; known limit in beta 12's notes.
+- Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
+
 ## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts
 
 Beta 10 is offered inside the program since 23 December (the relay serves 0.2.0-beta.10).
@@ -7,9 +32,14 @@ Beta 10 is offered inside the program since 23 December (the relay serves 0.2.0-
 hosts, STABILITY.md), manager and single Setup from 51420249150 on main at 8b29158, green on both hosts (Setup
 `7954da82...`, zip `6a911446...`, sources `9e87662f...`). In the gate all 32 regression apps, the reported apps and the 7 ARM
 apps passed on both hosts. Identity seen in the files and in the pictures of 51420249150: icon of Setup, exe and window,
-AndroDos, 0.2.0-beta.11 / 0.2.0.11, publisher AndroDos, (c) line, Start menu link, removal entry. Published by
-release-alpha.yml from main at the commit that adds these lines. The in-app update for it waits for the owner's word. Known: the
-engine's own Setup has no copyright line in its Properties.
+AndroDos, 0.2.0-beta.11 / 0.2.0.11, publisher AndroDos, (c) line, Start menu link, removal entry. Published as
+v0.2.0-beta.11 by run 51423585760 at 51a942b; the published files match the pins. Offered inside
+the program since 23 December 22:45 (signed on the owner's PC; the relay serves 0.2.0-beta.11, file and signature checked). **From beta 12 on** the owner wants the update signed in
+GitHub after each release, with no approval click: job `offer` in release-alpha.yml, environment `update-signing` (main only,
+services/report-relay/README.md "Updates"). The owner set it
+up on 23 December; run 51440211198 on main: all four secrets work, and 51439928992 shows that GitHub refuses another branch. It
+also removes older Setups from R2 (all but the offered one and the one before). The job itself first runs with beta 12. The
+engine's own Setup had no copyright line in its Properties; beta 12 adds it.
 Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 
 - **Time zone**, the process start (`HostProcessStart`), the default uncaught exception handler and
@@ -68,8 +98,9 @@ Beta 11 is what the owner's PC showed with beta 9, each fixed for every app:
 - Under Wine the app patterns fixture passed except what Wine lacks (no network, no icu.dll, no
   memory counters). Proven on Windows by the full gate above.
 - **Bank Hapoalim** ended by `System.exit(1)`: most likely Crashlytics after an uncaught exception
-  (a missing `AndroidCharacter.getMirror`). To be tried again on the owner's PC with beta 11. If a
-  bank then refuses on purpose, it is documented and not worked around.
+  (a missing `AndroidCharacter.getMirror`). Tried on the owner's PC with beta 11: it
+  opens, and then asks to be installed again from the store. That is the bank's own check: documented in
+  APP-COMPATIBILITY.md, not worked around.
 - **First full gate** 51324712682 (d82b518): every beta 11 fix passed on Windows (time zone, a library
   of a library, the covered WebView, services, battery). One check failed and was wrong: java.util.prefs
   belongs in `/.java` (user.home is empty), which no app can write on a device either; the fixture now

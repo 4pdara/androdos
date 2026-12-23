@@ -476,7 +476,7 @@
           <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
 
           <!-- Camera: the user's decision for this app (DeviceAccess in Core; the engine asks on first use) -->
-          <Grid>
+          <Grid Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -521,6 +521,61 @@
                              Checked="DeviceRadio_Checked"
                              AutomationProperties.AutomationId="DetailsCameraDenied"
                              AutomationProperties.Name="{l:Text CameraBlockName}"
+                             AutomationProperties.HelpText="{l:Text DeviceBlockHelp}">
+                  <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+              </WrapPanel>
+            </StackPanel>
+          </Grid>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,0,0,12" />
+
+          <!-- Bluetooth: the user's decision for this app (DeviceAccess in Core; the engine asks on first use) -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconBluetooth}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="BluetoothAccessLabel" Text="{l:Text Bluetooth}" FontWeight="SemiBold" />
+              <TextBlock x:Name="BluetoothAccessCaption" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
+              <WrapPanel x:Name="BluetoothAccessChoices"
+                         Orientation="Horizontal"
+                         Margin="0,8,0,0"
+                         AutomationProperties.Name="{l:Text BluetoothGroupName}"
+                         AutomationProperties.LabeledBy="{Binding ElementName=BluetoothAccessLabel}">
+                <RadioButton x:Name="BluetoothAskRadio"
+                             GroupName="AppBluetoothAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsBluetoothAsk"
+                             AutomationProperties.Name="{l:Text BluetoothAskName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAskHelp}">
+                  <TextBlock Text="{l:Text ChoiceAsk}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="BluetoothAllowedRadio"
+                             GroupName="AppBluetoothAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsBluetoothAllowed"
+                             AutomationProperties.Name="{l:Text BluetoothAllowName}"
+                             AutomationProperties.HelpText="{l:Text DeviceAllowHelp}">
+                  <TextBlock Text="{l:Text ChoiceAllow}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                </RadioButton>
+                <RadioButton x:Name="BluetoothDeniedRadio"
+                             GroupName="AppBluetoothAccess"
+                             Style="{StaticResource FilterChipRadioStyle}"
+                             Margin="0,0,7,4"
+                             Checked="DeviceRadio_Checked"
+                             AutomationProperties.AutomationId="DetailsBluetoothDenied"
+                             AutomationProperties.Name="{l:Text BluetoothBlockName}"
                              AutomationProperties.HelpText="{l:Text DeviceBlockHelp}">
                   <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
@@ -650,6 +705,47 @@
                     ToolTip="{l:Text WindowResetTip}"
                     AutomationProperties.AutomationId="DetailsWindowReset"
                     AutomationProperties.Name="{l:Text WindowResetName}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- What the X of the app's window does (the engine reads it at each closing), and Close while it is in the background -->
+      <Border x:Name="BackgroundCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{l:Text BackgroundTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{l:Text KeepRunning}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <CheckBox x:Name="KeepRunningSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="KeepRunningSwitch_Changed"
+                      Unchecked="KeepRunningSwitch_Changed"
+                      AutomationProperties.AutomationId="DetailsKeepRunning"
+                      AutomationProperties.Name="{l:Text KeepRunning}"
+                      AutomationProperties.HelpText="{l:Text KeepRunningHelp}" />
+          </Grid>
+          <TextBlock x:Name="KeepRunningText"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,6,0,0"
+                     controls:Announcer.Live="Polite" />
+          <Grid x:Name="BackgroundNowRow" Visibility="Collapsed" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <controls:StatusPill Kind="Background" HorizontalAlignment="Left" />
+            <Button x:Name="BackgroundCloseButton"
+                    Grid.Column="1"
+                    Content="{l:Text Close}"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Click="BackgroundClose_Click"
+                    AutomationProperties.AutomationId="DetailsBackgroundClose" />
           </Grid>
         </StackPanel>
       </Border>

@@ -47,7 +47,7 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp, AppWindowMode>? WindowModeRequested;
     /// <summary>The user asked to forget the window size and position kept from earlier runs.</summary>
     public event Action<ManagedApp>? WindowResetRequested;
-    /// <summary>The user decided about the microphone, location or camera for the app.</summary>
+    /// <summary>The user decided about the microphone, location, camera or Bluetooth for the app.</summary>
     public event Action<ManagedApp, AppDevice, DeviceDecision>? DeviceDecisionRequested;
     /// <summary>The user decided about the app's notifications.</summary>
     public event Action<ManagedApp, DeviceDecision>? NotificationDecisionRequested;
@@ -203,6 +203,55 @@ public partial class AppDetailsView : UserControl
         finally { syncing = before; }
     }
 
+    /// <summary>The user chose whether the app keeps running after its window closed.</summary>
+    public event Action<ManagedApp, bool>? KeepRunningRequested;
+    /// <summary>The user ends the app that runs in the background.</summary>
+    public event Action<ManagedApp>? BackgroundCloseRequested;
+
+    /// <param name="keeps">The choice; null when it could not be read, and then nothing can be chosen.</param>
+    /// <param name="able">The installed engine can keep an app in the background.</param>
+    public void BindKeepRunning(bool? keeps, bool able)
+    {
+        var before = syncing;
+        syncing = true;
+        try
+        {
+            KeepRunningSwitch.IsChecked = able && keeps == true;
+            KeepRunningSwitch.IsEnabled = able && keeps is not null;
+            KeepRunningText.Text = !able ? Strings.KeepRunningOldEngine : keeps is null ? Strings.DecisionNotRead
+                : keeps.Value ? Strings.KeepRunningOnText : Strings.KeepRunningOffText;
+        }
+        finally { syncing = before; }
+    }
+
+    public void ShowRunning(bool runs, bool inBackground)
+    {
+        RunningBadge.Visibility = runs ? Visibility.Visible : Visibility.Collapsed;
+        RunningBadge.Kind = inBackground ? StatusPillKind.Background : StatusPillKind.Running;
+        BackgroundNowRow.Visibility = inBackground ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(BackgroundCloseButton, Strings.CloseNamed(currentApp?.DisplayName));
+    }
+
+    private void KeepRunningSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing || currentApp is null) return;
+        var keeps = KeepRunningSwitch.IsChecked == true;
+        KeepRunningText.Text = keeps ? Strings.KeepRunningOnText : Strings.KeepRunningOffText;
+        KeepRunningRequested?.Invoke(currentApp, keeps);
+    }
+
+    private void BackgroundClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is { } app) BackgroundCloseRequested?.Invoke(app);
+    }
+
+    /// <summary>For the smoke run: the switch as it stands on the screen, and whether Close is offered.</summary>
+    public string KeepRunningState => !KeepRunningSwitch.IsVisible ? "" : (KeepRunningSwitch.IsChecked == true ? "on" : "off")
+        + (KeepRunningSwitch.IsEnabled ? "" : ",disabled") + (BackgroundCloseButton.IsVisible ? ",close" : "");
+    public void ToggleKeepRunning() => KeepRunningSwitch.IsChecked = KeepRunningSwitch.IsChecked != true;
+    public FrameworkElement BackgroundCardElement => BackgroundCard;
+    public void BringBackgroundIntoView() => BackgroundCard.BringIntoView();
+
     private static string NotificationExplanation(DeviceDecision decision) => decision switch
     {
         DeviceDecision.Allowed => Strings.NotificationsAllowedText,
@@ -223,7 +272,7 @@ public partial class AppDetailsView : UserControl
     public string NotificationChoicesText => !NotificationAccessChoices.IsVisible ? "" : (NotificationsAskRadio.IsVisible ? "ask/" : "") + "allowed/denied=" +
         (NotificationsAllowedRadio.IsChecked == true ? "allowed" : NotificationsDeniedRadio.IsChecked == true ? "denied" : NotificationsAskRadio.IsChecked == true ? "ask" : "none");
 
-    /// <summary>The three devices: what the app asks for and what the user decided. Without the facts (a file that
+    /// <summary>The four devices: what the app asks for and what the user decided. Without the facts (a file that
     /// cannot be read) nothing can be chosen.</summary>
     public void BindDevices(IReadOnlySet<AppDevice>? requested, IReadOnlyDictionary<AppDevice, DeviceDecision>? decisions)
     {
@@ -260,7 +309,8 @@ public partial class AppDetailsView : UserControl
     {
         AppDevice.Microphone => (MicrophoneAskRadio, MicrophoneAllowedRadio, MicrophoneDeniedRadio, MicrophoneAccessChoices, MicrophoneAccessCaption),
         AppDevice.Location => (LocationAskRadio, LocationAllowedRadio, LocationDeniedRadio, LocationAccessChoices, LocationAccessCaption),
-        _ => (CameraAskRadio, CameraAllowedRadio, CameraDeniedRadio, CameraAccessChoices, CameraAccessCaption)
+        AppDevice.Camera => (CameraAskRadio, CameraAllowedRadio, CameraDeniedRadio, CameraAccessChoices, CameraAccessCaption),
+        _ => (BluetoothAskRadio, BluetoothAllowedRadio, BluetoothDeniedRadio, BluetoothAccessChoices, BluetoothAccessCaption)
     };
 
     private void DeviceRadio_Checked(object sender, RoutedEventArgs e)

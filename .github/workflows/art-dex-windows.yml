@@ -145,6 +145,8 @@ jobs:
           python3 scripts/camera-fixture.py --fixture recorder --output artifacts/windows-resource-apk/recorder
       - name: Build and officially sign the location fixture (precise and approximate location)
         run: python3 scripts/location-fixture.py --output artifacts/windows-resource-apk/location
+      - name: Build and officially sign the Bluetooth fixture (an app for Android 15, and one for Android 11)
+        run: python3 scripts/bluetooth-fixture.py --output artifacts/windows-resource-apk/bluetooth
       - name: Build the old app fixture and sign it with a JAR (v1) signature alone (target API 22, and API 30 to be refused)
         run: python3 scripts/old-app-fixture.py --output artifacts/windows-resource-apk/old
       - name: Build and officially sign the native activity fixture (an app written wholly in native code, with the NDK's native_app_glue)
@@ -190,6 +192,9 @@ jobs:
             artifacts/windows-resource-apk/location/report.json
             artifacts/windows-resource-apk/location/*.log
             artifacts/windows-resource-apk/location/*.apk
+            artifacts/windows-resource-apk/bluetooth/report.json
+            artifacts/windows-resource-apk/bluetooth/*.log
+            artifacts/windows-resource-apk/bluetooth/*.apk
             artifacts/windows-resource-apk/old/report.json
             artifacts/windows-resource-apk/old/*.log
             artifacts/windows-resource-apk/old/*.apk
@@ -1198,6 +1203,23 @@ jobs:
       - name: Give the PC's location to a run-app app, as the user decided (location gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/location-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-location-results
+      # Bluetooth gate (art/framework/BLUETOOTH-HOST.md): the Bluetooth fixture
+      # with the engine's simulated device: found, connected, read, written,
+      # paired after Yes; closed when the user takes it back or a command is not
+      # one; nothing after No or without a radio; turned on when off; an app for
+      # Android 11; then once with Windows' own Bluetooth, whatever the runner
+      # has. Runs even if an earlier gate failed.
+      - name: Give the PC's Bluetooth to a run-app app, as the user decided (Bluetooth gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'bluetooth'))
+        run: python scripts/bluetooth-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-bluetooth-results
+      - name: Upload what the Bluetooth gate saw now, not when the job ends
+        if: failure() && inputs.app_probe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: early-bluetooth-${{ matrix.os }}
+          path: artifacts/windows-bluetooth-results
+          if-no-files-found: ignore
+          retention-days: 7
       # Old app gate (art/framework/SPLIT-APK.md "JAR signatures"): an app for
       # API 22 with a JAR (v1) signature alone, accepted by the manager's own
       # verifier (AndroDos.Cli) and run by run-app, as one APK and as a set;
@@ -1316,6 +1338,7 @@ jobs:
             artifacts/windows-camera-results
             artifacts/windows-recording-results
             artifacts/windows-location-results
+            artifacts/windows-bluetooth-results
             artifacts/windows-old-app-results
             artifacts/windows-native-activity-results
             artifacts/windows-microg-results

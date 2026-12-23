@@ -71,11 +71,7 @@ public partial class MainWindow
     private async Task InstallUpdateAsync()
     {
         if (updateBusy || updateOffer is not { } offer) return;
-        if (AppsAreRunning())
-        {
-            AppMessageDialog.ShowInfo(this, Strings.UpdateAppsOpen, Strings.UpdateAppsOpenText);
-            return;
-        }
+        if (!await CloseAppsForUpdateAsync()) return;
         if (!AppMessageDialog.Confirm(this, Strings.UpdateTo(Product.Display(offer.Version)),
                 Strings.UpdateConfirmText(Services.FormatHelper.FormatBytes(offer.Bytes)),
                 Strings.DownloadAndUpdate, Strings.NotNow)) return;
