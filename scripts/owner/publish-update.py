@@ -133,6 +133,51 @@ def clean(offered, endpoint=None):
         print('Removed from the update server:', name)
 
 
+def github_key(folder):
+    """The key from the environment's secret, as a file only this user reads."""
+    key = Path(folder) / 'key.pem'
+    key.touch(mode=0o600)
+    key.write_text(os.environ['UPDATE_SIGNING_KEY'].replace('\r', '').strip() + '\n', encoding='ascii')
+    return key
+
+
+def product_keys():
+    return re.search(r'ProductKeys = \[([^\]]*)\]', (ROOT / 'src/AndroDos.Core/Updates.cs').read_text(encoding='utf-8')).group(1)
+
+
+def check(endpoint=None):
+    """The secrets of the environment update-signing: each is there and does its work. Offers nothing and prints no value."""
+    problems = ['%s is missing' % n for n in ('UPDATE_SIGNING_KEY', 'R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY')
+                if not os.environ.get(n, '').strip()]
+    with tempfile.TemporaryDirectory() as folder:
+        if os.environ.get('UPDATE_SIGNING_KEY', '').strip():
+            try:
+                key = github_key(folder)
+                public = public_key(key)
+                require('"%s"' % public in product_keys(), 'UPDATE_SIGNING_KEY is a key, but not the one the manager accepts')
+                require(verify(sign(b'a check, not an update', key), public), 'the signature does not hold')
+                print('UPDATE_SIGNING_KEY: the key the manager accepts, and it signs')
+            except (subprocess.CalledProcessError, UnicodeEncodeError):
+                problems.append('UPDATE_SIGNING_KEY is not a private key as in the file (with its BEGIN and END lines)')
+            except SystemExit as problem:
+                problems.append(str(problem))
+        if not any('R2_' in p for p in problems):
+            name, text = 'updates/signing-check.txt', Path(folder) / 'check.txt'
+            text.write_text('written and removed by the check of the secrets', encoding='utf-8')
+            try:
+                put(name, text, 'text/plain', endpoint)
+                listed = '<Key>%s</Key>' % name in r2('?list-type=2&prefix=updates%2F', endpoint=endpoint)
+                r2('/' + name, '--request', 'DELETE', endpoint=endpoint)
+                require(listed and '<Key>%s</Key>' % name not in r2('?list-type=2&prefix=updates%2F', endpoint=endpoint), 'R2 does not list or remove a file')
+                print('R2: a small file was stored, listed and removed')
+            except SystemExit as problem:
+                problems.append(str(problem))
+    for problem in problems:
+        print('::error::' + problem)
+    require(not problems, '%d problem(s)' % len(problems))
+    print('ALL FOUR SECRETS WORK')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--tag')
@@ -140,7 +185,10 @@ def main():
     p.add_argument('--key', default=str(Path.home() / 'androdos-update-signing-key.pem'))
     p.add_argument('--token-file', default=str(Path.home() / 'androdos-report-admin-token.txt'))
     p.add_argument('--wrangler', default=r'C:\dev\tools\wrangler\node_modules\.bin\wrangler.cmd')
+    p.add_argument('--check', action='store_true', help='only check the secrets of the GitHub environment')
     a = p.parse_args()
+    if a.check:
+        return check()
     workflow = (ROOT / '.github/workflows/release-alpha.yml').read_text(encoding='utf-8')
     if a.github:
         if not os.environ.get('UPDATE_SIGNING_KEY', '').strip():
@@ -154,15 +202,13 @@ def main():
     pin = re.search(r'DESKTOP_SETUP_SHA256: ([0-9a-f]{64})', workflow)
     require(re.search(r'TAG: %s\s' % re.escape(a.tag), workflow) and 'DESKTOP_SETUP: ' + name in workflow and pin,
             'release-alpha.yml does not pin %s; update this checkout of main first' % a.tag)
-    accepted = re.search(r'ProductKeys = \[([^\]]*)\]', (ROOT / 'src/AndroDos.Core/Updates.cs').read_text(encoding='utf-8')).group(1)
+    accepted = product_keys()
     notes, english, french = ((ROOT / 'docs/update-notes' / ('%s.%s.txt' % (version, language))).read_text(encoding='utf-8').strip()
                               for language in ('he', 'en', 'fr'))
     require(max(map(len, (notes, english, french))) <= 4000, 'the notes are longer than the manager accepts')
     with tempfile.TemporaryDirectory() as folder:
         if a.github:
-            a.key = Path(folder) / 'key.pem'
-            a.key.touch(mode=0o600)
-            a.key.write_text(os.environ['UPDATE_SIGNING_KEY'].replace('\r', '').strip() + '\n', encoding='ascii')
+            a.key = github_key(folder)
         else:
             token = Path(a.token_file).read_text(encoding='utf-8-sig').strip()
         key = public_key(a.key)
