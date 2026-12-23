@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Whether the Windows user lets this app use the PC's microphone, location or
- * camera (art/framework/DEVICE-ACCESS.md). The engine keeps the answer and
+ * Whether the Windows user lets this app use the PC's microphone, location,
+ * camera or Bluetooth (art/framework/DEVICE-ACCESS.md). The engine keeps the answer and
  * asks the question in its own dialog (engine/src/device_access.cpp); what is
  * answered here only decides what the app is told. Each device's broker in
  * the engine checks the decision itself before it opens the device.
@@ -19,6 +19,7 @@ final class HostDeviceAccess {
     static final String MICROPHONE = "microphone";
     static final String LOCATION = "location";
     static final String CAMERA = "camera";
+    static final String BLUETOOTH = "bluetooth";
 
     static final String ALLOWED = "allowed";
     static final String DENIED = "denied";
@@ -53,6 +54,9 @@ final class HostDeviceAccess {
             case Manifest.permission.ACCESS_FINE_LOCATION:
             case Manifest.permission.ACCESS_COARSE_LOCATION: return LOCATION;
             case Manifest.permission.CAMERA: return CAMERA;
+            case Manifest.permission.BLUETOOTH_SCAN:
+            case Manifest.permission.BLUETOOTH_CONNECT:
+            case Manifest.permission.BLUETOOTH_ADVERTISE: return BLUETOOTH;
             default: return null;
         }
     }
@@ -67,7 +71,8 @@ final class HostDeviceAccess {
     /**
      * The user's decision now: ALLOWED, DENIED, UNASKED, or FAILED without the
      * engine. Never waits for the user: while a question or a Save dialog
-     * occupies the engine, the last answer holds.
+     * occupies the engine, the last answer holds. About Bluetooth nobody is
+     * asked on a PC that has none.
      */
     static String check(String device) {
         Known last;
@@ -81,6 +86,9 @@ final class HostDeviceAccess {
         if (answer == null) {
             return last == null ? UNASKED : last.answer;
         }
+        if (UNASKED.equals(answer) && BLUETOOTH.equals(device) && HostBluetooth.absent()) {
+            answer = DENIED;
+        }
         return keep(device, answer);
     }
 
@@ -91,6 +99,9 @@ final class HostDeviceAccess {
     static String ask(String device) {
         if (!HostDesktop.available()) {
             return FAILED;
+        }
+        if (BLUETOOTH.equals(device) && !HostBluetooth.present()) {
+            return DENIED;
         }
         String answer = HostDesktop.ask("device " + device + " ask");
         synchronized (known) {

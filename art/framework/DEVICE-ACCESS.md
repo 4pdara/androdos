@@ -1,6 +1,7 @@
-# Microphone, location and camera of the PC (beta 7 and 8)
+# Microphone, location, camera and Bluetooth of the PC
 
-Contract between the parts, written before them (22 December 2026). Nothing here
+Contract between the parts, written before them (22 December 2026; Bluetooth
+added on 23 December with [BLUETOOTH-HOST.md](BLUETOOTH-HOST.md)). Nothing here
 has run yet; each part records its own Windows evidence below when it has.
 
 **Rules.** An app gets a device only after the Windows user said yes for that app
@@ -9,7 +10,7 @@ be shown. The AppContainer gets no device capability: the engine's own process,
 outside it, opens the device and hands the app only samples, positions or
 pictures. Every byte from the app is untrusted input to that process. Nothing is
 sent anywhere by AndroDos and nothing is written to a file or a log (counts and
-states only: no position, no sound, no picture). A device is open only while the
+states only: no position, no sound, no picture, no name or address of a device). A device is open only while the
 app uses it, and closes with the app.
 
 **The decision** (`engine/src/device_access.h`). Kept by the engine in
@@ -17,16 +18,18 @@ app uses it, and closes with the app.
 `<device>=allowed|denied` line each; no line means the user was not asked. Each
 device's broker calls `allowed()` before it opens the device and again whenever
 the app starts using it, and while it is open (the microphone and the camera once a
-second, the location before every position), so a decision taken back in the manager
+second, Bluetooth too, the location before every position), so a decision taken back in the manager
 closes the device within about a second. The manager shows and changes the same file.
 
 **The app's side.** One request line on the desktop pipe (`desktop_request.cpp`):
-`device <microphone|location|camera> check|ask` -> `allowed | denied | unasked |
+`device <microphone|location|camera|bluetooth> check|ask` -> `allowed | denied | unasked |
 failed`. `HostDeviceAccess.java` wraps it (`check(device)`, `ask(device)`).
 `HostPermissions` answers RECORD_AUDIO, ACCESS_FINE_LOCATION,
-ACCESS_COARSE_LOCATION and CAMERA from it, only for an app that requests them in
+ACCESS_COARSE_LOCATION, CAMERA, BLUETOOTH_SCAN, BLUETOOTH_CONNECT and
+BLUETOOTH_ADVERTISE from it, only for an app that requests them in
 its manifest; `HostPermissionRequest` asks. An app for API 22 or older has no
-run-time request: the user is asked when it first uses the device.
+run-time request: the user is asked when it first uses the device. The same holds
+for Bluetooth in an app for API 30 or older.
 
 **The parts.** Each device has its own files, its own broker class in the engine
 (like FilePickBroker: own pipes or shared memory, own `ANDRODOS_<DEVICE>`
@@ -48,12 +51,13 @@ file is the app's own, where the app writes it.
 | Microphone | `microphone.cpp` | WASAPI capture |
 | Location ([LOCATION-HOST.md](LOCATION-HOST.md)) | `location.cpp` | Windows.Devices.Geolocation |
 | Camera | `camera.cpp` | Media Foundation |
+| Bluetooth ([BLUETOOTH-HOST.md](BLUETOOTH-HOST.md)) | `bluetooth.cpp` | Windows.Devices.Bluetooth |
 
 ## The decision and the question, as built
 
-- **File.** `microphone=...`, `location=...`, `camera=...` in this order, LF
+- **File.** `microphone=...`, `location=...`, `camera=...`, `bluetooth=...` in this order, LF
   only, at most 256 bytes. Anything else in the file decides nothing (all
-  unasked); a file that cannot be read denies. The text is parsed and written in
+  unasked), so an engine from before Bluetooth asks about everything again; a file that cannot be read denies. The text is parsed and written in
   `device_decisions.cpp`, which builds and is tested without Windows
   (`engine/tests/desktop_tests.cpp`); `DeviceAccess.cs` is the manager's copy.
   Both open the file exclusively and wait up to half a second for each other.
@@ -87,7 +91,7 @@ file is the app's own, where the app writes it.
   No it is ignored, and the broker refuses in any case.
 - **Manager.** The app's details have a row for each device: ask, allow, block,
   open to choice only for a device the app requests. `AndroDos.Cli device ID
-  [microphone|location|camera allowed|denied|ask]` does the same.
+  [microphone|location|camera|bluetooth allowed|denied|ask]` does the same.
 
 ## Off the screen
 
@@ -102,6 +106,8 @@ app, or every window of the app is in the taskbar):
   left (a call, a recording, navigation). Once such a use ends, or if there was
   none, a new one is refused until the app is on the screen again. The microphone has
   three seconds of grace, for an app that closes and opens it between two parts.
+- Bluetooth goes on as the user allowed it: a watch or a sensor that sends while its
+  app is off the screen is what the background is for, and Android lets an app do so.
 
 Since Android 9 an app that is not visible loses the camera and the microphone,
 unless it runs a foreground service of that type. Here such a service changes

@@ -131,7 +131,7 @@ public sealed class AppPaths
     /// (DATA_ROOT\{app id}\window-placement.txt, written outside the app's AppContainer; see engine/src/sandbox.cpp).
     /// Deleting it returns the app to its mode's size.</summary>
     public string WindowPlacement(ManagedApp app) => Path.Combine(Data(app), "window-placement.txt");
-    /// <summary>The user's decisions about the microphone, location and camera (<see cref="Core.DeviceAccess"/>).</summary>
+    /// <summary>The user's decisions about the microphone, location, camera and Bluetooth (<see cref="Core.DeviceAccess"/>).</summary>
     public string DeviceAccess(ManagedApp app) => Path.Combine(Data(app), "device-access.txt");
     /// <summary>The user's decision about the app's notifications (<see cref="AppNotifications"/>).</summary>
     public string Notifications(ManagedApp app) => Path.Combine(Data(app), "notifications.txt");

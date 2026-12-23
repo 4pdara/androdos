@@ -24,7 +24,7 @@ try
         arguments.RemoveRange(dpiIndex, 2);
     }
     if (arguments.Count == 0) throw new ArgumentException(
-        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | notifications ID [allowed|denied|ask] | background ID [on|off|open|close] | device ID [microphone|location|camera allowed|denied|ask] | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
+        "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | notifications ID [allowed|denied|ask] | background ID [on|off|open|close] | device ID [microphone|location|camera|bluetooth allowed|denied|ask] | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
         "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64, or arm64-v8a where the configured engine translates it; he, en, fr) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
         "window sets the app's window mode (auto: phone, on its side for landscape-locked apps, regular for tablet-only apps; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
@@ -86,7 +86,7 @@ try
             }
             break;
         case "device":
-            // The user's decisions about the PC's microphone, location and camera for an app (docs: DEVICE-ACCESS.md).
+            // The user's decisions about the PC's microphone, location, camera and Bluetooth for an app (docs: DEVICE-ACCESS.md).
             var owner = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");
             if (arguments.Count > 2)
                 DeviceAccess.Set(library.Paths, owner, DeviceAccess.Parse(Arg(2)), Arg(3).ToLowerInvariant() switch

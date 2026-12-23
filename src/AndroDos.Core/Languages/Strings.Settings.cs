@@ -88,7 +88,7 @@ public static partial class Strings
         "A connection to the internet for apps that ask for it in their manifest.",
         "Connexion à Internet pour les applications qui la demandent dans leur manifeste.");
     public static string DefaultNetworkName => T("הרשאת ברירת מחדל לרשת", "Default permission: network", "Autorisation par défaut : réseau");
-    public static string DevicesTitle => T("מיקרופון, מיקום ומצלמה", "Microphone, location and camera", "Micro, position et caméra");
+    public static string DevicesTitle => T("מיקרופון, מיקום, מצלמה ו־Bluetooth", "Microphone, location, camera and Bluetooth", "Micro, position, caméra et Bluetooth");
     public static string DevicesText => T(
         "חסומים לכל אפליקציה עד שתאשרו: AndroDos שואל בפעם הראשונה שהאפליקציה מבקשת. משנים את ההחלטה בפרטי האפליקציה.",
         "Blocked for every app until you agree: AndroDos asks the first time the app wants one. You can change the decision in the app’s details.",

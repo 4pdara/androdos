@@ -3,7 +3,7 @@ using System.Text;
 namespace AndroDos.Core;
 
 /// <summary>What an app may use of this PC only when its user says so (art/framework/DEVICE-ACCESS.md).</summary>
-public enum AppDevice { Microphone, Location, Camera }
+public enum AppDevice { Microphone, Location, Camera, Bluetooth }
 
 /// <summary>The user's decision about a device for one app. Unasked: the engine asks when the app first wants it.</summary>
 public enum DeviceDecision { Unasked, Allowed, Denied }
@@ -16,17 +16,20 @@ public enum DeviceDecision { Unasked, Allowed, Denied }
 public static class DeviceAccess
 {
     private const int MaxFile = 256;
-    private static readonly string[] Names = ["microphone", "location", "camera"];
+    private static readonly string[] Names = ["microphone", "location", "camera", "bluetooth"];
     private static readonly string[][] Permissions =
         [["android.permission.RECORD_AUDIO"],
          ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"],
-         ["android.permission.CAMERA"]];
+         ["android.permission.CAMERA"],
+         // Since Android 12, and the two before it.
+         ["android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE",
+          "android.permission.BLUETOOTH", "android.permission.BLUETOOTH_ADMIN"]];
 
-    public static IReadOnlyList<AppDevice> All { get; } = [AppDevice.Microphone, AppDevice.Location, AppDevice.Camera];
+    public static IReadOnlyList<AppDevice> All { get; } = [AppDevice.Microphone, AppDevice.Location, AppDevice.Camera, AppDevice.Bluetooth];
     /// <summary>The engine's name for a device (its file and the CLI).</summary>
     public static string EngineName(AppDevice device) => Names[(int)device];
     public static AppDevice Parse(string name) => Array.IndexOf(Names, name.ToLowerInvariant()) is var at and >= 0 ? (AppDevice)at
-        : throw new ArgumentException("A device is microphone, location or camera.");
+        : throw new ArgumentException("A device is microphone, location, camera or bluetooth.");
 
     /// <summary>The devices an app can ask for: those its manifest requests.</summary>
     public static IReadOnlySet<AppDevice> Requested(IEnumerable<string> permissions)
@@ -35,7 +38,7 @@ public static class DeviceAccess
         return All.Where(x => Permissions[(int)x].Any(requested.Contains)).ToHashSet();
     }
 
-    /// <summary>All three decisions. A file that is not as the engine writes it counts as no decision, as in the engine.</summary>
+    /// <summary>All four decisions. A file that is not as the engine writes it counts as no decision, as in the engine.</summary>
     public static IReadOnlyDictionary<AppDevice, DeviceDecision> Read(AppPaths paths, ManagedApp app)
     {
         if (!File.Exists(paths.DeviceAccess(app))) return Decisions("");

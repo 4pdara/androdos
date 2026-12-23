@@ -147,13 +147,26 @@ jboolean log_loggable(JNIEnv* env,jclass,jstring tag,jint level) {
     const auto result=__android_log_is_loggable(level,text,ANDROID_LOG_INFO);
     env->ReleaseStringUTFChars(tag,text);return result ? JNI_TRUE : JNI_FALSE;
 }
+// A Bluetooth address (AA:BB:CC:DD:EE:FF) does not reach the log: the
+// Framework itself prints a device's when an app connects to it.
+std::string without_address(const char* text) {
+    std::string result(text);
+    const auto digit=[](char c){return (c>='0' && c<='9') || (c>='a' && c<='f') || (c>='A' && c<='F');};
+    for(size_t at=result.find(':');at!=std::string::npos;at=result.find(':',at+1)) {
+        if(at<2 || result.size()-at<15)continue;
+        bool address=true;
+        for(size_t i=0;address && i<17;++i)address=i%3==2 ? result[at-2+i]==':' : digit(result[at-2+i]);
+        if(address)result.replace(at-2,17,"(address)");
+    }
+    return result;
+}
 jint log_print(JNIEnv* env,jclass,jint buffer,jint priority,jstring tag,jstring message) {
     if(!message){fail(env,"java/lang/NullPointerException","println needs a message");return -1;}
     if(buffer<0 || buffer>=LOG_ID_MAX){fail(env,"java/lang/IllegalArgumentException","invalid log buffer");return -1;}
     const char* label=tag ? env->GetStringUTFChars(tag,nullptr) : nullptr;
     if(tag && !label)return -1;
     const char* text=env->GetStringUTFChars(message,nullptr);
-    const auto result=text ? __android_log_buf_write(buffer,priority,label,text) : -1;
+    const auto result=text ? __android_log_buf_write(buffer,priority,label,without_address(text).c_str()) : -1;
     if(text)env->ReleaseStringUTFChars(message,text);
     if(label)env->ReleaseStringUTFChars(tag,label);return result;
 }

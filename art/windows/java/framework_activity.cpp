@@ -54,6 +54,7 @@ bool AndroDosRegisterHostKeystore(JNIEnv*);
 bool AndroDosRegisterHostWindowsFiles(JNIEnv*);
 bool AndroDosRegisterHostDesktop(JNIEnv*);
 bool AndroDosRegisterHostLocation(JNIEnv*);
+bool AndroDosRegisterHostBluetooth(JNIEnv*);
 bool AndroDosRegisterHostNetwork(JNIEnv*);
 bool AndroDosRegisterHostRemote(JNIEnv*);
 
@@ -80,6 +81,7 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     if(!AndroDosRegisterHostWindowsFiles(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostDesktop(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostLocation(env)){failed(env,__LINE__);return false;}
+    if(!AndroDosRegisterHostBluetooth(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostNetwork(env)){failed(env,__LINE__);return false;}
     // Binder with other processes, through the engine's hub (framework_parcel.cpp).
     if(!AndroDosRegisterHostRemote(env)){failed(env,__LINE__);return false;}

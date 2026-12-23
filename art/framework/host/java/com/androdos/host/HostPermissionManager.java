@@ -9,6 +9,7 @@ import android.content.pm.PermissionGroupInfo;
 import android.content.pm.PermissionInfo;
 import android.content.pm.permission.SplitPermissionInfoParcelable;
 import android.os.Binder;
+import android.os.Build;
 import android.os.IBinder;
 import android.permission.IPermissionManager;
 
@@ -22,14 +23,17 @@ import java.util.Objects;
  * Host side of {@code IPermissionManager} ({@code permissionmgr}). The original
  * {@code PackageParser} asks it for split permissions (permissions a platform
  * release split out of older ones, granted to apps targeting earlier SDKs).
- * Of the platform's list (data/etc/platform.xml) only the two entries about
- * permissions {@link HostPermissions} grants are given: an app that requests
- * precise location or writing the storage requests the lesser one with it.
+ * Of the platform's list (data/etc/platform.xml) only the entries about
+ * permissions {@link HostPermissions} can grant are given: an app that requests
+ * precise location or writing the storage requests the lesser one with it, and
+ * one from before Android 12 that requests Bluetooth the three new ones.
  */
 final class HostPermissionManager extends IPermissionManager.Default {
     static final String DESCRIPTOR = "android.permission.IPermissionManager";
     /** The parser's targetSdk of an entry without one (VMRuntime.SDK_VERSION_CUR_DEVELOPMENT + 1). */
     private static final int EVERY_TARGET = 10001;
+    private static final List<String> BLUETOOTH = Arrays.asList(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_ADVERTISE);
     private final Binder binder = new Binder(DESCRIPTOR);
 
     HostPermissionManager() {
@@ -48,7 +52,9 @@ final class HostPermissionManager extends IPermissionManager.Default {
                 new SplitPermissionInfoParcelable(Manifest.permission.ACCESS_FINE_LOCATION,
                         Collections.singletonList(Manifest.permission.ACCESS_COARSE_LOCATION), EVERY_TARGET),
                 new SplitPermissionInfoParcelable(Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                        Collections.singletonList(Manifest.permission.READ_EXTERNAL_STORAGE), EVERY_TARGET));
+                        Collections.singletonList(Manifest.permission.READ_EXTERNAL_STORAGE), EVERY_TARGET),
+                new SplitPermissionInfoParcelable(Manifest.permission.BLUETOOTH, BLUETOOTH, Build.VERSION_CODES.S),
+                new SplitPermissionInfoParcelable(Manifest.permission.BLUETOOTH_ADMIN, BLUETOOTH, Build.VERSION_CODES.S));
     }
 
     @Override
