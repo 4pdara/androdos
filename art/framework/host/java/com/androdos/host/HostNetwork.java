@@ -112,6 +112,8 @@ final class HostNetwork {
     private static final Object LOCK = new Object();
     private static final List<Listener> listeners = new ArrayList<>();
     private static State state;
+    private static Thread watch;
+    private static volatile boolean stopped;
 
     private HostNetwork() {}
 
@@ -125,7 +127,10 @@ final class HostNetwork {
             if (state == null) {
                 state = ask();
                 HostLog.record("network " + (state.connected() ? "connected" : "none") + " state=" + state.flags);
-                Thread watch = new Thread(new Runnable() {
+                if (stopped) {
+                    return state;
+                }
+                watch = new Thread(new Runnable() {
                     @Override
                     public void run() {
                         watch();
@@ -145,9 +150,30 @@ final class HostNetwork {
     }
 
     private static void watch() {
-        while (true) {
+        while (!stopped) {
             await(ASK_MILLIS);
-            check();
+            if (!stopped) {
+                check();
+            }
+        }
+    }
+
+    /** Before the runtime is destroyed: a thread that returned from {@link #await} later would find it gone. */
+    static void stop() {
+        Thread running;
+        synchronized (LOCK) {
+            stopped = true;
+            running = watch;
+        }
+        if (running == null) {
+            return;
+        }
+        wake();
+        running.interrupt();
+        try {
+            running.join(5000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -217,4 +243,6 @@ final class HostNetwork {
     private static native int read(byte[][] gateways, byte[][] servers);
 
     private static native void await(int millis);
+
+    private static native void wake();
 }

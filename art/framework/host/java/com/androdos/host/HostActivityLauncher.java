@@ -1712,6 +1712,7 @@ public final class HostActivityLauncher {
     public static List<String> shutdownThreads() throws InterruptedException {
         List<String> left = new ArrayList<>();
         Thread self = Thread.currentThread();
+        HostNetwork.stop();
         for (Thread t : Thread.getAllStackTraces().keySet()) {
             if (t != self && t instanceof android.os.HandlerThread) {
                 ((android.os.HandlerThread) t).quitSafely();
