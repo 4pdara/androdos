@@ -2,12 +2,9 @@
 
 ## 23 December 2026: state of the runs (beta 8 and beta 9)
 
-- **Beta 8 is commit 5d7ecf3** (the branch went on to beta 9 after it). Its full gate 51234057699
-  is green on both hosts, the MediaPlayer reports included: the first of the three full green runs in
-  a row for the video goal. On main since 4e7c9fd (same tree). Engine installer with 40 minutes of
-  stability: 51252365488, green on both hosts. Desktop run on main with that Setup: 51262130362
-  (running). Then: identity screenshots, release pins, a docs-only commit, publish (the owner
-  approved publishing every version that passes).
+- **Beta 8 is published** (run 51264202224, v0.2.0-beta.8, the assets match the pins); next section
+  but one. Its full gate 51234057699 is the first of the three full green runs in a row for the
+  video goal.
 - Gate 51215869231 (739ddc4) failed on both hosts in one step only, the Framework probe; the
   MediaPlayer, recording, speech, system apps, regression and reported apps were green. Cause: the
   test app's own network check waits two seconds when there is no network, and outlived the runtime
@@ -43,14 +40,22 @@ and runs, checked whole at each start; design, requirements and tests: engine/SH
   log before optimizing further.
 - Apps get one more capability (AndroDos' own, read access to that copy). The proof has
   `runtime_shared`.
-- **Not yet run on Windows.** Written and built with MinGW; run under wine with a stand-in for
-  AppContainer and without ACLs: an app alone, with system processes, two apps at once, an update
-  while an app ran, a copy that could not be started. Everything about ACLs and the capability is
-  proven only by the new ctest `shared-runtime` and the Framework gate on Windows. Look at both
-  before a release.
+- On Windows: the ctest `shared-runtime`, the Framework gate and every app gate passed on both hosts
+  in run 51251449856. Before that, under wine with a stand-in for AppContainer and without ACLs: an app alone, with system processes, two apps at once, an update
+  while an app ran, a copy that could not be started.
 - The first start after an update makes the copy and is slower than the ones after it.
+## 23 December 2026: beta 8 as it ships
 
-## 23 December 2026: beta 7 is published, beta 8 is being tested
+- Commit 5d7ecf3, on main since 4e7c9fd. Full gate 51234057699, engine installer with 40 minutes
+  51252365488 (docs/STABILITY.md), desktop run on main 51262130362 with the Setup
+  `07a61396…`: all green on windows-2022 and windows-2025.
+- Identity, from the files themselves and the pictures: the icon of Setup, program, window and
+  uninstall entry; name AndroDos; version 0.2.0-beta.8 (file 0.2.0.8); publisher AndroDos.
+- Seen only on the owner's PC so far, so not proven for beta 8: Telegram, WhatsApp, YouTube,
+  Gmail, Block Blast.
+- The in-app update is not offered: that needs the owner's key and a word of its own.
+
+## 23 December 2026: beta 7 is published
 
 **Beta 7**: published with the owner's word (run 51195538450, tag v0.2.0-beta.7 on 3a0ba85).
 Gate 51144452926, installer with 40 minutes of stability 51167882851, desktop 51181164327.
