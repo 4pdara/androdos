@@ -832,9 +832,10 @@ jobs:
   # (docs/ARM-TRANSLATION.md): each opened and used beyond its first screen.
   app-arm64:
     needs: [build, resource-apk, angle]
-    if: github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '')
     uses: ./.github/workflows/app-matrix-windows.yml
     with:
+      build_run: ${{ inputs.diagnose_build }}
       kind: arm64
       shards: '[0]'
   app-arm64-all:

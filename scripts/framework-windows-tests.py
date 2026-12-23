@@ -797,9 +797,9 @@ def stage_system_bionic(system,bionic):
                        'google_comparison':{k:comparison.get(k) for k in ('passed','interface','suite','rewrite_coverage')} if name!='ld-android.so' else 'AndroDos loader glue'})
     return staged+stage_arm64(system,bionic/'arm64',sandbox)
 
-def stage_arm64(system,build):
+def stage_arm64(system,build,sandbox):
     """What an app whose native code is arm64-v8a only needs (docs/ARM-TRANSLATION.md),
-    from `bionic`/arm64: the same bionic libraries built for arm64 (libm.so there,
+    from `bionic`/arm64 (`sandbox`: the engine's source, which must pin the same hashes): the same bionic libraries built for arm64 (libm.so there,
     libz.so in libz, the others in libc), in /system/lib64/arm64, and the
     translator AndroDosArm.dll (scripts/arm64-translator-build.py, in translator)
     beside the runtime's own libraries."""

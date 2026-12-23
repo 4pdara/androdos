@@ -357,6 +357,16 @@ void SharedRuntime::use(const fs::path& copy, const RuntimeCopyPlan& plan) {
         } else throw std::runtime_error("a damaged record");
     }
     folder_ = copy / kFiles;
+    {
+        // The names first: what was added is told as that, not by the ACL it happens to have.
+        std::vector<std::string> named;
+        std::vector<std::pair<std::string, uint64_t>> files;
+        walk(folder_, "", named, files);
+        if (std::set<std::string>(named.begin(), named.end()) != folders) throw std::runtime_error("other folders in the copy");
+        if (files.size() != rows.size() || std::any_of(files.begin(), files.end(), [&](const auto& file) { return !rows.count(file.first); }))
+            throw std::runtime_error("a file is missing or was added");
+    }
+    // Then all of it again, held open.
     std::vector<std::string> directories;
     const auto found = hold(plan.user, directories);
     if (std::set<std::string>(directories.begin(), directories.end()) != folders) throw std::runtime_error("other folders in the copy");
