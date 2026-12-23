@@ -73,6 +73,7 @@ public partial class StatusPill : UserControl
             StatusPillKind.Partial => ("StatusPartialBgBrush", "StatusPartialBorderBrush", "StatusPartialFgBrush", Strings.StatusPartial),
             StatusPillKind.Broken => ("StatusBrokenBgBrush", "StatusBrokenBorderBrush", "StatusBrokenFgBrush", Strings.StatusBroken),
             StatusPillKind.Running => ("StatusRunningBgBrush", "StatusRunningBorderBrush", "StatusRunningFgBrush", Strings.StatusRunning),
+            StatusPillKind.Background => ("StatusInfoBgBrush", "StatusInfoBorderBrush", "StatusInfoFgBrush", Strings.StatusInBackground),
             StatusPillKind.Info => ("StatusInfoBgBrush", "StatusInfoBorderBrush", "StatusInfoFgBrush", Strings.StatusInfo),
             _ => ("StatusUntestedBgBrush", "StatusUntestedBorderBrush", "StatusUntestedFgBrush", Strings.StatusUntested)
         };
@@ -102,7 +103,7 @@ public partial class StatusPill : UserControl
                 StandardIconPath.Data = TryFindResource("IconStatusBroken") as Geometry;
                 StandardIconPath.Visibility = Visibility.Visible;
                 break;
-            case StatusPillKind.Running:
+            case StatusPillKind.Running or StatusPillKind.Background:
                 FilledIconPath.Visibility = Visibility.Visible;
                 break;
             case StatusPillKind.Info:

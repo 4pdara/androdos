@@ -40,6 +40,19 @@ public static class AppBackground
     /// <summary>The app runs, with a window or without, and is not ending. False for an engine without background work.</summary>
     public static bool IsRunning(AppPaths paths, ManagedApp app) => Use(paths, app, "open", _ => true);
 
+    /// <summary>Whether an engine still holds the app's files, also one whose app is ending (AppRun in engine/src/sandbox.cpp).</summary>
+    public static bool HasEngine(AppPaths paths, ManagedApp app)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            if (!Mutex.TryOpenExisting(@"Local\AndroDos.AppRun." + Hash(paths.Data(app)), out var found)) return false;
+            found.Dispose();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+    }
+
     /// <summary>Opens the running app's window. False when it does not run.</summary>
     public static bool Open(AppPaths paths, ManagedApp app)
     {
@@ -53,11 +66,13 @@ public static class AppBackground
 
     /// <summary>The name of one of the app's events: FNV-1a over the UTF-16 units of its folder's path, with A-Z made
     /// small (engine/src/background_text.cpp, background_event).</summary>
-    public static string EventName(string folder, string what)
+    public static string EventName(string folder, string what) => @"Local\AndroDos.App." + Hash(folder) + "." + what;
+
+    private static string Hash(string folder)
     {
         var hash = 14695981039346656037UL;
         foreach (var c in folder) hash = unchecked((hash ^ (c is >= 'A' and <= 'Z' ? (ulong)(c + 32) : c)) * 1099511628211UL);
-        return @"Local\AndroDos.App." + hash.ToString(System.Globalization.CultureInfo.InvariantCulture) + "." + what;
+        return hash.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static bool Use(AppPaths paths, ManagedApp app, string what, Func<EventWaitHandle, bool> use)
