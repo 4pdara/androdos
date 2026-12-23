@@ -112,7 +112,7 @@ offer another file. It checks at most once a day, sends only its version
 After a release is published (release-alpha.yml), in an up-to-date checkout of
 main on the owner's PC:
 
-    python scripts/owner/publish-update.py --tag v0.2.0-beta.11
+    python scripts/owner/publish-update.py --tag v0.2.0-beta.12
 
 It checks the published Setup against its pin, uploads it, signs the manifest
 with `docs/update-notes/VERSION.he.txt` and reads both back. Tests:

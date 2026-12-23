@@ -1,0 +1,5 @@
+• Les applications peuvent se connecter à des appareils Bluetooth basse consommation (BLE) : montres, capteurs et maison connectée. Chaque application a besoin de votre autorisation. Pas encore essayé avec un véritable appareil
+• Vous pouvez choisir qu’une application continue après la fermeture de sa fenêtre, avec sa propre icône près de l’horloge. Ses notifications et ses rappels continuent d’arriver. Le réglage se trouve dans les détails de l’application
+• Une application en plein écran peut être réduite depuis la barre des tâches, ou depuis une petite barre qui apparaît en haut de l’écran
+• Quand un casque se déconnecte pendant la lecture, le son continue sur le périphérique audio suivant
+• Quand la fenêtre est fermée ou réduite, la caméra est éteinte. La politique de confidentialité a été mise à jour

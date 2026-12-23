@@ -1,0 +1,5 @@
+• Apps can connect to Bluetooth Low Energy (BLE) devices: watches, sensors and smart home. Each app needs your permission. Not yet tried with a real device
+• You can choose that an app goes on running after its window is closed, with its own icon beside the clock. Its notifications and reminders keep coming. The setting is in the app's details
+• A full-screen app can be minimised from the taskbar, or from a small bar that appears at the top edge of the screen
+• When headphones are disconnected during playback, the sound goes on in the next audio device
+• While the window is closed or minimised the camera is off. The privacy policy was updated

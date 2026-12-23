@@ -1,5 +1,23 @@
 # AndroDos — handoff to Codex
 
+## 23 December 2026, evening: beta 12 (engine 0.2.0.11), written, not yet run on Windows
+
+Asked for by the owner on 23 December, written by three agents, joined on the branch; checked on Linux and partly under
+Wine only. Beta 11 is on main at 468fa5b and is released from there.
+
+- **Bluetooth Low Energy** (central): a broker in the engine, fourth decision `bluetooth`, contract
+  `art/framework/BLUETOOTH-HOST.md`; simulated device `ANDRODOS_BLUETOOTH_TEST`; the "Bluetooth gate" step. Classic
+  (RFCOMM) is being written and is not in it. Bluetooth goes on when the app is off the screen.
+- **Apps in the background** (`art/framework/BACKGROUND-HOST.md`): for each app, the X can leave it running behind an icon in the
+  notification area; off by default (`DATA_ROOT\APP_ID\background.txt`). Alarms, jobs and notifications go on while the PC
+  is awake. Waking an app that does not run is a design only. The memory has to be measured before the beta (promised to the owner).
+- **Minimised and hidden are one state** (`HostTask.Place`; WINDOW-HOST.md "Minimising", DEVICE-ACCESS.md "Off the screen"): the app
+  is paused and stopped, the camera is off, the microphone and the location only go on. `moveTaskToBack` minimises. A full-screen
+  window can be minimised and has a bar at the top edge (Ctrl+Alt+Home).
+- **Sound** goes on in the next output device after one is lost (`ANDRODOS_AUDIO_TEST`, MEDIA-HOST.md).
+- **Only a real PC can show**: a radio and pairing, headphones, the icon behind the arrow, Win+M, a screen reader on the icon's menu.
+- Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
+
 ## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts
 
 Beta 10 is offered inside the program since 23 December (the relay serves 0.2.0-beta.10).
