@@ -2,12 +2,16 @@
 // Copyright 2026 AndroDos contributors
 // Windows' own Bluetooth for the broker (art/framework/BLUETOOTH-HOST.md):
 // Windows.Devices.Bluetooth, .Advertisement and .GenericAttributeProfile in
-// the engine's own process. They need no package and no window. The threads
+// the engine's own process. Classic sockets are in bluetooth_rfcomm.cpp, and which
+// headphones play is in bluetooth_audio.cpp. They need no package and no window. The threads
 // are the session's; the broker keeps the multi-threaded apartment (bluetooth.cpp).
 //
 // Nothing here logs a device, a name, an address or a value.
 #include "bluetooth_windows.h"
 #include "bluetooth_ask.h"
+#include "bluetooth_audio.h"
+#include "bluetooth_rfcomm.h"
+#include "bluetooth_sdp.h"
 #include <windows.h>
 #if defined(_MSC_VER)
 #pragma warning(push, 3)
@@ -17,6 +21,7 @@
 #include <winrt/Windows.Devices.Bluetooth.h>
 #include <winrt/Windows.Devices.Bluetooth.Advertisement.h>
 #include <winrt/Windows.Devices.Bluetooth.GenericAttributeProfile.h>
+#include <winrt/Windows.Devices.Bluetooth.Rfcomm.h>
 #include <winrt/Windows.Devices.Enumeration.h>
 #include <winrt/Windows.Devices.Radios.h>
 #include <winrt/Windows.Storage.Streams.h>
@@ -26,6 +31,7 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -44,6 +50,9 @@ namespace streams = winrt::Windows::Storage::Streams;
 using std::chrono::milliseconds;
 using std::chrono::seconds;
 
+// A phone looks for devices for 12.8 seconds.
+constexpr milliseconds kLooking{12800};
+constexpr wchar_t kClassicDevices[] = L"System.Devices.Aep.ProtocolId:=\"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\"";
 constexpr milliseconds kOperation = seconds(35);  // a device has 30 s to answer (ATT)
 
 // What Windows answers; none when it did not in time or stop was requested.
@@ -365,6 +374,39 @@ uint64_t address_of(const winrt::hstring& text) {
     return value <= kMostAddress ? value : 0;
 }
 
+// Classic devices as Windows finds them, for the thread that asks about each.
+// Shared with Windows' handlers, which may still run when the search is over.
+struct Findings {
+    std::mutex lock;
+    std::condition_variable_any changed;
+    std::map<winrt::hstring, enumeration::DeviceInformation> known;
+    std::deque<enumeration::DeviceInformation> fresh;
+    void add(const enumeration::DeviceInformation& device) {
+        const std::lock_guard<std::mutex> hold(lock);
+        if (known.size() > 2000) return;
+        known.insert_or_assign(device.Id(), device);
+        fresh.push_back(device);
+        changed.notify_all();
+    }
+    void update(const enumeration::DeviceInformationUpdate& change) {
+        const std::lock_guard<std::mutex> hold(lock);
+        const auto found = known.find(change.Id());
+        if (found == known.end()) return;
+        const winrt::hstring name = found->second.Name();
+        const bool was_nearby = nearby(found->second);
+        found->second.Update(change);
+        // A stronger or weaker signal alone is no news.
+        if ((found->second.Name() == name && nearby(found->second) == was_nearby) || fresh.size() > 2000) return;
+        fresh.push_back(found->second);
+        changed.notify_all();
+    }
+    // Windows also lists what is paired and far away.
+    static bool nearby(const enumeration::DeviceInformation& device) {
+        const auto yes = [&](const wchar_t* name) { return device.Properties().TryLookup(name).try_as<bool>().value_or(false); };
+        return !device.Pairing().IsPaired() || yes(L"System.Devices.Aep.IsPresent") || yes(L"System.Devices.Aep.IsConnected");
+    }
+};
+
 class WindowsRadio final : public Radio {
 public:
     explicit WindowsRadio(const std::filesystem::path& home) : questions_(home) {}
@@ -436,16 +478,118 @@ public:
     bool pair(std::stop_token stop, const Address& address) override {
         const std::lock_guard<std::mutex> one(asking_);
         try {
-            const auto device = answer(stop, find(address));
-            if (!device || !*device) return false;
-            const auto pairing = device->DeviceInformation().Pairing();
+            enumeration::DeviceInformation device{nullptr};
+            if (address.type != kClassicType) {
+                if (const auto low = answer(stop, find(address)); low && *low) device = (*low).DeviceInformation();
+            }
+            if (!device && (address.type == kClassicType || address.type == kUnknownType)) {
+                if (const auto classic = answer(stop, ble::BluetoothDevice::FromBluetoothAddressAsync(address.value)); classic && *classic) device = (*classic).DeviceInformation();
+            }
+            if (!device) return false;
+            const auto pairing = device.Pairing();
             if (pairing.IsPaired()) return true;
-            const std::wstring name(device->Name());
+            const std::wstring name(device.Name());
             return pairing.CanPair() && questions_.pairing(stop, name) && ceremony(stop, pairing.Custom(), name);
         } catch (const winrt::hresult_error&) {
             return false;
         }
     }
+
+    bool paired(std::stop_token stop, const Address& address) override try {
+        const auto device = answer(stop, ble::BluetoothDevice::FromBluetoothAddressAsync(address.value));
+        return device && *device && (*device).DeviceInformation().Pairing().IsPaired();
+    } catch (const winrt::hresult_error&) {
+        return false;
+    }
+
+    bool look(std::stop_token stop, const std::function<void(ClassicDevice)>& found) override try {
+        const auto findings = std::make_shared<Findings>();
+        const auto watcher = enumeration::DeviceInformation::CreateWatcher(kClassicDevices,
+            {L"System.Devices.Aep.DeviceAddress", L"System.Devices.Aep.SignalStrength", L"System.Devices.Aep.IsPresent", L"System.Devices.Aep.IsConnected"},
+            enumeration::DeviceInformationKind::AssociationEndpoint);
+        const auto added = watcher.Added(winrt::auto_revoke, [findings](const auto&, const enumeration::DeviceInformation& device) {
+            try { findings->add(device); } catch (...) {}
+        });
+        const auto updated = watcher.Updated(winrt::auto_revoke, [findings](const auto&, const enumeration::DeviceInformationUpdate& update) {
+            try { findings->update(update); } catch (...) {}
+        });
+        // Without these two Windows leaves out later changes.
+        const auto removed = watcher.Removed(winrt::auto_revoke, [](const auto&, const auto&) {});
+        const auto completed = watcher.EnumerationCompleted(winrt::auto_revoke, [](const auto&, const auto&) {});
+        watcher.Start();
+        const auto until = std::chrono::steady_clock::now() + kLooking;
+        for (;;) {
+            enumeration::DeviceInformation device{nullptr};
+            {
+                std::unique_lock<std::mutex> hold(findings->lock);
+                if (!findings->changed.wait_until(hold, stop, until, [&] { return !findings->fresh.empty(); }) || stop.stop_requested()) break;
+                device = findings->fresh.front();
+                findings->fresh.pop_front();
+            }
+            if (std::chrono::steady_clock::now() >= until) break;
+            try {
+                ClassicDevice d;
+                if (!Findings::nearby(device)) continue;
+                const auto properties = device.Properties();
+                if (const auto text = properties.TryLookup(L"System.Devices.Aep.DeviceAddress").try_as<winrt::hstring>()) d.address = address_of(*text);
+                if (!d.address) d.address = address_of(device.Id());
+                if (const auto strength = properties.TryLookup(L"System.Devices.Aep.SignalStrength").try_as<int32_t>()) d.rssi = static_cast<int8_t>(std::clamp<int32_t>(*strength, -127, 126));
+                d.name = winrt::to_string(device.Name());
+                if (const auto open = answer(stop, ble::BluetoothDevice::FromIdAsync(device.Id()), seconds(2)); open && *open) d.device_class = (*open).ClassOfDevice().RawValue();
+                found(std::move(d));
+            } catch (const winrt::hresult_error&) {}
+        }
+        watcher.Stop();
+        return true;
+    } catch (const winrt::hresult_error&) {
+        return false;
+    }
+
+    bool details(std::stop_token stop, const Address& address, bool fresh, uint32_t& device_class, std::vector<Uuid>& uuids) override try {
+        const auto found = answer(stop, ble::BluetoothDevice::FromBluetoothAddressAsync(address.value));
+        if (!found || !*found) return false;
+        const ble::BluetoothDevice device = *found;
+        device_class = device.ClassOfDevice().RawValue();
+        const auto add = [&](const Uuid& uuid) {
+            if (std::find(uuids.begin(), uuids.end(), uuid) == uuids.end()) uuids.push_back(uuid);
+        };
+        // Asking for its RFCOMM services makes Windows read all of the device's records.
+        const auto services = answer(stop, device.GetRfcommServicesAsync(fresh ? ble::BluetoothCacheMode::Uncached : ble::BluetoothCacheMode::Cached));
+        const bool answered = services && services->Error() == ble::BluetoothError::Success;
+        for (const streams::IBuffer& record : device.SdpRecords())
+            for (const Uuid& uuid : service_classes(bytes_of(record))) add(uuid);
+        if (answered)
+            for (const auto& service : services->Services()) add(uuid_of(service.ServiceId().Uuid()));
+        return fresh ? answered : !uuids.empty();
+    } catch (const winrt::hresult_error&) {
+        return false;
+    }
+
+    std::vector<AudioDevice> audio(std::stop_token stop) override {
+        std::vector<AudioDevice> result;
+        const std::vector<SoundEndpoint> endpoints = sound_endpoints();
+        if (endpoints.empty()) return result;
+        try {
+            const auto devices = answer(stop, enumeration::DeviceInformation::FindAllAsync(ble::BluetoothDevice::GetDeviceSelectorFromPairingState(true),
+                {L"System.Devices.Aep.DeviceAddress", L"System.Devices.Aep.ContainerId", L"System.Devices.Aep.IsConnected"}));
+            if (!devices) return result;
+            for (const enumeration::DeviceInformation& device : *devices) {
+                const auto properties = device.Properties();
+                const auto container = properties.TryLookup(L"System.Devices.Aep.ContainerId").try_as<winrt::guid>();
+                if (!container || !properties.TryLookup(L"System.Devices.Aep.IsConnected").try_as<bool>().value_or(true)) continue;
+                AudioDevice entry;
+                const auto text = properties.TryLookup(L"System.Devices.Aep.DeviceAddress").try_as<winrt::hstring>();
+                entry.address = text && address_of(*text) ? address_of(*text) : address_of(device.Id());
+                for (const SoundEndpoint& endpoint : endpoints)
+                    if (winrt::guid(endpoint.container) == *container) entry.profiles |= endpoint.profile;
+                if (entry.address && entry.profiles) result.push_back(entry);
+            }
+        } catch (const winrt::hresult_error&) {}
+        return result;
+    }
+    void watch_audio(std::function<void()> changed) override { sound_.emplace(std::move(changed)); }
+
+    std::unique_ptr<Stream> stream(uint64_t address, const Uuid& service, uint8_t channel, bool secure) override { return windows_stream(address, service, channel, secure); }
 
     bool turn_on(std::stop_token stop) override {
         const std::lock_guard<std::mutex> one(asking_);
@@ -537,6 +681,7 @@ private:
     std::function<void()> changed_;
     uint8_t features_ = 0;
     Questions questions_;
+    std::optional<SoundWatch> sound_;
 };
 
 }  // namespace

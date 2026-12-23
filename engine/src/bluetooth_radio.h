@@ -58,6 +58,29 @@ public:
     virtual ~Scan() = default;
 };
 
+// A classic device nearby.
+struct ClassicDevice {
+    uint64_t address = 0;
+    uint32_t device_class = kUncategorized;
+    int8_t rssi = kNoRssi;
+    std::string name;  // UTF-8
+};
+struct AudioDevice {
+    uint64_t address = 0;
+    uint8_t profiles = 0;  // kMedia, kCalls: what is connected
+};
+
+// An RFCOMM connection. One thread connects and reads, another writes, and
+// what waits ends soon after stop is requested. Its end closes the connection.
+class Stream {
+public:
+    virtual ~Stream() = default;
+    virtual uint8_t connect(std::stop_token stop, uint8_t& channel) = 0;  // a status
+    // At least one byte, at most as many; 0: no more come.
+    virtual size_t read(std::stop_token stop, uint8_t* data, size_t most) = 0;
+    virtual bool write(std::stop_token stop, const uint8_t* data, size_t size) = 0;  // all of it
+};
+
 // Several threads call it. Its functions may wait, and end soon after stop is requested.
 class Radio {
 public:
@@ -71,6 +94,19 @@ public:
     virtual std::unique_ptr<Peer> peer(const Address& address, PeerEvents events) = 0;
     // Asks the user what the device wants to have confirmed. Whether they are paired now.
     virtual bool pair(std::stop_token stop, const Address& address) = 0;
+    virtual bool paired(std::stop_token stop, const Address& address) = 0;
+    // Looks for classic devices, as long as a phone does or until stop; a device
+    // may be found more than once. false: it could not.
+    virtual bool look(std::stop_token stop, const std::function<void(ClassicDevice)>& found) = 0;
+    // The class of a classic device and its services; fresh: the device is asked,
+    // else what is known here. false: it did not answer, or nothing is known.
+    virtual bool details(std::stop_token stop, const Address& address, bool fresh, uint32_t& device_class, std::vector<Uuid>& uuids) = 0;
+    // The devices connected for sound now, as far as it is known.
+    virtual std::vector<AudioDevice> audio(std::stop_token stop) = 0;
+    // Calls changed, from any thread, when audio() may have changed. Once.
+    virtual void watch_audio(std::function<void()> changed) = 0;
+    // channel 0: the one the device has for the service. secure: only when paired, encrypted.
+    virtual std::unique_ptr<Stream> stream(uint64_t address, const Uuid& service, uint8_t channel, bool secure) = 0;
     // Asks the user, then turns the radio on.
     virtual bool turn_on(std::stop_token stop) = 0;
 };

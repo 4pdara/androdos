@@ -3,6 +3,7 @@ package com.androdos.host;
 
 import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.IBluetoothManager;
 import android.bluetooth.IBluetoothManagerCallback;
@@ -18,6 +19,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.ParcelUuid;
 import android.os.RemoteException;
 import android.os.SystemClock;
 
@@ -42,7 +44,8 @@ import java.util.TreeSet;
  * BluetoothManagerService, and what the other Bluetooth interfaces share: the
  * engine's events, the radio's state, the permissions, the devices seen.
  * {@link HostBluetoothAdapter} is {@code IBluetooth}, {@link HostBluetoothScan}
- * and {@link HostBluetoothGatt} the two Low Energy interfaces.
+ * and {@link HostBluetoothGatt} the two Low Energy interfaces,
+ * {@link HostBluetoothSockets} and {@link HostBluetoothAudio} are for classic devices.
  *
  * <p>Without a radio the service is absent ({@link HostServiceManager}), so an
  * app finds no adapter, as on a device without Bluetooth. Nothing is asked of
@@ -61,6 +64,8 @@ final class HostBluetooth extends IBluetoothManager.Default {
     private static final long STATE_WAIT_MS = 3000;
     private static final long BONDED_WAIT_MS = 3000;
     private static final long BONDED_FRESH_MS = 2000;
+    private static final long DETAILS_WAIT_MS = 3000;
+    private static final int NO_RSSI = 127;
     /** Asking the user, then turning the radio on. */
     private static final long TURN_ON_WAIT_MS = 10 * 60 * 1000;
     /** Devices remembered; phones change their address every few minutes. */
@@ -78,6 +83,11 @@ final class HostBluetooth extends IBluetoothManager.Default {
         int rssi;
         long heard = -1;  // elapsed realtime, ms
         boolean bonded;
+        // Of a classic device.
+        int deviceClass = BluetoothClass.Device.Major.UNCATEGORIZED;
+        List<ParcelUuid> uuids;
+        boolean detailsAsked;
+        boolean detailed;  // the engine answered, or did not in time
 
         Seen(long address) {
             this.address = address;
@@ -88,6 +98,8 @@ final class HostBluetooth extends IBluetoothManager.Default {
     private final HostBluetoothAdapter adapter = new HostBluetoothAdapter(this);
     final HostBluetoothScan scan = new HostBluetoothScan(this);
     final HostBluetoothGatt gatt = new HostBluetoothGatt(this);
+    final HostBluetoothSockets sockets = new HostBluetoothSockets(this);
+    final HostBluetoothAudio audio = new HostBluetoothAudio(this);
     private final Handler worker;
     private final Object lock = new Object();
 
@@ -102,6 +114,9 @@ final class HostBluetooth extends IBluetoothManager.Default {
     private final Map<Long, Integer> bonding = new HashMap<>();
     private int turnedOn;  // answers so far
     private Boolean neverForLocation;
+    private boolean looking;      // a search for classic devices, until its end was told
+    private boolean lookStopped;  // the app ended it
+    private boolean lookAgain;    // and started another meanwhile
 
     private HostBluetooth() {
         binder.attachInterface(this, DESCRIPTOR);
@@ -169,22 +184,23 @@ final class HostBluetooth extends IBluetoothManager.Default {
     }
 
     static boolean isFeature(String name) {
-        return PackageManager.FEATURE_BLUETOOTH.equals(name) && present() || PackageManager.FEATURE_BLUETOOTH_LE.equals(name) && lowEnergy();
+        return PackageManager.FEATURE_BLUETOOTH.equals(name) && can(HostBluetoothSource.CLASSIC)
+                || PackageManager.FEATURE_BLUETOOTH_LE.equals(name) && can(HostBluetoothSource.LOW_ENERGY);
     }
 
     static Set<String> features() {
         Set<String> names = new TreeSet<>();
-        if (present()) {
+        if (can(HostBluetoothSource.CLASSIC)) {
             names.add(PackageManager.FEATURE_BLUETOOTH);
         }
-        if (lowEnergy()) {
+        if (can(HostBluetoothSource.LOW_ENERGY)) {
             names.add(PackageManager.FEATURE_BLUETOOTH_LE);
         }
         return names;
     }
 
-    private static boolean lowEnergy() {
-        return present() && (get().found() & HostBluetoothSource.LOW_ENERGY) != 0;
+    private static boolean can(int feature) {
+        return present() && (get().found() & feature) != 0;
     }
 
     private int found() {
@@ -330,6 +346,14 @@ final class HostBluetooth extends IBluetoothManager.Default {
                             lock.notifyAll();
                         }
                         break;
+                    case HostBluetoothSource.FOUND: found(in); break;
+                    case HostBluetoothSource.LOOK_ENDED: lookEnded(); break;
+                    case HostBluetoothSource.DETAILS_LIST: details(in); break;
+                    case HostBluetoothSource.AUDIO_LIST: audio.list(in); break;
+                    case HostBluetoothSource.SOCKET_OPENED:
+                    case HostBluetoothSource.SOCKET_DATA:
+                    case HostBluetoothSource.SOCKET_TAKEN:
+                    case HostBluetoothSource.SOCKET_CLOSED: sockets.event(head[0], head[1], in); break;
                     default: gatt.event(head[0], head[1], in); break;
                 }
             } catch (java.nio.BufferUnderflowException e) {
@@ -344,6 +368,15 @@ final class HostBluetooth extends IBluetoothManager.Default {
         stateChanged(HostBluetoothSource.OFF, 0);
         scan.ended(HostBluetoothSource.SCAN_FAILED);
         gatt.lost();
+        sockets.lost();
+        audio.lost();
+        synchronized (lock) {
+            lookAgain = false;
+            if (!looking) {
+                return;
+            }
+        }
+        lookEnded();
     }
 
     private interface Condition {
@@ -481,9 +514,14 @@ final class HostBluetooth extends IBluetoothManager.Default {
             if (name != null && !name.isEmpty()) {
                 entry.name = name;
             }
-            if (entry.kind == BluetoothDevice.DEVICE_TYPE_UNKNOWN) {
-                entry.kind = BluetoothDevice.DEVICE_TYPE_LE;
-            }
+            entry.kind |= BluetoothDevice.DEVICE_TYPE_LE;  // with classic: DEVICE_TYPE_DUAL
+        }
+    }
+
+    /** The device answers as a classic one. */
+    void classic(long address) {
+        synchronized (lock) {
+            entry(address).kind |= BluetoothDevice.DEVICE_TYPE_CLASSIC;
         }
     }
 
@@ -531,6 +569,211 @@ final class HostBluetooth extends IBluetoothManager.Default {
             type = entry == null ? HostBluetoothSource.UNKNOWN_TYPE : entry.type;
         }
         return type == BluetoothDevice.ADDRESS_TYPE_RANDOM ? own.getRemoteLeDevice(text, type) : own.getRemoteDevice(text);
+    }
+
+    // ---- Classic devices.
+
+    /** A search as a phone does it; one at a time. */
+    boolean startLooking() {
+        String answer = HostDeviceAccess.check(HostDeviceAccess.BLUETOOTH);
+        if (state(true) != HostBluetoothSource.ON || !mayFind()
+                || !HostDeviceAccess.ALLOWED.equals(answer) && !(HostDeviceAccess.UNASKED.equals(answer) && legacy())) {
+            return false;
+        }
+        synchronized (lock) {
+            if (looking) {
+                lookAgain |= lookStopped;
+                return !ended;
+            }
+            looking = true;
+        }
+        look();
+        return true;
+    }
+
+    private void look() {
+        worker.post(new Runnable() {
+            @Override public void run() {
+                sendFound(new Intent(BluetoothAdapter.ACTION_DISCOVERY_STARTED), 0);
+                boolean allowed = allowed();  // may ask the user
+                synchronized (lock) {
+                    if (allowed && !lookStopped && HostBluetoothSource.send(HostBluetoothSource.LOOK, 0)) {
+                        return;
+                    }
+                }
+                lookEnded();
+            }
+        });
+    }
+
+    void stopLooking() {
+        synchronized (lock) {
+            lookAgain = false;
+            if (looking && !lookStopped) {
+                lookStopped = true;
+                HostBluetoothSource.send(HostBluetoothSource.STOP_LOOKING, 0);
+            }
+        }
+    }
+
+    boolean looking() {
+        synchronized (lock) {
+            return looking && (!lookStopped || lookAgain);
+        }
+    }
+
+    private void lookEnded() {
+        final boolean again;
+        synchronized (lock) {
+            again = lookAgain;
+            looking = again;
+            lookStopped = false;
+            lookAgain = false;
+        }
+        worker.post(new Runnable() {
+            @Override public void run() {
+                sendFound(new Intent(BluetoothAdapter.ACTION_DISCOVERY_FINISHED), 0);
+            }
+        });
+        if (again) {
+            look();
+        }
+    }
+
+    /** Worker: what a search tells goes to an app that may search. */
+    private void sendFound(Intent intent, long address) {
+        try {
+            needScan();
+        } catch (SecurityException e) {
+            return;
+        }
+        if (mayFind()) {
+            send(address == 0 ? intent : intent.putExtra(BluetoothDevice.EXTRA_DEVICE, device(address)));
+        }
+    }
+
+    private void found(ByteBuffer in) {
+        final long address = in.getLong();
+        int deviceClass = in.getInt();
+        int rssi = in.get();
+        byte[] bytes = new byte[in.remaining()];
+        in.get(bytes);
+        String name = new String(bytes, StandardCharsets.UTF_8);
+        boolean renamed;
+        synchronized (lock) {
+            if (lookStopped) {
+                return;
+            }
+            Seen entry = entry(address);
+            entry.kind |= BluetoothDevice.DEVICE_TYPE_CLASSIC;
+            entry.deviceClass = deviceClass;
+            if (rssi != NO_RSSI) {
+                entry.rssi = rssi;
+                entry.heard = SystemClock.elapsedRealtime();
+            }
+            renamed = !name.isEmpty() && !name.equals(entry.name);
+            if (renamed) {
+                entry.name = name;
+            }
+            name = entry.name;
+        }
+        final Intent intent = new Intent(BluetoothDevice.ACTION_FOUND).putExtra(BluetoothDevice.EXTRA_CLASS, new BluetoothClass(deviceClass));
+        if (rssi != NO_RSSI) {
+            intent.putExtra(BluetoothDevice.EXTRA_RSSI, (short) rssi);
+        }
+        if (name != null) {
+            intent.putExtra(BluetoothDevice.EXTRA_NAME, name);
+        }
+        worker.post(new Runnable() {
+            @Override public void run() {
+                sendFound(intent, address);
+            }
+        });
+        if (renamed) {
+            sendAbout(new Intent(BluetoothDevice.ACTION_NAME_CHANGED).putExtra(BluetoothDevice.EXTRA_NAME, name), address);
+        }
+    }
+
+    /** With lock held: the device, with what Windows remembers of a paired classic one; null: nothing is known. */
+    private Seen detailed(long address) {
+        final Seen entry = seen.get(address);
+        if (entry != null && entry.bonded && (entry.kind & BluetoothDevice.DEVICE_TYPE_CLASSIC) != 0 && !entry.detailed) {
+            if (!entry.detailsAsked) {
+                entry.detailsAsked = HostBluetoothSource.details(address, false);
+            }
+            await(DETAILS_WAIT_MS, new Condition() {
+                @Override public boolean met() {
+                    return entry.detailed;
+                }
+            });
+            entry.detailed = true;
+        }
+        return entry;
+    }
+
+    int deviceClass(long address) {
+        bonded(false);
+        synchronized (lock) {
+            Seen entry = detailed(address);
+            return entry == null ? BluetoothClass.Device.Major.UNCATEGORIZED : entry.deviceClass;
+        }
+    }
+
+    /** null: not known. */
+    List<ParcelUuid> uuids(long address) {
+        bonded(false);
+        synchronized (lock) {
+            Seen entry = detailed(address);
+            return entry == null || entry.uuids == null ? null : new ArrayList<>(entry.uuids);
+        }
+    }
+
+    /** Asks the device; ACTION_UUID tells the answer, or what was known when there is none. */
+    boolean fetchUuids(final long address, int transport) {
+        if (address == 0 || state(true) != HostBluetoothSource.ON || transport == BluetoothDevice.TRANSPORT_LE
+                || kind(address) == BluetoothDevice.DEVICE_TYPE_LE) {
+            return false;
+        }
+        worker.post(new Runnable() {
+            @Override public void run() {
+                if (allowed()) {
+                    HostBluetoothSource.details(address, true);
+                }
+            }
+        });
+        return true;
+    }
+
+    private void details(ByteBuffer in) {
+        long address = in.getLong();
+        boolean okay = in.get() == 0;
+        boolean fresh = in.get() != 0;
+        int deviceClass = in.getInt();
+        List<ParcelUuid> uuids = new ArrayList<>();
+        for (int count = in.getShort() & 0xFFFF; count > 0; count--) {
+            uuids.add(new ParcelUuid(HostBluetoothGatt.uuid(in)));
+        }
+        synchronized (lock) {
+            Seen entry = entry(address);
+            if (okay) {
+                entry.kind |= BluetoothDevice.DEVICE_TYPE_CLASSIC;
+                entry.deviceClass = deviceClass;
+                entry.uuids = uuids;
+            } else {
+                uuids = entry.uuids;
+            }
+            entry.detailed |= okay || !fresh;
+            entry.detailsAsked &= fresh;
+            lock.notifyAll();
+        }
+        if (fresh) {
+            HostLog.record("bluetooth.services answered=" + okay);
+            Intent intent = new Intent(BluetoothDevice.ACTION_UUID);
+            if (uuids != null) {
+                intent.putExtra(BluetoothDevice.EXTRA_UUID, uuids.toArray(new ParcelUuid[0]));
+            }
+            sendAbout(intent, address);
+        }
     }
 
     // ---- Pairing.
@@ -614,22 +857,25 @@ final class HostBluetooth extends IBluetoothManager.Default {
         }
     }
 
-    boolean createBond(final long address) {
+    boolean createBond(final long address, final int transport) {
         if (address == 0 || state(true) != HostBluetoothSource.ON || bondState(address) != BluetoothDevice.BOND_NONE) {
             return false;
         }
         worker.post(new Runnable() {
             @Override public void run() {
                 if (allowed()) {
-                    HostBluetoothSource.pair(address, type(address, 0));
+                    boolean classic = transport == BluetoothDevice.TRANSPORT_BREDR
+                            || transport != BluetoothDevice.TRANSPORT_LE && (kind(address) & BluetoothDevice.DEVICE_TYPE_CLASSIC) != 0;
+                    HostBluetoothSource.pair(address, classic ? HostBluetoothSource.CLASSIC_TYPE : type(address, 0));
                 }
             }
         });
         return true;
     }
 
-    private void bond(long address, int type, int now) {
+    private void bond(final long address, int type, int now) {
         int before;
+        boolean classic;
         int after = BluetoothDevice.BOND_NONE + now;  // 10, 11, 12
         synchronized (lock) {
             Seen entry = entry(address);
@@ -641,6 +887,10 @@ final class HostBluetooth extends IBluetoothManager.Default {
                 bonding.remove(address);
                 entry.bonded = after == BluetoothDevice.BOND_BONDED;
             }
+            if (type == HostBluetoothSource.CLASSIC_TYPE) {
+                entry.kind |= BluetoothDevice.DEVICE_TYPE_CLASSIC;
+            }
+            classic = entry.bonded && (entry.kind & BluetoothDevice.DEVICE_TYPE_CLASSIC) != 0;
         }
         if (before == after) {
             return;
@@ -652,6 +902,13 @@ final class HostBluetooth extends IBluetoothManager.Default {
             intent.putExtra(BluetoothDevice.EXTRA_UNBOND_REASON, BluetoothDevice.UNBOND_REASON_AUTH_FAILED);
         }
         sendAbout(intent, address);
+        if (classic) {
+            worker.post(new Runnable() {
+                @Override public void run() {
+                    HostBluetoothSource.details(address, true);  // as Android does after pairing
+                }
+            });
+        }
     }
 
     // ---- IBluetoothManager.
@@ -663,7 +920,15 @@ final class HostBluetooth extends IBluetoothManager.Default {
                 callbacks.add(callback);
             }
         }
-        return state(true) == HostBluetoothSource.ON ? adapter.asBinder() : null;
+        boolean on = state(true) == HostBluetoothSource.ON;
+        if (on) {
+            worker.post(new Runnable() {
+                @Override public void run() {
+                    audio.ask();  // the app may wait for its headphones without asking a profile
+                }
+            });
+        }
+        return on ? adapter.asBinder() : null;
     }
 
     @Override

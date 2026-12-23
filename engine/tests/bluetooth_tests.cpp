@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Bluetooth broker without Windows (engine/src/bluetooth_session.cpp) over
 // the simulated device: frames, limits, the user's decision and its end.
+#include "../src/bluetooth_sdp.h"
 #include "../src/bluetooth_session.h"
 #include <algorithm>
 #include <cstdio>
@@ -147,7 +148,7 @@ bool parses(Writer w, uint32_t cut = 0) {
 
 void frames() {
     expect(parses(Writer(kQuery)) && parses(connect(1)) && parses(read(1, 18)) && parses(write(7, 20, std::string(512, 'x'))), "commands");
-    expect(!parses(Writer(kQuery, 1)) && !parses(Writer(0)) && !parses(Writer(7)) && !parses(Writer(15)) && !parses(Writer(22, 1)), "unknown verbs and ids");
+    expect(!parses(Writer(kQuery, 1)) && !parses(Writer(0)) && !parses(Writer(11)) && !parses(Writer(31, 1)) && !parses(Writer(36, 1)) && !parses(Writer(15)) && !parses(Writer(22, 1)), "unknown verbs and ids");
     expect(!parses(connect(0)) && !parses(connect(0x80000000)) && !parses(connect(1, 0)) && !parses(connect(1, kMostAddress + 1)), "connections");
     expect(!parses(connect(1), 1) && !parses(read(1, 18), 1) && !parses(write(1, 20, ""), 1), "too short");
     expect(!parses(Writer(kQuery).u8(0)) && !parses(connect(1).u8(0)) && !parses(write(1, 20, std::string(513, 'x'))), "too long");
@@ -156,7 +157,7 @@ void frames() {
     // Whatever comes, the parser reads no further than there is (ASan looks on).
     std::mt19937 random(1);
     for (int i = 0; i < 200000; ++i) {
-        Head h{kMagic, static_cast<uint32_t>(random() % 26), static_cast<uint32_t>(random() % 3), static_cast<uint32_t>(random() % 40)};
+        Head h{kMagic, static_cast<uint32_t>(random() % 38), static_cast<uint32_t>(random() % 3), static_cast<uint32_t>(random() % 40)};
         Bytes payload(h.size);
         for (uint8_t& b : payload) b = static_cast<uint8_t>(random() % 4 ? random() % 3 : random());
         Command c;
@@ -167,11 +168,122 @@ void frames() {
     expect(valid_event(head_of(event)) && event.size() > 60000, "more services than fit");
 }
 
+constexpr uint64_t kEcho = 0x00ADD0510003;
+constexpr uint8_t kEchoClass[] = {0x18, 0x04, 0x24, 0};
+const Uuid kEchoService{0xA9, 0xD0, 0x51, 0x20, 0, 0, 0x40, 0, 0x80, 0, 0, 0x61, 0x6E, 0x64, 0x72, 0x6F};
+const Uuid kSilentService{0xA9, 0xD0, 0x51, 0x21, 0, 0, 0x40, 0, 0x80, 0, 0, 0x61, 0x6E, 0x64, 0x72, 0x6F};
+Writer socket(uint32_t id, const Uuid& service = kEchoService, bool secure = false, uint64_t address = kEcho, uint8_t channel = 0) {
+    Writer w(kOpenSocket, id);
+    w.u64(address).u8(secure).u8(channel).uuid(service);
+    return w;
+}
+Writer send_on(uint32_t id, const Bytes& data) {
+    Writer w(kSocketWrite, id);
+    w.raw(data);
+    return w;
+}
+Bytes text(const std::string& s) { return Bytes(s.begin(), s.end()); }
+
+void records() {
+    // ServiceRecordHandle, ServiceClassIDList (HandsfreeAudioGateway, GenericAudio, one of 32 and one of 128 bits), a string.
+    Bytes record{0x35, 0, 0x09, 0, 0, 0x0A, 0, 1, 0, 0, 0x09, 0, 1, 0x35, 28, 0x19, 0x11, 0x1F, 0x19, 0x12, 0x03, 0x1A, 0, 0, 0x11, 0x01, 0x1C};
+    record.insert(record.end(), kEchoService.begin(), kEchoService.end());
+    for (const int b : {0x09, 1, 0, 0x25, 2, 0x68, 0x69}) record.push_back(static_cast<uint8_t>(b));
+    record[1] = static_cast<uint8_t>(record.size() - 2);
+    expect(service_classes(record) == std::vector<Uuid>({short_uuid(0x111F), short_uuid(0x1203), short_uuid(0x1101), kEchoService}), "a record");
+    for (size_t size = 0; size < record.size(); ++size) (void)service_classes(Bytes(record.begin(), record.begin() + static_cast<std::ptrdiff_t>(size)));
+    std::mt19937 random(2);
+    for (int i = 0; i < 100000; ++i) {
+        Bytes other = record;
+        for (int changes = 1 + static_cast<int>(random() % 4); changes; --changes) other[random() % other.size()] = static_cast<uint8_t>(random());
+        (void)service_classes(other);  // ASan looks on
+    }
+}
+
+void classic() {
+    expect(parses(socket(1)) && parses(socket(1, {}, true, kEcho, 30)) && parses(Writer(kSocketMore, 1).u32(1)) && parses(Writer(kCloseSocket, 1)) &&
+               parses(Writer(kLook)) && parses(Writer(kDetails).u64(kEcho).u8(3).u8(0)) && parses(Writer(kAudio)), "classic commands");
+    expect(!parses(socket(1, {})) && !parses(socket(1, {}, false, kEcho, 31)) && !parses(socket(1, kEchoService, false, 0)) && !parses(socket(0)) && !parses(socket(1), 1) &&
+               !parses(Writer(kLook, 1)) && !parses(Writer(kConnect, 1).u64(kEcho).u8(3).u8(1)), "ones that are not");
+    expect(!parses(send_on(1, {})) && !parses(send_on(1, Bytes(513))) && !parses(Writer(kSocketMore, 1).u32(0)) && !parses(Writer(kSocketMore, 1).u32(kSocketWindow + 1)), "nor these");
+
+    App app;
+    Bytes p;
+    // Looking for devices.
+    expect(app.send(Writer(kLook)) && app.send(Writer(kLook)) && app.next(kFound, 0, p) && p == Writer(kFound).u64(kEcho).raw(kEchoClass, 4).u8(0xC4).take_payload(), "found, without a name");
+    expect(app.next(kFound, 0, p) && std::string(p.begin() + 13, p.end()) == "AndroDos echo", "and its name");
+    expect(app.next(kLookEnded, 0, p) && p == Bytes{kStopped} && !app.next(kLookEnded, 0, p, milliseconds(100)), "the end, once");
+    expect(app.send(Writer(kLook)) && app.next(kFound) && app.send(Writer(kStopLooking)) && app.next(kLookEnded, 0, p, milliseconds(150)), "stopped");
+    // What a device offers.
+    expect(app.send(Writer(kDetails).u64(kEcho).u8(3).u8(0)) && app.next(kDetailsList, 0, p) && p[8] == kError, "not known here");
+    expect(app.send(Writer(kDetails).u64(kEcho).u8(3).u8(1)) && app.next(kDetailsList, 0, p) && p[8] == kSuccess && p.size() == 16 + 4 * 16 && p[14] == 4, "it says");
+    expect(app.send(Writer(kAudio)) && app.next(kAudioList, 0, p) && p == Bytes({0, 0}), "no sound");
+    // A socket without pairing: there and back.
+    expect(app.send(socket(5)) && app.next(kSocketOpened, 5, p) && p == Bytes{5}, "open");
+    expect(app.send(send_on(5, text("hello"))) && app.next(kSocketData, 5, p) && p == text("hello"), "the echo");
+    expect(app.send(send_on(5, text("bye"))) && app.next(kSocketClosed, 5, p) && p == Bytes{kSuccess}, "the device closed it");
+    expect(app.send(send_on(5, text("more"))) && app.send(Writer(kCloseSocket, 5)) && !app.next(kSocketClosed, 5, p, milliseconds(200)), "nothing more about it");
+    // One that needs pairing: then the headphones are connected for sound too.
+    expect(app.send(socket(5, kEchoService, true)) && app.next(kBond, 0, p) && p.back() == kBonding && app.next(kBond, 0, p) && p.back() == kIsBonded && app.next(kSocketOpened, 5), "paired for it");
+    expect(app.send(Writer(kAudio)) && app.next(kAudioList, 0, p) && p == Writer(kAudioList).u16(1).u64(kEcho).u8(kMedia | kCalls).take_payload(), "sound");
+    expect(app.send(Writer(kBonded)) && app.next(kBondedList, 0, p) && p[0] == 1 && p[11] == kClassicOnly, "a paired classic device");
+    // By its channel; a service that is not there; one that never answers, closed meanwhile.
+    expect(app.send(socket(6, {}, false, kEcho, 5)) && app.next(kSocketOpened, 6), "by the channel");
+    expect(app.send(socket(7, short_uuid(0x1101))) && app.next(kSocketClosed, 7, p) && p == Bytes{kError}, "no such service");
+    expect(app.send(socket(8, kSilentService)) && !app.next(kSocketClosed, 8, p, milliseconds(200)) && app.send(Writer(kCloseSocket, 8)) && app.next(kSocketClosed, 8, p) &&
+               p == Bytes{kSuccess}, "closed while it connects");
+    // What was written before the close still goes out.
+    expect(app.send(send_on(6, text("last"))) && app.send(Writer(kCloseSocket, 6)) && app.next(kSocketClosed, 6, p) && p == Bytes{kSuccess}, "closed");
+    // The app does not read: the device waits, and what the app writes too.
+    app.forget();
+    size_t sent = 0, taken = 0;
+    uint8_t number = 0;
+    const auto take = [&] {
+        while (app.next(kSocketTaken, 5, p, milliseconds(200))) taken += Reader(p).u32();
+    };
+    for (int i = 0; i < 128; ++i) {
+        Bytes part(512);
+        for (uint8_t& b : part) b = number++;
+        expect(app.send(send_on(5, part)), "written");
+        sent += part.size();
+    }
+    take();
+    expect(sent == kSocketWindow && taken == sent, "a window is taken");
+    for (int i = 0; i < 128; ++i) app.send(send_on(5, Bytes(512, 1)));
+    std::this_thread::sleep_for(milliseconds(300));
+    expect(app.send(Writer(kQuery)) && app.next(kState), "the rest goes on");
+    expect(app.send(Writer(kSocketMore, 5).u32(4096)) && app.next(kSocketData, 5, p) && p.size() <= 4096, "the app read: more comes");
+    // More than there is room for.
+    for (int i = 0; i < 400 && app.send(send_on(5, Bytes(512))); ++i) {}
+    expect(app.next(kSocketClosed, 5, p) && p == Bytes{kError}, "written without room");
+    expect(app.valid, "every event is as written");
+    app.end();
+    for (const std::string& line : app.lines) expect(line.find("AD") == std::string::npos && line.find("AndroDos") == std::string::npos, "no device in the log");
+    {
+        SessionLimits quick;
+        quick.recheck = milliseconds(50);
+        App other(kOn, false, quick);
+        expect(other.send(Writer(kLook)) && other.next(kLookEnded, 0, p) && p == Bytes{kScanRefused} && other.send(socket(1)) && other.next(kSocketClosed, 1, p) && p == Bytes{kError} &&
+                   other.send(Writer(kDetails).u64(kEcho).u8(3).u8(1)) && other.next(kDetailsList, 0, p) && p[8] == kError && other.send(Writer(kAudio)) &&
+                   other.next(kAudioList, 0, p) && p == Bytes({0, 0}), "nothing without the user's yes");
+        other.allowed = true;
+        for (uint32_t id = 1; id <= 8; ++id) expect(other.send(socket(id)) && other.next(kSocketOpened, id), "eight sockets");
+        expect(other.send(socket(9)) && other.next(kSocketClosed, 9, p) && p == Bytes{kError}, "not nine");
+        expect(other.send(Writer(kLook)) && other.next(kFound), "and a search");
+        other.allowed = false;
+        expect(other.next(kSocketClosed, 1) && other.next(kSocketClosed, 8) && other.next(kLookEnded, 0, p, milliseconds(300)), "taken back");
+    }
+    {
+        App off(kOff);
+        expect(off.send(Writer(kLook)) && off.next(kLookEnded, 0, p) && p == Bytes{kScanFailed}, "no search while it is off");
+    }
+}
+
 void everything() {
     App app;
     Bytes p;
     expect(app.opened == 0, "nothing opens by itself");
-    expect(app.send(Writer(kQuery)) && app.next(kState, 0, p) && p == Bytes({kOn, kLowEnergy}), "state");
+    expect(app.send(Writer(kQuery)) && app.next(kState, 0, p) && p == Bytes({kOn, kLowEnergy | kClassic}), "state");
     // Scan: the advertisement and its response, and the beacon.
     expect(app.send(Writer(kScan).u8(1).u8(0)) && app.next(kAdvert, 0, p) && Reader(p).u64() == kThere, "an advert");
     bool response = false, beacon = false;
@@ -257,10 +369,10 @@ void radios() {
     quick.direct_connect = milliseconds(200);
     App app(kOff, true, quick);
     Bytes p;
-    expect(app.send(Writer(kQuery)) && app.next(kState, 0, p) && p == Bytes({kOff, kLowEnergy}), "off");
+    expect(app.send(Writer(kQuery)) && app.next(kState, 0, p) && p == Bytes({kOff, kLowEnergy | kClassic}), "off");
     expect(app.send(connect(1)) && app.next(kDisconnected, 1, p, seconds(1)) && p == Bytes{kConnectTimeout}, "a device that is not there");
     expect(app.send(connect(2, kThere, false)) && !app.next(kDisconnected, 2, p, milliseconds(400)), "waits for it as long as it takes");
-    expect(app.send(Writer(kTurnOn)) && app.next(kState, 0, p) && p == Bytes({kOn, kLowEnergy}), "turned on");
+    expect(app.send(Writer(kTurnOn)) && app.next(kState, 0, p) && p == Bytes({kOn, kLowEnergy | kClassic}), "turned on");
 }
 
 void limits() {
@@ -313,11 +425,17 @@ int main() {
     decision();
     radios();
     limits();
+    records();
+    classic();
     for (int i = 0; i < 20; ++i) {  // an end at any moment
         App app;
         app.send(Writer(kScan).u8(1).u8(0));
         app.send(connect(1));
         app.send(connect(2, 12345));
+        app.send(Writer(kLook));
+        app.send(socket(1));
+        app.send(send_on(1, text("x")));
+        app.send(socket(2, kSilentService, true));
         app.send(Writer(kPair).u64(kThere).u8(1));
         std::this_thread::sleep_for(milliseconds(i * 7));
     }

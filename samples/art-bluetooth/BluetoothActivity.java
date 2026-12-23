@@ -4,7 +4,9 @@ package com.androdos.bluetoothfixture;
 import android.Manifest;
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCallback;
@@ -13,6 +15,7 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothSocket;
 import android.bluetooth.le.AdvertiseCallback;
 import android.bluetooth.le.AdvertiseData;
 import android.bluetooth.le.AdvertiseSettings;
@@ -32,6 +35,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelUuid;
+import android.os.Parcelable;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.widget.TextView;
@@ -39,6 +43,8 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -53,8 +59,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The Bluetooth fixture (art/framework/BLUETOOTH-HOST.md): asks for the
- * permission, then uses the framework's Low Energy classes as apps do with the
- * engine's simulated device (engine/src/bluetooth_simulated.cpp), and writes
+ * permission, then uses the framework's Low Energy and classic classes as apps do with
+ * the engine's simulated devices (engine/src/bluetooth_simulated.cpp), and writes
  * what it saw to files/bluetooth.txt, one "name=value" a line, "end=1" last.
  * scripts/bluetooth-windows-tests.py sets the PC's side (the decision,
  * ANDRODOS_BLUETOOTH_TEST) and judges. Of any other device only the number is
@@ -66,10 +72,14 @@ public class BluetoothActivity extends Activity {
     private static final UUID DESCRIPTION = UUID.fromString("00002901-0000-1000-8000-00805f9b34fb");
     private static final UUID CONFIGURATION = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final int ENABLE = 2;
+    /** "AndroDos echo", the classic device: a service that sends back, one that never answers. */
+    private static final String ECHO = "00:AD:D0:51:00:03";
+    private static final UUID BACK = UUID.fromString("a9d05120-0000-4000-8000-00616e64726f"), SILENT = UUID.fromString("a9d05121-0000-4000-8000-00616e64726f");
+    private static final UUID SOUND = UUID.fromString("0000110b-0000-1000-8000-00805f9b34fb");
 
     private final LinkedBlockingQueue<String> told = new LinkedBlockingQueue<>();
     private final StringBuilder report = new StringBuilder();
-    private final StringBuilder states = new StringBuilder(), bonds = new StringBuilder();
+    private final StringBuilder states = new StringBuilder(), bonds = new StringBuilder(), links = new StringBuilder();
     private volatile int intents;
     private volatile BroadcastReceiver receiver;
     private BluetoothAdapter adapter;
@@ -185,6 +195,7 @@ public class BluetoothActivity extends Activity {
         }
         others(device);
         gatt(device);
+        classic();
         last(device, legacy);
     }
 
@@ -218,13 +229,32 @@ public class BluetoothActivity extends Activity {
         } catch (SecurityException e) {
             refused++;
         }
-        return refused == 5 ? "refused" : "open " + refused;
+        try {
+            adapter.startDiscovery();
+        } catch (SecurityException e) {
+            refused++;
+        }
+        try {
+            adapter.getRemoteDevice(ECHO).createInsecureRfcommSocketToServiceRecord(BACK).connect();
+        } catch (SecurityException e) {
+            refused++;
+        } catch (IOException e) {
+            // Not refused.
+        }
+        return refused == 7 ? "refused" : "open " + refused;
     }
 
     private void listen() {
         IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         filter.addAction(INTENT);
+        filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED);
+        filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
+        filter.addAction(BluetoothDevice.ACTION_FOUND);
+        filter.addAction(BluetoothDevice.ACTION_UUID);
+        filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+        filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        filter.addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 if (INTENT.equals(intent.getAction())) {
@@ -232,12 +262,43 @@ public class BluetoothActivity extends Activity {
                     intents += found == null ? 0 : found.size();
                 } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())) {
                     bonds.append(' ').append(intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1));
-                } else {
+                } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) {
                     states.append(' ').append(intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1));
+                } else {
+                    heard(intent);
                 }
             }
         };
         registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+    }
+
+    /** What is told about the classic device. */
+    private void heard(Intent intent) {
+        String action = intent.getAction();
+        BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+        if (BluetoothAdapter.ACTION_DISCOVERY_STARTED.equals(action)) {
+            told.add("search started");
+        } else if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)) {
+            told.add("search finished");
+        } else if (device == null || !ECHO.equals(device.getAddress())) {
+            return;
+        } else if (BluetoothDevice.ACTION_FOUND.equals(action)) {
+            BluetoothClass of = intent.getParcelableExtra(BluetoothDevice.EXTRA_CLASS);
+            String name = intent.getStringExtra(BluetoothDevice.EXTRA_NAME);
+            told.add((name == null ? "search nameless " : "search found ") + name + "|" + Integer.toHexString(of.getDeviceClass()) + "|"
+                    + intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE) + "|" + device.getType() + "|" + device.getBondState());
+        } else if (BluetoothDevice.ACTION_UUID.equals(action)) {
+            Parcelable[] all = intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID);
+            boolean sound = false;
+            for (int i = 0; all != null && i < all.length; i++) {
+                sound |= SOUND.equals(((ParcelUuid) all[i]).getUuid());
+            }
+            told.add("uuids " + (all == null ? -1 : all.length) + " " + sound);
+        } else if (BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED.equals(action)) {
+            told.add("sound " + intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1) + " " + intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1));
+        } else {
+            links.append(BluetoothDevice.ACTION_ACL_CONNECTED.equals(action) ? " on" : " off");
+        }
     }
 
     @Override
@@ -340,7 +401,7 @@ public class BluetoothActivity extends Activity {
     }
 
     /** What is not offered answers as on a device without it. */
-    private void others(BluetoothDevice device) throws InterruptedException {
+    private void others(BluetoothDevice device) throws InterruptedException, IOException {
         BluetoothLeAdvertiser advertiser = adapter.getBluetoothLeAdvertiser();
         if (advertiser != null && held(Manifest.permission.BLUETOOTH_ADVERTISE)) {
             advertiser.startAdvertising(new AdvertiseSettings.Builder().build(), new AdvertiseData.Builder().build(), new AdvertiseCallback() {
@@ -354,12 +415,7 @@ public class BluetoothActivity extends Activity {
             });
             say("advertising", next("advertising", 30));
         }
-        try {
-            device.createRfcommSocketToServiceRecord(SERVICE).connect();
-            say("socket", "connected");
-        } catch (IOException e) {
-            say("socket", "failed");
-        }
+        say("socket", connect(device.createInsecureRfcommSocketToServiceRecord(SERVICE)).equals("connected") ? "connected" : "failed");
         BluetoothGatt gatt = adapter.getRemoteDevice("F0:AD:D0:51:00:09").connectGatt(this, false, new Client("absent"), BluetoothDevice.TRANSPORT_LE);
         String state = next("absent state", 60);
         say("absent", state == null ? "no answer" : state.endsWith(" 0") && !state.startsWith("0") ? "failed" : state);
@@ -514,7 +570,172 @@ public class BluetoothActivity extends Activity {
         return set + " " + asked + " " + next("gatt configured", 30);
     }
 
-    // ---- The end: a scan, a connection and its notifications are open while the script acts.
+    // ---- The classic device.
+
+    private void classic() throws Exception {
+        BluetoothDevice echo = adapter.getRemoteDevice(ECHO);
+        told.clear();
+        say("search", adapter.startDiscovery() + " " + (next("search started", 30) != null));
+        say("searched", next("search found", 30));
+        say("searching", adapter.isDiscovering());
+        say("search_ended", (next("search finished", 60) != null) + " " + adapter.isDiscovering());
+        // As apps do before a new one.
+        adapter.startDiscovery();
+        next("search found", 30);
+        boolean stopped = adapter.cancelDiscovery(), started = adapter.startDiscovery();
+        say("search_again", stopped + " " + started + " " + (next("search finished", 5) != null) + " " + (next("search found", 30) != null));
+        adapter.cancelDiscovery();
+        say("search_stopped", next("search finished", 5) != null);
+
+        say("known_services", echo.getUuids() == null ? "null" : "some");
+        say("services_asked", echo.fetchUuidsWithSdp() + " " + next("uuids", 60));
+
+        // Without pairing.
+        links.setLength(0);
+        BluetoothSocket socket = echo.createInsecureRfcommSocketToServiceRecord(BACK);
+        socket.connect();
+        say("socket_open", socket.isConnected() + " " + socket.getRemoteDevice().equals(echo) + " " + echo.getBondState());
+        InputStream in = socket.getInputStream();
+        OutputStream out = socket.getOutputStream();
+        out.write("hello".getBytes(StandardCharsets.UTF_8));
+        say("echo", new String(read(in, 5), StandardCharsets.UTF_8));
+        out.write(new byte[] {1, 2, 3});
+        SystemClock.sleep(1000);
+        say("available", in.available() + " " + read(in, 3)[2] + " " + in.available());
+        say("much", much(in, out));
+        out.write("bye".getBytes(StandardCharsets.UTF_8));
+        say("device_closed", failure(in));
+        String write = "written";
+        try {
+            out.write(1);
+        } catch (IOException e) {
+            write = "failed";
+        }
+        say("write_after", write);
+        socket.close();
+        SystemClock.sleep(500);
+        say("links", links.toString().trim());
+
+        // One that never answers, closed from another thread; one that is not there; a server.
+        final BluetoothSocket silent = echo.createInsecureRfcommSocketToServiceRecord(SILENT);
+        new Thread("closes") {
+            @Override public void run() {
+                SystemClock.sleep(1500);
+                try {
+                    silent.close();
+                } catch (IOException e) {
+                    say("failed", e.toString());
+                }
+            }
+        }.start();
+        long before = SystemClock.elapsedRealtime();
+        String ended = connect(silent);
+        long took = SystemClock.elapsedRealtime() - before;
+        say("closed_meanwhile", ended + (took < 1000 ? " early" : took > 10000 ? " late" : ""));
+        say("no_service", connect(echo.createInsecureRfcommSocketToServiceRecord(UUID.fromString("00001101-0000-1000-8000-00805f9b34fb"))));
+        try {
+            adapter.listenUsingRfcommWithServiceRecord("fixture", BACK).close();
+            say("server", "open");
+        } catch (IOException e) {
+            say("server", "failed");
+        }
+
+        // A secure one pairs first; paired headphones connect for sound.
+        final BluetoothProfile[] proxies = new BluetoothProfile[3];
+        BluetoothProfile.ServiceListener listener = new BluetoothProfile.ServiceListener() {
+            @Override public void onServiceConnected(int profile, BluetoothProfile proxy) {
+                proxies[profile] = proxy;
+                told.add("proxy");
+            }
+
+            @Override public void onServiceDisconnected(int profile) {}
+        };
+        say("proxies", adapter.getProfileProxy(this, listener, BluetoothProfile.A2DP) + " " + adapter.getProfileProxy(this, listener, BluetoothProfile.HEADSET) + " "
+                + (next("proxy", 30) != null) + " " + (next("proxy", 30) != null));
+        say("sound_before", sound(proxies, echo));
+        bonds.setLength(0);
+        final BluetoothSocket secure = echo.createRfcommSocketToServiceRecord(BACK);
+        secure.connect();
+        say("sound_changed", next("sound", 30));
+        say("secure", bonds.toString().trim() + " " + echo.getBondState() + " " + adapter.getBondedDevices().size());
+        say("sound", sound(proxies, echo));
+        say("device", echo.getName() + "|" + echo.getType() + "|" + Integer.toHexString(echo.getBluetoothClass().getDeviceClass()) + "|"
+                + echo.getBluetoothClass().hasService(BluetoothClass.Service.RENDER) + "|" + (echo.getUuids() == null ? -1 : echo.getUuids().length));
+        new Thread("closes") {
+            @Override public void run() {
+                SystemClock.sleep(1000);
+                try {
+                    secure.close();
+                } catch (IOException e) {
+                    say("failed", e.toString());
+                }
+            }
+        }.start();
+        say("closed_reading", failure(secure.getInputStream()));
+        adapter.closeProfileProxy(BluetoothProfile.A2DP, proxies[BluetoothProfile.A2DP]);
+        adapter.closeProfileProxy(BluetoothProfile.HEADSET, proxies[BluetoothProfile.HEADSET]);
+    }
+
+    /** Of A2DP and HEADSET: how many are connected, and whether this one is. */
+    private String sound(BluetoothProfile[] proxies, BluetoothDevice device) {
+        BluetoothProfile media = proxies[BluetoothProfile.A2DP], calls = proxies[BluetoothProfile.HEADSET];
+        return media.getConnectedDevices().size() + " " + media.getConnectionState(device) + " " + adapter.getProfileConnectionState(BluetoothProfile.A2DP) + " "
+                + calls.getConnectedDevices().size() + " " + calls.getConnectionState(device) + " " + adapter.getProfileConnectionState(BluetoothProfile.HEADSET);
+    }
+
+    private static byte[] read(InputStream in, int size) throws IOException {
+        byte[] bytes = new byte[size];
+        for (int have = 0; have < size;) {
+            have += in.read(bytes, have, size - have);
+        }
+        return bytes;
+    }
+
+    /** Only to see how it goes. */
+    private static String connect(BluetoothSocket socket) throws IOException {
+        try {
+            socket.connect();
+            return "connected";
+        } catch (IOException e) {
+            return e.getMessage();
+        } finally {
+            socket.close();
+        }
+    }
+
+    private static String failure(InputStream in) {
+        try {
+            return "read " + in.read();
+        } catch (IOException e) {
+            return e.getMessage();
+        }
+    }
+
+    /** More than fits anywhere on the way, while the reader is late: nothing may be lost, and nothing out of order. */
+    private static String much(InputStream in, final OutputStream out) throws Exception {
+        final int size = 600_000;
+        final byte[] sent = new byte[size];
+        new java.util.Random(1).nextBytes(sent);
+        final boolean[] written = new boolean[1];
+        Thread writer = new Thread("writes") {
+            @Override public void run() {
+                try {
+                    out.write(sent);
+                    written[0] = true;
+                } catch (IOException e) {
+                    // Told by the result.
+                }
+            }
+        };
+        writer.start();
+        SystemClock.sleep(1500);
+        boolean waited = !written[0];
+        boolean same = java.util.Arrays.equals(sent, read(in, size));
+        writer.join(10_000);
+        return (waited ? "waited " : "did not wait ") + (same ? "same " : "other ") + written[0];
+    }
+
+    // ---- The end: a scan, a connection with its notifications and a socket are open while the script acts.
 
     private void last(BluetoothDevice device, boolean legacy) throws Exception {
         Client client = new Client("last");
@@ -532,6 +753,20 @@ public class BluetoothActivity extends Activity {
         gatt.readRemoteRssi();
         String rssi = next("last rssi", 30);
         say("rssi", "0 -50".equals(rssi) || "0 -51".equals(rssi) ? "known" : rssi);
+        final BluetoothSocket socket = adapter.getRemoteDevice(ECHO).createInsecureRfcommSocketToServiceRecord(BACK);
+        socket.connect();
+        final String[] ended = new String[1];
+        Thread reader = new Thread("reads") {
+            @Override public void run() {
+                try {
+                    int value = socket.getInputStream().read();
+                    ended[0] = "read " + value;
+                } catch (IOException e) {
+                    ended[0] = e.getMessage();
+                }
+            }
+        };
+        reader.start();
         say("again", 1);
         File finish = new File(getFilesDir(), "finish"), hostile = new File(getFilesDir(), "hostile");
         for (int i = 0; i < 240 && !finish.exists() && !hostile.exists() && client.lost == null; i++) {
@@ -539,6 +774,10 @@ public class BluetoothActivity extends Activity {
         }
         if (finish.exists()) {
             say("still", client.notified > 0 && open.results > 0 ? "open" : "closed");
+            socket.getOutputStream().write(7);
+            reader.join(30_000);
+            say("socket_still", ended[0]);
+            socket.close();
             adapter.getBluetoothLeScanner().stopScan(open);
             gatt.close();
             return;
@@ -550,6 +789,9 @@ public class BluetoothActivity extends Activity {
             SystemClock.sleep(100);
         }
         say("lost", client.lost);
+        reader.join(30_000);
+        say("socket_lost", ended[0]);
+        socket.close();
         SystemClock.sleep(1000);
         int before = client.notified + open.results;
         SystemClock.sleep(1500);
@@ -564,6 +806,14 @@ public class BluetoothActivity extends Activity {
             String state = more == null ? "null" : next("more state", 45);
             say("more", state == null ? "no answer" : state.endsWith(" 2") ? "connected" : "failed");
             say("then", adapter.isEnabled());
+            String socketState = "failed";
+            try {
+                BluetoothSocket another = adapter.getRemoteDevice(ECHO).createInsecureRfcommSocketToServiceRecord(BACK);
+                socketState = connect(another).equals("connected") ? "connected" : "failed";
+            } catch (IOException e) {
+                // Android makes none while Bluetooth is off.
+            }
+            say("more_sockets", socketState);
         }
         gatt.close();
         if (more != null) {
@@ -574,8 +824,8 @@ public class BluetoothActivity extends Activity {
     /**
      * What an app that does not keep to the wire could send, through the host's
      * own native (which checks the head of a frame; engine/tests/bluetooth_tests.cpp
-     * has the ones it would not pass on). The first two are well formed and about
-     * nothing that exists, the last is not.
+     * has the ones it would not pass on). All but the last are well formed and about
+     * nothing that exists.
      */
     private static String hostile() throws Exception {
         Method send = Class.forName("com.androdos.host.HostBluetoothSource").getDeclaredMethod("send", byte[].class);
@@ -583,6 +833,8 @@ public class BluetoothActivity extends Activity {
         byte[][] frames = {
             frame(18, 0x7FFFFFFF, new byte[0]),                                      // discover, of no connection
             frame(19, 0x7FFFFFFF, new byte[] {-1, -1, 0, 0}),                         // read, of no connection
+            frame(33, 0x7FFFFFFF, new byte[] {1}),                                    // write, to no socket
+            frame(34, 0x7FFFFFFF, new byte[] {1, 0, 0, 0}),                           // room for more, in no socket
             frame(5, 0, new byte[] {-1, -1, -1, -1, -1, -1, -1, -1, 9})};             // pair with an address there cannot be
         StringBuilder sent = new StringBuilder();
         for (byte[] frame : frames) {

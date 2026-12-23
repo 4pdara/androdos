@@ -706,7 +706,7 @@ final class HostBluetoothGatt extends IBluetoothGatt.Default {
         return value;
     }
 
-    private static UUID uuid(ByteBuffer in) {
+    static UUID uuid(ByteBuffer in) {
         ByteBuffer number = in.slice().order(ByteOrder.BIG_ENDIAN);
         UUID uuid = new UUID(number.getLong(), number.getLong());
         in.position(in.position() + 16);
