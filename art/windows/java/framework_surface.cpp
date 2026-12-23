@@ -57,7 +57,8 @@ bool AndroDosInputSendPointer(AndroDosInputTarget*,uint32_t,int32_t,int32_t,int3
 void AndroDosInputCounts(AndroDosInputTarget*,uint64_t[3]);
 bool AndroDosInputSendFocus(AndroDosInputTarget*,bool);
 bool AndroDosInputSendMouse(AndroDosInputTarget*,int32_t,int32_t,int64_t,int64_t,float,float,float,float);
-bool AndroDosInputSendKey(AndroDosInputTarget*,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t);
+bool AndroDosInputSendKey(AndroDosInputTarget*,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t,char16_t typed=0);
+bool AndroDosInputSetKeypad(JNIEnv*);
 int64_t AndroDosUptimeNanos();
 bool AndroDosWindowThreadPost(void (*fn)(void*),void* arg);
 // A5 GPU presentation (art/framework/GPU-HOST.md), provided by the resource
@@ -1576,6 +1577,20 @@ AndroDosInputTarget* pointer_target(WindowEntry* entry,int x,int y,int& dx,int& 
     }
     dx=0;dy=0;return entry->input;
 }
+// The character a key types with the active keyboard layout and the modifiers
+// held now, for a number pad the app draws (framework_input.cpp, HostKeypad);
+// 0 for a shortcut, a dead key and a key without one. The layout's own state
+// stays as it is (flag 4): WM_CHAR follows as always.
+char16_t typed_by(UINT vk,LPARAM lparam,bool ctrl,bool alt) {
+    if(ctrl!=alt)return 0;
+    if(vk==VK_RETURN)return '\n';
+    if(vk==VK_BACK)return '\b';
+    if(!character_key(vk))return 0;
+    BYTE state[256];wchar_t text[8]={};
+    if(!GetKeyboardState(state))return 0;
+    const int length=ToUnicodeEx(vk,static_cast<UINT>((lparam>>16)&0xff),state,text,8,4,GetKeyboardLayout(0));
+    return length==1 && text[0]>0x20 && text[0]!=0x7f?static_cast<char16_t>(text[0]):0;
+}
 void send_key(HWND window,bool down,WPARAM wparam,LPARAM lparam) {
     auto* entry=entry_of(window);if(!entry || !focused_input(entry))return;
     const UINT vk=static_cast<UINT>(wparam)&0xff;const bool extended=(lparam>>24)&1;
@@ -1596,7 +1611,7 @@ void send_key(HWND window,bool down,WPARAM wparam,LPARAM lparam) {
     }
     const int64_t down_time=entry->key_down_time[vk]?entry->key_down_time[vk]:now;
     const int32_t scan=static_cast<int32_t>((lparam>>16)&0xff);
-    AndroDosInputSendKey(focused_input(entry),down?0:1,code,scan,meta,repeat,0x8 /*FLAG_FROM_SYSTEM*/,down_time,now);
+    AndroDosInputSendKey(focused_input(entry),down?0:1,code,scan,meta,repeat,0x8 /*FLAG_FROM_SYSTEM*/,down_time,now,typed_by(vk,lparam,ctrl,alt));
     if(!down)entry->key_down_time[vk]=0;
 }
 // Back or Forward: a press and release of the Android key in the focused window.
@@ -3464,5 +3479,6 @@ bool AndroDosRegisterHostCompositor(JNIEnv* env) {
     session_dpi=env->GetStaticMethodID(session_class,"desktopDpiChanged","(II)V");if(!session_dpi)return false;
     session_swipe=env->GetStaticMethodID(session_class,"desktopSwipe","(JIIZZZ)V");if(!session_swipe)return false;
     session_away=env->GetStaticMethodID(session_class,"desktopAway","(Z)V");if(!session_away)return false;
+    if(!AndroDosInputSetKeypad(env))return false;
     return register_class(env,"com/androdos/host/HostCompositor",compositor_methods,sizeof(compositor_methods)/sizeof(compositor_methods[0]));
 }
