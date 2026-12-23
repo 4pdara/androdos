@@ -1,0 +1,127 @@
+--- a/FrameDecoder.cpp
++++ b/FrameDecoder.cpp
+@@ -27,7 +27,6 @@
+ #include <media/MediaCodecBuffer.h>
+ #include <media/stagefright/CodecBase.h>
+ #include <media/stagefright/ColorConverter.h>
+-#include <media/stagefright/FrameCaptureProcessor.h>
+ #include <media/stagefright/MediaBuffer.h>
+ #include <media/stagefright/MediaCodec.h>
+ #include <media/stagefright/MediaCodecConstants.h>
+@@ -42,13 +41,17 @@
+ #include <private/media/VideoFrame.h>
+ #include <utils/Log.h>
+ #include <utils/Trace.h>
+-#include "include/FrameCaptureLayer.h"
+ #include "include/HevcUtils.h"
+ 
+ #include <C2Buffer.h>
+ #include <Codec2BufferUtils.h>
+ 
+ namespace android {
++
++// AndroDos: no GPU buffer queue draws an HDR picture to sRGB here
++// (FrameCaptureLayer.cpp). As when that fails on a device, the decoder's
++// memory is converted instead.
++struct FrameCaptureLayer : public RefBase {};
+ 
+ static const int64_t kBufferTimeOutUs = 10000LL; // 10 msec
+ static const int64_t kAsyncBufferTimeOutUs = 2000000LL; // 2000 msec
+@@ -1056,54 +1059,11 @@
+ }
+ 
+ sp<Surface> VideoFrameDecoder::initSurface() {
+-    // create the consumer listener interface, and hold sp so that this
+-    // interface lives as long as the GraphicBufferSource.
+-    sp<FrameCaptureLayer> captureLayer = new FrameCaptureLayer();
+-    if (captureLayer->init() != OK) {
+-        ALOGE("failed to init capture layer");
+-        return nullptr;
+-    }
+-    mCaptureLayer = captureLayer;
+-
+-    return captureLayer->getSurface();
++    return nullptr;
+ }
+ 
+ status_t VideoFrameDecoder::captureSurface() {
+-    sp<GraphicBuffer> outBuffer;
+-    status_t err = mCaptureLayer->capture(
+-            captureFormat(), Rect(0, 0, mFrame->mWidth, mFrame->mHeight), &outBuffer);
+-
+-    if (err != OK) {
+-        ALOGE("failed to capture layer (err %d)", err);
+-        return err;
+-    }
+-
+-    ALOGV("capture: %dx%d, format %d, stride %d",
+-            outBuffer->getWidth(),
+-            outBuffer->getHeight(),
+-            outBuffer->getPixelFormat(),
+-            outBuffer->getStride());
+-
+-    uint8_t *base;
+-    int32_t outBytesPerPixel, outBytesPerStride;
+-    err = outBuffer->lock(
+-            GraphicBuffer::USAGE_SW_READ_OFTEN,
+-            reinterpret_cast<void**>(&base),
+-            &outBytesPerPixel,
+-            &outBytesPerStride);
+-    if (err != OK) {
+-        ALOGE("failed to lock graphic buffer: err %d", err);
+-        return err;
+-    }
+-
+-    uint8_t *dst = mFrame->getFlattenedData();
+-    for (size_t y = 0 ; y < fmin(mFrame->mHeight, outBuffer->getHeight()) ; y++) {
+-        memcpy(dst, base, fmin(mFrame->mWidth, outBuffer->getWidth()) * mFrame->mBytesPerPixel);
+-        dst += mFrame->mRowBytes;
+-        base += outBuffer->getStride() * mFrame->mBytesPerPixel;
+-    }
+-    outBuffer->unlock();
+-    return OK;
++    return INVALID_OPERATION;
+ }
+ 
+ ////////////////////////////////////////////////////////////////////////
+--- a/mediametadataretriever.cpp
++++ b/mediametadataretriever.cpp
+@@ -24,6 +24,7 @@
+ #include <binder/IPCThreadState.h>
+ #include <media/mediametadataretriever.h>
+ #include <media/IMediaHTTPService.h>
++#include <media/IMediaDeathNotifier.h>
+ #include <media/IMediaPlayerService.h>
+ #include <utils/Log.h>
+ #include <dlfcn.h>
+@@ -41,17 +42,8 @@
+ {
+     Mutex::Autolock lock(sServiceLock);
+     if (sService == 0) {
+-        sp<IServiceManager> sm = defaultServiceManager();
+-        sp<IBinder> binder;
+-        binder = sm->waitForService(String16("media.player"));
+-        if (binder == nullptr) {
+-            return nullptr;
+-        }
+-        if (sDeathNotifier == NULL) {
+-            sDeathNotifier = new DeathNotifier();
+-        }
+-        binder->linkToDeath(sDeathNotifier);
+-        sService = interface_cast<IMediaPlayerService>(binder);
++        // AndroDos: the service in this process (player_service.cpp).
++        sService = IMediaDeathNotifier::getMediaPlayerService();
+     }
+     ALOGE_IF(sService == 0, "no MediaPlayerService!?");
+     return sService;
+@@ -223,10 +215,6 @@
+ 
+ MediaMetadataRetriever::DeathNotifier::~DeathNotifier()
+ {
+-    Mutex::Autolock lock(sServiceLock);
+-    if (sService != 0) {
+-        IInterface::asBinder(sService)->unlinkToDeath(this);
+-    }
+ }
+ 
+ } // namespace android

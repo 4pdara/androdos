@@ -191,11 +191,11 @@ extern "C" JavaVM* AndroDosMediaJavaVm() { return java_vm.load(std::memory_order
 // Milestone 3: libmedia_jni's own JNI_OnLoad (android_media_MediaPlayer.cpp,
 // renamed AndroDosMediaPlayerJniOnLoad) registers the media classes, as on
 // Android: MediaPlayer, MediaRecorder, MediaCodec, MediaExtractor,
-// MediaMuxer and MediaCodecList here. The classes this engine does not serve register
-// nothing (the functions below): their natives stay absent and fail loudly.
+// MediaMuxer, MediaMetadataRetriever and MediaCodecList here. The classes this engine
+// does not serve register nothing here (the functions below); those an app can reach are
+// answered as on a device without the feature (../absent_features.cpp).
 extern "C" jint JNICALL AndroDosMediaPlayerJniOnLoad(JavaVM* vm, void* reserved);
 int register_android_media_JetPlayer(JNIEnv*) { return 0; }
-int register_android_media_MediaMetadataRetriever(JNIEnv*) { return 0; }
 int register_android_media_ResampleInputStream(JNIEnv*) { return 0; }
 int register_android_media_MediaProfiles(JNIEnv*) { return 0; }
 int register_android_mtp_MtpDatabase(JNIEnv*) { return 0; }

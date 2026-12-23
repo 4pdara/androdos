@@ -93,6 +93,7 @@ ACONFIG = [
     # Milestone 3: MediaMuxer's writers (MPEG4Writer, MediaMuxer).
     ('frameworks/av/camera/camera_platform.aconfig', 'com_android_internal_camera_flags.h'),
     ('frameworks/base/media/java/android/media/flags/editing.aconfig', 'com_android_media_editing_flags.h'),
+    ('frameworks/base/media/jni/playback_flags.aconfig', 'com_android_media_playback_flags.h'),
 ]
 
 
@@ -580,12 +581,14 @@ def main():
             report['jni_patch'] = {'patch_sha256': sha(patch), 'files': changes}
             # Milestone 3: MediaMuxer's JNI, its table through MAKE_JNI_NATIVE_METHOD
             # (windows-media-muxer-jni.patch, made by jni-table-convert.py; nothing else changes).
-            # ... and MediaPlayer's and MediaRecorder's (windows-media-player-jni.patch,
-            # windows-media-recorder-jni.patch, the same tool).
+            # ... and MediaPlayer's, MediaRecorder's and MediaMetadataRetriever's
+            # (windows-media-player-jni.patch, windows-media-recorder-jni.patch,
+            # windows-media-retriever-jni.patch, the same tool).
             milestone3_members = []
             for key, file_name, expected in [('jni_muxer_patch', 'windows-media-muxer-jni.patch', ['android_media_MediaMuxer.cpp']),
                                               ('jni_player_patch', 'windows-media-player-jni.patch', ['android_media_MediaPlayer.cpp']),
-                                              ('jni_recorder_patch', 'windows-media-recorder-jni.patch', ['android_media_MediaRecorder.cpp'])]:
+                                              ('jni_recorder_patch', 'windows-media-recorder-jni.patch', ['android_media_MediaRecorder.cpp']),
+                                              ('jni_retriever_patch', 'windows-media-retriever-jni.patch', ['android_media_MediaMetadataRetriever.cpp'])]:
                 extra_patch = ROOT / 'art/framework' / file_name
                 extra_members = re.findall(r'^--- a/(.+)$', extra_patch.read_text(), re.M)
                 require(extra_members == expected, 'Unexpected JNI patch members: ' + file_name)
@@ -614,6 +617,39 @@ def main():
             # (jni/media_recorder.cpp). It looks at the app's descriptor (jni/guest_fd.cpp).
             selected.append({'name': 'media-jni-lib/mediarecorder.cpp', 'path': src / AV / 'libmedia/mediarecorder.cpp', 'lang': 'c++',
                              'flags': ['-D__ANDROID__', '-Dfcntl=AndroDosMediaGuestFcntl'], 'includes': jni_dirs})
+            # MediaMetadataRetriever: its JNI and libmedia's client over the
+            # original StagefrightMetadataRetriever, its frame decoder and
+            # colour converter, and the character set detector of old tags;
+            # retriever/ is the service's side. windows-media-retriever.patch
+            # leaves out the GPU's drawing of HDR pictures and takes the
+            # service of this process.
+            retriever = out / 'media-retriever'
+            if retriever.exists(): shutil.rmtree(retriever)
+            retriever.mkdir()
+            patch = ROOT / 'art/framework/windows-media-retriever.patch'
+            members = re.findall(r'^--- a/(.+)$', patch.read_text(), re.M)
+            require(members == ['FrameDecoder.cpp', 'mediametadataretriever.cpp'], 'Unexpected retriever patch members')
+            shutil.copyfile(src / AV / 'libstagefright/FrameDecoder.cpp', retriever / 'FrameDecoder.cpp')
+            shutil.copyfile(src / AV / 'libmedia/mediametadataretriever.cpp', retriever / 'mediametadataretriever.cpp')
+            changes = [{'file': name, 'original_sha256': sha(retriever / name)} for name in members]
+            for mode in [['--dry-run'], []]:
+                proc = subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', *mode, '-i', str(patch)], cwd=retriever, capture_output=True, text=True)
+                (out / ('retriever-patch-check.log' if mode else 'retriever-patch.log')).write_text(proc.stdout + proc.stderr)
+                require(proc.returncode == 0, 'Retriever patch failed: ' + proc.stdout + proc.stderr)
+            for row in changes: row['compiled_sha256'] = sha(retriever / row['file'])
+            report['retriever_patch'] = {'patch_sha256': sha(patch), 'files': changes}
+            icu = core / 'extra/source/external/icu'
+            retriever_dirs = [HOST / 'retriever'] + jni_dirs + [src / AV / 'libmediaplayerservice', src / AV / 'libmediaplayerservice/include',
+                              src / AV / 'libmediaplayerservice/datasource/include', src / AV / 'libstagefright', src / AV / 'libstagefright/include',
+                              icu / 'android_icu4c/include', icu / 'icu4c/source/common', icu / 'icu4c/source/i18n']
+            for path in [retriever / 'FrameDecoder.cpp', retriever / 'mediametadataretriever.cpp', jni / 'android_media_MediaMetadataRetriever.cpp',
+                         HOST / 'retriever/metadata_retriever.cpp', src / AV / 'libmediaplayerservice/StagefrightMetadataRetriever.cpp',
+                         src / AV / 'libstagefright/colorconversion/ColorConverter.cpp',
+                         src / AV / 'libmedia/CharacterEncodingDetector.cpp', src / AV / 'libmedia/StringArray.cpp']:
+                selected.append({'name': 'media-retriever/' + path.name, 'path': path, 'lang': 'c++',
+                                 # ANDROID_LINK_SHARED_ICU4C: ICU is the engine's own (AndroDosIcu.dll).
+                                 'flags': ['-D__ANDROID__', '-DANDRODOS_ART_CRITICAL_JNI', '-DANDROID_LINK_SHARED_ICU4C',
+                                           '-include', str(HOST / 'retriever/retriever_prelude.h')], 'includes': retriever_dirs})
             # libmedia's codec information (MediaCodecInfo and the native
             # capabilities) and libstagefright's list writer, as the platform
             # libraries they are (not APEX).

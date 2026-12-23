@@ -709,6 +709,7 @@ sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) 
 }
 // MediaRecorder needs a microphone (jni/media_recorder.cpp): none here.
 sp<IMediaRecorder> AndroDosCreateMediaRecorder(const content::AttributionSourceState&) { return nullptr; }
+sp<IMediaMetadataRetriever> AndroDosCreateMetadataRetriever() { return nullptr; }
 }  // namespace android
 
 namespace {
