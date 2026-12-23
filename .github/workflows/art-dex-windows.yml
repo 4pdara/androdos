@@ -66,6 +66,11 @@ on:
         description: With diagnose_build, build the test APKs again from this head instead of using that run's (a fixture fix without the 32-minute build)
         type: boolean
         default: false
+      diagnose_only:
+        description: With diagnose_build, run only these gates of the Windows job - webview, apps, or both words (minutes instead of an hour; no evidence for a release)
+        required: false
+        default: ''
+        type: string
       page_heap:
         description: Diagnostics only - run the Windows jobs with full page heap for AndroDos.Engine.exe (catches heap corruption where it happens)
         required: false
@@ -219,7 +224,7 @@ jobs:
     with:
       build_run: ${{ inputs.replay_build }}
   build:
-    if: inputs.replay_build == '' && !inputs.fixture_only && inputs.diagnose_build == ''
+    if: inputs.replay_build == '' && !inputs.fixture_only && inputs.diagnose_build == '' && inputs.diagnose_only == ''  # diagnose_only without a build to diagnose runs nothing
     runs-on: ubuntu-24.04
     timeout-minutes: 120  # a cold build: dex2oat.exe and profman.exe (A6 M-b) and Skia Ganesh (A5)
     steps:
@@ -848,7 +853,7 @@ jobs:
   # (docs/ARM-TRANSLATION.md): each opened and used beyond its first screen.
   app-arm64:
     needs: [build, resource-apk, angle]
-    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '')
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && inputs.diagnose_only == ''
     uses: ./.github/workflows/app-matrix-windows.yml
     with:
       build_run: ${{ inputs.diagnose_build }}
@@ -872,7 +877,7 @@ jobs:
       shard_count: 3
   app-reported:
     needs: [build, resource-apk, angle]
-    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '')
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && inputs.diagnose_only == ''
     uses: ./.github/workflows/app-matrix-windows.yml
     with:
       build_run: ${{ inputs.diagnose_build }}
@@ -919,7 +924,7 @@ jobs:
           run-id: ${{ inputs.diagnose_build || github.run_id }}
           github-token: ${{ github.token }}
       - name: Load the complete original ART DLL and test late-loaded PE TLS
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose_only == ''
         shell: python
         run: |
           import pathlib, subprocess, sys
@@ -932,11 +937,13 @@ jobs:
           pathlib.Path('artifacts/art-vm-load-stderr.log').write_text(result.stderr, encoding='utf-8')
           sys.exit(0 if result.returncode == 0 else 1)
       - name: Verify native ART thread waits, priorities and stack services
+        if: inputs.diagnose_only == ''
         shell: pwsh
         run: |
           & artifacts/windows-vm/thread-probe.exe | Tee-Object -FilePath artifacts/thread-platform-result.json
           exit $LASTEXITCODE
       - name: Recover native access violations and verify handler shutdown
+        if: inputs.diagnose_only == ''
         shell: python
         run: |
           import pathlib, subprocess, sys
@@ -948,7 +955,7 @@ jobs:
           pathlib.Path('artifacts/fault-platform-stderr.log').write_text(result.stderr, encoding='utf-8')
           sys.exit(0 if result.returncode == 0 else 1)
       - name: Exercise assembly PE TLS and SysV to Windows calls
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose_only == ''
         shell: python
         run: |
           import pathlib, subprocess, sys
@@ -959,6 +966,7 @@ jobs:
           pathlib.Path('artifacts/native-abi-result.json').write_text(result.stdout, encoding='utf-8')
           sys.exit(0 if result.returncode == 0 else 1)
       - name: Verify VM memory discard and concurrent PE loading
+        if: inputs.diagnose_only == ''
         shell: python
         run: |
           import pathlib, subprocess, sys
@@ -972,7 +980,7 @@ jobs:
               failed |= result.returncode != 0
           sys.exit(1 if failed else 0)
       - name: Require original dlmalloc to stay inside its managed low-4GB arena
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose_only == ''
         shell: python
         run: |
           import json, pathlib, subprocess
@@ -988,6 +996,7 @@ jobs:
           proof = json.loads(fixed.stdout)
           assert proof['passed'] and proof['low4g_owned'] and proof['oversize_rejected'] and proof['morecore_grows'] > 0, proof
       - name: Run native Windows DEX verification, Unicode and malformed-input controls
+        if: inputs.diagnose_only == ''
         run: python scripts/art-dex-windows-tests.py --probe artifacts/windows-dex/androdos-art-dex-probe.exe --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-dex-results
       - name: Fingerprint the Windows engine build environment
         id: engine-image
@@ -1021,6 +1030,7 @@ jobs:
           cmake --build build-engine --config Release --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Test the independent Windows x64 engine with current native DEX
+        if: inputs.diagnose_only == ''
         shell: pwsh
         run: |
           Copy-Item -LiteralPath artifacts/windows-dex/AndroDos.ArtDex.dll -Destination build-engine/Release
@@ -1051,7 +1061,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/art-boot-image-windows.py --compiler artifacts/windows-compiler --inputs artifacts/boot-image-inputs --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --output artifacts/windows-boot-image
       - name: Run actual signed-APK Java through ART inside the engine AppContainer
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.diagnose_only == ''
         run: python scripts/art-vm-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-java-results
       - name: Start the Windows audio service where the image has it (hosted runners have no audio endpoint)
         if: github.event_name == 'workflow_dispatch' && inputs.resource_probe
@@ -1069,7 +1079,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
         run: python scripts/webview-bridge-windows-build.py --output artifacts/windows-webview-bridge
       - name: Probe actual Framework Activity construction inside AppContainer
-        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.diagnose_only == ''
         run: python scripts/framework-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --fixtures artifacts/windows-dex-fixtures --output artifacts/windows-framework-results --host-build artifacts/windows-framework-host ${{ inputs.resource_probe && '--resources-build artifacts/windows-framework-resource-jni --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.hwui_probe && '--media-codec artifacts/windows-media-codec --media-reference artifacts/windows-media-reference --media-video artifacts/media-video' || '' }} ${{ inputs.canvas_probe && format('--gpu-stress {0}', inputs.gpu_stress > 0 && inputs.gpu_stress || 4) || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       # The job's log is there only once the job ends; a diagnostic run hands out
       # the probe's report and logs at once.
@@ -1083,11 +1093,12 @@ jobs:
             artifacts/windows-framework-results/**/*.log
             artifacts/windows-framework-results/**/*.txt
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
+        if: inputs.diagnose_only == ''
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
       # A7 WebView (art/framework/WEBVIEW-HOST.md): runs even if an earlier
       # gate failed (its own result decides the job like every step's).
       - name: Run the WebView fixture with run-app inside AppContainer (A7 WebView, Microsoft Edge WebView2)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success'
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'webview'))
         run: python scripts/webview-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-webview-results
       # MediaPlayer gate (art/framework/MEDIA-HOST.md, milestone 3):
       # MediaPlayer through the original NuPlayer into a SurfaceView, on the
@@ -1097,14 +1108,14 @@ jobs:
       # both hosts in three full gates in a row (51234057699, 51251449856,
       # 51268842965), which the owner's decision of 14 December asked for.
       - name: Run the MediaPlayer fixture with run-app inside AppContainer (MediaPlayer gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && inputs.diagnose_only == ''
         run: python scripts/media-player-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --media-reference artifacts/windows-media-reference --output artifacts/windows-media-player-results ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }}
       # Split APK gate (art/framework/SPLIT-APK.md): base.apk with its
       # density, language, ABI and feature splits installed and run from a
       # folder by run-app, and the sets PackageManager refuses. Runs even if
       # an earlier gate failed; its own result decides the job like every step's.
       - name: Run the split APK fixture with run-app inside AppContainer (split APK gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/split-apk-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-split-apk-results
       # File pick gate (ACTIVITY-HOST.md "Files of the Windows user"): the file
       # pick fixture asks for a document; Windows' own Open dialog, shown by
@@ -1112,7 +1123,7 @@ jobs:
       # a Hebrew name is opened (the app must read its exact bytes from a
       # read-only copy), then Cancel. Runs even if an earlier gate failed.
       - name: Pick a Windows file with the Open dialog from a run-app app (file pick gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/file-pick-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-file-pick-results
       # App patterns gate (ACTIVITY-HOST.md "The Windows user's desktop"): what
       # real apps did that failed in beta 5: dialogs before the first window, a
@@ -1120,14 +1131,24 @@ jobs:
       # dialog, links that ask first, missing natives, fonts, running again at
       # once. Runs even if an earlier gate failed.
       - name: Run what real apps do, driven from outside (app patterns gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'apps'))
         run: python scripts/apps-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-apps-results
+      - name: Upload what the two gates above saw now, not when the job ends
+        if: failure() && inputs.app_probe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: early-results-${{ matrix.os }}
+          path: |
+            artifacts/windows-webview-results
+            artifacts/windows-apps-results
+          if-no-files-found: ignore
+          retention-days: 7
       # Camera gate (art/framework/CAMERA-HOST.md): an app without the user's
       # decision gets no camera; with it, the right pictures of the engine's
       # test source (the runners have no webcam), closed with the app. Runs
       # even if an earlier gate failed.
       - name: Preview, read and photograph the test camera from an app (camera gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && inputs.diagnose_only == ''
         run: python scripts/camera-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-camera-results
       # Recording gate (art/framework/CAMERA-HOST.md, "Recording video"): videos
       # of the test camera and the test tone through MediaRecorder and
@@ -1136,7 +1157,7 @@ jobs:
       # with this feature; the gates before this one ran without it. Its files
       # are decoded in the job "recordings". Runs even if an earlier gate failed.
       - name: Give this Windows Server the Media Foundation that desktop Windows has
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && inputs.diagnose_only == ''
         shell: powershell
         run: |
           $encoder = Join-Path $env:SystemRoot 'System32\mfh264enc.dll'
@@ -1144,10 +1165,10 @@ jobs:
           if (-not (Test-Path $encoder)) { Install-WindowsFeature Server-Media-Foundation | Format-List }
           "After: $(Test-Path $encoder)"
       - name: Record videos of the test camera and the test tone in an app (recording gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && inputs.diagnose_only == ''
         run: python scripts/recording-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-recording-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && inputs.diagnose_only == ''
         with:
           name: recordings-${{ matrix.os }}
           path: artifacts/windows-recording-results
@@ -1158,14 +1179,14 @@ jobs:
       # records; and the runner's own microphone, or none. Runs even if an
       # earlier gate failed.
       - name: Record the engine's test tone in an app the user allowed (microphone gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/microphone-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microphone-results
       # Speech gate (art/framework/SPEECH-HOST.md): the same fixture; text to
       # speech with the runner's own voices (which there are is in the report),
       # the engine's test voices with a known sound, and no voice at all. Runs
       # even if an earlier gate failed.
       - name: Speak with Windows' voices in an app (speech gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/speech-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-speech-results
       # Location gate (art/framework/LOCATION-HOST.md): the location fixture gets
       # the engine's test position only after Yes, an approximate one with the
@@ -1173,7 +1194,7 @@ jobs:
       # off; then once with Windows' own location service, whatever the runner
       # has. Runs even if an earlier gate failed.
       - name: Give the PC's location to a run-app app, as the user decided (location gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/location-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-location-results
       # Old app gate (art/framework/SPLIT-APK.md "JAR signatures"): an app for
       # API 22 with a JAR (v1) signature alone, accepted by the manager's own
@@ -1181,11 +1202,11 @@ jobs:
       # the same app for API 30, and changed copies, refused. Runs even if an
       # earlier gate failed.
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         with:
           dotnet-version: '10.0.x'
       - name: Verify and run an app for API 22 with a JAR (v1) signature alone (old app gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         shell: pwsh
         run: |
           dotnet publish src/AndroDos.Cli -c Release -r win-x64 --self-contained true -o artifacts/windows-cli
@@ -1197,7 +1218,7 @@ jobs:
       # ES, played by touch and keys, made again with its state, ended by itself.
       # Runs even if an earlier gate failed.
       - name: Play an app written wholly in native code (native activity gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe && inputs.diagnose_only == ''
         run: python scripts/native-activity-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-native-activity-results
       # ARM gate (docs/ARM-TRANSLATION.md): an app whose native code is built for
       # arm64-v8a only, translated inside the AppContainer: Java and native code
@@ -1205,14 +1226,14 @@ jobs:
       # sockets, signals, sound, a native picture, and a crash reported as
       # Android's. Runs even if an earlier gate failed.
       - name: Run an app whose native code is arm64-v8a only (ARM gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe && inputs.diagnose_only == ''
         run: python scripts/arm64-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-arm64-results
       # microG gate (art/framework/MICROG-HOST.md): off, the product's default,
       # an app finds no Google services; on, Google's own client library in
       # the app accepts microG and a microG service answers, and every
       # attestation service is refused. Runs even if an earlier gate failed.
       - name: Run an app without and with microG (microG gate, off by default, no attestation)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microg-results
       # System apps gate (art/framework/SYSTEM-APPS.md, M4 groundwork): a
       # privileged system app installed from a pinned folder, its permissions
@@ -1220,7 +1241,7 @@ jobs:
       # and another package binding to its service and querying its provider;
       # a changed folder refused by the engine. Runs even if an earlier gate failed.
       - name: Run the system apps fixture with run-app inside AppContainer (system apps gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/system-apps-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-system-apps-results
       # The same gate, version 2 of the manifest: system apps in processes and
       # AppContainers of their own, delivered to the manager's import as Google's
@@ -1228,7 +1249,7 @@ jobs:
       # native library across processes, and what an app must not reach. A
       # changed, a missing and a wrongly signed file are refused. Our own fixtures only.
       - name: Run system apps in processes of their own (system apps gate, accounts, push and refusals)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         shell: pwsh
         run: |
           dotnet build tests/AndroDos.Tests -c Release -o artifacts/windows-manager-tests
@@ -1236,17 +1257,17 @@ jobs:
           python scripts/system-app-processes-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --manager-tests artifacts/windows-manager-tests --output artifacts/windows-system-app-processes-results
           exit $LASTEXITCODE
       - name: Run real third-party APKs with run-app inside AppContainer
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && inputs.diagnose_only == ''
         run: python scripts/app-windows-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-app-results ${{ steps.webview-bridge.outcome == 'success' && '--webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge' || '' }} ${{ inputs.canvas_probe && '--angle artifacts/windows-angle' || '' }} ${{ inputs.bionic_libc_experiment && '--bionic-libc-experiment' || '' }} ${{ inputs.canvas_probe && (inputs.gpu_stress > 0 && format('--gpu-stress {0}', inputs.gpu_stress) || '--gpu-stress 5 --gpu-stress-apps net.gsantner.markor') || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       - name: Assemble the owner's PC test bundle from this qualified job (not a release)
-        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.diagnose_only == ''
         run: python scripts/owner/make-owner-bundle.py --engine-dir build-engine/Release --runtime artifacts/windows-java-native/runtime --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --apps-dir artifacts/windows-app-results --app net.gsantner.markor --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/androdos-owner-test
       # The owner's scripts never ran in CI before 2026-12-08, and the GPU script
       # never found its window on the owner's PC. They run here from a copy of
       # the bundle exactly as the owner runs them: Windows PowerShell 5.1,
       # -ExecutionPolicy Bypass -File (scripts/owner/owner-scripts-ci.py).
       - name: Run the owner's scripts from the bundle as the owner does (Windows PowerShell 5.1)
-        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.diagnose_only == ''
         run: python scripts/owner/owner-scripts-ci.py --bundle artifacts/androdos-owner-test --output artifacts/owner-scripts
       # Window identity, display density and languages (WINDOW-HOST.md): the
       # split fixture's window read from outside (title, icons, AppUserModelID),
@@ -1255,7 +1276,7 @@ jobs:
       # runs where the runner's display allows one. Last: it may change the
       # display's scale and resolution (restored). Runs even if an earlier gate failed.
       - name: Check window identity, display density and languages of a run-app app
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe && inputs.diagnose_only == ''
         run: python scripts/fidelity-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-fidelity-results
       # Window modes (WINDOW-HOST.md "Window modes"): the window fixture run
       # with --window phone, tablet, auto (a portrait-locked and an unlocked
@@ -1264,10 +1285,10 @@ jobs:
       # given from outside restored on the next run. It raises the display's
       # resolution for the session (restored). Runs even if an earlier gate failed.
       - name: Check the window modes of a run-app app (phone, tablet, automatic, full screen, restored size)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe && inputs.diagnose_only == ''
         run: python scripts/window-mode-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-window-mode-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && matrix.os == 'windows-2022'
+        if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.diagnose_only == '' && matrix.os == 'windows-2022'
         with:
           name: androdos-owner-test-bundle
           path: artifacts/androdos-owner-test
@@ -1327,7 +1348,7 @@ jobs:
   # together (scripts/recording-check.py).
   recordings:
     needs: windows
-    if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && needs.windows.result != 'skipped'
+    if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.hwui_probe && inputs.diagnose_only == '' && needs.windows.result != 'skipped'
     strategy:
       fail-fast: false
       matrix:
