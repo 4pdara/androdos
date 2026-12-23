@@ -1,5 +1,7 @@
 package com.androdos.appsfixture;
 
+import android.graphics.Bitmap;
+import android.graphics.SurfaceTexture;
 import android.hardware.HardwareBuffer;
 import android.os.SharedMemory;
 import android.system.ErrnoException;
@@ -10,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 /** The NDK's system libraries, called from native code (jni/ndk.c). */
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
-        "shared_memory", "hardware_buffer"};
+        "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture"};
 
     private Ndk() {
     }
@@ -36,6 +38,16 @@ final class Ndk {
                         HardwareBuffer.USAGE_CPU_READ_OFTEN | HardwareBuffer.USAGE_CPU_WRITE_OFTEN)) {
                     return buffer.getWidth() == 5 && buffer.getId() != 0 ? buffer(buffer) : "HardwareBuffer.create";
                 }
+            case "fonts":
+                return fonts();
+            case "image":
+                return image(Bitmap.createBitmap(new int[] {0xffff0000, 0x800000ff}, 2, 1, Bitmap.Config.ARGB_8888));
+            case "surface_texture":
+                SurfaceTexture texture = new SurfaceTexture(false);
+                texture.setDefaultBufferSize(8, 6);
+                String error = texture(texture);
+                texture.release();
+                return error;
             default:
                 return "no check " + name;
         }
@@ -69,4 +81,10 @@ final class Ndk {
     private static native String memory(SharedMemory memory);
 
     private static native String buffer(HardwareBuffer buffer);
+
+    private static native String fonts();
+
+    private static native String image(Bitmap bitmap);
+
+    private static native String texture(SurfaceTexture texture);
 }

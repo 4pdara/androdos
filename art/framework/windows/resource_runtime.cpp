@@ -75,6 +75,7 @@ JNIEnv* AndroidRuntime::getJNIEnv() {
     return vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK ? env : nullptr;
 }
 }
+JavaVM* AndroDosResourceJavaVm(){return resource_vm.load(std::memory_order_acquire);}
 #if defined(ANDRODOS_SQLITE)
 bool AndroDosRegisterSqlite(JNIEnv*);
 #endif

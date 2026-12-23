@@ -892,6 +892,14 @@ const AndroDosNdkWindows kNdkWindows{sizeof(AndroDosNdkWindows),ndk_from_surface
     ndk_geometry,ndk_lock,ndk_unlock_post,ndk_is_surface};
 }  // namespace
 
+ANativeWindow* AndroDosWindowOfQueue(void* queue) {
+    auto* window=new AppWindow(window_bridge(),queue);window->incStrong(nullptr);
+    line("ANDRODOS_APP_GL_WINDOW=%d from-queue",window->id());return window;
+}
+jobject AndroDosSurfaceOfWindow(JNIEnv* env,ANativeWindow* window) {
+    const auto* bridge=window_bridge();auto* w=app_window(window);return bridge && w?bridge->queue_surface(env,w->queue()):nullptr;
+}
+
 // libGLESv1_CM's array functions with a bounds argument, which the GLES10,
 // GLES11 and GLImpl JNI calls for its Buffer arguments: as Android's
 // libGLESv1_CM gives them (frameworks/native opengl/libs/GLES_CM/gl.cpp), the

@@ -424,6 +424,9 @@ def main():
         if a.java_fonts:
             entries += [('fonts/'+name,geometry/name) for name in ['Typeface.cpp','FontUtils.cpp','fonts/Font.cpp','fonts/FontFamily.cpp']]
             entries.append(('windows/fonts_check.cpp',ROOT/'art/framework/windows/fonts_check.cpp'))
+            # libandroid's fonts and libjnigraphics for apps' ELF libraries (NDK-HOST.md).
+            entries.append(('windows/ndk_graphics.cpp',ROOT/'art/framework/windows/ndk_graphics.cpp'))
+            if app_gl:entry_flags['windows/ndk_graphics.cpp']=flags+['-DANDRODOS_APP_GL']
         if a.sqlite:
             entries.append(('sqlite/sqlite3.c',amalgamation/'sqlite3.c'))
             entries += [('sqlite/'+name,android_sqlite/name) for name in ['sqlite3_android.cpp','PhoneNumberUtils.cpp','OldPhoneNumberUtils.cpp']]

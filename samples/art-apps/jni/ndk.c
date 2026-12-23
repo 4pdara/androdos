@@ -40,8 +40,7 @@
 typedef enum AThermalStatus AThermalStatus;
 typedef struct AThermalHeadroomThreshold AThermalHeadroomThreshold;
 #include <android/thermal.h>
-#define CHECK(name) JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_##name(JNIEnv* env,jclass c)
-#define FAIL(...) do{char text[256];snprintf(text,sizeof text,__VA_ARGS__);return (*env)->NewStringUTF(env,text);}while(0)
+#include "ndk.h"
 
 // YouTube's network library starts a section as it loads. Nobody records a trace here.
 CHECK(trace) {

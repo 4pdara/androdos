@@ -7,8 +7,10 @@
 // EGLImage of a 2D texture, on ANGLE as on a device. TextureView takes the
 // frames in HWUI instead (hwui_texture_layer.cpp).
 #include "app_gl.h"
+#include "ndk_graphics.h"
 #include "texture_queue.h"
 #include <android/surface_texture_jni.h>
+#include <android_runtime/AndroidRuntime.h>
 #include <nativehelper/jni_macros.h>
 #include <cstdio>
 #include <cstring>
@@ -17,7 +19,7 @@
 
 namespace {
 jfieldID texture_field=nullptr,producer_field=nullptr;
-constexpr jint kInvalidOperation=-38;  // utils/Errors.h INVALID_OPERATION
+constexpr jint kInvalidOperation=-38,kNotInitialized=-19,kUnknownError=INT32_MIN;  // utils/Errors.h INVALID_OPERATION, NO_INIT, UNKNOWN_ERROR
 void throw_new(JNIEnv* env,const char* type,const char* message) {
     if(jclass c=env->FindClass(type)){env->ThrowNew(c,message);env->DeleteLocalRef(c);}
 }
@@ -118,47 +120,54 @@ void finalize(JNIEnv* env,jobject self) {
     drop(st);
 }
 void set_size(JNIEnv* env,jobject self,jint width,jint height){if(auto* st=native_of(env,self))st->bridge->texture_size(st->queue,width,height);}
+// The newest frame into the external texture: 0, or an Android status.
+jint update_texture(ASurfaceTexture& st) {
+    std::lock_guard<std::mutex> hold(st.lock);
+    if(st.bridge->texture_abandoned(st.queue))return kNotInitialized;
+    if(!st.attached || !own_context(st))return kInvalidOperation;
+    uint64_t number=0;const uint32_t* pixels=nullptr;int width=0,height=0;int64_t time_ns=0;
+    void* frame=st.bridge->texture_frame(st.queue,st.number,&number,&pixels,&width,&height,&time_ns);
+    if(!frame){androdos_app_gl.glBindTexture(GL_TEXTURE_EXTERNAL_OES,st.texture);return 0;}  // bound even without a new frame
+    const bool done=upload(st,pixels,width,height);
+    st.bridge->texture_frame_release(frame);
+    if(!done)return kUnknownError;
+    st.number=number;st.time_ns=time_ns;return 0;
+}
 void update_tex_image(JNIEnv* env,jobject self) {
     ASurfaceTexture* st=native_of(env,self);if(!st)return;
-    std::lock_guard<std::mutex> hold(st->lock);
-    if(!st->attached || st->bridge->texture_abandoned(st->queue) || !own_context(*st)) {
-        throw_new(env,"java/lang/IllegalStateException","Unable to update texture contents (see logcat for details)");return;
-    }
-    uint64_t number=0;const uint32_t* pixels=nullptr;int width=0,height=0;int64_t time_ns=0;
-    void* frame=st->bridge->texture_frame(st->queue,st->number,&number,&pixels,&width,&height,&time_ns);
-    if(!frame){androdos_app_gl.glBindTexture(GL_TEXTURE_EXTERNAL_OES,st->texture);return;}  // bound even without a new frame
-    const bool done=upload(*st,pixels,width,height);
-    st->bridge->texture_frame_release(frame);
-    if(!done){throw_new(env,"java/lang/RuntimeException","Error during updateTexImage (see logcat for details)");return;}
-    st->number=number;st->time_ns=time_ns;
+    const jint status=update_texture(*st);
+    if(status==kUnknownError)throw_new(env,"java/lang/RuntimeException","Error during updateTexImage (see logcat for details)");
+    else if(status)throw_new(env,"java/lang/IllegalStateException","Unable to update texture contents (see logcat for details)");
 }
 void release_tex_image(JNIEnv* env,jobject self) {
     ASurfaceTexture* st=native_of(env,self);if(!st)return;
     std::lock_guard<std::mutex> hold(st->lock);
     if(st->attached && !own_context(*st))throw_new(env,"java/lang/IllegalStateException","Unable to release texture contents (see logcat for details)");
 }
-jint detach(JNIEnv* env,jobject self) {
-    ASurfaceTexture* st=native_of(env,self);if(!st)return kInvalidOperation;
+jint detach_texture(ASurfaceTexture* st) {
+    if(!st)return kInvalidOperation;
     std::lock_guard<std::mutex> hold(st->lock);
     if(!st->attached || st->bridge->texture_abandoned(st->queue) || !own_context(*st))return kInvalidOperation;
     forget_source(*st,true);
     if(st->texture)androdos_app_gl.glDeleteTextures(1,&st->texture);  // GLConsumer::detachFromContext deletes it
     st->texture=0;st->context=nullptr;st->attached=false;st->number=0;return 0;
 }
-jint attach(JNIEnv* env,jobject self,jint name) {
-    ASurfaceTexture* st=native_of(env,self);if(!st)return kInvalidOperation;
+jint detach(JNIEnv* env,jobject self){return detach_texture(native_of(env,self));}
+jint attach_texture(ASurfaceTexture* st,jint name) {
+    if(!st)return kInvalidOperation;
     std::lock_guard<std::mutex> hold(st->lock);
     if(st->attached || st->bridge->texture_abandoned(st->queue) || !own_context(*st))return kInvalidOperation;
     st->attached=true;st->texture=static_cast<unsigned>(name);st->number=0;  // the last frame shows again
     androdos_app_gl.glBindTexture(GL_TEXTURE_EXTERNAL_OES,st->texture);return 0;
 }
-void transform(JNIEnv* env,jobject self,jfloatArray out) {
+jint attach(JNIEnv* env,jobject self,jint name){return attach_texture(native_of(env,self),name);}
+const jfloat* matrix(ASurfaceTexture& st) {
     // Frames are stored top row first: flipped, as GLConsumer's matrix for a
     // buffer with no transform; the identity before the first frame.
     static const jfloat flipped[16]={1,0,0,0, 0,-1,0,0, 0,0,1,0, 0,1,0,1},identity[16]={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-    ASurfaceTexture* st=native_of(env,self);if(!st)return;
-    std::lock_guard<std::mutex> hold(st->lock);env->SetFloatArrayRegion(out,0,16,st->number?flipped:identity);
+    std::lock_guard<std::mutex> hold(st.lock);return st.number?flipped:identity;
 }
+void transform(JNIEnv* env,jobject self,jfloatArray out){if(auto* st=native_of(env,self))env->SetFloatArrayRegion(out,0,16,matrix(*st));}
 jlong timestamp(JNIEnv* env,jobject self){auto* st=native_of(env,self);if(!st)return 0;std::lock_guard<std::mutex> hold(st->lock);return st->time_ns;}
 jint data_space(JNIEnv*,jobject){return 0;}  // HAL_DATASPACE_UNKNOWN: sRGB pixels, untagged
 void release(JNIEnv* env,jobject self) {
@@ -189,6 +198,42 @@ extern "C" ASurfaceTexture* ASurfaceTexture_fromSurfaceTexture(JNIEnv* env,jobje
     ASurfaceTexture* st=native_of(env,surface_texture);if(st)st->refs.fetch_add(1);return st;
 }
 extern "C" void ASurfaceTexture_release(ASurfaceTexture* st){drop(st);}
+
+// ---- android/surface_texture.h and ANativeWindow_toSurface for apps' ELF
+// libraries (ndk_graphics.h). The app's JNIEnv is the loader's: this thread's own is used.
+namespace {
+SYSV ASurfaceTexture* ndk_from_surface_texture(JNIEnv*,jobject object) {
+    JNIEnv* env=android::AndroidRuntime::getJNIEnv();
+    static jclass type=[env]()->jclass{jclass found=env?env->FindClass("android/graphics/SurfaceTexture"):nullptr;return found?static_cast<jclass>(env->NewGlobalRef(found)):nullptr;}();
+    return env && object && type && env->IsInstanceOf(object,type)?ASurfaceTexture_fromSurfaceTexture(env,object):nullptr;
+}
+SYSV void ndk_release_texture(ASurfaceTexture* st){drop(st);}
+SYSV ANativeWindow* ndk_acquire_window(ASurfaceTexture* st) {
+    void* queue=st && !st->bridge->texture_abandoned(st->queue)?st->bridge->retain(st->queue):nullptr;
+    return queue?AndroDosWindowOfQueue(queue):nullptr;
+}
+SYSV int ndk_attach(ASurfaceTexture* st,uint32_t name){return attach_texture(st,static_cast<jint>(name));}
+SYSV int ndk_detach(ASurfaceTexture* st){return detach_texture(st);}
+SYSV int ndk_update(ASurfaceTexture* st){return st?update_texture(*st):kInvalidOperation;}
+SYSV void ndk_matrix(ASurfaceTexture* st,float* out){if(st && out)std::memcpy(out,matrix(*st),16*sizeof(float));}
+SYSV int64_t ndk_timestamp(ASurfaceTexture* st){if(!st)return 0;std::lock_guard<std::mutex> hold(st->lock);return st->time_ns;}
+SYSV jobject ndk_to_surface(JNIEnv*,ANativeWindow* window) {
+    JNIEnv* env=android::AndroidRuntime::getJNIEnv();return env && window?AndroDosSurfaceOfWindow(env,window):nullptr;
+}
+}  // namespace
+void* AndroDosNdkSurfaceSymbol(const char* name) {
+#define ENTRY(name,function) {name,reinterpret_cast<void*>(&function)}
+    static const struct {const char* name;void* address;} entries[]={
+        ENTRY("ASurfaceTexture_fromSurfaceTexture",ndk_from_surface_texture),ENTRY("ASurfaceTexture_release",ndk_release_texture),
+        ENTRY("ASurfaceTexture_acquireANativeWindow",ndk_acquire_window),ENTRY("ASurfaceTexture_attachToGLContext",ndk_attach),
+        ENTRY("ASurfaceTexture_detachFromGLContext",ndk_detach),ENTRY("ASurfaceTexture_updateTexImage",ndk_update),
+        ENTRY("ASurfaceTexture_getTransformMatrix",ndk_matrix),ENTRY("ASurfaceTexture_getTimestamp",ndk_timestamp),
+        ENTRY("ANativeWindow_toSurface",ndk_to_surface),
+    };
+#undef ENTRY
+    for(const auto& entry:entries)if(std::strcmp(entry.name,name)==0)return entry.address;
+    return nullptr;
+}
 
 void* AndroDosSurfaceTextureQueue(JNIEnv* env,jobject surface_texture) {
     ASurfaceTexture* st=native_of(env,surface_texture);
