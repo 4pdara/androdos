@@ -517,6 +517,7 @@ bool AndroDosRegisterFrameworkMotion(JNIEnv*);
 bool AndroDosRegisterFrameworkKeys(JNIEnv*);
 bool AndroDosRegisterFrameworkVelocity(JNIEnv*);
 bool AndroDosRegisterFrameworkFileObserver(JNIEnv*);
+bool AndroDosRegisterFrameworkHardwareBuffer(JNIEnv*);
 bool AndroDosRegisterFrameworkWebView(JNIEnv*);
 bool AndroDosRegisterFrameworkNativeActivity(JNIEnv*);
 // SystemClock.uptimeNanos for engine components (input event times).
@@ -547,6 +548,7 @@ bool AndroDosRegisterFrameworkServices(JNIEnv* env) {
            AndroDosRegisterFrameworkKeys(env) &&
            AndroDosRegisterFrameworkVelocity(env) &&
            AndroDosRegisterFrameworkFileObserver(env) &&
+           AndroDosRegisterFrameworkHardwareBuffer(env) &&
            AndroDosRegisterFrameworkWebView(env) &&
            AndroDosRegisterFrameworkNativeActivity(env) &&
            AndroDosRegisterFrameworkInput(env);

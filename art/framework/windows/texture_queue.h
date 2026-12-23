@@ -26,3 +26,10 @@ struct ASurfaceTexture {
 const AndroDosNativeWindowBridge* AndroDosWindowBridge();  // app_gl.cpp
 // A new reference to the queue behind a SurfaceTexture, or null.
 void* AndroDosSurfaceTextureQueue(JNIEnv* env,jobject surface_texture);
+// app_gl.cpp: an acquired window over a queue, whose reference it takes; and a
+// Java Surface over a window's queue, or null.
+ANativeWindow* AndroDosWindowOfQueue(void* queue);
+void* AndroDosQueueOfWindow(ANativeWindow* window);  // a new reference, or null
+void AndroDosAcquireWindow(ANativeWindow* window);
+void AndroDosReleaseWindow(ANativeWindow* window);
+jobject AndroDosSurfaceOfWindow(JNIEnv* env,ANativeWindow* window);

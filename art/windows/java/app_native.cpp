@@ -1688,7 +1688,7 @@ SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* ca
         set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
     }
     if(handle==&gl_handle || handle==&android_handle || handle==&log_handle || handle==&sles_handle || handle==&vulkan_handle || AndroDosNdkIsLibrary(handle)) {
-        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?android_import(symbol):handle==&sles_handle?opensles_import(symbol):
+        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?(AndroDosNdkImportOnly(symbol)?nullptr:android_import(symbol)):handle==&sles_handle?opensles_import(symbol):
             handle==&vulkan_handle?vulkan_import(symbol):handle==&log_handle?(liblog_symbol(symbol)?system_import(symbol):nullptr):AndroDosNdkLibrarySymbol(handle,symbol);
         if(!address)set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);
         return address;
@@ -2247,8 +2247,7 @@ SYSV int32_t window_unlock_post(ANativeWindow* w){auto* t=ndk_windows();return t
 // libnativewindow.so (also in libandroid.so): the compositor shows every
 // buffer as sRGB, unrotated, at its own pace. Another data space or a
 // transform is refused, as for a window that does not support it; a frame rate
-// is a hint. No hardware buffers: AHardwareBuffer_isSupported answers 0 and an
-// allocation fails, so no other AHardwareBuffer function has a buffer to take.
+// is a hint. AHardwareBuffer_* is ndk_buffer.cpp's.
 SYSV int32_t window_set_data_space(ANativeWindow* w,int32_t space) {
     constexpr int32_t kSrgb=142671872,kSrgbLegacy=513;
     return window_format(w)<0 || (space && space!=kSrgb && space!=kSrgbLegacy)?-EINVAL:0;
@@ -2258,9 +2257,6 @@ SYSV int32_t window_set_transform(ANativeWindow* w,int32_t transform){return win
 SYSV int32_t window_set_frame_rate(ANativeWindow* w,float rate,int8_t){return window_format(w)<0 || !(rate>=0)?-EINVAL:0;}
 SYSV int32_t window_set_frame_rate_strategy(ANativeWindow* w,float rate,int8_t,int8_t){return window_set_frame_rate(w,rate,0);}
 SYSV void window_allocate_buffers(ANativeWindow*){}
-SYSV int hardware_buffer_allocate(const void*,void** buffer){if(buffer)*buffer=nullptr;return -ENOMEM;}
-SYSV int hardware_buffer_supported(const void*){return 0;}
-SYSV void hardware_buffer_reference(void*){}
 // ---- ALooper
 constexpr int kLooperPollWake=-1,kLooperPollCallback=-2,kLooperPollTimeout=-3,kLooperPollError=-4;
 constexpr int kLooperEventInput=1,kLooperEventOutput=2,kLooperEventError=4,kLooperEventHangup=8;
@@ -2425,8 +2421,6 @@ const ImportEntry kAndroidImports[]={
     ENTRY("ANativeWindow_getBuffersDefaultDataSpace",window_data_space),ENTRY("ANativeWindow_setBuffersTransform",window_set_transform),
     ENTRY("ANativeWindow_setFrameRate",window_set_frame_rate),ENTRY("ANativeWindow_setFrameRateWithChangeStrategy",window_set_frame_rate_strategy),
     ENTRY("ANativeWindow_tryAllocateBuffers",window_allocate_buffers),
-    ENTRY("AHardwareBuffer_allocate",hardware_buffer_allocate),ENTRY("AHardwareBuffer_isSupported",hardware_buffer_supported),
-    ENTRY("AHardwareBuffer_acquire",hardware_buffer_reference),ENTRY("AHardwareBuffer_release",hardware_buffer_reference),
     ENTRY("AndroidBitmap_getInfo",bitmap_get_info),ENTRY("AndroidBitmap_lockPixels",bitmap_lock),ENTRY("AndroidBitmap_unlockPixels",bitmap_unlock),
 };
 #undef ENTRY

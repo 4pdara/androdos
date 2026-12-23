@@ -369,14 +369,34 @@ void* AndroDosNdkSymbol(const char* name) noexcept {
     if(!name)return nullptr;
     if(void* address=AdrNdkFind(kEntries,name))return address;
     if(void* address=AndroDosNdkNetSymbol(name))return address;
-    return nullptr;
+    if(void* address=AndroDosNdkBufferSymbol(name))return address;
+    if(void* address=AndroDosNdkSurfaceControlSymbol(name))return address;
+    using Symbol=void* (*)(const char*);  // art/framework/windows/ndk_graphics.cpp
+    static const Symbol graphics=[]()->Symbol {
+        HMODULE resources=GetModuleHandleW(L"AndroDosFrameworkResources.dll");
+        return resources?reinterpret_cast<Symbol>(reinterpret_cast<void*>(GetProcAddress(resources,"AndroDosNdkGraphicsSymbol"))):nullptr;
+    }();
+    return graphics?graphics(name):nullptr;
 }
+// For the resource module's side of functions that take a descriptor of the app's native code.
+extern "C" __declspec(dllexport) int64_t AndroDosArtVmAppSystemCall(int64_t number,int64_t a,int64_t b,int64_t c,int64_t d) {
+    return adr_bionic::host_syscall(number,a,b,c,d);
+}
+extern "C" __declspec(dllexport) void* AndroDosArtVmNdkSymbol(const char* name){return AndroDosNdkSymbol(name);}
+extern "C" __declspec(dllexport) HANDLE AndroDosArtVmAppFile(int fd){return adr_bionic::file_handle(fd);}
 
-// libmediandk.so is the media codec module's (art/framework/windows/mediacodec); without that
-// module it loads with no function, as on an Android release before them.
+// libmediandk.so is in the resource module (art/framework/windows/ndk_image_reader.cpp and
+// mediacodec/jni/ndk_media.cpp); without that module it loads with no function.
 namespace {
 struct SystemLibrary {const char* name;void* (*symbol)(const char*) noexcept;};
-void* media_symbol(const char*) noexcept {return nullptr;}
+void* media_symbol(const char* name) noexcept {
+    using Symbol=void* (*)(const char*);  // art/framework/windows/ndk_image_reader.cpp
+    static const Symbol symbol=[]()->Symbol {
+        HMODULE resources=GetModuleHandleW(L"AndroDosFrameworkResources.dll");
+        return resources?reinterpret_cast<Symbol>(reinterpret_cast<void*>(GetProcAddress(resources,"AndroDosNdkMediaLibrarySymbol"))):nullptr;
+    }();
+    return symbol?symbol(name):nullptr;
+}
 const SystemLibrary kLibraries[]={
     {"libmediandk.so",&media_symbol},{"libsync.so",&AndroDosNdkSyncSymbol},{"libnativehelper.so",&AndroDosNdkHelperSymbol},
 };

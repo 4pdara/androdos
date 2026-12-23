@@ -526,7 +526,7 @@ public class AppsActivity extends Activity {
         for (final String name : Ndk.CHECKS) {
             check("ndk_" + name, new Check() {
                 @Override public String run() throws Exception {
-                    return Ndk.run(name);
+                    return Ndk.run(name, getCacheDir());
                 }
             });
         }

@@ -126,19 +126,16 @@ void to_packed(const uint32_t* bgra,size_t count,int format,std::vector<uint8_t>
         if(format!=HAL_PIXEL_FORMAT_RGB_888)*to++=format==HAL_PIXEL_FORMAT_RGBX_8888?255:static_cast<uint8_t>(p>>24);
     }
 }
+bool convertible(int format,int width,int height) {
+    return bytes_per_pixel(format) || ((yuv(format) || format==HAL_PIXEL_FORMAT_YV12) && width%2==0 && height%2==0 && width>=2 && height>=2);
+}
 // The compositor's side: a frame something drew into the reader's Surface.
 int sink_picture(void* context,JNIEnv* env,const uint32_t* bgra,int width,int height,int64_t time_ns) {
     Reader& reader=*static_cast<ReaderRef*>(taker(context))->reader;const int format=reader.format.hal_format;
     time_ns=AndroDosPictureTime(time_ns);
-    const bool even=width%2==0 && height%2==0 && width>=2 && height>=2,planar=yuv(format) || format==HAL_PIXEL_FORMAT_YV12;
-    if(!opaque(format) && !bytes_per_pixel(format) && !(planar && even))return 0;
+    if(!opaque(format) && !convertible(format,width,height))return 0;
     return post(env,reader,width,height,time_ns,true,[&](std::vector<uint8_t>& out) {
-        if(opaque(format)){out.clear();return;}
-        if(!planar){to_packed(bgra,static_cast<size_t>(width)*height,format,out);return;}
-        std::vector<uint8_t> converted;std::vector<uint8_t>& nv21=yuv(format)?out:converted;
-        nv21.resize(androdos::camera::nv21_bytes(width,height));
-        androdos::camera::bgrx_to_nv21(reinterpret_cast<const uint8_t*>(bgra),static_cast<ptrdiff_t>(width)*4,width,height,nv21.data(),width,height);
-        if(!yuv(format))AndroDosNv21ToYv12(nv21.data(),width,height,out);
+        if(opaque(format))out.clear();else AndroDosImageFromBgra(format,bgra,width,height,out);
     });
 }
 int post_nv21(JNIEnv* env,Reader& reader,const uint8_t* nv21,int width,int height,int64_t time_ns) {
@@ -272,18 +269,11 @@ jobjectArray create_planes(JNIEnv* env,jobject image,jint count,jint format,jlon
     Picture* picture=picture_or_throw(env,image);if(!picture)return nullptr;
     if(opaque(format) && count>0){throw_new(env,"java/lang/IllegalArgumentException","The image format is opaque: the number of planes must be 0");return nullptr;}
     jobjectArray planes=env->NewObjectArray(count,plane_class,nullptr);if(!planes || opaque(format))return planes;
-    const size_t width=static_cast<size_t>(picture->width),height=static_cast<size_t>(picture->height);
     for(jint i=0;i<count;++i) {
-        size_t start=0,size=picture->bytes.size(),row=0;jint pixel=0;
-        if(yuv(format)) {  // Y, then U (Cb) and V (Cr): V comes first in memory
-            row=width;pixel=i==0?1:2;start=i==0?0:width*height+(i==1?1:0);size=i==0?width*height:width*(height/2)-1;
-        } else if(format==HAL_PIXEL_FORMAT_YV12) {
-            const size_t luma=yv12_stride(picture->width),chroma=yv12_chroma(picture->width);
-            row=i==0?luma:chroma;pixel=1;size=i==0?luma*height:chroma*(height/2);start=i==0?0:luma*height+(i==1?size:0);
-        } else if(bytes_per_pixel(format)){pixel=bytes_per_pixel(format);row=width*pixel;}
-        if(start+size>picture->bytes.size()){throw_new(env,"java/lang/IllegalStateException","The image has no such plane");return nullptr;}
-        jobject buffer=env->NewDirectByteBuffer(picture->bytes.data()+start,static_cast<jlong>(size));if(!buffer)return nullptr;
-        jobject plane=env->NewObject(plane_class,plane_ctor,image,static_cast<jint>(row),pixel,buffer);if(!plane)return nullptr;
+        AndroDosImagePlaneAt at{};
+        if(!AndroDosImagePlane(format,picture->width,picture->height,picture->bytes.size(),i,&at)){throw_new(env,"java/lang/IllegalStateException","The image has no such plane");return nullptr;}
+        jobject buffer=env->NewDirectByteBuffer(picture->bytes.data()+at.start,static_cast<jlong>(at.size));if(!buffer)return nullptr;
+        jobject plane=env->NewObject(plane_class,plane_ctor,image,static_cast<jint>(at.row),at.pixel,buffer);if(!plane)return nullptr;
         env->SetObjectArrayElement(planes,i,plane);env->DeleteLocalRef(plane);env->DeleteLocalRef(buffer);
     }
     return planes;
@@ -382,6 +372,28 @@ template<size_t N> bool bind(JNIEnv* env,const char* name,const JNINativeMethod 
 }
 }  // namespace
 
+bool AndroDosImageFromBgra(int format,const uint32_t* bgra,int width,int height,std::vector<uint8_t>& out) {
+    if(!convertible(format,width,height))return false;
+    if(bytes_per_pixel(format)){to_packed(bgra,static_cast<size_t>(width)*height,format,out);return true;}
+    std::vector<uint8_t> converted;std::vector<uint8_t>& nv21=yuv(format)?out:converted;
+    nv21.resize(androdos::camera::nv21_bytes(width,height));
+    androdos::camera::bgrx_to_nv21(reinterpret_cast<const uint8_t*>(bgra),static_cast<ptrdiff_t>(width)*4,width,height,nv21.data(),width,height);
+    if(!yuv(format))AndroDosNv21ToYv12(nv21.data(),width,height,out);
+    return true;
+}
+bool AndroDosImagePlane(int format,int picture_width,int picture_height,size_t bytes,int i,AndroDosImagePlaneAt* out) {
+    const size_t width=static_cast<size_t>(picture_width),height=static_cast<size_t>(picture_height);const bool planar=yuv(format) || format==HAL_PIXEL_FORMAT_YV12;
+    size_t start=0,size=bytes,row=0;int pixel=0;
+    if(opaque(format) || i<0 || i>=(planar?3:1))return false;
+    if(yuv(format)) {  // Y, then U (Cb) and V (Cr): V comes first in memory
+        row=width;pixel=i==0?1:2;start=i==0?0:width*height+(i==1?1:0);size=i==0?width*height:width*(height/2)-1;
+    } else if(planar) {
+        const size_t luma=yv12_stride(picture_width),chroma=yv12_chroma(picture_width);
+        row=i==0?luma:chroma;pixel=1;size=i==0?luma*height:chroma*(height/2);start=i==0?0:luma*height+(i==1?size:0);
+    } else if(bytes_per_pixel(format)){pixel=bytes_per_pixel(format);row=width*pixel;}
+    if(start+size>bytes)return false;
+    *out={start,size,row,pixel};return true;
+}
 void AndroDosNv21ToYv12(const uint8_t* nv21,int width,int height,std::vector<uint8_t>& out) {
     const size_t row=yv12_stride(width),half=yv12_chroma(width);
     out.assign(row*height+half*height,0);
