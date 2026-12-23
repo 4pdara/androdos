@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using System.Windows.Media;
 using AndroDos.Core;
+using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Models;
 
@@ -78,12 +80,20 @@ public sealed class DesktopPreferences
     /// <summary>Download the compatibility list (at most once a day). Off: no request is made and the
     /// downloaded list is deleted.</summary>
     public bool CompatibilityListEnabled { get; set; } = true;
+    /// <summary>The order of the installed apps and how they are shown (an unknown value is the default).</summary>
+    public AppSort AppSort { get; set; }
+    public AppsLook AppsLook { get; set; }
+    /// <summary>The launch logs from before the manager kept the last use were read (<see cref="AppUse.FromLogs"/>).</summary>
+    public bool LastUseTakenFromLogs { get; set; }
     public Dictionary<string, PerAppPreferences> AppSettings { get; set; } = new(StringComparer.Ordinal);
 }
 
 public sealed class PerAppPreferences
 {
     public AppGraphicsOverride Graphics { get; set; } = AppGraphicsOverride.SystemDefault;
+    /// <summary>When the user last opened the app; only on this computer, and deleted with the app.</summary>
+    [JsonConverter(typeof(LenientTimeJson))]
+    public DateTimeOffset? LastUsed { get; set; }
 }
 
 /// <summary>
@@ -93,6 +103,7 @@ public sealed class AppCardItem : INotifyPropertyChanged
 {
     private bool isPinned;
     private bool isRunning;
+    private AppSort shownSort;
 
     public AppCardItem(
         ManagedApp app,
@@ -134,6 +145,27 @@ public sealed class AppCardItem : INotifyPropertyChanged
         ? App.Identity.VersionCode.ToString()
         : App.Identity.VersionName;
     public string ApkSizeText { get; }
+    public DateTimeOffset? LastUsed { get; init; }
+    /// <summary>The APK, the splits and the data together; null until it was counted.</summary>
+    public long? TotalBytes { get; set; }
+    public AppFacts Facts => new(App.Id, DisplayName, IsPinned, App.InstalledAt, LastUsed, TotalBytes);
+
+    /// <summary>What the list is ordered by, on the card, so that the order explains itself; nothing for the order by name.</summary>
+    public string SortNote => shownSort.Key switch
+    {
+        AppSortKey.Installed => "הותקנה ב־" + FormatHelper.FormatHebrewDate(App.InstalledAt),
+        AppSortKey.LastUsed => LastUsed is { } used ? "נפתחה ב־" + FormatHelper.FormatHebrewDate(used) : "עוד לא נפתחה",
+        AppSortKey.Size => TotalBytes is { } bytes ? FormatHelper.FormatBytes(bytes) + " עם הנתונים" : "",
+        _ => ""
+    };
+    public bool HasSortNote => SortNote.Length > 0;
+    public string SortNoteOnCard => " • " + SortNote;
+
+    public void ShowSort(AppSort sort)
+    {
+        shownSort = sort;
+        foreach (var changed in new[] { nameof(HasSortNote), nameof(SortNoteOnCard), nameof(Details), nameof(IconDetails), nameof(IconToolTip) }) OnPropertyChanged(changed);
+    }
 
     public StatusPillKind PillKind => Status switch
     {
@@ -152,6 +184,8 @@ public sealed class AppCardItem : INotifyPropertyChanged
             isPinned = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(PinToolTip));
+            OnPropertyChanged(nameof(IconDetails));
+            OnPropertyChanged(nameof(IconToolTip));
         }
     }
 
@@ -164,6 +198,8 @@ public sealed class AppCardItem : INotifyPropertyChanged
             isRunning = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(IconDetails));
+            OnPropertyChanged(nameof(IconToolTip));
         }
     }
 
@@ -174,7 +210,10 @@ public sealed class AppCardItem : INotifyPropertyChanged
     /// <summary>The same when pinned: a screen reader adds "pressed" or "not pressed" by itself.</summary>
     public string PinAutomationName => $"הצמד לראש הרשימה את {DisplayName}";
     /// <summary>What the card shows besides the name, for a screen reader that stands on it.</summary>
-    public string Details => string.Join(", ", new[] { IsRunning ? "פועל כעת" : "", StatusText, "גרסה " + VersionText, ApkSizeText }.Where(x => x.Length > 0));
+    public string Details => string.Join(", ", new[] { IsRunning ? "פועל כעת" : "", StatusText, "גרסה " + VersionText, ApkSizeText, SortNote }.Where(x => x.Length > 0));
+    /// <summary>The same for an app shown as an icon, where the pin has no button of its own.</summary>
+    public string IconDetails => (IsPinned ? "מוצמד לראש הרשימה, " : "") + Details;
+    public string IconToolTip => DisplayName + "\n" + IconDetails;
     public override string ToString() => DisplayName;
     public string PinToolTip => IsPinned
         ? "מוצמד לראש הרשימה — לחצו להסרת הצמדה"

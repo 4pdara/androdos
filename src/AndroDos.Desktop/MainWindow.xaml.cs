@@ -97,6 +97,7 @@ public partial class MainWindow : Window
             // After the window is on the screen: the dialog is centred on it.
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await NameAppsAsync();
+            Loaded += async (_, _) => await TakeLastUseFromLogsAsync();
         }
     }
 
@@ -153,6 +154,7 @@ public partial class MainWindow : Window
         AppsPage.OpenFilesRequested += OpenAppFiles;
         AppsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         AppsPage.PinToggled += OnPinToggled;
+        WireArrangement();
         AppsPage.ConfigureEngineRequested += ShowSettingsPage;
         AppsPage.OpenFirstRunGuideRequested += ShowFirstRun;
         AppsPage.RetryWithSoftwareRenderingRequested += async app =>
@@ -262,10 +264,15 @@ public partial class MainWindow : Window
                 paletteIndex,
                 sizeText,
                 pinnedSet.Contains(app.Id),
-                runningAppIds.Contains(app.Id));
+                runningAppIds.Contains(app.Id))
+            {
+                LastUsed = prefs.AppSettings.GetValueOrDefault(app.Id)?.LastUsed,
+                TotalBytes = appSizes.GetValueOrDefault(app.Id).Bytes
+            };
         }).ToList();
 
         AppsPage.SetData(cards, configured);
+        MeasureSizes();
         InstallPage.SetEngineConfigured(configured);
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
         FirstRunOverlay.BindPreferences(prefs);
@@ -444,6 +451,8 @@ public partial class MainWindow : Window
         {
             var launch = await library.LaunchAsync(app);
             runningAppIds.Add(app.Id);
+            PreferencesOf(app).LastUsed = DateTimeOffset.UtcNow;
+            prefsStore.Save(prefs);
             AppsPage.ClearCrashBanner();
             _ = TrackLaunchCompletionAsync(app, launch);
         }, $"לא ניתן לפתוח את \"{app.DisplayName}\"");
@@ -460,6 +469,7 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(() =>
         {
             runningAppIds.Remove(app.Id);
+            staleSizes.Add(app.Id);
             RefreshAll();
             // A suggestion only: the user's mark changes only if they press "לסמן 'לא עובד'".
             var current = library.Apps.FirstOrDefault(x => x.Id == app.Id);
@@ -523,6 +533,7 @@ public partial class MainWindow : Window
 
         await WorkAsync(async () =>
         {
+            staleSizes.Add(app.Id);
             var clean = await Task.Run(() => FileTree.DeleteContents(library.Paths.Data(app)));
             DetailsPage.RefreshDataUsage();
             StatusText.Text = clean ? $"נתוני האפליקציה \"{app.DisplayName}\" נוקו." : $"חלק מהנתונים של \"{app.DisplayName}\" לא נמחקו. סגור את האפליקציה ונסה שוב.";
@@ -679,6 +690,7 @@ public partial class MainWindow : Window
         await WorkAsync(async () =>
         {
             StatusText.Text = files.Length == 1 ? "מעתיק את הקובץ…" : $"מעתיק {files.Length} קבצים…";
+            staleSizes.Add(app.Id);
             await Task.Run(() => AppFiles.CopyIn(library.Paths, app, files));
             StatusText.Text = files.Length == 1
                 ? $"הקובץ הועתק. \"{app.DisplayName}\" תמצא אותו באחסון הפנימי, בתיקייה Download."
@@ -721,12 +733,7 @@ public partial class MainWindow : Window
 
     private void SetAppGraphicsOverride(ManagedApp app, AppGraphicsOverride mode)
     {
-        if (!prefs.AppSettings.TryGetValue(app.Id, out var entry))
-        {
-            entry = new PerAppPreferences();
-            prefs.AppSettings[app.Id] = entry;
-        }
-        entry.Graphics = mode;
+        PreferencesOf(app).Graphics = mode;
         prefsStore.Save(prefs);
         StatusText.Text = "בחירת הגרפיקה של האפליקציה נשמרה, ותחול בפתיחה הבאה שלה.";
     }
@@ -925,6 +932,7 @@ public partial class MainWindow : Window
         else if (e.Key == Key.F5)
         {
             e.Handled = true;
+            staleSizes.UnionWith(appSizes.Keys);
             RefreshAll();
         }
         else if ((alt && e.Key == Key.System && e.SystemKey == Key.Right) || (e.Key == Key.Escape && DetailsPage.Visibility == Visibility.Visible))
@@ -945,6 +953,7 @@ public partial class MainWindow : Window
             ShowAppsPage();
             Capture(smokeOutput);
             var markButtons = AppsPage.RenderedMarkButtons;
+            var arrangement = await CaptureArrangementAsync(smokeOutput);
 
             ShowSettingsPage();
             await Task.Delay(150);
@@ -1159,6 +1168,7 @@ public partial class MainWindow : Window
                 LightThemeRendered = !App.Theme.IsEffectiveDark,
                 DarkThemeRendered = darkApplied,
                 MarkButtonsRendered = markButtons,
+                Arrangement = arrangement,
                 CompatListSwitchRendered = compatSwitchRendered,
                 UpdateOfferRendered = updateOfferRendered,
                 MicroGOffByDefault = microGSwitchOff,

@@ -25,6 +25,8 @@ public partial class AppsView : UserControl
     public AppsView()
     {
         InitializeComponent();
+        WireIcons();
+        ShowArrangement();
     }
 
     public int GridColumns
@@ -33,7 +35,7 @@ public partial class AppsView : UserControl
         set => SetValue(GridColumnsProperty, value);
     }
 
-    public int DisplayedAppCount => AppsItemsControl.Items.Count;
+    public int DisplayedAppCount => ShownList.Items.Count;
 
     public event Action? InstallRequested;
     public event Action<string>? ApkFileDropped;
@@ -56,13 +58,14 @@ public partial class AppsView : UserControl
     /// <summary>How many cards show the mark control (the smoke run checks it renders).</summary>
     public int RenderedMarkButtons => CountMarkButtons(AppsItemsControl);
 
-    /// <summary>The card shown for an app (its outer border), or null when it is not displayed.</summary>
+    /// <summary>The card shown for an app (its outer border) or its icon, or null when it is not displayed.</summary>
     public FrameworkElement? CardFor(string appId)
     {
-        foreach (var item in AppsItemsControl.Items)
+        foreach (var item in ShownList.Items)
         {
             if (item is not AppCardItem card || card.App.Id != appId) continue;
-            if (AppsItemsControl.ItemContainerGenerator.ContainerFromItem(item) is not ContentPresenter container) return null;
+            if (ShownList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem tile) return tile;
+            if (ShownList.ItemContainerGenerator.ContainerFromItem(item) is not ContentPresenter container) return null;
             return VisualTreeHelper.GetChildrenCount(container) > 0 ? VisualTreeHelper.GetChild(container, 0) as FrameworkElement : null;
         }
         return null;
@@ -73,7 +76,7 @@ public partial class AppsView : UserControl
     {
         UpdateLayout();
         // The name of the app, the first control of its card.
-        return CardFor(appId) is { IsVisible: true } card && FocusKeeper.First(card)?.Focus() == true;
+        return CardFor(appId) is { IsVisible: true } card && (card is ListBoxItem ? card : FocusKeeper.First(card))?.Focus() == true;
     }
 
     private static int CountMarkButtons(DependencyObject root)
@@ -101,6 +104,7 @@ public partial class AppsView : UserControl
     public void SetData(IReadOnlyList<AppCardItem> items, bool engineConfigured)
     {
         allItems = items;
+        foreach (var item in items) item.ShowSort(sort);
         EngineNotConfiguredBanner.Visibility = engineConfigured ? Visibility.Collapsed : Visibility.Visible;
         UpdateCounts();
         ApplyFilter();
@@ -161,6 +165,7 @@ public partial class AppsView : UserControl
         var hasApps = total > 0;
         SearchBox.IsEnabled = hasApps;
         FilterChipsPanel.IsEnabled = hasApps;
+        ArrangePanel.IsEnabled = hasApps;
     }
 
     private void ApplyFilter()
@@ -170,8 +175,7 @@ public partial class AppsView : UserControl
 
         if (allItems.Count == 0)
         {
-            AppsItemsControl.ItemsSource = null;
-            AppsItemsControl.Visibility = Visibility.Collapsed;
+            ShowApps([]);
             HomeDropZone.Visibility = Visibility.Collapsed;
             EmptySearchPanel.Visibility = Visibility.Collapsed;
             EmptyLibraryPanel.Visibility = Visibility.Visible;
@@ -201,15 +205,10 @@ public partial class AppsView : UserControl
                 x.Package.Contains(query, StringComparison.OrdinalIgnoreCase));
         }
 
-        var list = filtered
-            .OrderByDescending(x => x.IsPinned)
-            .ThenBy(x => x.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-
-        AppsItemsControl.ItemsSource = list;
+        var list = AppOrder.Sort(filtered, sort, x => x.Facts);
+        ShowApps(list);
         if (list.Count == 0)
         {
-            AppsItemsControl.Visibility = Visibility.Collapsed;
             EmptySearchTitle.Text = string.IsNullOrEmpty(query)
                 ? "אין אפליקציות במצב התאימות שנבחר"
                 : $"לא נמצאו אפליקציות התואמות ל־\"{query}\"";
@@ -221,7 +220,6 @@ public partial class AppsView : UserControl
         else
         {
             EmptySearchPanel.Visibility = Visibility.Collapsed;
-            AppsItemsControl.Visibility = Visibility.Visible;
         }
     }
 
@@ -239,6 +237,8 @@ public partial class AppsView : UserControl
         var width = e.NewSize.Width;
         var nextColumns = width >= 760 ? 3 : width >= 500 ? 2 : 1;
         if (GridColumns != nextColumns) GridColumns = nextColumns;
+        // Without the page's margins and the scroll bar.
+        IconColumns = IconGrid.Columns(width - 66, 124);
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
@@ -372,17 +372,25 @@ public partial class AppsView : UserControl
     {
         if (sender is not Button { Tag: AppCardItem item } button) return;
         var menu = new ContextMenu { Style = (Style)FindResource("AppContextMenuStyle"), PlacementTarget = button, Placement = PlacementMode.Bottom };
+        AddMarks(menu, item, "");
+        button.ContextMenu = menu;
+        menu.IsOpen = true;
+    }
+
+    /// <param name="prefix">What stands before each mark where the menu has other actions too.</param>
+    private void AddMarks(ContextMenu menu, AppCardItem item, string prefix)
+    {
         foreach (var mark in new[] { AppMark.Works, AppMark.Partial, AppMark.Broken })
         {
             var current = item.UserMark == mark;
-            var entry = MenuEntry(CompatibilityText.MarkLabel(mark), mark switch
+            var entry = MenuEntry(prefix + CompatibilityText.MarkLabel(mark), mark switch
             {
                 AppMark.Works => "IconStatusWorks",
                 AppMark.Partial => "IconStatusPartial",
                 _ => "IconStatusBroken"
             }, current);
             System.Windows.Automation.AutomationProperties.SetName(entry,
-                $"סמן את {item.DisplayName} כ״{CompatibilityText.MarkLabel(mark)}״" + (current ? " (הסימון הנוכחי)" : ""));
+                (prefix.Length > 0 ? prefix + CompatibilityText.MarkLabel(mark) : $"סמן את {item.DisplayName} כ״{CompatibilityText.MarkLabel(mark)}״") + (current ? " (הסימון הנוכחי)" : ""));
             entry.Click += (_, _) => MarkRequested?.Invoke(item.App, mark);
             menu.Items.Add(entry);
         }
@@ -398,8 +406,6 @@ public partial class AppsView : UserControl
             report.Click += (_, _) => WorksReportRequested?.Invoke(item.App);
             menu.Items.Add(report);
         }
-        button.ContextMenu = menu;
-        menu.IsOpen = true;
     }
 
     private MenuItem MenuEntry(string text, string icon, bool current)

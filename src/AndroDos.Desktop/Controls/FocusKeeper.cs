@@ -10,7 +10,8 @@ namespace AndroDos.Desktop.Controls;
 /// Keeps the keyboard focus where the user left it. When the focused control disappears (its card is drawn again, its
 /// banner closes, its page is replaced, or the page is disabled while something runs), WPF gives the focus to the window
 /// itself: the user is thrown back to the first control and a screen reader falls silent. The keeper then moves it to the
-/// same control, to the same control of the same card, or to the first control of the nearest part that is still there.
+/// same control, to the same control of the same card (of the card that took its place, when it was removed), or to the
+/// first control of the nearest part that is still there.
 /// </summary>
 public sealed class FocusKeeper
 {
@@ -19,7 +20,7 @@ public sealed class FocusKeeper
     private UIElement? last;
     private List<UIElement> around = [];
     private object? lastCard;
-    private int lastPlace;
+    private int lastPlace, lastIndex;
     private Func<bool>? next;
     private bool waiting;
 
@@ -81,23 +82,30 @@ public sealed class FocusKeeper
         around = [];
         lastCard = null;
         var key = cardKey((element as FrameworkElement)?.DataContext);
+        // An item of a list takes the focus itself; a card has controls in it.
+        if (key is not null && element is ListBoxItem) (lastCard, lastPlace, lastIndex) = (key, 0, Index(element));
         for (DependencyObject? at = VisualTreeHelper.GetParent(element); at is not null and not Window; at = VisualTreeHelper.GetParent(at))
         {
             if (at is UIElement ui) around.Add(ui);
             if (key is null || at is not ContentPresenter card || !Equals(cardKey(card.Content), key)) continue;
             lastCard = key;
             lastPlace = Stops(card).TakeWhile(x => x != element).Count();
+            lastIndex = Index(card);
         }
     }
+
+    private static int Index(DependencyObject container) => ItemsControl.ItemsControlFromItemContainer(container)?.ItemContainerGenerator.IndexFromContainer(container) ?? -1;
 
     private UIElement? SameControl()
     {
         if (lastCard is null) return null;
         // The nearest part that is still in the window holds the new cards.
-        var part = around.FirstOrDefault(x => x is ItemsControl && x.IsVisible && window.IsAncestorOf(x));
-        if (part is null) return null;
-        var card = Within(part).OfType<ContentPresenter>().FirstOrDefault(x => Equals(cardKey(x.Content), lastCard));
-        if (card is null) return null;
+        if (around.OfType<ItemsControl>().FirstOrDefault(x => x.IsVisible && window.IsAncestorOf(x)) is not { Items.Count: > 0 } part) return null;
+        var index = part.Items.Cast<object>().TakeWhile(x => !Equals(cardKey(x), lastCard)).Count();
+        // Not there any more: the one that stands in its place, so that the page does not jump to its top.
+        if (index == part.Items.Count) index = Math.Min(lastIndex, index - 1);
+        if (index < 0 || part.ItemContainerGenerator.ContainerFromIndex(index) is not UIElement card) return null;
+        if (card is ListBoxItem) return card;
         var stops = Stops(card).ToList();
         return stops.Count == 0 ? null : stops[Math.Min(lastPlace, stops.Count - 1)];
     }

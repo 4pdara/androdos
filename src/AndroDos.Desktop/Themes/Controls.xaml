@@ -884,6 +884,10 @@
               <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource BorderControlBrush}" />
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}" />
+              <Setter Property="Cursor" Value="Arrow" />
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

@@ -69,6 +69,41 @@
       </Style.Triggers>
     </Style>
 
+    <!-- One app in the icon grid: the look of the manager's lists, without a frame around the icon -->
+    <Style x:Key="AppIconTileStyle" TargetType="ListBoxItem">
+      <Setter Property="Width" Value="116" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,5" />
+      <Setter Property="Padding" Value="5,9,5,7" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisualStyle}" />
+      <Setter Property="ToolTip" Value="{Binding IconToolTip}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}" />
+      <Setter Property="AutomationProperties.HelpText" Value="{Binding IconDetails}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Chrome"
+                    Background="{TemplateBinding Background}"
+                    CornerRadius="{StaticResource RadiusIcon}"
+                    Padding="{TemplateBinding Padding}"
+                    SnapsToDevicePixels="True">
+              <ContentPresenter />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource BgHoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextOnHoverBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- Clickable dashed APK Drop Zone button style -->
     <Style x:Key="DropZoneButtonStyle" TargetType="Button">
       <Setter Property="Cursor" Value="Hand" />
@@ -326,6 +361,50 @@
             </Button>
           </Grid>
 
+          <!-- The order of the apps, and cards or icons: one group, so that they stay side by side -->
+          <StackPanel x:Name="ArrangePanel" Orientation="Horizontal" Margin="0,0,12,8" VerticalAlignment="Center">
+            <Button x:Name="SortButton"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    MinHeight="38"
+                    MinWidth="188"
+                    HorizontalContentAlignment="Stretch"
+                    Click="SortButton_Click"
+                    ToolTip="לפי מה לסדר את האפליקציות"
+                    AutomationProperties.AutomationId="AppsSortButton">
+              <DockPanel VerticalAlignment="Center">
+                <Viewbox Width="15" Height="15" Margin="0,0,7,0" FlowDirection="LeftToRight">
+                  <Path x:Name="SortGlyph" Data="{StaticResource IconSortUp}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Viewbox>
+                <Viewbox DockPanel.Dock="Right" Width="11" Height="11" Margin="8,0,0,0" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconChevronDown}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Viewbox>
+                <TextBlock x:Name="SortLabel" Text="מיון: שם" FontSize="13" FontWeight="SemiBold" TextWrapping="NoWrap" VerticalAlignment="Center"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+              </DockPanel>
+            </Button>
+            <Border Margin="8,0,0,0"
+                    Padding="2"
+                    CornerRadius="{StaticResource RadiusControl}"
+                    Background="{DynamicResource BgSubtleBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="{DynamicResource ControlBorderThickness}">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="LookCardsRadio" GroupName="AppsLook" Style="{StaticResource SegmentedRadioStyle}" MinHeight="32" Padding="9,4" Margin="0,0,3,0"
+                             Checked="LookRadio_Checked" ToolTip="כרטיסים עם פרטים וכפתורים" AutomationProperties.Name="תצוגת כרטיסים" AutomationProperties.AutomationId="AppsLookCards">
+                <Viewbox Width="16" Height="16" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconLookCards}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Viewbox>
+                </RadioButton>
+                <RadioButton x:Name="LookIconsRadio" GroupName="AppsLook" Style="{StaticResource SegmentedRadioStyle}" MinHeight="32" Padding="9,4"
+                             Checked="LookRadio_Checked" ToolTip="סמלים קטנים, כמו במסך הבית של טלפון" AutomationProperties.Name="תצוגת סמלים" AutomationProperties.AutomationId="AppsLookIcons">
+                <Viewbox Width="16" Height="16" FlowDirection="LeftToRight">
+                  <Path Data="{StaticResource IconLookIcons}" Width="24" Height="24" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                </Viewbox>
+                </RadioButton>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
           <!-- 5 Status Filter Chips with live counts -->
           <WrapPanel x:Name="FilterChipsPanel" Orientation="Horizontal" VerticalAlignment="Center">
             <RadioButton x:Name="ChipAll"
@@ -580,6 +659,7 @@
                   <TextBlock Text="{Binding ApkSizeText}"
                              Style="{StaticResource CaptionTextStyle}"
                              FlowDirection="LeftToRight" />
+                  <TextBlock Text="{Binding SortNoteOnCard}" Visibility="{Binding HasSortNote, Converter={StaticResource BoolToVis}}" Style="{StaticResource CaptionTextStyle}" />
                 </WrapPanel>
 
                 <!-- Card Actions: Open (Primary), Pin (Toggle), Report, More (Details, Remove) -->
@@ -679,6 +759,85 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+
+      <!-- The same apps as icons with a name under each (Controls/AppIconList.cs) -->
+      <controls:AppIconList x:Name="AppsIconList"
+                            Visibility="Collapsed"
+                            Focusable="False"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Columns="{Binding IconColumns, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            KeyboardNavigation.TabNavigation="Once"
+                            KeyboardNavigation.DirectionalNavigation="Contained"
+                            TextSearch.TextPath="DisplayName"
+                            ItemContainerStyle="{StaticResource AppIconTileStyle}"
+                            AutomationProperties.Name="אפליקציות מותקנות, סמלים"
+                            AutomationProperties.HelpText="החצים עוברים בין האפליקציות, Enter פותח, ומקש התפריט מציג עוד פעולות"
+                            AutomationProperties.AutomationId="AppsIcons">
+        <controls:AppIconList.Template>
+          <ControlTemplate TargetType="ListBox">
+            <ItemsPresenter />
+          </ControlTemplate>
+        </controls:AppIconList.Template>
+        <controls:AppIconList.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="{Binding IconColumns, RelativeSource={RelativeSource AncestorType=UserControl}}" VerticalAlignment="Top" />
+          </ItemsPanelTemplate>
+        </controls:AppIconList.ItemsPanel>
+        <controls:AppIconList.ItemTemplate>
+          <DataTemplate DataType="{x:Type models:AppCardItem}">
+            <StackPanel>
+              <!-- The icon, and over its edge the pin and the state: the row keeps its height when an app starts -->
+              <Grid Width="72" Height="68" HorizontalAlignment="Center">
+                <controls:Decoration Source="{Binding Icon}"
+                                     Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}}"
+                                     Width="56"
+                                     Height="56"
+                                     VerticalAlignment="Top"
+                                     Stretch="Uniform"
+                                     FlowDirection="LeftToRight"
+                                     RenderOptions.BitmapScalingMode="HighQuality" />
+                <Border Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVis}}"
+                        Style="{StaticResource LetterTileBorderStyle}"
+                        Width="56"
+                        Height="56"
+                        VerticalAlignment="Top">
+                  <TextBlock Text="{Binding MonogramLetter}" Style="{StaticResource LetterTileTextStyle}" />
+                </Border>
+                <Border Visibility="{Binding IsPinned, Converter={StaticResource BoolToVis}}"
+                        Width="22"
+                        Height="22"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Margin="0,-4,0,0"
+                        CornerRadius="11"
+                        Background="{DynamicResource BgElevatedBrush}"
+                        BorderBrush="{DynamicResource BorderControlBrush}"
+                        BorderThickness="1">
+                  <Viewbox Width="13" Height="13" FlowDirection="LeftToRight">
+                    <Path Data="{StaticResource IconPin}" Width="24" Height="24" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                  </Viewbox>
+                </Border>
+                <controls:StatusPill Kind="Running"
+                                     Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
+                                     Margin="-20,0"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Bottom" />
+              </Grid>
+              <TextBlock Text="{Binding DisplayName}"
+                         FontSize="13"
+                         LineHeight="18"
+                         LineStackingStrategy="BlockLineHeight"
+                         MaxHeight="36"
+                         Margin="0,3,0,0"
+                         TextAlignment="Center"
+                         TextWrapping="Wrap"
+                         TextTrimming="CharacterEllipsis"
+                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" />
+            </StackPanel>
+          </DataTemplate>
+        </controls:AppIconList.ItemTemplate>
+      </controls:AppIconList>
 
       <!-- Empty Library State (matches 07-empty-state.html) -->
       <StackPanel x:Name="EmptyLibraryPanel"

@@ -80,7 +80,8 @@ public partial class AppDetailsView : UserControl
                 : $"{info.VersionName} ({info.VersionCode})";
             var apkSize = FormatHelper.GetFileSizeText(apkPath);
             SizeMeta.Text = apkSize;
-            InstalledDateMeta.Text = $"הותקנה ב־{FormatHelper.FormatHebrewDate(app.ImportedAt)}";
+            InstalledDateMeta.Text = $"הותקנה ב־{FormatHelper.FormatHebrewDate(app.InstalledAt)}"
+                + (app.FirstImportedAt is null ? "" : $", עודכנה ב־{FormatHelper.FormatHebrewDate(app.ImportedAt)}");
 
             var icon = iconLoader.TryLoadIcon(app, paths);
             if (icon is not null)
