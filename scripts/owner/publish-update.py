@@ -21,7 +21,8 @@ there and without the owner's PC. The job runs in the GitHub environment
 UPDATE_SIGNING_KEY (the same key), R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY
 (an R2 token for this bucket alone) and R2_ACCOUNT_ID. It stores both objects
 in R2 itself, so it needs neither wrangler nor the relay's admin token, and
-checks the signature with the key the manager accepts before it stores it.
+checks the signature with the key the manager accepts before it stores it. Then
+it removes older Setups from R2, all but the one before.
 
 build() and sign() are also used by scripts/update-windows-tests.py, with a
 key of the test's own.
@@ -91,17 +92,45 @@ def verify(envelope, accepted):
     return done.returncode == 0
 
 
-def put(name, source, kind, endpoint=None):
-    """One object into R2 (its S3 interface). curl reads the credentials from its standard input: they are in no command line."""
+def r2(path, *options, endpoint=None):
+    """One request to the bucket (R2's S3 interface). curl reads the credentials from its standard input: they are in no command line."""
     account, user, secret = (os.environ[k].strip() for k in ('R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'))
     require(re.fullmatch('[0-9a-f]{32}', account) and re.fullmatch('[0-9A-Za-z]+', user) and re.fullmatch('[0-9A-Za-z]+', secret),
             'an R2 secret does not look like one (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)')
-    url = '%s/%s/%s' % (endpoint or 'https://%s.r2.cloudflarestorage.com' % account, BUCKET, name)
+    url = '%s/%s%s' % (endpoint or 'https://%s.r2.cloudflarestorage.com' % account, BUCKET, path)
     done = subprocess.run(['curl', '--config', '-', '--silent', '--show-error', '--fail-with-body', '--retry', '3', '--max-time', '900',
-                           '--aws-sigv4', 'aws:amz:auto:s3', '--upload-file', str(source), '--header', 'Content-Type: ' + kind,
-                           '--header', 'x-amz-content-sha256: ' + hashlib.sha256(Path(source).read_bytes()).hexdigest(), url],
+                           '--aws-sigv4', 'aws:amz:auto:s3', *options, url],
                           input='user = "%s:%s"\n' % (user, secret), text=True, capture_output=True)
-    require(done.returncode == 0, 'R2 did not store %s: %s %s' % (name, done.stderr.strip(), done.stdout.strip()[:500]))
+    require(done.returncode == 0, 'R2 refused %s: %s %s' % (path, done.stderr.strip(), done.stdout.strip()[:500]))
+    return done.stdout
+
+
+def put(name, source, kind, endpoint=None):
+    r2('/' + name, '--upload-file', str(source), '--header', 'Content-Type: ' + kind,
+       '--header', 'x-amz-content-sha256: ' + hashlib.sha256(Path(source).read_bytes()).hexdigest(), endpoint=endpoint)
+
+
+def order(name):
+    """A Setup's version as numbers; a final version comes after its betas. None for anything else."""
+    m = re.fullmatch(r'updates/files/AndroDos-Setup-(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?-x64\.exe', name)
+    return m and tuple(int(x) if x else 1 << 30 for x in m.groups())
+
+
+def superfluous(names, offered):
+    """Setups to remove from R2: all but the offered one and the newest before it, for whoever is downloading that one.
+    Newer ones than the offered are not touched."""
+    older = sorted((n for n in names if order(n) and order(n) < order(offered)), key=order)
+    return older[:-1]
+
+
+def clean(offered, endpoint=None):
+    """Older Setups stay on the releases page; the relay needs none of them (owner's decision, 23 December 2026)."""
+    listed = r2('?list-type=2&prefix=updates%2Ffiles%2F', endpoint=endpoint)
+    names = re.findall('<Key>([^<]*)</Key>', listed)
+    require(offered in names, 'the offered Setup is not in the list')
+    for name in superfluous(names, offered):
+        r2('/' + name, '--request', 'DELETE', endpoint=endpoint)
+        print('Removed from the update server:', name)
 
 
 def main():
@@ -172,6 +201,11 @@ def main():
     with urllib.request.urlopen(urllib.request.Request(RELAY + '/v1/update?after-publish', headers=agent), timeout=60) as r:
         require(r.read().decode() == envelope, 'the relay still serves another manifest (try again in five minutes)')
     print('DONE: managers will offer', version)
+    if a.github:
+        try:
+            clean('updates/files/' + name)
+        except SystemExit as problem:  # the update is out; an old file that stays harms nobody
+            print('::warning::Old Setups were not removed from the update server:', problem)
 
 
 if __name__ == '__main__':

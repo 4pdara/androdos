@@ -124,7 +124,8 @@ the same after the release is out. Its secrets are in the environment
 key's file as it is), and an R2 API token with **Object Read & Write** on the
 bucket `androdos-reports` alone: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
 `R2_ACCOUNT_ID`. The job stores the manifest in R2 itself, so it does not need
-the admin token. Whoever can push to main can then sign an update.
+the admin token, and then removes older Setups from R2: the offered one and the
+one before it stay, all are on the releases page. Whoever can push to main can then sign an update.
 In a private repository environments need GitHub Pro (on Free, GitHub ignores
 the environment's secrets once the repository is private), so before that
 change: Pro, or the owner's PC again.
