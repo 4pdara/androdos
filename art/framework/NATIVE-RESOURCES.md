@@ -90,3 +90,29 @@ Unicode/malformed-resource controls, and construct original Resources/Theme
 objects before Activity attachment.
 Framework resources, graphics, fonts, window policy, Activity attachment and
 input must work together before reporting an Android UI result.
+
+## Every native method, audited (beta 11)
+
+An app ends with `UnsatisfiedLinkError` at a public API whose native method nobody
+registered: Bank Hapoalim did, at `android.text.AndroidCharacter.getMirror`.
+`scripts/framework-natives-audit.py` compares every `native` method of the runtime
+image's jars with what the compiled sources register (`JNINativeMethod` tables,
+`MAKE_JNI_*`, `Java_*` exports) and fails when one is missing without a reason in
+`natives-allowed.json`, when a reason is out of date, and when a registration function
+is compiled but never called. It reads sources, so it cannot show that a registration
+succeeds or that an answer is right: `native_*` in `samples/art-apps/Natives.java` do,
+for the ones apps are likeliest to call (`scripts/apps-windows-tests.py`).
+
+- Original JNI added: `AndroidCharacter`, `CharsetUtils`, `ObbScanner`, `ArrayUtils`,
+  `YuvImage` (no JPEG/R), `RuntimeXfermode`, `Mesh`, `MeshSpecification`,
+  `PaintFlagsDrawFilter`, `ByteBufferStreamAdaptor`, `MediaMetadataRetriever` (MEDIA-HOST.md).
+- A feature that is not here answers as a device without it (`windows/absent_features.cpp`,
+  `ADR_ANSWER` and `ADR_THROW` of `art/windows/java/absent_natives.h`): `MediaDrm` throws
+  `UnsupportedSchemeException`, `RenderScript.create` `RSRuntimeException`, `ImageWriter`
+  and `MediaSync` `UnsupportedOperationException`. `HardwareBufferRenderer` gives
+  `ERROR_UNKNOWN` for every frame.
+- `art/windows/java/framework_parcel.h`: `MotionEvent`, `KeyCharacterMap`, `Surface`,
+  `HardwareBuffer` and `InputTransferToken` in a `Parcel`. A surface or a buffer in one is
+  valid in this process only, and the newest eight are kept alive.
+- `art/windows/java/framework_libcore.cpp`: `System.console()` is null, `Preferences` have
+  their lock files, `WatchService` and asynchronous socket channels throw `IOException`.

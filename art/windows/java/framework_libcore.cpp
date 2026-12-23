@@ -45,8 +45,9 @@ JNINativeMethod preferences_methods[]={
     MAKE_JNI_NATIVE_METHOD("unlockFile0","(I)I",prefs_unlock),
     MAKE_JNI_NATIVE_METHOD("chmod","(Ljava/lang/String;I)I",prefs_chmod),
 };
-// An app has no terminal: System.console() is null.
-JNINativeMethod console_methods[]={ADR_ANSWER("istty","()Z",JNI_FALSE)};
+// An app has no terminal: System.console() is null. Console's initializer asks for the
+// encoding first; null is the default charset, as on a device.
+JNINativeMethod console_methods[]={ADR_ANSWER("istty","()Z",JNI_FALSE),ADR_ANSWER("encoding","()Ljava/lang/String;",0)};
 // AsynchronousSocketChannel.open and its like: no epoll over libcore's
 // descriptors, so opening a channel group throws the IOException it may.
 JNINativeMethod epoll_methods[]={

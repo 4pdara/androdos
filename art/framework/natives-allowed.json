@@ -783,8 +783,7 @@
   {
    "class": "java/io/Console",
    "methods": [
-    "echo",
-    "encoding"
+    "echo"
    ],
    "reason": "System.console() is null, so no Console exists."
   },
