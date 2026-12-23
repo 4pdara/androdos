@@ -46,8 +46,8 @@ import java.util.Map;
  * handed out one item at a time.
  *
  * <p>Jobs live as long as the app's process, as its alarms do
- * ({@link HostAlarmManager}): after the app's window closed nothing runs, and
- * the app schedules them again, as after a force stop.
+ * ({@link HostAlarmManager}), also in the background ({@link HostBackground});
+ * once it ended the app schedules them again, as after a force stop.
  */
 final class HostJobScheduler extends IJobScheduler.Default {
     static final String DESCRIPTOR = "android.app.job.IJobScheduler";

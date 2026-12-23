@@ -43,7 +43,7 @@ The host opens a channel with `background open` on the desktop pipe
     size                                          -> <pixels>
     identity <name bytes> <size>\n<name><RGBA>    -> ok | failed
     closing                                       -> background | close
-    shown                                         -> ok
+    returning                                     -> ok | failed
     ending                                        -> ok
 
 and the engine's events: `open`, `close`.
@@ -57,7 +57,10 @@ holds only the engine's words. No name is logged.
 
 **Never hidden without an icon.** `closing` answers `background` only when the
 choice is on and Windows took the icon. Any failure (no taskbar, no channel)
-closes the app as before.
+closes the app as before. The icon goes only when a window of the app is
+on the screen again, which the engine looks for itself. `returning` is taken
+only within ten seconds after the user opened the app or clicked one of its
+notifications, so an app cannot leave the background by itself.
 
 **Names others can use.** While the app runs, the engine holds three events in
 the user's session, `Local\AndroDos.App.<hash>.open`, `.close` and `.hidden`

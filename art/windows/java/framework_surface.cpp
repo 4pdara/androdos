@@ -58,6 +58,7 @@ bool AndroDosInputSendFocus(AndroDosInputTarget*,bool);
 bool AndroDosInputSendMouse(AndroDosInputTarget*,int32_t,int32_t,int64_t,int64_t,float,float,float,float);
 bool AndroDosInputSendKey(AndroDosInputTarget*,int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int64_t,int64_t);
 int64_t AndroDosUptimeNanos();
+bool AndroDosWindowThreadPost(void (*fn)(void*),void* arg);
 // A5 GPU presentation (art/framework/GPU-HOST.md), provided by the resource
 // module (gpu_present.cpp) when ANDRODOS_GPU is set: each window's frames go
 // through an EGLSurface over its HWND (ANGLE, Direct3D 11) instead of GDI.
@@ -2339,6 +2340,35 @@ void release_web_views(HWND window) {
     }
     for(HWND host:hosts)SendMessageW(host,WM_APP+41,0,0);
 }
+// An app in the background (art/framework/BACKGROUND-HOST.md) has no window on the screen, whatever its
+// layers do. After it the first window comes where the last one was, and in front: the engine let this
+// process take the foreground when the user opened the app.
+enum BackgroundState{kOnScreen,kInBackground,kReturning};
+std::atomic<int> background_state{kOnScreen};
+bool was_maximized=false;  // window thread
+void leave_screen(void*) {
+    std::vector<HWND> shown;
+    for(const auto& entry:windows_on_thread())if(IsWindowVisible(entry.window))shown.push_back(entry.window);
+    OwnPositioning own;
+    for(HWND window:shown) {
+        was_maximized=IsZoomed(window)!=FALSE;
+        RECT outer{};
+        if(!was_maximized && !IsIconic(window) && GetWindowRect(window,&outer)) {
+            std::lock_guard<std::mutex> hold(plan_lock);
+            if(!window_plan.fullscreen){window_plan.placed=true;window_plan.x=outer.left;window_plan.y=outer.top;}
+        }
+        ShowWindow(window,SW_HIDE);
+    }
+}
+void return_to_screen(void*) {
+    for(const auto& entry:windows_on_thread())PostMessageW(entry.window,kFrameMessage,0,0);
+}
+bool show_returning(HWND window) {
+    int returning=kReturning;
+    if(!background_state.compare_exchange_strong(returning,kOnScreen))return false;
+    ShowWindow(window,was_maximized?SW_SHOWMAXIMIZED:SW_SHOWNORMAL);SetForegroundWindow(window);
+    return true;
+}
 LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam) {
     switch(message) {
     case kFrameMessage:{
@@ -2346,9 +2376,10 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         // shows the layer once the window has drawn), hidden otherwise.
         auto layer=layer_of(window);bool visible=false;
         if(layer){std::lock_guard<std::mutex> hold(compositor);visible=!(layer->state_flags&kHidden) && layer->buffer;}
+        if(background_state.load()==kInBackground)visible=false;
         OwnPositioning own;  // showing is not a move
         if(visible && !IsWindowVisible(window)) {
-            ShowWindow(window,SW_SHOWNOACTIVATE);
+            if(!show_returning(window))ShowWindow(window,SW_SHOWNOACTIVATE);
             // A system app's screen (UIDs below the apps' 10600, engine/src/sandbox.cpp): the app that
             // opened it allowed it to come forward (HostDesktop.allowForeground). Else Windows refuses.
             if(AndroDosAppUid()>=10500 && AndroDosAppUid()<10600)SetForegroundWindow(window);
@@ -2932,7 +2963,13 @@ jlongArray compositor_input_counts(JNIEnv* env,jclass,jobject surface_control) {
     auto result=env->NewLongArray(3);if(result)env->SetLongArrayRegion(result,0,3,values);
     return result;
 }
+// HostCompositor.background: the app's windows leave the screen, or may come back.
+void compositor_background(JNIEnv*,jclass,jboolean on) {
+    background_state=on?kInBackground:kReturning;
+    AndroDosWindowThreadPost(on?leave_screen:return_to_screen,nullptr);
+}
 JNINativeMethod compositor_methods[]={
+    MAKE_JNI_NATIVE_METHOD("background","(Z)V",compositor_background),
     MAKE_JNI_NATIVE_METHOD("capture","(Landroid/view/SurfaceControl;)[I",compositor_capture),
     MAKE_JNI_NATIVE_METHOD("present","(Landroid/view/SurfaceControl;Ljava/lang/String;Ljava/lang/String;Landroid/view/InputChannel;)Z",compositor_present),
     MAKE_JNI_NATIVE_METHOD("setIdentity","(Landroid/view/SurfaceControl;Ljava/lang/String;[II[II)Z",compositor_set_identity),

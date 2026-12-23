@@ -461,6 +461,7 @@ final class HostNotifications {
             int flags = p.notification.flags;
             p.sent = false;  // Windows removed it
             if (clicked) {
+                HostBackground.notificationClicked();
                 intent = p.notification.contentIntent;
                 if ((flags & Notification.FLAG_AUTO_CANCEL) != 0) {
                     drop(p);

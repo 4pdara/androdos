@@ -13,6 +13,7 @@ import android.app.servertransaction.LaunchActivityItem;
 import android.app.servertransaction.NewIntentItem;
 import android.app.servertransaction.PauseActivityItem;
 import android.app.servertransaction.ResumeActivityItem;
+import android.app.servertransaction.StartActivityItem;
 import android.app.servertransaction.StopActivityItem;
 import android.content.ComponentName;
 import android.content.IIntentSender;
@@ -64,6 +65,8 @@ final class HostTask {
     private static final List<Record> stack = new ArrayList<>();
     private static final List<Record> pending = new ArrayList<>();
     private static Intent root;  // what started the task, also when that activity is gone
+    private static ActivityInfo first;  // the launcher activity
+    private static boolean background;  // no activity is shown (HostBackground)
     private static int idents;
     private static boolean closing;
     private static boolean ended;
@@ -162,6 +165,7 @@ final class HostTask {
     static void start(ActivityInfo launcher, Intent intent) {
         synchronized (LOCK) {
             root = intent;
+            first = launcher;
             pending.add(new Record(launcher, intent, null, null, -1, null, 0));
         }
         post();
@@ -388,6 +392,13 @@ final class HostTask {
             }
             HostLog.record("task.startActivity unresolved " + intent);
             return ActivityManager.START_INTENT_NOT_RESOLVED;
+        }
+        if (HostBackground.refuses()) {
+            System.err.println("ANDRODOS_ACTIVITY_REFUSED activity=" + resolved.activityInfo.packageName + "/" + resolved.activityInfo.name + " reason=background");
+            System.err.flush();
+            answered(resultTo, resultWho, requestCode, android.app.Activity.RESULT_CANCELED, null);
+            HostPeer.answer(origin == null ? null : origin.caller, android.app.Activity.RESULT_CANCELED, null);
+            return ActivityManager.START_ABORTED;
         }
         ActivityInfo info = resolved.activityInfo;
         if (info.targetActivity != null) {
@@ -748,9 +759,9 @@ final class HostTask {
             info.topActivityInfo = top.info;
             info.numActivities = stack.size();
             info.lastActiveTime = android.os.SystemClock.elapsedRealtime();
-            info.isFocused = true;
-            info.isVisible = true;
-            info.isVisibleRequested = true;
+            info.isFocused = !background;
+            info.isVisible = !background;
+            info.isVisibleRequested = !background;
             info.configuration.setTo(HostActivityLauncher.currentConfiguration());
             info.taskDescription = new ActivityManager.TaskDescription();
             return true;
@@ -759,6 +770,67 @@ final class HostTask {
 
     private static ComponentName component(Record r) {
         return new ComponentName(r.info.packageName, r.info.name);
+    }
+
+    /**
+     * The app goes to the background or comes back ({@link HostBackground}).
+     * There its activities pause and stop, none is destroyed unless it
+     * finishes, and the task does not end without one. Back on the screen the
+     * top one resumes; when none is left the launcher activity starts anew.
+     */
+    static void background(boolean on) {
+        synchronized (LOCK) {
+            background = on;
+            boolean left = !pending.isEmpty();
+            for (Record r : stack) {
+                left |= !r.finishing;
+            }
+            if (!on && !left && !closing && !ended) {
+                Intent again = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setComponent(new ComponentName(first.packageName, first.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                root = again;
+                pending.add(new Record(first, again, null, null, -1, null, 0));
+            }
+            HostLog.record("task.background " + on + " activities=" + stack.size());
+        }
+        post();
+    }
+
+    /** One step of an app in the background (under LOCK); true when every activity is stopped. */
+    private static boolean behind(List<ClientTransactionItem> items) {
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            Record r = stack.get(i);
+            if (r.state == State.PAUSED && !r.finishing && noHistory(r)) {
+                end(r, android.app.Activity.RESULT_CANCELED, null);  // the user left it, as in step()
+            }
+            if (r.state == State.RESUMED) {
+                r.state = State.PAUSING;
+                items.add(new PauseActivityItem(r.token, r.finishing, true, false, false));
+            } else if (r.finishing && (r.state == State.PAUSED || r.state == State.STOPPED)) {
+                r.state = State.DESTROYING;
+                items.add(new DestroyActivityItem(r.token, true));
+            } else if (r.state == State.PAUSED) {
+                r.state = State.STOPPING;
+                items.add(new StopActivityItem(r.token));
+            } else if (r.state == State.STOPPED) {
+                continue;
+            }
+            return false;  // its report comes first
+        }
+        return true;
+    }
+
+    /** What a see-through top lets the user see stopped with it in the background: it starts again first. */
+    private static List<ClientTransactionItem> uncovered() {
+        List<ClientTransactionItem> items = new ArrayList<>();
+        for (int i = stack.size() - 1; i > 0 && stack.get(i).translucent; i--) {
+            Record below = stack.get(i - 1);
+            if (below.state == State.STOPPED && !below.finishing) {
+                below.state = State.PAUSED;
+                items.add(0, new StartActivityItem(below.token, null));
+            }
+        }
+        return items;
     }
 
     /** The desktop closed the app's window: the whole task finishes. */
@@ -874,11 +946,28 @@ final class HostTask {
     /** One decision per call; each transaction's report posts the next step. */
     private static void step() {
         List<ClientTransactionItem> items = new ArrayList<>();
+        List<ClientTransactionItem> starts = new ArrayList<>();
         boolean again = false;
+        boolean behind;
+        boolean stopped = false;
         synchronized (LOCK) {
             if (ended) {
                 return;
             }
+            behind = background && !closing;
+            if (behind) {
+                stopped = behind(items);
+            }
+        }
+        if (behind) {
+            if (stopped) {
+                HostBackground.stopped();
+            } else if (!items.isEmpty()) {
+                HostActivityLauncher.scheduleItems(items.toArray(new ClientTransactionItem[0]));
+            }
+            return;
+        }
+        synchronized (LOCK) {
             Record top = top();
             for (int i = 0; i < stack.size() - 1; i++) {
                 // Reordered: what was in front pauses before the new top resumes.
@@ -892,7 +981,7 @@ final class HostTask {
                 }
             }
             boolean busy = top != null && (top.state == State.LAUNCHING || top.state == State.PAUSING
-                    || top.state == State.DESTROYING || top.state == State.STOPPING && top.finishing);
+                    || top.state == State.DESTROYING || top.state == State.STOPPING);
             if (busy) {
                 return;
             }
@@ -921,6 +1010,7 @@ final class HostTask {
                 }
             } else if (top != null && top.state != State.RESUMED) {
                 // Uncovered: resume, delivering results first.
+                starts = uncovered();
                 top.state = State.LAUNCHING;
                 if (!top.results.isEmpty()) {
                     items.add(new ActivityResultItem(top.token, new ArrayList<>(top.results)));
@@ -972,9 +1062,13 @@ final class HostTask {
         }
         if (items.isEmpty()) {
             if (ended()) {
+                HostBackground.ending();
                 HostActivityLauncher.taskEnded();
             }
             return;
+        }
+        for (ClientTransactionItem start : starts) {
+            HostActivityLauncher.scheduleItems(start);
         }
         HostActivityLauncher.scheduleItems(items.toArray(new ClientTransactionItem[0]));
         if (again) {

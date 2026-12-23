@@ -40,10 +40,11 @@ final class HostProcessInfo {
             out.processName = app.processName != null ? app.processName : app.packageName;
             out.pkgList = new String[] {app.packageName};
         }
-        out.importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        int state = HostBackground.processState();
+        out.importance = ActivityManager.RunningAppProcessInfo.procStateToImportance(state);
         out.importanceReasonCode = ActivityManager.RunningAppProcessInfo.REASON_UNKNOWN;
-        out.processState = ActivityManager.PROCESS_STATE_TOP;
-        out.isFocused = true;
+        out.processState = state;
+        out.isFocused = state == ActivityManager.PROCESS_STATE_TOP;
         out.flags = ActivityManager.RunningAppProcessInfo.FLAG_HAS_ACTIVITIES;
     }
 

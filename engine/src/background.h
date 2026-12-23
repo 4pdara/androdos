@@ -54,11 +54,13 @@ private:
     HICON icon_ = nullptr;
     std::wstring text_;
     bool hidden_ = false, added_ = false, closing_ = false;
+    ULONGLONG returning_ = 0;  // since when its window is awaited
     AppChannel channel_;
 };
 
 // The app's window in front, or its taskbar button flashing. Lets the app take
-// the foreground itself, too, when it has no window yet.
+// the foreground itself, too, when it has no window yet: only after the user
+// asked for the app.
 bool bring_app_forward(DWORD app);
 
 // One engine process runs one app; its job, null once the app ended.

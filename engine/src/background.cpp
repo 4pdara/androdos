@@ -5,13 +5,15 @@
 //   size                                         -> <pixels>
 //   identity <name bytes> <size>\n<name><RGBA>   -> ok | failed
 //   closing                                      -> background | close
-//   shown                                        -> ok   (its window is open again)
+//   returning                                    -> ok | failed   (the user opened it: its window comes)
 //   ending                                       -> ok   (its last activity ended)
 // and gets events: open, close (by the user).
 // The app is not trusted with any of it: whether it may go on is read from the
 // user's file, the icon is made here from raw pixels, the name is the one the
-// manager wrote, and Close ends the process also when the app does not answer.
-// It is never hidden without an icon. No name is logged.
+// manager wrote, it returns only after its user opened it or clicked one of its
+// notifications, and Close ends the process also when the app does not answer.
+// It is never hidden without an icon: that goes once its window is there. No
+// name is logged.
 #include "background.h"
 #include "background_text.h"
 #include "ui_language.h"
@@ -32,14 +34,16 @@ namespace {
 
 constexpr wchar_t kClass[] = L"AndroDosBackground";
 constexpr int kLargestIcon = 64;
-constexpr UINT kIconMessage = WM_APP + 1, kClosingMessage = WM_APP + 2, kShownMessage = WM_APP + 3, kEndingMessage = WM_APP + 4,
+constexpr UINT kIconMessage = WM_APP + 1, kClosingMessage = WM_APP + 2, kReturningMessage = WM_APP + 3, kEndingMessage = WM_APP + 4,
     kIdentityMessage = WM_APP + 5, kStopMessage = WM_APP + 6;
-constexpr UINT_PTR kForceTimer = 1, kIconTimer = 2, kSoonTimer = 3, kLaterTimer = 4;
-constexpr UINT kForceMs = 10000, kIconMs = 2000, kSoonMs = 5000, kLaterMs = 60000;
+constexpr UINT_PTR kForceTimer = 1, kIconTimer = 2, kSoonTimer = 3, kLaterTimer = 4, kReturnTimer = 5;
+constexpr UINT kForceMs = 10000, kIconMs = 2000, kSoonMs = 5000, kLaterMs = 60000, kReturnMs = 200;
+constexpr ULONGLONG kUserMs = 10000, kNoWindowMs = 30000;  // after the user opened it; for its window to come
 constexpr DWORD kSessionMs = 3000;
 constexpr UINT kOpen = 1, kClose = 2;
 
 std::atomic<bool> hidden_app{false}, unanswered{false};
+std::atomic<ULONGLONG> user_opened{0};  // when the user last opened the app or clicked a notification of it
 std::mutex job_lock;
 HANDLE app_job = nullptr;
 
@@ -67,6 +71,12 @@ BOOL CALLBACK find_window(HWND window, LPARAM parameter) {
         return TRUE;
     wanted.window = window;
     return FALSE;
+}
+
+HWND shown_window(DWORD app) {
+    AppWindow found{app, nullptr};
+    EnumWindows(find_window, reinterpret_cast<LPARAM>(&found));
+    return found.window;
 }
 
 // A 32-bit icon from size x size pixels of red, green, blue and alpha.
@@ -127,13 +137,13 @@ Used memory_of(DWORD id) {
 }  // namespace
 
 bool bring_app_forward(DWORD app) {
+    user_opened = GetTickCount64();
     AllowSetForegroundWindow(app);
-    AppWindow found{app, nullptr};
-    EnumWindows(find_window, reinterpret_cast<LPARAM>(&found));
-    if (!found.window) return false;
-    if (IsIconic(found.window)) ShowWindowAsync(found.window, SW_RESTORE);
-    if (SetForegroundWindow(found.window)) return true;
-    FLASHWINFO flash{sizeof(flash), found.window, FLASHW_TRAY | FLASHW_TIMERNOFG, 3, 0};
+    const HWND window = shown_window(app);
+    if (!window) return false;
+    if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
+    if (SetForegroundWindow(window)) return true;
+    FLASHWINFO flash{sizeof(flash), window, FLASHW_TRAY | FLASHW_TIMERNOFG, 3, 0};
     FlashWindowEx(&flash);
     return false;
 }
@@ -217,8 +227,9 @@ std::string BackgroundBroker::answer(const std::string& message) {
     if (head == "size") return std::to_string(icon_size_.load());
     if (head.compare(0, 9, "identity ") == 0) return identity(head.substr(9), message.substr(std::min(end + 1, message.size())));
     if (head == "closing") return SendMessageW(window, kClosingMessage, 0, 0) == 1 ? "background" : "close";
-    if (head == "shown" || head == "ending") {
-        SendMessageW(window, head == "shown" ? kShownMessage : kEndingMessage, 0, 0);
+    if (head == "returning") return SendMessageW(window, kReturningMessage, 0, 0) == 1 ? "ok" : "failed";
+    if (head == "ending") {
+        SendMessageW(window, kEndingMessage, 0, 0);
         return "ok";
     }
     return "failed";
@@ -309,12 +320,16 @@ LRESULT BackgroundBroker::handle(HWND window, UINT message, WPARAM wparam, LPARA
         else if (LOWORD(lparam) == WM_CONTEXTMENU) menu(GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam));
         return 0;
     case kClosingMessage:
-        if (!closing_ && !hidden_ && wanted() && add_icon()) hide();
+        if (!closing_ && wanted() && (hidden_ || add_icon())) hide();
+        else if (!closing_) shown();  // the choice was taken back while its window was coming
         if (!hidden_ || closing_) withdraw();  // it ends: a new run waits for that
         return hidden_ && !closing_ ? 1 : 0;
-    case kShownMessage:
-        shown();
-        return 0;
+    case kReturningMessage:
+        if (!hidden_ || GetTickCount64() - user_opened > kUserMs) return 0;
+        hidden_app = false;  // the PC's devices, from the activity's onResume
+        returning_ = GetTickCount64();
+        SetTimer(window, kReturnTimer, kReturnMs, nullptr);
+        return 1;
     case kEndingMessage:
         remove_icon();
         withdraw();
@@ -334,6 +349,12 @@ LRESULT BackgroundBroker::handle(HWND window, UINT message, WPARAM wparam, LPARA
         if (wparam == kForceTimer) force();
         else if (wparam == kIconTimer) {
             if (!hidden_ || add_icon()) KillTimer(window, kIconTimer);
+        } else if (wparam == kReturnTimer) {
+            if (shown_window(app_)) shown();
+            else if (GetTickCount64() - returning_ > kNoWindowMs) {
+                KillTimer(window, kReturnTimer);
+                hidden_app = true;
+            }
         } else if (wparam == kSoonTimer || wparam == kLaterTimer) {
             KillTimer(window, wparam);
             measure((wparam == kSoonTimer ? kSoonMs : kLaterMs) / 1000);
@@ -413,8 +434,10 @@ void BackgroundBroker::bring() {
 }
 
 void BackgroundBroker::hide() {
-    hidden_ = true;
+    KillTimer(window_, kReturnTimer);
     hidden_app = true;
+    if (hidden_) return;  // again before its window came
+    hidden_ = true;
     SetEvent(hidden_event_);
     SetTimer(window_, kSoonTimer, kSoonMs, nullptr);
     SetTimer(window_, kLaterTimer, kLaterMs, nullptr);
@@ -426,7 +449,7 @@ void BackgroundBroker::shown() {
     hidden_ = false;
     hidden_app = false;
     if (hidden_event_) ResetEvent(hidden_event_);
-    for (const UINT_PTR timer : {kIconTimer, kSoonTimer, kLaterTimer}) KillTimer(window_, timer);
+    for (const UINT_PTR timer : {kIconTimer, kSoonTimer, kLaterTimer, kReturnTimer}) KillTimer(window_, timer);
     remove_icon();
     std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND shown\n";
 }
