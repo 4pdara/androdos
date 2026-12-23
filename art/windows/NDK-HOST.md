@@ -1662,7 +1662,7 @@ What the owner's PC showed with beta 9, each fixed for every app and checked by 
   own order, system libraries left out). YouTube ended here (libelements.so, libgoogle3.so).
 - **Time zone.** The runtime carries Android's own data (`art/framework/tzdata-inputs.lock.json`,
   system/timezone, IANA 2025b) at `/apex/com.android.tzdata`, and `persist.sys.timezone` is Windows'
-  zone by ICU's table with the user's country (`device_time_zone.cpp`), so Java, ICU and bionic
+  zone by Windows' own ICU (icu.dll) with the user's country (`device_time_zone.cpp`), so Java, ICU and bionic
   agree. Before, every app was in GMT and knew no other zone. The gate runs with Windows set to
   Israel Standard Time.
 - **`/proc/self/maps`** names the runtime's module `/apex/com.android.art/lib64/libart.so` and the

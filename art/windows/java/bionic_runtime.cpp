@@ -2115,7 +2115,9 @@ const PropertyArea& property_area() {
         auto* a=new PropertyArea;
         a->bytes.assign(property_area_layout::kHeader,0);
         a->bytes.insert(a->bytes.end(),b.data.begin(),b.data.end());
-        const uint32_t header[4]={static_cast<uint32_t>(b.data.size()),0,property_area_layout::kMagic,property_area_layout::kVersion};
+        // init counts each property it adds. Zero means none was ever set: bionic's CachedProperty
+        // (the time zone of localtime) then does not look for its property.
+        const uint32_t header[4]={static_cast<uint32_t>(b.data.size()),static_cast<uint32_t>(androdos::kSystemPropertyCount),property_area_layout::kMagic,property_area_layout::kVersion};
         std::memcpy(a->bytes.data(),header,sizeof header);
         a->bytes.resize(round_up(a->bytes.size(),kPage),0);a->size=a->bytes.size();
         a->section=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,static_cast<DWORD>(a->size),nullptr);
