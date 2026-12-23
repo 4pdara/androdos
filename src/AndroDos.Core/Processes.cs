@@ -141,7 +141,7 @@ public sealed partial record EngineBundle
 /// </summary>
 public static class EngineCapabilities
 {
-    private static readonly Dictionary<string, bool> windowModes = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, string> reports = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool WindowModes(EngineBundle bundle) => Has(bundle, "\"window_modes\":true");
 
@@ -157,28 +157,30 @@ public static class EngineCapabilities
         try
         {
             var file = new FileInfo(bundle.Engine);
-            key = fact + "|" + file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
+            key = file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
-        lock (windowModes) if (windowModes.TryGetValue(key, out var known)) return known;
-        var supported = Reports(bundle, fact);
-        lock (windowModes) windowModes[key] = supported;
-        return supported;
+        // One question answers for every fact; a second one waits for its answer.
+        lock (reports)
+        {
+            if (!reports.TryGetValue(key, out var report)) reports[key] = report = Report(bundle);
+            return report.Contains(fact, StringComparison.Ordinal);
+        }
     }
 
-    private static bool Reports(EngineBundle bundle, string fact)
+    private static string Report(EngineBundle bundle)
     {
         try
         {
             using var process = Process.Start(CommandRunner.StartInfo(new CommandSpec(bundle.Engine, ["doctor"], bundle.Root)));
-            if (process is null) return false;
+            if (process is null) return "";
             var output = process.StandardOutput.ReadToEndAsync();
             _ = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(10_000)) { try { process.Kill(true); } catch (InvalidOperationException) { } return false; }
-            return process.ExitCode == 0 && output.Wait(2_000) && output.Result.Length < 65536 && output.Result.Contains(fact, StringComparison.Ordinal);
+            if (!process.WaitForExit(10_000)) { try { process.Kill(true); } catch (InvalidOperationException) { } return ""; }
+            return process.ExitCode == 0 && output.Wait(2_000) && output.Result.Length < 65536 ? output.Result : "";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException
-                                   or UnauthorizedAccessException or PlatformNotSupportedException) { return false; }
+                                   or UnauthorizedAccessException or PlatformNotSupportedException) { return ""; }
     }
 }
 
