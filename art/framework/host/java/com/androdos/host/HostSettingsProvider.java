@@ -75,7 +75,7 @@ final class HostSettingsProvider extends ContentProvider {
         secure.put(android.provider.Settings.Secure.TTS_DEFAULT_PITCH, "100");
         defaults(global, "adb_enabled", "0", "development_settings_enabled", "0", "airplane_mode_on", "0",
                 "airplane_mode_radios", "cell,bluetooth,uwb,wifi,wimax", "auto_time", "1", "auto_time_zone", "1", "wifi_on", "1",
-                "bluetooth_on", "0", "mobile_data", "0", "data_roaming", "0", "device_provisioned", "1", "device_name", "AndroDos",
+                "mobile_data", "0", "data_roaming", "0", "device_provisioned", "1", "device_name", "AndroDos",
                 "window_animation_scale", "1.0", "transition_animation_scale", "1.0", "animator_duration_scale", "1.0",
                 "mode_ringer", "2", "zen_mode", "0", "low_power", "0", "stay_on_while_plugged_in", "0",
                 "heads_up_notifications_enabled", "1", "always_finish_activities", "0", "wifi_sleep_policy", "2");
@@ -123,6 +123,9 @@ final class HostSettingsProvider extends ContentProvider {
         }
         if (value == null && table == secure && "location_mode".equals(name)) {
             value = HostLocationManager.mode();
+        }
+        if (value == null && table == global && "bluetooth_on".equals(name)) {
+            value = HostBluetooth.enabled() ? "1" : "0";
         }
         result.putString("value", value);
         return result;

@@ -27,7 +27,8 @@ import java.util.Set;
  * (ACCESS_NETWORK_STATE, WAKE_LOCK, VIBRATE, FOREGROUND_SERVICE...): a device
  * grants those at installation, apps never ask about them, and libraries stop
  * or throw without them. RECORD_AUDIO, the two
- * location permissions and CAMERA, when requested in the manifest, are the
+ * location permissions, CAMERA and the three Bluetooth ones of Android 12, when
+ * requested in the manifest, are the
  * Windows user's decision for this app ({@link HostDeviceAccess}). There is one
  * decision for location: an app that requests only the coarse permission holds
  * only that one. POST_NOTIFICATIONS is the user's decision too

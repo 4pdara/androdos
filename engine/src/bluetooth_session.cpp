@@ -293,6 +293,7 @@ void Session::adapter_task(const Command& c) {
     const std::stop_token stop = stop_.get_token();
     if (c.verb == kTurnOn) {
         const bool on = may() && radio_->turn_on(stop);
+        if (on) outbox_->put(state_event(kOn, radio_->facts().features));  // before the answer, so that the app finds it on
         outbox_->put(Writer(kTurnedOn).u8(on).take());
     } else if (c.verb == kPair) {
         pair(stop, c.address);

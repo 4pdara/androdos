@@ -3,6 +3,7 @@ package com.androdos.host;
 
 import android.app.Activity;
 import android.app.role.RoleManager;
+import android.bluetooth.BluetoothAdapter;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
@@ -23,7 +24,7 @@ import java.util.List;
  * startActivity failed with ActivityNotFoundException (matrix run
  * 49181225572: Fossify Gallery, Etar, Fossify Launcher).
  *
- * <p>For the microphone, location and camera the Windows user is asked, once
+ * <p>For the microphone, location, camera and Bluetooth the Windows user is asked, once
  * per app and device, in the engine's own dialog ({@link HostDeviceAccess}),
  * and in the same way for notifications ({@link HostNotifications});
  * the answer reaches the app when the user gave it. Every other request is
@@ -41,15 +42,23 @@ import java.util.List;
  * component, never launches it, and delivers {@link #answer} to the caller
  * (onRequestPermissionsResult / onActivityResult) as the result of the
  * request.
+ *
+ * <p>{@code BluetoothAdapter.ACTION_REQUEST_ENABLE} (Settings' RequestPermissionActivity)
+ * is answered here too: the engine asks the user and turns Windows' Bluetooth on
+ * ({@link HostBluetooth#turnOn}). Being discoverable is not offered.
  */
 final class HostPermissionRequest {
+    /** Turning Bluetooth on, among what {@link #toAsk} names. */
+    private static final String BLUETOOTH_ON = "bluetooth on";
+
     private HostPermissionRequest() {}
 
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
         String action = intent == null ? null : intent.getAction();
         return PackageManager.ACTION_REQUEST_PERMISSIONS.equals(action) || RoleManager.ACTION_REQUEST_ROLE.equals(action)
-                || android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(action) || vpn(intent);
+                || android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(action) || vpn(intent)
+                || BluetoothAdapter.ACTION_REQUEST_ENABLE.equals(action) || BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE.equals(action);
     }
 
     /** VpnService.prepare's question (it names the system's dialog, not an action). */
@@ -86,6 +95,9 @@ final class HostPermissionRequest {
      */
     static List<String> toAsk(Intent intent) {
         List<String> devices = new ArrayList<>();
+        if (BluetoothAdapter.ACTION_REQUEST_ENABLE.equals(intent.getAction()) && HostBluetooth.mayConnect() && !HostBluetooth.enabled()) {
+            devices.add(BLUETOOTH_ON);
+        }
         String[] names = PackageManager.ACTION_REQUEST_PERMISSIONS.equals(intent.getAction())
                 ? intent.getStringArrayExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES) : null;
         for (String name : names == null ? new String[0] : names) {
@@ -104,6 +116,8 @@ final class HostPermissionRequest {
     static void ask(String device) {
         if (HostNotifications.NAME.equals(device)) {
             HostNotifications.ask();
+        } else if (BLUETOOTH_ON.equals(device)) {
+            HostBluetooth.turnOn();
         } else {
             HostDeviceAccess.ask(device);
         }
@@ -136,6 +150,15 @@ final class HostPermissionRequest {
         if (vpn(intent)) {
             // An app cannot route the PC's traffic (HostVpnManager): as if the user refused.
             HostLog.record("vpn.request -> not granted");
+            return new Object[] {Activity.RESULT_CANCELED, null};
+        }
+        if (BluetoothAdapter.ACTION_REQUEST_ENABLE.equals(intent.getAction())) {
+            boolean on = HostBluetooth.mayConnect() && HostBluetooth.enabled();
+            HostLog.record("bluetooth.request enable -> " + on);
+            return new Object[] {on ? Activity.RESULT_OK : Activity.RESULT_CANCELED, null};
+        }
+        if (BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE.equals(intent.getAction())) {
+            HostLog.record("bluetooth.request discoverable -> no");
             return new Object[] {Activity.RESULT_CANCELED, null};
         }
         HostLog.record("role.request " + intent.getStringExtra(Intent.EXTRA_ROLE_NAME) + " -> not granted");
