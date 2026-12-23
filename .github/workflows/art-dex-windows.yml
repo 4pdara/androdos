@@ -1092,6 +1092,8 @@ jobs:
             artifacts/windows-framework-results/**/*.json
             artifacts/windows-framework-results/**/*.log
             artifacts/windows-framework-results/**/*.txt
+            artifacts/windows-framework-results/**/*-start.bmp
+            artifacts/windows-framework-results/**/*-after-click.bmp
       - name: Verify original DEX and signed APK from Android ELF inside AppContainer
         if: inputs.diagnose_only == ''
         run: python scripts/engine-smoke.py --engine build-engine/Release/AndroDos.Engine.exe --fixtures artifacts/engine-fixtures --arch x64 --art-dex --output artifacts/dex-engine-results
