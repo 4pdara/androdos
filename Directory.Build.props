@@ -12,7 +12,7 @@
     <Product>AndroDos</Product>
     <Copyright>© 2026 AndroDos. כל הזכויות שמורות.</Copyright>
     <Version>0.2.0</Version>
-    <FileVersion>0.2.0.12</FileVersion>
+    <FileVersion>0.2.0.13</FileVersion>
     <InformationalVersion>$(AndroDosVersionName)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>

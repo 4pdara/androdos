@@ -7,7 +7,7 @@
 AppId={{9C916701-CC7B-42B4-A0DD-045035A52153}
 AppName=AndroDos
 AppVersion={#AppVersion}
-VersionInfoVersion=0.2.0.12
+VersionInfoVersion=0.2.0.13
 AppPublisher=AndroDos
 AppPublisherURL=https://github.com/4pdara/androdos
 AppCopyright=© 2026 AndroDos. כל הזכויות שמורות.
