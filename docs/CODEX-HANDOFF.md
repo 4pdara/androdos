@@ -2,16 +2,16 @@
 
 ## 24 December 2026, night: where things stand (21:10 UTC). Read this first
 
-- **Beta 16's full gate: 51664867909** (`claude/blocking-research` at 0fcf3385, a superset of this branch). 51660641417 (0bff4b47) is the same without the resolver work and tells of the rest earlier. The section below names
+- **Beta 16's full gate: 51665519195** (`claude/blocking-research` at 46cdb1ef, a superset of this branch). 51660641417 (0bff4b47) is the same without the resolver work and tells of the rest earlier. The section below names
   older runs; 51657967521 was stopped after its build.
 - **Seen on both servers:** the taskbar keeps AndroDos's icon through an update (25 of 25 pictures, 51657843307). X hides the manager next to the clock, and the icon, its menu and a second start work
-  (51661165941; its last step, ending with Windows, was the test's fault: Windows' own Restart Manager asks now, 51663773780, passed on 2025). Reported apps 51656171690: 10 of 10.
+  (51661165941; its last step, ending with Windows, was the test's fault: Windows' own Restart Manager asks now, and every step passed on both servers, 51663773780). Reported apps 51656171690: 10 of 10.
 - **Written, waiting for that gate:** a dialog as wide as its parent (Metrolist's account window was one pixel wide, `HostWindowSession`, 5fc20dcb); the buttons of headphones and keyboards
   (`engine/src/media_controls.cpp`, `media_run`); Java's `DnsResolver` and the descriptor listeners of `MessageQueue` (e0c09173, `names_run`), which Waze uses; whether that is why its
   recent search makes no route is not proven, and only a user can try it.
 - **AntennaPod's pictures** (the owner's report, 20:31 UTC): on their PC downloads stop in the middle (HTTP/2 streams time out). On both servers the same podcast shows every picture within 15 seconds (51662994160). `names_run` now
   measures how fast an app downloads beside Windows' curl, near and far (`speed` in the report, no condition). Next: read it; if AndroDos is slower, find where; if not, the pictures (up to 2.7 MB each) and the line.
-- **Chromium, the seventh run:** 51663954886, on the build of 51657967521.
+- **Chromium, the seventh run** (51663954886): its own window with its toolbar is made now; it ended at Android's surface control, which it is told to leave alone since (BROWSERS.md). The eighth starts beside the gate when its build ends.
 - **microG on disk:** about 108 MB, once for all apps, and its data; turning it off deletes both.
 
 ## 24 December 2026, late evening: where things stand (20:10 UTC)
