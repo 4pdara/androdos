@@ -7,7 +7,8 @@ using AndroDos.Desktop.Services;
 namespace AndroDos.Desktop;
 
 /// <summary>microG (AndroDos.Core MicroG.cs): only when the user turns it on, after saying what it does and where it
-/// comes from. Turning it off removes its files; each app's own data stays with the app.</summary>
+/// comes from. A Google account and push need a second agreement, because microG then registers this computer with Google.
+/// Turning either off removes the accounts from this computer; each app's own data stays with the app.</summary>
 public partial class MainWindow
 {
     private bool microGBusy;
@@ -20,9 +21,11 @@ public partial class MainWindow
         {
             if (!enabled)
             {
-                library.SaveSettings(library.Settings with { MicroG = false });
-                await Task.Run(library.MicroG.Remove);
-                StatusText.Text = Strings.MicroGOffDone;
+                if (MicroGInUse()) return;
+                if (library.MicroG.HasData && !AppMessageDialog.ConfirmDestructive(this, Strings.MicroGTurnOffTitle,
+                        Strings.MicroGTurnOffText, Strings.GoogleTurnOff)) return;
+                library.SaveSettings(library.Settings with { MicroG = false, MicroGAccount = false });
+                StatusText.Text = await Task.Run(library.MicroG.Remove) ? Strings.MicroGOffDone : Strings.MicroGOffPartly;
                 return;
             }
             if (library.Settings.Google)
@@ -39,7 +42,7 @@ public partial class MainWindow
                     Strings.MicroGTurnOnText(FormatHelper.FormatBytes(MicroG.TotalBytes)), Strings.DownloadAndTurnOn, Strings.Cancel)) return;
             SettingsPage.ShowMicroGProgress(0);
             await library.MicroG.InstallAsync(new Progress<double>(SettingsPage.ShowMicroGProgress));
-            library.SaveSettings(library.Settings with { MicroG = true });
+            library.SaveSettings(library.Settings with { MicroG = true, MicroGAccount = false });
             StatusText.Text = Strings.MicroGOnDone;
         }
         catch (Exception e) when (e is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException or InvalidOperationException)
@@ -47,6 +50,43 @@ public partial class MainWindow
             AppMessageDialog.ShowError(this, Strings.MicroGNotTurnedOn, e is InvalidDataException
                 ? Strings.MicroGWrongFile
                 : Strings.DownloadFailed, e.Message);
+        }
+        finally
+        {
+            microGBusy = false;
+            RefreshAll();
+        }
+    }
+
+    /// <summary>microG's process works with the settings it started with, and ends half a minute after the last app.</summary>
+    private bool MicroGInUse()
+    {
+        if (!AppsAreRunning()) return false;
+        AppMessageDialog.ShowInfo(this, Strings.GoogleCloseFirst, Strings.MicroGInUse);
+        return true;
+    }
+
+    private async Task SetMicroGAccountAsync(bool enabled)
+    {
+        if (microGBusy) return;
+        microGBusy = true;
+        try
+        {
+            if (!library.Settings.MicroG || MicroGInUse()) return;
+            if (enabled)
+            {
+                if (!AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel)) return;
+                library.SaveSettings(library.Settings with { MicroGAccount = true });
+                StatusText.Text = Strings.MicroGAccountOnDone;
+                return;
+            }
+            if (library.MicroG.HasData && !AppMessageDialog.ConfirmDestructive(this, Strings.MicroGAccountOffTitle, Strings.MicroGAccountOffText, Strings.GoogleTurnOff)) return;
+            library.SaveSettings(library.Settings with { MicroGAccount = false });
+            StatusText.Text = await Task.Run(library.MicroG.RemoveData) ? Strings.MicroGAccountOffDone : Strings.MicroGOffPartly;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppMessageDialog.ShowError(this, Strings.MicroGAccountTitle, Strings.MicroGInUse, e.Message);
         }
         finally
         {

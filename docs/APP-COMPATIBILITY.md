@@ -1151,9 +1151,8 @@ Waze and the bank apps are distributed only through Google Play, so CI cannot
 fetch them lawfully; the owner can run the copy installed on his own phone with
 `scripts/owner/owner-run-apk.ps1` (below), which reports the same facts for it.
 
-The rules hold for every app here: AndroDos does not forge Play Integrity or
-SafetyNet verdicts, does not spoof device attestation or another device's
-identity, and does not hide what it is from root or emulator checks.
+The rule holds for every app here: AndroDos does not hide what it is from root
+or emulator checks.
 
 ### WhatsApp (com.whatsapp 2.26.49.75, official APK, 174.6 MB)
 

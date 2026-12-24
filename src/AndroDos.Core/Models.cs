@@ -9,8 +9,10 @@ namespace AndroDos.Core;
 public enum EngineKind { AndroDos = 2 }
 /// <param name="EngineBundle">Folder of the AndroDos engine bundle (see <see cref="AndroDos.Core.EngineBundle"/>).</param>
 /// <param name="MicroG">The user turned microG on (<see cref="Core.MicroG"/>); off by default.</param>
+/// <param name="MicroGAccount">The user agreed that microG registers this computer with Google, for a Google account and
+/// for push; off by default, and nothing without <paramref name="MicroG"/>.</param>
 /// <param name="Google">The user turned Google's own packages on (<see cref="GooglePackages"/>); off by default, and never with microG.</param>
-public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false);
+public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false, bool MicroGAccount = false);
 /// <summary>A folder of system apps for the engine (run-app <c>--system-apps</c>, art/framework/SYSTEM-APPS.md), with
 /// the SHA-256 of its manifest. The engine checks every file against it at each run.</summary>
 public sealed record SystemAppsFolder(string Folder, string ManifestSha256);

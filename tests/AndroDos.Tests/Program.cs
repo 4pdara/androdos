@@ -214,9 +214,17 @@ Test("microG: off by default, pinned files only, passed to an engine that knows 
 {
     var paths = new AppPaths(Path.Combine(temporary, "microg"));
     var micro = new MicroG(paths);
-    Assert(!new Settings().MicroG && !micro.Installed);
+    Assert(!new Settings().MicroG && !new Settings().MicroGAccount && !micro.Installed);
     // The manifest the engine pins, as scripts/microg-windows-tests.py and the engine build it from the same files.
-    Assert(MicroG.Manifest.Split('\n') is ["androdos-system-apps 1", var store, var core, ""] && store.EndsWith("4219114 priv-app/FakeStore/FakeStore.apk") && core.StartsWith("file 9538d04e") && core.EndsWith("108649515 priv-app/GmsCore/GmsCore.apk"));
+    Assert(MicroG.Manifest(false).Split('\n') is ["androdos-system-apps 2", "package com.android.vending priv-app/FakeStore com.android.vending", "package com.google.android.gms priv-app/GmsCore com.google.android.gms",
+        var settings, var store, var core, ""] && settings.EndsWith($" {MicroG.SettingsFile(false).Length} etc/microg.xml") && store.EndsWith("4219114 priv-app/FakeStore/FakeStore.apk") && core.StartsWith("file 9538d04e") && core.EndsWith("108649515 priv-app/GmsCore/GmsCore.apk"));
+    // Nothing is registered with Google without the user's agreement, and the device is never another's.
+    foreach (var account in new[] { false, true })
+    {
+        var written = System.Xml.Linq.XDocument.Parse(MicroG.SettingsFile(account)).Root!.Elements().ToDictionary(x => x.Attribute("name")!.Value, x => x.Attribute("value")?.Value ?? x.Value);
+        Assert(written.Count == 3 && written["device_profile"] == "native" && written["checkin_enable_service"] == (account ? "true" : "false") && written["gcm_enable_mcs_service"] == written["checkin_enable_service"]);
+        Assert(MicroG.SettingsFile(account).All(char.IsAscii) && !MicroG.SettingsFile(account).Contains('\r'));
+    }
     var body = UpdateTestFile();
     MicroG.Package[] small = [new("com.google.android.gms", "GmsCore", 7, body.Length, Convert.ToHexStringLower(SHA256.HashData(body)))];
     Task<ApkIdentity> Signed(string file, CancellationToken token) => Task.FromResult(new ApkIdentity("com.google.android.gms", 7, "1", MicroG.Signer, 2, "", 19, 29));
@@ -225,8 +233,20 @@ Test("microG: off by default, pinned files only, passed to an engine that knows 
     await micro.InstallAsync(null, (url, _) => { asked.Add(url); return asked.Count == 1 ? throw new HttpRequestException("down") : Task.FromResult<Stream>(new MemoryStream(body)); }, Signed, small);
     Assert(asked.Count == 2 && asked[0].StartsWith("https://microg.org/") && asked[1].StartsWith("https://github.com/microg/GmsCore/releases/download/"));
     Assert(File.ReadAllBytes(Path.Combine(micro.Folder, "priv-app/GmsCore/GmsCore.apk")).SequenceEqual(body) && !micro.Installed, "not the real files, so not installed");
-    micro.Remove();
-    Assert(!Directory.Exists(micro.Root));
+    Assert(File.ReadAllText(Path.Combine(micro.Folder, "etc/microg.xml")) == MicroG.SettingsFile(false) && !micro.HasData);
+    // The user's choice, and an installation of an earlier version, whose manifest was another: the packages stay.
+    foreach (var (account, before) in new[] { (true, ""), (false, "androdos-system-apps 1\n") })
+    {
+        if (before != "") { File.WriteAllText(Path.Combine(micro.Folder, "system-apps.sha256"), before); File.Delete(Path.Combine(micro.Folder, "etc/microg.xml")); }
+        var folder = micro.SystemApps(account);
+        Assert(folder == micro.SystemApps(account) && folder.ManifestSha256 == Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(micro.Folder, "system-apps.sha256")))));
+        Assert(File.ReadAllText(Path.Combine(micro.Folder, "system-apps.sha256")) == MicroG.Manifest(account) && File.ReadAllText(Path.Combine(micro.Folder, "etc/microg.xml")) == MicroG.SettingsFile(account));
+        Assert(Directory.GetFiles(micro.Folder, "*", SearchOption.AllDirectories).Length == 3, "exactly the listed files and the manifest");
+    }
+    Directory.CreateDirectory(Path.Combine(micro.Data, "com.google.android.gms", "first"));
+    Assert(micro.HasData && micro.RemoveData() && !micro.HasData && Directory.Exists(micro.Folder), "accounts go, the files stay");
+    Directory.CreateDirectory(micro.Data);
+    Assert(micro.Remove() && !Directory.Exists(micro.Root) && !micro.HasData);
     var changed = (byte[])body.Clone(); changed[1] ^= 1;
     try { await micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(changed)), Signed, small); Assert(false, "changed file accepted"); } catch (IOException) { }
     await Reject(() => micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(body)), (f, t) => Task.FromResult(Signed(f, t).Result with { Signers = new string('b', 64) }), small));
@@ -299,12 +319,14 @@ Test("Google packages and microG exclude one another, and go only to an engine t
         using var file = File.Create(Path.Combine(library.MicroG.Folder, package.SystemPath));
         file.SetLength(package.Bytes);
     }
-    File.WriteAllText(Path.Combine(library.MicroG.Folder, "system-apps.sha256"), MicroG.Manifest);
+    File.WriteAllText(Path.Combine(library.MicroG.Folder, "system-apps.sha256"), MicroG.Manifest(false));
     var engine = new EngineBundle("", "", "", "", "");
     Assert(google.Installed && library.MicroG.Installed);
     Assert(library.SystemApps(new Settings(), engine) is null);
     Assert(library.SystemApps(new Settings(Google: true), engine) == new SystemAppsFolder(google.Folder, google.List.ManifestSha256));
-    Assert(library.SystemApps(new Settings(MicroG: true), engine) == library.MicroG.SystemApps);
+    Assert(library.SystemApps(new Settings(MicroG: true), engine) == library.MicroG.SystemApps(false));
+    Assert(library.SystemApps(new Settings(MicroG: true, MicroGAccount: true), engine) == library.MicroG.SystemApps(true) && library.MicroG.SystemApps(true) != library.MicroG.SystemApps(false));
+    Assert(library.SystemApps(new Settings(MicroGAccount: true), engine) is null, "no account without microG");
     library.EngineSupportsSystemProcesses = _ => false;
     Assert(library.SystemApps(new Settings(Google: true), engine) is null && library.SystemApps(new Settings(MicroG: true, Google: true), engine) is null);
     Directory.CreateDirectory(Path.Combine(google.Data, "com.google.uid.shared", "first"));

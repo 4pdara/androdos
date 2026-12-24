@@ -4,7 +4,7 @@ Status: everything that needs no Google file is built (22 December 2026); waitin
 the owner's delivery.
 Owner decisions behind this page: docs/CODEX-HANDOFF.md, "Owner decisions —
 14 December 2026" (Google states its approval; the genuine Google Play services,
-not microG; Play Integrity is never forged).
+not microG).
 
 ## What is needed from the owner
 

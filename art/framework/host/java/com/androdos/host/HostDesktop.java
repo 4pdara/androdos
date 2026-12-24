@@ -317,6 +317,9 @@ final class HostDesktop {
             case "app-settings": return hebrew ? "את ההרשאות משנים ב‑AndroDos, בפרטי האפליקציה"
                     : french ? "Modifiez les autorisations dans AndroDos, dans les détails de l’application"
                     : "Change permissions in AndroDos, in the app's details";
+            case "google-account": return hebrew ? "כדי להיכנס לחשבון Google, הפעל ב‑AndroDos: הגדרות, שירותי Google, חשבון Google והתראות"
+                    : french ? "Pour vous connecter à un compte Google, activez dans AndroDos : Paramètres, Services Google, Compte Google et notifications"
+                    : "To sign in to a Google account, turn on in AndroDos: Settings, Google services, Google account and notifications";
             case "notification-settings": return hebrew ? "את ההתראות מפעילים ומכבים ב‑AndroDos, בפרטי האפליקציה"
                     : french ? "Activez ou désactivez les notifications dans AndroDos, dans les détails de l’application"
                     : "Turn notifications on or off in AndroDos, in the app's details";

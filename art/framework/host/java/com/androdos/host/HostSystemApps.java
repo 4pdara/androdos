@@ -273,6 +273,7 @@ final class HostSystemApps {
                 }
                 if (main != null && place == main()) {
                     HostMicroG.prepare(main.parsed);  // in its own process too: what binds there is decided there
+                    HostMicroG.start(main.parsed);
                     own = new SystemApp(main.parsed, privileged, clientUid, clientDataDir, place.user);
                     continue;
                 }

@@ -114,7 +114,7 @@ all 16 full gates from 51251449856 to 51511075723, on both hosts, the CPU and th
   2. What version 2 lacks for it: account chooser and access dialogs, file descriptors between processes, broadcasts to
      an app that is closed (with the background work of beta 12).
   3. A fixture for each on both hosts. A real sign-in is the owner's to do.
-  microG stays off by default, its attestation services stay removed, the device's identity and the install source stay true.
+  microG stays off by default, its attestation services stay removed, the install source stays true.
   To settle in it: the pinned microG has its device registration off, so sign-in and push need a switch the user agrees to; its waits
   for Google need a time limit and a message; apps load microG's map code into their own process.
 - **Gaps found in our own code on 24 December 2026.** Order agreed with the owner: beta 12 and 13; shared microG together with (2);
@@ -1768,8 +1768,7 @@ The owner answered yes to every open decision listed after M3:
   - Certification (CTS/GTS and Google's device attestation) is Google's
     process. Its integrity verdicts come only from Google.
 - **WhatsApp's and the banks' integrity policies.** These are the apps'
-  decisions, not ours. AndroDos never forges or spoofs Play Integrity,
-  SafetyNet or key attestation:
+  decisions, not ours:
   - With real Google certification, an app that needs MEETS_DEVICE_INTEGRITY
     can pass.
   - An app that needs MEETS_STRONG_INTEGRITY or hardware key attestation can

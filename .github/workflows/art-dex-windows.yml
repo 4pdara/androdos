@@ -210,6 +210,7 @@ jobs:
             artifacts/windows-resource-apk/microg/*.apk
             artifacts/windows-resource-apk/microg/set
             artifacts/windows-resource-apk/microg/shared-system-apps.sha256
+            artifacts/windows-resource-apk/microg/shared-microg.xml
             artifacts/windows-resource-apk/split/report.json
             artifacts/windows-resource-apk/split/*.log
             artifacts/windows-resource-apk/split/set/*.apk

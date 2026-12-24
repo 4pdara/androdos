@@ -6,12 +6,14 @@ microG packages the test runs it with:
   (play-services-basement from Google's Maven repository, pinned by its
   SHA-256; tests only, never shipped), so the check is the one real apps make;
 - the microG packages are the ones src/AndroDos.Core/MicroG.cs pins, laid out
-  as the manager keeps them. The manifest's SHA-256 is computed here from the
-  same pins (tests only: the product never contains microG).
+  as the manager keeps them. The manifests' SHA-256 are computed here from the
+  same pins (tests only: the product never contains microG): in the app's
+  process (version 1), and as the manager has them, in a process of its own
+  with microG's settings file and nothing registered with Google (version 2).
 
 The APK is v2-signed with a temporary key and compiled against the official
 Android 35 SDK like the other fixtures. No APK is committed."""
-import argparse, atexit, hashlib, json, os, re, shutil, subprocess, urllib.request, zipfile
+import argparse, atexit, hashlib, json, os, re, shutil, subprocess, textwrap, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,8 +135,11 @@ def main():
             raise ValueError('Unexpected size: ' + name)
         lines.append('file %s %s priv-app/%s/%s.apk' % (digest, size, directory, directory))
     (folder / 'system-apps.sha256').write_text('\n'.join(lines) + '\n', encoding='ascii', newline='\n')
-    # The same files for processes of their own (SYSTEM-APPS.md, version 2): each package is its own Android user (no sharedUserId).
-    processes = ['androdos-system-apps 2'] + ['package %s priv-app/%s %s' % (p[0], p[1], p[0]) for p in sorted(pins, key=lambda p: p[1])] + lines[1:]
+    # As the manager has them (MicroG.Manifest; SYSTEM-APPS.md, version 2): each package is its own Android user (no sharedUserId).
+    settings = textwrap.dedent(re.search(r'SettingsText = """\n(.*?)\n *""";', code, re.S).group(1)).replace('ACCOUNT', 'false') + '\n'
+    (out / 'shared-microg.xml').write_text(settings, encoding='ascii', newline='\n')
+    processes = ['androdos-system-apps 2'] + ['package %s priv-app/%s %s' % (p[0], p[1], p[0]) for p in sorted(pins, key=lambda p: p[1])] + [
+        'file %s %d etc/microg.xml' % (sha(out / 'shared-microg.xml'), len(settings))] + lines[1:]
     (out / 'shared-system-apps.sha256').write_text('\n'.join(processes) + '\n', encoding='ascii', newline='\n')
     report = {'microg_manifest_sha256': sha(folder / 'system-apps.sha256'), 'shared_manifest_sha256': sha(out / 'shared-system-apps.sha256'), 'microg_sources': fetched, 'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apps': apps, 'versions': versions, 'steps': steps,
               'sources': [{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}

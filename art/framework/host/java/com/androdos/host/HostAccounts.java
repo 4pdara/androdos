@@ -933,7 +933,23 @@ final class HostAccounts extends IAccountManager.Stub {
     public void addAccount(IAccountManagerResponse response, final String accountType, final String tokenType, final String[] features,
             boolean expectActivity, Bundle options) {
         final Bundle told = told(options, Binder.getCallingUid(), Binder.getCallingPid());
-        new Session(own(accountType), response, expectActivity) {
+        final Type type = own(accountType);
+        long identity = Binder.clearCallingIdentity();
+        try {
+            if (type != null && !HostMicroG.signsIn(type.owner)) {
+                System.err.println("ANDRODOS_MICROG account refused reason=not-agreed");
+                System.err.flush();
+                try {
+                    response.onError(AccountManager.ERROR_CODE_CANCELED, HostMicroG.NOT_AGREED);
+                } catch (RemoteException e) {
+                    HostLog.record("accounts.response " + e);
+                }
+                return;
+            }
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+        new Session(type, response, expectActivity) {
             @Override void run(IAccountAuthenticator authenticator) throws RemoteException {
                 authenticator.addAccount(this, accountType, tokenType, features, told);
             }

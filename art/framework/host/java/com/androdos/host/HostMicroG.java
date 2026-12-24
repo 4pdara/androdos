@@ -77,6 +77,36 @@ final class HostMicroG {
         System.err.flush();
     }
 
+    /** In microG's own process, before any of its code runs. */
+    static void start(PackageParser.Package main) {
+        if (is(main)) {
+            HostMicroGNetwork.start();
+        }
+    }
+
+    /** The answer to an app when the user has not agreed to a Google account ({@link HostAccountManager} says it to them). */
+    static final String NOT_AGREED = "androdos:google-account-off";
+
+    /**
+     * Whether microG, in its own process, may sign in: its device registration
+     * is on, by the user's choice in AndroDos (the /system/etc/microg.xml the
+     * manager writes) or in microG's own settings. Without it Google refuses
+     * the account only after its password.
+     */
+    static boolean signsIn(HostSystemApps.SystemApp app) {
+        if (!is(app.parsed)) {
+            return true;
+        }
+        android.net.Uri uri = android.net.Uri.parse("content://" + app.packageName + ".microg.settings/check-in");
+        try (android.database.Cursor row = android.app.ActivityThread.currentApplication().getContentResolver()
+                .query(uri, new String[] {"checkin_enable_service"}, null, null, null)) {
+            return row == null || !row.moveToFirst() || row.getInt(0) != 0;
+        } catch (RuntimeException e) {
+            HostLog.record("microg.settings " + e);
+            return true;  // its own screen says what is wrong
+        }
+    }
+
     /** What apps see of the package's certificate. */
     static void present(PackageParser.Package parsed, PackageInfo info, long flags) {
         Signature stated = info != null && is(parsed) ? stated(parsed) : null;

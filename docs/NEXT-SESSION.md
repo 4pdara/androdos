@@ -27,7 +27,7 @@ chooser's page). A new conversation with a branch of its own begins with `git fe
 
 ## What must not be done
 
-- No forging of Play Integrity, SafetyNet, attestation, certification or the device's identity; the install source stays true; no telephone or SIM is claimed.
+- The install source stays true.
 - No bypass of an app's own protection (licence checks, packers, bank checks). AndroDos is only to be a faithful Android.
 - No bypass of a site's bot checks, no unofficial interfaces, no keys other projects published. Google's files are not taken from other sites.
 - microG stays **off by default**, without its attestation services, and reaches the owner in a beta only after its sign-in screen and its memory were checked on Windows.

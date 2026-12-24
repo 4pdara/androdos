@@ -214,6 +214,7 @@ public partial class MainWindow : Window
         SettingsPage.GraphicsChanged += OnGraphicsPreferenceChanged;
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
         SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
+        SettingsPage.MicroGAccountChanged += async enabled => await SetMicroGAccountAsync(enabled);
         SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
         SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;

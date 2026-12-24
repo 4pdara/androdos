@@ -135,6 +135,16 @@ public static partial class Strings
         "AndroDos does not include Google services. You can turn on microG so that some of the apps that need them work. It is downloaded from microG only if you turn it on.",
         "AndroDos n’inclut pas les services Google. Vous pouvez activer microG pour que certaines applications qui en ont besoin fonctionnent. Il n’est téléchargé auprès de microG que si vous l’activez.");
     public static string MicroGSwitchName => T("הפעל את microG", "Turn on microG", "Activer microG");
+    public static string MicroGAccountTitle => T("חשבון Google והתראות", "Google account and notifications", "Compte Google et notifications");
+    public static string MicroGAccountText => T(
+        "כדי להיכנס לחשבון Google באפליקציות ולקבל בהן התראות, microG רושם את המחשב הזה אצל Google.",
+        "To sign in to a Google account in apps and get notifications in them, microG registers this computer with Google.",
+        "Pour se connecter à un compte Google dans les applications et y recevoir des notifications, microG enregistre cet ordinateur auprès de Google.");
+    public static string MicroGAccountOn => T(
+        "פעיל. את החשבון מוסיפים מתוך האפליקציה, כשהיא מבקשת אותו.",
+        "On. You add the account inside the app, when it asks for one.",
+        "Actif. Le compte s’ajoute dans l’application, quand elle en demande un.");
+    public static string MicroGAccountOff => T("כבוי. המחשב לא נרשם אצל Google.", "Off. This computer is not registered with Google.", "Désactivé. Cet ordinateur n’est pas enregistré auprès de Google.");
     public static string GoogleOriginalTitle => T("שירותי Google המקוריים", "Google’s own services", "Services Google d’origine");
     public static string GoogleOriginalText => T(
         "אם קיבלת את הקבצים של Google, בחר את התיקייה שלהם. AndroDos בודקת שכל קובץ הוא המקורי והחתום, ומפעילה אותם במקום microG.",

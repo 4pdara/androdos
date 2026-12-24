@@ -1721,6 +1721,8 @@ static SystemManifest read_system_manifest(const fs::path& folder, const std::st
         } else if (parts.size() == 3 && parts[0] == "etc" && (parts[1] == "permissions" || parts[1] == "sysconfig" ||
                  parts[1] == "default-permissions") && plain(parts[2], ".xml"))
             maximum = 1ull << 20;
+        // The settings microG starts with, which the manager writes (MICROG-HOST.md).
+        else if (path == "etc/microg.xml") maximum = 64ull << 10;
         if (!maximum) throw ElfError("Unexpected system apps path: " + path);
         if (!listed.insert(lower(path)).second) throw ElfError("System apps path listed twice: " + path);
         manifest.entries.push_back({line.substr(5, 64), std::stoull(bytes_text), path, maximum});

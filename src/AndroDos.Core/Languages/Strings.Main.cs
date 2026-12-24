@@ -103,6 +103,53 @@ public static partial class Strings
         "microG כבוי. הקבצים שלו נמחקו.",
         "microG is off. Its files were deleted.",
         "microG est désactivé. Ses fichiers ont été supprimés.");
+    public static string MicroGOffPartly => T(
+        "כבוי, אבל חלק מהקבצים עדיין בשימוש ולא נמחקו. הדלק וכבה שוב אחרי שכל האפליקציות נסגרו.",
+        "It is off, but some of the files are still in use and were not deleted. Turn it on and off again after all the apps have closed.",
+        "C’est désactivé, mais certains fichiers sont encore utilisés et n’ont pas été supprimés. Activez puis désactivez de nouveau quand toutes les applications seront fermées.");
+    public static string MicroGInUse => T(
+        "microG עדיין בשימוש. סגור את כל האפליקציות, חכה כחצי דקה ונסה שוב.",
+        "microG is still in use. Close all the apps, wait half a minute and try again.",
+        "microG est encore utilisé. Fermez toutes les applications, attendez une demi-minute et réessayez.");
+    public static string MicroGTurnOffTitle => T("לכבות את microG?", "Turn off microG?", "Désactiver microG ?");
+    public static string MicroGTurnOffText => T(
+        "הקבצים של microG וכל מה שהוא שמר במחשב הזה יימחקו, כולל חשבונות Google שנכנסת אליהם. האפליקציות שלך והנתונים שלהן יישארו.",
+        "The files of microG and everything it saved on this computer will be deleted, including the Google accounts you signed in to. Your apps and their data will stay.",
+        "Les fichiers de microG et tout ce qu’il a enregistré sur cet ordinateur seront supprimés, y compris les comptes Google auxquels vous êtes connecté. Vos applications et leurs données resteront.");
+    public static string MicroGAccountOnTitle => T("להפעיל חשבון Google והתראות?", "Turn on a Google account and notifications?", "Activer un compte Google et les notifications ?");
+    public static string MicroGAccountOnText => T(
+        "microG ירשום את המחשב הזה אצל Google, כמו טלפון אנדרואיד חדש.\n\n" +
+        "• Google תקבל את כתובת ה־IP, השפה, אזור הזמן, גודל המסך, יכולות המכשיר וגרסת אנדרואיד, ותראה שהמכשיר הוא AndroDos.\n" +
+        "• microG מוסיף לרישום פרטי טלפון שהוא ממציא: מספר מכשיר, כתובת Wi‑Fi ומפעיל סלולרי. אלה לא הפרטים שלך.\n" +
+        "• אם תיכנס לחשבון, Google תדע גם איזה חשבון ואילו אפליקציות משתמשות בו.\n" +
+        "• את הסיסמה כותבים בדף של Google. החשבון נשמר במחשב הזה, ולא נשלח אלינו.\n" +
+        "• microG הוא לא תוכנה של Google. Google עשויה לבקש אימות נוסף או לחסום את הכניסה, ולכן מומלץ לנסות קודם עם חשבון שאינו החשבון הראשי שלך.\n\n" +
+        "אפשר לכבות בכל רגע, ואז החשבונות נמחקים מהמחשב הזה.",
+        "microG will register this computer with Google, like a new Android phone.\n\n" +
+        "• Google will receive the IP address, the language, the time zone, the screen size, the device’s capabilities and the Android version, and will see that the device is AndroDos.\n" +
+        "• microG adds phone details that it makes up: a device number, a Wi‑Fi address and a mobile operator. They are not yours.\n" +
+        "• If you sign in to an account, Google will also know which account it is and which apps use it.\n" +
+        "• You type the password on Google’s own page. The account is kept on this computer and is not sent to us.\n" +
+        "• microG is not software by Google. Google may ask for more verification or block the sign-in, so it is better to try first with an account that is not your main one.\n\n" +
+        "You can turn it off at any time, and then the accounts are deleted from this computer.",
+        "microG enregistrera cet ordinateur auprès de Google, comme un nouveau téléphone Android.\n\n" +
+        "• Google recevra l’adresse IP, la langue, le fuseau horaire, la taille de l’écran, les capacités de l’appareil et la version d’Android, et verra que l’appareil est AndroDos.\n" +
+        "• microG ajoute des informations de téléphone qu’il invente : un numéro d’appareil, une adresse Wi‑Fi et un opérateur mobile. Ce ne sont pas les vôtres.\n" +
+        "• Si vous vous connectez à un compte, Google saura aussi quel compte et quelles applications l’utilisent.\n" +
+        "• Le mot de passe se saisit sur la page de Google. Le compte est conservé sur cet ordinateur et ne nous est pas envoyé.\n" +
+        "• microG n’est pas un logiciel de Google. Google peut demander une vérification supplémentaire ou bloquer la connexion ; mieux vaut donc essayer d’abord avec un compte qui n’est pas votre compte principal.\n\n" +
+        "Vous pouvez le désactiver à tout moment ; les comptes sont alors supprimés de cet ordinateur.");
+    public static string MicroGAccountAgree => T("אני מסכים, הפעל", "I agree, turn on", "J’accepte, activer");
+    public static string MicroGAccountOnDone => T("חשבון Google והתראות פעילים.", "Google account and notifications are on.", "Compte Google et notifications actifs.");
+    public static string MicroGAccountOffTitle => T("לכבות חשבון Google והתראות?", "Turn off the Google account and notifications?", "Désactiver le compte Google et les notifications ?");
+    public static string MicroGAccountOffText => T(
+        "החשבונות שנכנסת אליהם וההרשמה להתראות יימחקו מהמחשב הזה. החשבון עצמו אצל Google לא משתנה. האפליקציות שלך והנתונים שלהן יישארו.",
+        "The accounts you signed in to and the registration for notifications will be deleted from this computer. The account itself at Google does not change. Your apps and their data will stay.",
+        "Les comptes auxquels vous êtes connecté et l’inscription aux notifications seront supprimés de cet ordinateur. Le compte lui-même chez Google ne change pas. Vos applications et leurs données resteront.");
+    public static string MicroGAccountOffDone => T(
+        "חשבון Google והתראות כבויים, והחשבונות נמחקו מהמחשב.",
+        "Google account and notifications are off, and the accounts were deleted from this computer.",
+        "Compte Google et notifications désactivés ; les comptes ont été supprimés de cet ordinateur.");
     public static string GoogleIsOn => T("שירותי Google פעילים", "Google services are on", "Les services Google sont actifs");
     public static string MicroGNotWithGoogle => T(
         "microG ושירותי Google לא יכולים לפעול יחד. כבה את שירותי Google ונסה שוב.",
@@ -436,19 +483,22 @@ public static partial class Strings
         "microG הוא פרויקט קוד פתוח עצמאי שמחליף חלק משירותי Google. הוא לא של Google ולא של AndroDos.\n\n" +
         $"• יורדים {size} מהאתר של microG, והחתימה נבדקת.\n" +
         "• אפליקציות יראו את microG במקום Google Play Services, כולל התעודה שהן מחפשות. חלק מהן יתחילו לעבוד, ולא כולן.\n" +
-        "• microG עשוי לפנות לשרתים של Google, למשל כשאפליקציה מבקשת התראות.\n" +
+        "• microG עשוי לפנות לשרתים של Google כשאפליקציה מבקשת ממנו משהו. חשבון Google והתראות מפעילים בנפרד, אחר כך.\n" +
+        "• כשאפליקציה משתמשת ב־microG, הוא תופס בערך 350 מגה־בייט של זיכרון.\n" +
         "• אין אישור מכשיר (Play Integrity ו־SafetyNet), ולכן אפליקציות בנק ותשלום שדורשות אותו לא יעבדו.\n\n" +
         "אפשר לכבות בכל רגע. השינוי חל על אפליקציות שתפתח מעכשיו.",
         "microG is an independent open source project that replaces some of Google’s services. It belongs neither to Google nor to AndroDos.\n\n" +
         $"• {size} are downloaded from microG’s website, and the signature is checked.\n" +
         "• Apps will see microG instead of Google Play Services, including the certificate they look for. Some of them will start to work, but not all.\n" +
-        "• microG may contact Google’s servers, for example when an app asks for notifications.\n" +
+        "• microG may contact Google’s servers when an app asks it for something. A Google account and notifications are turned on separately, afterwards.\n" +
+        "• While an app uses microG, it takes about 350 MB of memory.\n" +
         "• There is no device certification (Play Integrity and SafetyNet), so banking and payment apps that require it will not work.\n\n" +
         "You can turn it off at any time. The change applies to apps you open from now on.",
         "microG est un projet open source indépendant qui remplace une partie des services Google. Il n’appartient ni à Google ni à AndroDos.\n\n" +
         $"• {size} sont téléchargés depuis le site de microG, et la signature est vérifiée.\n" +
         "• Les applications verront microG à la place de Google Play Services, y compris le certificat qu’elles recherchent. Certaines se mettront à fonctionner, mais pas toutes.\n" +
-        "• microG peut contacter des serveurs de Google, par exemple quand une application demande des notifications.\n" +
+        "• microG peut contacter des serveurs de Google quand une application lui demande quelque chose. Le compte Google et les notifications s’activent séparément, ensuite.\n" +
+        "• Quand une application utilise microG, il occupe environ 350 Mo de mémoire.\n" +
         "• Il n’y a pas de certification de l’appareil (Play Integrity et SafetyNet) ; les applications bancaires et de paiement qui l’exigent ne fonctionneront donc pas.\n\n" +
         "Vous pouvez le désactiver à tout moment. Le changement s’applique aux applications ouvertes à partir de maintenant.");
     /// <summary>What the crash banner's problem report opens with: what happened, and what the log says about it.</summary>

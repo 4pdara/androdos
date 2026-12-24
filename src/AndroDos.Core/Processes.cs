@@ -145,8 +145,9 @@ public static class EngineCapabilities
 
     public static bool WindowModes(EngineBundle bundle) => Has(bundle, "\"window_modes\":true");
 
-    /// <summary>The engine applies microG's rules (no attestation; the certificate apps look for): MICROG-HOST.md.</summary>
-    public static bool MicroG(EngineBundle bundle) => Has(bundle, "\"microg\":true");
+    /// <summary>The engine applies microG's rules (no attestation; the certificate apps look for), in a
+    /// process of its own, and takes its settings file: MICROG-HOST.md.</summary>
+    public static bool MicroG(EngineBundle bundle) => Has(bundle, "\"microg_settings\":true") && SystemAppProcesses(bundle);
 
     /// <summary>The engine gives system apps processes of their own: art/framework/SYSTEM-APPS.md, manifest version 2.</summary>
     public static bool SystemAppProcesses(EngineBundle bundle) => Has(bundle, "\"system_app_processes\":true");

@@ -54,7 +54,7 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>The system apps the user turned on, if they are there and the engine can run them; never both.</summary>
     public SystemAppsFolder? SystemApps(Settings settings, EngineBundle engine) =>
         settings.Google ? Google.Installed && EngineSupportsSystemProcesses(engine) ? Google.SystemApps : null
-        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps : null;
+        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps(settings.MicroGAccount) : null;
     /// <summary>Whether the configured engine can keep an app running after its window closed (<see cref="AppBackground"/>).</summary>
     public Func<EngineBundle, bool> EngineSupportsBackground { get; set; } = EngineCapabilities.BackgroundApps;
     /// <summary>Whether the configured engine translates arm64-v8a apps; replaceable in tests.</summary>
