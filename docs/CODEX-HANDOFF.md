@@ -75,6 +75,8 @@
 - **Metrolist on the owner's PC** (24 December): no picture from the web is shown (artists, albums, player) while music plays; the owner has **no** internet filter.
   Clips look like 360p; its "automatic" quality is at most 720p and follows the speed it measures (from 2 Mbit/s 720p, below that 480p); "לא ניתן לנגן את הקליפ" is its
   own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
+  **Quality, found in its source (24 December, evening):** automatic is also bound by the size of the app's window (`getDeviceDisplayMaxVideoHeight`: below 1280 pixels on the long side
+  480p), as in a small window on a tablet; AndroDos tells the window's true size. The user can set "Music video quality" in its settings to 1080p. Not tried on Windows.
 - **Item 3's first Windows run found a fault** (51573066661, Framework gate, both hosts): where Windows has added certificates the app could not read the folder with
   them (no ACL for it), and then trusted nobody: every HTTPS address failed. Fixed after 33d854b; gates 51573066661, 51577159241 and 51579967636 fail there.
 - **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
