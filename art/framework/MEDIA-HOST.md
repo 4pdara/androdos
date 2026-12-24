@@ -1070,6 +1070,24 @@ MediaRouter2 and failed without the service. No other device is ever found.
 `VpnService.prepare` is answered as a user who refused.
 Checks `bitmap_parcel` and `media_router` of `samples/art-apps`.
 
+## The buttons of headphones and keyboards (after the owner's word on Bluetooth earbuds, 24 December 2026)
+
+A press on earbuds changes nothing in Windows' sound: it is a command (play, pause, next) that Windows gives to the program whose
+media controls (`SystemMediaTransportControls`) played last, as it does with the media keys of a keyboard. The volume needs no
+program. AndroDos had no such controls, so a press reached no app.
+
+- **App side** (`HostMediaControls`, called by `HostMediaSessionService`): of the app's active media sessions the one that played last
+  is current. Its state, title and artist go to the engine on a thread of their own, only when they change; before an app first
+  plays nothing is opened. A button comes to the session as MediaSessionService sends it: the key down and up, through
+  `ISessionCallback.onMediaButton`, from the system (`isTrusted` says so of nobody else).
+- **Engine side** (`engine/src/media_controls.cpp`, outside the AppContainer, over a pair of pipes like the notifications'): the controls of a window
+  that is never shown, with the identity of the app's own windows. The texts are bounded and cleaned, and never logged.
+- Windows shows the title and the artist beside the volume and on the lock screen, and other programs on the PC can ask for them,
+  as with every player.
+- An app without a media session (some games and simple players) gets no button. Pictures, the place in the song and seeking are not passed on.
+- **Check:** `media_run` in `scripts/apps-windows-tests.py` with `samples/art-apps/MediaKeys.java`: what Windows shows, pause and stop through Windows'
+  own interface, and the media keys. **Not run on Windows yet.** Real earbuds are for a person to try.
+
 ## Text to speech
 
 In a file of its own: [SPEECH-HOST.md](SPEECH-HOST.md).

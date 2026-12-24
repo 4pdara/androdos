@@ -996,6 +996,99 @@ def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need,
         (files / 'pad').unlink(missing_ok=True)
 
 
+MEDIA = r'''
+param([string]$Title, [string]$Do)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+$as = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+function Wait-For($operation, $type) { $task = $as.MakeGenericMethod($type).Invoke($null, @($operation)); if (-not $task.Wait(20000)) { throw 'no answer from Windows' }; $task.Result }
+$manager = Wait-For ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+$found = @()
+foreach ($session in $manager.GetSessions()) {
+  $shown = Wait-For ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  $info = $session.GetPlaybackInfo()
+  $row = @{ title = $shown.Title; artist = $shown.Artist; status = "$($info.PlaybackStatus)"; app = $session.SourceAppUserModelId; next = $info.Controls.IsNextEnabled; previous = $info.Controls.IsPreviousEnabled }
+  if ($Do -eq 'pause' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryPauseAsync()) ([bool]) }
+  if ($Do -eq 'stop' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryStopAsync()) ([bool]) }
+  $found += $row
+}
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+ConvertTo-Json -Compress @($found)
+'''
+MEDIA_TITLE, MEDIA_ARTIST = 'שיר לבדיקה & <מבחן>', 'זמרת לבדיקה'
+
+
+def media_run(engine, runtime, apk, framework, root, files, ui, out, result, need):
+    """The buttons of headphones and keyboards (MEDIA-HOST.md), through Windows' own media controls: what they show of the
+    app that plays, and what each button makes of it."""
+    record = result['media'] = {}
+    for flag in ('notices', 'clips', 'backs', 'away', 'pad', 'sound'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'media').write_text('')
+    script = out / 'media.ps1'
+    script.write_text(MEDIA, encoding='utf-8-sig')
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def windows(do='look'):
+        """The app as Windows shows it, or None."""
+        r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Title', MEDIA_TITLE, '-Do', do],
+                           capture_output=True, encoding='utf-8', errors='replace', timeout=120)
+        if r.returncode:
+            raise RuntimeError('Windows\' media controls: ' + r.stderr[-600:])
+        rows = json.loads(r.stdout.strip() or '[]')
+        record.setdefault('looks', []).append([do, rows])
+        return next((row for row in rows if row['title'] == MEDIA_TITLE), None)
+
+    def key(code):
+        ctypes.windll.user32.keybd_event(code, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(code, 0, 2, 0)
+
+    def asked(want, what):
+        wait(lambda: said('media') == want or not alive(), 15, 0.1)
+        time.sleep(0.5)  # the same button twice would have come
+        need(said('media') == want, 'media: %s: the app was asked for %r, not %r' % (what, said('media'), want))
+
+    try:
+        window = ui.window(420)
+        require(window and wait(lambda: said('media') is not None or not alive(), 60) and said('media') is not None, 'no app window with a player')
+        shown = wait(windows, 20, 1)
+        need(shown and shown['artist'] == MEDIA_ARTIST and shown['status'] == 'Playing' and shown['next'] and not shown['previous'], 'media: Windows shows %r' % shown)
+        windows('pause')
+        asked('pause', 'pause')
+        paused = wait(lambda: (lambda row: row if row and row['status'] == 'Paused' else None)(windows()), 10, 0.5)
+        need(paused, 'media: Windows does not say that it is paused')
+        key(0xB3)  # VK_MEDIA_PLAY_PAUSE, which headphones send as well
+        asked('pause,play', 'the play key')
+        wait(lambda: (windows() or {}).get('status') == 'Playing', 10, 0.5)
+        key(0xB3)
+        asked('pause,play,pause', 'the play key again')
+        key(0xB0)  # VK_MEDIA_NEXT_TRACK
+        asked('pause,play,pause,next', 'the next key')
+        windows('stop')
+        asked('pause,play,pause,next,stop', 'stop')
+        need(wait(lambda: windows() is None, 10, 0.5), 'media: Windows still shows a player that ended')
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the media run ended with %r' % proc.returncode)
+        need('ANDRODOS_MEDIA_CONTROLS ready' in output.get('stderr', '') and MEDIA_TITLE not in output.get('stderr', ''), 'media: the log')
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'media.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'media').unlink(missing_ok=True)
+
+
 def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, need, test):
     """The app plays while its sound device goes away ('lost'), or with none at the start ('late')."""
     record = result.setdefault('sound', {})[test] = {}
@@ -1814,6 +1907,7 @@ def main():
             away_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, mode, languages, gpu)
         for gpu in (None, 'warp'):
             pad_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, gpu)
+        media_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
         for again in (False, True):
