@@ -53,6 +53,13 @@
   Hebrew, loads to its end (51581154822: `stopped error=14 waiting=1`, then `finished http=200`), and the web gate with its new check `redirect` passed
   (51581169390). The microG gate itself still failed there on a wrong measure of the test's (the page against what is under it: both white); it now looks for
   Google's own blue, for the end of the loading, and types a name into the page. Nobody has signed in: that needs an account, the owner's.
+- **Beta 15 is numbered** (e612053, engine 0.2.0.14, lists of changes in three languages). Its full gate is 51584932023 and its manager run 51584935265, both at
+  that commit. When both pass: RELEASE-STEPS.md from step 5. The lists promise only what the gate checks; what fails in it comes out of them first. The older
+  gates still running (51568594879, 51573066661, 51577159241, 51580185400) fail on faults that are corrected since; they are read for their other results.
+- **The microG gate passed on both hosts** (51583239823): Google's own page opens in Hebrew and a name typed into it is there. Memory with the sign-in screen open:
+  microG's screens 378-384 MB working set and 1.2 GB committed, its service process 254-258 MB and 1.08 GB (before the memory work of 1b17eb8).
+- **Waze's crash is the one found** (#40): the new check `thread_ends` ended the app on Windows with the library from before the correction, with the same two lines of
+  thread.cc as in the report (51583107659, a diagnostic run on an older build). That it passes with the correction, the full gate has to show.
 - **The app patterns gate's first run with the new parts** (51568594879, both hosts): links that come back, inotify, the typing order, the dot on the icon and
   Windows 11's taskbar passed. It failed on: the dot on Windows 10's taskbar (Server 2022; the call is refused there, now drawn into the window's icon,
   BACKGROUND-HOST.md); **the address of a link in the host's record**, so in a run's log and a report (HostLog keeps no more of a link than scheme and host
