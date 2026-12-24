@@ -1042,7 +1042,7 @@ size_t rewrite_canary(unsigned char* code,size_t size,uint64_t* canary) {
     }
     return count;
 }
-Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth);
+Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth,const struct Place* place=nullptr);
 bool fail_load(const std::string& message){set_loader_error(message);return false;}
 thread_local bool missing_imports=false;
 void* emit_thunk(const unsigned char* code,size_t size);
@@ -1459,7 +1459,21 @@ bool register_tls(Library& library,const void* image,size_t filesz,size_t memsz,
     library.tls_module=reinterpret_cast<Register>(callable(defined_value(*glue,*reg)))(image,filesz,memsz,align,defined_value(*libc,*wr),defined_value(*libc,*un));
     return library.tls_module!=0 || fail_load(library.name+": the TLS module was not registered");
 }
-Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth) {
+// android_dlopen_ext's address space, which the app reserved itself (with mmap, PROT_NONE): the
+// library named goes to its start. `required`: nowhere else, as ANDROID_DLEXT_RESERVED_ADDRESS
+// says; else (…_HINT) where any library goes when it does not fit. Only for that library, not for
+// those it needs, as bionic's linker does without ANDROID_DLEXT_RESERVED_ADDRESS_RECURSIVE.
+struct Place {unsigned char* address=nullptr;size_t size=0;bool required=false;};
+// The pages of the image in the app's own reservation: fresh, writable. nullptr when Windows
+// refuses (the range is not one reservation of this process).
+unsigned char* take_place(const Place& place,size_t size) {
+    MEMORY_BASIC_INFORMATION from{},to{};
+    if(!VirtualQuery(place.address,&from,sizeof from) || !VirtualQuery(place.address+size-1,&to,sizeof to) ||
+       from.State==MEM_FREE || from.Type!=MEM_PRIVATE || from.AllocationBase!=to.AllocationBase)return nullptr;
+    if(!VirtualFree(place.address,size,MEM_DECOMMIT))return nullptr;
+    return static_cast<unsigned char*>(VirtualAlloc(place.address,size,MEM_COMMIT,PAGE_READWRITE));
+}
+Library* load(const std::wstring& path,const std::wstring& directory,const std::string& name,int depth,const Place* place) {
     for(auto& existing:libraries)if(existing->name==name && existing->directory==directory)return existing.get();
     if(depth>16){fail_load("dependency depth");return nullptr;}
     // Each dlopen has its own group (one made by an initializer does not see the outer one's).
@@ -1489,7 +1503,21 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     // One reservation: the image, then one page for the stack canary (original mode: then the
     // system call stubs, within reach of 32-bit displacements).
     library->system=directory==system_directory();
-    if(original_mode()) {
+    if(place) {
+        // The canary page and the stubs come after the image, inside the reservation as well: the
+        // app may use what follows its library's end, but reserves more than the library needs.
+        const size_t extra=kPage+(library->arm64?0:kStubArea);
+        const bool fits=original_mode() && !(reinterpret_cast<uintptr_t>(place->address)&(kPage-1)) && place->size>=library->span+extra;
+        if(fits)library->base=take_place(*place,library->span+kPage);
+        if(!library->base && place->required) {
+            if(place->size<library->span+extra)fail_load("reserved address space "+std::to_string(place->size)+" smaller than "+std::to_string(library->span+extra)+" bytes needed for \""+name+"\"");
+            else fail_load("the address space for \""+name+"\" is not a reservation of the app");
+            return nullptr;
+        }
+        if(library->base)adr_bionic::log_line("ANDRODOS_APP_NATIVE_PLACE %s bytes=%zu reserved=%zu",name.c_str(),library->span,place->size);
+    }
+    if(library->base) {
+    } else if(original_mode()) {
         library->base=static_cast<unsigned char*>(VirtualAlloc(nullptr,library->span+kPage+kStubArea,MEM_RESERVE,PAGE_NOACCESS));
         if(library->base && !VirtualAlloc(library->base,library->span+kPage,MEM_COMMIT,PAGE_READWRITE)){VirtualFree(library->base,0,MEM_RELEASE);library->base=nullptr;}
     } else library->base=static_cast<unsigned char*>(VirtualAlloc(nullptr,library->span+kPage,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
@@ -1727,7 +1755,7 @@ Library* library_containing(const void* address) {
     for(const auto& l:libraries)if(a>=l->base && a<l->base+l->span)return l.get();
     return nullptr;
 }
-SYSV void* hook_dlopen(const char* name,int,const void* caller) {
+void* open_library(const char* name,const void* caller,const Place* place) {
     std::lock_guard<std::recursive_mutex> guard(loader_lock);
     if(!name)return &global_handle;
     const std::string request(name);const auto slash=request.find_last_of('/');
@@ -1760,10 +1788,20 @@ SYSV void* hook_dlopen(const char* name,int,const void* caller) {
     if(GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES){set_dl_error("dlopen failed: library \""+request+"\" not found");return nullptr;}
     loader_error[0]=0;const bool outer_missing=missing_imports;missing_imports=false;
     size_t before;{std::lock_guard<std::mutex> g(phdr_lock);before=libraries.size();}
-    Library* loaded=load(path,directory,base,0);
+    Library* loaded=load(path,directory,base,0,place);
     if(!loaded){std::lock_guard<std::mutex> g(phdr_lock);libraries.resize(before);set_dl_error(std::string("dlopen failed: ")+loader_error);}
     missing_imports=outer_missing;
     return loaded;
+}
+SYSV void* hook_dlopen(const char* name,int,const void* caller){return open_library(name,caller,nullptr);}
+// Of ANDROID_DLEXT_*: the reserved address and its hint. RELRO sharing (0x4 writes the pages to
+// a file, 0x8 maps them from it) saves memory between processes; every process here relocates its
+// own, which gives the same library. A namespace (0x200) has the same view as every other here.
+SYSV void* hook_dlopen_ext(const char* name,int,const adr_bionic::DlextInfo* info,const void* caller) {
+    const Place place{static_cast<unsigned char*>(info->reserved_addr),info->reserved_size,(info->flags&1)!=0};
+    if(const uint64_t other=info->flags&~uint64_t{0x3|0x4|0x8|0x200|0x400})
+        adr_bionic::log_line("ANDRODOS_BIONIC android_dlopen_ext of %s: flags 0x%llx have no effect",name?name:"(null)",static_cast<unsigned long long>(other));
+    return open_library(name,caller,(info->flags&3) && place.address?&place:nullptr);
 }
 SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* caller) {
     std::lock_guard<std::recursive_mutex> guard(loader_lock);
@@ -1812,7 +1850,7 @@ SYSV int hook_dladdr(const void* address,void* raw) {
 }
 const adr_bionic::LoaderHooks& loader_hooks() {
     static const adr_bionic::LoaderHooks hooks{&hook_dlopen,&hook_dlsym,&hook_dlclose,&hook_dlerror,&hook_dladdr,
-        reinterpret_cast<int (SYSV*)(void*,void*)>(&app_dl_iterate_phdr)};
+        reinterpret_cast<int (SYSV*)(void*,void*)>(&app_dl_iterate_phdr),&hook_dlopen_ext};
     return hooks;
 }
 }

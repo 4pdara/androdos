@@ -278,6 +278,12 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_ownPages(JNIEnv* env
     (void)c;const char* wrong=own_pages();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
 }
 
+// reserved_address: a library loaded into address space the app reserved, as browsers do.
+#include "../../native/reserved_address.h"
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_reservedAddress(JNIEnv* env,jclass c) {
+    (void)c;const char* wrong=reserved_address();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
 // java_file: the number of a file that Java opened is the same file here. The first four bytes after 100 are for Java.
 static jstring file_wrong(JNIEnv* env,const char* what){char text[120];snprintf(text,sizeof text,"%s: %d",what,errno);return (*env)->NewStringUTF(env,text);}
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_useFile(JNIEnv* env,jclass c,jint fd) {

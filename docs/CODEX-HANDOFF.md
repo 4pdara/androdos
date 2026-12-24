@@ -1,6 +1,22 @@
 # AndroDos — handoff to Codex
 
-## Where it stands (24 December 2026, 01:20 Israel)
+## Where it stands (24 December 2026, 04:00 Israel)
+
+- **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
+- **Beta 13** waits for full gate 51470344631 at e42ddcb. Merge only e42ddcb into main for it.
+- **For beta 14**, on the branch, passed locally and **not run on Windows yet**:
+  - An update is told in a window that opens by itself, again after three days (`UpdateNotice`, `MainWindow.Updates.cs`), and an offer
+    found earlier is shown at the next start too (`updates/offer.json`, its signature checked again).
+  - Apps' providers start by `android:initOrder` (Moovit, report #26, waited for itself for ever).
+  - An app that never shows a window is known and can be closed, and an update closes the apps that run
+    (BACKGROUND-HOST.md, "An app that never opens").
+  - `android_dlopen_ext` into reserved address space (Chrome, report #28; NDK-HOST.md). Chrome needs processes of its own after that.
+  - A report of "the app is still running" names the running one and brings its log (5032f9a).
+  - In work, two worktrees: RenderScript (Leumi, report #25), `HardwareBuffer` behind images (Otzaria, report #27).
+- **microG in its own process:** account chooser and the sign-in screen's WebView (11a291a, 6a2fafb), not run on Windows yet.
+- The owner decided on 24 December: apps are not made to look installed as programs of Windows. They open from AndroDos.
+
+### As written at 01:20
 
 - **Beta 12:** full gate 51431738767 green on both hosts (Bluetooth, classic too, against the simulated device); merged to main (dde5bc9). Setup with 40
   minutes of stability: run 51460534238. **Next:** `pin_windows` values into windows.yml on main, windows.yml on main, identity in pictures, pins in

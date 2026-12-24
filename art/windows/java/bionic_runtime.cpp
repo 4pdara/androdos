@@ -3926,6 +3926,7 @@ struct Host {
     char* (SYSV* dlerror)();
     int (SYSV* dladdr)(const void*,void*);
     int (SYSV* dl_iterate_phdr)(void*,void*);
+    void* (SYSV* dlopen_ext)(const char*,int,const DlextInfo*,const void*);
     const char* progname;char** environment;const uint8_t* random16;uint32_t uid,gid;int target_sdk_version;
 };
 SYSV void* host_map(size_t size){return VirtualAlloc(nullptr,round_up(size,kPage),MEM_RESERVE|MEM_COMMIT|MEM_TOP_DOWN,PAGE_READWRITE);}
@@ -3961,11 +3962,11 @@ bool set_libc_tls(const void* image,size_t filesz,size_t memsz,std::string& erro
 }
 bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& error) {
     g_hooks=hooks;
-    g_host.version=1;g_host.size=sizeof(Host);
+    g_host.version=2;g_host.size=sizeof(Host);
     g_host.map=&host_map;g_host.set_thread_pointer=&host_set_tp;g_host.gettid=&host_gettid;g_host.getpid=&host_getpid;
     g_host.log=&host_log;g_host.fatal=&host_fatal;
     g_host.dlopen=hooks.dlopen;g_host.dlsym=hooks.dlsym;g_host.dlclose=hooks.dlclose;g_host.dlerror=hooks.dlerror;
-    g_host.dladdr=hooks.dladdr;g_host.dl_iterate_phdr=hooks.dl_iterate_phdr;
+    g_host.dladdr=hooks.dladdr;g_host.dl_iterate_phdr=hooks.dl_iterate_phdr;g_host.dlopen_ext=hooks.dlopen_ext;
     g_host.progname="/system/bin/app_process64";
     // The app's environment (guest_environment.hpp), never the Windows process's.
     g_host.environment=AndroDosArtVmGuestEnviron();g_host.random16=g_random16;

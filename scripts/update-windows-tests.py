@@ -11,8 +11,11 @@ key made here; it offers version 0.2.0-beta.999, whose file is the same Setup.
 2. changed: the manifest is sound, the served file has one changed byte. The
    manager must say that the update was not installed and keep running, and
    Setup must not run.
-3. update: found by the check at start (the sidebar's button appears by
-   itself), installed after the user's two clicks: the manager closes, Setup
+3. update: found by the check at start: a window tells of it by itself, "not
+   now" closes it and the sidebar's button stays. Opened again, the button is
+   there without another request and the window does not come; with the time of
+   the last window moved back it comes, and its button is the one click that
+   installs: the manager closes, Setup
    replaces the installed files (one was removed before, and must be back
    with the same content) and AndroDos opens again by itself.
 The list of changes opens by itself after an update (the first start, whose
@@ -183,7 +186,7 @@ def main():
         press(manager, 'PrimaryActionButton')
         require(wait(lambda: 'לא הותקן' in (text(manager, 'TitleText') or ''), 300, 2), 'changed: no error message')
         require(manager.poll() is None and not probe.exists() and not processes(root / 'updates' / SETUP), 'changed: Setup ran')
-        require(not any((root / 'updates').iterdir()), 'changed: the file was kept')
+        require({x.name for x in (root / 'updates').iterdir()} <= {'offer.json'}, 'changed: the file was kept')
         press(manager, 'PrimaryActionButton')
         result['steps'].append({'changed': 'refused', 'message': text(manager, 'UpdateStatusText')})
         manager.terminate()
@@ -194,9 +197,26 @@ def main():
         first = manager.pid
         require(text(manager, 'ReleaseNotesTitle', 60), 'the list of changes did not open after beta 5')
         press(manager, 'ReleaseNotesCloseButton')
-        press(manager, 'SidebarUpdateButton', 90)
-        label = text(manager, 'UpdateOfferTitle')
-        press(manager, 'InstallUpdateButton')
+        told = text(manager, 'TitleText', 90)
+        require(told and 'זמינה' in told and 'בדיקת עדכון' in (text(manager, 'MessageText') or ''), 'no window told of the update: %r' % told)
+        press(manager, 'SecondaryActionButton')
+        require(text(manager, 'SidebarUpdateButton', 20), 'the side bar does not offer the update')
+        manager.terminate()
+        manager.wait(30)
+        checks = [r['path'] for r in requests]
+        require(checks == ['/v1/update'], 'requests before the update: %r' % checks)
+        manager = subprocess.Popen([str(exe), '--root', str(root)], env=env)
+        require(text(manager, 'SidebarUpdateButton', 60), 'the offer is gone after another start')
+        require(text(manager, 'TitleText', 8) is None and len(requests) == 1, 'the window came again at once, or another request: %r' % requests)
+        manager.terminate()
+        manager.wait(30)
+        kept = json.loads((root / 'desktop-ui.json').read_text(encoding='utf-8'))
+        require(kept['UpdateShownVersion'] == OFFERED, 'the window\'s version was not kept: %r' % kept)
+        (root / 'desktop-ui.json').write_text(json.dumps({**kept, 'UpdateShownUtc': '2026-12-01T00:00:00+00:00'}, ensure_ascii=False), encoding='utf-8')
+        manager = subprocess.Popen([str(exe), '--root', str(root)], env=env)
+        first = manager.pid
+        label = text(manager, 'TitleText', 60)
+        require(label == told, 'the window did not come again: %r' % label)
         press(manager, 'PrimaryActionButton')
         require(wait(lambda: manager.poll() is not None, 300), 'the manager did not close for the update')
         require(wait(probe.is_file, 600, 2), 'Setup did not replace the installed files')

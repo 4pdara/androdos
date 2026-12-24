@@ -24,7 +24,8 @@ public partial class AppMessageDialog : Window
         AppDialogTone tone,
         string primaryLabel,
         string? secondaryLabel = null,
-        string? technicalDetails = null)
+        string? technicalDetails = null,
+        bool startOnSecondary = false)
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
@@ -54,9 +55,10 @@ public partial class AppMessageDialog : Window
             SecondaryActionButton.Visibility = Visibility.Visible;
         }
 
-        // Enter must not delete anything by itself: there the way back is chosen first. The chosen button also says the
+        // Enter must not delete anything by itself: there the way back is chosen first, as in a window that opened while
+        // the user was typing. The chosen button also says the
         // message, because a screen reader reads the button when the dialog opens.
-        var chosen = tone == AppDialogTone.Destructive && SecondaryActionButton.Visibility == Visibility.Visible ? SecondaryActionButton : PrimaryActionButton;
+        var chosen = (startOnSecondary || tone == AppDialogTone.Destructive) && SecondaryActionButton.Visibility == Visibility.Visible ? SecondaryActionButton : PrimaryActionButton;
         PrimaryActionButton.IsDefault = chosen == PrimaryActionButton;
         SecondaryActionButton.IsDefault = chosen == SecondaryActionButton;
         System.Windows.Automation.AutomationProperties.SetHelpText(chosen, message);
@@ -96,6 +98,14 @@ public partial class AppMessageDialog : Window
         var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, confirmLabel, cancelLabel);
         ConfigureOwner(dialog, owner);
         return dialog.ShowDialog() == true;
+    }
+
+    /// <summary>A question that came by itself, not after the user's click.</summary>
+    public static AppMessageDialog Offer(Window owner, string title, string message, string acceptLabel, string laterLabel)
+    {
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, acceptLabel, laterLabel, startOnSecondary: true);
+        ConfigureOwner(dialog, owner);
+        return dialog;
     }
 
     private static void ConfigureOwner(Window dialog, Window? owner)

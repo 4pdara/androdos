@@ -22,6 +22,10 @@
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <application android:label="AndroDos app patterns" android:debuggable="true" android:hasCode="true" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <!-- In the manifest's order "Later" comes first; Android starts the highest initOrder first. -->
+    <provider android:name="com.androdos.appsfixture.Providers$Later" android:authorities="com.androdos.appsfixture.later" android:exported="false" />
+    <provider android:name="com.androdos.appsfixture.Providers$AlsoLater" android:authorities="com.androdos.appsfixture.alsolater" android:exported="false" />
+    <provider android:name="com.androdos.appsfixture.Providers$First" android:authorities="com.androdos.appsfixture.first" android:exported="false" android:initOrder="100" />
     <activity android:name="com.androdos.appsfixture.AppsActivity" android:exported="true" />
     <activity-alias android:name="com.androdos.appsfixture.IconOther" android:targetActivity="com.androdos.appsfixture.AppsActivity" android:enabled="false" android:exported="true">
       <intent-filter>

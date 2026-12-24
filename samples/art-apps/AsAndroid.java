@@ -19,7 +19,7 @@ import java.util.TimeZone;
 /** What every process has on a device before the app's first line runs (scripts/apps-windows-tests.py). */
 final class AsAndroid {
     static final String[] CHECKS = {"time_zone", "time_zones", "file_types", "http_agent", "uncaught",
-        "maps", "abi", "library_of_library"};
+        "maps", "abi", "provider_order", "library_of_library"};
     /** 1 July 2026, 12:00 UTC: Israel's summer time. */
     private static final long SUMMER = 1782907200000L;
 
@@ -98,6 +98,8 @@ final class AsAndroid {
                 Object abi = ApplicationInfo.class.getField("primaryCpuAbi").get(context.getApplicationInfo());
                 return "x86_64".equals(abi) ? null : String.valueOf(abi);
             }
+            case "provider_order":
+                return "First Later AlsoLater ".equals(Providers.order) ? null : Providers.order;
             case "library_of_library":
                 System.loadLibrary("outer");
                 return inner(41) == 42 ? null : "another answer";

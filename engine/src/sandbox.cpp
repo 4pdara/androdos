@@ -899,6 +899,8 @@ static uint64_t app_memory_limit_here() {
     MEMORYSTATUSEX memory{}; memory.dwLength = sizeof(memory);
     return app_memory_limit(GlobalMemoryStatusEx(&memory) ? memory.ullTotalPhys : 0);
 }
+// The system apps' own folder beside the apps' (art/framework/SYSTEM-APPS.md).
+static fs::path system_folder(const fs::path& data_root) { return data_root / L".system"; }
 // The last run-app child's WebView job (webview_job.cpp), as JSON for the proof.
 static std::string last_webview = "null";
 // What a run from the shared copy of the runtime (engine/SHARED-RUNTIME.md) is told.
@@ -1067,6 +1069,9 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (webview) webview->start(info.dwProcessId);
         if (picker) picker->start();
         if (desktop) desktop->start(process.get());
+        std::unique_ptr<RunWatch> watch;  // ends before app_job
+        if (const auto home = own.parent_path().parent_path(); app && profile && home.parent_path().filename() != system_folder(home).filename())
+            watch = std::make_unique<RunWatch>(home, process.get(), info.dwProcessId);
         if (camera) camera->start(process.get());
         if (microphone) microphone->start();
         if (location) location->start();
@@ -1079,6 +1084,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         // The product run has no time limit: the user closes the app.
         const auto wait = WaitForSingleObject(process.get(), app ? INFINITE : (java ? 120000 : 15000));
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
+        watch.reset();
         background_job(nullptr);
         // WebView2 processes the app left end with it, before its streams are drained.
         if (webview) { webview->finish(); last_webview = webview->report_json(); }
@@ -2092,7 +2098,10 @@ public:
         mutex_ = CreateMutexW(nullptr, FALSE, (L"Local\\AndroDos.AppRun." + std::to_wstring(hash)).c_str());
         if (!mutex_) throw std::runtime_error("Create the app's run lock");
         DWORD first = WaitForSingleObject(mutex_, 0);
-        if (first == WAIT_TIMEOUT && open_running && open_running_app(root)) {
+        if (first == WAIT_TIMEOUT && open_running && end_stuck_app(root)) {
+            // It never came to a window, and its user opens it again: from the start.
+            std::cerr << "ANDRODOS_APP_RUN=ended the previous run, which was stuck\n";
+        } else if (first == WAIT_TIMEOUT && open_running && open_running_app(root)) {
             // One that was just ending did not hear it: within these two seconds it gives up
             // its events or ends, and this run goes on.
             bool runs = true;
@@ -2135,7 +2144,6 @@ static bool remove_copy(const fs::path& folder) {
 // The processes of system apps (art/framework/SYSTEM-APPS.md "Processes of
 // their own"), all in DATA_ROOT\.system, a name no app id can have.
 constexpr uint32_t kFirstSystemUid = 10500, kFirstAppUid = 10600, kLastAppUid = 19999;
-static fs::path system_folder(const fs::path& data_root) { return data_root / L".system"; }
 static std::wstring system_sid(const std::string& system_user) {
     PSID sid = nullptr;
     const auto status = DeriveAppContainerSidFromAppContainerName((L"AndroDos.System." + widen(system_user)).c_str(), &sid);

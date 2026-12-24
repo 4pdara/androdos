@@ -6,7 +6,7 @@ namespace AndroDos.Core;
 /// <summary>
 /// What the X of an app's window does, and the apps that go on without a window (art/framework/BACKGROUND-HOST.md).
 /// The user's choice is in DATA_ROOT\{app id}\background.txt, which the app cannot write; the engine reads it at each X.
-/// A running app's engine holds three named events in the user's session, by which any program of the user finds it,
+/// A running app's engine holds named events in the user's session, by which any program of the user finds it,
 /// opens its window or ends it, also an app that an earlier manager window started. They end with the engine.
 /// </summary>
 public static class AppBackground
@@ -63,6 +63,13 @@ public static class AppBackground
 
     /// <summary>Ends the running app; its engine ends one that does not answer after ten seconds. False when it does not run.</summary>
     public static bool Close(AppPaths paths, ManagedApp app) => Use(paths, app, "close", x => x.Set());
+
+    /// <summary>The app was started long ago, does nothing and has never shown a window (engine/src/background.cpp, RunWatch).</summary>
+    public static bool IsStuck(AppPaths paths, ManagedApp app) => Use(paths, app, "stuck", x => x.WaitOne(0));
+
+    /// <summary>Ends the app at once, whatever it does, also before its code runs. False when the engine is an older one or
+    /// the app does not run.</summary>
+    public static bool End(AppPaths paths, ManagedApp app) => Use(paths, app, "end", x => x.Set());
 
     /// <summary>The name of one of the app's events: FNV-1a over the UTF-16 units of its folder's path, with A-Z made
     /// small (engine/src/background_text.cpp, background_event).</summary>

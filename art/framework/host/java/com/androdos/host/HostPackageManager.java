@@ -222,7 +222,13 @@ final class HostPackageManager extends IPackageManager.Default {
         return generated == null ? null : place(new ProviderInfo(generated));
     }
 
-    /** The providers that run in the app's process, as bindApplication receives them. */
+    /**
+     * The providers that run in the app's process, as bindApplication receives
+     * them: the highest android:initOrder first (sProviderInitOrderSorter of the
+     * package manager), else in the manifest's order. Apps rely on it: Firebase
+     * asks to be first, and an app whose other libraries started before it
+     * waited for itself for ever.
+     */
     List<ProviderInfo> processProviders() {
         List<ProviderInfo> result = new ArrayList<>();
         for (PackageParser.Provider p : parsed.providers) {
@@ -232,6 +238,11 @@ final class HostPackageManager extends IPackageManager.Default {
                 result.add(info);
             }
         }
+        result.sort(new java.util.Comparator<ProviderInfo>() {
+            @Override public int compare(ProviderInfo a, ProviderInfo b) {
+                return Integer.compare(b.initOrder, a.initOrder);
+            }
+        });
         return result;
     }
 

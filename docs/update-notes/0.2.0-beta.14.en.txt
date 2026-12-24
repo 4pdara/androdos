@@ -1,0 +1,4 @@
+• When there is a new version, a window opens with the list of changes, and you can update from it or put it off
+• The update offers to close the open apps itself instead of asking you to
+• An app that got stuck before it had a window is listed with the apps in the background, and you can close it
+• Fixed a fault that made Moovit and other apps get stuck when opening. If something still does not work, send us a report

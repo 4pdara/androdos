@@ -1,0 +1,4 @@
+• Quand une nouvelle version existe, une fenêtre s’ouvre avec la liste des changements ; vous pouvez mettre à jour ou reporter
+• La mise à jour propose de fermer elle-même les applications ouvertes, au lieu de vous le demander
+• Une application bloquée avant l’ouverture de sa fenêtre figure parmi les applications en arrière-plan, et vous pouvez la fermer
+• Correction d’un problème qui bloquait Moovit et d’autres applications à l’ouverture. Si quelque chose ne fonctionne toujours pas, envoyez-nous un rapport

@@ -54,13 +54,14 @@ struct AndroDosBionicHost {
     char* (*dlerror)();
     int (*dladdr)(const void* address, Dl_info* info);
     int (*dl_iterate_phdr)(int (*callback)(dl_phdr_info*, size_t, void*), void* data);
+    void* (*dlopen_ext)(const char* name, int flags, const android_dlextinfo* info, const void* caller);
     const char* progname;
     char** environ;
     const uint8_t* random16;
     uint32_t uid, gid;
     int target_sdk_version;
 };
-static constexpr uint32_t kHostVersion = 1;
+static constexpr uint32_t kHostVersion = 2;
 
 // The compiler may emit these for struct copies and zeroing; there is no C library here.
 extern "C" __attribute__((visibility("hidden"))) void* memset(void* d, int c, size_t n) {
@@ -296,8 +297,7 @@ EXPORT void* __loader_dlopen(const char* filename, int flags, const void* caller
 }
 EXPORT void* __loader_android_dlopen_ext(const char* filename, int flags, const android_dlextinfo* extinfo,
                                          const void* caller_addr) {
-    if (extinfo && extinfo->flags) g_host->log("android_dlopen_ext: extinfo flags are not supported; opening as dlopen");
-    return g_host->dlopen(filename, flags, caller_addr);
+    return extinfo && extinfo->flags ? g_host->dlopen_ext(filename, flags, extinfo, caller_addr) : g_host->dlopen(filename, flags, caller_addr);
 }
 EXPORT void* __loader_dlsym(void* handle, const char* symbol, const void* caller_addr) {
     return g_host->dlsym(handle, symbol, nullptr, caller_addr);

@@ -460,6 +460,22 @@ Test("an update is downloaded, checked against the manifest and refused when cha
         Assert(await updates.CheckAsync("0.2.0") is null, "a release is newer than its beta 99");
         var offer = await updates.CheckAsync("0.2.0-beta.5") ?? throw new Exception("no offer");
         Assert(agents.All(x => x == "User-Agent: AndroDos/" + Product.VersionName), string.Join(";", agents));
+        // The offer is kept as it was signed, for the next starts; a changed one is not believed.
+        var kept = Path.Combine(folder, "offer.json");
+        Assert(updates.Last("0.2.0-beta.5") == offer && updates.Last("0.2.0-beta.99") is null, "the offer of the last check");
+        updates.RemoveInstalled("0.2.0-beta.5");
+        Assert(File.Exists(kept), "an offer that is still newer stays");
+        var signed = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(kept))!;
+        var bytes = Convert.FromBase64String((string)signed["signature"]!);
+        bytes[7] ^= 1;
+        signed["signature"] = Convert.ToBase64String(bytes);
+        File.WriteAllText(kept, signed.ToJsonString());
+        Assert(updates.Last("0.2.0-beta.5") is null, "a changed kept offer was believed");
+        updates.RemoveInstalled("0.2.0-beta.5");
+        Assert(!File.Exists(kept), "an offer nobody can use is removed");
+        var noon = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        Assert(UpdateNotice.Due("2", null, null, noon) && UpdateNotice.Due("2", "1", noon, noon) && !UpdateNotice.Due("2", "2", noon, noon.AddDays(2))
+            && UpdateNotice.Due("2", "2", noon, noon.AddDays(3)) && UpdateNotice.Due("2", "2", noon, noon.AddDays(-1)), "when the update window comes");
         served[5000] ^= 1;
         await Reject(() => updates.DownloadAsync(offer));
         Assert(Directory.GetFiles(folder).Length == 0, "a changed download was kept");
@@ -1711,6 +1727,12 @@ Test("background: the X closes unless the user chose otherwise, in the engine's 
         Assert(AppBackground.IsHidden(paths, app) && AppBackground.IsHidden(paths, app) && !open.WaitOne(0));
         Assert(AppBackground.Open(paths, app) && open.WaitOne(0) && !close.WaitOne(0));
         Assert(AppBackground.Close(paths, app) && close.WaitOne(0));
+        // An older engine has no "end"; one that never showed a window has only these two.
+        Assert(!AppBackground.End(paths, app) && !AppBackground.IsStuck(paths, app));
+        using var end = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "end"));
+        using var stuck = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(paths.Data(app), "stuck"));
+        Assert(!AppBackground.IsStuck(paths, app) && stuck.Set() && AppBackground.IsStuck(paths, app) && AppBackground.IsStuck(paths, app));
+        Assert(AppBackground.End(paths, app) && end.WaitOne(0) && !close.WaitOne(0));
     }
     AppBackground.Set(paths, app, true);
     Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));

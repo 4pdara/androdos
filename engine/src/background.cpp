@@ -40,6 +40,10 @@ constexpr UINT_PTR kForceTimer = 1, kIconTimer = 2, kSoonTimer = 3, kLaterTimer 
 constexpr UINT kForceMs = 10000, kIconMs = 2000, kSoonMs = 5000, kLaterMs = 60000, kReturnMs = 200;
 constexpr ULONGLONG kUserMs = 10000, kNoWindowMs = 30000;  // after the user opened it; for its window to come
 constexpr DWORD kSessionMs = 3000;
+// An app without a window: stuck when it also does nothing (less than kIdleMs of processor time in kWatchMs), or after
+// kStuckMs whatever it does: a first start may be long, and then it is busy.
+constexpr DWORD kWatchMs = 10000, kQuietMs = 60000, kStuckMs = 240000;
+constexpr ULONGLONG kIdleMs = 500;
 constexpr UINT kOpen = 1, kClose = 2;
 
 std::atomic<bool> hidden_app{false}, unanswered{false};
@@ -190,6 +194,78 @@ bool running_app(const std::filesystem::path& home) {
     const HANDLE event = OpenEventW(SYNCHRONIZE, FALSE, event_name(home, u"open").c_str());
     if (event) CloseHandle(event);
     return event != nullptr;
+}
+
+namespace {
+// Ends the app for certain: every process of its job.
+void end_job(const char* why) {
+    const std::lock_guard<std::mutex> hold(job_lock);
+    if (!app_job) return;
+    unanswered = true;
+    std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND ended=" << why << "\n";
+    TerminateJobObject(app_job, 0);
+}
+ULONGLONG processor_ms(HANDLE process) {
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(process, &created, &exited, &kernel, &user)) return 0;
+    const auto ticks = [](const FILETIME& t) { return (static_cast<ULONGLONG>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    return (ticks(kernel) + ticks(user)) / 10000;
+}
+}  // namespace
+
+RunWatch::RunWatch(const std::filesystem::path& home, HANDLE process, DWORD app) {
+    end_ = CreateEventW(nullptr, FALSE, FALSE, event_name(home, u"end").c_str());
+    stuck_ = CreateEventW(nullptr, TRUE, FALSE, event_name(home, u"stuck").c_str());
+    stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!end_ || !stuck_ || !stop_) return;
+    ResetEvent(end_);
+    ResetEvent(stuck_);
+    thread_ = std::thread([this, process, app] { run(process, app); });
+}
+
+RunWatch::~RunWatch() {
+    if (stop_) SetEvent(stop_);
+    if (thread_.joinable()) thread_.join();
+    if (stuck_) ResetEvent(stuck_);  // the manager may hold it at this moment
+    for (const HANDLE handle : {end_, stuck_, stop_})
+        if (handle) CloseHandle(handle);
+}
+
+void RunWatch::run(HANDLE process, DWORD app) {
+    const ULONGLONG start = GetTickCount64();
+    ULONGLONG before = processor_ms(process);
+    bool opened = false, stuck = false;
+    const HANDLE waits[2] = {stop_, end_};
+    for (;;) {
+        const DWORD woke = WaitForMultipleObjects(2, waits, FALSE, opened ? INFINITE : kWatchMs);
+        if (woke == WAIT_OBJECT_0 + 1) {
+            end_job("the user ended it");
+            return;
+        }
+        if (woke != WAIT_TIMEOUT) return;
+        const ULONGLONG used = processor_ms(process), passed = GetTickCount64() - start;
+        opened = shown_window(app) != nullptr;
+        if (opened) {
+            if (stuck) ResetEvent(stuck_);
+        } else if (!stuck && ((passed >= kQuietMs && used - before < kIdleMs) || passed >= kStuckMs)) {
+            stuck = true;
+            SetEvent(stuck_);
+            std::osyncstream(std::cerr) << "ANDRODOS_APP_STUCK no window after_s=" << passed / 1000 << " processor_ms=" << used << "\n";
+        }
+        before = used;
+    }
+}
+
+bool end_stuck_app(const std::filesystem::path& home) {
+    const HANDLE stuck = OpenEventW(SYNCHRONIZE, FALSE, event_name(home, u"stuck").c_str());
+    if (!stuck) return false;
+    const bool is = WaitForSingleObject(stuck, 0) == WAIT_OBJECT_0;
+    CloseHandle(stuck);
+    const HANDLE end = is ? OpenEventW(EVENT_MODIFY_STATE, FALSE, event_name(home, u"end").c_str()) : nullptr;
+    if (!end) return false;
+    const bool told = SetEvent(end) != FALSE;
+    CloseHandle(end);
+    return told;
 }
 
 BackgroundBroker::BackgroundBroker(std::filesystem::path home, DWORD app)
@@ -496,11 +572,7 @@ void BackgroundBroker::withdraw() {
 
 void BackgroundBroker::force() {
     KillTimer(window_, kForceTimer);
-    const std::lock_guard<std::mutex> hold(job_lock);
-    if (!app_job) return;
-    unanswered = true;
-    std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND ended=the app did not answer\n";
-    TerminateJobObject(app_job, 0);
+    end_job("the app did not answer");
 }
 
 void BackgroundBroker::end_session() {

@@ -251,7 +251,9 @@ those runs this section read "implemented, not yet qualified on Windows".
   providers can be looked up, intents resolve, and providers resolve by
   authority. `bindApplication` receives the providers of the app's process,
   so `ActivityThread` installs them (for example androidx `InitializationProvider`
-  and `FileProvider`).
+  and `FileProvider`), the highest `android:initOrder` first, else in the manifest's
+  order, as Android's package manager sorts them. Libraries rely on it: with another
+  order a real app waited for itself for ever at its start.
 - **Permissions.** `HostPermissions` is the only policy. It answers
   `IActivityManager`, `IPackageManager`, `IPermissionManager` and `appops`
   (the AIDL defaults would grant everything). Every permission the platform

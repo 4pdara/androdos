@@ -1663,6 +1663,19 @@ frame goes into a WebM file, out of it and through the decoder into an image
 reader. WhatsApp's 87 native libraries import nothing the engine lacks but
 weak hooks of their own.
 
+## A library in address space the app reserved (24 December 2026)
+
+Chromium's own linker (`libchromium_android_linker.so`, in Chrome and browsers made from it) reserves
+address space with `mmap(PROT_NONE)`, loads its library there with `android_dlopen_ext` and
+`ANDROID_DLEXT_RESERVED_ADDRESS`, and reads the ELF header at that address. The flags had no effect, so it
+read reserved memory and the app ended with SIGSEGV (Chrome, report #28). The loader now takes the pages
+of the app's reservation (`take_place`, app_native.cpp); `..._HINT` goes elsewhere when the library does
+not fit. RELRO sharing between processes has no effect, and a library is still opened by name, not by
+`library_fd` (logged). Fixture: `samples/native/reserved_address.h`, x86-64 and arm64. Not run on Windows yet.
+
+**Chrome itself needs more:** it runs pages and graphics in processes of their own (isolated services). Every
+component of an app runs in one process here (ACTIVITY-HOST.md), so it is not expected to show pages yet.
+
 ## As on a device: beta 11 (23 December 2026)
 
 What the owner's PC showed with beta 9, each fixed for every app and checked by the app patterns gate

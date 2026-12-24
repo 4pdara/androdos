@@ -233,18 +233,54 @@ public sealed record UpdateSource(string BaseUrl, IReadOnlyList<string> Keys, bo
     }
 }
 
+/// <summary>When AndroDos tells of a new version by itself.</summary>
+public static class UpdateNotice
+{
+    /// <summary>After "not now" the window comes again for the same version; the button in the side bar stays all along.</summary>
+    public static readonly TimeSpan Again = TimeSpan.FromDays(3);
+
+    public static bool Due(string version, string? shownVersion, DateTimeOffset? shownAt, DateTimeOffset now) =>
+        version != shownVersion || shownAt is not { } at || now < at || now - at >= Again;
+}
+
 /// <summary>Checks for an update, downloads it and checks it against the signed manifest. Installing is a separate,
 /// explicit step (<see cref="StartSetup"/>). Sends only the request itself (the manager's version in User-Agent).</summary>
 public sealed class UpdateClient(UpdateSource source, string folder)
 {
+    private const string KeptName = "offer.json";
+    private string Kept => Path.Combine(folder, KeptName);
     public UpdateSource Source => source;
+
+    /// <summary>The offer the last check found, as it was signed, or null: so that it is shown again at each start
+    /// without another request. Its signature is checked again, as if it had just arrived.</summary>
+    public UpdateOffer? Last(string current)
+    {
+        try
+        {
+            if (!File.Exists(Kept) || new FileInfo(Kept).Length > UpdateManifest.MaxBytes) return null;
+            var offer = UpdateManifest.Parse(File.ReadAllText(Kept), source.Keys);
+            return UpdateManifest.IsNewer(offer, current) ? offer : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
+    }
+
+    private void Keep(string? manifest)
+    {
+        try
+        {
+            if (manifest is null) { File.Delete(Kept); return; }
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Kept, manifest);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }  // then the next check finds it again
+    }
 
     /// <summary>The newer version offered, or null. Throws when the relay cannot be reached or its manifest is not valid.</summary>
     public async Task<UpdateOffer?> CheckAsync(string current, CancellationToken token = default)
     {
         using var http = Client(TimeSpan.FromSeconds(20));
         using var response = await http.GetAsync(source.BaseUrl + "/v1/update", HttpCompletionOption.ResponseHeadersRead, token);
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) { Keep(null); return null; }
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         var buffer = new MemoryStream();
@@ -255,8 +291,11 @@ public sealed class UpdateClient(UpdateSource source, string folder)
             if (buffer.Length + read > UpdateManifest.MaxBytes) throw new InvalidDataException("The update manifest is too large.");
             buffer.Write(chunk, 0, read);
         }
-        var offer = UpdateManifest.Parse(Encoding.UTF8.GetString(buffer.ToArray()), source.Keys);
-        return UpdateManifest.IsNewer(offer, current) ? offer : null;
+        var manifest = Encoding.UTF8.GetString(buffer.ToArray());
+        var offer = UpdateManifest.Parse(manifest, source.Keys);
+        var newer = UpdateManifest.IsNewer(offer, current);
+        Keep(newer ? manifest : null);
+        return newer ? offer : null;
     }
 
     /// <summary>The checked Setup file. A file already downloaded and still matching is used as it is; other files in the
@@ -265,7 +304,7 @@ public sealed class UpdateClient(UpdateSource source, string folder)
     {
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, offer.FileName);
-        foreach (var old in Directory.EnumerateFiles(folder).Where(x => !string.Equals(x, target, StringComparison.OrdinalIgnoreCase)))
+        foreach (var old in Directory.EnumerateFiles(folder).Where(x => !string.Equals(x, target, StringComparison.OrdinalIgnoreCase) && x != Kept))
             try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (File.Exists(target) && Matches(target, offer)) { progress?.Report(1); return target; }
         var partial = target + ".partial";
@@ -307,6 +346,7 @@ public sealed class UpdateClient(UpdateSource source, string folder)
         foreach (var file in Directory.EnumerateFiles(folder))
         {
             var name = Path.GetFileName(file);
+            if (name == KeptName && Last(current) is not null) continue;
             var newer = name.StartsWith("AndroDos-Setup-", StringComparison.Ordinal) && name.EndsWith("-x64.exe", StringComparison.Ordinal)
                 && ProductVersion.TryParse(name["AndroDos-Setup-".Length..^"-x64.exe".Length], out var version) && version.CompareTo(running) > 0;
             if (!newer) try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

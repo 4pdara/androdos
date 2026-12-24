@@ -16,6 +16,8 @@
 namespace adr_bionic {
 
 #define ADR_SYSV __attribute__((sysv_abi))
+// bionic's android_dlextinfo (<android/dlext.h>), as the app gives it to android_dlopen_ext.
+struct DlextInfo {uint64_t flags;void* reserved_addr;size_t reserved_size;int relro_fd,library_fd;int64_t library_fd_offset;void* library_namespace;};
 // What the loader provides to the runtime (dlopen and friends for libdl.so), System V: the
 // glue calls them directly.
 struct LoaderHooks {
@@ -25,6 +27,7 @@ struct LoaderHooks {
     char* (ADR_SYSV* dlerror)();
     int (ADR_SYSV* dladdr)(const void* address,void* info);
     int (ADR_SYSV* dl_iterate_phdr)(void* callback,void* data);
+    void* (ADR_SYSV* dlopen_ext)(const char* name,int flags,const DlextInfo* info,const void* caller);
 };
 
 // Process setup for the original libc (TEB slots, the safety-net handler). Once per process.

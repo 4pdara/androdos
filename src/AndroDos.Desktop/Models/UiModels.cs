@@ -68,9 +68,12 @@ public sealed class DesktopPreferences
 {
     public ThemeMode Theme { get; set; } = ThemeMode.Light;
     public GraphicsPreference Graphics { get; set; } = GraphicsPreference.GpuAuto;
-    /// <summary>Check for a new version at start, at most once a day. Off: only on the user's click.</summary>
+    /// <summary>Check for a new version while AndroDos is open, at most once a day. Off: only on the user's click.</summary>
     public bool AutoUpdatesEnabled { get; set; } = true;
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
+    /// <summary>The version the update window last told of by itself, and when.</summary>
+    public string? UpdateShownVersion { get; set; }
+    public DateTimeOffset? UpdateShownUtc { get; set; }
     /// <summary>The version whose list of changes was shown last (or that was installed first).</summary>
     public string? LastSeenVersion { get; set; }
     /// <summary>"he", "en" or "fr" once the user chose; null: the language of Windows. Files from before there was a choice

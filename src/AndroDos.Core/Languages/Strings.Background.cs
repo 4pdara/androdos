@@ -48,7 +48,6 @@ public static partial class Strings
         "האפליקציה פועלת עכשיו ברקע, והיא תיסגר קודם.",
         "The app is running in the background now, and it will be closed first.",
         "L’application fonctionne actuellement en arrière-plan et sera d’abord fermée.");
-    public static string UpdateBackgroundTitle => T("יש אפליקציות שפועלות ברקע", "Some apps run in the background", "Des applications fonctionnent en arrière-plan");
     public static string UpdateBackgroundText(object? apps) => T(
         $"העדכון מחליף גם את המנוע שמריץ אותן. לסגור אותן ולהמשיך?\n\n{apps}",
         $"The update also replaces the engine that runs them. Close them and continue?\n\n{apps}",

@@ -56,7 +56,9 @@ From outside:
   takes; the icon's messages as Explorer sends them, its menu, a second launch
   and a click on the notification bring back the same screen as it was; Close
   ends every process, also of an app that hangs, and so does the end of the
-  session; with the choice taken back the X ends the app; closed while it is
+  session; an app that waits for ever before its first window is known as stuck
+  after a minute, a second launch ends it and starts anew, and the manager can
+  end it; with the choice taken back the X ends the app; closed while it is
   minimised it is told nothing twice, and comes back to the screen. How the icon looks,
   and where Windows puts it, is for a person to see;
 - and at the end the device's sounds and an alarm clock (art/framework/SOUNDS-HOST.md):
@@ -92,10 +94,10 @@ tests = pick.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
-CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'uncaught', 'maps', 'abi', 'library_of_library')),
+CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
           'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
           'native_text', 'native_drawing', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_java_file', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
+          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
           'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
           'fonts', 'main_stack', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
@@ -1448,12 +1450,55 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         with app('session') as (proc, output):
             if hide(proc, 'the X before the end of the session', 1):
                 dialogs.user.PostMessageW(tray.window(proc.pid), tray.END_SESSION, 1, 0)
+        choice.unlink(missing_ok=True)
+        stuck_run(engine, runtime, apk, framework, root, files, dialogs, tray, ui, out, record, need)
         need('close by=session' in output.get('stderr', '') and 'did not answer' not in output.get('stderr', ''), 'the end of the session did not close the app')
     finally:
         choice.unlink(missing_ok=True)
         shutil.rmtree(given, ignore_errors=True)
         if explorer is not None and explorer.poll() is None:
             explorer.kill()
+
+
+def stuck_run(engine, runtime, apk, framework, root, files, dialogs, tray, ui, out, record, need):
+    """An app whose provider never returns: no window, and no code of it that could answer (RunWatch)."""
+    (files / 'background').write_text('quiet')
+    (files / 'stuck').write_text('')
+    (files / 'apps.txt').unlink(missing_ok=True)
+    runs = []
+
+    def run():
+        runs.append(start(engine, runtime, apk, framework, root))
+        return runs[-1][0]
+
+    try:
+        first, began = run(), time.time()
+        need(wait(lambda: tray.event('stuck') is not None or first.poll() is not None, 60) and tray.event('stuck') is False, 'stuck: known as stuck at its start')
+        need(wait(lambda: tray.event('stuck') or first.poll() is not None, 200, 1) and first.poll() is None, 'stuck: an app without a window is not known as stuck')
+        record['stuck_after_s'] = round(time.time() - began)
+        need(record['stuck_after_s'] >= 55 and not app_windows(dialogs) and tray.event('open') is None, 'stuck: after %r s, or it has a window' % record['stuck_after_s'])
+        (files / 'stuck').unlink()
+        second = run()  # its user opens it again
+        need(wait(lambda: first.poll() is not None, 60) and first.returncode == 0, 'stuck: a second launch did not end it (exit %r)' % first.poll())
+        need(ui.window(240) and wait(lambda: pick.read_report(files / 'apps.txt').get('bg_resumes') == '1', 60), 'stuck: the second launch did not open the app')
+        time.sleep(11)  # a look of the watch
+        need(tray.event('stuck') is False and second.poll() is None, 'an app with its window is known as stuck')
+        need(tray.event('end', 'set'), 'a running app cannot be ended')
+        need(wait(lambda: second.poll() is not None, 30) and second.returncode == 0 and not app_windows(dialogs), 'the app was not ended (exit %r)' % second.poll())
+        need(tray.event('end') is None and tray.event('stuck') is None, 'stuck: its names are left')
+    finally:
+        (files / 'stuck').unlink(missing_ok=True)
+        for proc, output, readers in runs:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            for reader in readers:
+                reader.join(30)
+        for name, (_, output, _) in zip(('first', 'second'), runs):
+            (out / ('stuck-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
+    if len(runs) == 2:
+        need('ANDRODOS_APP_STUCK no window' in runs[0][1].get('stderr', '') and 'ended the previous run, which was stuck' in runs[1][1].get('stderr', ''), 'stuck: the logs do not say so')
+        need('ended=the user ended it' in runs[1][1].get('stderr', '') and 'ANDRODOS_APP_STUCK' not in runs[1][1].get('stderr', ''), 'the second run: its log')
 
 
 def screen(ui, area):

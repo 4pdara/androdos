@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = 'com.androdos.armapp'
-LIBRARIES = ['lib/arm64-v8a/libarmapp.so', 'lib/arm64-v8a/libc++_shared.so']
+LIBRARIES = ['lib/arm64-v8a/libarmapp.so', 'lib/arm64-v8a/libc++_shared.so', 'lib/arm64-v8a/libplaced.so']
 VERSION_CODE = 1
 
 
@@ -57,6 +57,9 @@ def main():
     library = work / 'libarmapp.so'
     run([ndks[-1] / 'bin/clang++', '--target=aarch64-linux-android26', '-std=c++20', '-fPIC', '-O2', '-shared', '-Wall', '-Wextra', '-Werror',
          '-Wl,-soname,libarmapp.so', '-o', library, source / 'jni/armapp.cpp', '-landroid', '-ljnigraphics', '-lEGL', '-lGLESv2', '-lOpenSLES', '-llog', '-lm'], 'ndk-armapp')
+    placed = work / 'libplaced.so'  # samples/native/reserved_address.h
+    run([ndks[-1] / 'bin/clang', '--target=aarch64-linux-android26', '-fPIC', '-O2', '-shared', '-Wall', '-Wextra', '-Werror',
+         '-Wl,-soname,libplaced.so', '-o', placed, source.parent / 'native/placed.c'], 'ndk-placed')
     shared = ndks[-1] / 'sysroot/usr/lib/aarch64-linux-android/libc++_shared.so'
     classes = work / 'classes'
     classes.mkdir()
@@ -71,7 +74,7 @@ def main():
     with zipfile.ZipFile(linked) as z, zipfile.ZipFile(unsigned, 'w') as o:
         for info in z.infolist():
             o.writestr(info, z.read(info.filename))
-        for name, file in [('classes.dex', dex / 'classes.dex'), *zip(LIBRARIES, [library, shared])]:
+        for name, file in [('classes.dex', dex / 'classes.dex'), *zip(LIBRARIES, [library, shared, placed])]:
             o.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), file.read_bytes(), zipfile.ZIP_DEFLATED)
     key = work / 'temporary-arm64-key.p12'
     run(['keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-alias', 'fixture', '-storepass', 'androdos-fixture-only',

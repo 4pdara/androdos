@@ -154,6 +154,23 @@ Five and sixty seconds after the window went, the engine writes
 (`background.memory` in its result); a beta needs them measured, with a real
 app too, not only with the fixture.
 
+## An app that never opens
+
+An app can wait for ever before its first window: on 24 December 2026 a real one did, on the owner's PC, inside
+its first provider. `BackgroundBroker` knows an app only once its code runs, so nothing showed it and nothing
+could close it, and because an engine still ran, AndroDos could not be updated. `RunWatch`
+(engine/src/background.cpp) is there from the first moment of the app's process:
+
+- `Local\AndroDos.App.<hash>.stuck` is set when the app has shown no window for 60 s and used less than half a
+  second of processor time in the last ten, or for four minutes whatever it does. A window resets it.
+- `.end` ends the app's job at once. Whoever sets it is a program of the user, as for `.close`.
+- A second launch of a stuck app ends it and starts anew. The manager lists it with the apps in the background,
+  with its Close button, and closes with `.end` what does not answer `.close`.
+- An update names every app that runs, with a window or without, and closes them when the user agrees.
+
+Not for the processes of system apps, which have no window. Test: `stuck_run` in scripts/apps-windows-tests.py
+(fixture `Providers.java`). Not run on Windows yet (24 December 2026).
+
 ## Tests
 
 - engine/tests/background_tests.cpp: the file, the name in the icon, the
