@@ -20,7 +20,15 @@
   languages of Windows are kept (BUNDLES.md). Where a file with Hebrew can be had is not known.
 - **Asked by the owner, not begun:** block ads in every app that shows them, all kinds as far as possible, with a way to turn it off for one app (task 15; the
   findings are in NEXT-SESSION.md, "Ads").
-- New reports not looked at yet: #32 to #38, all beta 14 (Metrolist, Anker, Otzaria, Chrome, Docs, Block Blast EXIT-255, a YouTube "EXTENDED" that closes at once).
+- **Telegram, digits typed quickly are mixed up** (the owner, 24 December): each typed character now goes to the field that has the focus at that moment
+  (WINDOW-HOST.md "Text typed over two fields"; check at the end of `pad_run`). Cause read from the code; not run on Windows yet.
+- **Metrolist on the owner's PC** (24 December): no picture from the web is shown (artists, albums, player) while music plays; the owner has **no** internet filter.
+  Clips look like 360p; its "automatic" quality is at most 720p and follows the speed it measures (from 2 Mbit/s 720p, below that 480p); "לא ניתן לנגן את הקליפ" is its
+  own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
+- **Reports read:** #32 Metrolist: the crash is of an older engine (the stack of 984 KB), the app shows its own crash screen once more at the next start. #37 Block Blast:
+  `libnesec.so` (NetEase's protection) ends the process itself with 255; an app's own protection is not bypassed. #38 YouTube "EXTENDED" (a changed
+  YouTube): wants Google services, `Failed to fetch kids onboarding status, finishing the App`; to be tried again with the shared microG. #39 AstroWings4 (arm64, Unity):
+  SIGABRT inside libil2cpp.so, cause not known. **Not read yet:** #33 Anker, #34 Otzaria, #35 Chrome, #36 Docs.
 - Next: the full gate at the branch's head, its pictures (`background-dot-*.bmp`, `processes-choose-*.bmp`, `shared-*.bmp`) and microG's memory, then beta 15.
 
 ## 24 December 2026, midday: shared microG for beta 15

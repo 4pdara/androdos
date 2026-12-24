@@ -953,6 +953,11 @@ def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need,
         key('E opens a text field', ord('E'), 'field', 'true')
         key('4 in the field', ord('4'), 'text', '4')
         need(said('pad') == pressed, '%s: a digit for the text field pressed a button: %r' % (name, said('pad')))
+        # Typed quickly, over a field that passes the typing on to the next one: each digit where it belongs.
+        ui.type(window, '970501234567')
+        wait(lambda: len(said('next') or '') >= 10 or not alive(), 15, 0.1)
+        time.sleep(0.5)
+        need((said('text'), said('next')) == ('497', '0501234567'), '%s: digits typed over two fields: %r %r' % (name, said('text'), said('next')))
         record['report'] = pick.read_report(files / 'apps.txt')
         if alive():
             ui.close(window)

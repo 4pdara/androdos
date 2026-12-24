@@ -139,8 +139,15 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
      * Text typed in a Win32 window (called by the engine's window thread):
      * committed to the bound editor; U+0008 deletes the character before the
      * cursor. Returns false when no editor is bound.
+     *
+     * <p>A field can pass the typing on while it takes a character (Telegram's
+     * country code to the phone number, one box of a code to the next). So
+     * each character goes, on the thread of the views, to the field that has
+     * the focus after the one before it. Sent at once to the field that was
+     * bound when the keys were pressed, digits typed quickly were put back by
+     * such a field at the wrong place.
      */
-    static boolean typed(String text) {
+    static boolean typed(final String text) {
         IRemoteInputConnection target;
         synchronized (LOCK) {
             target = connection;
@@ -153,32 +160,49 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
         if (target == null || text == null || text.isEmpty()) {
             return false;
         }
-        InputConnectionCommandHeader header = new InputConnectionCommandHeader(0);
-        try {
-            StringBuilder pending = new StringBuilder();
-            for (int i = 0; i < text.length(); i++) {
-                char c = text.charAt(i);
-                if (c == '\b') {
-                    if (pending.length() > 0) {
-                        target.commitText(header, pending.toString(), 1);
-                        pending.setLength(0);
-                    }
-                    target.deleteSurroundingText(header, 1, 0);
-                } else if (c == '\r') {
-                    pending.append('\n');
-                } else if (c >= ' ' || c == '\t') {
-                    pending.append(c);
-                }
+        // (Not a constant: this class is there before the main looper.)
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                deliver(text);
             }
-            if (pending.length() > 0) {
-                target.commitText(header, pending.toString(), 1);
-            }
-        } catch (RemoteException e) {
-            HostLog.record("input_method.typed failed " + e);
-            return false;
-        }
+        });
         HostLog.record("input_method.typed " + text.length());
         return true;
+    }
+
+    /** On the thread of the views: a connection of this thread takes the character before commitText returns. */
+    private static void deliver(String text) {
+        android.app.Application app = android.app.ActivityThread.currentApplication();
+        android.view.inputmethod.InputMethodManager manager = app != null
+                ? app.getSystemService(android.view.inputmethod.InputMethodManager.class) : null;
+        for (int i = 0; i < text.length();) {
+            int point = text.codePointAt(i);
+            i += Character.charCount(point);
+            if (manager != null) {
+                manager.checkFocus();  // binds the field that has the focus now, if it is another one
+            }
+            IRemoteInputConnection target;
+            synchronized (LOCK) {
+                target = connection;
+            }
+            if (target == null) {
+                return;  // the field went away meanwhile
+            }
+            InputConnectionCommandHeader header = new InputConnectionCommandHeader(0);
+            try {
+                if (point == '\b') {
+                    target.deleteSurroundingText(header, 1, 0);
+                } else if (point == '\r') {
+                    target.commitText(header, "\n", 1);
+                } else if (point >= ' ' || point == '\t') {
+                    target.commitText(header, new String(Character.toChars(point)), 1);
+                }
+            } catch (RemoteException e) {
+                HostLog.record("input_method.typed failed " + e);
+                return;
+            }
+        }
     }
 
     // No Android input method is installed: text input comes from the Windows
