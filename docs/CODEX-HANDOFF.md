@@ -2,11 +2,7 @@
 
 ## 24 December 2026, night: where things stand (17:45 UTC). Read this first
 
-- **Beta 15: commit 5292d8c, full gate [51625691797](https://github.com/4pdara/androdos/actions/runs/51625691797)**, **passed whole on both hosts** (18:50 UTC). Merged into main as 21d4c46; the installer with 40 minutes of stability runs in
-  [51643540339](https://github.com/4pdara/androdos/actions/runs/51643540339). It passed on both hosts (19:14 UTC).
-  Pinned and its texts corrected in main 85deea5; the Setup people download is built in [51651012239](https://github.com/4pdara/androdos/actions/runs/51651012239). Next: RELEASE-STEPS.md from step 9. **In the pin commit also correct
-  its texts**: RELEASE-NOTES says that browsers run in one process as an experiment (Chromium does not open: BROWSERS.md) and promises less disk (not measured); and Metrolist's pictures,
-  seen on Windows, belong in the last line of the three `docs/update-notes/0.2.0-beta.15.*.txt`.
+- **Beta 15 is published** (24 December, 19:35 UTC; the section below).
 - **Beta 16 = the blocking, branch `claude/blocking-research` (e21210c)**: numbered already (engine 0.2.0.15), notes in three languages, this branch merged in. Each of its gates passed on both hosts
   alone (ads 51620463918, WebView 51622546133, sites 51629307761, the program with the lock 51620750211). Its older full gate 51618882976 (0c309ce): the regression, reported and ARM
   apps passed on both hosts with the blocking's code; on 2025 only the four checks corrected since failed (WebView, sites, location, microG); 2022 had not ended at 17:34 UTC. Left: after beta 15's release merge main into it, one full gate, release.
@@ -15,6 +11,13 @@
   Not in beta 15. The build's own Windows jobs are to be cancelled, they repeat beta 15's gate.
 - **Disk of each app:** the matrices write it from 5ace0f1 on (`disk` in report.json: with one APK as installed, and with two as before beta 13). Read it in the next full gate.
 - **Open with the owner:** whether "sects" gets a switch without a list to rely on (asked twice; not to be asked again unprompted).
+## 24 December 2026: beta 15 as it ships
+
+Published by 51653929549, tag at 769da0e; the update is offered to the managers. Full gate 51625691797 (5292d8c) green on both hosts; engine Setup 0.2.0.14 with 40 minutes 51643540339 (docs/STABILITY.md);
+manager, single Setup, update, store and the accessibility audit (49 screens in each of three languages) 51651012239 at 85deea5. Identity in the files and in pictures of
+both hosts: the icon of the Setup and of AndroDos.exe, 0.2.0-beta.15 / 0.2.0.15, publisher AndroDos, (c) line, removal entries.
+Not checked: a real Google account, a real push from Google, Windows' own Hello box, joining a real Wi-Fi network, and the reported apps themselves
+except Metrolist's pictures; the owner tries them on their PC. Browsers made from Chromium do not work in it (the branch has their corrections, for beta 16).
 
 ## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
