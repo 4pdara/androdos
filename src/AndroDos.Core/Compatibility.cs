@@ -335,6 +335,8 @@ public static class LaunchOutcomes
     public const string FirstFrameLine = "ANDRODOS_FIRST_FRAME";
     /// <summary>A run that found the app running and opened its window (engine/src/sandbox.cpp, AppRun).</summary>
     public const string OpenedRunningLine = "ANDRODOS_APP_RUN=opened the running app";
+    /// <summary>A start that gave up: the app was running, showed no window and did not end (the same place).</summary>
+    public const string StillRunningLine = "The app is still running";
 
     /// <summary>A window that a user looked at drew more than this; an app that opened and closed itself at once did not.</summary>
     const int FewFrames = 3;

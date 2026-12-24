@@ -1,5 +1,118 @@
 # AndroDos — handoff to Codex
 
+## Where it stands (24 December 2026, 04:00 Israel)
+
+- **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
+- **Beta 14 is the branch's head from here** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its gate 51488938201
+  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, being checked in 51504476884 (93b66d5; its window modes will
+  fail for want of ANGLE in that check, corrected in 8247beb). The gate for the release is the one started after it at the branch's head; when it passes: main, the Setup
+  with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md):
+  - `HostSoundPicker` crashed as it opened: `RingtoneManager.getCursor()` asks again at every call and starts before the first row. One cursor now.
+  - Android's account chooser (new in beta 14, first run on Windows) was a dialog without a screen under it: drawn 48 pixels off, over the window's edge, and
+    clicks missed it. It is a page now (`HostAccountScreens`). The same fault remains for any app whose first screen has a dialog theme with a shadow
+    (`HostWindowSession.relayout`, `parent == null`: the frame is the whole window, but the surface starts `surfaceInsets` before it). **To do**: such a
+    screen needs a desktop window with an empty surface under it, as a child of which it is placed.
+  - A sign-in screen that the user closed by its window never answered the app that asked for an account. `HostTask` answers now with "cancelled".
+  - The framework window on the GPU, 2 of 4 runs on 2025: the fixture's sound check was still in `AudioTrack.write` when the runtime was destroyed. Only that
+    test destroys it; an app's process ends without. The fixture's checks end with its activity now (`ResourceActivity.onDestroy`).
+- **A window's new size** (owner's report with Candy Crush and beta 12, other apps too): for about a second the picture was stretched or squeezed.
+  The desktop scaled the presenter's swap chain, and the compositor a surface's old frame, with different factors for width and height; and
+  `ANativeWindow_fromSurface` gave a new window for the same Surface, so engines rebuilt their EGL surface. Now a picture of another size is fitted with one
+  factor, black beside it, and held until the app has drawn (1 second at most): WINDOW-HOST.md "A window's new size". Runs `resize` and `resize-gpu` in
+  `window-mode-windows-tests.py`, passed on both hosts in
+  51509977308 (only this check, with the build of 51504476884): every picture kept its proportions, the new one after about 0.6 s, which is how late the
+  fixture is on purpose. Gate 51493873985 had run them without ANGLE. Left: a game that takes long is seen in its old size at the side for a moment, and the
+  desktop may stretch for a refresh or two before our first present.
+- **Report #31** (24 December 2026, Hopon, beta 12): the crash (`Bad file descriptor` in `NativeSharedCounter.nativeTruncateFile`) is the DataStore fault of
+  report #23, corrected for beta 14. The app itself will still not open: its copy protection (com.pairip) asks Google Play for a licence, finds none and
+  shows its licence screen, as with MDY; that is not bypassed.
+- **Legal texts in the program** (owner, 24 December 2026, for beta 14): no word there of a lawyer's approval, the rights are named once, in the window's
+  footer, and the text is a laid-out document (`LegalDocument.cs`) and no longer a text box with a caret. The text can no longer be selected there.
+  The translations still say that the Hebrew text binds. Only the program changed, so the engine's gate stays valid; windows.yml proves it.
+- **Beta 13 does not go out by itself; everything of it is in beta 14.** Its gate 51470344631 (e42ddcb) failed on both hosts in two places; the reported,
+  ARM and regression apps passed as far as they had run. A gate for each beta would cost the same hours twice. The two faults, corrected in 5a2ba85:
+  - The framework's window on the GPU ran out of its 512 MB. The 8 MB of stack for an app's main thread (Waze) is the program's size, which Windows takes for
+    every thread, and ART and the ELF runtime commit a thread's whole stack: 6 to 7 MB more for each thread, about 70 MB for a small app.
+    `art/windows/vm/thread_stack.h` now says what a thread was made with, for both. `thread_probe.cpp` checks it with the program's size.
+  - The sounds check: the fixture used request code 61 twice, so the answer of the battery page reached the speech check. What comes after it
+    (the picker, the alarm behind a closed window) has not run on Windows before.
+- **Beta 14** (engine 0.2.0.13, program 0.2.0.14): code, version, notes and lists of changes are written, on the branch. In it:
+  - An update is told in a window that opens by itself, again after three days (`UpdateNotice`, `MainWindow.Updates.cs`), and an offer
+    found earlier is shown at the next start too (`updates/offer.json`, its signature checked again).
+  - Updates of the store's apps are told outside the store (`MainWindow.StoreUpdates.cs`, STORE.md): a daily look once the store was opened, a number
+    beside "חנות", a mark on the app, "עדכן הכל".
+  - An app's own icon whose files have no ending (Chrome: `res/ima` is a WebP): `ApkPresentation.IsPicture` reads the first bytes.
+  - Apps' providers start by `android:initOrder` (Moovit, report #26, waited for itself for ever).
+  - An app that never shows a window is known and can be closed, and an update closes the apps that run
+    (BACKGROUND-HOST.md, "An app that never opens"). A report of "the app is still running" brings the running one's log.
+  - `android_dlopen_ext` into reserved address space (Chrome, report #28; NDK-HOST.md). **Chrome still does not work:** it needs processes of its own.
+  - RenderScript on the processor (Leumi, report #25; `art/framework/RENDERSCRIPT-HOST.md`; check `renderscript`).
+  - Hardware buffers of images and bitmaps, EGL images of them, `Bitmap.Config.HARDWARE` that is not blank (Otzaria, report #27; GPU-HOST.md,
+    "Hardware buffers"; checks `hardware_images`, `hardware_bitmaps`, `ndk_image_textures`, `flutter_image`).
+  - ANGLE: contexts of one display that are current on several threads (Otzaria on beta 12, report #29, a crash in libGLESv2). The state kept for D3D11 is
+    one for the display; `source_patches` in `angle-inputs.lock.json` give it a lock and apply it again when another context drew last. The new check
+    `contexts_on_threads` failed with the old library on Windows (run 51478025276); run 51478152929 passed it with the repaired one.
+  None of the reported apps themselves was run; the owner tries them.
+  **Running for it since 24 December 01:08 UTC:** full gate 51479570002 at 7d29855 (nothing but documents and a check of the program came after it);
+  the program: 51478699009 failed only in the check of an app's menu (it expected a hidden entry), run again as 51479758464 at bf444c4.
+- **The session after this one** starts from [NEXT-SESSION.md](NEXT-SESSION.md); the steps of a release are in [RELEASE-STEPS.md](RELEASE-STEPS.md).
+- **microG in its own process:** account chooser and the sign-in screen's WebView (11a291a, 6a2fafb), not run on Windows yet.
+- The owner decided on 24 December: apps are not made to look installed as programs of Windows. They open from AndroDos.
+
+### As written at 01:20
+
+- **Beta 12:** full gate 51431738767 green on both hosts (Bluetooth, classic too, against the simulated device); merged to main (dde5bc9). Setup with 40
+  minutes of stability: run 51460534238. **Next:** `pin_windows` values into windows.yml on main, windows.yml on main, identity in pictures, pins in
+  release-alpha.yml, docs-only commit, publish, then see that the job `offer` signed and opened the update (its first real run).
+- **What people who run Android apps on a PC ask for most** (public user reports, read 24 December; compared with our code, no app of the list was run):
+  1. Filtered internet: apps must trust Windows' certificates and use Windows' proxy (task after microG; the owner is asked whether to do it first). A store that the
+     filter blocks must say so and not look broken.
+  2. Paying in a cheque with a bank app: a camera that reads the cheque, a picture file as the camera's source, and for some banks a level (we have no
+     sensors: `SystemSensorManager` lists none). A laptop's real accelerometer through Windows' sensor API is the truthful source.
+  3. Pairing smart-home devices (air conditioners, vacuums): the list of Wi-Fi networks and a change to the device's own network.
+     Ours: `HostWifiManager.startScan` answers false, a request for a certain network is not acted on.
+  4. An APK that is only the base of a split app opens and closes at once. Ours: `HostPackageInstaller` refuses this for sets only; a single APK runs
+     (SPLIT-APK.md, Limits). The program should say that parts are missing, before installing. Small.
+  5. An app's saved data can be read by any other Windows program of the same user. Another product moved its data to a protected folder in an
+     upgrade and users' apps disappeared: never move data without a migration that is tested from the previous version.
+  6. Copies of bank apps that were signed again by someone else are in circulation: say who signed, and warn on an app whose known signer differs.
+- **Beta 13:** full gate 51460369613 (e8ec5d3) failed on both hosts, so did 51451559059 (13b3a72) before it. What was found and changed:
+  - `Framework-threads-quit`: since the quick end (6f85328) the framework's own preferences thread, which stays 10 s for the next file, was
+    counted as left. `HostActivityLauncher.restPreferences` lets it end at once.
+  - WebView gate, page without a background: the test kept the handle of a window that had rightly been replaced. It finds the new one.
+  - Apps gate, sounds: the fixture waited for the end of an alarm sound that goes round by itself on Android too (SOUNDS-HOST.md). The host's player
+    of a notification's sound was kept open while the notification stayed; it is given back.
+  - Added: file names with `* ? " < > |` or a dot or space at the end (NDK-HOST.md, `file_names` in the apps fixture). Probably
+    what YouTube needs (it names a database `<account>||.entitystore`); YouTube itself was not tried.
+  - Apps gate, `package_lists`: the alias added in 6f85328 is the sixth activity; the fixture still expected five.
+  - **Metrolist** (report #24, beta 11): first `StackOverflowError: stack size 984KB`, which beta 13's main stack should answer as for Waze; then
+    `TileService.requestListeningState` met no `statusbar` service. The host now has `statusbar` (no system UI is connected: a tile never listens, adding
+    one answers NO_STATUS_BAR_SERVICE), `consumer_ir` (no emitter) and `slice` (`HostSmallServices`; fixture check `services`). Metrolist itself was not run.
+  Nothing else failed in the apps gate on either host. **Running since 24 December 00:30 UTC:** full gate **51470344631** at e42ddcb. Beta 12: engine Setup 51460534238 green
+  with 40 minutes on both hosts, pinned on main (5c7de2e), the complete Setup is run 51470478361 on main; then identity, release pins, publishing. The program: 51464111144, green on both hosts.
+- **Beta 13's sites in the store:** `windows.yml` 51461659255 and 51463004476 failed in the new check: a second download was
+  denied without a word (fixed, 8b85401), then the check itself did not wait for the browser to forget its last click (6bed099).
+  Both hosts passed the check in 51464111144 (against two small servers, not the real sites); its Setup jobs are still running.
+- **Docs** (report #30, beta 12): no crash. It found no Google services, asked for an account (`addAccount: bind failure`) and finished. Waits for the shared microG.
+- **After beta 13 (owner's decision, 24 December 2026): Google account sign-in and push notifications through microG.**
+  Today microG runs inside each app (`MICROG-HOST.md` "Limits"): no sign-in screen, no push, nothing shared. Plan:
+  1. microG as a system app in its own process (`SYSTEM-APPS.md` version 2): one account and one push connection for all apps.
+  2. What version 2 lacks for it: account chooser and access dialogs, file descriptors between processes, broadcasts to
+     an app that is closed (with the background work of beta 12).
+  3. A fixture for each on both hosts. A real sign-in is the owner's to do.
+  microG stays off by default, its attestation services stay removed, the device's identity and the install source stay true.
+  To settle in it: the pinned microG has its device registration off, so sign-in and push need a switch the user agrees to; its waits
+  for Google need a time limit and a message; apps load microG's map code into their own process.
+- **Gaps found in our own code on 24 December 2026.** Order agreed with the owner: beta 12 and 13; shared microG together with (2);
+  (1) before a wide release; (3); then (5) and (4). (1) apps trust only Android's own certificate list
+  (`sandbox.cpp`, `cacerts`) and know nothing of Windows' certificates or proxy, so behind a filter that signs HTTPS itself they
+  probably have no network (not tried); (2) a sign-in that an app opens in the Windows browser has no way back into the app;
+  (3) memory is committed when it is reserved (`memmap/backend.cpp`), about 1.1 GB per app, more than it uses; (4) install sessions
+  from a store app that runs in AndroDos; (5) `BiometricPrompt` through Windows Hello, as a weak sensor only.
+- **Sites in the store** (docs/STORE.md, "Sites inside the store"): merged. APKPure on, APKMirror off by its switch in `SiteRecord` until its whole signed
+  permission was seen. WebView2 shows the site, AndroDos takes only app files and checks them. Passed on Windows against small local servers, never on the real sites: the search
+  addresses and file domains are from memory (`SiteStore.cs`); the owner tries them in beta 13.
+
 ## 24 December 2026: beta 12 as it ships
 
 Full gate 51431738767 green on both hosts; engine Setup 0.2.0.11 with 40 minutes 51460534238 (docs/STABILITY.md);
@@ -31,7 +144,97 @@ Memory of the small fixture off the screen: 233 to 238 MB working set after 5 an
 - **For beta 13** (owner's report, beta 11, a clock from F-Droid): there are no system sounds at all (default alarm, ringtone and
   notification URIs, internal MediaStore audio, ringtone picker), so an alarm may be silent, and every `android.settings.*` screen
   ends in one message. Being written; known limit in beta 12's notes.
+- **Owner's reports of 23 December, 23:20-23:30 (beta 11):** Docs opens, finds no Google account and finishes itself without a word:
+  the manager now says so (`LaunchOutcome.NeedsGoogle`, beta 12). Wikipedia showed a white page: OkHttp replaces a cache entry
+  that another request still reads, and `MoveFileExW` refuses that (`AccessDeniedException` in the log). `replace_file.hpp`
+  renames with POSIX semantics, for Java and for native code, with the check `replace_open_file` in the apps fixture:
+  **engine change, for beta 13, not run on Windows yet**. Text typed in a field started lower and further in than its
+  example (Padding counted twice, `Controls.xaml`): fixed in beta 12, measured by `AccessibilityAudit.Fields`.
+- **Beta 12 is merged from e4b352b plus later docs only**: the engine sources after it (replace_file.hpp) are not in the tested engine.
 - Privacy policy, section 9, says all of it in the three languages (new paragraphs, dated 23 December).
+
+## 24 December 2026: beta 13
+
+Run 51446997731 (7b7c6f2) was cancelled for the fixes below; the full gate of beta 13 starts again with them.
+
+- **YouTube and every app with `@CriticalNative`** (report #15): such a native gets no `JNIEnv`, but the entry thunk swapped its
+  first argument for the shadow table, so `UpbArena.jniFuse(JJ)` crashed in `libgoogle3.so`. `adr_entry_env` swaps it only when it is
+  this thread's real `JNIEnv`. Check `ndk_critical`. More may follow in YouTube after this.
+- **AntennaPod, streaming** (every Media3 player): `getDevicesForAttributes` answered null. Check `audio_devices`.
+- **AntennaPod, notes over the screen before** (every WebView with a transparent background): the page's window is a real child
+  window and cannot show what is behind it. It gets the colour that is behind its middle (WEBVIEW-HOST.md). Check `transparent_composed`.
+- **Logs** (owner: they stay full, for finding faults, but personal details must not stay in them): `LogPrivacy.cs` covers mail
+  addresses, passwords, tokens, cookies, the query of web addresses, phone and card numbers and positions as each line is
+  written, and in reports; the logs go after 14 days (when the program opens) and with their app. Policy and settings say so.
+- **Installing what is installed** (owner's report, Bank Hapoalim): the same file is not installed again, the program offers to open
+  the app; another file of the same version asks before it replaces. Another version installs as before.
+- **Gmail closes on Back** (report #10): no crash. Gmail itself finished its first screens, so Back closes the last one.
+- **VLC in its television view** (report #16): VLC keeps `tv_ui=true` in its own settings since beta 5, when AndroDos had no
+  touchscreen; the engine now answers touchscreen yes, leanback no. The owner turns it off in VLC, or removes and installs it.
+- **AstroWings4** (report #17, Unity 2019, ARM, IL2CPP): `pthread_kill failed at suspend`. Its garbage collector stops the other
+  threads with a signal (SIGPWR) and waits in `sigsuspend`; signals to another thread are not delivered (NDK-HOST.md). It concerns
+  every game with the Boehm collector. **Next engine work, after beta 13's gate starts.**
+- For the list of changes (Hebrew): צלילי שעון מעורר, צלצול והתראה; בחירת צליל; ויקיפדיה; "אפשר להקליד מהמקלדת במחשבונים ובמסכי קוד שיש בהם רק
+  כפתורים. Enter הוא ="; YouTube; הזרמה והערות פרק ב-AntennaPod; פרטיות היומנים; אפליקציה שכבר מותקנת לא מותקנת שוב. The known
+  limits "no alarm sound" and Wikipedia go.
+
+- In it, besides beta 12: the device's sounds, the sound picker, answers to Settings pages and alarms (`art/framework/SOUNDS-HOST.md`),
+  `replace_file.hpp` (Wikipedia), and the keys on an app's own number pad (3ca9d00 of the fixes session, merged). None of it
+  has run on Windows before that gate.
+
+- **Also for beta 13, in the program only** (none of it run on Windows before `windows.yml` at this head): an app that opens
+  comes in front of the program (`AppWindow.cs`; the engine shows its window without activating it); a click on the app's name in
+  its page copies it; **clear cache** and **clear data** in the app's page, in the right-click menu of its icon and in the card's More
+  menu (`AppFiles.ClearCache`; data is not cleared under an open window); "פועל כעת" goes with the app's last screen
+  (`ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed`), not with the end of its engine up to 20 seconds later.
+
+- **Store:** IzzyOnDroid is the second source, in the same list, each app once (`docs/STORE.md`). On 24 December the real lists gave 6,048 apps
+  after 481 duplicates went; an app was downloaded and matched the signed list on Linux; the installation waits for `windows.yml`. An agent
+  writes APKPure's and APKMirror's sites inside the store (one search row after the results); **APKMirror stays out of a release until the whole
+  signed permission was seen** (only its top part was).
+
+## 24 December 2026: beta 13 and 14 become one beta 13 (engine 0.2.0.12), written, not run on Windows
+
+Both engine parts go out together: their commits are mixed on the branch, and beta 12 is still on its way. Version number, notes and lists of changes are written.
+
+- **Signals between threads** (1f25e6d): AstroWings4 and every game with the Boehm collector. Checks `ndk_stop_threads`, `stop_threads`.
+- **mmap with MAP_FIXED over a loaded library's own pages** (report #20, Anker soundcore: libexec.so packed with UPX got ENOMEM and ended
+  with SIGTRAP). Checks `ndk_own_pages`, `own_pages` (`samples/native/own_pages.h`). Its protection may still refuse; it is not to be bypassed.
+- **An app ends about a second after its last screen** when its threads only rest (it was always 20 seconds; Fossify Clock's log).
+- **A start by an activity-alias's name** (WhatsApp, `ClassNotFoundException` for `TextAndDirectChatDeepLink`).
+- **Waze** (report #22, `StackOverflowError: stack size 984KB`): an app's main thread had Windows' 1 MB of stack instead of Android's 8. About 840 frames,
+  each layout inside another, no endless recursion. More may follow in Waze after this. Check `main_stack`.
+- **A file Java opened, used by native code through its number** (report #23, MDY דף יומי: androidx DataStore's shared counter, `ftruncate` gave EBADF).
+  Java's files (`owned_files.cpp`) and native code's (`bionic_runtime.cpp`) had two tables that did not know each other. Now Java's numbers start at 32768
+  and every call of native code takes them (`java_slot`); closing one closes it for both. Sockets and pipes of Java are still not reachable that way,
+  nor native code's own numbers from Java. Check `ndk_java_file`. The same report: Dart's `Platform.operatingSystemVersion` threw without
+  `ro.build.display.id` (Supabase in every Flutter app). **MDY itself will still not open:** its copy protection (com.pairip) asks Google Play for a
+  licence ("wrong installer", no licensing service) and shows its licence screen; that is not to be bypassed. It opens only with Google's services or
+  from an APK its makers give without that protection.
+- **Calendar** (report #19, Etar): Android's own calendar provider for each app (`art/framework/CALENDAR-HOST.md`; new build step and jar). Etar 1.0.59
+  made an offline calendar and an event under Wine; the check `calendar_run` waits for Windows. In Etar the user first adds "יומן לא מקוון".
+  For the list of changes and the policy: events stay in the app's data on this PC and go with the app (do not promise that an app with network access keeps them).
+
+**Not ours, found in the owner's reports:** Lightning's search suggestions are gibberish in Hebrew because Google answers windows-1255 and Lightning
+always reads UTF-8 (another suggestion engine in its settings helps). WhatsApp refuses to register a number: its log shows
+`CustomRegistrationBlockActivity` after Play Integrity could not be asked; it is not to be forged. WhatsApp's first screen is
+"link as a companion device" in phone and in tablet windows alike (logs of 23 December, 22:30 and 22:40 UTC), so not because of the window's size;
+most likely because a PC has no telephone (no telephony feature, no SIM). That is true, so it stays; linking by QR code is WhatsApp's own
+way for such devices and was not tried yet.
+
+## 23 December 2026, night: the fixes session's one fix (3ca9d00, merged; its branch may be deleted, this session cannot do it: GitHub, Branches; faults are reported in the development session again)
+
+- **The PC's keys on a number pad of the app's own** (owner's report on Fossify Calculator 1.4.0, beta 11). The app has no code
+  for keys, so on a phone with a keyboard it does nothing either; beta 11 delivers the keys and the app leaves them. Now
+  a key the app did not handle touches the button with that character, for every app that shows a whole pad 0 to 9 (views
+  and Compose); Enter is "=". Rules and limits: `art/framework/WINDOW-HOST.md`, "Keys on a number pad".
+  `HostKeypad.java`, `framework_input.cpp`, `typed_by` in `framework_surface.cpp`. **Engine change: needs a new engine and
+  the full gate.** It is not in beta 12's tested engine.
+- Checked on Linux only: both C++ files with MinGW (syntax), the host class against Android 16's framework, and the finding and
+  the touch under Robolectric (Android 16's own views and input stages; Fossify's own layout, a Compose pad, a calendar, a covered pad).
+  That harness is not in the repository. **Not run on Windows:** `pad_run` in `scripts/apps-windows-tests.py` (fixture `Pad.java`,
+  CPU and WARP), the keyboard layouts through `ToUnicodeEx`, and the calculator itself on the owner's PC.
+- For the lists of changes of the version that carries it: "אפשר להקליד מהמקלדת במחשבונים ובמסכי קוד שיש בהם רק כפתורים. Enter הוא =".
 
 ## 23 December 2026: beta 11 (engine 0.2.0.10), full gate 51386475921 green on both hosts
 

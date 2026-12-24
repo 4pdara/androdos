@@ -151,6 +151,24 @@ final class HostTask {
             return info.name.substring(info.name.lastIndexOf('.') + 1);
         }
 
+        /**
+         * The account request this screen was to answer (AccountAuthenticatorActivity
+         * does it in finish()), when the user closed the desktop window instead:
+         * the app that asked is told that it was cancelled. A request that was
+         * answered before takes no second answer.
+         */
+        android.accounts.AccountAuthenticatorResponse request() {
+            try {
+                Intent copy = new Intent(intent);
+                copy.setExtrasClassLoader(android.accounts.AccountAuthenticatorResponse.class.getClassLoader());
+                return copy.getParcelableExtra(android.accounts.AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE,
+                        android.accounts.AccountAuthenticatorResponse.class);
+            } catch (RuntimeException e) {
+                HostLog.record("task.request " + e);  // extras the host cannot read
+                return null;
+            }
+        }
+
         /** Whether it runs this activity, also when it was started by an alias of it (ActivityRecord.mActivityComponent). */
         boolean runs(ActivityInfo other) {
             return (info.targetActivity != null ? info.targetActivity : info.name).equals(
@@ -425,7 +443,22 @@ final class HostTask {
             ActivityInfo target = HostActivityLauncher.packages().getActivityInfo(
                     new ComponentName(info.packageName, info.targetActivity), 0, 0);
             if (target != null) {
-                info = target;
+                // The intent keeps the alias's name, so ActivityThread takes the class from here.
+                info = new ActivityInfo(target);
+                info.targetActivity = target.name;
+            }
+        }
+        if (HostAccountScreens.is(info)) {
+            HostPackage holder = HostAccountScreens.holder(intent);
+            if (holder == null) {
+                HostLog.record("task.chooseAccount without accounts");
+                answered(resultTo, resultWho, requestCode, android.app.Activity.RESULT_CANCELED, null);
+                HostPeer.answer(origin == null ? null : origin.caller, android.app.Activity.RESULT_CANCELED, null);
+                return ActivityManager.START_SUCCESS;
+            }
+            HostPackage there = HostPeer.elsewhere(holder.packageName);
+            if (there != null) {
+                return elsewhere(there, info, new Intent(intent), resolvedType, resultTo, resultWho, requestCode, origin, client);
             }
         }
         if (HostPackageManager.isHome(info)) {
@@ -471,7 +504,7 @@ final class HostTask {
                 // A permission or role request: answered by the host, as by the
                 // controller's own process on a device; no activity of it runs here.
                 Record caller = resultTo != null ? find(resultTo) : null;
-                Object[] answer = HostPermissionRequest.answer(intent);
+                Object[] answer = HostPermissionRequest.answer(intent, false);
                 if (caller != null && requestCode >= 0) {
                     caller.results.add(new ResultInfo(resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]));
                 }
@@ -619,7 +652,7 @@ final class HostTask {
                 for (String device : devices) {
                     HostPermissionRequest.ask(device);
                 }
-                Object[] answer = HostPermissionRequest.answer(intent);
+                Object[] answer = HostPermissionRequest.answer(intent, true);
                 HostLog.record("task.answered " + intent.getAction() + " request=" + requestCode);
                 answered(resultTo, resultWho, requestCode, (Integer) answer[0], (Intent) answer[1]);
             }
@@ -888,6 +921,7 @@ final class HostTask {
 
     /** Lifecycle reports from the app (HostActivityClientController). */
     static void reported(String what, IBinder token) {
+        android.accounts.AccountAuthenticatorResponse request = null;
         synchronized (LOCK) {
             Record r = find(token);
             if (r == null) {
@@ -905,10 +939,16 @@ final class HostTask {
                     r.state = State.DESTROYED;
                     stack.remove(r);
                     r.answer(android.app.Activity.RESULT_CANCELED, null);  // it ended without finish()
+                    if (closing) {
+                        request = r.request();
+                    }
                     break;
                 default: return;
             }
             HostLog.record("task." + what + " " + r.name());
+        }
+        if (request != null) {
+            request.onError(android.accounts.AccountManager.ERROR_CODE_CANCELED, "canceled");
         }
         post();
     }
@@ -938,6 +978,20 @@ final class HostTask {
             HostLog.record("task." + (now ? "back" : "front"));
         }
         post();
+        if (!now) {
+            HostNotifications.onScreen();
+        }
+    }
+
+    /** Whether the user is in the app's window now (from any thread). */
+    static boolean used() {
+        try {
+            android.app.Activity front = inBack() ? null : front();
+            return front != null && front.hasWindowFocus();
+        } catch (RuntimeException e) {  // the main thread is starting or ending one
+            HostLog.record("task.used " + e);
+            return false;
+        }
     }
 
     /** Not on the screen: minimised or hidden. */
@@ -1018,6 +1072,7 @@ final class HostTask {
             HostLog.record("task.show activities=" + stack.size());
         }
         post();
+        HostNotifications.onScreen();
     }
 
     /** The user asked for the app (its icon, one of its notifications): what it opens now may come to the screen. */

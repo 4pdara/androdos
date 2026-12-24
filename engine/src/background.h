@@ -62,12 +62,34 @@ private:
 // the foreground itself, too, when it has no window yet: only after the user
 // asked for the app.
 bool bring_app_forward(DWORD app);
+// The user chose a button of its notification: the app stays where it is, and
+// may come forward if that is what the button does.
+void user_asked_app(DWORD app);
 
 // One engine process runs one app; its job, null once the app ended.
 void background_job(HANDLE job);
 // Whether the app is not on the screen: hidden behind its icon, or minimised (WINDOW-HOST.md). What it may then use of the PC's
 // devices is decided by who asks (DEVICE-ACCESS.md, "Off the screen").
 bool in_background();
+
+// An app from its first moment, also while it cannot answer yet (BACKGROUND-HOST.md, "An app that never opens"): the
+// user's event "end" ends it, and "stuck" is set when it has shown no window for too long. BackgroundBroker knows the
+// app only once its code runs. Not for system apps' processes, which have no window.
+class RunWatch {
+public:
+    RunWatch(const std::filesystem::path& home, HANDLE process, DWORD app);
+    ~RunWatch();
+    RunWatch(const RunWatch&) = delete;
+    RunWatch& operator=(const RunWatch&) = delete;
+
+private:
+    void run(HANDLE process, DWORD app);
+    HANDLE end_ = nullptr, stuck_ = nullptr, stop_ = nullptr;
+    std::thread thread_;
+};
+// Ends a run of the app that is stuck without a window. False when none is.
+bool end_stuck_app(const std::filesystem::path& home);
+
 // The user closed the app and it did not end: the engine ended it.
 bool ended_unanswered();
 // A second run of an app that runs: its window opens. False when none runs.

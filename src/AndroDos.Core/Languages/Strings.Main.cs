@@ -190,6 +190,20 @@ public static partial class Strings
         $"האפליקציה \"{app}\" נוספה לספרייה (מצב: {state}).",
         $"The app “{app}” was added to the library (status: {state}).",
         $"L’application « {app} » a été ajoutée à la bibliothèque (état : {state}).");
+    public static string AlreadyInstalledTitle(object? app) => T(
+        $"\"{app}\" כבר מותקנת",
+        $"“{app}” is already installed",
+        $"« {app} » est déjà installée");
+    public static string AlreadyInstalledText(object? version) => T(
+        $"גרסה {version} של האפליקציה כבר נמצאת ב-AndroDos, ולכן אין צורך להתקין אותה שוב.",
+        $"Version {version} of the app is already in AndroDos, so there is no need to install it again.",
+        $"La version {version} de l’application est déjà dans AndroDos : inutile de la réinstaller.");
+    public static string AlreadyInstalledOtherText(object? version) => T(
+        $"גרסה {version} של האפליקציה כבר מותקנת, אבל הקובץ שבחרת שונה מהקובץ שהותקן. להחליף את האפליקציה בקובץ הזה? הנתונים שלה יישמרו.",
+        $"Version {version} of the app is already installed, but the file you chose is not the one it was installed from. Replace the app with this file? Its data is kept.",
+        $"La version {version} de l’application est déjà installée, mais le fichier choisi n’est pas celui d’origine. Remplacer l’application par ce fichier ? Ses données sont conservées.");
+    public static string OpenInstalled => T("פתח את האפליקציה", "Open the app", "Ouvrir l’application");
+    public static string ReplaceInstalled => T("החלף", "Replace", "Remplacer");
     public static string AppNotInstalled => T(
         "לא ניתן להתקין את האפליקציה",
         "The app could not be installed",
@@ -223,6 +237,10 @@ public static partial class Strings
         "סגור את החלון שלה, ואז הסר אותה.",
         "Close its window, and then remove it.",
         "Fermez sa fenêtre, puis retirez-la.");
+    public static string AppIsOpenClearText => T(
+        "סגור את החלון שלה, ואז נקה את הנתונים.",
+        "Close its window, and then clear its data.",
+        "Fermez sa fenêtre, puis effacez ses données.");
     public static string RemoveTitle(object? app) => T($"הסרת \"{app}\"", $"Remove “{app}”", $"Retirer « {app} »");
     public static string RemoveText(object? app) => T(
         $"להסיר את \"{app}\" ולמחוק את כל הנתונים שלה מהמחשב?\n\nיימחקו גם קבצים שהאפליקציה הורידה או שמרה באחסון שלה, ועותק ההתקנה ש־AndroDos שמר. קובץ APK שהורדת בעצמך, ועותקים של קבצים שנשמרו בתיקיית ההורדות של Windows, נשארים במקומם. אי אפשר לבטל את המחיקה.",
@@ -252,6 +270,15 @@ public static partial class Strings
         $"חלק מהנתונים של \"{app}\" לא נמחקו. סגור את האפליקציה ונסה שוב.",
         $"Some of the data of “{app}” was not deleted. Close the app and try again.",
         $"Certaines données de « {app} » n’ont pas été supprimées. Fermez l’application et réessayez.");
+    public static string CacheCleared(object? app, object? size) => T(
+        $"המטמון של \"{app}\" נוקה. התפנו {size}.",
+        $"The cache of “{app}” was cleared: {size}.",
+        $"Le cache de « {app} » a été vidé : {size}.");
+    public static string CacheClearedPartly(object? app, object? size) => T(
+        $"המטמון של \"{app}\" נוקה חלקית, כי חלק מהקבצים בשימוש. התפנו {size}. אחרי סגירת האפליקציה אפשר לנקות שוב.",
+        $"The cache of “{app}” was cleared in part, because some files are in use: {size}. Clear it again after the app is closed.",
+        $"Le cache de « {app} » a été vidé en partie, car des fichiers sont utilisés : {size}. Recommencez après avoir fermé l’application.");
+    public static string CacheNotCleared => T("לא ניתן לנקות את המטמון", "The cache could not be cleared", "Impossible de vider le cache");
     public static string ClearFailed => T(
         "לא ניתן לנקות את נתוני האפליקציה",
         "The app’s data could not be cleared",

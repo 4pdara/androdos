@@ -258,6 +258,10 @@ same entry.
   pool: a thread holds one only while its guest code runs.
 - A timer whose signal is for the whole process (GHC's run-time system) runs
   its handler on a thread of its own.
+- A signal to another thread (`tgkill`, `pthread_kill`) stops that thread's
+  translated code between two blocks and runs the handler there; a wait in a
+  system call ends. Garbage collectors of games (Unity's IL2CPP, Mono) stop
+  every thread this way. A thread inside host code takes it on its return.
 
 ### Limits
 
@@ -268,8 +272,7 @@ same entry.
 - C++ exceptions and `longjmp` over host frames are not supported, as on
   Android.
 - `@CriticalNative` methods: as for x86-64 app code.
-- `fork`, `setitimer`, and signals to another thread that does not wait for
-  them are not supported (`-ENOSYS`, logged).
+- `fork` and `setitimer` are not supported (`-ENOSYS`, logged).
 - Of `FPSR`, only the saturation bit is reliable. AOSP's one test of the
   "invalid operation" bit fails and is named in the lock file.
 - SVE, MTE, FP16 vectors and pointer authentication are not announced

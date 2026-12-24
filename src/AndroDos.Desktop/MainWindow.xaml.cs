@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     private readonly bool smokeRun;
     private bool busy;
 
-    public MainWindow(string? root, string? smokeOutput, string? accessibilityOutput = null)
+    public MainWindow(string? root, string? smokeOutput, string? accessibilityOutput = null, (string Output, string Address)? siteCheck = null)
     {
         InitializeComponent();
         Icon = ThemeManager.CreateWindowIcon();
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
             library.SaveSettings(library.Settings with { EngineBundle = installed.Root });
         prefsStore = new DesktopPreferencesStore(paths);
         prefs = prefsStore.Load();
-        smokeRun = smokeOutput is not null || accessibilityOutput is not null;
+        smokeRun = smokeOutput is not null || accessibilityOutput is not null || siteCheck is not null;
         // The compatibility list from the last download (a user's own mark always wins over it).
         compatCache = new CompatCache(paths);
         compatList = prefs.CompatibilityListEnabled ? compatCache.Load() : null;
@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             App.Theme.ThemeChanged -= OnThemeChanged;
+            CloseSites();
             library.Dispose();
         };
 
@@ -90,6 +91,10 @@ public partial class MainWindow : Window
         else if (accessibilityOutput is not null)
         {
             ContentRendered += async (_, _) => await RunAccessibilityAsync(accessibilityOutput);
+        }
+        else if (siteCheck is { } check)
+        {
+            ContentRendered += async (_, _) => await RunSiteCheckAsync(check.Output, check.Address);
         }
         else
         {
@@ -102,7 +107,7 @@ public partial class MainWindow : Window
             Loaded += async (_, _) => await FinishRemovalsAsync();
             SendMarksSoon(TimeSpan.FromSeconds(20));
             Loaded += async (_, _) => await NameAppsAsync();
-            Loaded += async (_, _) => await TakeLastUseFromLogsAsync();
+            Loaded += async (_, _) => { await TakeLastUseFromLogsAsync(); await Task.Run(() => LogPrivacy.DeleteOld(library.Paths, DateTimeOffset.UtcNow)); };
         }
     }
 
@@ -135,7 +140,7 @@ public partial class MainWindow : Window
         // A screen reader (or any UI Automation client) selects a navigation item without a click:
         // the page follows the selection, however it was made.
         NavApps.Checked += (_, _) => FollowSelection(NavApps, ShowAppsPage, AppsPage, DetailsPage);
-        NavStore.Checked += (_, _) => FollowSelection(NavStore, ShowStorePage, StorePage);
+        NavStore.Checked += (_, _) => FollowSelection(NavStore, ShowStorePage, StorePage, SitePage);
         NavInstall.Checked += (_, _) => FollowSelection(NavInstall, ShowInstallPage, InstallPage);
         NavSettings.Checked += (_, _) => FollowSelection(NavSettings, ShowSettingsPage, SettingsPage);
 
@@ -151,12 +156,15 @@ public partial class MainWindow : Window
             await InstallPage.InspectFileAsync(file);
         };
         WireStore();
+        WireSites();
         AppsPage.LaunchRequested += async app => await LaunchAppAsync(app);
         AppsPage.DetailsRequested += ShowDetailsPage;
         AppsPage.ReportRequested += OpenReportDialog;
         AppsPage.CrashReportRequested += app => OpenReportDialog(app, crashNotes.GetValueOrDefault(app.Id));
         AppsPage.CopyFilesRequested += async app => await CopyFilesToAppAsync(app);
         AppsPage.OpenFilesRequested += OpenAppFiles;
+        AppsPage.ClearCacheRequested += async app => await ClearCacheAsync(app);
+        AppsPage.ClearDataRequested += async app => await ClearAppDataAsync(app);
         AppsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         AppsPage.PinToggled += OnPinToggled;
         WireArrangement();
@@ -188,6 +196,7 @@ public partial class MainWindow : Window
         DetailsPage.OpenFilesRequested += OpenAppFiles;
         DetailsPage.RemoveRequested += async app => await RemoveAppAsync(app);
         DetailsPage.ClearDataRequested += async app => await ClearAppDataAsync(app);
+        DetailsPage.ClearCacheRequested += async app => await ClearCacheAsync(app);
         DetailsPage.GraphicsOverrideChanged += SetAppGraphicsOverride;
         DetailsPage.StatusMessage += msg => StatusText.Text = msg;
         DetailsPage.MarkRequested += async (app, mark) => await SetMarkAsync(app, mark);
@@ -263,6 +272,7 @@ public partial class MainWindow : Window
     {
         var configured = library.EngineConfigured();
         var pinnedSet = new HashSet<string>(prefs.PinnedAppIds, StringComparer.Ordinal);
+        CountAppUpdates();
 
         // The user's own mark, else the compatibility list, else "לא נבדק עדיין".
         var cards = library.Apps.Select(app =>
@@ -280,10 +290,11 @@ public partial class MainWindow : Window
                 paletteIndex,
                 sizeText,
                 pinnedSet.Contains(app.Id),
-                Runs(app.Id))
+                IsOpen(app.Id))
             {
                 InBackground = hiddenIds.Contains(app.Id),
                 LastUsed = prefs.AppSettings.GetValueOrDefault(app.Id)?.LastUsed,
+                UpdateVersion = appUpdates.GetValueOrDefault(app.Id)?.Version,
                 TotalBytes = appSizes.GetValueOrDefault(app.Id).Bytes
             };
         }).ToList();
@@ -318,7 +329,7 @@ public partial class MainWindow : Window
                     library.Paths,
                     iconLoader,
                     pinnedSet.Contains(latest.Id),
-                    Runs(latest.Id),
+                    IsOpen(latest.Id),
                     GetAppGraphicsOverride(latest.Id),
                     CompatibilityOf(latest),
                     library.HasWindowPlacement(latest));
@@ -367,6 +378,8 @@ public partial class MainWindow : Window
         DetailsPage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Collapsed;
         StorePage.Visibility = Visibility.Collapsed;
+        SitePage.Visibility = Visibility.Collapsed;
+        if (activePage != SitePage) SitePage.Leave();
         activePage.Visibility = Visibility.Visible;
     }
 
@@ -405,7 +418,7 @@ public partial class MainWindow : Window
             library.Paths,
             iconLoader,
             pinned,
-            Runs(app.Id),
+            IsOpen(app.Id),
             GetAppGraphicsOverride(app.Id),
             CompatibilityOf(app),
             library.HasWindowPlacement(app));
@@ -468,7 +481,26 @@ public partial class MainWindow : Window
             // Bundles: the splits for the density the engine gives apps on this PC
             // (its primary monitor's scale; Windows 100% = Android mdpi).
             library.BundleOptions = new BundleOptions(DisplayDensity.EngineAndroidDpi());
-            var installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
+            ManagedApp installed;
+            try { installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName, replaceSame: false); }
+            catch (AlreadyInstalledException there)
+            {
+                if (aside) ComeForward();
+                var (name, version) = (Strings.AlreadyInstalledTitle(there.App.DisplayName), there.App.Identity.VersionName);
+                var agreed = there.SameFile
+                    ? AppMessageDialog.Confirm(this, name, Strings.AlreadyInstalledText(version), Strings.OpenInstalled, Strings.Close)
+                    : AppMessageDialog.Confirm(this, name, Strings.AlreadyInstalledOtherText(version), Strings.ReplaceInstalled, Strings.Cancel);
+                if (there.SameFile || !agreed)
+                {
+                    thenOpen = agreed;
+                    added = agreed ? there.App : null;
+                    InstallPage.Reset();
+                    ShowAppsPage();
+                    StatusText.Text = name;
+                    return;
+                }
+                installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
+            }
             added = installed;
             await EndBackgroundRunAsync(installed);  // of the version before this one
             InstallPage.Reset();
@@ -481,7 +513,7 @@ public partial class MainWindow : Window
     private async Task LaunchAppAsync(ManagedApp app)
     {
         // Its window, open or closed to the background: the app that runs goes on.
-        if (AppBackground.Open(library.Paths, app))
+        if (!closingIds.Contains(app.Id) && AppBackground.Open(library.Paths, app))
         {
             PreferencesOf(app).LastUsed = DateTimeOffset.UtcNow;
             prefsStore.Save(prefs);
@@ -494,8 +526,35 @@ public partial class MainWindow : Window
             PreferencesOf(app).LastUsed = DateTimeOffset.UtcNow;
             prefsStore.Save(prefs);
             AppsPage.ClearCrashBanner();
+            lastLaunch = launch;
+            _ = BringForwardAsync(launch);
+            _ = SayClosedAsync(app, launch);
             _ = TrackLaunchCompletionAsync(app, launch);
         }, Strings.AppNotOpened(app.DisplayName));
+    }
+
+    private AppLaunch? lastLaunch;
+    private readonly HashSet<string> closingIds = new(StringComparer.Ordinal);  // no screen left, the engine is ending
+
+    /// <summary>For the user an app is closed once its last window is; its engine may take a moment more.</summary>
+    private async Task SayClosedAsync(ManagedApp app, AppLaunch launch)
+    {
+        await launch.Window.Closed;
+        if (launch.Completion.IsCompleted || !runningAppIds.Contains(app.Id)) return;
+        closingIds.Add(app.Id);
+        ShowBackgroundApps();
+        StatusText.Text = Strings.ClosedStatus(app.DisplayName);
+        await launch.Completion;
+        closingIds.Remove(app.Id);
+    }
+
+    /// <summary>The app that was opened last also gets the keyboard; one opened before it comes up without it. An open
+    /// dialog of this window goes first.</summary>
+    private async Task BringForwardAsync(AppLaunch launch)
+    {
+        var window = await launch.Window.Ready;
+        if (OwnedWindows.Count > 0) return;
+        await AppWindow.BringForwardAsync(window, takeKeyboard: ReferenceEquals(launch, lastLaunch));
     }
 
     private async Task TrackLaunchCompletionAsync(ManagedApp app, AppLaunch launch)
@@ -551,7 +610,7 @@ public partial class MainWindow : Window
     {
         LookForBackgroundApps();
         var hidden = hiddenIds.Contains(app.Id);
-        if (!hidden && Runs(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenText); return; }
+        if (!hidden && IsOpen(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenText); return; }
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
             Strings.RemoveTitle(app.DisplayName),
@@ -579,6 +638,8 @@ public partial class MainWindow : Window
     private async Task ClearAppDataAsync(ManagedApp app)
     {
         LookForBackgroundApps();
+        // Deleting under an open app would break it, and it would write part of its data again.
+        if (!hiddenIds.Contains(app.Id) && IsOpen(app.Id)) { AppMessageDialog.ShowError(this, Strings.AppIsOpen(app.DisplayName), Strings.AppIsOpenClearText); return; }
         var confirmed = AppMessageDialog.ConfirmDestructive(
             this,
             Strings.ClearTitle(app.DisplayName),
@@ -595,6 +656,16 @@ public partial class MainWindow : Window
             StatusText.Text = clean ? Strings.Cleared(app.DisplayName) : Strings.ClearedPartly(app.DisplayName);
         }, Strings.ClearFailed);
     }
+
+    /// <summary>As on a phone: no question, and an open app stays open.</summary>
+    private Task ClearCacheAsync(ManagedApp app) => WorkAsync(async () =>
+    {
+        staleSizes.Add(app.Id);
+        var (bytes, all) = await Task.Run(() => AppFiles.ClearCache(library.Paths, app));
+        DetailsPage.RefreshDataUsage();
+        var size = FormatHelper.FormatBytes(bytes);
+        StatusText.Text = all ? Strings.CacheCleared(app.DisplayName, size) : Strings.CacheClearedPartly(app.DisplayName, size);
+    }, Strings.CacheNotCleared);
 
     // The window mode is saved without disabling the page, so keyboard focus stays on the choice.
     private async Task SetWindowModeAsync(ManagedApp app, AppWindowMode mode)
@@ -844,6 +915,7 @@ public partial class MainWindow : Window
         FirstRunOverlay.ShowLanguage();
         AppsPage.ShowLanguage();
         InstallPage.ShowLanguage();
+        SitePage.ShowLanguage();
         StorePage.ShowStatus(null);
         StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
         if (!updateBusy) ShowUpdateOffer(updateOffer);
@@ -933,6 +1005,8 @@ public partial class MainWindow : Window
         if (busy || FirstRunOverlay.Visibility == Visibility.Visible) return;
         // Esc closes an open list first.
         if (e.Key == Key.Escape && Keyboard.FocusedElement is System.Windows.Controls.ComboBoxItem or System.Windows.Controls.ComboBox { IsDropDownOpen: true }) return;
+
+        if (SitePage.IsVisible && SitePage.TakesKey(e)) return;
 
         // After a shortcut the focus is on the item of the page it opened: a screen reader says which one.
         var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
@@ -1368,16 +1442,17 @@ public partial class MainWindow : Window
         png.Save(output);
     }
 
-    private void Capture(string path)
+    private void Capture(string path, Window? other = null)
     {
-        UpdateLayout();
-        var surface = (FrameworkElement)Content;
+        var window = other ?? this;
+        window.UpdateLayout();
+        var surface = (FrameworkElement)window.Content;
         // Render at the Window root so WPF applies the inherited RTL transform
         // once. Rendering its content directly mirrors all text in the bitmap.
-        var pixelWidth = Math.Max(1, (int)ActualWidth);
-        var pixelHeight = Math.Max(1, (int)ActualHeight);
+        var pixelWidth = Math.Max(1, (int)window.ActualWidth);
+        var pixelHeight = Math.Max(1, (int)window.ActualHeight);
         var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(this);
+        bitmap.Render(window);
         var cropWidth = Math.Clamp((int)surface.ActualWidth, 1, bitmap.PixelWidth);
         var cropHeight = Math.Clamp((int)surface.ActualHeight, 1, bitmap.PixelHeight);
         var png = new PngBitmapEncoder();

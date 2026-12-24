@@ -25,11 +25,24 @@ int main(int argc, char** argv) {
     expect(name("123456789") == "12345678\u2026" && name("12345678") == "12345678", "length in characters");
     expect(notification_text(std::string(1000, '\n'), 10, TextKind::Lines).empty(), "nothing but lines");
 
-    const std::string toast = toast_xml(7, "<b>&\"'", "</text><image src=\"http://x\"/>", false);
+    const std::string toast = toast_xml(7, "<b>&\"'", "</text><image src=\"http://x\"/>", {});
     expect(toast == "<toast launch=\"n7\"><visual><binding template=\"ToastGeneric\"><text>&lt;b&gt;&amp;&quot;&apos;</text>"
                     "<text>&lt;/text&gt;&lt;image src=&quot;http://x&quot;/&gt;</text><text placement=\"attribution\">AndroDos</text></binding></visual>"
                     "<audio silent=\"true\"/></toast>", "the toast's XML");
-    expect(toast_xml(1, "a", "", true).find("audio") == std::string::npos && toast_xml(1, "a", "", true).find("<text></text>") == std::string::npos, "a toast with sound");
+    const std::string loud = toast_xml(1, "a", "", {.sound = true, .stay = ToastStay::Popup, .buttons = {}, .open = "Open"});
+    expect(loud.find("audio") == std::string::npos && loud.find("<text></text>") == std::string::npos && loud.find("action") == std::string::npos &&
+               loud.find("scenario") == std::string::npos, "a toast with sound");
+    const std::string alarm = toast_xml(12, "a", "", {.sound = false, .stay = ToastStay::Alarm, .buttons = {"Snooze", "\"/><x a=\""}, .open = "Open"});
+    expect(alarm.rfind("<toast launch=\"n12\" scenario=\"alarm\"><visual>", 0) == 0 &&
+               alarm.find("<actions><action activationType=\"foreground\" content=\"Snooze\" arguments=\"b0\"/>"
+                          "<action activationType=\"foreground\" content=\"&quot;/&gt;&lt;x a=&quot;\" arguments=\"b1\"/></actions>"
+                          "<audio silent=\"true\"/></toast>") != std::string::npos, "an alarm's buttons");
+    const std::string call = toast_xml(12, "a", "", {.sound = false, .stay = ToastStay::Reminder, .buttons = {}, .open = "Open"});
+    expect(call.find(" scenario=\"reminder\">") != std::string::npos &&
+               call.find("<actions><action activationType=\"foreground\" content=\"Open\" arguments=\"n12\"/></actions>") != std::string::npos,
+           "one that stays has a button");
+    expect(toast_button("b0") == 0 && toast_button("b2") == 2 && toast_button("n12") == -1 && toast_button("") == -1 && toast_button("b10") == -1 &&
+               toast_button("bx") == -1, "which button");
 
     std::string pixels;
     for (int y = 0; y < 200; ++y)

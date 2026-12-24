@@ -2,16 +2,25 @@
 package com.androdos.appsfixture;
 
 import android.app.GameManager;
+import android.app.StatusBarManager;
+import android.app.slice.SliceManager;
 import android.app.usage.StorageStats;
 import android.app.usage.StorageStatsManager;
 import android.app.usage.UsageStatsManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.CrossProfileApps;
+import android.graphics.drawable.Icon;
+import android.hardware.ConsumerIrManager;
 import android.hardware.usb.UsbManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.TrafficStats;
 import android.os.storage.StorageManager;
+import android.service.quicksettings.TileService;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Small system services that big apps ask at their start (Gmail, YouTube): each answers, none throws. */
 final class Services {
@@ -56,6 +65,7 @@ final class Services {
                 || context.getSystemService(android.app.GrammaticalInflectionManager.class) == null) {
             wrong.append("missing; ");
         }
+        wrong.append(withoutPanel(context));
         // The answers about the network agree with each other, connected or not.
         ConnectivityManager network = context.getSystemService(ConnectivityManager.class);
         Network active = network.getActiveNetwork();
@@ -71,5 +81,35 @@ final class Services {
             wrong.append("cores ").append(cores).append(" of ").append(count).append("; ");
         }
         return wrong.length() == 0 ? null : wrong.toString();
+    }
+
+    /** A tile of the quick settings, as a player keeps one up to date (Metrolist); an infrared remote; slices. */
+    private static String withoutPanel(Context context) throws Exception {
+        StringBuilder wrong = new StringBuilder();
+        ComponentName tile = new ComponentName(context, "com.androdos.appsfixture.NoTile");
+        TileService.requestListeningState(context, tile);
+        final int[] answer = {-1};
+        final CountDownLatch told = new CountDownLatch(1);
+        context.getSystemService(StatusBarManager.class).requestAddTileService(tile, "tile",
+                Icon.createWithResource(context, android.R.drawable.ic_media_play), Runnable::run, result -> {
+                    answer[0] = result;
+                    told.countDown();
+                });
+        if (!told.await(5, TimeUnit.SECONDS) || answer[0] != StatusBarManager.TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE) {
+            wrong.append("tile ").append(answer[0]).append("; ");
+        }
+        try {
+            TileService.requestListeningState(context, new ComponentName("com.example.other", "Tile"));
+            wrong.append("another app's tile; ");
+        } catch (SecurityException expected) {
+            // as Android answers
+        }
+        if (context.getSystemService(ConsumerIrManager.class).hasIrEmitter()) {
+            wrong.append("infrared; ");
+        }
+        if (!context.getSystemService(SliceManager.class).getPinnedSlices().isEmpty()) {
+            wrong.append("slices; ");
+        }
+        return wrong.toString();
     }
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window fixture with a surface of its own, as games have
+     (art/framework/WINDOW-HOST.md "A window's new size"): it keeps its activity
+     through a change of size and draws for the new size late, on purpose. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.windowsurface">
+  <application android:label="AndroDos resize fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.windowfixture.SurfaceActivity" android:exported="true"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

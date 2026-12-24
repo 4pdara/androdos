@@ -57,6 +57,8 @@ struct AndroDosGpuBridge{AndroDosGpuWindow* (*create)(HWND);int (*present)(Andro
     void (*set_stage_sink)(AndroDosStageSink);
     // A6 shared frames: present layers composited by the presenter on a white
     // canvas of the given size (shared frames are retained, pixels copied);
+    // a canvas of another size than the window's client area is fitted into
+    // it, one scale for both directions, black beside it;
     // read a shared frame's pixels (any thread; 0 if it cannot be read);
     // release a reference; and read the swap chain back at each present
     // while asked to (readWindow's check of what the GPU drew).
@@ -66,7 +68,10 @@ struct AndroDosGpuBridge{AndroDosGpuWindow* (*create)(HWND);int (*present)(Andro
     void (*want_readback)(AndroDosGpuWindow*,int on);
     // A6: the GPU path's own report (shader time, shader cache, frame paths),
     // printed with ANDRODOS_FRAME_STATS.
-    void (*report)();};
+    void (*report)();
+    // Window thread: waits until the presenter did what is queued so far, at
+    // most the given milliseconds (0: it did not).
+    int (*wait_presented)(AndroDosGpuWindow*,int milliseconds);};
 void AndroDosSetGpuBridge(const AndroDosGpuBridge*);
 // A5 milestone 2: the compositor side of HWUI's ANativeWindow (the resource
 // module's hwui_window.cpp), handed to the resource module. A reference names
@@ -117,6 +122,9 @@ struct AndroDosNativeWindowBridge{
     // What a camera asks about a queue: its format, a number of its own, and
     // whether its frames go to a window (0), a SurfaceTexture (1) or a reader (2).
     int (*facts)(void*,int* format,int* kind,uint64_t* id);
+    // A number of the Surface object a reference was taken from (0: from a
+    // queue alone). Android's ANativeWindow is that object.
+    uint64_t (*surface_id)(void*);
 };
 const AndroDosNativeWindowBridge* AndroDosNativeWindowBridgeGet();
 // Set once the resource module registered HWUI's HardwareRenderer natives

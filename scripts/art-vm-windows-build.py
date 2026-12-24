@@ -300,7 +300,7 @@ def main():
                 save()
         probe_command = ['x86_64-w64-mingw32-g++', '-std=c++20', '-O2', '-static', '-pthread',
                          '-D_WIN32_WINNT=0x0A00', '-DNOMINMAX', '-Werror', '-Wall', '-Wextra',
-                         '-Xlinker', '--stack', '-Xlinker', '1048576,4096',
+                         '-Xlinker', '--stack', '-Xlinker', '8388608,4096',  # the engine's size (engine/CMakeLists.txt)
                          str(REPO / 'art/windows/vm/thread_platform.cpp'),
                          str(REPO / 'art/windows/vm/wait_platform.cpp'),
                          str(REPO / 'art/windows/vm/thread_probe.cpp'),

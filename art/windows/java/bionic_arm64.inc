@@ -122,14 +122,13 @@ void arm64_sigreturn(adr_arm64::State& s) {
     t_sigmask=uc.sigmask&~(sigbit(9)|sigbit(19));
 }
 void arm64_deliver_pending(adr_arm64::State& s) {
-    const uint64_t ready=t_pending&~t_sigmask;if(!ready)return;
-    const int64_t sig=__builtin_ctzll(ready)+1;t_pending&=~sigbit(sig);
+    if(!signal_waiting())return;
+    const int64_t sig=__builtin_ctzll(t_pending&~t_sigmask)+1;t_pending&=~sigbit(sig);
     const KernelSigaction a=action_of(sig);
-    if(a.handler==1 || (a.handler==0 && default_ignored(sig)))return arm64_deliver_pending(s);
     LinuxSiginfo si{};si.signo=static_cast<int32_t>(sig);si.code=t_pending_code[sig];si.u.kill.pid=t_pending_pid[sig];si.u.kill.uid=kAppUid;
     FaultSignal f;f.sig=static_cast<int>(sig);f.code=si.code;
     if(a.handler==0 || !arm64_enter_handler(s,sig,si,0,a))arm64_crash(s,f);
-    log_delivery(sig,si.code,"self, arm64");
+    log_delivery(sig,si.code,(t_from_other&sigbit(sig))?"from another thread, arm64":"self, arm64");
     // Others that are ready wait for the next system call: rt_sigreturn makes one.
 }
 // A SIGEV_SIGNAL timer (GHC's run-time system ticks with one): its signal is for the process, so any
@@ -271,11 +270,17 @@ void arm64_system_call(adr_arm64::State& s) {
     static const bool trace=[]{wchar_t v[4]{};return GetEnvironmentVariableW(L"ANDRODOS_BIONIC_TRACE",v,4)==1 && v[0]==L'1';}();
     const uint64_t number=s.x[8];
     if(number==139){arm64_sigreturn(s);arm64_deliver_pending(s);return;}
-    int64_t result;
+    const uint64_t first=s.x[0];int64_t result;
     if(number==220)result=arm64_clone(s);
     else {
         const int64_t nr=arm64_number(number);
-        try {result=nr<0?-kENOSYS:arm64_call(s,nr);}catch(...) {result=-kENOMEM;}
+        self_target();
+        try {InterruptibleScope scope;result=nr<0?-kENOSYS:arm64_call(s,nr);}
+        catch(const Interrupted&) {
+            // The svc again, after the handler: its frame gets this state.
+            if(!signal_waiting() || starts_again(nr)){s.pc-=4;s.x[0]=first;arm64_deliver_pending(s);return;}
+            result=-kEINTR;
+        } catch(...) {result=-kENOMEM;}
         if(nr<0)logf("ANDRODOS_BIONIC_UNIMPLEMENTED arm64 system call %llu",static_cast<unsigned long long>(number));
         if(trace)std::fprintf(stderr,"ANDRODOS_BIONIC_TRACE tid=%lu %s(0x%llx, 0x%llx, 0x%llx, 0x%llx) = %lld\n",GetCurrentThreadId(),syscall_name(nr),
             static_cast<unsigned long long>(s.x[0]),static_cast<unsigned long long>(s.x[1]),static_cast<unsigned long long>(s.x[2]),static_cast<unsigned long long>(s.x[3]),static_cast<long long>(result));

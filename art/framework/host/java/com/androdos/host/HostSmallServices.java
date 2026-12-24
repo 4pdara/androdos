@@ -2,8 +2,15 @@
 package com.androdos.host;
 
 import android.app.IGrammaticalInflectionManager;
+import android.app.StatusBarManager;
+import android.app.slice.ISliceManager;
+import android.app.slice.SliceSpec;
 import android.content.AttributionSource;
+import android.content.ComponentName;
 import android.content.pm.ICrossProfileApps;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Icon;
+import android.hardware.IConsumerIrService;
 import android.hardware.ISensorPrivacyManager;
 import android.hardware.SensorPrivacyManager;
 import android.hardware.usb.IUsbManager;
@@ -14,6 +21,7 @@ import android.content.pm.verify.domain.IDomainVerificationManager;
 import android.media.IMediaCommunicationService;
 import android.media.MediaParceledListSlice;
 import android.media.metrics.IMediaMetricsManager;
+import android.net.Uri;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,9 +29,12 @@ import android.os.DropBoxManager;
 import android.os.IBinder;
 import android.os.IDeviceIdentifiersPolicyService;
 import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
 import android.os.UserHandle;
 
 import com.android.internal.os.IDropBoxManagerService;
+import com.android.internal.statusbar.IAddTileResultCallback;
+import com.android.internal.statusbar.IStatusBarService;
 
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -51,10 +62,117 @@ final class HostSmallServices {
         HostServiceManager.register("device_identifiers", new DeviceIdentifiers().asBinder());
         HostServiceManager.register("media_communication", new MediaCommunication().asBinder());
         HostServiceManager.register("domain_verification", new DomainVerification().asBinder());
+        HostServiceManager.register("statusbar", new StatusBar().asBinder());
+        HostServiceManager.register("consumer_ir", new ConsumerIr().asBinder());
+        HostServiceManager.register("slice", new Slices().asBinder());
     }
 
     private static SecurityException denied(String permission) {
         return new SecurityException("Neither user " + Binder.getCallingUid() + " nor current process has " + permission + ".");
+    }
+
+    /**
+     * StatusBarManagerService while no system UI is connected to it: there is no panel to open or
+     * close and no quick settings, so a tile is never listening and one cannot be added. Apps with a
+     * tile ask from anywhere (TileService.requestListeningState at each change of their own state).
+     */
+    private static final class StatusBar extends IStatusBarService.Default {
+        private final Binder binder = new Binder("com.android.internal.statusbar.IStatusBarService");
+
+        StatusBar() {
+            binder.attachInterface(this, "com.android.internal.statusbar.IStatusBarService");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        private static void own(ComponentName component) {
+            if (!HostActivityLauncher.packageName().equals(component.getPackageName())) {
+                throw new SecurityException("Component " + component + " is not of the calling package");
+            }
+        }
+
+        @Override
+        public void requestTileServiceListeningState(ComponentName component, int user) {
+            own(component);
+        }
+
+        @Override
+        public void requestAddTile(ComponentName component, CharSequence label, Icon icon, int user, IAddTileResultCallback callback)
+                throws RemoteException {
+            own(component);
+            callback.onTileRequest(StatusBarManager.TILE_ADD_REQUEST_ERROR_NO_STATUS_BAR_SERVICE);
+        }
+
+        @Override
+        public int[] getDisableFlags(IBinder token, int user) {
+            throw denied("android.permission.STATUS_BAR");
+        }
+
+        @Override
+        public void disable(int what, IBinder token, String pkg) {
+            throw denied("android.permission.STATUS_BAR");
+        }
+
+        @Override
+        public void disable2(int what, IBinder token, String pkg) {
+            throw denied("android.permission.STATUS_BAR");
+        }
+    }
+
+    /** No infrared emitter; the service is there on every device. */
+    private static final class ConsumerIr extends IConsumerIrService.Default {
+        private final Binder binder = new Binder("android.hardware.IConsumerIrService");
+
+        ConsumerIr() {
+            binder.attachInterface(this, "android.hardware.IConsumerIrService");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        @Override
+        public void transmit(String packageName, int frequency, int[] pattern) {
+            throw new UnsupportedOperationException("IR emitter not available");
+        }
+
+        @Override
+        public int[] getCarrierFrequencies() {
+            throw new UnsupportedOperationException("IR emitter not available");
+        }
+    }
+
+    /** No launcher or assistant that shows slices: none is ever pinned, and only the app's own are open to it. */
+    private static final class Slices extends ISliceManager.Default {
+        private final Binder binder = new Binder("android.app.slice.ISliceManager");
+
+        Slices() {
+            binder.attachInterface(this, "android.app.slice.ISliceManager");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        @Override
+        public Uri[] getPinnedSlices(String pkg) {
+            return new Uri[0];
+        }
+
+        @Override
+        public SliceSpec[] getPinnedSpecs(Uri uri, String pkg) {
+            throw new IllegalStateException("Slice " + uri + " not pinned");
+        }
+
+        @Override
+        public int checkSlicePermission(Uri uri, String callingPackage, int pid, int uid, String[] autoGrantPermissions) {
+            return uid == android.os.Process.myUid() ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+        }
     }
 
     /** No grammatical gender is chosen for the system; an app's own choice lives in its configuration. */

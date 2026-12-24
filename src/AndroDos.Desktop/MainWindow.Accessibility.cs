@@ -34,7 +34,7 @@ public partial class MainWindow
     private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version"];
     private string pictureBase = "";
 
     private async Task RunAccessibilityAsync(string output)
@@ -60,12 +60,12 @@ public partial class MainWindow
         await SettleAsync();
         var found = AccessibilityAudit.Run(screen, window, root, isPage);
         var problems = found.Problems.ToList();
-        if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen}.png".Replace(' ', '-'));
+        if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen}.png".Replace(' ', '-'), window);
         foreach (var (name, apply) in new (string, Action)[] { ("dark", () => App.Theme.SetMode(Theme.Dark)), ("high contrast", () => App.Theme.ShowHighContrast(true)) })
         {
             apply();
             await SettleAsync();
-            if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen} in {name}.png".Replace(' ', '-'));
+            if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen} in {name}.png".Replace(' ', '-'), window);
             problems.AddRange(AccessibilityAudit.ContrastProblems(window, root).Select(x => name + ": " + x));
         }
         App.Theme.ShowHighContrast(false);
@@ -187,6 +187,19 @@ public partial class MainWindow
         ShowBackgroundApps();
         await ExpectFocusAsync("after an app in the background ended", x => Inside(x, AppsPage));
 
+        // The store has newer versions of two of them: said on the apps, beside "Store" and in an app's menu.
+        StoreApp Newer(ManagedApp app) => new(app.Identity.Package, app.DisplayName, Strings.SampleSummary, Strings.SampleDeveloper, StoreGroup.Tools, "Apache-2.0", "", "1.3", 13,
+            5_000_000, "/x.apk", new string('0', 64), app.Identity.Signers, 24, 35, true, "2026-12-01", null, null, []);
+        storeCatalog = new StoreCatalog(1, "", DateTimeOffset.UtcNow, [Newer(samples[2]), Newer(samples[3])]);
+        RefreshAll();
+        await AuditAsync("library with updates of apps", this, AppsPage);
+        await AuditAsync("sidebar with updates of apps", this, SidebarPanel, isPage: false);
+        await AuditMenuAsync("the menu of an app with an update", AccessibilityAudit.Within<Button>(AppsPage).First(x => x.Name == "AppMoreButton" && x.DataContext is AppCardItem card && card.App.Id == samples[2].Id));
+        if (System.Windows.Automation.AutomationProperties.GetName(NavStore) != Strings.NavStoreWithUpdates(2)) focusProblems.Add("the name of the store's button does not say how many updates there are");
+        storeCatalog = null;
+        RefreshAll();
+        if (StoreUpdatesBadge.IsVisible || System.Windows.Automation.AutomationProperties.GetName(NavStore) != Strings.NavStore) focusProblems.Add("the number of updates stays after the updates are gone");
+
         ShowDetailsPage(samples[0]);
         DetailsPage.BindKeepRunning(true, able: true);
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
@@ -226,13 +239,14 @@ public partial class MainWindow
         await AuditAsync("store, first visit", this, StorePage);
         var offered = Enumerable.Range(1, 70).Select(i => new StoreApp("org.example.store" + i, Strings.SampleAppNumber(i), Strings.SampleSummary, Strings.SampleDeveloper, StoreGroup.Tools, "Apache-2.0", "", "1." + i, i,
             5_000_000, "/x.apk", new string('0', 64), new string('a', 64), 24, 35, true, "2026-12-01", null, null, [])).ToList();
-        StorePage.Bind(new StoreCatalog(1, "", DateTimeOffset.UtcNow, offered), [samples[0] with { Identity = offered[1].Identity with { VersionCode = 1 } }], CompatList.Parse(
+        StorePage.Bind(new StoreCatalog(1, "", DateTimeOffset.UtcNow, offered), [samples[0] with { Identity = offered[1].Identity with { VersionCode = 1 } }, samples[1] with { Identity = offered[3].Identity with { VersionCode = 1 } }], CompatList.Parse(
             "{\"schema\":\"androdos-compat/1\",\"updated\":\"2026-12-21\",\"entries\":[" + string.Join(",", offered.Take(65).Select(x =>
             $"{{\"package\":\"{x.Package}\",\"versionCode\":{{\"min\":{x.VersionCode},\"max\":{x.VersionCode}}},\"signerSha256\":\"{x.Signer}\",\"status\":\"works\",\"source\":\"ci\",\"updated\":\"2026-12-21\"}}")) + "]}"));
         StorePage.ShowStatus(Strings.SampleStoreError);
         ShowDownload(Strings.SampleDownloading, 0.24, canCancel: true);
         StorePage.SetJob(offered[2].Package, Strings.SampleDownloadingShort);
         await AuditAsync("store", this, StorePage);
+        if (!StorePage.UpdateAllRendered) focusProblems.Add("the store does not offer to update all the apps");
         await AuditAsync("status bar", this, (UIElement)DownloadPanel.Parent, isPage: false);
         for (var part = 0.25; part <= 0.5; part += 0.01) ShowDownload(Strings.SampleDownloadingPart(UiFormat.Percent(part)), part, canCancel: true);
         await SettleAsync();
@@ -244,6 +258,29 @@ public partial class MainWindow
         Named<Button>(StorePage, "MoreButton").Focus();
         AccessibilityAudit.Press(Key.Enter);
         await ExpectFocusAsync("after more apps are shown", x => Inside(x, StorePage) && x is FrameworkElement { DataContext: StoreCard card } && card.Package != offered[0].Package);
+
+        // The sites after the results, whichever of them are offered now; no browser is opened.
+        StorePage.Sites = SiteRecord.All;
+        Named<TextBox>(StorePage, "SearchBox").Text = Strings.SampleNothing;
+        await Task.Delay(400);
+        await AuditAsync("store, nothing found", this, StorePage);
+        siteOpened = SiteRecord.All[0];
+        StorePage.SiteButton(siteOpened)!.Focus();
+        SitePage.Show(siteOpened);
+        ShowPage(SitePage);
+        await ExpectFocusAsync("a site in the store", x => Inside(x, SitePage));
+        await AuditAsync("a site in the store", this, SitePage);
+        SitePage.ShowFailure(() => Strings.SiteNoBrowser, () => Strings.SiteNoBrowserText, getBrowser: true);
+        await AuditAsync("a site without a browser", this, SitePage);
+        Named<Button>(SitePage, "ResultsButton").Focus();
+        AccessibilityAudit.Press(Key.Enter);
+        await ExpectFocusAsync("back from a site", x => x == StorePage.SiteButton(SiteRecord.All[0]));
+        StorePage.Sites = SiteRecord.Shown;
+        ShowInstallPage();
+        InstallPage.OriginOf = _ => SignerOrigin.OtherThanDeveloper;
+        InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", Strings.SampleApp, () => null, new SiteFile(SiteRecord.All[0].Name, SiteRecord.Readable(SiteRecord.All[0].Home)));
+        await AuditAsync("install, a file from a site", this, InstallPage);
+        InstallPage.Reset();
 
         ShowSettingsPage();
         await ExpectFocusAsync("settings", x => Inside(x, SettingsPage));
@@ -267,6 +304,9 @@ public partial class MainWindow
             () => new ReleaseNotesDialog(ReleaseHistory.AfterUpdate(ReleaseHistory.All, null, Product.VersionName, usedBefore: true)) { Owner = this }.ShowDialog());
         await AuditDialogAsync("an error", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.ShowError(this, Strings.UpdateNotInstalled, Strings.SampleUpdateError, "HTTP 503"),
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); }, starts: x => x is Button { IsDefault: true });
+        await AuditDialogAsync("a new version", Named<Button>(SettingsPage, "CheckUpdatesButton"),
+            () => UpdateWindow(new UpdateOffer("0.2.0-beta.999", "2026-12-24", string.Join("\n", ReleaseHistory.All[0].Changes.Select(x => "• " + x)), "AndroDos-Setup.exe", 200_000_000, new string('0', 64))).ShowDialog(),
+            starts: x => x is Button { IsCancel: true });
         await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, Strings.SampleInstallTitle, Strings.SampleInstallText, Strings.Install, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         SettingsPage.ShowUpdateStatus(Strings.UpdateChecking);
         await SettleAsync();

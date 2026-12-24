@@ -1,6 +1,47 @@
 --- a/Bitmap.cpp
 +++ b/Bitmap.cpp
-@@ -1254,60 +1254,54 @@
+@@ -17,6 +17,10 @@
+ #include "Gainmap.h"
+ #include "GraphicsJNI.h"
+ #include "HardwareBufferHelpers.h"
++#ifdef _WIN32  // buffer_bitmap.cpp: a hardware buffer is memory, and a bitmap over it its pixels
++sk_sp<android::Bitmap> AndroDosBitmapOfBuffer(JNIEnv*, jobject buffer, sk_sp<SkColorSpace>);
++jobject AndroDosJavaBufferOfBitmap(JNIEnv*, android::Bitmap&);
++#endif
+ #include "ScopedParcel.h"
+ #include "SkBitmap.h"
+ #include "SkBlendMode.h"
+@@ -1185,6 +1189,14 @@
+         return NULL;
+     }
+     return bitmap::createBitmap(env, bitmap.release(), getPremulBitmapCreateFlags(false));
++#elif defined(_WIN32)
++    sk_sp<Bitmap> bitmap = AndroDosBitmapOfBuffer(env, hardwareBuffer,
++                                                  GraphicsJNI::getNativeColorSpace(colorSpacePtr));
++    if (!bitmap.get()) {
++        ALOGW("failed to create hardware bitmap from hardware buffer");
++        return NULL;
++    }
++    return bitmap::createBitmap(env, bitmap.release(), getPremulBitmapCreateFlags(false));
+ #else
+     return NULL;
+ #endif
+@@ -1202,6 +1214,14 @@
+     Bitmap& bitmap = bitmapHandle->bitmap();
+     return uirenderer::HardwareBufferHelpers::AHardwareBuffer_toHardwareBuffer(
+             env, bitmap.hardwareBuffer());
++#elif defined(_WIN32)
++    LocalScopedBitmap bitmapHandle(bitmapPtr);
++    jobject buffer = AndroDosJavaBufferOfBitmap(env, bitmapHandle->bitmap());
++    if (!buffer && !env->ExceptionCheck()) {
++        jniThrowException(env, "java/lang/IllegalStateException",
++            "Hardware config is only supported config in Bitmap_getHardwareBuffer");
++    }
++    return buffer;
+ #else
+     return nullptr;
+ #endif
+@@ -1254,60 +1274,54 @@
  ///////////////////////////////////////////////////////////////////////////////
  
  static const JNINativeMethod gBitmapMethods[] = {

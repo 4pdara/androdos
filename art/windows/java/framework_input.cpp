@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -32,13 +33,15 @@
 
 uint64_t AndroDosQueueAddSource(jlong,HANDLE,void (*)(JNIEnv*,void*),void*);
 void AndroDosQueueRemoveSource(jlong,uint64_t);
+int64_t AndroDosUptimeNanos();
 
 namespace {
 using androdos::input::MotionEvent;
 JavaVM* vm=nullptr;
 jmethodID dispatch_input_event=nullptr,reference_get=nullptr,on_focus_event=nullptr,key_obtain=nullptr;jclass key_class=nullptr;jfieldID queue_ptr=nullptr;
 // A motion event, a key event, or a window focus change (the dispatcher's FocusEvent).
-struct KeyMessage{int32_t action=0,key_code=0,scan_code=0,meta=0,repeat=0,flags=0;int64_t down_time=0,event_time=0;};
+// typed: the character the key types with the Windows keyboard layout ('\n' Enter, '\b' Backspace), or 0.
+struct KeyMessage{int32_t action=0,key_code=0,scan_code=0,meta=0,repeat=0,flags=0;int64_t down_time=0,event_time=0;char16_t typed=0;};
 struct Message{uint32_t seq=0;std::unique_ptr<MotionEvent> motion;bool focus_event=false,has_focus=false;bool key_event=false;KeyMessage key;};
 struct Connection {
     std::string name;
@@ -62,6 +65,10 @@ struct Channel{uint32_t magic=kChannel;std::shared_ptr<Connection> connection;in
 struct Receiver{uint32_t magic=kReceiver;std::shared_ptr<Connection> connection;jobject receiver=nullptr;  // global ref to the WeakReference
    uint64_t finished=0;bool disposed=false;
     jlong queue=0;uint64_t source=0;
+    // Presses that type a character and that the app has not finished yet, by
+    // sequence number, and the Enter that pressed a number pad's "=" (its
+    // release is not the app's either). The receiver's thread only.
+    std::map<uint32_t,KeyMessage> typed{};int64_t taken_enter=-1;
     std::shared_ptr<std::atomic<bool>> alive=std::make_shared<std::atomic<bool>>(true);};
 template<typename T> T* as(jlong value,uint32_t magic) {
     auto* object=reinterpret_cast<T*>(static_cast<uintptr_t>(value));
@@ -134,6 +141,31 @@ Channel* channel_of(JNIEnv* env,jobject input_channel) {
     return as<Channel>(env->GetLongField(input_channel,field),kChannel);
 }
 
+// HostKeypad (WINDOW-HOST.md, "Keys on a number pad"): the button of the app's own
+// number pad for a key, as x<<32|y in the window, or -1; touched as by the user.
+jclass keypad_class=nullptr;jmethodID keypad_press=nullptr,keypad_enter=nullptr;
+bool touch_keypad(JNIEnv* env,const std::shared_ptr<Connection>& connection,const KeyMessage& key) {
+    if(!keypad_class || env->ExceptionCheck())return false;
+    const jlong at=key.typed=='\n'?env->CallStaticLongMethod(keypad_class,keypad_enter)
+        :env->CallStaticLongMethod(keypad_class,keypad_press,static_cast<jint>(key.typed),static_cast<jint>(key.key_code));
+    if(env->ExceptionCheck()){env->ExceptionClear();return false;}
+    if(at<0)return false;
+    using namespace androdos::input;
+    const int64_t now=AndroDosUptimeNanos();const float x=static_cast<float>(at>>32),y=static_cast<float>(at&0xffffffff);
+    Message down,up;
+    down.motion=make_pointer_event(1,kSourceTouchscreen,kActionDown,0,0,kToolTypeFinger,now,now,x,y,1.f);
+    up.motion=make_pointer_event(1,kSourceTouchscreen,kActionUp,0,0,kToolTypeFinger,now,now,x,y,0.f);
+    if(!down.motion || !up.motion)return false;
+    {std::lock_guard<std::mutex> hold(connection->lock);
+     // Before the keys that already wait: typed quickly, "5" and Enter are still "5" and "=".
+     down.seq=connection->next_seq++;up.seq=connection->next_seq++;connection->sent+=2;
+     connection->to_client.push_front(std::move(up));connection->to_client.push_front(std::move(down));}
+    SetEvent(connection->client_event);
+    // Never which key: it can be a digit of a PIN.
+    std::fputs("ANDRODOS_KEYPAD=touched\n",stderr);std::fflush(stderr);
+    return true;
+}
+
 // The receiver's MessageQueue source: dispatch every queued event to the
 // original InputEventReceiver on its Looper thread.
 void receiver_ready(JNIEnv* env,void* context) {
@@ -153,6 +185,17 @@ void receiver_ready(JNIEnv* env,void* context) {
             if(target){env->CallVoidMethod(target,on_focus_event,message.has_focus?JNI_TRUE:JNI_FALSE);env->DeleteLocalRef(target);}
             if(env->ExceptionCheck())return;
             continue;
+        }
+        if(message.key_event && message.key.typed) {
+            const auto& key=message.key;
+            // Enter on a number pad: decided before the app gets it (HostKeypad.enter).
+            const bool enter=key.typed=='\n';
+            if(enter && key.action==0 && key.repeat==0)receiver->taken_enter=target && touch_keypad(env,connection,key)?key.down_time:-1;
+            if(enter && receiver->taken_enter==key.down_time) {
+                if(target)env->DeleteLocalRef(target);
+                std::lock_guard<std::mutex> hold(connection->lock);++connection->finished;++connection->handled;continue;
+            }
+            if(!enter && target && key.action==0 && key.repeat==0)receiver->typed[message.seq]=key;
         }
         // KeyEvents from the virtual keyboard device (-1), source KEYBOARD.
         const bool move=message.motion && (message.motion->action==androdos::input::kActionMove || message.motion->action==androdos::input::kActionHoverMove);
@@ -199,12 +242,17 @@ void receiver_dispose(JNIEnv* env,jclass,jlong value) {
     receiver->connection->open[1].fetch_sub(1);
     receiver->alive->store(false);receiver->disposed=true;receiver->magic=0;delete receiver;
 }
-void receiver_finish(JNIEnv* env,jclass,jlong value,jint,jboolean handled) {
+void receiver_finish(JNIEnv* env,jclass,jlong value,jint seq,jboolean handled) {
     auto* receiver=as<Receiver>(value,kReceiver);
     if(!receiver){throw_new(env,"java/lang/IllegalStateException","InputEventReceiver is disposed");return;}
     ++receiver->finished;
-    std::lock_guard<std::mutex> hold(receiver->connection->lock);
-    ++receiver->connection->finished;if(handled)++receiver->connection->handled;
+    const auto connection=receiver->connection;KeyMessage key;
+    if(const auto pressed=receiver->typed.find(static_cast<uint32_t>(seq));pressed!=receiver->typed.end()) {
+        key=pressed->second;receiver->typed.erase(pressed);
+    }
+    {std::lock_guard<std::mutex> hold(connection->lock);
+     ++connection->finished;if(handled)++connection->handled;}
+    if(!handled && key.typed)touch_keypad(env,connection,key);
 }
 jboolean receiver_probably_has_input(JNIEnv*,jclass,jlong value) {
     auto* receiver=as<Receiver>(value,kReceiver);if(!receiver)return JNI_FALSE;
@@ -297,13 +345,13 @@ bool AndroDosInputSendMouse(AndroDosInputTarget* target,int32_t action,int32_t b
     std::lock_guard<std::mutex> hold(target->connection->lock);
     return queue_motion(*target->connection,std::move(event));
 }
-// Queues a key event (KEYBOARD source, virtual keyboard device).
+// Queues a key event (KEYBOARD source, virtual keyboard device). typed: KeyMessage.
 bool AndroDosInputSendKey(AndroDosInputTarget* target,int32_t action,int32_t key_code,int32_t scan_code,int32_t meta,int32_t repeat,
-        int32_t flags,int64_t down_time,int64_t event_time) {
+        int32_t flags,int64_t down_time,int64_t event_time,char16_t typed) {
     if(!target || !target->connection->connected())return false;
     std::lock_guard<std::mutex> hold(target->connection->lock);
     Message message;message.seq=target->connection->next_seq++;message.key_event=true;
-    message.key=KeyMessage{action,key_code,scan_code,meta,repeat,flags,down_time,event_time};
+    message.key=KeyMessage{action,key_code,scan_code,meta,repeat,flags,down_time,event_time,typed};
     target->connection->to_client.push_back(std::move(message));++target->connection->sent;
     return SetEvent(target->connection->client_event)!=FALSE;
 }
@@ -320,6 +368,14 @@ void AndroDosInputCounts(AndroDosInputTarget* target,uint64_t counts[3]) {
     counts[0]=counts[1]=counts[2]=0;if(!target)return;
     std::lock_guard<std::mutex> hold(target->connection->lock);
     counts[0]=target->connection->sent;counts[1]=target->connection->finished;counts[2]=target->connection->handled;
+}
+
+// HostKeypad, once the host's classes are there (AndroDosRegisterHostCompositor).
+bool AndroDosInputSetKeypad(JNIEnv* env) {
+    auto keypad=env->FindClass("com/androdos/host/HostKeypad");if(!keypad)return false;
+    keypad_press=env->GetStaticMethodID(keypad,"press","(II)J");if(!keypad_press)return false;
+    keypad_enter=env->GetStaticMethodID(keypad,"enter","()J");if(!keypad_enter)return false;
+    keypad_class=static_cast<jclass>(env->NewGlobalRef(keypad));env->DeleteLocalRef(keypad);return keypad_class!=nullptr;
 }
 
 bool AndroDosRegisterFrameworkInput(JNIEnv* env) {

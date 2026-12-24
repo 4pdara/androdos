@@ -5,9 +5,13 @@
 package com.androdos.host;
 
 import android.app.ActivityThread;
+import android.compat.Compatibility;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.os.Binder;
+import android.os.IBinder;
 import com.android.internal.compat.AndroidBuildClassifier;
+import com.android.internal.compat.IPlatformCompat;
 import com.android.server.compat.config.Change;
 import com.android.server.compat.config.Config;
 import com.android.server.compat.config.XmlParser;
@@ -51,6 +55,14 @@ import org.xmlpull.v1.XmlSerializer;
  * {@code /data/misc/appcompat} file.
  */
 final class HostPlatformCompat {
+    static final String SERVICE = "platform_compat";
+    /**
+     * calendar-provider-compat-config.xml of a device (CalendarProvider2's one
+     * change, {@code @Disabled}): its jar has no such file, and an unknown
+     * change is an enabled one, with which the provider refuses the columns
+     * with expressions that calendar apps ask for.
+     */
+    private static final String CALENDAR = "<config><compat-change disabled=\"true\" id=\"143231523\" name=\"ENFORCE_STRICT_QUERY_BUILDER\"/></config>";
     private static final String SUFFIX = "_compat_config.xml";
     private static final Comparator<ZipEntry> BY_NAME = new Comparator<ZipEntry>() {
         @Override
@@ -71,6 +83,39 @@ final class HostPlatformCompat {
     }
 
     private HostPlatformCompat() {}
+
+    /**
+     * {@code IPlatformCompat} for code that asks about its caller by UID or
+     * package ({@code CompatChanges}): the providers and services in this
+     * process are called by its app, whose list this is.
+     */
+    static final class Service extends IPlatformCompat.Default {
+        private final Binder binder = new Binder("com.android.internal.compat.IPlatformCompat");
+
+        Service() {
+            binder.attachInterface(this, "com.android.internal.compat.IPlatformCompat");
+        }
+
+        @Override
+        public IBinder asBinder() {
+            return binder;
+        }
+
+        @Override
+        public boolean isChangeEnabled(long change, ApplicationInfo app) {
+            return Compatibility.isChangeEnabled(change);
+        }
+
+        @Override
+        public boolean isChangeEnabledByPackageName(long change, String packageName, int userId) {
+            return Compatibility.isChangeEnabled(change);
+        }
+
+        @Override
+        public boolean isChangeEnabledByUid(long change, int uid) {
+            return Compatibility.isChangeEnabled(change);
+        }
+    }
 
     static Changes forApplication(ApplicationInfo app) {
         try {
@@ -107,6 +152,9 @@ final class HostPlatformCompat {
                     }
                     files++;
                 }
+            }
+            for (Change change : XmlParser.read(new ByteArrayInputStream(CALENDAR.getBytes(StandardCharsets.UTF_8))).getCompatChange()) {
+                addChange.invoke(config, fromConfig.newInstance(change));
             }
             if (changes == 0) {
                 throw new IllegalStateException("no compat changes in " + HostSystemApps.FRAMEWORK);

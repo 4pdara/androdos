@@ -189,7 +189,14 @@
           <StackPanel>
             <TextBlock x:Name="UpdatesTitle" Style="{StaticResource TitleSectionTextStyle}" />
             <TextBlock x:Name="UpdatesText" TextWrapping="Wrap" Margin="0,6,0,0" />
-            <TextBlock Text="{l:Text StoreUpdatesText}" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+            <TextBlock Text="{l:Text StoreUpdatesText}" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+            <Button x:Name="UpdateAllButton"
+                    Content="{l:Text UpdateAll}"
+                    Style="{StaticResource PrimarySmallButtonStyle}"
+                    HorizontalAlignment="Left"
+                    Margin="0,12,0,0"
+                    Click="UpdateAll_Click"
+                    AutomationProperties.AutomationId="StoreUpdateAll" />
           </StackPanel>
         </Border>
 
@@ -257,7 +264,7 @@
                       <TextBlock Text="{Binding Version}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
                       <TextBlock Text=" • " Style="{StaticResource CaptionTextStyle}" />
                       <TextBlock Text="{Binding Size}" Style="{StaticResource CaptionTextStyle}" FlowDirection="LeftToRight" />
-                      <TextBlock Text=" • F-Droid" Style="{StaticResource CaptionTextStyle}" />
+                      <TextBlock Text="{Binding SourceText}" Style="{StaticResource CaptionTextStyle}" />
                     </WrapPanel>
                   </StackPanel>
                   <Button Grid.Row="2" Content="{Binding ActionText}" IsEnabled="{Binding IsIdle}" Style="{StaticResource PrimarySmallButtonStyle}" HorizontalAlignment="Left"
@@ -268,6 +275,16 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <Button x:Name="MoreButton" Content="{l:Text ShowMore}" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" Margin="0,16,0,0" Click="More_Click" />
+        <!-- The same words on a site of its own (SiteStoreView): one row, only with the sites that are offered -->
+        <Border x:Name="SitesRow" Margin="0,18,0,0" Visibility="Collapsed">
+          <StackPanel>
+            <WrapPanel>
+              <TextBlock x:Name="SitesText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,8" />
+              <WrapPanel x:Name="SiteButtons" VerticalAlignment="Center" />
+            </WrapPanel>
+            <TextBlock x:Name="SitesNote" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
       </StackPanel>
 
     </StackPanel>

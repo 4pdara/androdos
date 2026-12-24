@@ -61,6 +61,7 @@ UiLanguages.Use(UiLanguage.Hebrew);
 LanguageTests.Add(Test);
 var temporary = Path.Combine(Path.GetTempPath(), "AndroDos-tests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temporary);
+SiteStoreTests.Add(Test, temporary);
 // F-Droid's own signed entry.jar of 20 December 2026 (f-droid.org/repo/entry.jar), as served.
 var fdroidEntry = Convert.FromBase64String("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");
 Test("store: F-Droid's signed entry verifies with the pinned key only, and any change is refused", async () =>
@@ -187,7 +188,27 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     Directory.CreateDirectory(Path.GetDirectoryName(picture)!);
     File.WriteAllBytes(picture, [1]);
     Assert(service.KeptIcon(pictured, app.Identity) == picture && service.KeptIcon(pictured, app.Identity with { Signers = new string('b', 64) }) is null, "the kept icon");
+    // Two sources: each app once, and the key of the installed app decides which source updates it.
+    var developer = new string('e', 64);
+    var theirs = app with { Source = "izzy", Signer = developer, VersionCode = 9 };
+    StoreApp Shown1(IReadOnlyList<ManagedApp> own, params StoreApp[] all) => StoreService.OnePerApp(all, own, null).Single();
+    Assert(Shown1([], theirs, app).Source == "fdroid" && Shown1([Owned(4, developer)], app, theirs) is { Source: "izzy", VersionCode: 9 } && Shown1([Owned(4, app.Signer)], app, theirs).Source == "fdroid", "one listing for each package");
+    Assert(Shown1([], app, app with { Source = "izzy", VersionCode = 6 }) is { Source: "izzy", VersionCode: 6 } && Shown1([], app with { Translated = true }, theirs).Source == "izzy", "the same key: the newer version; else the one that is not translated");
+    // The same app under another package name; another app of the same name stays.
+    var code = app with { SourceCode = "https://example.org/Notes" };
+    var twin = code with { Source = "izzy", Package = "org.example.notes.fdroid", SourceCode = "https://example.org/notes.git" };
+    Assert(StoreService.OnePerApp([code, twin], [], null).Single() == code && StoreService.OnePerApp([code, twin with { SourceCode = "https://example.org/other" }], [], null).Count == 2, "twins");
+    Assert(StoreService.Updates(pictured with { Apps = [app, theirs] }, [Owned(4, developer)]).Single().Offered.Source == "izzy", "the update of the same key");
+    // One source that does not answer leaves the other's apps, and says so.
+    var both = new StoreService(new AppPaths(Path.Combine(temporary, "store-two")), (url, _) => url.StartsWith("https://apt.izzysoft.de/") ? throw new HttpRequestException("no", null, System.Net.HttpStatusCode.NotFound)
+        : throw new InvalidOperationException(url));
+    Directory.CreateDirectory(both.Folder);
+    File.WriteAllText(Path.Combine(both.Folder, "catalog.json"), System.Text.Json.JsonSerializer.Serialize(new StoreCatalog(1, "x", DateTimeOffset.UtcNow, [app])));
+    Assert(both.Load() is { Missing: [{ Id: "izzy" }], Apps.Count: 1 }, "a list of one source");
+    Assert(await both.RefreshAsync(DateTimeOffset.UtcNow) is { Failed: [{ Source.Id: "izzy" }], Missing.Count: 1, Apps.Count: 1 }, "one source did not answer");
     Assert(StoreService.Updates(service.Load(), [Owned(4, app.Signer), Owned(5, app.Signer), Owned(4, new string('c', 64))]).Single().Installed.Identity.VersionCode == 4, "updates only for the same signer");
+    var forArm = pictured with { Apps = [app with { Translated = true }] };
+    Assert(StoreService.Updates(forArm, [Owned(4, app.Signer)]).Count == 1 && StoreService.Updates(forArm, [Owned(4, app.Signer)], translates: false).Count == 0, "no update that the engine cannot run");
 });
 Test("microG: off by default, pinned files only, passed to an engine that knows its rules", async () =>
 {
@@ -441,6 +462,22 @@ Test("an update is downloaded, checked against the manifest and refused when cha
         Assert(await updates.CheckAsync("0.2.0") is null, "a release is newer than its beta 99");
         var offer = await updates.CheckAsync("0.2.0-beta.5") ?? throw new Exception("no offer");
         Assert(agents.All(x => x == "User-Agent: AndroDos/" + Product.VersionName), string.Join(";", agents));
+        // The offer is kept as it was signed, for the next starts; a changed one is not believed.
+        var kept = Path.Combine(folder, "offer.json");
+        Assert(updates.Last("0.2.0-beta.5") == offer && updates.Last("0.2.0-beta.99") is null, "the offer of the last check");
+        updates.RemoveInstalled("0.2.0-beta.5");
+        Assert(File.Exists(kept), "an offer that is still newer stays");
+        var signed = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(kept))!;
+        var bytes = Convert.FromBase64String((string)signed["signature"]!);
+        bytes[7] ^= 1;
+        signed["signature"] = Convert.ToBase64String(bytes);
+        File.WriteAllText(kept, signed.ToJsonString());
+        Assert(updates.Last("0.2.0-beta.5") is null, "a changed kept offer was believed");
+        updates.RemoveInstalled("0.2.0-beta.5");
+        Assert(!File.Exists(kept), "an offer nobody can use is removed");
+        var noon = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        Assert(UpdateNotice.Due("2", null, null, noon) && UpdateNotice.Due("2", "1", noon, noon) && !UpdateNotice.Due("2", "2", noon, noon.AddDays(2))
+            && UpdateNotice.Due("2", "2", noon, noon.AddDays(3)) && UpdateNotice.Due("2", "2", noon, noon.AddDays(-1)), "when the update window comes");
         served[5000] ^= 1;
         await Reject(() => updates.DownloadAsync(offer));
         Assert(Directory.GetFiles(folder).Length == 0, "a changed download was kept");
@@ -683,6 +720,30 @@ Test("changed key update blocked and original retained", async () =>
     await Reject(async () => { await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos); });
     Assert(library.Apps.Single().Sha256 == app.Sha256 && library.Apps.Single().Engine == EngineKind.AndroDos);
 });
+Test("an app that is installed is not installed again; another build of the same version only when asked", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "again"));
+    var fake = new FakeVerifier(Facts());
+    using var library = Library(paths, fake);
+    var file = Fixture(temporary);
+    var app = await library.ImportAsync(file, EngineKind.AndroDos, "One", replaceSame: false);
+    async Task<AlreadyInstalledException?> Again(string source, bool replace = false)
+    {
+        try { await library.ImportAsync(source, EngineKind.AndroDos, "Two", replaceSame: replace); return null; }
+        catch (AlreadyInstalledException e) { return e; }
+    }
+    Assert(await Again(file) is { SameFile: true } same && same.App.Id == app.Id && library.Apps.Single() == app);
+    var other = Path.Combine(temporary, "other-build.apk");
+    File.Copy(file, other, true);
+    File.AppendAllText(other, "another build");
+    Assert(await Again(other) is { SameFile: false } && library.Apps.Single() == app && Directory.GetFiles(Path.GetDirectoryName(paths.Apk(app.Sha256))!).Length == 1);
+    Assert(await Again(other, true) is null && library.Apps.Single() is { DisplayName: "Two" } now && now.Id == app.Id && now.Sha256 != app.Sha256);
+    // Another version is an update, and a stored file that is gone is put back.
+    fake.Verification = Facts(version: 2);
+    Assert(await Again(file) is null && library.Apps.Single().Identity.VersionCode == 2);
+    File.Delete(paths.Apk(library.Apps.Single().Sha256));
+    Assert(await Again(file) is null && File.Exists(paths.Apk(library.Apps.Single().Sha256)));
+});
 Test("modified stored APK is blocked before launch", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "tamper"));
@@ -802,6 +863,14 @@ Test("problem report has app identity, crash exit and redacted logs but no APK",
     Assert(all.Contains("FATAL EXCEPTION") && all.Contains("<AndroDos>"));
     Assert(!all.Contains(paths.Root, StringComparison.OrdinalIgnoreCase) && !all.Contains(paths.Root.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
     Assert(!all.Contains(app.DisplayName));
+    // Opened again while it still ran and did not answer: the log of the run that was going on tells what it did.
+    File.WriteAllText(Path.Combine(paths.Logs, "20261205-111200-000-launch-" + app.Id + ".stderr.txt"), "the run that hung\n");
+    var again = Path.Combine(paths.Logs, "20261205-111230-000-launch-" + app.Id);
+    File.WriteAllText(again + ".stderr.txt", "ANDRODOS_APP_RUN=waiting for the previous run\nThe app is still running\n");
+    JsonFiles.Save(again + ".exit.json", new ProblemReport.LaunchExit(1, DateTimeOffset.UtcNow));
+    using var second = ZipFile.OpenRead(library.CreateProblemReport(app.Id, Path.Combine(temporary, "report-again.zip")));
+    using var hung = new StreamReader(second.GetEntry("logs/20261205-111200-000.stderr.txt")!.Open());
+    Assert(hung.ReadToEnd().Contains("the run that hung") && second.GetEntry("logs/20261205-111230-000.stderr.txt") is not null);
 });
 Test("launch records the engine's proof and run log, and the problem report includes them", async () =>
 {
@@ -1033,6 +1102,21 @@ Test("an app's own name and icon: from its resource tables, its splits' included
     Assert(ApkPresentation.Read(NamedApk("base.apk"), [NamedApk("iw.apk")]).Label == "שם משלה");
     var adaptive = ApkPresentation.Read(NamedApk("adaptive.apk"));
     Assert(adaptive is { Icons.Count: 0, Adaptive: true, Drawn: [{ Color: 0xff336699 }, { Picture.Entry: "res/drawable-xhdpi-v4/front.png" }] }, string.Join(" | ", adaptive.Drawn));
+    // A shrinker took the ending of the pictures' names away, as in Chrome's own file: their first bytes say what they are.
+    var nameless = Path.Combine(temporary, "nameless.apk");
+    using (var from = ZipFile.OpenRead(NamedApk("adaptive.apk")))
+    using (var to = ZipFile.Open(nameless, ZipArchiveMode.Create))
+        foreach (var entry in from.Entries)
+        {
+            var copy = new MemoryStream();
+            using (var stream = entry.Open()) stream.CopyTo(copy);
+            var bytes = copy.ToArray();
+            if (entry.FullName == "resources.arsc")
+                for (int at; (at = bytes.AsSpan().IndexOf("front.png"u8)) >= 0;) bytes[at + 5] = (byte)'_';
+            using var written = to.CreateEntry(entry.FullName.Replace("front.png", "front_png")).Open();
+            written.Write(bytes);
+        }
+    Assert(ApkPresentation.Read(nameless) is { Adaptive: true, Drawn: [{ Color: 0xff336699 }, { Picture.Entry: "res/drawable-xhdpi-v4/front_png" }] }, "a picture without an ending");
     Assert(ApkPresentation.Read(Fixture(temporary)) is { Label: null, Icons.Count: 0 });
     // Every byte of the table damaged in turn: never an exception, whatever is found.
     byte[] table;
@@ -1399,6 +1483,7 @@ Test("launch failure: every kind of failure is told apart, not only the engine's
     Is("ANDRODOS_ENGINE_CRASH pc=1 module=? library=libgame.so\nAppContainer child exit 3221225477: ", FailureKind.NativeCrash, "NATIVE-C0000005", "libgame.so");
     Is("AppContainer child exit 139: ", FailureKind.NativeCrash, "SIGNAL-11");
     Is("Cannot open the runtime", FailureKind.NotStarted, "START");
+    Is("ANDRODOS_APP_RUN=waiting for the previous run\nThe app is still running\n", FailureKind.StillRunning, "RUNNING");
     Is("ANDRODOS_FIRST_FRAME uptime_ms=1\nAppContainer child exit 9: ", FailureKind.Unknown, "EXIT-9");
     return Task.CompletedTask;
 });
@@ -1419,6 +1504,49 @@ Test("log digest: no per-frame lines, repeats counted, the crash is kept in a sm
     Assert(LogDigest.Reduce("a 1\na 2\na 3\nb\n", 1000) == "a 1\n[AndroDos: 2 more lines like this]\nb\n" && LogDigest.Reduce("", 10) == "");
     return Task.CompletedTask;
 });
+Test("app window: known from the run's log once it drew, and nothing when the run ends without one", async () =>
+{
+    var file = Path.Combine(temporary, "window.stderr.txt");
+    var window = new AppWindow();
+    using (var log = new RunLog(file, lines: window.Read))
+    {
+        await log.WriteAsync("I App: ANDRODOS_WINDOW_IDENTITY window=0000000000000001 title=x\nANDRODOS_WINDOW_IDENTITY window=00000000000A".AsMemory());
+        Assert(!window.Ready.IsCompleted);
+        await log.WriteAsync("0B2C title=Lightning icon_big=48\nANDRODOS_FIRST_FR".AsMemory());
+        Assert(!window.Ready.IsCompleted);
+        await log.WriteAsync("AME uptime_ms=1\nANDRODOS_WINDOW_IDENTITY window=0000000000000002 title=y\n".AsMemory());
+    }
+    Assert(await window.Ready.WaitAsync(TimeSpan.FromSeconds(5)) is 0xA0B2C or 2);
+    Assert(!window.Closed.IsCompleted);
+    window.Read("I App: ANDRODOS_ACTIVITY_STAGE=App-ran-and-closed\nANDRODOS_ACTIVITY_STAGE=App-ran\n");
+    Assert(!window.Closed.IsCompleted);
+    window.Read("x\nANDRODOS_ACTIVITY_STAGE=App-ran-and-closed\r\n");
+    Assert(window.Closed.IsCompleted);
+    var none = new AppWindow();
+    none.Read("ANDRODOS_WINDOW_IDENTITY window=00000000000A0B2C title=x\n");
+    none.Ended();
+    Assert(await none.Ready == 0 && !await AppWindow.BringForwardAsync(0, true));
+});
+Test("app cache: cleared as on a phone, and nothing else", () =>
+{
+    var clean = new AppPaths(Path.Combine(temporary, "cache-root"));
+    var app = new ManagedApp(Guid.NewGuid().ToString("N"), Facts(), EngineKind.AndroDos, new string('d', 64), "Cache", DateTimeOffset.UtcNow);
+    string Write(string name, int bytes) { var file = Path.Combine(clean.Data(app), "first", name); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file, new byte[bytes]); return file; }
+    Assert(AppFiles.ClearCache(clean, app) == (0, true));
+    var gone = new[] { Write($"user/0/{app.Id}/cache/a/b.bin", 100), Write($"user/0/{app.Id}/code_cache/c.dex", 20), Write("media/0/Android/data/org.example/cache/p.png", 3) };
+    var kept = new[] { Write($"user/0/{app.Id}/files/cache/d", 5), Write($"user/0/{app.Id}/shared_prefs/s.xml", 5), Write("media/0/Android/data/org.example/files/f", 5), Write("media/0/Download/cache/g", 5) };
+    File.SetAttributes(gone[0], FileAttributes.ReadOnly);
+    var elsewhere = Path.Combine(temporary, "cache-elsewhere");
+    Directory.CreateDirectory(elsewhere);
+    File.WriteAllText(Path.Combine(elsewhere, "mine.txt"), "x");
+    Directory.CreateDirectory(Path.Combine(clean.Data(app), "first", "user", "0", "linked"));
+    var links = true;
+    try { Directory.CreateSymbolicLink(Path.Combine(clean.Data(app), "first", "user", "0", "linked", "cache"), elsewhere); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { links = false; }  // Windows without developer mode
+    Assert(AppFiles.ClearCache(clean, app) == (123, true));
+    Assert(!gone.Any(File.Exists) && kept.All(File.Exists) && File.Exists(Path.Combine(elsewhere, "mine.txt")) && Directory.Exists(Path.Combine(clean.Data(app), "first", "user", "0", app.Id, "cache")), "links " + links);
+    return Task.CompletedTask;
+});
 Test("run log: a long run keeps its start and its end, where the crash is", async () =>
 {
     var file = Path.Combine(temporary, "long.stderr.txt");
@@ -1430,6 +1558,56 @@ Test("run log: a long run keeps its start and its end, where the crash is", asyn
     }
     var text = File.ReadAllText(file);
     Assert(new FileInfo(file).Length <= 200_100 && text.StartsWith("ANDRODOS_FIRST_FRAME") && text.EndsWith("line 99999 שורה\nFATAL EXCEPTION: main\n") && text.Contains("omitted]"));
+});
+Test("logs: personal details are covered as they are written, a fault stays readable", async () =>
+{
+    foreach (var (line, want) in new (string, string)[]
+    {
+        ("12-24 00:01:02.003  5880  2088 I App: user dana.levi+shop@example.co.il signed in", "12-24 00:01:02.003  5880  2088 I App: user <email> signed in"),
+        ("D Http: GET https://dana:pw@bank.example/api/v2/accounts?id=123456789&token=abc done", "D Http: GET https://bank.example/api/v2/accounts?<hidden> done"),
+        ("I Http: Authorization: Bearer abcdef0123456789", "I Http: Authorization: Bearer <hidden>"),
+        ("I Http: Set-Cookie: SID=abc; Path=/", "I Http: Set-Cookie: <hidden>"),
+        ("I Auth: {\"access_token\":\"a b\",\"n\":5}", "I Auth: {\"access_token\":<hidden>,\"n\":5}"),
+        ("I Auth: password=hunter2, retry=1", "I Auth: password=<hidden>, retry=1"),
+        ("I Auth: jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl end", "I Auth: jwt <hidden> end"),
+        ("I Pay: card 4580 4580 4580 4581 ok", "I Pay: card 4580 4580 4580 4581 ok"),  // no card number: its last digit is wrong
+        ("I Pay: card 4111-1111-1111-1111 ok", "I Pay: card <number> ok"),
+        ("I Sms: code sent to 052-1234567", "I Sms: code sent to <phone>"),
+        ("I Sms: code sent to +972 52 123 4567.", "I Sms: code sent to <phone>."),
+        ("I Auth: national_id=123456782", "I Auth: national_id=<hidden>"),
+        ("I Map: lat=32.0853, lon=34.7818", "I Map: lat=<hidden>, lon=<hidden>"),
+        // What a fault is found with stays as it is.
+        ("ANDRODOS_ENGINE_CRASH pc=000001524474f230 library=libgoogle3.so+0x33bf230", "ANDRODOS_ENGINE_CRASH pc=000001524474f230 library=libgoogle3.so+0x33bf230"),
+        ("12-24 00:02:22.876  5880  2088 E AndroidRuntime: \tat android.media.AudioManager.getAudioDevicesForAttributes(AudioManager.java:6639)", "12-24 00:02:22.876  5880  2088 E AndroidRuntime: \tat android.media.AudioManager.getAudioDevicesForAttributes(AudioManager.java:6639)"),
+        ("W PackageParser: Problem in package /data/app/1c2ec3049f6546bea92c62bcbbd1ade2/base.apk:", "W PackageParser: Problem in package /data/app/1c2ec3049f6546bea92c62bcbbd1ade2/base.apk:"),
+        ("I App: took 1766527342876 ms, object android.os.BinderProxy@1a2b3c, version 1561322594", "I App: took 1766527342876 ms, object android.os.BinderProxy@1a2b3c, version 1561322594"),
+        ("E App: java.net.UnknownHostException: https://example.com/feed.xml", "E App: java.net.UnknownHostException: https://example.com/feed.xml"),
+    }) Assert(LogPrivacy.Mask(line) == want, LogPrivacy.Mask(line));
+    var file = Path.Combine(temporary, "private.stderr.txt");
+    using (var log = new RunLog(file))
+    {
+        // A line comes in pieces, and the last one may have no end.
+        foreach (var part in new[] { "I App: mail dana@exa", "mple.com\r\nI App: pass", "word=x\nlast 052-", "1234567" }) await log.WriteAsync(part.AsMemory());
+        Assert(new FileInfo(file).Length > 0);
+    }
+    Assert(File.ReadAllText(file) == "I App: mail <email>\r\nI App: password=<hidden>\nlast <phone>", File.ReadAllText(file));
+    var long_ = new string('a', 200_000) + "@";  // no pattern takes long on a line without an end
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    LogPrivacy.Mask(long_);
+    Assert(watch.ElapsedMilliseconds < 5000, watch.ElapsedMilliseconds.ToString());
+});
+Test("logs: gone after two weeks and with their app, other files in the folder stay", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "old-logs"));
+    Directory.CreateDirectory(paths.Logs);
+    string removed = Guid.NewGuid().ToString("N"), kept = Guid.NewGuid().ToString("N");
+    void Write(string name, int days) { var f = Path.Combine(paths.Logs, name); File.WriteAllText(f, "x"); File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-days)); }
+    foreach (var suffix in new[] { ".stdout.txt", ".stderr.txt", ".exit.json" }) { Write("20261201-101010-001-launch-" + kept + suffix, 20); Write("20261220-101010-001-launch-" + kept + suffix, 2); Write("20261221-101010-001-launch-" + removed + suffix, 1); }
+    Write("20261221-101010-001-install-" + removed + ".json", 1);
+    Write("my notes.txt", 100);
+    Assert(LogPrivacy.DeleteOld(paths, DateTimeOffset.UtcNow) == 3 && LogPrivacy.DeleteOf(paths, removed) == 4 && LogPrivacy.DeleteOf(paths, "..") == 0);
+    Assert(Directory.GetFiles(paths.Logs).Length == 4 && File.Exists(Path.Combine(paths.Logs, "my notes.txt")));
+    return Task.CompletedTask;
 });
 Test("app files: copies go to the app's Download folder, nothing is replaced, a linked folder is refused", async () =>
 {
@@ -1566,6 +1744,12 @@ Test("background: the X closes unless the user chose otherwise, in the engine's 
         Assert(AppBackground.IsHidden(paths, app) && AppBackground.IsHidden(paths, app) && !open.WaitOne(0));
         Assert(AppBackground.Open(paths, app) && open.WaitOne(0) && !close.WaitOne(0));
         Assert(AppBackground.Close(paths, app) && close.WaitOne(0));
+        // An older engine has no "end"; one that never showed a window has only these two.
+        Assert(!AppBackground.End(paths, app) && !AppBackground.IsStuck(paths, app));
+        using var end = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "end"));
+        using var stuck = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(paths.Data(app), "stuck"));
+        Assert(!AppBackground.IsStuck(paths, app) && stuck.Set() && AppBackground.IsStuck(paths, app) && AppBackground.IsStuck(paths, app));
+        Assert(AppBackground.End(paths, app) && end.WaitOne(0) && !close.WaitOne(0));
     }
     AppBackground.Set(paths, app, true);
     Assert(await library.RemoveFromLibraryAsync(app.Id) && !File.Exists(file));

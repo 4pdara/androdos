@@ -42,11 +42,15 @@ public partial class AppsView : UserControl
     public event Action<string>? ApkFileDropped;
     public event Action<ManagedApp>? LaunchRequested;
     public event Action<ManagedApp>? DetailsRequested;
+    /// <summary>Update an app that the store has a newer version of.</summary>
+    public event Action<ManagedApp>? UpdateRequested;
     public event Action<ManagedApp>? ReportRequested;
     public event Action<ManagedApp>? RemoveRequested;
     /// <summary>Copy files of this computer into the app's storage, or show that folder in Explorer.</summary>
     public event Action<ManagedApp>? CopyFilesRequested;
     public event Action<ManagedApp>? OpenFilesRequested;
+    public event Action<ManagedApp>? ClearCacheRequested;
+    public event Action<ManagedApp>? ClearDataRequested;
     public event Action<ManagedApp>? CrashReportRequested;
     public event Action<ManagedApp, bool>? PinToggled;
     public event Action? ConfigureEngineRequested;
@@ -384,6 +388,11 @@ public partial class AppsView : UserControl
         }
     }
 
+    private void MoreUpdateMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) UpdateRequested?.Invoke(app);
+    }
+
     private void MoreDetailsMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (GetContextApp(sender) is ManagedApp app) DetailsRequested?.Invoke(app);
@@ -397,6 +406,16 @@ public partial class AppsView : UserControl
     private void MoreOpenFilesMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (GetContextApp(sender) is ManagedApp app) OpenFilesRequested?.Invoke(app);
+    }
+
+    private void MoreClearCacheMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) ClearCacheRequested?.Invoke(app);
+    }
+
+    private void MoreClearDataMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) ClearDataRequested?.Invoke(app);
     }
 
     private void MoreRemoveMenuItem_Click(object sender, RoutedEventArgs e)

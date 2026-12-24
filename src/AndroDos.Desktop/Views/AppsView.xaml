@@ -652,6 +652,10 @@
                       </Button>
                       <controls:StatusPill Kind="{Binding RunningKind}"
                                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
+                                           Margin="0,0,6,4" />
+                      <controls:StatusPill Kind="Info"
+                                           CustomText="{l:Text PillUpdate}"
+                                           Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"
                                            Margin="0,0,0,4" />
                     </WrapPanel>
                   </StackPanel>
@@ -739,6 +743,10 @@
                             AutomationProperties.Name="{Binding MoreAutomationName}">
                       <Button.ContextMenu>
                         <ContextMenu Style="{StaticResource AppContextMenuStyle}" Tag="{Binding App}">
+                          <MenuItem Header="{Binding UpdateText}"
+                                    Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}"
+                                    Style="{StaticResource AppMenuItemStyle}"
+                                    Click="MoreUpdateMenuItem_Click" />
                           <MenuItem Header="{l:Text AppDetails}"
                                     Style="{StaticResource AppMenuItemStyle}"
                                     Click="MoreDetailsMenuItem_Click" />
@@ -748,6 +756,12 @@
                           <MenuItem Header="{l:Text OpenAppFilesFolder}"
                                     Style="{StaticResource AppMenuItemStyle}"
                                     Click="MoreOpenFilesMenuItem_Click" />
+                          <MenuItem Header="{l:Text ClearCache}"
+                                    Style="{StaticResource AppMenuItemStyle}"
+                                    Click="MoreClearCacheMenuItem_Click" />
+                          <MenuItem Header="{l:Text ClearAppData}"
+                                    Style="{StaticResource DangerMenuItemStyle}"
+                                    Click="MoreClearDataMenuItem_Click" />
                           <MenuItem Header="{l:Text RemoveFromLibrary}"
                                     Style="{StaticResource DangerMenuItemStyle}"
                                     Click="MoreRemoveMenuItem_Click" />
@@ -828,6 +842,12 @@
                 </Border>
                 <controls:StatusPill Kind="{Binding RunningKind}"
                                      Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
+                                     Margin="-20,0"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Bottom" />
+                <controls:StatusPill Kind="Info"
+                                     CustomText="{l:Text PillUpdate}"
+                                     Visibility="{Binding UpdateOnIcon, Converter={StaticResource BoolToVis}}"
                                      Margin="-20,0"
                                      HorizontalAlignment="Center"
                                      VerticalAlignment="Bottom" />

@@ -19,7 +19,6 @@
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
@@ -34,7 +33,12 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock x:Name="DocTitleText" Style="{StaticResource TitleSectionTextStyle}" AutomationProperties.HeadingLevel="Level1" VerticalAlignment="Center" />
+        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+          <TextBlock x:Name="DocTitleText" Style="{StaticResource TitleSectionTextStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+          <TextBlock x:Name="UpdatedText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+          <!-- Only on a translation -->
+          <TextBlock x:Name="TranslationText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+        </StackPanel>
         <Button Grid.Column="1"
                 Style="{StaticResource CardActionButtonStyle}"
                 Width="36"
@@ -56,37 +60,19 @@
       </Grid>
     </Border>
 
-    <!-- Draft Notice Banner (AGENTS.md pre-launch rule) -->
-    <Border Grid.Row="1"
-            Background="{DynamicResource StatusPartialBgBrush}"
-            BorderBrush="{DynamicResource StatusPartialBorderBrush}"
-            BorderThickness="0,0,0,1"
-            Padding="22,10">
-      <TextBlock x:Name="DraftNoticeText"
-                 Foreground="{DynamicResource StatusPartialFgBrush}"
-                 FontSize="12.5"
-                 FontWeight="SemiBold" />
-    </Border>
-
-    <!-- Scrollable Selectable Body -->
-    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <TextBox x:Name="DocBodyBox"
-               Margin="22,18"
-               IsReadOnly="True"
-               BorderThickness="0"
-               Background="Transparent"
-               Foreground="{DynamicResource TextPrimaryBrush}"
-               FontFamily="{StaticResource UiFontFamily}"
-               FontSize="14"
-               TextWrapping="Wrap"
-               AcceptsReturn="True"
-               VerticalScrollBarVisibility="Disabled"
-               Padding="0"
-               AutomationProperties.Name="{l:Text LegalBodyName}" />
+    <!-- The text is added in code: text inside a template is not read by screen readers. -->
+    <ScrollViewer x:Name="DocScroller"
+                  Grid.Row="1"
+                  Focusable="True"
+                  IsTabStop="True"
+                  FocusVisualStyle="{StaticResource SmallFocusVisualStyle}"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="DocPanel" Margin="24,8,24,24" MaxWidth="760" HorizontalAlignment="Left" />
     </ScrollViewer>
 
     <!-- Footer -->
-    <Border Grid.Row="3"
+    <Border Grid.Row="2"
             Background="{DynamicResource BgNavBrush}"
             BorderBrush="{DynamicResource BorderSubtleBrush}"
             BorderThickness="0,1,0,0"

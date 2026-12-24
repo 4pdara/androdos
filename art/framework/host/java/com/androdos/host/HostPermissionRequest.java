@@ -10,6 +10,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Process;
+import android.provider.Settings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +28,8 @@ import java.util.List;
  * <p>For the microphone, location, camera and Bluetooth the Windows user is asked, once
  * per app and device, in the engine's own dialog ({@link HostDeviceAccess}),
  * and in the same way for notifications ({@link HostNotifications});
- * the answer reaches the app when the user gave it. Every other request is
+ * the answer reaches the app when the user gave it. The calendar permissions of
+ * its manifest are given by the request itself ({@link HostCalendar}). Every other request is
  * answered at once with the host's own policy ({@link HostPermissions}), as
  * the controller answers for a
  * permission whose state is already decided. Each requested permission gets
@@ -46,6 +48,12 @@ import java.util.List;
  * <p>{@code BluetoothAdapter.ACTION_REQUEST_ENABLE} (Settings' RequestPermissionActivity)
  * is answered here too: the engine asks the user and turns Windows' Bluetooth on
  * ({@link HostBluetooth#turnOn}). Being discoverable is not offered.
+ *
+ * <p>So are the pages of Settings that say yes or no for one app
+ * ({@link #granted}, SOUNDS-HOST.md "Settings pages"): what the app may do
+ * anyway is said to its user and answered with yes, so that it does not ask
+ * again; for its notifications the user is asked while nothing is decided, and
+ * after that told where to change it.
  */
 final class HostPermissionRequest {
     /** Turning Bluetooth on, among what {@link #toAsk} names. */
@@ -58,7 +66,28 @@ final class HostPermissionRequest {
         String action = intent == null ? null : intent.getAction();
         return PackageManager.ACTION_REQUEST_PERMISSIONS.equals(action) || RoleManager.ACTION_REQUEST_ROLE.equals(action)
                 || android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS.equals(action) || vpn(intent)
-                || BluetoothAdapter.ACTION_REQUEST_ENABLE.equals(action) || BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE.equals(action);
+                || BluetoothAdapter.ACTION_REQUEST_ENABLE.equals(action) || BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE.equals(action)
+                || HostDesktop.available() && (granted(action) != null || notifications(action));
+    }
+
+    /** What an app is told of a right it has here without asking: HostDesktop's text; null for any other page. */
+    private static String granted(String action) {
+        if (Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM.equals(action)) {  // HostAlarmManager.canScheduleExactAlarms
+            return "exact-alarms";
+        }
+        if (Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS.equals(action)
+                || Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS.equals(action)) {  // HostDeviceIdle
+            return "battery";
+        }
+        // A normal permission (HostNotificationManager.canUseFullScreenIntent); without it the page is not for this app.
+        return Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT.equals(action)
+                && HostPermissions.holds("android.permission.USE_FULL_SCREEN_INTENT", Process.myUid()) ? "full-screen" : null;
+    }
+
+    /** The pages of an app's notifications (that of one channel is HostSoundPicker's once they are allowed). */
+    private static boolean notifications(String action) {
+        return Settings.ACTION_APP_NOTIFICATION_SETTINGS.equals(action) || Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS.equals(action)
+                || Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS.equals(action);
     }
 
     /** VpnService.prepare's question (it names the system's dialog, not an action). */
@@ -98,6 +127,9 @@ final class HostPermissionRequest {
         if (BluetoothAdapter.ACTION_REQUEST_ENABLE.equals(intent.getAction()) && HostBluetooth.mayConnect() && !HostBluetooth.enabled()) {
             devices.add(BLUETOOTH_ON);
         }
+        if (notifications(intent.getAction()) && HostNotifications.unasked()) {
+            devices.add(HostNotifications.NAME);
+        }
         String[] names = PackageManager.ACTION_REQUEST_PERMISSIONS.equals(intent.getAction())
                 ? intent.getStringArrayExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES) : null;
         for (String name : names == null ? new String[0] : names) {
@@ -123,8 +155,22 @@ final class HostPermissionRequest {
         }
     }
 
-    /** The result code and data of the request. */
-    static Object[] answer(Intent intent) {
+    /** The result code and data of the request; {@code asked}: the user has just answered it. */
+    static Object[] answer(Intent intent, boolean asked) {
+        String right = granted(intent.getAction());
+        if (right != null) {
+            HostLog.record("settings.request " + right + " -> has it");
+            HostToast.show(null, HostDesktop.text(right), 3500, null, null);
+            return new Object[] {Activity.RESULT_OK, null};
+        }
+        if (notifications(intent.getAction())) {
+            boolean enabled = HostNotifications.enabled();
+            HostLog.record("settings.request notifications -> " + enabled);
+            if (!asked) {
+                HostToast.show(null, HostDesktop.text("notification-settings"), 3500, null, null);
+            }
+            return new Object[] {enabled ? Activity.RESULT_OK : Activity.RESULT_CANCELED, null};
+        }
         if (PackageManager.ACTION_REQUEST_PERMISSIONS.equals(intent.getAction())) {
             String[] names = intent.getStringArrayExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES);
             if (names == null) {
@@ -133,6 +179,9 @@ final class HostPermissionRequest {
             int[] results = new int[names.length];
             StringBuilder answered = new StringBuilder();
             for (int i = 0; i < names.length; i++) {
+                if (HostPermissions.calendar(names[i], Process.myUid())) {
+                    HostCalendar.grant(names[i]);
+                }
                 results[i] = HostPermissions.check(names[i], Process.myUid());
                 answered.append(' ').append(names[i]).append('=').append(results[i] == PackageManager.PERMISSION_GRANTED ? "granted" : "denied");
             }

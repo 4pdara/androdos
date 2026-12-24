@@ -28,13 +28,13 @@ import java.util.concurrent.TimeUnit;
 final class Textures {
     private Textures() {}
 
-    /** An OpenGL ES 2 context over a pbuffer or over a SurfaceTexture. */
-    private static final class Gl {
+    /** An OpenGL ES 2 context over a pbuffer, or over a SurfaceTexture or a Surface. */
+    static final class Gl {
         final EGLDisplay display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         final EGLContext context;
         final EGLSurface surface;
 
-        Gl(SurfaceTexture window) {
+        Gl(Object window) {
             int[] version = new int[2], count = new int[1];
             EGLConfig[] configs = new EGLConfig[1];
             if (!EGL14.eglInitialize(display, version, 0, version, 1) || !EGL14.eglChooseConfig(display, new int[] {
@@ -197,7 +197,7 @@ final class Textures {
         }
     }
 
-    /** Two TextureViews, red drawn with a Canvas above, green drawn with OpenGL ES below. */
+    /** Two TextureViews, red drawn with a Canvas and green drawn with OpenGL ES, and below them an engine's frames, blue at last. */
     static void show(final Activity activity) {
         LinearLayout rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -206,6 +206,7 @@ final class Textures {
             view.setSurfaceTextureListener(new Drawn(activity, view, name));
             rows.addView(view, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         }
+        rows.addView(new HardwareImages.FrameView(activity), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         activity.setContentView(rows);
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override public void run() {

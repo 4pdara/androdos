@@ -3,7 +3,7 @@
   <ItemGroup><ProjectReference Include="../../src/AndroDos.Core/AndroDos.Core.csproj" /></ItemGroup>
   <ItemGroup><None Include="../../packaging/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <!-- The legal texts are part of the manager, which needs Windows; the texts alone do not. -->
-  <ItemGroup><Compile Include="..\..\src\AndroDos.Desktop\Services\LegalTexts*.cs" Link="LegalTexts\%(Filename)%(Extension)" /></ItemGroup>
+  <ItemGroup><Compile Include="..\..\src\AndroDos.Desktop\Services\LegalTexts*.cs" Link="LegalTexts\%(Filename)%(Extension)" /><Compile Include="..\..\src\AndroDos.Desktop\Services\LegalDocument.cs" Link="LegalTexts\LegalDocument.cs" /></ItemGroup>
   <!-- The contrast of the theme's colours is computed from the files themselves. -->
   <ItemGroup>
     <None Include="..\..\src\AndroDos.Desktop\Themes\*.xaml" Link="Themes\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

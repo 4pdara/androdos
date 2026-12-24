@@ -222,7 +222,13 @@ final class HostPackageManager extends IPackageManager.Default {
         return generated == null ? null : place(new ProviderInfo(generated));
     }
 
-    /** The providers that run in the app's process, as bindApplication receives them. */
+    /**
+     * The providers that run in the app's process, as bindApplication receives
+     * them: the highest android:initOrder first (sProviderInitOrderSorter of the
+     * package manager), else in the manifest's order. Apps rely on it: Firebase
+     * asks to be first, and an app whose other libraries started before it
+     * waited for itself for ever.
+     */
     List<ProviderInfo> processProviders() {
         List<ProviderInfo> result = new ArrayList<>();
         for (PackageParser.Provider p : parsed.providers) {
@@ -232,6 +238,11 @@ final class HostPackageManager extends IPackageManager.Default {
                 result.add(info);
             }
         }
+        result.sort(new java.util.Comparator<ProviderInfo>() {
+            @Override public int compare(ProviderInfo a, ProviderInfo b) {
+                return Integer.compare(b.initOrder, a.initOrder);
+            }
+        });
         return result;
     }
 
@@ -508,6 +519,9 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ActivityInfo getActivityInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getActivityInfo " + (component == null ? null : component.flattenToShortString()));
+        if (HostAccountScreens.is(component)) {
+            return HostAccountScreens.info(component, platform());
+        }
         HostPackage system = component == null ? null : processes(component.getPackageName());
         if (system != null) {
             PackageParser.Activity a = find(system.parsed.activities, component);
@@ -693,10 +707,14 @@ final class HostPackageManager extends IPackageManager.Default {
 
     /**
      * The app's activities for an intent; when it has none for a document
-     * request, the host's document picker (DocumentsUI's role), and for a
-     * permission or role request the host's answer (HostPermissionRequest).
+     * request, the host's document picker (DocumentsUI's role), for a sound
+     * its sound picker, and for a permission or role request the host's answer
+     * (HostPermissionRequest).
      */
     private List<ResolveInfo> activities(Intent intent, String resolvedType, long flags) {
+        if (intent != null && HostAccountScreens.is(intent.getComponent())) {
+            return HostAccountScreens.resolve(HostAccountScreens.info(intent.getComponent(), platform()));
+        }
         List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
         for (HostPackage system : others()) {
             if (processes(system.packageName) == null) {
@@ -713,6 +731,11 @@ final class HostPackageManager extends IPackageManager.Default {
         if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDocumentPicker.handles(intent)) {
             found = new ArrayList<>();
             found.add(HostDocumentPicker.resolveInfo(applicationInfo(0)));
+        }
+        // A sound picker and the sound pages of Settings.
+        if (found.isEmpty() && intent != null && intent.getComponent() == null && HostSoundPicker.handles(intent)) {
+            found = new ArrayList<>();
+            found.add(HostSoundPicker.resolveInfo(applicationInfo(0)));
         }
         // The permission and role requests (PermissionController's role on a device).
         if (found.isEmpty() && intent != null && intent.getComponent() == null && HostDesktop.handles(intent)) {
@@ -924,7 +947,7 @@ final class HostPackageManager extends IPackageManager.Default {
     }
 
     static boolean isHome(ActivityInfo info) {
-        return info != null && PLATFORM.equals(info.packageName);
+        return info != null && PLATFORM.equals(info.packageName) && !HostAccountScreens.is(info);
     }
 
     /** No default is chosen. */

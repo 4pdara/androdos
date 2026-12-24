@@ -397,6 +397,7 @@ public final class HostActivityLauncher {
             HostServiceManager.register(HostAuthService.SERVICE, new HostAuthService().asBinder());
             HostServiceManager.register("uri_grants", new HostUriGrants().asBinder());
             HostServiceManager.register("alarm", new HostAlarmManager().asBinder());
+            HostServiceManager.register(HostPlatformCompat.SERVICE, new HostPlatformCompat.Service().asBinder());
             HostNotifications.install(app.targetSdkVersion);
             HostServiceManager.register("notification", new HostNotificationManager().asBinder());
             // M3 app matrix (docs/APP-COMPATIBILITY.md): services real apps ask
@@ -666,6 +667,7 @@ public final class HostActivityLauncher {
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
         HostBackground.start();
+        HostCalendar.started();
         if (interactive()) {
             // Product run: the app's task (back stack, results, close) drives it.
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -1746,19 +1748,8 @@ public final class HostActivityLauncher {
             pool.shutdown();
             pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
         }
-        long deadline = android.os.SystemClock.uptimeMillis() + 20_000;
-        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
-            Thread t = e.getKey();
-            if (t != self && t.isAlive() && !t.isDaemon()) {
-                // Reported after the host-call list, so straight to the diagnostics.
-                System.err.println("ANDRODOS_ACTIVITY_THREAD_WAIT=" + t.getName() + " at "
-                        + java.util.Arrays.toString(e.getValue()));
-                long wait = deadline - android.os.SystemClock.uptimeMillis();
-                if (wait > 0) {
-                    t.join(wait);
-                }
-            }
-        }
+        restPreferences();
+        awaitWork(self);
         for (Thread t : Thread.getAllStackTraces().keySet()) {
             if (t != self && t.isAlive() && !t.isDaemon()) {
                 left.add(t.getName());
@@ -1769,6 +1760,74 @@ public final class HostActivityLauncher {
         }
         HostLog.record("launcher.shutdownThreads left=" + left);
         return left;
+    }
+
+    /** The framework's thread that reads preferences stays 10 seconds for the next file; without one it ends now. The pool goes on. */
+    private static void restPreferences() {
+        try {
+            java.lang.reflect.Field pool = Class.forName("android.app.SharedPreferencesImpl").getDeclaredField("sLoadExecutor");
+            pool.setAccessible(true);
+            ((java.util.concurrent.ThreadPoolExecutor) pool.get(null)).setKeepAliveTime(0, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (ReflectiveOperationException e) {
+            HostLog.record("launcher.restPreferences " + e);
+        }
+    }
+
+    /** How long the app's own threads may go on after its last activity, and how long they must all rest before it ends sooner. */
+    private static final long WORK_MILLIS = 20_000;
+    private static final long REST_MILLIS = 1_000;
+
+    /**
+     * Until the app's own threads ended, or none of them works any more: a pool's idle workers wait
+     * for a task for good, and Android would not wait for them either. A thread rests while it is in
+     * the same place, asleep or waiting; one that saves something moves on, and keeps the app here.
+     */
+    private static void awaitWork(Thread self) throws InterruptedException {
+        long now = android.os.SystemClock.uptimeMillis();
+        long end = now + WORK_MILLIS;
+        long still = now;
+        java.util.Map<Thread, StackTraceElement[]> before = working(self);
+        while (!before.isEmpty() && now < end && now - still < REST_MILLIS) {
+            Thread.sleep(100);
+            java.util.Map<Thread, StackTraceElement[]> after = working(self);
+            now = android.os.SystemClock.uptimeMillis();
+            if (!resting(before, after)) {
+                still = now;
+            }
+            before = after;
+        }
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : before.entrySet()) {
+            // Reported after the host-call list, so straight to the diagnostics.
+            System.err.println("ANDRODOS_ACTIVITY_THREAD_WAIT=" + e.getKey().getName() + " at "
+                    + java.util.Arrays.toString(e.getValue()));
+        }
+    }
+
+    private static java.util.Map<Thread, StackTraceElement[]> working(Thread self) {
+        java.util.Map<Thread, StackTraceElement[]> found = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            Thread t = e.getKey();
+            if (t != self && t.isAlive() && !t.isDaemon()) {
+                found.put(t, e.getValue());
+            }
+        }
+        return found;
+    }
+
+    /** Whether no thread of the second look moved since the first; a new one did. */
+    private static boolean resting(java.util.Map<Thread, StackTraceElement[]> before, java.util.Map<Thread, StackTraceElement[]> after) {
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : after.entrySet()) {
+            Thread.State state = e.getKey().getState();
+            StackTraceElement[] then = before.get(e.getKey());
+            StackTraceElement[] now = e.getValue();
+            // In native code (no wait that Java knows of): at rest too, when it stays in the same call.
+            boolean waits = state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING || state == Thread.State.BLOCKED
+                    || now.length == 0 || now[0].isNativeMethod();
+            if (!waits || then == null || !java.util.Arrays.equals(then, now)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int threadsLeft;

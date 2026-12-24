@@ -220,6 +220,10 @@
                     Click="OpenLogsFolder_Click"
                     AutomationProperties.Name="{l:Text OpenLogsName}" />
           </WrapPanel>
+          <TextBlock Text="{l:Text LogsKept}"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,4,0,0" />
         </StackPanel>
       </Border>
 

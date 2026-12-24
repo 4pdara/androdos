@@ -125,20 +125,21 @@ try
             Print(new { File = library.CreateProblemReport(Arg(1), Arg(2), arguments.Count > 3 ? Arg(3) : null) });
             break;
         case "store":
-            // F-Droid's catalog (docs/STORE.md), exactly as the manager's store page uses it.
+            // The sources' catalog (docs/STORE.md), exactly as the manager's store page uses it.
             var store = new StoreService(library.Paths);
             if (Arg(1) == "refresh")
             {
                 var fresh = await store.RefreshAsync(DateTimeOffset.UtcNow, force: true);
-                Print(new { fresh.Timestamp, fresh.IndexSha256, Apps = fresh.Apps.Count });
+                Print(new { fresh.Timestamp, fresh.IndexSha256, Apps = StoreService.OnePerApp(fresh.Apps, library.Apps, null).Count, Sources = fresh.Apps.GroupBy(x => x.Source).ToDictionary(x => x.Key, x => x.Count()), Failed = fresh.Failed.Select(x => x.Source.Name + ": " + x.Error.Message) });
                 break;
             }
             var catalog = store.Load() ?? throw new InvalidOperationException("Run store refresh first.");
+            var apps = StoreService.OnePerApp(catalog.Apps, library.Apps, null);
             if (Arg(1) == "search")
-                Print(catalog.Apps.Where(x => (x.Name + "\n" + x.Package + "\n" + x.Author).Contains(Arg(2), StringComparison.OrdinalIgnoreCase)).Take(50));
+                Print(apps.Where(x => (x.Name + "\n" + x.Package + "\n" + x.Author).Contains(Arg(2), StringComparison.OrdinalIgnoreCase)).Take(50));
             else if (Arg(1) == "install")
             {
-                var offered = catalog.Apps.SingleOrDefault(x => x.Package == Arg(2)) ?? throw new ArgumentException("The store does not have this package.");
+                var offered = apps.SingleOrDefault(x => x.Package == Arg(2)) ?? throw new ArgumentException("The store does not have this package.");
                 var file = await store.DownloadAsync(offered);
                 try { Print(await library.ImportAsync(file, EngineKind.AndroDos, offered.Name)); }
                 finally { File.Delete(file); }

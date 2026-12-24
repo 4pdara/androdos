@@ -9,8 +9,13 @@ using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Views;
 
+/// <summary>Where a file came from: a site in the store, and the page the user was on.</summary>
+public sealed record SiteFile(string Site, string Address);
+
 public partial class InstallApkView : UserControl
 {
+    private SiteFile? cameFrom;
+    private SignerOrigin origin;
     private string? selectedFilePath;
     private ApkIdentity? verifiedIdentity;
     private bool engineConfigured;
@@ -30,6 +35,11 @@ public partial class InstallApkView : UserControl
     public event Action? Cancelled;
     public event Action? ConfigureEngineRequested;
     public event Action<string>? StatusMessage;
+    /// <summary>This page has no more use for the file: it was installed, refused, or left for another one.</summary>
+    public event Action<string>? FileLeft;
+
+    /// <summary>What the signing key says about where an app came from (asked for files from a site).</summary>
+    public Func<ApkIdentity, SignerOrigin> OriginOf { get; set; } = _ => SignerOrigin.Unknown;
 
     /// <summary>Whether the configured engine translates ARM apps (asks the engine; called off the UI thread).</summary>
     public Func<bool> EngineRunsArm64 { get; set; } = () => false;
@@ -51,7 +61,8 @@ public partial class InstallApkView : UserControl
     {
         Opens(false);
         VerifiedDigest = null;
-        selectedFilePath = null;
+        LeaveFile();
+        cameFrom = null;
         verifiedIdentity = null;
         refused = null;
         lastErrorDetails = string.Empty;
@@ -77,6 +88,13 @@ public partial class InstallApkView : UserControl
         }
     }
 
+    private void LeaveFile()
+    {
+        var left = selectedFilePath;
+        selectedFilePath = null;
+        if (left is not null) FileLeft?.Invoke(left);
+    }
+
     private void Opens(bool then)
     {
         ThenOpen = then;
@@ -84,11 +102,13 @@ public partial class InstallApkView : UserControl
         System.Windows.Automation.AutomationProperties.SetName(ConfirmInstallButton, then ? Strings.InstallAndOpenName : Strings.InstallAppName);
     }
 
-    public async Task InspectFileAsync(string filePath, bool thenOpen = false)
+    public async Task InspectFileAsync(string filePath, bool thenOpen = false, SiteFile? from = null)
     {
         Opens(thenOpen);
         VerifiedDigest = null;
+        if (selectedFilePath != filePath) LeaveFile();
         selectedFilePath = filePath;
+        cameFrom = from;
         verifiedIdentity = null;
         refused = null;
         lastErrorDetails = string.Empty;
@@ -137,7 +157,7 @@ public partial class InstallApkView : UserControl
             var chosen = partsText;
             if (InstallRefusals.IsTranslated(abis)) partsText = () => (chosen() is { } known ? known + Environment.NewLine : "") + FormatHelper.TranslatedNote;
             VerifiedDigest = digest;
-            ShowReview(fileName, identity, icon, fileSize, abis, ownName, partsText);
+            ShowReview(fileName, identity, icon, fileSize, abis, ownName, partsText, from);
         }
         catch (Exception error)
         {
@@ -149,6 +169,7 @@ public partial class InstallApkView : UserControl
             VerificationErrorExpander.IsExpanded = false;
             VerificationErrorPanel.Visibility = Visibility.Visible;
             StatusMessage?.Invoke(Strings.ErrorNotInstalled(VerificationErrorTitle.Text));
+            if (from is not null && selectedFilePath == filePath) LeaveFile();
         }
     }
 
@@ -181,9 +202,11 @@ public partial class InstallApkView : UserControl
         UpdateStepper(2);
     }
 
-    internal void ShowReview(string fileName, ApkIdentity identity, ImageSource? icon, string fileSize, string abis, string? ownName, Func<string?> partsText)
+    internal void ShowReview(string fileName, ApkIdentity identity, ImageSource? icon, string fileSize, string abis, string? ownName, Func<string?> partsText, SiteFile? from = null)
     {
         verifiedIdentity = identity;
+        cameFrom = from;
+        origin = from is null ? SignerOrigin.Unknown : OriginOf(identity);
         (parts, verifiedAbis) = (partsText, abis);
         var defaultDisplayName = ownName ?? Path.GetFileNameWithoutExtension(fileName);
         SelectedFileNameText.Text = fileName;
@@ -221,10 +244,25 @@ public partial class InstallApkView : UserControl
         StatusMessage?.Invoke(partsText() is null
             ? Strings.ReviewApk(ConfirmInstallButton.Content)
             : Strings.ReviewBundle(ConfirmInstallButton.Content));
+        // Said last, so that a screen reader does not lose it to the line above.
+        if (from is not null && SignerCheck.IsWarning(origin)) StatusMessage?.Invoke(Strings.Origin(origin));
+    }
+
+    /// <summary>For a file from a site: where from, and what its signing key says. A valid signature alone says little.</summary>
+    private void ShowOrigin()
+    {
+        var warning = cameFrom is not null && SignerCheck.IsWarning(origin);
+        OriginFromText.Text = cameFrom is { } from ? Strings.OriginFrom(from.Site, from.Address) : "";
+        OriginText.Text = OriginWarningText.Text = cameFrom is null ? "" : Strings.Origin(origin);
+        OriginPanel.Visibility = cameFrom is null ? Visibility.Collapsed : Visibility.Visible;
+        OriginText.Visibility = warning ? Visibility.Collapsed : Visibility.Visible;
+        OriginWarning.Visibility = warning ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetHelpText(ConfirmInstallButton, warning ? Strings.Origin(origin) : "");
     }
 
     private void ShowReviewTexts(ApkIdentity identity)
     {
+        ShowOrigin();
         SummaryPartsText.Text = parts() ?? string.Empty;
         SummaryPartsText.Visibility = parts() is null ? Visibility.Collapsed : Visibility.Visible;
         SummaryAbiText.Text = FormatHelper.DescribeAbis(verifiedAbis);

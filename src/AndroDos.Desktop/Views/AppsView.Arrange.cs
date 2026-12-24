@@ -136,6 +136,7 @@ public partial class AppsView
         }
         Add(Strings.Open, "IconStatusRunning", () => LaunchRequested?.Invoke(item.App));
         if (item.InBackground) Add(Strings.Close, "IconClose", () => BackgroundCloseRequested?.Invoke(item.App));
+        if (item.HasUpdate) Add(item.UpdateText, "IconInstallApk", () => UpdateRequested?.Invoke(item.App));
         Add(Strings.AppDetails, "IconInfo", () => DetailsRequested?.Invoke(item.App));
         Add(item.IsPinned ? Strings.UnpinFromTop : Strings.PinTip, "IconPin", () => PinToggled?.Invoke(item.App, !item.IsPinned));
         menu.Items.Add(new Separator());
@@ -144,6 +145,9 @@ public partial class AppsView
         Add(Strings.ReportAProblem, "IconStatusPartial", () => ReportRequested?.Invoke(item.App));
         Add(Strings.CopyFilesToApp, "IconCopy", () => CopyFilesRequested?.Invoke(item.App));
         Add(Strings.OpenAppFilesFolder, "IconFolder", () => OpenFilesRequested?.Invoke(item.App));
+        menu.Items.Add(new Separator());
+        Add(Strings.ClearCache, "IconRefresh", () => ClearCacheRequested?.Invoke(item.App));
+        Add(Strings.ClearAppData, "IconTrash", () => ClearDataRequested?.Invoke(item.App), "DangerMenuItemStyle");
         Add(Strings.RemoveFromLibrary, "IconTrash", () => RemoveRequested?.Invoke(item.App), "DangerMenuItemStyle");
         tile.ContextMenu = menu;
         menu.IsOpen = true;

@@ -6,9 +6,11 @@ import android.accounts.AccountManager;
 import android.accounts.AuthenticatorDescription;
 import android.accounts.IAccountManager;
 import android.accounts.IAccountManagerResponse;
+import android.content.Intent;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.RemoteException;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -147,7 +149,13 @@ final class HostAccountManager extends IAccountManager.Default {
         }
         HostLog.record("account." + name + " " + type);
         if (type != null && !owners.isEmpty()) {
-            return method.invoke(owners.get(0), args);
+            IAccountManager owner = owners.get(0);
+            if (args.length > 0 && args[0] instanceof IAccountManagerResponse && owner.asBinder() instanceof HostRemoteBinder) {
+                Object[] own = args.clone();
+                own[0] = Answer.of((IAccountManagerResponse) args[0], owner.asBinder());
+                return method.invoke(owner, own);
+            }
+            return method.invoke(owner, args);
         }
         if (args != null && args.length > 0 && args[0] instanceof IAccountManagerResponse) {
             IAccountManagerResponse response = (IAccountManagerResponse) args[0];
@@ -161,6 +169,76 @@ final class HostAccountManager extends IAccountManager.Default {
             return null;
         }
         return method.invoke(this, args);
+    }
+
+    /**
+     * Hears the answer of the accounts' process for the app, and its end. On a
+     * device AccountManagerService outlives an authenticator that ends (its
+     * sign-in screen failed, say) and answers "disconnected"
+     * (Session.onServiceDisconnected); here the session ends with that
+     * process, and without this the app would wait for ever.
+     */
+    private static final class Answer extends IAccountManagerResponse.Stub implements IBinder.DeathRecipient {
+        private final IAccountManagerResponse app;
+        private final IBinder accounts;
+        private boolean answered;
+
+        private Answer(IAccountManagerResponse app, IBinder accounts) {
+            this.app = app;
+            this.accounts = accounts;
+        }
+
+        static Answer of(IAccountManagerResponse app, IBinder accounts) throws RemoteException {
+            Answer answer = new Answer(app, accounts);
+            accounts.linkToDeath(answer, 0);
+            return answer;
+        }
+
+        /** The last answer; what the process says after it, or after its end, is nobody's. */
+        private boolean last(boolean ended) {
+            synchronized (this) {
+                if (answered) {
+                    return false;
+                }
+                answered = true;
+            }
+            if (!ended) {
+                accounts.unlinkToDeath(this, 0);
+            }
+            return true;
+        }
+
+        @Override
+        public void onResult(Bundle result) throws RemoteException {
+            result.setClassLoader(Intent.class.getClassLoader());
+            boolean goesOn = result.getParcelable(AccountManager.KEY_INTENT, Intent.class) != null;  // a screen answers later
+            if (goesOn ? !answered() : last(false)) {
+                app.onResult(result);
+            }
+        }
+
+        private synchronized boolean answered() {
+            return answered;
+        }
+
+        @Override
+        public void onError(int code, String message) throws RemoteException {
+            if (last(false)) {
+                app.onError(code, message);
+            }
+        }
+
+        @Override
+        public void binderDied() {
+            if (last(true)) {
+                HostLog.record("account.process ended before it answered");
+                try {
+                    app.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "disconnected");
+                } catch (RemoteException e) {
+                    HostLog.record("account.response " + e);
+                }
+            }
+        }
     }
 
     static AuthenticatorDescription[] descriptions() {

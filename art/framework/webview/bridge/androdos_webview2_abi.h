@@ -81,7 +81,7 @@ enum {
     ADW_OP_INPUT = 13,            // s1 DevTools protocol method, s2 JSON parameters
     ADW_OP_CLOSE = 14,
     ADW_OP_SHUTDOWN = 15,         // ints[0] timeout ms -> ADW_EVENT_SHUTDOWN
-    ADW_OP_BACKGROUND = 16,       // ints[0] ARGB
+    ADW_OP_BACKGROUND = 16,       // ints[0] ARGB, opaque
     ADW_OP_TEST_SPAWN = 17,       // tests only: start a non-WebView2 child -> ADW_EVENT_TEST
     ADW_OP_FOCUS = 18,            // ints[0] 1 give the page keyboard focus
     ADW_OP_DIALOG = 19,           // id; ints[0] 1 OK, 0 cancel; s1 the text of a prompt

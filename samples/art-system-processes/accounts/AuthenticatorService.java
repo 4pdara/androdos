@@ -46,6 +46,7 @@ public class AuthenticatorService extends Service {
             }
             result.putParcelable(AccountManager.KEY_INTENT, new Intent(context, SignInActivity.class)
                     .putExtra(AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE, response)
+                    .putExtra("fails", options.getBoolean("fails"))
                     .putExtra("caller", callers == null ? "none" : callers[0]));
             return result;
         }

@@ -6,6 +6,8 @@ import android.hardware.HardwareBuffer;
 import android.os.SharedMemory;
 import android.system.ErrnoException;
 
+import dalvik.annotation.optimization.CriticalNative;
+
 import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -14,9 +16,70 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "media_video", "surface_control"};
+        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file"};
 
     private Ndk() {
+    }
+
+    // Called with these arguments alone: no JNIEnv, no class (YouTube's protobuf arenas). One is found
+    // by its name, the others are registered by the library.
+    @CriticalNative private static native long found(long first, long second);
+    @CriticalNative private static native long registered(long first, int second, double third);
+    @CriticalNative private static native int nothing();
+    private static native boolean register();
+
+    private static native String stopThreads();
+
+    private static native String ownPages();
+
+    private static native String reservedAddress();
+
+    private static String critical() {
+        if (!register()) {
+            return "register";
+        }
+        long sum = 0;
+        for (int i = 1; i <= 20000; i++) {  // compiled on the way: the call is made another way then
+            long high = 0x7ff2_0000_0000L + i;
+            if (found(high, i) != high * 3 + i) {
+                return "found: call " + i;
+            }
+            if (registered(high, i, 0.5) != high + 2L * i + 1) {
+                return "registered: call " + i;
+            }
+            sum += nothing();
+        }
+        return sum == 20000L * 7 ? null : "nothing: " + sum;
+    }
+
+    private static native String useFile(int fd);
+    private static native String closeFile(int fd);
+
+    /** A file that Java opened, used by native code through its number: androidx DataStore's counter (MDY) does this, and players of picked files. */
+    private static String javaFile(File file) {
+        file.delete();
+        try (android.os.ParcelFileDescriptor opened = android.os.ParcelFileDescriptor.open(file,
+                android.os.ParcelFileDescriptor.MODE_READ_WRITE | android.os.ParcelFileDescriptor.MODE_CREATE)) {
+            String wrong = useFile(opened.getFd());
+            if (wrong != null) {
+                return wrong;
+            }
+            byte[] read = new byte[4];
+            int count = new java.io.FileInputStream(opened.getFileDescriptor()).read(read);  // goes on where native code stopped
+            if (count != 4 || !"java".equals(new String(read, 0, 4)) || file.length() != 4096) {
+                return "Java read " + count + " " + java.util.Arrays.toString(read) + " of " + file.length();
+            }
+        } catch (java.io.IOException e) {
+            return e.toString();
+        }
+        int number;
+        try {
+            number = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).detachFd();
+        } catch (java.io.IOException e) {
+            return e.toString();
+        }
+        String wrong = closeFile(number);
+        return wrong != null ? wrong : file.delete() ? null : "not deleted";
     }
 
     /** null when right, else what was wrong. */
@@ -25,6 +88,16 @@ final class Ndk {
         switch (name) {
             case "trace":
                 return trace();
+            case "java_file":
+                return javaFile(new File(cache, "java file.bin"));
+            case "own_pages":
+                return ownPages();
+            case "reserved_address":
+                return reservedAddress();
+            case "stop_threads":
+                return stopThreads();
+            case "critical":
+                return critical();
             case "resolver":
                 return resolver();
             case "log":
@@ -56,6 +129,10 @@ final class Ndk {
                 return audio();
             case "media_images":
                 return images();
+            case "image_textures":
+                try (HardwareBuffer buffer = HardwareImages.buffer()) {
+                    return textures(buffer);
+                }
             case "media_video":
                 return video(cache.getPath() + "/ndk.webm");
             case "surface_control":
@@ -105,6 +182,8 @@ final class Ndk {
     private static native String audio();
 
     private static native String images();
+
+    private static native String textures(HardwareBuffer buffer);
 
     private static native String layers();
 

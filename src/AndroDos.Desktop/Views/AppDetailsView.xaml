@@ -70,9 +70,18 @@
             <!-- Name + Status + Meta -->
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock x:Name="AppNameTitle"
-                           Style="{StaticResource TitlePageTextStyle}"
-                           Margin="0,0,10,4" />
+                <Button x:Name="CopyNameButton"
+                        Style="{StaticResource LinkButtonStyle}"
+                        Padding="6,0" Margin="-6,0,4,4"
+                        Click="CopyName_Click"
+                        ToolTip="{l:Text CopyAppName}"
+                        AutomationProperties.HeadingLevel="Level1"
+                        AutomationProperties.HelpText="{l:Text CopyAppName}">
+                  <TextBlock x:Name="AppNameTitle"
+                             Style="{StaticResource TitlePageTextStyle}"
+                             AutomationProperties.HeadingLevel="None"
+                             TextWrapping="Wrap" />
+                </Button>
                 <controls:StatusPill x:Name="StatusBadge" Kind="NotTested" Margin="0,0,6,4" />
                 <controls:StatusPill x:Name="RunningBadge" Kind="Running" Visibility="Collapsed" Margin="0,0,0,4" />
               </WrapPanel>
@@ -789,6 +798,14 @@
                     Margin="0,0,8,6"
                     Click="OpenDataFolder_Click"
                     AutomationProperties.Name="{l:Text OpenDataFolderName}" />
+            <Button Content="{l:Text ClearCache}"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    Margin="0,0,8,6"
+                    Click="ClearCache_Click"
+                    ToolTip="{l:Text ClearCacheTip}"
+                    AutomationProperties.AutomationId="DetailsClearCache"
+                    AutomationProperties.HelpText="{l:Text ClearCacheTip}"
+                    AutomationProperties.Name="{l:Text ClearCache}" />
             <Button Content="{l:Text ClearAppData}"
                     Style="{StaticResource DangerSubtleSmallButtonStyle}"
                     Margin="0,0,0,6"

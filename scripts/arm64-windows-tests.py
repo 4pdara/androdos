@@ -36,7 +36,7 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.armapp'
 CHECKS = ['abi', 'library_dir', 'jni_arguments', 'jni_registered', 'jni_returns', 'direct_buffer', 'bitmap', 'jni_exception', 'jni_calls',
-          'jni_threads', 'cpp', 'threads', 'atomics', 'neon', 'files', 'sockets', 'signals', 'code', 'libraries', 'asset', 'sound', 'gl_program',
+          'jni_threads', 'cpp', 'threads', 'atomics', 'neon', 'files', 'sockets', 'signals', 'stop_threads', 'own_pages', 'reserved_address', 'code', 'libraries', 'asset', 'sound', 'gl_program',
           'gl_pixels', 'key']
 BLUE, GREEN, RED, BLACK = (0, 0, 255), (0, 255, 0), (255, 0, 0), (0, 0, 0)
 

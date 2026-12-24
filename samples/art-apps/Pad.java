@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.appsfixture;
+
+import android.app.Activity;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * A calculator's screen that has buttons and no code for keys, as many made
+ * for a phone (art/framework/WINDOW-HOST.md, "Keys on a number pad"), driven
+ * from outside by scripts/apps-windows-tests.py. files/apps.txt says what the
+ * buttons were pressed for ("pad"), how often the app took the key 9 itself
+ * ("own"), and what the text field has, which the key E opens ("text").
+ */
+final class Pad {
+    private static EditText field;
+    private static LinearLayout all;
+    private static int own;
+
+    private Pad() {}
+
+    static void start(final Activity activity) {
+        final StringBuilder pressed = new StringBuilder();
+        final TextView display = new TextView(activity);
+        display.setText("0");
+        display.setTextSize(40);
+        all = new LinearLayout(activity);
+        all.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.addView(display);
+        for (String row : new String[] {"789\u00f7", "456\u00d7", "123\u2212", "0.=+"}) {
+            LinearLayout line = new LinearLayout(activity);
+            for (final char c : row.toCharArray()) {
+                TextView button = new TextView(activity);
+                button.setText(String.valueOf(c));
+                button.setTextSize(28);
+                button.setGravity(Gravity.CENTER);
+                button.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View view) {
+                        pressed.append(c);
+                        // The display shows one digit, as a button does.
+                        display.setText(String.valueOf(c));
+                        AppsActivity.record(activity, "pad", pressed.toString());
+                    }
+                });
+                line.addView(button, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            }
+            all.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        }
+        activity.setContentView(all);
+        AppsActivity.record(activity, "pad", "");
+    }
+
+    /** The keys this screen knows: 9, which it takes itself, and E. */
+    static boolean takes(final Activity activity, KeyEvent event) {
+        int code = event.getKeyCode();
+        if (all == null || field != null || code != KeyEvent.KEYCODE_9 && code != KeyEvent.KEYCODE_E) {
+            return false;
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_9) {
+            AppsActivity.record(activity, "own", String.valueOf(++own));
+        } else if (event.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_E) {
+            field = new EditText(activity);
+            field.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable text) {
+                    AppsActivity.record(activity, "text", text.toString());
+                }
+            });
+            all.addView(field, 0);
+            field.requestFocus();
+            field.postDelayed(new Runnable() {
+                @Override public void run() {
+                    AppsActivity.record(activity, "field", String.valueOf(field.isFocused()));
+                }
+            }, 1000);
+        }
+        return true;
+    }
+}

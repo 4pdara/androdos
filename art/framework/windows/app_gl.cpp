@@ -27,6 +27,12 @@
 //   frames, as a video's pictures are), at most one per display refresh
 //   (16.6 ms), as Android's queue paces a producer. A window resized by its
 //   app or its view gets a new pbuffer at the next frame.
+// - An EGL image of a hardware buffer (eglCreateImageKHR of an
+//   EGL_NATIVE_BUFFER_ANDROID) keeps the buffer; a texture it is bound to
+//   gets the buffer's pixels then. That is what a device shows as long as
+//   nobody writes into the buffer afterwards, so only a buffer whose pixels
+//   are complete, which the engine made for the GPU (a picture of an image
+//   reader, a bitmap's), has an image, and none can be drawn into.
 // - Diagnostics are ANDRODOS_APP_GL lines.
 #include "app_gl.h"
 #include <windows.h>
@@ -44,6 +50,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -52,6 +59,7 @@
 #include <vector>
 #include "framework_gpu.h"
 #include "gpu_select.h"
+#include "hardware_buffers.h"
 #include "image_reader.h"
 #include "texture_queue.h"
 
@@ -226,6 +234,7 @@ void load() {
 // Errors this layer reports itself (eglGetError returns and clears them).
 thread_local EGLint own_error=EGL_SUCCESS;thread_local bool own_error_set=false;
 void set_error(EGLint error){own_error=error;own_error_set=true;}
+void clear_error(){own_error=EGL_SUCCESS;own_error_set=false;if(angle.loaded)angle.getError();}  // what ANGLE says next counts
 
 // ------------------------------------------------------------ the display ---
 // EGL_ANGLE_platform_angle_display_key: a display of its own; EGL 1.5's
@@ -296,7 +305,7 @@ std::atomic<int> next_window{1};
 // connected (then the CPU cannot lock it, as Surface::lock refuses).
 class AppWindow : public android::ANativeObjectBase<ANativeWindow,AppWindow,android::RefBase> {
 public:
-    AppWindow(const AndroDosNativeWindowBridge* bridge,void* queue):mBridge(bridge),mQueue(queue),mId(next_window.fetch_add(1)) {
+    AppWindow(const AndroDosNativeWindowBridge* bridge,void* queue,uint64_t surface=0):mBridge(bridge),mQueue(queue),mSurface(surface),mId(next_window.fetch_add(1)) {
         ANativeWindow::setSwapInterval=hook_setSwapInterval;ANativeWindow::query=hook_query;ANativeWindow::perform=hook_perform;
         ANativeWindow::dequeueBuffer=hook_dequeueBuffer;ANativeWindow::queueBuffer=hook_queueBuffer;ANativeWindow::cancelBuffer=hook_cancelBuffer;
         ANativeWindow::dequeueBuffer_DEPRECATED=nullptr;ANativeWindow::lockBuffer_DEPRECATED=nullptr;
@@ -304,6 +313,7 @@ public:
         std::lock_guard<std::mutex> hold(windows_lock);windows.insert(static_cast<ANativeWindow*>(this));
     }
     void* queue() const {return mQueue;}
+    uint64_t surface() const {return mSurface;}
     int id() const {return mId;}
     // The queue's size (the view's), 0x0 when abandoned.
     bool queue_size(int* width,int* height) const {*width=0;*height=0;return mBridge->size(mQueue,width,height)!=0;}
@@ -319,7 +329,9 @@ public:
         if(format && format!=WINDOW_FORMAT_RGBA_8888 && format!=WINDOW_FORMAT_RGBX_8888 && format!=WINDOW_FORMAT_RGB_565)return -EINVAL;
         std::lock_guard<std::mutex> hold(mLock);mWidth=width;mHeight=height;mFormat=format;return 0;
     }
-    void set_egl(bool connected){std::lock_guard<std::mutex> hold(mLock);mEgl=connected;}
+    // Each EGL surface over it. With the last one goes the geometry its
+    // producer set, as Surface::disconnect drops it.
+    void set_egl(bool connected){std::lock_guard<std::mutex> hold(mLock);mEgl+=connected?1:-1;if(!mEgl)mWidth=mHeight=mFormat=0;}
     int32_t lock(ANativeWindow_Buffer* out,ARect* dirty) {
         int width=0,height=0;
         if(!out || !buffer_size(&width,&height) || width<=0 || height<=0 || width>16384 || height>16384)return -EINVAL;
@@ -410,8 +422,8 @@ private:
     static int hook_dequeueBuffer(ANativeWindow*,ANativeWindowBuffer**,int*){return android::INVALID_OPERATION;}
     static int hook_queueBuffer(ANativeWindow*,ANativeWindowBuffer*,int){return android::INVALID_OPERATION;}
     static int hook_cancelBuffer(ANativeWindow*,ANativeWindowBuffer*,int){return android::INVALID_OPERATION;}
-    const AndroDosNativeWindowBridge* mBridge;void* mQueue;int mId;
-    std::mutex mLock;int32_t mWidth=0,mHeight=0,mFormat=0;bool mEgl=false,mLocked=false;
+    const AndroDosNativeWindowBridge* mBridge;void* mQueue;const uint64_t mSurface;int mId;
+    std::mutex mLock;int32_t mWidth=0,mHeight=0,mFormat=0;int mEgl=0;bool mLocked=false;
     std::vector<uint8_t> mBuffer;int32_t mBufferWidth=0,mBufferHeight=0,mBufferFormat=0;std::atomic<uint64_t> mPosted{0};
 };
 // The windows of the JNI's Surface stand-ins (eglCreateWindowSurface of a SurfaceTexture).
@@ -423,11 +435,24 @@ AppWindow* app_window(const ANativeWindow* window) {
     const auto found=texture_surfaces.find(window);return found==texture_surfaces.end()?nullptr:found->second;
 }
 // An acquired window (the caller's reference), or null when the Surface has no queue.
+// One Surface has one window while anyone holds it, as on Android, where it is
+// the Surface's native object: a game told of a new size for the window it has
+// keeps its EGL surface, and takes another window for a lost one.
 AppWindow* window_from_surface(JNIEnv* env,jobject surface) {
     const auto* bridge=window_bridge();
     void* queue=bridge && env && surface?bridge->acquire(env,surface):nullptr;
     if(!queue)return nullptr;
-    auto* window=new AppWindow(bridge,queue);window->incStrong(nullptr);
+    const uint64_t id=bridge->surface_id(queue);
+    static std::mutex making;std::lock_guard<std::mutex> one(making);
+    if(id) {
+        std::lock_guard<std::mutex> hold(windows_lock);
+        for(const auto* native:windows) {
+            auto* window=static_cast<AppWindow*>(const_cast<ANativeWindow*>(native));
+            // A window whose last reference just went is not brought back.
+            if(window->surface()==id && window->getWeakRefs()->attemptIncStrong(nullptr)){bridge->release(queue);return window;}
+        }
+    }
+    auto* window=new AppWindow(bridge,queue,id);window->incStrong(nullptr);
     line("ANDRODOS_APP_GL_WINDOW=%d from-surface",window->id());
     return window;
 }
@@ -547,6 +572,123 @@ EGLBoolean swap(WindowSurface& w) {
     set_error(EGL_SUCCESS);return EGL_TRUE;
 }
 
+// ------------------------------------- EGL images of hardware buffers ---
+constexpr EGLenum kNativeBuffer=0x3140;  // EGL_NATIVE_BUFFER_ANDROID
+struct BufferImage {
+    AHardwareBuffer* buffer;
+    explicit BufferImage(AHardwareBuffer* held):buffer(held) {}
+    BufferImage(const BufferImage&)=delete;
+    ~BufferImage(){AndroDosBuffers()->release(buffer);}
+};
+std::mutex images_lock;std::unordered_map<const void*,std::shared_ptr<BufferImage>> buffer_images;  // by the EGLImage the app has
+// ANGLE's functions, which this layer's stand before.
+PFNEGLCREATEIMAGEKHRPROC real_eglCreateImageKHR=nullptr;PFNEGLDESTROYIMAGEKHRPROC real_eglDestroyImageKHR=nullptr;
+decltype(&::eglCreateImage) real_eglCreateImage=nullptr;decltype(&::eglDestroyImage) real_eglDestroyImage=nullptr;
+PFNGLEGLIMAGETARGETTEXTURE2DOESPROC real_image_texture=nullptr;PFNGLEGLIMAGETARGETRENDERBUFFERSTORAGEOESPROC real_image_renderbuffer=nullptr;
+PFNGLEGLIMAGETARGETTEXSTORAGEEXTPROC real_image_storage=nullptr;PFNGLEGLIMAGETARGETTEXTURESTORAGEEXTPROC real_image_texture_storage=nullptr;
+bool buffer_images_work(){return real_eglCreateImageKHR && real_eglDestroyImageKHR && real_image_texture && AndroDosBuffers();}
+std::shared_ptr<BufferImage> buffer_image(const void* image) {
+    std::lock_guard<std::mutex> hold(images_lock);const auto found=buffer_images.find(image);return found==buffer_images.end()?nullptr:found->second;
+}
+EGLClientBuffer EGLAPIENTRY app_eglGetNativeClientBufferANDROID(const AHardwareBuffer* buffer) {
+    const auto* buffers=AndroDosBuffers();AHardwareBuffer* held=buffers?buffers->hold(buffer):nullptr;
+    if(!held){set_error(EGL_BAD_PARAMETER);return nullptr;}
+    buffers->release(held);clear_error();return reinterpret_cast<EGLClientBuffer>(held);  // the app keeps the buffer until the image is made
+}
+template<typename Attribute> void* create_buffer_image(EGLDisplay dpy,EGLContext context,EGLClientBuffer client,const Attribute* attributes) {
+    const auto fail=[](EGLint error)->void*{set_error(error);return nullptr;};
+    if(dpy==EGL_NO_DISPLAY || dpy!=app_display)return fail(EGL_BAD_DISPLAY);
+    if(context!=EGL_NO_CONTEXT)return fail(EGL_BAD_CONTEXT);
+    for(const Attribute* p=attributes;p && *p!=EGL_NONE;p+=2)if(p[0]!=EGL_IMAGE_PRESERVED_KHR)return fail(EGL_BAD_ATTRIBUTE);
+    const auto* buffers=AndroDosBuffers();AHardwareBuffer* held=buffers?buffers->hold(client):nullptr;
+    if(!held)return fail(EGL_BAD_PARAMETER);
+    auto image=std::make_shared<BufferImage>(held);
+    AndroDosBufferView v;buffers->view(held,&v);
+    const bool colours=v.format>=1 && v.format<=4;  // RGBA_8888, RGBX_8888, RGB_888, RGB_565
+    if(!(v.usage&kAndroDosGpuSampled) || v.layers!=1 || (!colours && (v.planes!=3 || v.plane[0].pixel!=1)))return fail(EGL_BAD_PARAMETER);
+    void* name=image.get();
+    {std::lock_guard<std::mutex> hold(images_lock);buffer_images.emplace(name,std::move(image));}
+    static std::atomic<int> logged{0};
+    if(logged.fetch_add(1)<4)line("ANDRODOS_APP_GL_BUFFER_IMAGE=made size=%ux%u format=0x%x",v.width,v.height,v.format);
+    clear_error();return name;
+}
+bool forget_buffer_image(const void* image) {
+    std::shared_ptr<BufferImage> last;  // released outside the lock
+    std::lock_guard<std::mutex> hold(images_lock);const auto found=buffer_images.find(image);
+    if(found==buffer_images.end())return false;
+    last=std::move(found->second);buffer_images.erase(found);clear_error();return true;
+}
+EGLImageKHR EGLAPIENTRY app_eglCreateImageKHR(EGLDisplay dpy,EGLContext context,EGLenum target,EGLClientBuffer buffer,const EGLint* attributes) {
+    if(target==kNativeBuffer)return create_buffer_image(dpy,context,buffer,attributes);
+    own_error_set=false;return real_eglCreateImageKHR(dpy,context,target,buffer,attributes);
+}
+EGLImage EGLAPIENTRY app_eglCreateImage(EGLDisplay dpy,EGLContext context,EGLenum target,EGLClientBuffer buffer,const EGLAttrib* attributes) {
+    if(target==kNativeBuffer)return create_buffer_image(dpy,context,buffer,attributes);
+    own_error_set=false;return real_eglCreateImage(dpy,context,target,buffer,attributes);
+}
+EGLBoolean EGLAPIENTRY app_eglDestroyImageKHR(EGLDisplay dpy,EGLImageKHR image){
+    if(forget_buffer_image(image))return EGL_TRUE;
+    own_error_set=false;return real_eglDestroyImageKHR(dpy,image);
+}
+EGLBoolean EGLAPIENTRY app_eglDestroyImage(EGLDisplay dpy,EGLImage image){
+    if(forget_buffer_image(image))return EGL_TRUE;
+    own_error_set=false;return real_eglDestroyImage(dpy,image);
+}
+
+// The pixels into the 2D texture that is bound (the app's unpack state kept).
+void upload_pixels(const uint32_t* pixels,uint32_t width,uint32_t height,uint32_t row) {
+    auto& gl=androdos_app_gl;
+    const char* version=reinterpret_cast<const char*>(angle.getString(GL_VERSION));
+    const bool es3=version && std::strncmp(version,"OpenGL ES 3",11)==0;
+    std::vector<uint32_t> tight;
+    if(!es3 && row!=width) {
+        tight.resize(static_cast<size_t>(width)*height);
+        for(uint32_t y=0;y<height;++y)std::memcpy(&tight[static_cast<size_t>(y)*width],pixels+static_cast<size_t>(y)*row,static_cast<size_t>(width)*4);
+        pixels=tight.data();
+    }
+    struct Unpack{GLenum name;GLint wanted,kept;} unpack[]={{GL_UNPACK_ALIGNMENT,4,4},{GL_UNPACK_ROW_LENGTH,static_cast<GLint>(row),0},{GL_UNPACK_SKIP_ROWS,0,0},{GL_UNPACK_SKIP_PIXELS,0,0}};
+    const size_t count=es3?4:1;GLint buffer=0;
+    if(es3){angle.getIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&buffer);if(buffer)angle.bindBuffer(GL_PIXEL_UNPACK_BUFFER,0);}
+    for(size_t i=0;i<count;++i){angle.getIntegerv(unpack[i].name,&unpack[i].kept);angle.pixelStorei(unpack[i].name,unpack[i].wanted);}
+    gl.glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,static_cast<GLsizei>(width),static_cast<GLsizei>(height),0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    for(size_t i=0;i<count;++i)angle.pixelStorei(unpack[i].name,unpack[i].kept);
+    if(buffer)angle.bindBuffer(GL_PIXEL_UNPACK_BUFFER,static_cast<GLuint>(buffer));
+}
+// A buffer's image to the app's texture. A 2D texture takes the pixels itself;
+// an external one can only be another image's, so it gets one of a 2D texture
+// made for it, whose contents ANGLE keeps for the external texture when the
+// 2D one is deleted (EGLImage siblings).
+bool texture_from_buffer(const BufferImage& image,GLenum target) {
+    AndroDosBufferView v;AndroDosBuffers()->view(image.buffer,&v);
+    std::vector<uint32_t> converted;uint32_t row=0;const uint32_t* pixels=AndroDosBufferPixels(v,converted,&row);
+    if(!pixels)return false;
+    if(target==GL_TEXTURE_2D){upload_pixels(pixels,v.width,v.height,row);return true;}
+    if(target!=GL_TEXTURE_EXTERNAL_OES)return false;
+    auto& gl=androdos_app_gl;GLint bound=0;GLuint source=0;
+    angle.getIntegerv(GL_TEXTURE_BINDING_2D,&bound);gl.glGenTextures(1,&source);gl.glBindTexture(GL_TEXTURE_2D,source);
+    gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);gl.glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    upload_pixels(pixels,v.width,v.height,row);
+    gl.glBindTexture(GL_TEXTURE_2D,static_cast<GLuint>(bound));
+    const EGLint none[]={EGL_NONE};const EGLDisplay display=angle.getCurrentDisplay();
+    const EGLImageKHR made=real_eglCreateImageKHR(display,angle.getCurrentContext(),EGL_GL_TEXTURE_2D_KHR,reinterpret_cast<EGLClientBuffer>(static_cast<uintptr_t>(source)),none);
+    if(made)real_image_texture(target,made);
+    else line("ANDRODOS_APP_GL_BUFFER_IMAGE=failed size=%ux%u egl=0x%x",v.width,v.height,static_cast<unsigned>(angle.getError()));
+    gl.glDeleteTextures(1,&source);
+    if(made)real_eglDestroyImageKHR(display,made);
+    return made!=EGL_NO_IMAGE_KHR;
+}
+// An image this layer made means nothing to ANGLE: where it cannot be used, no
+// image goes there, and GL reports GL_INVALID_VALUE itself.
+void GL_APIENTRY app_glEGLImageTargetTexture2DOES(GLenum target,GLeglImageOES image) {
+    const auto held=buffer_image(image);
+    if(!held)real_image_texture(target,image);
+    else if(angle.getCurrentContext()!=EGL_NO_CONTEXT && !texture_from_buffer(*held,target))real_image_texture(target,nullptr);
+}
+void GL_APIENTRY app_glEGLImageTargetRenderbufferStorageOES(GLenum target,GLeglImageOES image){real_image_renderbuffer(target,buffer_image(image)?nullptr:image);}
+void GL_APIENTRY app_glEGLImageTargetTexStorageEXT(GLenum target,GLeglImageOES image,const GLint* attributes){real_image_storage(target,buffer_image(image)?nullptr:image,attributes);}
+void GL_APIENTRY app_glEGLImageTargetTextureStorageEXT(GLuint texture,GLeglImageOES image,const GLint* attributes){real_image_texture_storage(texture,buffer_image(image)?nullptr:image,attributes);}
+
 // ------------------------------------------------- this layer's EGL ---
 std::string filtered_extensions(const char* list) {
     // Window surfaces are pbuffers read back at the swap: the extensions that
@@ -565,8 +707,9 @@ std::string filtered_extensions(const char* list) {
         bool hidden=false;for(const char* h:kHidden)hidden|=name==h;
         if(!hidden){if(!out.empty())out+=' ';out+=name;}
     }
-    for(const char* extra:{"EGL_ANDROID_presentation_time","EGL_KHR_swap_buffers_with_damage","EGL_EXT_swap_buffers_with_damage"})
-        if((" "+out+" ").find(std::string(" ")+extra+" ")==std::string::npos){if(!out.empty())out+=' ';out+=extra;}
+    for(const char* extra:{"EGL_ANDROID_presentation_time","EGL_KHR_swap_buffers_with_damage","EGL_EXT_swap_buffers_with_damage",
+            "EGL_ANDROID_get_native_client_buffer","EGL_ANDROID_image_native_buffer"})
+        if((buffer_images_work() || std::strstr(extra,"native")==nullptr) && (" "+out+" ").find(std::string(" ")+extra+" ")==std::string::npos){if(!out.empty())out+=' ';out+=extra;}
     return out;
 }
 // ------------------------------------------------------ the GL extensions ---
@@ -815,6 +958,16 @@ void install_overrides() {
         real_glGetStringi=androdos_app_gl.glGetStringi;real_glGetIntegerv=androdos_app_gl.glGetIntegerv;
         OVERRIDE(glGetString,app_glGetString);OVERRIDE(glGetStringi,app_glGetStringi);OVERRIDE(glGetIntegerv,app_glGetIntegerv);
     }
+    // EGL images of hardware buffers, with ANGLE's own images.
+#define STAND_BEFORE(slot,name,function) if(available[k_##name]){slot=androdos_app_gl.name;OVERRIDE(name,function);}
+    STAND_BEFORE(real_eglCreateImageKHR,eglCreateImageKHR,app_eglCreateImageKHR)STAND_BEFORE(real_eglDestroyImageKHR,eglDestroyImageKHR,app_eglDestroyImageKHR)
+    STAND_BEFORE(real_eglCreateImage,eglCreateImage,app_eglCreateImage)STAND_BEFORE(real_eglDestroyImage,eglDestroyImage,app_eglDestroyImage)
+    STAND_BEFORE(real_image_texture,glEGLImageTargetTexture2DOES,app_glEGLImageTargetTexture2DOES)
+    STAND_BEFORE(real_image_renderbuffer,glEGLImageTargetRenderbufferStorageOES,app_glEGLImageTargetRenderbufferStorageOES)
+    STAND_BEFORE(real_image_storage,glEGLImageTargetTexStorageEXT,app_glEGLImageTargetTexStorageEXT)
+    STAND_BEFORE(real_image_texture_storage,glEGLImageTargetTextureStorageEXT,app_glEGLImageTargetTextureStorageEXT)
+#undef STAND_BEFORE
+    if(buffer_images_work())OVERRIDE(eglGetNativeClientBufferANDROID,app_eglGetNativeClientBufferANDROID);
 #undef OVERRIDE
 }
 

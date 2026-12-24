@@ -58,8 +58,9 @@ static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
     bridge.frame_release=reinterpret_cast<decltype(bridge.frame_release)>(GetProcAddress(module,"AndroDosGpuFrameRelease"));
     bridge.want_readback=reinterpret_cast<decltype(bridge.want_readback)>(GetProcAddress(module,"AndroDosGpuWindowWantReadback"));
     bridge.report=reinterpret_cast<decltype(bridge.report)>(GetProcAddress(module,"AndroDosGpuReport"));
+    bridge.wait_presented=reinterpret_cast<decltype(bridge.wait_presented)>(GetProcAddress(module,"AndroDosGpuWindowWait"));
     const bool complete=bridge.create && bridge.present && bridge.repaint && bridge.presented && bridge.destroy && bridge.shutdown && bridge.readback && bridge.lost &&
-        bridge.present_frame && bridge.set_stage_sink && bridge.present_layers && bridge.frame_read && bridge.frame_release && bridge.want_readback && bridge.report;
+        bridge.present_frame && bridge.set_stage_sink && bridge.present_layers && bridge.frame_read && bridge.frame_release && bridge.want_readback && bridge.report && bridge.wait_presented;
     if(complete)AndroDosSetGpuBridge(&bridge);
     std::fputs(complete?"ANDRODOS_GPU_BRIDGE=installed\n":"ANDRODOS_GPU_FALLBACK=cpu-no-presenter\n",stderr);std::fflush(stderr);
     if(!complete)return;

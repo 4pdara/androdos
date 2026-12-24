@@ -1,0 +1,11 @@
+• Apps play Android’s alarm, ringtone and notification sounds, and you can choose a sound in them
+• An alarm can appear over the whole screen, if you allow it
+• Calendar apps keep calendars, events and reminders on this PC. In Etar, first add an “offline calendar”
+• You can type on the keyboard in calculators and code screens that only have buttons. Enter is =
+• The store also has the apps of IzzyOnDroid, and each app appears once
+• In the store you can open APKPure’s site inside the program. A file downloaded there is checked and goes to the installation page
+• You can clear an app’s cache or data, in the app’s details or by right-clicking its icon
+• Faults reported in Waze, Metrolist, Wikipedia, YouTube, AntennaPod, WhatsApp and Anker soundcore, and in games that closed at once, were dealt with. If something still does not work, send us a report
+• An app that opens appears in front of the AndroDos window, and closes faster. “Running now” goes away with the window
+• An app that is already installed is not installed again, and a click on the name in the app’s details copies it
+• Problem logs are kept without personal details, and deleted after 14 days

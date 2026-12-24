@@ -46,8 +46,10 @@
 #include "guest_arm64.hpp"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
+#include "replace_file.hpp"
 #include "system_properties.hpp"
 #include "unix_sockets.h"
+#include "../vm/thread_stack.h"
 
 #define SYSV __attribute__((sysv_abi))
 
@@ -308,6 +310,7 @@ enum class OwnPage : uint8_t {written,  // writable: the original bytes, or the 
 struct OwnState {OwnPage page;uint8_t turns;};
 CodeHooks g_code_hooks{};std::recursive_mutex g_own_lock;std::vector<CodeImage> g_images;std::map<uintptr_t,OwnState> g_own_pages;
 std::atomic<bool> g_own_any{false};
+std::map<uintptr_t,uintptr_t>& g_libraries=*new std::map<uintptr_t,uintptr_t>;  // the images of loaded libraries: start, end
 constexpr uint8_t kMaxTurns=16;
 const CodeImage* image_of(uintptr_t address) {
     for(const auto& i:g_images)if(address>=i.start && address<i.end)return &i;
@@ -463,9 +466,37 @@ struct Slot {std::shared_ptr<File> file;bool cloexec=false;int standard=-1;};
 std::mutex g_files_lock;std::vector<Slot>& g_fds=*new std::vector<Slot>;
 constexpr size_t kMaxFds=32768;
 void init_fds(){if(g_fds.empty()){g_fds.resize(3);for(int i=0;i<3;++i)g_fds[i].standard=i;}}
+// Java's files have their own table (owned_files.cpp), whose numbers start where this one's end.
+// An app hands such a number to its native code (ParcelFileDescriptor.getFd, detachFd): it is the
+// same open file there, with one position, for every call here, and close closes it for both. What
+// is kept here of it goes when Java closes the number (AndroDosArtVmJavaFileClosed).
+constexpr int64_t kJavaFiles=32768;
+static_assert(kJavaFiles>=static_cast<int64_t>(kMaxFds));
+std::mutex g_java_files_lock;std::map<int64_t,std::shared_ptr<File>>& g_java_files=*new std::map<int64_t,std::shared_ptr<File>>;
+template<class F> F javacore_function(const char* name) {
+    HMODULE javacore=GetModuleHandleW(L"libjavacore.so");
+    return javacore?reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(javacore,name))):nullptr;
+}
+Slot java_slot(int64_t fd) {
+    std::lock_guard<std::mutex> guard(g_java_files_lock);
+    auto it=g_java_files.find(fd);
+    if(it==g_java_files.end()) {
+        static const auto access=javacore_function<int (*)(int32_t)>("AndroDosGuestFileAccess");
+        static const auto open=javacore_function<HANDLE (*)(int32_t)>("AndroDosGuestFileHandle");
+        const int may=access && open?access(static_cast<int32_t>(fd)):0;  // 1 read, 2 write, 4 append, 8 a SharedMemory
+        HANDLE handle=may?open(static_cast<int32_t>(fd)):nullptr;
+        if(!handle)return {};
+        auto file=std::make_shared<File>();file->handle=handle;
+        file->status=((may&3)==3?kO_RDWR:(may&2)?kO_WRONLY:0)|((may&4)?kO_APPEND:0);
+        if(may&8)file->memory=(may&2)?7:5;
+        it=g_java_files.emplace(fd,std::move(file)).first;
+    }
+    Slot s;s.file=it->second;s.cloexec=true;return s;
+}
 Slot slot_of(int64_t fd) {
-    std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
     fd=static_cast<int32_t>(fd);  // a descriptor is an int to the kernel
+    if(fd>=kJavaFiles)return java_slot(fd);
+    std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
     if(fd<0 || static_cast<size_t>(fd)>=g_fds.size())return {};
     return g_fds[fd];
 }
@@ -532,9 +563,9 @@ int64_t host_name(const std::string& guest,std::wstring& out) {
     out.resize(static_cast<size_t>(n)-1);
     // No Windows namespace may be named from a guest path: UNC or device
     // prefixes (two leading separators) are refused here, as libcore's
-    // adr_java::path refuses them; drive-like components are refused and ':'
-    // inside a component is stored as U+F03A by the guest path model
-    // (guest_system_path.hpp), so no ':' reaches Windows (no drive, no stream).
+    // adr_java::path refuses them; drive-like components are refused, and ':'
+    // and the others Windows has a use for are stored as stand-ins by the guest path model
+    // (guest_system_path.hpp), so none reaches Windows (no drive, no stream, no pattern).
     const auto separator=[](wchar_t c){return c==L'/' || c==L'\\';};
     if(out.size()>1 && separator(out[0]) && separator(out[1]))return -kENOENT;
     // The same guest file system as libcore's files and the subset's (/system, /data,
@@ -615,6 +646,14 @@ void sleep_ns(int64_t ns) {
     if(SetWaitableTimer(timer,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(timer,INFINITE);else Sleep(static_cast<DWORD>((ns+999999)/1000000));
     CloseHandle(timer);
 }
+// ---- waits that a signal ends (see "signals to another thread")
+struct Interrupted {};                    // leaves a system call that waits: -EINTR, or the call starts again
+thread_local bool t_interruptible=false;  // inside a system call of app code
+struct InterruptibleScope {bool before=t_interruptible;InterruptibleScope(){t_interruptible=true;}~InterruptibleScope(){t_interruptible=before;}};
+bool signal_waiting();
+void interruption_point(){if(t_interruptible && signal_waiting())throw Interrupted{};}
+std::atomic<bool> g_cross_signals{false};  // the app sends signals between its threads: waits outside this layer are short
+int socket_slice_ms(){return g_cross_signals?20:1000;}
 
 // ------------------------------------------------------------------ readiness
 // Every in-process object (channel, counter, listener, lock) that changes state bumps one
@@ -635,6 +674,7 @@ uint64_t ready_generation(){std::lock_guard<std::mutex> guard(g_ready_lock);retu
 bool wait_change(uint64_t seen,int64_t deadline_ns) {
     std::unique_lock<std::mutex> lock(g_ready_lock);
     while(g_ready_gen==seen) {
+        interruption_point();
         if(deadline_ns<0){g_ready_cv.wait_for(lock,std::chrono::seconds(1));continue;}
         const int64_t left=deadline_ns-to_ns(monotonic());
         if(left<=0)return false;
@@ -769,7 +809,8 @@ int64_t channel_write(File& f,Channel& c,int s,const uint8_t* data,size_t n,bool
         if(put)notify_ready();  // (a writer that waits would otherwise wake itself again and again)
         if(served)dns_service(c);
         if(done==n)return static_cast<int64_t>(n);
-        if(nonblocking || !wait_change(seen,deadline))return done?static_cast<int64_t>(done):-kEAGAIN;
+        try {if(nonblocking || !wait_change(seen,deadline))return done?static_cast<int64_t>(done):-kEAGAIN;}
+        catch(const Interrupted&) {if(done)return static_cast<int64_t>(done);throw;}
     }
 }
 void channel_close(Channel& c,int s){{std::lock_guard<std::mutex> guard(c.lock);c.closed[s]=true;++c.arrivals[0];++c.arrivals[1];}notify_ready();}
@@ -914,7 +955,8 @@ void from_win_address(const sockaddr* a,int a_length,void* address,uint32_t* len
 short wait_socket(SOCKET s,short events,int64_t deadline_ns) {
     for(;;) {
         WSAPOLLFD p{};p.fd=s;p.events=events;
-        const int ms=remaining_ms(deadline_ns,1000);
+        interruption_point();
+        const int ms=remaining_ms(deadline_ns,socket_slice_ms());
         const int r=WSAPoll(&p,1,ms);
         if(r>0)return p.revents;
         if(r<0)return POLLERR;
@@ -941,7 +983,8 @@ int64_t socket_recv(File& f,const IoVecL* iov,size_t count,int flags,void* from,
             const int e=WSAGetLastError();
             if(e!=WSAEWOULDBLOCK)return got?static_cast<int64_t>(got):-wsa_errno(e);
             if(nonblocking)return got?static_cast<int64_t>(got):-kEAGAIN;
-            if(!(wait_socket(f.sock,POLLRDNORM,deadline)))return got?static_cast<int64_t>(got):-kEAGAIN;
+            try {if(!(wait_socket(f.sock,POLLRDNORM,deadline)))return got?static_cast<int64_t>(got):-kEAGAIN;}
+            catch(const Interrupted&) {if(got)return static_cast<int64_t>(got);throw;}
         }
         return static_cast<int64_t>(got);
     }
@@ -1307,7 +1350,8 @@ int64_t poll_evaluate(std::vector<PollItem>& items,PollRound& round) {
 bool poll_block(PollRound& round,uint64_t seen,int64_t deadline) {
     if(deadline>=0 && to_ns(monotonic())>=deadline)return false;
     if(!round.sockets.empty()) {
-        const int ms=round.inprocess?std::min(5,remaining_ms(deadline,5)):remaining_ms(deadline,1000);
+        interruption_point();
+        const int ms=round.inprocess?std::min(5,remaining_ms(deadline,5)):remaining_ms(deadline,socket_slice_ms());
         for(auto& p:round.sockets)p.revents=0;
         WSAPoll(round.sockets.data(),static_cast<ULONG>(round.sockets.size()),ms);
         return true;
@@ -1331,10 +1375,14 @@ int64_t timeout_of(const LinuxTimespec* t) {
     return to_ns(*t);
 }
 // A temporary signal mask for the call (ppoll, pselect6, epoll_pwait).
+// A signal that ends the call is delivered with it; the handler's return brings the old one back.
+thread_local uint64_t t_mask_before=0;thread_local bool t_mask_replaced=false;
+void replace_mask(uint64_t mask){if(!t_mask_replaced){t_mask_before=t_sigmask;t_mask_replaced=true;}t_sigmask=mask&~((1ull<<8)|(1ull<<18));}
+void restore_mask(){if(t_mask_replaced){t_sigmask=t_mask_before;t_mask_replaced=false;}}
 struct MaskScope {
-    uint64_t saved;bool active;
-    MaskScope(const uint64_t* mask):saved(t_sigmask),active(mask!=nullptr){if(active)t_sigmask=*mask&~((1ull<<8)|(1ull<<18));}
-    ~MaskScope(){if(active)t_sigmask=saved;}
+    bool active;int unwinding=std::uncaught_exceptions();
+    MaskScope(const uint64_t* mask):active(mask!=nullptr){if(active)replace_mask(*mask);}
+    ~MaskScope(){if(active && std::uncaught_exceptions()==unwinding)restore_mask();}
 };
 int64_t do_ppoll(LinuxPollfd* fds,uint64_t count,const LinuxTimespec* timeout,const uint64_t* mask) {
     if(count>kMaxFds)return -kEINVAL;
@@ -2182,6 +2230,7 @@ int64_t device_rw(File& f,void* buffer,size_t count,bool write,const int64_t* of
 }
 
 // ------------------------------------------------------------------ futex
+struct FutexScope {FutexScope(uint32_t* address);~FutexScope();};  // where this thread waits, for a signal's sender
 // FUTEX_WAIT/WAKE (with the private flag, bitset forms and absolute timeouts) over
 // WaitOnAddress/WakeByAddress*. Waking returns 0 (Windows does not count woken waiters;
 // bionic does not use the count).
@@ -2201,6 +2250,10 @@ int64_t futex(uint32_t* address,int64_t op,uint32_t value,const LinuxTimespec* t
         }
         uint32_t expected=value;
         if(__atomic_load_n(address,__ATOMIC_SEQ_CST)!=expected)return -kEAGAIN;
+        // A signal ends the wait as a wake-up without a reason, which every futex user must expect:
+        // whether a real one came at the same time cannot be told, and it must not be lost.
+        FutexScope scope(address);
+        if(signal_waiting())return 0;
         if(!WaitOnAddress(address,&expected,sizeof expected,ms))return GetLastError()==ERROR_TIMEOUT?-kETIMEDOUT:-kEINTR;
         return 0;
     }
@@ -2248,7 +2301,9 @@ struct CloneStart {uint64_t child_rsp,resume;void* tls;int* child_tid;uint64_t f
 constexpr uint64_t kCLONE_VM=0x100,kCLONE_FS=0x200,kCLONE_FILES=0x400,kCLONE_SIGHAND=0x800,kCLONE_THREAD=0x10000,kCLONE_SETTLS=0x80000,
     kCLONE_PARENT_SETTID=0x100000,kCLONE_CHILD_CLEARTID=0x200000,kCLONE_CHILD_SETTID=0x1000000,kCLONE_VFORK=0x4000;
 void forget_waiter(int tid);
+void end_target();
 [[noreturn]] void finish_child(void* raw) {
+    end_target();
     forget_waiter(static_cast<int>(GetCurrentThreadId()));
     auto* record=static_cast<ThreadRecord*>(raw);
     // Back on this thread's own Windows stack: restore its bounds, then release the bionic
@@ -2337,7 +2392,7 @@ int64_t do_clone(uint64_t flags,uint64_t child_stack,int* parent_tid,int* child_
 //    the signal), with the ucontext of the system call's return. Default actions end the
 //    process (128+N, logged) or are ignored, as Linux's defaults. SIGPIPE starts ignored, as in
 //    every Android app process (inherited from the zygote).
-//  - Signals to other threads of the process are not delivered (-ENOSYS, logged).
+//  - Signals to other threads of the process: "signals to another thread" below.
 const char* signal_name(int64_t s) {
     static const char* names[]={"0","SIGHUP","SIGINT","SIGQUIT","SIGILL","SIGTRAP","SIGABRT","SIGBUS","SIGFPE","SIGKILL","SIGUSR1","SIGSEGV",
         "SIGUSR2","SIGPIPE","SIGALRM","SIGTERM","SIGSTKFLT","SIGCHLD","SIGCONT","SIGSTOP","SIGTSTP","SIGTTIN","SIGTTOU","SIGURG","SIGXCPU",
@@ -2354,7 +2409,7 @@ struct LinuxSigcontext {uint64_t r8,r9,r10,r11,r12,r13,r14,r15,rdi,rsi,rbp,rbx,r
 static_assert(sizeof(LinuxSigcontext)==256,"struct sigcontext (x86_64)");
 struct LinuxUcontext {uint64_t flags,link;LinuxStackT stack;LinuxSigcontext mc;uint64_t sigmask;};
 static_assert(sizeof(LinuxUcontext)==304,"the kernel's struct ucontext (x86_64)");
-thread_local uint64_t t_pending=0;thread_local int32_t t_pending_code[65];thread_local int32_t t_pending_pid[65];
+thread_local uint64_t t_pending=0,t_from_other=0;thread_local int32_t t_pending_code[65];thread_local int32_t t_pending_pid[65];
 std::atomic<uint32_t> g_delivered{0};
 bool default_ignored(int64_t sig){return sig==17 || sig==18 || sig==23 || sig==28;}  // SIGCHLD, SIGCONT, SIGURG, SIGWINCH
 // Where the app's native code was: the addresses on this thread's stack that follow a call
@@ -2385,7 +2440,7 @@ void log_arm64_backtrace(const adr_arm64::State& s);  // bionic_arm64.inc
 KernelSigaction action_of(int64_t sig){std::lock_guard<std::mutex> guard(g_signal_lock);return g_actions[sig];}
 // The mask while a handler runs, and SA_RESETHAND.
 uint64_t enter_handler(int64_t sig,const KernelSigaction& a) {
-    const uint64_t old=t_sigmask;
+    const uint64_t old=t_mask_replaced?t_mask_before:t_sigmask;t_mask_replaced=false;
     t_sigmask|=(a.mask|((a.flags&kSA_NODEFER)?0:sigbit(sig)))&~(sigbit(9)|sigbit(19));
     if(a.flags&kSA_RESETHAND){std::lock_guard<std::mutex> guard(g_signal_lock);g_actions[sig].handler=0;g_actions[sig].flags&=~kSA_SIGINFO;}
     return old;
@@ -2397,7 +2452,7 @@ void log_delivery(int64_t sig,int32_t code,const char* how) {
     if(n<=16 || n%1000==0)logf("ANDRODOS_BIONIC_SIGNAL delivered %s code=%d to the app's handler (%s) count=%u",signal_name(sig),code,how,n);
 }
 // A synchronous fault as Linux reports it: the signal, si_code, si_addr, trapno and err.
-struct FaultSignal {int sig=0;int32_t code=0;uint64_t addr=0,trapno=0,err=0,cr2=0;bool after_insn=false;};
+struct FaultSignal {int sig=0;int32_t code=0;uint64_t addr=0,trapno=0,err=0,cr2=0;bool after_insn=false,sent=false,avx=false;};
 FaultSignal fault_signal(const EXCEPTION_RECORD& r,const CONTEXT& c) {
     FaultSignal s;const uint64_t pc=c.Rip;
     switch(r.ExceptionCode) {
@@ -2449,6 +2504,7 @@ void fill_mcontext(LinuxSigcontext& m,const CONTEXT& c) {
 // only records the fault (thread-local) and continues the thread at a trampoline with rsp below
 // the frame's place; the dispatcher's frames are dead by then, and the trampoline writes the
 // frame (adr_bionic_fill_signal_frame) and enters the app's handler on it.
+constexpr uint32_t kXstateMagic=0x46505853,kXstateSize=512+64+256;
 struct PendingFault {CONTEXT context;FaultSignal signal;KernelSigaction action;bool altstack;uint64_t frame,fp;};
 thread_local PendingFault t_fault;
 extern "C" void adr_bionic_signal_trampoline();
@@ -2483,13 +2539,19 @@ extern "C" void adr_bionic_fill_signal_frame() {
     std::memset(uc,0,sizeof *uc);std::memset(si,0,sizeof *si);
     uc->flags=6;uc->stack=altstack_state(c.Rsp);fill_mcontext(uc->mc,c);
     if(s.after_insn)uc->mc.rip+=1;
+    if(s.avx) {  // the upper halves of ymm0-15 lie above the FXSAVE area, as XSAVE writes them (redirect)
+        auto* sw=reinterpret_cast<uint32_t*>(fp+464);
+        sw[0]=kXstateMagic;sw[1]=kXstateSize+4;sw[2]=7;sw[3]=0;sw[4]=kXstateSize;*reinterpret_cast<uint32_t*>(fp+kXstateSize)=0x46505845;
+        uc->flags|=1;  // UC_FP_XSTATE
+    }
     uc->mc.err=s.err;uc->mc.trapno=s.trapno;uc->mc.cr2=s.cr2;uc->mc.fpstate=fp;
     uc->sigmask=enter_handler(s.sig,p.action);uc->mc.oldmask=uc->sigmask;
-    si->signo=s.sig;si->code=s.code;si->u.addr=s.addr;
+    si->signo=s.sig;si->code=s.code;
+    if(s.sent){si->u.kill.pid=static_cast<int32_t>(GetCurrentProcessId());si->u.kill.uid=kAppUid;}else si->u.addr=s.addr;
     *reinterpret_cast<uint64_t*>(frame)=p.action.restorer;
     auto* load=reinterpret_cast<uint64_t*>(frame-32);
     load[0]=p.action.handler;load[1]=static_cast<uint64_t>(s.sig);load[2]=reinterpret_cast<uint64_t>(si);load[3]=reinterpret_cast<uint64_t>(uc);
-    log_delivery(s.sig,s.code,p.altstack?"fault, sigaltstack":"fault");
+    log_delivery(s.sig,s.code,s.sent?"from another thread":p.altstack?"fault, sigaltstack":"fault");
 }
 asm(R"(
     .text
@@ -2516,7 +2578,7 @@ int64_t send_self(int64_t nr,int64_t sig,int32_t code) {
     if(a.handler==0 && !(t_sigmask&sigbit(sig))) {
         char how[64];std::snprintf(how,sizeof how,"raised by app native code (%s)",syscall_name(nr));default_fatal(sig,how);
     }
-    t_pending|=sigbit(sig);t_pending_code[sig]=code;t_pending_pid[sig]=static_cast<int32_t>(GetCurrentProcessId());
+    t_pending|=sigbit(sig);t_from_other&=~sigbit(sig);t_pending_code[sig]=code;t_pending_pid[sig]=static_cast<int32_t>(GetCurrentProcessId());
     return 0;
 }
 // A write to a pipe or socket whose reader is gone: SIGPIPE to the thread (unless MSG_NOSIGNAL).
@@ -2551,12 +2613,14 @@ void forget_waiter(int tid) {
     if(!g_waited_signals.erase(tid))return;
     g_sent_signals.erase(std::remove_if(g_sent_signals.begin(),g_sent_signals.end(),[&](const SentSignal& s){return s.tid==tid;}),g_sent_signals.end());
 }
+void take_sent();
 int64_t do_sigtimedwait(uint64_t set,LinuxSiginfo* info,const LinuxTimespec* timeout) {
     const int64_t ns=timeout_of(timeout);if(ns==-kEINVAL-1000000)return -kEINVAL;
     const int64_t deadline=deadline_after(ns);const int self=static_cast<int>(GetCurrentThreadId());
     LinuxSiginfo got{};
     for(;;) {
         const uint64_t seen=ready_generation();
+        take_sent();
         if(const uint64_t own=t_pending&set) {  // a signal the thread sent itself while it was blocked
             const int64_t sig=__builtin_ctzll(own)+1;t_pending&=~sigbit(sig);
             got.signo=static_cast<int32_t>(sig);got.code=t_pending_code[sig];got.u.kill.pid=t_pending_pid[sig];got.u.kill.uid=kAppUid;
@@ -2638,6 +2702,7 @@ adr_bionic_call_handler:
     ret
 )");
 
+#include "bionic_signals.inc"
 // ------------------------------------------------------------------ the dispatcher
 LONG CALLBACK vectored_handler(EXCEPTION_POINTERS* info) {
     if(own_code_fault(info)==EXCEPTION_CONTINUE_EXECUTION)return EXCEPTION_CONTINUE_EXECUTION;
@@ -2664,7 +2729,7 @@ void deliver_pending(SyscallFrame* f,int64_t result) {
         alignas(64) uint8_t fx[512];asm volatile("fxsave %0":"=m"(fx));std::memset(fx+464,0,48);m.fpstate=reinterpret_cast<uint64_t>(fx);
         const bool altstack=(a.flags&kSA_ONSTACK) && !(t_altstack.flags&kSS_DISABLE) && !on_altstack(rsp);
         uc.sigmask=enter_handler(sig,a);m.oldmask=uc.sigmask;
-        log_delivery(sig,si.code,altstack?"self, sigaltstack":"self");
+        log_delivery(sig,si.code,(t_from_other&sigbit(sig))?"from another thread":altstack?"self, sigaltstack":"self");
         adr_bionic_call_handler(a.handler,sig,&si,&uc,altstack?t_altstack.sp+t_altstack.size:0);
         t_sigmask=uc.sigmask&~(sigbit(9)|sigbit(19));  // as rt_sigreturn: the mask of the ucontext
     }
@@ -2682,6 +2747,8 @@ void deliver_pending(SyscallFrame* f,int64_t result) {
     c.EFlags=(c.EFlags&~kFix)|(static_cast<uint32_t>(m.eflags)&kFix);
     if(m.fpstate){std::memcpy(&c.FltSave,reinterpret_cast<const void*>(m.fpstate),512);c.MxCsr=c.FltSave.MxCsr&0xffff;c.FltSave.MxCsr=c.MxCsr;}
     t_sigmask=uc->sigmask&~(sigbit(9)|sigbit(19));
+    if(m.fpstate && *reinterpret_cast<const uint32_t*>(m.fpstate+464)==kXstateMagic)
+        asm volatile("xrstor64 (%0)"::"r"(m.fpstate),"a"(4),"d"(0):"memory");  // the upper halves only; what follows leaves them
     RtlRestoreContext(&c,nullptr);
     die("rt_sigreturn: the context could not be restored");
 }
@@ -2993,7 +3060,7 @@ int64_t do_getdents(int64_t fd,uint8_t* buffer,size_t size) {
         WIN32_FIND_DATAW data;HANDLE find=FindFirstFileW((host+L"\\*").c_str(),&data);
         if(find!=INVALID_HANDLE_VALUE) {
             do {
-                adr_system_path::guest_colons_in(data.cFileName);  // U+F03A is a guest ':'
+                adr_system_path::guest_characters_in(data.cFileName);  // stand-ins of ':', '?', '|' and others
                 char name[1024];const int n=WideCharToMultiByte(CP_UTF8,0,data.cFileName,-1,name,sizeof name,nullptr,nullptr);
                 if(n>0)f.listing.emplace_back(name,(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)?4:8);  // DT_DIR, DT_REG
             } while(FindNextFileW(find,&data));
@@ -3030,19 +3097,50 @@ int64_t memory_file(HANDLE handle,uint64_t size,int allowed,bool cloexec) {
     auto f=std::make_shared<File>();f->handle=handle;f->status=kO_RDWR;f->guest="/memfd:";f->memory=allowed;
     return install(std::move(f),cloexec);
 }
+// MAP_FIXED over pages of one mapping or of one loaded library: they become fresh zero pages, or a
+// copy of the file's (private, or never written through this mapping). A packed library (UPX)
+// puts its own code and data back this way, in its own place. -ENODEV: no such range.
+int64_t do_mprotect(uintptr_t address,size_t length,int prot);
+int64_t replace_pages(uintptr_t address,size_t size,int prot,HANDLE file,uint64_t offset) {
+    std::lock_guard<std::recursive_mutex> own(g_own_lock);
+    auto library=g_libraries.upper_bound(address);
+    const bool in_library=library!=g_libraries.begin() && address+size<=(--library)->second;
+    {
+        std::lock_guard<std::mutex> guard(g_memory_lock);
+        const auto it=region_of(address);
+        if(!in_library && (it==g_regions.end() || it->second.view || address+size>it->first+it->second.size))return -kENODEV;
+    }
+    for(const CodeImage& image:g_images) {  // the loader's changes of this code go with it
+        const uintptr_t from=std::max(address,image.start),to=std::min(address+size,image.end);
+        if(from<to)if(const int64_t r=protect_own_code(image,from,to,kPROT_READ|kPROT_WRITE))return r;
+    }
+    {
+        std::lock_guard<std::mutex> guard(g_memory_lock);
+        if(!fresh_pages(address,size,kPROT_READ|kPROT_WRITE))return -kENOMEM;
+    }
+    for(uint64_t done=0;file && done<size;) {  // past the file's end: zeros
+        OVERLAPPED at{};at.Offset=static_cast<DWORD>(offset+done);at.OffsetHigh=static_cast<DWORD>((offset+done)>>32);
+        DWORD got=0;
+        if(!ReadFile(file,reinterpret_cast<void*>(address+done),static_cast<DWORD>(std::min<uint64_t>(size-done,1u<<30)),&got,&at)) {
+            if(const DWORD e=GetLastError();e!=ERROR_HANDLE_EOF)return -linux_error(e);
+            break;
+        }
+        if(!got)break;
+        done+=got;
+    }
+    return prot==(kPROT_READ|kPROT_WRITE)?0:do_mprotect(address,size,prot);
+}
 int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,int64_t offset) {
     if(!length || (offset&(kPage-1)))return -kEINVAL;
     const size_t size=round_up(length,kPage);
     if(flags&kMAP_ANONYMOUS) {
+        if((flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE))==kMAP_FIXED && !(address&(kPage-1)))
+            if(const int64_t r=replace_pages(address,size,prot,nullptr,0);r!=-kENODEV)return r?r:static_cast<int64_t>(address);
         std::lock_guard<std::mutex> guard(g_memory_lock);
         if(flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE)) {
             if(address&(kPage-1))return -kEINVAL;
             auto it=region_of(address);
-            if(it!=g_regions.end() && !it->second.view && address+size<=it->first+it->second.size) {
-                if(flags&kMAP_FIXED_NOREPLACE)return -kEEXIST;
-                if(!fresh_pages(address,size,prot))return -kENOMEM;
-                return static_cast<int64_t>(address);
-            }
+            if(it!=g_regions.end() && (flags&kMAP_FIXED_NOREPLACE))return -kEEXIST;
             if(it!=g_regions.end() || ((flags&kMAP_FIXED) && region_of(address+size-1)!=g_regions.end()))
                 return unsupported_option(9,"MAP_FIXED across mappings at",static_cast<int64_t>(address),-kEINVAL);
             void* p=VirtualAlloc(reinterpret_cast<void*>(address),size,MEM_RESERVE|(prot?MEM_COMMIT:0),protection(prot));
@@ -3054,11 +3152,16 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
         if(!p)return -kENOMEM;
         g_regions[reinterpret_cast<uintptr_t>(p)]={size,false,nullptr};return reinterpret_cast<int64_t>(p);
     }
-    if(flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE))return unsupported_option(9,"MAP_FIXED file mapping at",static_cast<int64_t>(address),-kEINVAL);
     Slot s=slot_of(fd);if(!s.file || s.file->directory)return -kEBADF;
     const bool write=prot&kPROT_WRITE,shared=flags&kMAP_SHARED;
     if(write && shared && (s.file->status&kO_ACCMODE)==0)return -kEACCES;
     if(shared && s.file->memory>=0 && (prot&7&~s.file->memory))return -kEPERM;
+    if(flags&(kMAP_FIXED|kMAP_FIXED_NOREPLACE)) {
+        // A copy of the file's pages: what is written to the file later does not show.
+        if((flags&kMAP_FIXED) && !(flags&kMAP_FIXED_NOREPLACE) && !(address&(kPage-1)) && s.file->kind==Kind::file && !(write && shared))
+            if(const int64_t r=replace_pages(address,size,prot,s.file->handle,static_cast<uint64_t>(offset));r!=-kENODEV)return r?r:static_cast<int64_t>(address);
+        return unsupported_option(9,"MAP_FIXED file mapping at",static_cast<int64_t>(address),-kEINVAL);
+    }
     if(s.file->kind==Kind::device && s.file->device==kPropertyDevice) {
         // The property area (above): a view of its section, from its start.
         const auto& area=property_area();
@@ -3310,6 +3413,10 @@ int64_t dispatch(SyscallFrame* f) {
     case 295:{int64_t o=a4;return vector_rw(a1,ptr<const IoVec>(a2),a3,false,&o);}
     case 296:{int64_t o=a4;return vector_rw(a1,ptr<const IoVec>(a2),a3,true,&o);}
     case 3: {  // close
+        if(static_cast<int32_t>(a1)>=kJavaFiles) {  // Java's file, detached for this code
+            static const auto close_java=javacore_function<bool (*)(int32_t)>("AndroDosGuestCloseFile");
+            return close_java && close_java(static_cast<int32_t>(a1))?0:-kEBADF;
+        }
         std::shared_ptr<File> held;
         {std::lock_guard<std::mutex> guard(g_files_lock);init_fds();
          if(a1<0 || static_cast<size_t>(a1)>=g_fds.size() || !valid(g_fds[a1]))return -kEBADF;
@@ -3410,7 +3517,7 @@ int64_t dispatch(SyscallFrame* f) {
     case 316: {  // renameat2
         if(a5&~1L)return unsupported_option(316,"flags",a5,-kEINVAL);
         std::wstring from,to;if(int64_t r=resolve(a1,ptr<const char>(a2),from))return r;if(int64_t r=resolve(a3,ptr<const char>(a4),to))return r;
-        return MoveFileExW(from.c_str(),to.c_str(),(a5&1)?0:MOVEFILE_REPLACE_EXISTING)?0:-linux_error(GetLastError());
+        return adr_java::replace_file(from,to,!(a5&1))?0:-linux_error(GetLastError());
     }
     case 269:case 439: {  // faccessat, faccessat2
         if(device_of(ptr<const char>(a2))==kProcDevice)return (a3&3)?-kEACCES:0;
@@ -3680,14 +3787,14 @@ int64_t dispatch(SyscallFrame* f) {
     case 35: {  // nanosleep
         const auto* req=ptr<const LinuxTimespec>(a1);if(!req)return -kEFAULT;
         if(req->nsec<0 || req->nsec>=1000000000 || req->sec<0)return -kEINVAL;
-        sleep_ns(to_ns(*req));if(a2)*ptr<LinuxTimespec>(a2)={0,0};return 0;
+        sleep_app(to_ns(*req),ptr<LinuxTimespec>(a2));return 0;
     }
     case 230: {  // clock_nanosleep
         const auto* req=ptr<const LinuxTimespec>(a3);if(!req)return -kEFAULT;
         if(req->nsec<0 || req->nsec>=1000000000)return -kEINVAL;
         LinuxTimespec now;if(int64_t r=clock_now(a1,now))return r;
         int64_t ns=to_ns(*req);if(a2&1)ns-=to_ns(now);  // TIMER_ABSTIME
-        sleep_ns(ns);if(a4 && !(a2&1))*ptr<LinuxTimespec>(a4)={0,0};return 0;
+        sleep_app(ns,(a2&1)?nullptr:ptr<LinuxTimespec>(a4));return 0;
     }
     case 98: {  // getrusage
         if(!a2)return -kEFAULT;
@@ -3750,7 +3857,7 @@ int64_t dispatch(SyscallFrame* f) {
         if(a3)*ptr<uint64_t>(a3)=old;
         return 0;
     }
-    case 127:if(a2!=8)return -kEINVAL;if(a1)*ptr<uint64_t>(a1)=t_pending;return 0;  // rt_sigpending: this thread's (nothing is pending process-wide)
+    case 127:if(a2!=8)return -kEINVAL;take_sent();if(a1)*ptr<uint64_t>(a1)=t_pending;return 0;  // rt_sigpending: this thread's (nothing is pending process-wide)
     case 131: {  // sigaltstack
         const uint64_t rsp=user_rsp_of(f);
         if(a2)*ptr<LinuxStackT>(a2)=altstack_state(rsp);
@@ -3780,8 +3887,14 @@ int64_t dispatch(SyscallFrame* f) {
          const KernelSigaction a=action_of(sig);
          if(a.handler==1 || (a.handler==0 && default_ignored(sig)))return 0;
          if(a.handler==0)default_fatal(sig,"sent to another thread by app native code");
-         char what[80];std::snprintf(what,sizeof what,"signal=%lld (%s) to another thread's handler",static_cast<long long>(sig),signal_name(sig));
+         if(send_to_thread(static_cast<DWORD>(nr==200?a1:a2),sig,nr==297?(a4?ptr<const LinuxSiginfo>(a4)->code:-1):-6))return 0;
+         char what[80];std::snprintf(what,sizeof what,"signal=%lld (%s) to a thread that never called the kernel",static_cast<long long>(sig),signal_name(sig));
          return unimplemented(nr,what);}
+    case 130:  // rt_sigsuspend: ends with a handler's return, always -EINTR
+        if(a2!=8)return -kEINVAL;
+        if(!a1)return -kEFAULT;
+        replace_mask(*ptr<const uint64_t>(a1));
+        for(;;)wait_change(ready_generation(),-1);
     case 128:  // rt_sigtimedwait
         if(a4!=8)return -kEINVAL;
         if(!a1)return -kEFAULT;
@@ -3814,6 +3927,7 @@ struct Host {
     char* (SYSV* dlerror)();
     int (SYSV* dladdr)(const void*,void*);
     int (SYSV* dl_iterate_phdr)(void*,void*);
+    void* (SYSV* dlopen_ext)(const char*,int,const DlextInfo*,const void*);
     const char* progname;char** environment;const uint8_t* random16;uint32_t uid,gid;int target_sdk_version;
 };
 SYSV void* host_map(size_t size){return VirtualAlloc(nullptr,round_up(size,kPage),MEM_RESERVE|MEM_COMMIT|MEM_TOP_DOWN,PAGE_READWRITE);}
@@ -3849,11 +3963,11 @@ bool set_libc_tls(const void* image,size_t filesz,size_t memsz,std::string& erro
 }
 bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& error) {
     g_hooks=hooks;
-    g_host.version=1;g_host.size=sizeof(Host);
+    g_host.version=2;g_host.size=sizeof(Host);
     g_host.map=&host_map;g_host.set_thread_pointer=&host_set_tp;g_host.gettid=&host_gettid;g_host.getpid=&host_getpid;
     g_host.log=&host_log;g_host.fatal=&host_fatal;
     g_host.dlopen=hooks.dlopen;g_host.dlsym=hooks.dlsym;g_host.dlclose=hooks.dlclose;g_host.dlerror=hooks.dlerror;
-    g_host.dladdr=hooks.dladdr;g_host.dl_iterate_phdr=hooks.dl_iterate_phdr;
+    g_host.dladdr=hooks.dladdr;g_host.dl_iterate_phdr=hooks.dl_iterate_phdr;g_host.dlopen_ext=hooks.dlopen_ext;
     g_host.progname="/system/bin/app_process64";
     // The app's environment (guest_environment.hpp), never the Windows process's.
     g_host.environment=AndroDosArtVmGuestEnviron();g_host.random16=g_random16;
@@ -3862,7 +3976,7 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     if(adr_arm64::active()) {
         // The table's functions are host code, which the guest may call as they are; its init and
         // attach functions are the guest's.
-        adr_arm64::set_kernel({&arm64_system_call,&arm64_stopped,&arm64_fatal});
+        adr_arm64::set_kernel({&arm64_system_call,&arm64_stopped,&arm64_fatal,&arm64_deliver_pending,&end_target});
         init=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(init));attach=adr_arm64::host_pointer(reinterpret_cast<uint64_t>(attach));
         if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
     } else if(reinterpret_cast<Init>(init)(&g_host)!=0){error="the loader glue refused its host table";return false;}
@@ -3874,10 +3988,11 @@ bool glue_started(){return g_attach!=nullptr;}
 // page moves rsp past a Windows thread's guard page into reserved memory, where not even the
 // exception dispatcher can run (the process ends). A thread that runs ELF code therefore gets its
 // stack committed down to 64 KiB above its reserved bottom (kept reserved, with a guard page
-// above it, so an overflow still faults), as a Linux thread's stack mapping is all usable.
+// above it, so an overflow still faults), as a Linux thread's stack mapping is all usable. Its stack is
+// what it was made with (thread_stack.h), not the reservation.
 void commit_thread_stack() {
     auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
-    ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
+    const auto [low,high]=androdos_stack::current();
     const uintptr_t limit=reinterpret_cast<uintptr_t>(tib->StackLimit),bottom=low+16*kPage;
     if(limit<=bottom+kPage || limit>high)return;
     each_run(bottom,limit,[](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
@@ -3897,7 +4012,7 @@ void ensure_thread() {
         return;
     }
     commit_thread_stack();
-    ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
+    const auto [low,high]=androdos_stack::current();
     g_attach(low,high);
     init_thread_tls_slot();
 }
@@ -3908,6 +4023,9 @@ void register_code(uintptr_t start,uintptr_t end) {
     g_code_start[n].store(start,std::memory_order_relaxed);g_code_end[n].store(end,std::memory_order_relaxed);g_code_count.store(n+1,std::memory_order_release);
 }
 void set_code_hooks(const CodeHooks& hooks){g_code_hooks=hooks;}
+void register_library(uintptr_t start,uintptr_t end) {
+    std::lock_guard<std::recursive_mutex> guard(g_own_lock);g_libraries[start]=end;
+}
 void register_code_image(uintptr_t start,uintptr_t end,void* library) {
     std::lock_guard<std::recursive_mutex> guard(g_own_lock);
     if(g_code_hooks.claim)g_images.push_back({start,end,library});
@@ -3920,6 +4038,11 @@ int64_t memory_size(int fd) {
     const Slot s=slot_of(fd);if(!valid(s))return -kEBADF;
     LARGE_INTEGER size{};if(!s.file || s.file->memory<0)return -kENOTTY;
     return GetFileSizeEx(s.file->handle,&size)?size.QuadPart:-linux_error(GetLastError());
+}
+void java_file_closed(int fd) {
+    std::shared_ptr<File> held;
+    {std::lock_guard<std::mutex> guard(g_java_files_lock);auto it=g_java_files.find(fd);if(it==g_java_files.end())return;held=std::move(it->second);g_java_files.erase(it);}
+    release_posix_locks(*held);
 }
 HANDLE file_handle(int fd) {
     const Slot s=slot_of(fd);HANDLE copy=nullptr;
@@ -4029,6 +4152,8 @@ const AdrUnixSockets* unix_sockets(){return &g_unix_sockets;}
 }  // namespace adr_bionic
 
 // libcore's socket table (owned_sockets.cpp, in libjavacore.so) finds this by name.
+// For libjavacore.so (owned_files.cpp): Java closed this number.
+extern "C" __attribute__((visibility("default"))) void AndroDosArtVmJavaFileClosed(int fd) {adr_bionic::java_file_closed(fd);}
 extern "C" __attribute__((visibility("default"))) const AdrUnixSockets* AndroDosArtVmUnixSockets() noexcept {return adr_bionic::unix_sockets();}
 
 extern "C" int64_t adr_bionic_syscall(void* frame) noexcept {
@@ -4036,9 +4161,17 @@ extern "C" int64_t adr_bionic_syscall(void* frame) noexcept {
     static const bool trace=[]{wchar_t v[4]{};return GetEnvironmentVariableW(L"ANDRODOS_BIONIC_TRACE",v,4)==1 && v[0]==L'1';}();
     auto* f=static_cast<adr_bionic::SyscallFrame*>(frame);
     int64_t result;
-    try {result=adr_bionic::dispatch(f);}
-    catch(...) {result=-adr_bionic::kENOMEM;}
-    if(adr_bionic::t_pending & ~adr_bionic::t_sigmask)adr_bionic::deliver_pending(f,result);
+    adr_bionic::self_target();
+    for(;;) {
+        bool interrupted=false;
+        try {adr_bionic::InterruptibleScope scope;result=adr_bionic::dispatch(f);}
+        catch(const adr_bionic::Interrupted&) {result=-adr_bionic::kEINTR;interrupted=true;}
+        catch(...) {result=-adr_bionic::kENOMEM;}
+        const bool ready=adr_bionic::signal_waiting();
+        const bool again=interrupted && (!ready || adr_bionic::starts_again(f->nr));
+        if(ready)adr_bionic::deliver_pending(f,result);
+        if(!again)break;
+    }
     if(trace)std::fprintf(stderr,"ANDRODOS_BIONIC_TRACE tid=%lu %s(0x%llx, 0x%llx, 0x%llx, 0x%llx) = %lld\n",GetCurrentThreadId(),adr_bionic::syscall_name(f->nr),
         static_cast<unsigned long long>(f->rdi),static_cast<unsigned long long>(f->rsi),static_cast<unsigned long long>(f->rdx),static_cast<unsigned long long>(f->r10),
         static_cast<long long>(result));

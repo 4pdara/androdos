@@ -13,7 +13,7 @@ struct StackBounds {
     uintptr_t guard_begin;
     size_t guard_size;
     size_t exception_reserve;
-    uintptr_t art_begin;
+    uintptr_t art_begin;  // the lowest address ART is told of; on the main thread close to reserved_begin
 };
 
 struct ThreadSnapshot {

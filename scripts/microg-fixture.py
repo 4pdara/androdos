@@ -15,7 +15,8 @@ import argparse, atexit, hashlib, json, os, re, shutil, subprocess, urllib.reque
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = {'microg': 'com.androdos.microgfixture'}
+# The second is the same app under another name: with microG in a process of its own it also registers for push and opens microG's screens.
+APPS = {'microg': 'com.androdos.microgfixture', 'shared': 'com.androdos.microgshared'}
 ACTIVITY = 'com.androdos.microgfixture.MicroGActivity'
 CLIENT = ('https://dl.google.com/dl/android/maven2/com/google/android/gms/play-services-basement/18.4.0/play-services-basement-18.4.0.aar',
           'ce5c936fd66814b3602f5c6a5e929911ff973d4b05f6de9996da596bef97cad2')
@@ -87,7 +88,7 @@ def main():
     apps = {}
     for name, package in APPS.items():
         linked = work / (name + '-linked.apk')
-        run([tools / 'aapt2', 'link', '-I', android, '--manifest', source / 'AndroidManifest.xml', '--min-sdk-version', '26',
+        run([tools / 'aapt2', 'link', '-I', android, '--manifest', source / 'AndroidManifest.xml', '--rename-manifest-package', package, '--min-sdk-version', '26',
              '--target-sdk-version', '35', '--version-code', str(VERSION_CODE), '--version-name', '1.0', '-o', linked], 'link-' + name)
         unsigned = work / (name + '.unsigned')
         with zipfile.ZipFile(linked) as z, zipfile.ZipFile(unsigned, 'w') as o:
@@ -132,7 +133,10 @@ def main():
             raise ValueError('Unexpected size: ' + name)
         lines.append('file %s %s priv-app/%s/%s.apk' % (digest, size, directory, directory))
     (folder / 'system-apps.sha256').write_text('\n'.join(lines) + '\n', encoding='ascii', newline='\n')
-    report = {'microg_manifest_sha256': sha(folder / 'system-apps.sha256'), 'microg_sources': fetched, 'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apps': apps, 'versions': versions, 'steps': steps,
+    # The same files for processes of their own (SYSTEM-APPS.md, version 2): each package is its own Android user (no sharedUserId).
+    processes = ['androdos-system-apps 2'] + ['package %s priv-app/%s %s' % (p[0], p[1], p[0]) for p in sorted(pins, key=lambda p: p[1])] + lines[1:]
+    (out / 'shared-system-apps.sha256').write_text('\n'.join(processes) + '\n', encoding='ascii', newline='\n')
+    report = {'microg_manifest_sha256': sha(folder / 'system-apps.sha256'), 'shared_manifest_sha256': sha(out / 'shared-system-apps.sha256'), 'microg_sources': fetched, 'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apps': apps, 'versions': versions, 'steps': steps,
               'sources': [{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}
     (out / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n')
     print(json.dumps({name: {'package': row['package'], 'sha256': row['sha256']} for name, row in apps.items()}))

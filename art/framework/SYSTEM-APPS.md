@@ -267,8 +267,10 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - Each start copies and hashes every system file, and every process verifies
   every system APK's signature. With packages of Google's size that costs time
   at each start; how much, only the real files can show.
-- Not there across processes: the account chooser and access dialogs
-  (`newChooseAccountIntent`), account sessions (`startAddAccountSession`),
+- Android's own account chooser (`newChooseAccountIntent`, `HostAccountScreens`) runs in the
+  authenticator's process, and an app hears `AuthenticatorException` when that process ends while it
+  waits. Both not run on Windows yet (24 December 2026).
+- Not there across processes: access dialogs, account sessions (`startAddAccountSession`),
   cancel listeners of another process's PendingIntent, and the chooser activity.
 - **Not implemented yet for system apps:**
   - in version 1: native libraries, activities and broadcast receivers;

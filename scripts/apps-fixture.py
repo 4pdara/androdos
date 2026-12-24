@@ -61,14 +61,16 @@ def needed_libraries(run, ndk, source, work):
     run([*build, '-Wl,-soname,libouter.so', '-o', work / 'libouter.so', source / 'jni/outer.c', work / 'libinner.so'], 'ndk-outer')
     if '[libinner.so]' not in run([ndk / 'bin/llvm-readelf', '-d', work / 'libouter.so'], 'ndk-outer-check'):
         raise ValueError('libouter.so does not need libinner.so')
-    return {name: (work / name).read_bytes() for name in ('libinner.so', 'libouter.so')}
+    # Loaded by libndk.so only, into address space it reserved (samples/native/reserved_address.h).
+    run([*build, '-Wl,-soname,libplaced.so', '-o', work / 'libplaced.so', source.parent / 'native/placed.c'], 'ndk-placed')
+    return {name: (work / name).read_bytes() for name in ('libinner.so', 'libouter.so', 'libplaced.so')}
 
 
 def ndk_library(run, ndk, source, work):
     """libndk.so (jni/ndk*.c, *.cpp): calls the NDK's system libraries, as real apps' native code does."""
     run([ndk / 'bin/clang', '--target=x86_64-linux-android35', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-Wl,--no-undefined',
          '-Wl,-z,max-page-size=16384', '-o', work / 'libndk.so', *sorted((source / 'jni').glob('ndk*.c*')),
-         '-landroid', '-ljnigraphics', '-lmediandk', '-lnativewindow', '-llog', '-lsync', '-lnativehelper'], 'ndk-library')
+         '-landroid', '-lEGL', '-lGLESv2', '-ljnigraphics', '-lmediandk', '-lnativewindow', '-llog', '-lsync', '-lnativehelper', '-ldl'], 'ndk-library')
     return (work / 'libndk.so').read_bytes()
 
 

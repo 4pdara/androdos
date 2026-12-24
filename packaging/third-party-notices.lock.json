@@ -538,14 +538,15 @@
    "products": [
     "engine"
    ],
-   "where": "framework/framework.jar, runtime/AndroDosFrameworkResources.dll, runtime/libsoundpool.so, runtime/libaudioeffect_jni.so, runtime/system/etc/*.xml, runtime/libpdfclient.so",
+   "where": "framework/framework.jar, runtime/AndroDosFrameworkResources.dll, runtime/libsoundpool.so, runtime/libaudioeffect_jni.so, runtime/system/etc/*.xml, runtime/libpdfclient.so, runtime/media/audio (Android's own sounds, unchanged)",
    "files": [
     "framework/framework.jar",
     "runtime/AndroDosFrameworkResources.dll",
     "runtime/libsoundpool.so",
     "runtime/libaudioeffect_jni.so",
     "runtime/system/etc/*.xml",
-    "runtime/libpdfclient.so"
+    "runtime/libpdfclient.so",
+    "runtime/media/audio/*"
    ],
    "source": [
     "https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827"
@@ -749,7 +750,7 @@
    "products": [
     "engine"
    ],
-   "where": "libcutils, libutils, liblog and libziparchive in the native libraries; minikin in runtime/AndroDosFrameworkResources.dll; the connectivity library; small helper classes of the boot class path",
+   "where": "libcutils, libutils, liblog and libziparchive in the native libraries; minikin in runtime/AndroDosFrameworkResources.dll; RenderScript's rules and arithmetic (frameworks/rs), written again, in the same library; the connectivity library; small helper classes of the boot class path",
    "files": [
     "runtime/AndroDosArtVm.dll",
     "engine/AndroDos.ArtDex.dll",
@@ -770,6 +771,7 @@
     "https://android.googlesource.com/platform/frameworks/minikin/+/1e1d5d137d487df875d7db69b5ff24e7d0291612",
     "https://android.googlesource.com/platform/packages/modules/Connectivity/+/627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a",
     "https://android.googlesource.com/platform/frameworks/libs/modules-utils/+/7f0ae25f0e410849caf643da36c9a1ba161caca7",
+    "https://android.googlesource.com/platform/frameworks/rs/+/0b7a6a27c1a995a9b5969582599248888799b167",
     "https://android.googlesource.com/tools/platform-compat/+/db0de6104d8527114a7ae441b0a9c35f885d2876",
     "https://android.googlesource.com/platform/system/tools/sysprop/+/5612a6cb5b56b654f6cd4f1c955606b732a62710"
    ],
@@ -2793,6 +2795,44 @@
    ]
   },
   {
+   "id": "calendar-provider",
+   "name": "Android's calendar provider and recurrence library",
+   "version": "android-16.0.0_r1",
+   "spdx": "Apache-2.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/boot/CalendarProvider.jar (CalendarProvider2.java with two log lines changed, and AndroDos' own class HostedCalendarProvider)",
+   "files": [
+    "runtime/boot/CalendarProvider.jar"
+   ],
+   "source": [
+    "https://android.googlesource.com/platform/packages/providers/CalendarProvider/+/77bed8f978646fc416a7d90f9e97485421961641",
+    "https://android.googlesource.com/platform/frameworks/opt/calendar/+/0a8f0578813b86ea2e37dd3ad02723d7eae08301",
+    "https://android.googlesource.com/platform/frameworks/ex/+/06933c05c643430497ea48c713db04c0feb70d2e"
+   ],
+   "covers": [
+    {
+     "source": "android.googlesource.com/platform/packages/providers/CalendarProvider",
+     "revision": "77bed8f978646fc416a7d90f9e97485421961641"
+    },
+    {
+     "source": "android.googlesource.com/platform/frameworks/opt/calendar",
+     "revision": "0a8f0578813b86ea2e37dd3ad02723d7eae08301"
+    },
+    {
+     "source": "android.googlesource.com/platform/frameworks/ex",
+     "revision": "06933c05c643430497ea48c713db04c0feb70d2e"
+    }
+   ],
+   "copyright": [
+    "Copyright (C) The Android Open Source Project"
+   ],
+   "texts": [
+    "apache-2.0"
+   ]
+  },
+  {
    "id": "brotli",
    "name": "Brotli decoder",
    "version": "android-16.0.0_r1",
@@ -3306,13 +3346,14 @@
   },
   {
    "id": "webview2-sdk",
-   "name": "Microsoft Edge WebView2 SDK (headers and static loader)",
+   "name": "Microsoft Edge WebView2 SDK",
    "version": "1.0.4370.26",
    "spdx": "BSD-3-Clause",
    "products": [
-    "engine"
+    "engine",
+    "manager"
    ],
-   "where": "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll, runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt",
+   "where": "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll, runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt; Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.Wpf.dll, Microsoft.Web.WebView2.WinForms.dll and WebView2Loader.dll beside AndroDos.exe",
    "files": [
     "runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll",
     "runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt"
@@ -3326,11 +3367,18 @@
      "revision": "1.0.4370.26"
     }
    ],
+   "nuget": [
+    "Microsoft.Web.WebView2",
+    "Microsoft.Web.WebView2.Core",
+    "Microsoft.Web.WebView2.Wpf",
+    "Microsoft.Web.WebView2.WinForms"
+   ],
    "notes": [
     "The WebView2 Runtime itself is part of Windows and is not in AndroDos."
    ],
    "texts": [
-    "webview2:LICENSE.txt"
+    "webview2:LICENSE.txt",
+    "webview2:NOTICE.txt"
    ]
   },
   {
@@ -5407,6 +5455,15 @@
    "archive_sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4",
    "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
    "text_sha256": "9995174528dba139ca753d02d8667dbec49f65ab17e65c643a914f2b58cfb4a2"
+  },
+  {
+   "id": "webview2:NOTICE.txt",
+   "title": "WebView2 SDK NOTICE.txt",
+   "url": "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg",
+   "member": "NOTICE.txt",
+   "archive_sha256": "1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4",
+   "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+   "text_sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
   },
   {
    "id": "cppwinrt:LICENSE",

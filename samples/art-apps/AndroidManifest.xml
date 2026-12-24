@@ -14,9 +14,18 @@
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <uses-permission android:name="android.permission.READ_CALENDAR" />
+  <uses-permission android:name="android.permission.WRITE_CALENDAR" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <application android:label="AndroDos app patterns" android:debuggable="true" android:hasCode="true" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <!-- In the manifest's order "Later" comes first; Android starts the highest initOrder first. -->
+    <provider android:name="com.androdos.appsfixture.Providers$Later" android:authorities="com.androdos.appsfixture.later" android:exported="false" />
+    <provider android:name="com.androdos.appsfixture.Providers$AlsoLater" android:authorities="com.androdos.appsfixture.alsolater" android:exported="false" />
+    <provider android:name="com.androdos.appsfixture.Providers$First" android:authorities="com.androdos.appsfixture.first" android:exported="false" android:initOrder="100" />
     <activity android:name="com.androdos.appsfixture.AppsActivity" android:exported="true" />
     <activity-alias android:name="com.androdos.appsfixture.IconOther" android:targetActivity="com.androdos.appsfixture.AppsActivity" android:enabled="false" android:exported="true">
       <intent-filter>
@@ -31,8 +40,20 @@
       </intent-filter>
     </activity-alias>
     <activity android:name="com.androdos.appsfixture.SecondActivity" />
+    <!-- A name no class has: the screen is started through it, as WhatsApp starts its links. -->
+    <activity-alias android:name="com.androdos.appsfixture.SecondName" android:targetActivity="com.androdos.appsfixture.SecondActivity" android:exported="false" />
     <activity android:name="com.androdos.appsfixture.ThroughActivity" android:taskAffinity="com.androdos.appsfixture.through" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="com.androdos.appsfixture.Away$Over" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    <receiver android:name="com.androdos.appsfixture.Calendars$Told" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.EVENT_REMINDER" />
+        <data android:scheme="content" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.PROVIDER_CHANGED" />
+        <data android:scheme="content" android:host="com.android.calendar" />
+      </intent-filter>
+    </receiver>
     <service android:name="com.androdos.appsfixture.Notices" android:foregroundServiceType="specialUse" android:exported="false" />
     <service android:name="com.androdos.appsfixture.DeviceAnswers$Job" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
     <service android:name="com.androdos.appsfixture.DeviceAnswers$Binders" android:exported="false" />

@@ -317,6 +317,18 @@ final class HostDesktop {
             case "app-settings": return hebrew ? "את ההרשאות משנים ב‑AndroDos, בפרטי האפליקציה"
                     : french ? "Modifiez les autorisations dans AndroDos, dans les détails de l’application"
                     : "Change permissions in AndroDos, in the app's details";
+            case "notification-settings": return hebrew ? "את ההתראות מפעילים ומכבים ב‑AndroDos, בפרטי האפליקציה"
+                    : french ? "Activez ou désactivez les notifications dans AndroDos, dans les détails de l’application"
+                    : "Turn notifications on or off in AndroDos, in the app's details";
+            case "exact-alarms": return hebrew ? "כבר מותר: ההתראות המתוזמנות של האפליקציה פועלות בזמן המדויק"
+                    : french ? "Déjà autorisé : les alarmes de l’application se déclenchent à l’heure exacte"
+                    : "Already allowed: the app's alarms go off at their exact time";
+            case "full-screen": return hebrew ? "כבר מותר: האפליקציה יכולה לפתוח מסך של שיחה או שעון מעורר"
+                    : french ? "Déjà autorisé : l’application peut ouvrir l’écran d’un appel ou d’une alarme"
+                    : "Already allowed: the app can open the screen of a call or an alarm";
+            case "battery": return hebrew ? "אין כאן הגבלת סוללה. כדי שהאפליקציה תמשיך לפעול גם אחרי סגירת החלון, הפעילו זאת ב‑AndroDos, בפרטי האפליקציה"
+                    : french ? "Aucune limite de batterie ici. Pour que l’application continue une fois sa fenêtre fermée, activez-le dans AndroDos, dans les détails de l’application"
+                    : "There is no battery limit here. To keep the app running after its window is closed, turn that on in AndroDos, in the app's details";
             case "settings": return hebrew ? "ההגדרה הזו לא קיימת ב‑AndroDos"
                     : french ? "Ce réglage n’existe pas dans AndroDos"
                     : "AndroDos does not have this setting";

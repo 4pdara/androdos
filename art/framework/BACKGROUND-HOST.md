@@ -86,14 +86,16 @@ As behind another app on a phone. It is the state of a minimised app
    sent already and does not come again.
 4. `getRunningAppProcesses`, `getMyMemoryState` and `getUidProcessState` say a
    foreground service, a service or a cached process instead of the top one.
-5. Services, alarms (HostAlarmManager), jobs (HostJobScheduler), broadcasts,
+5. Services, alarms (HostAlarmManager; looked at every 20 seconds, because a
+   wait in Windows stands still while the PC sleeps), jobs (HostJobScheduler), broadcasts,
    sound and notifications go on.
 6. It cannot open a window by itself: `startActivity` answers `START_ABORTED`
    (as since Android 10 for an app that is not on the Recents screen: the user
    closed it), and a waiting caller gets `RESULT_CANCELED`. A minimised app's
    start waits for the user instead (WINDOW-HOST.md). This
-   holds for full screen intents: a notification is shown, and the user
-   decides. For ten seconds after the user clicked its notification or Open it
+   holds for full screen intents: a notification that stays is shown (an
+   alarm's with Windows' alarm scenario), and the user decides: a button of it,
+   or opening the app, which then shows the alarm's screen (ACTIVITY-HOST.md). For ten seconds after the user clicked its notification or Open it
    may.
 7. Devices: the camera is off. The microphone and the location go on only when
    they were in use as the window closed; a new use is refused until the
@@ -151,6 +153,23 @@ Five and sixty seconds after the window went, the engine writes
 `job` is the app with WebView's processes. The gate records the lines
 (`background.memory` in its result); a beta needs them measured, with a real
 app too, not only with the fixture.
+
+## An app that never opens
+
+An app can wait for ever before its first window: on 24 December 2026 a real one did, on the owner's PC, inside
+its first provider. `BackgroundBroker` knows an app only once its code runs, so nothing showed it and nothing
+could close it, and because an engine still ran, AndroDos could not be updated. `RunWatch`
+(engine/src/background.cpp) is there from the first moment of the app's process:
+
+- `Local\AndroDos.App.<hash>.stuck` is set when the app has shown no window for 60 s and used less than half a
+  second of processor time in the last ten, or for four minutes whatever it does. A window resets it.
+- `.end` ends the app's job at once. Whoever sets it is a program of the user, as for `.close`.
+- A second launch of a stuck app ends it and starts anew. The manager lists it with the apps in the background,
+  with its Close button, and closes with `.end` what does not answer `.close`.
+- An update names every app that runs, with a window or without, and closes them when the user agrees.
+
+Not for the processes of system apps, which have no window. Test: `stuck_run` in scripts/apps-windows-tests.py
+(fixture `Providers.java`). Not run on Windows yet (24 December 2026).
 
 ## Tests
 

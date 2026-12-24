@@ -19,13 +19,6 @@
 #include <climits>
 
 namespace {
-using Clock=VOID (WINAPI*)(PULONGLONG);
-Clock clock_api(const char* name) {
-    auto base=GetModuleHandleW(L"kernelbase.dll");
-    auto fn=base ? reinterpret_cast<Clock>(GetProcAddress(base,name)) : nullptr;
-    if(!fn){std::fputs("Required Windows Framework clock API unavailable\n",stderr);std::abort();}
-    return fn;
-}
 uint64_t ticks(FILETIME value) {ULARGE_INTEGER result{};result.LowPart=value.dwLowDateTime;result.HighPart=value.dwHighDateTime;return result.QuadPart;}
 }
 nsecs_t systemTime(int clock) {
@@ -37,15 +30,10 @@ nsecs_t systemTime(int clock) {
         // One monotonic clock for the whole process, as on Android: the C
         // runtime's CLOCK_MONOTONIC, which libcore's System.nanoTime and the
         // VM's SystemClock.uptime read too (frame times cross all three:
-        // Choreographer, BLAST transactions, HWUI). BOOTTIME adds the time
-        // the PC slept, as Windows' interrupt clocks measure it.
+        // Choreographer, BLAST transactions, HWUI). It counts the time the PC
+        // slept (QueryPerformanceCounter does), so it is BOOTTIME too.
         timespec now{};clock_gettime(CLOCK_MONOTONIC,&now);
-        const nsecs_t monotonic=static_cast<nsecs_t>(now.tv_sec)*INT64_C(1000000000)+now.tv_nsec;
-        if(clock==SYSTEM_TIME_MONOTONIC)return monotonic;
-        static const auto unbiased=clock_api("QueryUnbiasedInterruptTimePrecise");
-        static const auto interrupt=clock_api("QueryInterruptTimePrecise");
-        ULONGLONG with_sleep=0,without_sleep=0;interrupt(&with_sleep);unbiased(&without_sleep);
-        return monotonic+(with_sleep>without_sleep ? static_cast<nsecs_t>((with_sleep-without_sleep)*100) : 0);
+        return static_cast<nsecs_t>(now.tv_sec)*INT64_C(1000000000)+now.tv_nsec;
     }
     if(clock==SYSTEM_TIME_PROCESS || clock==SYSTEM_TIME_THREAD) {
         FILETIME created{},exited{},kernel{},user{};

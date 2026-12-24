@@ -2,6 +2,7 @@
 package com.androdos.host;
 
 import android.media.AudioAttributes;
+import android.media.AudioDeviceAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.media.AudioPlaybackConfiguration;
@@ -479,6 +480,33 @@ final class HostAudioService extends IAudioService.Default {
         synchronized (lock) {
             deviceCallbacks.remove(dispatcher);
         }
+    }
+
+    /** Where a sound with these attributes is heard: one device, as Android answers (ExoPlayer asks before it plays). */
+    @Override
+    public List<AudioDeviceAttributes> getDevicesForAttributesUnprotected(AudioAttributes attributes) {
+        List<AudioDeviceAttributes> devices = new ArrayList<>();
+        AudioDeviceInfo[] outputs = AudioManager.getDevicesStatic(AudioManager.GET_DEVICES_OUTPUTS);
+        if (outputs == null || outputs.length == 0) {
+            return devices;
+        }
+        AudioDeviceInfo heard = outputs[0];
+        int usage = attributes == null ? AudioAttributes.USAGE_UNKNOWN : attributes.getSystemUsage();
+        if (usage == AudioAttributes.USAGE_VOICE_COMMUNICATION || usage == AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING) {
+            int chosen = getCommunicationDevice();
+            for (AudioDeviceInfo output : outputs) {
+                if (output.getId() == chosen) {
+                    heard = output;
+                }
+            }
+        }
+        devices.add(new AudioDeviceAttributes(heard));
+        return devices;
+    }
+
+    @Override
+    public List<AudioDeviceAttributes> getDevicesForAttributes(AudioAttributes attributes) {
+        return getDevicesForAttributesUnprotected(attributes);
     }
 
     private boolean speakerphone;

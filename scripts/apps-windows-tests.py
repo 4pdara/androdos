@@ -16,8 +16,9 @@ From outside:
   do nothing when the user says no;
 - run again at once after closing, the app must start again; that run draws on
   the GPU path (ANDRODOS_GPU=warp) and shows two TextureViews, one drawn with
-  a Canvas and one with OpenGL ES: the window must show red above green; then
-  it ends its own process, as an Exit button does, which is a normal end;
+  a Canvas and one with OpenGL ES, and a View that draws an engine's OpenGL ES
+  frames through their hardware buffers, as Flutter does: the window must show
+  red above green above blue, the last frame's colour; then it ends its own process, as an Exit button does, which is a normal end;
 - a third run asks for the microphone, the camera and the location
   (art/framework/DEVICE-ACCESS.md): nothing is held before the question; closed
   without an answer it may ask again; No is kept and not asked about again; Yes
@@ -56,9 +57,22 @@ From outside:
   takes; the icon's messages as Explorer sends them, its menu, a second launch
   and a click on the notification bring back the same screen as it was; Close
   ends every process, also of an app that hangs, and so does the end of the
-  session; with the choice taken back the X ends the app; closed while it is
+  session; an app that waits for ever before its first window is known as stuck
+  after a minute, a second launch ends it and starts anew, and the manager can
+  end it; with the choice taken back the X ends the app; closed while it is
   minimised it is told nothing twice, and comes back to the screen. How the icon looks,
-  and where Windows puts it, is for a person to see.
+  and where Windows puts it, is for a person to see;
+- and at the end the device's sounds and an alarm clock (art/framework/SOUNDS-HOST.md):
+  the default sounds and the lists, played sounds compared with what Android's own
+  decoder made of them, the answers of Settings' pages, the sound picker and the sound
+  page (used from inside the process; Escape from outside), who plays a notification's
+  sound, and an alarm that rings while the window is closed: its notification with
+  Windows' alarm scenario, its button, and its screen when the app is opened. That a
+  person hears it, and how Windows shows the notification, is not tested here.
+- a calendar app twice (art/framework/CALENDAR-HOST.md): the permission before and
+  after the request, a calendar on the device, events, a weekly one over a change of
+  the clock with changed occurrences, days, search, an observer; the second run finds
+  them and gets the reminder of the first.
 """
 import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
 import xml.etree.ElementTree
@@ -81,12 +95,12 @@ tests = pick.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
-CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'uncaught', 'maps', 'abi', 'library_of_library')),
+CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
           'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
-          'native_text', 'native_drawing', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'region_decoder', 'mapped_file', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_media_video', 'ndk_surface_control', 'packed_code', 'bitmap_parcel', 'media_router', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
-          'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
-          'fonts', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
+          'native_text', 'native_drawing', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'renderscript', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
+          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
+          'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'hardware_images', 'hardware_bitmaps', 'emoji', 'scripts',
+          'fonts', 'main_stack', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 KEPT = {'ספר מהאפליקציה.pdf': '%PDF של האפליקציה\n'.encode('utf-8'), 'saved picture.png': b'by its path\n'}
 SAVED_TEXT = 'נשמר דרך Windows\n'.encode('utf-8')
@@ -98,6 +112,8 @@ DEVICE_WORDS = {'microphone': ('microphone', 'במיקרופון'), 'camera': ('
 
 NOTICE_CHECKS = ['notices_unasked', 'notices_closed', 'notices_allowed', 'notices_posted', 'notices_updated', 'notices_clicked', 'notices_dismissed',
                  'notices_end', 'notices_off']
+CALENDAR_CHECKS = ['unasked', 'granted', 'empty', 'local', 'event', 'weekly', 'days', 'search', 'observer', 'entity', 'reminder_set']
+CALENDAR_AGAIN = ['kept_permission', 'reminded', 'kept']
 SW_MINIMIZE = 6
 
 
@@ -891,6 +907,72 @@ def away_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, res
             user.SetThreadDpiAwarenessContext(ctypes.c_void_p(aware))
 
 
+def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need, gpu=None):
+    """The PC's keys on a number pad of the app's own (WINDOW-HOST.md, "Keys on a number pad")."""
+    name = 'pad' + ('-' + gpu if gpu else '')
+    record = result.setdefault('pad', {})[name] = {}
+    for flag in ('notices', 'clips', 'backs', 'away', 'sound'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'pad').write_text('')
+    proc, output, readers = start(engine, runtime, apk, framework, root, gpu)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def key(what, code, field, want):
+        """The key does exactly what it should, once."""
+        ui.key(window, code)
+        wait(lambda: said(field) == want or not alive(), 10, 0.1)
+        time.sleep(0.5)  # a second press would have come
+        record.setdefault('keys', []).append([what, field, said(field)])
+        need(said(field) == want, '%s: %s: %s is %r, not %r' % (name, what, field, said(field), want))
+
+    try:
+        window = ui.window(420)
+        require(window and wait(lambda: said('pad') is not None or not alive(), 60) and said('pad') is not None, 'no app window with a number pad')
+        time.sleep(1.5)
+        key('1', ord('1'), 'pad', '1')
+        key('5', ord('5'), 'pad', '15')  # the display shows a digit as well
+        key('5 again', ord('5'), 'pad', '155')
+        key('+ of the numeric keypad', 0x6B, 'pad', '155+')
+        key('7 of the numeric keypad', 0x67, 'pad', '155+7')
+        key('* of the numeric keypad', 0x6A, 'pad', '155+7\u00d7')
+        key('the point', 0xBE, 'pad', '155+7\u00d7.')
+        key('Enter', 0x0D, 'pad', '155+7\u00d7.=')
+        key('=', 0xBB, 'pad', '155+7\u00d7.==')
+        # Typed faster than the app takes them: the same order.
+        for code in (ord('2'), 0x6B, ord('3')):
+            ui.key(window, code)
+        key('2+3 and Enter at once', 0x0D, 'pad', '155+7\u00d7.==2+3=')
+        pressed = said('pad')
+        key('9, which the app takes', ord('9'), 'own', '1')
+        key('Q, which no button has', ord('Q'), 'pad', pressed)
+        need(said('pad') == pressed, '%s: the app took the 9 and its button was pressed too: %r' % (name, said('pad')))
+        (out / (name + '.bmp')).write_bytes(ui.capture(window, bool(gpu)))
+        # With a text field, what is typed is text and no button.
+        key('E opens a text field', ord('E'), 'field', 'true')
+        key('4 in the field', ord('4'), 'text', '4')
+        need(said('pad') == pressed, '%s: a digit for the text field pressed a button: %r' % (name, said('pad')))
+        record['report'] = pick.read_report(files / 'apps.txt')
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the %s run ended with %r' % (name, proc.returncode))
+        # What is typed can be a PIN: the log says that a button was touched, and not which.
+        lines = record['log'] = [l for l in output.get('stderr', '').splitlines() if 'ANDRODOS_KEYPAD' in l or 'keypad ' in l]
+        need(len(lines) == len(pressed) and all(l.strip() == 'ANDRODOS_KEYPAD=touched' for l in lines), '%s: the log: %r' % (name, lines))
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / (name + '.stderr.log')).write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'pad').unlink(missing_ok=True)
+
+
 def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, need, test):
     """The app plays while its sound device goes away ('lost'), or with none at the start ('late')."""
     record = result.setdefault('sound', {})[test] = {}
@@ -931,6 +1013,46 @@ def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
             reader.join(30)
         (out / ('sound-%s.stderr.log' % test)).write_text(output.get('stderr', ''), encoding='utf-8')
         (files / 'sound').unlink(missing_ok=True)
+
+
+def calendar_run(engine, runtime, apk, framework, root, files, ui, out, result, need, again):
+    """A calendar app (CALENDAR-HOST.md): the first run writes everything, the second finds it and gets a reminder nothing asked for."""
+    name = 'again' if again else 'first'
+    record = result.setdefault('calendar', {})[name] = {}
+    for flag in ('textures', 'devices', 'notices', 'clips', 'backs', 'away', 'sound', 'pad', 'apps.txt'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'calendar').write_text('again' if again else '')
+    store = files.parent / '.androdos'
+    need(again == (store / 'calendar/calendar.db').is_file() == (store / 'calendar-permissions.txt').is_file(), 'calendar %s: what is kept before it' % name)
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    try:
+        window = ui.window(420)
+        need(window and wait(lambda: said('cal_end') or proc.poll() is not None, 180) and said('cal_end'), 'calendar %s: it did not end' % name)
+        report = record['report'] = pick.read_report(files / 'apps.txt')
+        if window and proc.poll() is None:
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        for check in CALENDAR_AGAIN if again else CALENDAR_CHECKS:
+            need(report.get('cal_' + check) == 'ok', 'calendar %s: %s: %r' % (name, check, report.get('cal_' + check)))
+        if again:
+            reminder = report.get('cal_reminder') or ''
+            need(reminder.startswith('MARK later late_ms='), 'calendar: the reminder of the run before: %r' % reminder)
+        else:
+            need(wait(lambda: said('cal_changed') == 'content://com.android.calendar', 5), 'calendar: the app was not told of a change: %r' % said('cal_changed'))
+        stderr = output.get('stderr', '')
+        need('MARK' not in stderr and 'someone@example.com' not in stderr, 'calendar %s: what is in an event is in the engine\'s log' % name)
+        need(proc.returncode == 0, 'the calendar %s run ended with %r' % (name, proc.returncode))
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / ('calendar-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'calendar').unlink(missing_ok=True)
 
 
 class Tray:
@@ -998,6 +1120,135 @@ class Tray:
             self.kernel.CloseHandle(handle)
 
 
+def open_taskbar(tray, record, need):
+    """Without a taskbar there is no icon, and an app without an icon is not kept (as BACKGROUND-HOST.md says)."""
+    explorer = None
+    if not tray.windows(None, 'Shell_TrayWnd'):
+        explorer = subprocess.Popen([str(Path(os.environ['SystemRoot']) / 'explorer.exe')])
+        wait(lambda: tray.windows(None, 'Shell_TrayWnd'), 60)
+        time.sleep(5)
+    record['taskbar'] = {'found': bool(tray.windows(None, 'Shell_TrayWnd')), 'started_here': explorer is not None}
+    need(record['taskbar']['found'], 'this Windows has no taskbar: the background cannot be tested here')
+    return explorer
+
+
+# What Android's own decoder made of the sounds on Linux (frames, SHA-256 of the 16-bit samples): the reference tool of
+# art/framework/windows/mediacodec over the files of art/framework/sounds-inputs.lock.json.
+SOUND_PCM = {'Cesium': (91283, '4638485408137ea48e4aaa5e115650935be2e1b0072fed258109bac46e37add2'),
+             'Titan': (48982, '40e3d2da5e31b0a889ab6e397aa4bf8e02d42a821c7ade92d66155d538c68480'),
+             'Europa': (42000, '2092fa32f41df3ee8d93085567f96452beaeb304ada2d2e1651394646c2de3fc'),
+             'Helium': (100328, '209800e59368bd33f30282f2812bb391526e9bab494ec9b0cfac1ff819040b3a')}
+SOUND_CHECKS = ['sounds_defaults', 'sounds_lists', 'sounds_allowed', 'sounds_channels', 'sounds_ringtone', 'sounds_player', 'sounds_asked',
+                'sounds_picked', 'sounds_chosen', *('sounds_screen%d' % n for n in range(1, 5)), 'alarm_rang1', 'alarm_stopped', 'alarm_rang2', 'alarm_over']
+
+
+def alarms_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need):
+    """The device's sounds, the pages of Settings about them, and an alarm that rings while the app is hidden (SOUNDS-HOST.md)."""
+    home = root / APP_ID
+    record = result['sounds'] = {}
+    tray, choice = Tray(dialogs, home), home / 'background.txt'
+    for flag in ('textures', 'devices', 'notices', 'clips', 'backs', 'away', 'sound', 'background', 'apps.txt'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'sounds').write_text('')
+    (home / 'notifications.txt').write_bytes(b'notifications=allowed\n')
+    choice.write_bytes(b'close=background\n')
+    given = Path(tempfile.mkdtemp(prefix='AndroDos sounds '))
+    explorer = open_taskbar(tray, record, need)
+    proc, output, readers = start(engine, runtime, apk, framework, root, extra={'ANDRODOS_NOTIFICATIONS_TEST': str(given), 'ANDRODOS_UI_LANGUAGES': 'en-US'})
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def toast(title):
+        """The number and the XML of the notification with this title."""
+        for file in given.glob('*.xml'):
+            try:
+                text = file.read_text(encoding='utf-8')
+                if title in text:
+                    return file.stem, xml.etree.ElementTree.fromstring(text)
+            except (OSError, xml.etree.ElementTree.ParseError):  # replaced at this moment
+                pass
+        return None
+
+    def rings(number):
+        """The user closes the window, and the alarm comes."""
+        window = ui.window(5)
+        if not window or not alive():
+            need(False, 'alarm %d: no window to close' % number)
+            return None
+        ui.close(window)
+        need(wait(lambda: not app_windows(dialogs) and tray.event('hidden') or not alive(), 30) and alive(), 'alarm %d: the window was not hidden' % number)
+        need(wait(lambda: said('alarm_rang%d' % number) or not alive(), 60) and said('alarm_rang%d' % number) == 'ok', 'alarm %d: %r' % (number, said('alarm_rang%d' % number)))
+        need(not app_windows(dialogs), 'alarm %d: a window opened by itself' % number)
+        shown = toast('MARK alarm %d' % number)
+        need(shown, 'alarm %d: no notification' % number)
+        if shown:
+            need(shown[1].get('scenario') == 'alarm' and [a.get('content') for a in shown[1].iter('action')] == ['MARK stop']
+                 and shown[1].find('audio') is not None and shown[1].find('audio').get('silent') == 'true',
+                 'alarm %d: the notification: %s' % (number, xml.etree.ElementTree.tostring(shown[1], encoding='unicode')))
+        return shown
+
+    try:
+        need(ui.window(420), 'sounds: no app window')
+        need(wait(lambda: all(toast('MARK ' + name) for name in ('own', 'mute', 'plain')) or not alive(), 60), 'the three notifications did not come')
+        keys = record['keys'] = {name: (toast('MARK ' + name) or [None])[0] for name in ('own', 'mute', 'plain')}
+        need(wait(lambda: said('sounds_screen1') or not alive(), 180), 'the sound picker did not open')
+        time.sleep(1)
+        if alive() and ui.window(5):
+            (out / 'sound-picker.bmp').write_bytes(ui.capture(ui.window(5)))
+        need(wait(lambda: said('sounds_screen4') or not alive(), 60), 'the sound page did not come back')
+        if alive() and ui.window(5):
+            (out / 'sound-page.bmp').write_bytes(ui.capture(ui.window(5)))
+            ui.key(ui.window(5), VK_ESCAPE)
+        need(wait(lambda: said('sounds_ready') or not alive(), 60) and said('sounds_ready'), 'Escape did not leave the sound page')
+        time.sleep(2)
+        shown = rings(1)
+        if shown:
+            (given / ('click-%s-0' % shown[0])).write_text('')  # the notification's Stop
+            need(wait(lambda: said('alarm_stopped') or not alive(), 30) and wait(lambda: not toast('MARK alarm 1'), 15), 'the button did not stop the alarm')
+            need(not app_windows(dialogs), 'the button opened the window')
+        need(tray.event('open', 'set') and wait(lambda: app_windows(dialogs) or not alive(), 30), 'the hidden app cannot be opened')
+        time.sleep(2)
+        if rings(2):
+            need(tray.event('open', 'set'), 'the ringing app cannot be opened')
+            need(wait(lambda: said('alarm_over') or not alive(), 30) and said('alarm_screen') == '2', 'the alarm\'s screen did not open: %r' % said('alarm_screen'))
+            need(app_windows(dialogs) and wait(lambda: not toast('MARK alarm 2'), 15), 'the alarm did not end')
+        report = record['report'] = pick.read_report(files / 'apps.txt')
+        for check in SOUND_CHECKS:
+            need(report.get(check) == 'ok', '%s: %r' % (check, report.get(check)))
+        need(tray.event('close', 'set'), 'the running app cannot be closed')
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the sounds run ended with %r' % proc.returncode)
+        stderr = output.get('stderr', '')
+        fields = lambda line: dict(part.split('=', 1) for part in line.split() if '=' in part)
+        lines = [l[l.index('ANDRODOS_'):].strip() for l in stderr.splitlines() if 'ANDRODOS_' in l]
+        played = record['played'] = [fields(l) for l in lines if l.startswith('ANDRODOS_PLAYER_AUDIO ')]
+        tracks = record['tracks'] = [fields(l) for l in lines if l.startswith('ANDRODOS_AUDIO_TRACK ')]
+        for title in ('Europa', 'Titan', 'Cesium'):  # the channel's own, the default notification's and the first default alarm's
+            need(any((row['frames'], row['sha256']) == (str(SOUND_PCM[title][0]), SOUND_PCM[title][1]) for row in played), '%s was not played as Android decodes it: %r' % (title, played))
+        need(sum(int(row['frames']) >= SOUND_PCM['Helium'][0] for row in played if row['rate'] == '48000') >= 2, 'the chosen alarm did not ring to its end twice: %r' % played)
+        need(sum(int(row['frames']) for row in tracks) >= sum(frames for frames, _ in SOUND_PCM.values()), 'the output took less than was played: %r' % tracks)
+        own = record['notification_sounds'] = [fields(l) for l in lines if l.startswith('ANDRODOS_NOTIFICATION_SOUND ')]
+        need([(row['key'], row['playing']) for row in own] == [(keys['own'], 'true')], 'the notifications that the host played a sound for: %r' % own)
+        shows = [fields(l) for l in lines if l.startswith('ANDRODOS_NOTIFICATIONS ') and ' show ' in l]
+        windows = record['windows_sounds'] = {name: next((row.get('sound') for row in shows if row.get('key') == key), None) for name, key in keys.items()}
+        need(windows == {'own': '0', 'mute': '0', 'plain': '1'}, 'the sounds that Windows was asked for: %r' % windows)
+        need('MARK' not in stderr, 'a notification\'s text is in the engine\'s log')
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'sounds.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'sounds').unlink(missing_ok=True)
+        choice.unlink(missing_ok=True)
+        shutil.rmtree(given, ignore_errors=True)
+        if explorer is not None and explorer.poll() is None:
+            explorer.kill()
+
+
 def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, out, result, need):
     """The last runs: the user closes the window of an app that goes on, also of a minimised one."""
     home = root / APP_ID
@@ -1008,14 +1259,7 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         (files / flag).unlink(missing_ok=True)
     (home / 'notifications.txt').write_bytes(b'notifications=allowed\n')
     given = Path(tempfile.mkdtemp(prefix='AndroDos background '))
-    # Without a taskbar there is no icon, and an app without an icon is not kept (as BACKGROUND-HOST.md says).
-    explorer = None
-    if not tray.windows(None, 'Shell_TrayWnd'):
-        explorer = subprocess.Popen([str(Path(os.environ['SystemRoot']) / 'explorer.exe')])
-        wait(lambda: tray.windows(None, 'Shell_TrayWnd'), 60)
-        time.sleep(5)
-    record['taskbar'] = {'found': bool(tray.windows(None, 'Shell_TrayWnd')), 'started_here': explorer is not None}
-    need(record['taskbar']['found'], 'this Windows has no taskbar: the background cannot be tested here')
+    explorer = open_taskbar(tray, record, need)
 
     def said(key):
         return pick.read_report(files / 'apps.txt').get(key)
@@ -1207,12 +1451,55 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         with app('session') as (proc, output):
             if hide(proc, 'the X before the end of the session', 1):
                 dialogs.user.PostMessageW(tray.window(proc.pid), tray.END_SESSION, 1, 0)
+        choice.unlink(missing_ok=True)
+        stuck_run(engine, runtime, apk, framework, root, files, dialogs, tray, ui, out, record, need)
         need('close by=session' in output.get('stderr', '') and 'did not answer' not in output.get('stderr', ''), 'the end of the session did not close the app')
     finally:
         choice.unlink(missing_ok=True)
         shutil.rmtree(given, ignore_errors=True)
         if explorer is not None and explorer.poll() is None:
             explorer.kill()
+
+
+def stuck_run(engine, runtime, apk, framework, root, files, dialogs, tray, ui, out, record, need):
+    """An app whose provider never returns: no window, and no code of it that could answer (RunWatch)."""
+    (files / 'background').write_text('quiet')
+    (files / 'stuck').write_text('')
+    (files / 'apps.txt').unlink(missing_ok=True)
+    runs = []
+
+    def run():
+        runs.append(start(engine, runtime, apk, framework, root))
+        return runs[-1][0]
+
+    try:
+        first, began = run(), time.time()
+        need(wait(lambda: tray.event('stuck') is not None or first.poll() is not None, 60) and tray.event('stuck') is False, 'stuck: known as stuck at its start')
+        need(wait(lambda: tray.event('stuck') or first.poll() is not None, 200, 1) and first.poll() is None, 'stuck: an app without a window is not known as stuck')
+        record['stuck_after_s'] = round(time.time() - began)
+        need(record['stuck_after_s'] >= 55 and not app_windows(dialogs) and tray.event('open') is None, 'stuck: after %r s, or it has a window' % record['stuck_after_s'])
+        (files / 'stuck').unlink()
+        second = run()  # its user opens it again
+        need(wait(lambda: first.poll() is not None, 60) and first.returncode == 0, 'stuck: a second launch did not end it (exit %r)' % first.poll())
+        need(ui.window(240) and wait(lambda: pick.read_report(files / 'apps.txt').get('bg_resumes') == '1', 60), 'stuck: the second launch did not open the app')
+        time.sleep(11)  # a look of the watch
+        need(tray.event('stuck') is False and second.poll() is None, 'an app with its window is known as stuck')
+        need(tray.event('end', 'set'), 'a running app cannot be ended')
+        need(wait(lambda: second.poll() is not None, 30) and second.returncode == 0 and not app_windows(dialogs), 'the app was not ended (exit %r)' % second.poll())
+        need(tray.event('end') is None and tray.event('stuck') is None, 'stuck: its names are left')
+    finally:
+        (files / 'stuck').unlink(missing_ok=True)
+        for proc, output, readers in runs:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            for reader in readers:
+                reader.join(30)
+        for name, (_, output, _) in zip(('first', 'second'), runs):
+            (out / ('stuck-%s.stderr.log' % name)).write_text(output.get('stderr', ''), encoding='utf-8')
+    if len(runs) == 2:
+        need('ANDRODOS_APP_STUCK no window' in runs[0][1].get('stderr', '') and 'ended the previous run, which was stuck' in runs[1][1].get('stderr', ''), 'stuck: the logs do not say so')
+        need('ended=the user ended it' in runs[1][1].get('stderr', '') and 'ANDRODOS_APP_STUCK' not in runs[1][1].get('stderr', ''), 'the second run: its log')
 
 
 def screen(ui, area):
@@ -1392,15 +1679,15 @@ def main():
             result['reopened'] = bool(again and second.poll() is None and app_windows(dialogs))
             wait(lambda: 'texture_canvas' in pick.read_report(files / 'apps.txt') and said('end') == '1' or second.poll() is not None, 120)
             textures = result['textures'] = pick.read_report(files / 'apps.txt')
-            for check in ('texture_canvas', 'texture_gl'):
+            for check in ('texture_canvas', 'texture_gl', 'flutter_image'):
                 need(textures.get(check) == 'ok', '%s: %r %r' % (check, textures.get(check), textures.get(check + '_thread')))
             shown = ui.window(5)
             if shown and second.poll() is None:
                 image = ui.capture(shown, True)  # as the desktop composed it: the frames are a GPU swap chain's
                 (out / 'textures.bmp').write_bytes(image)
                 width, height = ui.size(shown)
-                colours = result['texture_colours'] = [split.bmp_pixel(image, width // 2, height * part // 4) for part in (1, 3)]
-                need(split.close_to(colours[0], (255, 0, 0), 8) and split.close_to(colours[1], (0, 255, 0), 8), 'the TextureViews show %r' % colours)
+                colours = result['texture_colours'] = [split.bmp_pixel(image, width // 2, height * part // 6) for part in (1, 3, 5)]
+                need(all(split.close_to(*pair, 8) for pair in zip(colours, ((255, 0, 0), (0, 255, 0), (0, 0, 255)))), 'the TextureViews and the engine\'s frames show %r' % colours)
             else:
                 need(False, 'the TextureViews have no window')
             (files / 'quit').write_text('')  # its Exit button: Process.killProcess(Process.myPid())
@@ -1428,9 +1715,14 @@ def main():
             back_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, languages, chosen, direction)
         for mode, languages, gpu in AWAY_RUNS:
             away_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, mode, languages, gpu)
+        for gpu in (None, 'warp'):
+            pad_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, gpu)
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
+        for again in (False, True):
+            calendar_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, again)
         background_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
+        alarms_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need)
         stderr = output.get('stderr', '')
         try:
             proof = json.loads(output.get('stdout', '') or 'null') or {}

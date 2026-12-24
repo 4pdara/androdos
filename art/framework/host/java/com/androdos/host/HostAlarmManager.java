@@ -26,9 +26,14 @@ import java.util.List;
  * its pending intent ({@link HostBroadcasts}); repeating alarms repeat at
  * their interval. Setting an alarm for the same pending intent or listener
  * replaces it, as on Android.
+ *
+ * <p>A wait in Windows does not go on while the PC sleeps and knows nothing of
+ * a clock that is set, so no wait is longer than {@link #LOOK_AGAIN}: an alarm
+ * whose time passed meanwhile comes within that time.
  */
 final class HostAlarmManager extends IAlarmManager.Default {
     static final String DESCRIPTOR = "android.app.IAlarmManager";
+    private static final long LOOK_AGAIN = 20_000;
     private final Binder binder = new Binder(DESCRIPTOR);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Object lock = new Object();
@@ -39,9 +44,13 @@ final class HostAlarmManager extends IAlarmManager.Default {
         final IAlarmListener listener;
         final long interval;
         final AlarmManager.AlarmClockInfo clock;
-        long wallTrigger;
+        final int type;
+        /** In the clock of its type. */
+        long trigger;
 
-        Alarm(PendingIntent operation, IAlarmListener listener, long interval, AlarmManager.AlarmClockInfo clock) {
+        Alarm(int type, long trigger, PendingIntent operation, IAlarmListener listener, long interval, AlarmManager.AlarmClockInfo clock) {
+            this.type = type;
+            this.trigger = trigger;
             this.operation = operation;
             this.listener = listener;
             this.interval = interval;
@@ -53,15 +62,25 @@ final class HostAlarmManager extends IAlarmManager.Default {
                     || (listener != null && this.listener != null && listener.asBinder() == this.listener.asBinder());
         }
 
+        /** Under the lock. */
+        void await() {
+            handler.postDelayed(this, Math.min(delay(type, trigger), LOOK_AGAIN));
+        }
+
         @Override
         public void run() {
             synchronized (lock) {
                 if (!alarms.contains(this)) {
                     return;
                 }
+                if (delay(type, trigger) > 0) {
+                    await();
+                    return;
+                }
                 if (interval > 0) {
-                    wallTrigger += interval;
-                    handler.postDelayed(this, interval);
+                    // The next one of its rhythm; those that passed while the PC slept are this one, as on Android.
+                    trigger += interval * (1 + (now(type) - trigger) / interval);
+                    await();
                 } else {
                     alarms.remove(this);
                 }
@@ -90,10 +109,13 @@ final class HostAlarmManager extends IAlarmManager.Default {
         return binder;
     }
 
-    private static long delay(int type, long triggerAtTime) {
+    private static long now(int type) {
         boolean wall = type == AlarmManager.RTC || type == AlarmManager.RTC_WAKEUP;
-        long now = wall ? System.currentTimeMillis() : SystemClock.elapsedRealtime();
-        return Math.max(0, triggerAtTime - now);
+        return wall ? System.currentTimeMillis() : SystemClock.elapsedRealtime();
+    }
+
+    private static long delay(int type, long triggerAtTime) {
+        return Math.max(0, triggerAtTime - now(type));
     }
 
     @Override
@@ -104,12 +126,11 @@ final class HostAlarmManager extends IAlarmManager.Default {
             return;
         }
         long wait = delay(type, triggerAtTime);
-        Alarm alarm = new Alarm(operation, listener, Math.max(0, interval), alarmClock);
-        alarm.wallTrigger = System.currentTimeMillis() + wait;
+        Alarm alarm = new Alarm(type, triggerAtTime, operation, listener, Math.max(0, interval), alarmClock);
         synchronized (lock) {
             removeLocked(operation, listener);
             alarms.add(alarm);
-            handler.postDelayed(alarm, wait);
+            alarm.await();
         }
         HostLog.record("alarm.set type=" + type + " in=" + wait + "ms interval=" + interval);
     }

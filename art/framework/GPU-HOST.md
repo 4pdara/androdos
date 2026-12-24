@@ -96,8 +96,7 @@ other runtime file).
   their import libraries, the EGL/GLES/KHR headers and `LICENSE`, each hashed
   in the build report; the Windows tests check the DLLs against it and the
   report against the lock before staging them.
-- Build-configuration replacements (recorded in the report, no ANGLE source
-  change): the pinned Chromium `//build` requires Windows SDK 10.0.28000.0,
+- Build-configuration replacements (recorded in the report): the pinned Chromium `//build` requires Windows SDK 10.0.28000.0,
   which hosted runners do not install; the builder substitutes the newest
   installed SDK (10.0.22621 or newer; 10.0.26100.0 on windows-2022) in
   `build/vs_toolchain.py` and `build/toolchain/win/setup_toolchain.py`, and
@@ -109,7 +108,22 @@ other runtime file).
   is serial: parallel GCS downloads lost depot_tools' gsutil lock race. Text files are checked out
   with LF (ANGLE's `.gitattributes` is `text=auto`) so the pinned license hash
   holds.
-- Built in run 47813481821 (Chromium clang `llvmorg-24-init-14453-ge063be79-1`,
+- Changes in ANGLE's own source (24 December 2026, `source_patches` in the lock,
+  each marked AndroDos and recorded in the report): several contexts of one
+  display that are current on several threads. ANGLE's Direct3D 11 renderer has
+  one state manager for a display and expects one thread; a context's state was
+  applied again only at `eglMakeCurrent`. Flutter draws with one context while
+  its loader uses another, so a draw could use the other context's framebuffer,
+  program and vertex array, also after they were deleted (report of 24 December:
+  `glDrawArrays`, `Framebuffer11::markAttachmentsDirty` of a deleted
+  framebuffer). Now all contexts of a display take that display's lock
+  (`Display::createContext`, as its texture share group already did), and
+  `Context11::syncState` applies the whole state again when another context used
+  the renderer last. HWUI and the app have a display each, so neither waits for
+  the other. `scripts/angle-windows-smoke.py` checks it with two contexts that
+  share objects and one that does not, on a thread each: drawing in turns, after
+  another context deleted its framebuffer, and all at once.
+- First built in run 47813481821 (Chromium clang `llvmorg-24-init-14453-ge063be79-1`,
   Visual Studio 17.14.45, image win22 20261129.381.1): `libEGL.dll`
   `b364e9799bb3cc4ca977604f60bffa6e6736de294f554262fb8798b6f35f1145`,
   `libGLESv2.dll`
@@ -210,8 +224,9 @@ HWND). Threads and handoff:
   surface) and Skia's `GrDirectContext`, as HWUI's RenderThread owns its
   `EglManager` and context. The window thread owns the HWNDs and their
   messages.
-- The window thread never waits for the presenter except when a window is
-  destroyed: surface creation and presents are queued (frames are copied when
+- The window thread waits for the presenter only when a window is destroyed
+  and, 100 ms at most, for the first present after a change of size
+  (WINDOW-HOST.md, "A window's new size"): surface creation and presents are queued (frames are copied when
   queued). `WM_DESTROY` queues the surface's destruction and waits until the
   presenter has released it, before the HWND goes; while it waits it handles
   messages sent to the window thread (`MsgWaitForMultipleObjects` with
@@ -229,6 +244,8 @@ HWND). Threads and handoff:
   surface if they differ: ANGLE's swap chain otherwise keeps the size the
   window had when the surface was made (1028x749 on the hosted desktop before
   the window takes the display size) and stretches until a swap notices.
+  It looks again before the swap, and a canvas of another size than the client
+  area is fitted into it with one factor, black beside it.
 - `readWindow` for a GPU window reads only after the presenter has swapped
   every present queued for the window (the last of them is of the window's
   current frame) and the desktop had about 50 ms to compose it, and keeps the
@@ -731,7 +748,7 @@ interval 1. The fixture's GPU window gate on windows-2025: `swap` p50
 - The presenter opens a slot once (`OpenSharedResource`, a pbuffer over it
   bound to a GL texture with `eglBindTexImage`) and composites a window's
   layers with Skia, as the compositor composited them on the CPU: a white
-  canvas of the client size, the window's frame, then each child window
+  canvas of the client size (an old frame's own size after a resize), the window's frame, then each child window
   after dimming what is below it. Shared frames and pixels (a software
   child) mix. It submits without waiting (`GrSyncCpu::kNo`), swaps with
   interval 0 (the desktop composes the last frame presented at its next
@@ -759,7 +776,7 @@ interval 1. The fixture's GPU window gate on windows-2025: `swap` p50
   windows on the GPU; a window with layers of its own below or above it
   (a SurfaceView's, with a codec's pictures) takes `paint_layer`'s CPU
   path (`present_shared` returns false when `composed_layers` is not
-  empty; `cpu_paint` reads the shared window frame back) until the
+  empty; `read_scene` reads the shared window frame back) until the
   presenter composes those layers too.
 
 After (windows-2025, the fixture's GPU window gate): `swap` 0.39 ms,
@@ -887,6 +904,53 @@ red and blue exchanged. Skia, HWUI and the JNI are now built with
 `SK_R32_SHIFT=0`, as on a device. The window frames handed to GDI stay BGRA:
 a Canvas-drawn frame is converted when it is posted.
 Checks: `bitmap_bytes` and `texture_image` in `scripts/apps-windows-tests.py`.
+
+## Hardware buffers
+
+A Flutter app with a platform view (a map, an advertisement) died on its first
+frame: its `FlutterImageView` draws an `ImageReader`'s image through
+`Image.getHardwareBuffer` and `Bitmap.wrapHardwareBuffer`, and the first was
+null.
+
+A hardware buffer here is memory. An app can allocate one for the processor
+(`art/windows/java/ndk_buffer.cpp`); the engine also makes ones whose pixels are
+complete and that nobody writes into afterwards, with the usage a device's would
+have (`art/windows/java/framework_buffer.h`, used here by `hardware_buffers.h`):
+
+- **An image's** (`image_reader.cpp`, `ndk_image_reader.cpp`) lies over the image's
+  own pixels, without a copy (YUV is copied into the buffer's layout), with
+  the usage its reader was made with; what produced the picture adds nothing to it.
+  It outlives the image and the reader: the reader takes other memory for the next
+  picture while a buffer or a bitmap still shows the last one. Every picture's
+  buffer has an id of its own, as engines keep a texture per id. A `PRIVATE`
+  image's is RGBA_8888, or YUV from the camera.
+- **A bitmap over a buffer** (`buffer_bitmap.cpp`, called by the original
+  `Bitmap.cpp`, `windows-canvas-jni.patch`) has the buffer's memory as its pixels,
+  with its row stride: RGBA_8888, RGBX_8888, RGB_565, RGBA_FP16, RGBA_1010102 and R_8.
+  RGB_888 and 8-bit YUV are converted. It cannot change; HWUI uploads it as any
+  other bitmap, by its own generation id, so every frame is uploaded and leaves the
+  texture cache with its bitmap.
+- **`Config.HARDWARE`**: there are no bitmaps in GPU memory. One that is asked for is
+  a bitmap in memory that cannot change, and `getConfig` answers the format of its
+  pixels; unlike a device's it can be drawn on a canvas in memory and read. Before
+  this, `copy(HARDWARE)` and a decoder asked for `HARDWARE` gave an empty picture
+  (HWUI's own code for a host without a GPU, `windows-hwui.patch`).
+- **`Bitmap.getHardwareBuffer`** gives the buffer a bitmap was made of, and for one
+  asked for as `HARDWARE` one over its pixels; `IllegalStateException` for another, as on
+  a device.
+- **An EGL image of a buffer** (`eglCreateImageKHR` of an
+  `EGL_NATIVE_BUFFER_ANDROID`, `app_gl.cpp`) keeps the buffer. A `GL_TEXTURE_2D` it is
+  bound to gets the pixels; a `GL_TEXTURE_EXTERNAL_OES` one an ANGLE image of a
+  texture with them, as `SurfaceTexture` does. That is the same as sharing the
+  memory only while nobody writes into it: so only a buffer with
+  `USAGE_GPU_SAMPLED_IMAGE`, which only the engine makes, has an EGL image, and it
+  cannot be a renderbuffer. RGBA_8888, RGBX_8888, RGB_888, RGB_565, YUV 420 and YV12.
+
+Not here: a buffer an app allocates for the GPU (`HardwareBuffer.isSupported` says
+so), one that the GPU draws into, and Vulkan.
+
+Checks: `hardware_images`, `hardware_bitmaps`, `ndk_image_textures`, and
+`flutter_image` in the window of the run on WARP (`scripts/apps-windows-tests.py`).
 
 ## What remains
 

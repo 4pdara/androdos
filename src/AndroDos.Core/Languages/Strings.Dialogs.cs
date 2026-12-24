@@ -5,7 +5,6 @@ public static partial class Strings
 {
     public static string CloseEscTip => T("סגור (Esc)", "Close (Esc)", "Fermer (Échap)");
     public static string LegalCloseWindowName => T("סגור חלון מסמך", "Close the document window", "Fermer la fenêtre du document");
-    public static string LegalBodyName => T("תוכן המסמך", "Document text", "Texte du document");
     public static string Close => T("סגור", "Close", "Fermer");
     public static string LegalCloseName => T("סגור מסמך", "Close the document", "Fermer le document");
     public static string OpenSourceLicences => T("רישיונות קוד פתוח", "Open source licences", "Licences open source");

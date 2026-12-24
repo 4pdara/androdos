@@ -4,24 +4,33 @@
 // android.hardware.HardwareBuffer's natives (frameworks/native
 // AHardwareBuffer.cpp and core/jni android_hardware_HardwareBuffer.cpp). A
 // buffer is a memory file, as gralloc's is a dma-buf, so its descriptor goes
-// over a Unix socket. The GPU, the compositor, the video encoder and sensors
-// here cannot take one: a buffer for them is not supported, and allocating it
-// fails. A fence is never pending: one that is passed is closed.
+// over a Unix socket. An app cannot allocate one for the GPU, the compositor,
+// the video encoder or a sensor: they do not follow what the processor writes
+// into the memory later, nor write into it. The engine makes buffers whose
+// pixels are complete with any usage (framework_buffer.h): a picture of an
+// ImageReader, a bitmap; those lie in the engine's own memory, and a socket
+// gets a copy. A fence is never pending: one that is passed is closed.
 #include "app_native.h"
 #include "bionic_runtime.hpp"
 #include "ndk_symbols.h"
 #include <windows.h>
 #include <atomic>
+#include <cstring>
 #include <memory>
+#include <mutex>
 #include <new>
+#include <unordered_set>
 #include <nativehelper/jni_macros.h>
+#include "framework_buffer.h"
 #include "framework_parcel.h"
 #define SYSV __attribute__((sysv_abi))
 
 struct AHardwareBuffer {
     std::atomic<int> refs{1};
     uint32_t width=0,height=0,layers=0,format=0,stride=0,rows=0,pixel=0;uint64_t usage=0,id=0,bytes=0;
-    int fd=-1;unsigned char* data=nullptr;
+    int fd=-1;unsigned char* data=nullptr;             // a memory file, mapped,
+    void (*drop)(void*)=nullptr;void* context=nullptr;  // or pixels of the engine's, given back with drop
+    AHardwareBuffer();
     ~AHardwareBuffer();
 };
 namespace {
@@ -67,9 +76,12 @@ bool map(AHardwareBuffer& b) {
     b.data=reinterpret_cast<unsigned char*>(at);return true;
 }
 uint64_t next_id(){static std::atomic<uint32_t> last{0};return uint64_t{GetCurrentProcessId()}<<32|++last;}
-int make(const Desc& d,AHardwareBuffer** out) {
+// Every buffer there is: a pointer an app gives to EGL may be anything.
+struct Living {std::mutex lock;std::unordered_set<const void*> buffers;};
+Living& living(){static auto* all=new Living;return *all;}  // never destroyed: threads may outlive exit handlers
+int make(const Desc& d,AHardwareBuffer** out,bool any_usage=false) {
     if(!valid(d))return kBadValue;
-    if(!pixel_bytes(d.format) || (d.usage&~kCpu))return kInvalidOperation;
+    if(!pixel_bytes(d.format) || (!any_usage && (d.usage&~kCpu)))return kInvalidOperation;
     std::unique_ptr<AHardwareBuffer> b(new(std::nothrow) AHardwareBuffer);if(!b)return kNoMemory;
     b->width=d.width;b->height=d.height;b->layers=d.layers;b->format=d.format;b->usage=d.usage;b->id=next_id();
     if(!layout(*b))return kNoMemory;
@@ -78,7 +90,10 @@ int make(const Desc& d,AHardwareBuffer** out) {
     *out=b.release();return 0;
 }
 }
+AHardwareBuffer::AHardwareBuffer(){auto& all=living();std::lock_guard<std::mutex> hold(all.lock);all.buffers.insert(this);}
 AHardwareBuffer::~AHardwareBuffer() {
+    {auto& all=living();std::lock_guard<std::mutex> hold(all.lock);all.buffers.erase(this);}
+    if(drop){drop(context);return;}
     if(data)adr_bionic::host_syscall(kSysMunmap,reinterpret_cast<int64_t>(data),static_cast<int64_t>(bytes));
     if(fd>=0)adr_bionic::host_syscall(kSysClose,fd);
 }
@@ -108,19 +123,21 @@ SYSV int buffer_lock_info(AHardwareBuffer* b,uint64_t usage,int32_t fence,const 
     return 0;
 }
 SYSV int buffer_lock(AHardwareBuffer* b,uint64_t usage,int32_t fence,const void* rect,void** address){return buffer_lock_info(b,usage,fence,rect,address,nullptr,nullptr);}
-SYSV int buffer_lock_planes(AHardwareBuffer* b,uint64_t usage,int32_t fence,const void*,Planes* out) {
-    if(!out)return kBadValue;
+void planes_of(const AHardwareBuffer* b,Planes* out) {
     *out={};
-    if(const int r=lock_check(b,usage,true))return r;
-    close_fence(fence);
     const uint32_t row=b->stride*b->pixel;unsigned char* chroma=b->data+uint64_t{row}*b->height;
     out->count=1;out->planes[0]={b->data,b->pixel,row};
-    if(!is_yuv(b->format))return 0;
+    if(!is_yuv(b->format))return;
     out->count=3;
     if(b->format==kYv12) {  // Y, then V and U with half rows
         out->planes[2]={chroma,1,row/2};out->planes[1]={chroma+uint64_t{row/2}*((b->height+1)/2),1,row/2};
     } else {out->planes[1]={chroma,2*b->pixel,row};out->planes[2]={chroma+b->pixel,2*b->pixel,row};}
-    return 0;
+}
+SYSV int buffer_lock_planes(AHardwareBuffer* b,uint64_t usage,int32_t fence,const void*,Planes* out) {
+    if(!out)return kBadValue;
+    *out={};
+    if(const int r=lock_check(b,usage,true))return r;
+    close_fence(fence);planes_of(b,out);return 0;
 }
 SYSV int buffer_unlock(AHardwareBuffer* b,int32_t* fence){if(!b)return kBadValue;if(fence)*fence=-1;return 0;}
 
@@ -132,6 +149,13 @@ struct Wire {uint32_t magic,width,height,layers,format,pad;uint64_t usage,id;};
 constexpr uint32_t kMagic=0x42484441;  // "ADHB"
 SYSV int buffer_send(const AHardwareBuffer* b,int socket) {
     if(!b)return kBadValue;
+    std::unique_ptr<AHardwareBuffer> copy;
+    if(b->fd<0) {  // pixels of the engine's have no descriptor: a memory file with the same (one plane, wrap)
+        AHardwareBuffer* made=nullptr;if(const int r=make({b->width,b->height,1,b->format,b->usage,0,0,0},&made,true))return r;
+        copy.reset(made);copy->id=b->id;
+        for(uint32_t y=0;y<b->height;++y)std::memcpy(copy->data+uint64_t{y}*copy->stride*copy->pixel,b->data+uint64_t{y}*b->stride*b->pixel,uint64_t{b->width}*b->pixel);
+        b=copy.get();
+    }
     Wire wire{kMagic,b->width,b->height,b->layers,b->format,0,b->usage,b->id};Rights rights{20,1,1,b->fd};  // CMSG_LEN(4), SOL_SOCKET, SCM_RIGHTS
     Iovec iov{&wire,sizeof wire};Msghdr message{nullptr,0,&iov,1,&rights,sizeof rights,0};
     int64_t r;do{r=adr_bionic::host_syscall(kSysSendmsg,socket,reinterpret_cast<int64_t>(&message),0);}while(r==-4);
@@ -147,7 +171,7 @@ SYSV int buffer_receive(int socket,AHardwareBuffer** out) {
     b->fd=fd;b->width=wire.width;b->height=wire.height;b->layers=wire.layers;b->format=wire.format;b->usage=wire.usage;b->id=wire.id;
     const Desc d{wire.width,wire.height,wire.layers,wire.format,wire.usage,0,0,0};
     // The sender is the app's own code, or not: the size must be the memory's before it is mapped.
-    if(r!=sizeof wire || wire.magic!=kMagic || fd<0 || !valid(d) || !pixel_bytes(d.format) || (d.usage&~kCpu) || !layout(*b) ||
+    if(r!=sizeof wire || wire.magic!=kMagic || fd<0 || !valid(d) || !pixel_bytes(d.format) || !layout(*b) ||
        adr_bionic::memory_size(fd)<static_cast<int64_t>(b->bytes))return kInvalidOperation;
     if(!map(*b))return kNoMemory;
     *out=b.release();return 0;
@@ -168,13 +192,14 @@ SYSV AHardwareBuffer* buffer_from_java(JNIEnv* app,jobject object) {
     JNIEnv* env=AndroDosAppRealEnv(app);const JavaBuffer* java=java_buffer(env);
     return java && object && env->IsInstanceOf(object,java->type)?of(env->GetLongField(object,java->pointer)):nullptr;  // no reference taken, as the original
 }
-SYSV jobject buffer_to_java(JNIEnv* app,AHardwareBuffer* b) {
-    JNIEnv* env=AndroDosAppRealEnv(app);const JavaBuffer* java=java_buffer(env);if(!java || !b)return nullptr;
+jobject java_object(JNIEnv* env,AHardwareBuffer* b) {
+    const JavaBuffer* java=java_buffer(env);if(!java || !b)return nullptr;
     buffer_acquire(b);
     jobject object=env->NewObject(java->type,java->init,static_cast<jlong>(reinterpret_cast<uintptr_t>(b)));
     if(!object){buffer_release(b);env->ExceptionClear();}
     return object;
 }
+SYSV jobject buffer_to_java(JNIEnv* app,AHardwareBuffer* b){return java_object(AndroDosAppRealEnv(app),b);}
 Desc description(jint width,jint height,jint format,jint layers,jlong usage) {
     return {static_cast<uint32_t>(width),static_cast<uint32_t>(height),static_cast<uint32_t>(layers),static_cast<uint32_t>(format),static_cast<uint64_t>(usage),0,0,0};
 }
@@ -225,8 +250,41 @@ const AdrNdkEntry kEntries[]={
     ADR_NDK_ENTRY("AHardwareBuffer_sendHandleToUnixSocket",buffer_send),ADR_NDK_ENTRY("AHardwareBuffer_recvHandleFromUnixSocket",buffer_receive),
     ADR_NDK_ENTRY("AHardwareBuffer_fromHardwareBuffer",buffer_from_java),ADR_NDK_ENTRY("AHardwareBuffer_toHardwareBuffer",buffer_to_java),
 };
+
+// ---- framework_buffer.h.
+AHardwareBuffer* bridge_make(uint32_t width,uint32_t height,uint32_t format,uint64_t usage) {
+    AHardwareBuffer* b=nullptr;return make({width,height,1,format,usage,0,0,0},&b,true)?nullptr:b;
+}
+AHardwareBuffer* bridge_wrap(uint32_t width,uint32_t height,uint32_t format,uint64_t usage,uint32_t stride,void* pixels,void (*drop)(void*),void* context) {
+    const uint32_t pixel=pixel_bytes(format);const uint64_t bytes=uint64_t{stride}*pixel*height;
+    if(!valid({width,height,1,format,usage,0,0,0}) || !pixel || is_yuv(format) || stride<width || !pixels || !drop || bytes>(1ull<<31))return nullptr;
+    auto* b=new(std::nothrow) AHardwareBuffer;if(!b)return nullptr;
+    b->width=width;b->height=height;b->layers=1;b->format=format;b->usage=usage;b->stride=stride;b->rows=height;b->pixel=pixel;b->bytes=bytes;b->id=next_id();
+    b->data=static_cast<unsigned char*>(pixels);b->drop=drop;b->context=context;return b;
+}
+void bridge_release(AHardwareBuffer* b){buffer_release(b);}
+AHardwareBuffer* bridge_hold(const void* pointer) {
+    auto& all=living();std::lock_guard<std::mutex> hold(all.lock);
+    if(!pointer || !all.buffers.count(pointer))return nullptr;
+    auto* b=static_cast<AHardwareBuffer*>(const_cast<void*>(pointer));
+    int refs=b->refs.load();while(refs>0)if(b->refs.compare_exchange_weak(refs,refs+1))return b;
+    return nullptr;  // its last reference is going now
+}
+void bridge_view(const AHardwareBuffer* b,AndroDosBufferView* out) {
+    Planes planes;planes_of(b,&planes);
+    *out={b->width,b->height,b->layers,b->format,b->usage,b->id,planes.count,{}};
+    for(uint32_t i=0;i<planes.count;++i)out->plane[i]={static_cast<unsigned char*>(planes.planes[i].data),planes.planes[i].pixel_stride,planes.planes[i].row_stride};
+}
+AHardwareBuffer* bridge_from_java(JNIEnv* env,jobject object) {
+    const JavaBuffer* java=java_buffer(env);if(!java || !object || !env->IsInstanceOf(object,java->type))return nullptr;
+    auto* b=of(env->GetLongField(object,java->pointer));buffer_acquire(b);return b;
+}
+jobject bridge_to_java(JNIEnv* env,AHardwareBuffer* b){return java_object(env,b);}
+const AndroDosBufferBridge kBridge{bridge_make,bridge_wrap,bridge_release,bridge_hold,bridge_view,bridge_from_java,bridge_to_java};
 }
 
+const AndroDosBufferBridge* AndroDosBufferBridgeGet(){return &kBridge;}
+extern "C" __declspec(dllexport) const AndroDosBufferBridge* AndroDosArtVmBufferBridge(){return &kBridge;}
 void* AndroDosNdkBufferSymbol(const char* name) noexcept {return AdrNdkFind(kEntries,name);}
 bool AndroDosRegisterFrameworkHardwareBuffer(JNIEnv* env) {
     jclass type=env->FindClass("android/hardware/HardwareBuffer");if(!type)return false;

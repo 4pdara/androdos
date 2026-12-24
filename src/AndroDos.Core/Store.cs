@@ -12,7 +12,21 @@ namespace AndroDos.Core;
 
 public enum StoreGroup { Communication, Tools, Media, Navigation, Games, Other }
 
-/// <summary>One app the store offers: its newest version that this engine can run, from F-Droid's signed index.</summary>
+/// <summary>A repository the store reads (docs/STORE.md): an F-Droid repository, version 2, whose signing key is pinned here.</summary>
+/// <param name="Certificate">SHA-256 of the repository's signing certificate, as the repository publishes it.</param>
+/// <param name="Kept">The name of its list in the store's folder.</param>
+public sealed record StoreSource(string Id, string Name, string Repository, string Certificate, string Kept)
+{
+    public static readonly StoreSource FDroid = new("fdroid", "F-Droid", FDroidIndex.Repository, FDroidIndex.Certificate, "catalog.json");
+    /// <summary>The developers' own builds of open source apps (its key: apt.izzysoft.de/fdroid/index/info).</summary>
+    public static readonly StoreSource Izzy = new("izzy", "IzzyOnDroid", "https://apt.izzysoft.de/fdroid/repo",
+        "3bf0d6abfeae2f401707b6d966be743bf0eee49c2561b9ba39073711f628937a", "catalog-izzy.json");
+    /// <summary>In the order in which they are preferred for an app that is in both.</summary>
+    public static readonly IReadOnlyList<StoreSource> All = [FDroid, Izzy];
+    public static StoreSource Of(StoreApp app) => All.FirstOrDefault(x => x.Id == app.Source) ?? throw new InvalidDataException("Unknown source: " + app.Source);
+}
+
+/// <summary>One app the store offers: its newest version that this engine can run, from a repository's signed index.</summary>
 /// <param name="File">The APK's name in the repository; <paramref name="Sha256"/> and <paramref name="Bytes"/> are the index's.</param>
 /// <param name="Translated">It has arm64-v8a code and no version with x86_64 code: only an engine that translates runs it.</param>
 /// <param name="Name">In Hebrew where F-Droid has it, else in English, as <paramref name="Summary"/>. What the user sees is
@@ -22,6 +36,9 @@ public sealed record StoreApp(string Package, string Name, string Summary, strin
     string Version, long VersionCode, long Bytes, string File, string Sha256, string Signer, int MinSdk, int TargetSdk, bool Internet,
     string Updated, string? Icon, string? IconSha256, string[] Notes, bool Translated = false)
 {
+    /// <summary><see cref="StoreSource.Id"/>. A catalog of beta 13 or older has none: F-Droid's.</summary>
+    public string Source { get; init; } = "fdroid";
+
     /// <summary>In English and in French, where the index has other words than <see cref="Name"/> and <see cref="Summary"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnglishName { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FrenchName { get; init; }
@@ -39,10 +56,14 @@ public sealed record StoreCatalog(long Timestamp, string IndexSha256, DateTimeOf
     /// <summary>Whether the apps have their texts in every language of AndroDos. Not in a catalog that beta 11 or older kept:
     /// it is read again at the next daily refresh, also when the index did not change.</summary>
     public bool EveryLanguage { get; init; }
+    /// <summary>The sources without a list here. Of all sources together, <see cref="Fetched"/> is the oldest list's.</summary>
+    [JsonIgnore] public IReadOnlyList<StoreSource> Missing { get; init; } = [];
+    /// <summary>The sources whose list could not be refreshed just now.</summary>
+    [JsonIgnore] public IReadOnlyList<(StoreSource Source, Exception Error)> Failed { get; init; } = [];
 }
 
 /// <summary>
-/// F-Droid's repository index, version 2: entry.jar is signed with F-Droid's key (pinned here) and names index-v2.json
+/// The index of an F-Droid repository, version 2: entry.jar is signed with the repository's key (pinned: <see cref="StoreSource"/>) and names index-v2.json
 /// by its SHA-256, and the index names every APK by its SHA-256 and signer. So a changed answer from the network, a
 /// mirror or a proxy is refused at each step.
 /// </summary>
@@ -161,12 +182,12 @@ public static class FDroidIndex
 
     /// <summary>The apps with a version an engine can run: no native code or x86_64 code, for this platform level; or,
     /// where no version is so, arm64-v8a code (<see cref="StoreApp.Translated"/>).</summary>
-    public static IReadOnlyList<StoreApp> ReadIndex(ReadOnlyMemory<byte> index)
+    public static IReadOnlyList<StoreApp> ReadIndex(ReadOnlyMemory<byte> index, string source = "fdroid")
     {
         using var json = JsonDocument.Parse(index);
         var apps = new List<StoreApp>();
         foreach (var package in json.RootElement.GetProperty("packages").EnumerateObject())
-            if (Read(package) is { } app) apps.Add(app);
+            if (Read(package) is { } app) apps.Add(app with { Source = source });
         return apps;
     }
 
@@ -265,17 +286,17 @@ public static class FDroidIndex
         if (names.Any(x => x is "Navigation" or "Public Transport" or "Location Tracker & Sharer")) return StoreGroup.Navigation;
         if (names.Any(x => x is "Multimedia" or "Online Media Player" or "Local Media Player" or "Graphics" or "Camera" or "Gallery" or "Draw" or "Podcast" or "Radio"
                 or "Recorder" or "Audiobook" or "Wallpaper" or "Music Practice Tool" or "Lyrics" or "Cast")) return StoreGroup.Media;
-        if (names.Any(x => x is "System" or "Writing" or "Note" or "Task" or "Security" or "Connectivity" or "Internet" or "Keyboard & IME" or "Development" or "Calculator"
+        if (names.Any(x => x is "System" or "Writing" or "Note" or "Task" or "Time" or "Office" or "Automation" or "Security" or "Connectivity" or "Internet" or "Keyboard & IME" or "Development" or "Calculator"
                 or "File Manager" or "File Transfer" or "Clock" or "Timer" or "Alarm Clock" or "Browser" or "Calendar & Agenda" or "Password & 2FA" or "Text Editor"
                 or "Clipboard" or "Launcher" or "App Manager" or "Unit Convertor" or "Flashlight" or "OCR")) return StoreGroup.Tools;
         return StoreGroup.Other;
     }
 }
 
-/// <summary>The store (docs/STORE.md): F-Droid's catalog, kept on this computer, refreshed at most once a day and only
+/// <summary>The store (docs/STORE.md): the catalogs of its sources, kept on this computer, refreshed at most once a day and only
 /// when the user opens the store. An app is downloaded, held to the signed index's size, SHA-256 and signer, and then
 /// added to the library as any APK the user chooses.</summary>
-public sealed class StoreService(AppPaths paths, Func<string, CancellationToken, Task<Stream>>? open = null, string certificate = FDroidIndex.Certificate)
+public sealed class StoreService(AppPaths paths, Func<string, CancellationToken, Task<Stream>>? open = null, IReadOnlyList<StoreSource>? sources = null)
 {
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);
     /// <summary>A server that sends nothing for this long is asked again; replaceable in tests.</summary>
@@ -291,37 +312,77 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
     private readonly Func<string, CancellationToken, Task<Stream>> open = open ?? ((url, token) => Http.Value.GetStreamAsync(url, token));
 
     public string Folder => Path.Combine(paths.Root, "store");
-    private string CatalogFile => Path.Combine(Folder, "catalog.json");
+    private readonly IReadOnlyList<StoreSource> sources = sources ?? StoreSource.All;
+    private string CatalogFile(StoreSource source) => Path.Combine(Folder, source.Kept);
 
-    public StoreCatalog? Load()
+    /// <summary>What is kept of all sources, or null when nothing is.</summary>
+    public StoreCatalog? Load() => Join([.. sources.Select(Load)], []);
+
+    private StoreCatalog? Load(StoreSource source)
     {
-        try { return File.Exists(CatalogFile) ? JsonSerializer.Deserialize<StoreCatalog>(File.ReadAllBytes(CatalogFile)) : null; }
+        try { return File.Exists(CatalogFile(source)) ? JsonSerializer.Deserialize<StoreCatalog>(File.ReadAllBytes(CatalogFile(source))) : null; }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The current catalog: the kept one while it is fresh, else F-Droid's. Throws when there is no network or
-    /// the answer does not verify; the kept catalog stays.</summary>
+    // An app can be in it twice, with the key of each source: OnePerApp.
+    private StoreCatalog? Join(IReadOnlyList<StoreCatalog?> each, IReadOnlyList<(StoreSource, Exception)> failed)
+    {
+        var there = each.OfType<StoreCatalog>().ToList();
+        return there.Count == 0 ? null : there[0] with
+        {
+            Fetched = there.Min(x => x.Fetched), Apps = [.. there.SelectMany(x => x.Apps)], Failed = failed,
+            Missing = [.. sources.Where((_, i) => each[i] is null)],
+        };
+    }
+
+    /// <summary>The current catalog of all sources: a kept list while it is fresh, else the source's. A source that does not
+    /// answer, or whose answer does not verify, keeps its kept list and is in <see cref="StoreCatalog.Failed"/>; throws when no source answered.</summary>
     public async Task<StoreCatalog> RefreshAsync(DateTimeOffset now, bool force = false, IProgress<double>? progress = null, CancellationToken token = default)
     {
-        var kept = Load();
+        var each = new List<StoreCatalog?>();
+        var failed = new List<(StoreSource Source, Exception Error)>();
+        foreach (var source in sources)
+        {
+            var before = each.Count;
+            var part = progress is null ? null : new Part(progress, before, sources.Count);
+            try { each.Add(await RefreshAsync(source, now, force, part, token)); }
+            catch (Exception e) when (!token.IsCancellationRequested && e is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                token.ThrowIfCancellationRequested();
+                failed.Add((source, e));
+                each.Add(Load(source));
+            }
+        }
+        if (failed.Count == sources.Count) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed[0].Error);
+        return Join(each, failed)!;
+    }
+
+    private sealed class Part(IProgress<double> whole, int before, int count) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report((before + value) / count);
+    }
+
+    private async Task<StoreCatalog> RefreshAsync(StoreSource source, DateTimeOffset now, bool force, IProgress<double>? progress, CancellationToken token)
+    {
+        var kept = Load(source);
         if (kept is not null && !force && now >= kept.Fetched && now - kept.Fetched < Interval) return kept;
-        var entry = FDroidIndex.ReadEntry(await FetchAsync("/entry.jar", FDroidIndex.MaxEntryBytes, null, null, token), certificate);
+        var entry = FDroidIndex.ReadEntry(await FetchAsync(source.Repository + "/entry.jar", FDroidIndex.MaxEntryBytes, null, null, token), source.Certificate);
         // An older signed index is refused: it could hide a security update.
         if (kept is not null && entry.Timestamp < kept.Timestamp) throw new InvalidDataException("The repository offered an older index.");
         StoreCatalog next;
         if (kept is { EveryLanguage: true } && kept.IndexSha256 == entry.IndexSha256) next = kept with { Fetched = now, Timestamp = entry.Timestamp };
         else
         {
-            var index = await FetchAsync(entry.IndexName, entry.IndexBytes, entry.IndexSha256, progress, token);
-            try { next = new(entry.Timestamp, entry.IndexSha256, now, await Task.Run(() => FDroidIndex.ReadIndex(index), token)) { EveryLanguage = true }; }
+            var index = await FetchAsync(source.Repository + entry.IndexName, entry.IndexBytes, entry.IndexSha256, progress, token);
+            try { next = new(entry.Timestamp, entry.IndexSha256, now, await Task.Run(() => FDroidIndex.ReadIndex(index, source.Id), token)) { EveryLanguage = true }; }
             catch (Exception e) when (e is JsonException or KeyNotFoundException) { throw new InvalidDataException("The repository's index is not valid.", e); }
         }
         Directory.CreateDirectory(Folder);
-        var temporary = CatalogFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = CatalogFile(source) + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             await File.WriteAllBytesAsync(temporary, JsonSerializer.SerializeToUtf8Bytes(next), token);
-            File.Move(temporary, CatalogFile, true);
+            File.Move(temporary, CatalogFile(source), true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         return next;
@@ -334,7 +395,7 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         var target = Path.Combine(paths.Staging, "store-" + Guid.NewGuid().ToString("N") + ".apk");
         try
         {
-            await using (var output = File.Create(target)) await CopyAsync(app.File, output, app.Bytes, app.Sha256, progress, token);
+            await using (var output = File.Create(target)) await CopyAsync(StoreSource.Of(app).Repository + app.File, output, app.Bytes, app.Sha256, progress, token);
             var identity = await ApkVerifier.VerifyAsync(target, token);
             if (identity.Package != app.Package || identity.VersionCode != app.VersionCode || identity.Signers != app.Signer)
                 throw new InvalidDataException("The downloaded app is not the one the repository describes.");
@@ -358,7 +419,7 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         if (File.Exists(file)) return file;
         try
         {
-            var bytes = await FetchAsync(app.Icon, 2 * 1024 * 1024, app.IconSha256, null, token, exact: false);
+            var bytes = await FetchAsync(StoreSource.Of(app).Repository + app.Icon, 2 * 1024 * 1024, app.IconSha256, null, token, exact: false);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             var temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             await File.WriteAllBytesAsync(temporary, bytes, token);
@@ -368,19 +429,50 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         catch (Exception e) when (e is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException || e is OperationCanceledException && !token.IsCancellationRequested) { return null; }
     }
 
-    /// <summary>Apps in the library that the store has a newer version of, signed by the same key.</summary>
-    public static IReadOnlyList<(ManagedApp Installed, StoreApp Offered)> Updates(StoreCatalog? catalog, IReadOnlyList<ManagedApp> library)
+    /// <summary>Each app once. The same app can be in several sources, and signed there with other keys: of these comes the one that
+    /// updates the installed app, else the one AndroDos was tested with, else one that runs without translation, else the first source's.
+    /// The same app under another package name in another source (same name, same source code) is one app too.</summary>
+    public static IReadOnlyList<StoreApp> OnePerApp(IEnumerable<StoreApp> apps, IReadOnlyList<ManagedApp> library, CompatList? tested)
     {
-        if (catalog is null) return [];
-        var offered = catalog.Apps.ToDictionary(x => x.Package, StringComparer.Ordinal);
-        return library.Where(x => offered.TryGetValue(x.Identity.Package, out var app) && app.Signer == x.Identity.Signers && app.VersionCode > x.Identity.VersionCode)
-            .Select(x => (x, offered[x.Identity.Package])).ToList();
+        var installed = library.Select(x => (x.Identity.Package, x.Identity.Signers)).ToHashSet();
+        var packages = library.Select(x => x.Identity.Package).ToHashSet(StringComparer.Ordinal);
+        var known = (tested?.Entries ?? []).Select(x => (x.Package, x.Signer)).ToHashSet();
+        var order = StoreSource.All.Select((x, i) => (x.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.Ordinal);
+        var each = apps.Where(x => order.ContainsKey(x.Source)).GroupBy(x => x.Package, StringComparer.Ordinal).Select(package => package
+            .GroupBy(x => x.Signer).Select(same => same.OrderBy(x => x.Translated).ThenByDescending(x => x.VersionCode).ThenBy(x => order[x.Source]).First())
+            .OrderByDescending(x => installed.Contains((x.Package, x.Signer))).ThenByDescending(x => known.Contains((x.Package, x.Signer)))
+            .ThenBy(x => x.Translated).ThenBy(x => order[x.Source]).First()).ToList();
+        var twins = new HashSet<StoreApp>(ReferenceEqualityComparer.Instance);
+        foreach (var same in each.Where(x => x.SourceCode.Length > 0).GroupBy(x => ((x.EnglishName ?? x.Name).ToLowerInvariant(), Code(x.SourceCode))))
+        {
+            if (same.Select(x => x.Source).Distinct().Count() < 2) continue;
+            var shown = same.OrderByDescending(x => packages.Contains(x.Package)).ThenByDescending(x => known.Contains((x.Package, x.Signer)))
+                .ThenBy(x => x.Translated).ThenBy(x => order[x.Source]).First();
+            twins.UnionWith(same.Where(x => x.Source != shown.Source && !packages.Contains(x.Package)));
+        }
+        return [.. each.Where(x => !twins.Contains(x))];
+
+        static string Code(string link)
+        {
+            var plain = link.ToLowerInvariant().TrimEnd('/');
+            return plain.EndsWith(".git", StringComparison.Ordinal) ? plain[..^4] : plain;
+        }
     }
 
-    private async Task<byte[]> FetchAsync(string name, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact = true)
+    /// <summary>Apps in the library that the store has a newer version of, signed by the same key.</summary>
+    /// <param name="translates">The engine runs apps that have ARM code only.</param>
+    public static IReadOnlyList<(ManagedApp Installed, StoreApp Offered)> Updates(StoreCatalog? catalog, IReadOnlyList<ManagedApp> library, bool translates = true)
+    {
+        if (catalog is null) return [];
+        var offered = catalog.Apps.Where(x => translates || !x.Translated).GroupBy(x => (x.Package, x.Signer)).ToDictionary(x => x.Key, x => x.MaxBy(app => app.VersionCode)!);
+        return library.Where(x => offered.TryGetValue((x.Identity.Package, x.Identity.Signers), out var app) && app.VersionCode > x.Identity.VersionCode)
+            .Select(x => (x, offered[(x.Identity.Package, x.Identity.Signers)])).ToList();
+    }
+
+    private async Task<byte[]> FetchAsync(string url, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact = true)
     {
         using var buffer = new MemoryStream(sha256 is not null && exact ? checked((int)limit) : 0);
-        await CopyAsync(name, buffer, limit, sha256, progress, token, exact);
+        await CopyAsync(url, buffer, limit, sha256, progress, token, exact);
         return buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
     }
 
@@ -388,11 +480,11 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
     // or stops in the middle of a file (nothing for a minute: IdleLimit). A file that
     // does not match what was signed, an answer that says no (404) and a computer without a network are final. An icon
     // (exact: false) is asked for once.
-    private async Task CopyAsync(string name, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact = true)
+    private async Task CopyAsync(string url, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact = true)
     {
         for (var attempt = 0; ; attempt++)
         {
-            try { await CopyOnceAsync(name, output, limit, sha256, progress, token, exact); return; }
+            try { await CopyOnceAsync(url, output, limit, sha256, progress, token, exact); return; }
             catch (Exception e) when (exact && attempt < RetryWaits.Count && !token.IsCancellationRequested && Passes(e)) { }
             await Task.Delay(RetryWaits[attempt], token);
             output.SetLength(0);
@@ -409,11 +501,11 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
     };
 
     // Exactly the signed size (or at most the limit when no size is signed), and the signed digest.
-    private async Task CopyOnceAsync(string name, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact)
+    private async Task CopyOnceAsync(string url, Stream output, long limit, string? sha256, IProgress<double>? progress, CancellationToken token, bool exact)
     {
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
         idle.CancelAfter(IdleLimit);
-        await using var input = await open(FDroidIndex.Repository + name, idle.Token);
+        await using var input = await open(url, idle.Token);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var chunk = new byte[1 << 16];
         long total = 0;
@@ -422,12 +514,12 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         {
             idle.CancelAfter(IdleLimit);
             total += read;
-            if (total > limit) throw new InvalidDataException("The repository sent more than it signed: " + name);
+            if (total > limit) throw new InvalidDataException("The repository sent more than it signed: " + url);
             hash.AppendData(chunk, 0, read);
             await output.WriteAsync(chunk.AsMemory(0, read), token);
             progress?.Report((double)total / limit);
         }
         if (sha256 is not null && (exact && total != limit || Convert.ToHexStringLower(hash.GetHashAndReset()) != sha256))
-            throw new InvalidDataException("The downloaded file is not the one the repository signed: " + name);
+            throw new InvalidDataException("The downloaded file is not the one the repository signed: " + url);
     }
 }

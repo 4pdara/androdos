@@ -31,8 +31,11 @@ public static class ProblemReport
             throw new InvalidDataException("The problem report must be saved as a .zip file.");
         var redactor = Redactor.ForCurrentUser(paths);
         var launches = Launches(paths, app).Take(MaxLaunches).ToList();
-        // The logs of the last run, and of the last one that failed when that is another.
+        // The logs of the last run, and of the last one that failed when that is another. A start that failed
+        // because the app was still running says nothing itself: then also those of the run that was going on.
         var logged = launches.Take(1).Concat(launches.Where(x => x.ExitCode is not null and not 0).Take(1)).Distinct().ToList();
+        if (logged.Any(x => x.ExitCode is int code and not 0 && LaunchFailure.Read(paths, x.Name, code).Kind == FailureKind.StillRunning))
+            logged = logged.Concat(launches.SkipWhile(x => x != logged[^1]).Skip(1).Take(1)).Distinct().ToList();
         var installs = Directory.EnumerateFiles(paths.Logs, "*-install-" + app.Id + ".json")
             .Order(StringComparer.Ordinal).TakeLast(2).ToList();
         var note = (userNote ?? "").Trim();
@@ -70,7 +73,7 @@ public static class ProblemReport
                     foreach (var stream in new[] { "stdout", "stderr" })
                     {
                         var file = Path.Combine(paths.Logs, launch.Name + "." + stream + ".txt");
-                        if (File.Exists(file)) Add(zip, $"logs/{launch.StartedUtc:yyyyMMdd-HHmmss-fff}.{stream}.txt", redactor.Apply(LogDigest.Reduce(Tail(file), stream == "stderr" ? MaxLogLength : MaxProofLength)));
+                        if (File.Exists(file)) Add(zip, $"logs/{launch.StartedUtc:yyyyMMdd-HHmmss-fff}.{stream}.txt", redactor.Apply(LogPrivacy.MaskAll(LogDigest.Reduce(Tail(file), stream == "stderr" ? MaxLogLength : MaxProofLength))));
                     }
                 foreach (var file in installs)
                     Add(zip, "logs/" + Path.GetFileName(file).Replace(app.Id, "app"), redactor.Apply(LogDigest.Reduce(Tail(file), MaxProofLength)));

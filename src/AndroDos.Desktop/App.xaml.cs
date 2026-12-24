@@ -62,7 +62,10 @@ public partial class App : Application
             error.Handled = true;
         };
 
-        var mainWindow = new MainWindow(root, Value("--smoke-output"), Value("--accessibility-output"));
+        // --site-output FILE.json --site-address http://127.0.0.1:PORT/: the check of the sites in the store (scripts/windows-smoke.py),
+        // with a small server on this computer and no other address.
+        (string, string)? siteCheck = Value("--site-output") is { } output && Value("--site-address") is { } address ? (output, address) : null;
+        var mainWindow = new MainWindow(root, Value("--smoke-output"), Value("--accessibility-output"), siteCheck);
         MainWindow = mainWindow;
         if (file is not null) mainWindow.StartWith(file);
         mainWindow.Show();

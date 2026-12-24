@@ -242,7 +242,7 @@ def check_pixels(bmp, gx, gy):
 def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, internet=False, test=None, interact=True):
     """One run-app process of the fixture over its persistent profile and data."""
     files = root / APP_ID / 'first/user/0' / APP_ID / 'files'  # /data/user/0/<id> in the app
-    for stale in ['webview.txt', 'done.txt', 'geometry.txt']:
+    for stale in ['webview.txt', 'done.txt', 'geometry.txt', 'transparent-seen']:
         (files / stale).unlink(missing_ok=True)
     env = dict(os.environ)
     for variable in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST', 'ANDRODOS_WEBVIEW_TEST'):
@@ -304,6 +304,22 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
                 ui.key(h, 0x1B)
                 time.sleep(2)
                 record['dialog_over_page'] = [during, page_seen(ui, screen, h, gx, gy, gw, gh, out / (name + '-dialog-closed'))]
+            # A page without a background, in another screen of the same window.
+            wait_for(lambda: first(read_files(files), 'transparent') is not None or (files / 'done.txt').is_file(), 200)
+            where = first(read_files(files), 'transparent')
+            if where:
+                x, y = map(int, where.split())
+                # The activity's window went while another covered it (HostTask): this is its new one.
+                h = ui.window(60)
+                require(h, name + ': no window after the other activity')
+                for kind, capture in (('composed', lambda: ui.capture(h, True)), ('screen', lambda: screen.capture(h)[0])):
+                    try:
+                        shot = capture()
+                        (out / (name + '-transparent-' + kind + '.bmp')).write_bytes(shot)
+                        record['transparent_' + kind] = bmp_pixel(shot, x, y)
+                    except Exception as error:
+                        record['transparent_%s_error' % kind] = str(error)
+                (files / 'transparent-seen').write_text('seen')
             record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 200)
         else:
             record['done'] = wait_for(lambda: (files / 'done.txt').is_file(), 180)
@@ -663,6 +679,8 @@ def webview_checks(record, number, runtime_version, failures):
     check(first(files, 'js_before_unload') == 'asked url=%s main=true' % page and first(files, 'js_end') == 'left=about:blank',
           'leaving a page that asks: %r %r' % (first(files, 'js_before_unload'), first(files, 'js_end')))
     # Another activity over the page destroys its activity's window; the page itself stays, and is in the new one.
+    check(close_to(record.get('transparent_composed'), (48, 160, 80), 6), 'behind a page without a background is not the screen it is in: %r %r'
+          % (record.get('transparent_composed'), record.get('transparent_screen')))
     check(first(files, 'covered_page') == '"kept true visible" shown=true', 'the page after another activity covered it: %r' % first(files, 'covered_page'))
     during, after = record.get('dialog_over_page') or [[], []]
     check(any(a.get('middle') == 0 and a.get('corner') and b.get('middle') == 1 for a, b in zip(during, after)), 'the dialog over the page: %r %r' % (during, after))

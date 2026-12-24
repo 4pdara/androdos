@@ -97,6 +97,11 @@ public class AppsActivity extends Activity {
     }
 
     @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return Pad.takes(this, event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (state == null) {
@@ -123,12 +128,25 @@ public class AppsActivity extends Activity {
             Backs.start(this);
             return;
         }
+        if (new File(getFilesDir(), "pad").exists()) {  // the run with a number pad
+            Pad.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "away").exists()) {  // the runs that minimise it
             Away.start(this);
             return;
         }
         if (new File(getFilesDir(), "sound").exists()) {  // the runs without a sound device
             Sound.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "sounds").exists()) {  // the run with the device's sounds and an alarm
+            Sounds.start(this);
+            return;
+        }
+        File calendar = new File(getFilesDir(), "calendar");  // the runs of a calendar app: the second finds what the first left
+        if (calendar.exists()) {
+            Calendars.start(this, calendar.length() > 0);
             return;
         }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
@@ -188,6 +206,8 @@ public class AppsActivity extends Activity {
             Notices.result(this, request, results);
         } else if (request == Microphone.REQUEST) {
             Microphone.result(this, results);
+        } else if (request == Calendars.REQUEST) {
+            Calendars.result(this, names, results);
         } else {
             Devices.result(this, request, results);
         }
@@ -196,7 +216,9 @@ public class AppsActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent.hasExtra("background")) {
+        if (intent.hasExtra("alarm")) {
+            Sounds.opened(intent);
+        } else if (intent.hasExtra("background")) {
             Background.opened(this, intent);
         } else {
             Notices.opened(this, intent);
@@ -225,6 +247,24 @@ public class AppsActivity extends Activity {
         }, 500);
     }
 
+    /** The main thread has 8 MB of stack, as on a phone. What the overflow says is ART's own measure. */
+    private static String mainStack() {
+        try {
+            return "no overflow at " + deeper(1);
+        } catch (StackOverflowError e) {
+            java.util.regex.Matcher said = java.util.regex.Pattern.compile("stack size (\\d+)(KB|MB)").matcher(String.valueOf(e.getMessage()));
+            if (!said.find()) {
+                return "said " + e.getMessage();
+            }
+            long size = Long.parseLong(said.group(1)) * ("MB".equals(said.group(2)) ? 1024 : 1);
+            return size >= 7 * 1024 ? "ok" : size + " KB";
+        }
+    }
+
+    private static int deeper(int depth) {
+        return depth == Integer.MAX_VALUE ? depth : deeper(depth + 1) + 1;
+    }
+
     private void step(int number) {
         switch (number) {
             case 0:
@@ -233,7 +273,8 @@ public class AppsActivity extends Activity {
                 startActivity(new Intent(this, ThroughActivity.class));
                 break;
             case 2:
-                startActivity(new Intent(this, SecondActivity.class));
+                record(this, "main_stack", mainStack());
+                startActivity(new Intent().setClassName(this, "com.androdos.appsfixture.SecondName"));
                 break;
             case 3:
                 toast();
@@ -325,7 +366,7 @@ public class AppsActivity extends Activity {
             Speech.result(result, data);
             return;
         }
-        if (request != SAVE) {
+        if (Sounds.result(request, result, data) || request != SAVE) {
             return;
         }
         check("save", new Check() {
@@ -401,6 +442,20 @@ public class AppsActivity extends Activity {
                 return count >= 3 ? null : count + " segments";
             }
         });
+        check("audio_devices", new Check() {
+            // Media3 (ExoPlayer) asks where its sound will be heard before it plays anything (AntennaPod).
+            @Override public String run() throws Exception {
+                android.media.AudioManager manager = getSystemService(android.media.AudioManager.class);
+                int outputs = manager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).length;
+                for (int usage : new int[] {android.media.AudioAttributes.USAGE_MEDIA, android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION}) {
+                    int heard = manager.getAudioDevicesForAttributes(new android.media.AudioAttributes.Builder().setUsage(usage).build()).size();
+                    if (heard != Math.min(1, outputs)) {
+                        return heard + " devices of " + outputs + " for usage " + usage;
+                    }
+                }
+                return null;
+            }
+        });
         check("native_text", new Check() {
             @Override public String run() throws Exception {
                 return Natives.text();
@@ -431,6 +486,11 @@ public class AppsActivity extends Activity {
                 return Natives.metadata(AppsActivity.this);
             }
         });
+        check("renderscript", new Check() {
+            @Override public String run() throws Exception {
+                return Scripts.run(AppsActivity.this);
+            }
+        });
         check("region_decoder", new Check() {
             @Override public String run() throws Exception {
                 Bitmap whole = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
@@ -455,6 +515,43 @@ public class AppsActivity extends Activity {
                     int value = data.readInt();
                     return value == 0x12345678 ? null : Integer.toHexString(value);
                 }
+            }
+        });
+        check("file_names", new Check() {
+            /** Names Android allows and Windows does not: a file each, not a pattern, a stream or another file. */
+            @Override public String run() throws Exception {
+                String[] names = {"me@x||.entitystore", "what?.txt", "a*b", "\"<q>\"", "10:30", "end.", "end ", "end", "aXb"};
+                File folder = new File(getFilesDir(), "names?|. ");
+                if (!folder.isDirectory() && !folder.mkdir()) {
+                    return "no folder";
+                }
+                for (String name : names) {
+                    try (FileOutputStream out = new FileOutputStream(new File(folder, name))) {
+                        out.write(name.getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                String[] listed = folder.list();
+                Arrays.sort(listed);
+                String[] expected = names.clone();
+                Arrays.sort(expected);
+                if (!Arrays.equals(expected, listed)) {
+                    return "listed " + Arrays.toString(listed);
+                }
+                for (String name : names) {
+                    File file = new File(folder, name);
+                    String text = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+                    File moved = new File(folder, name + "|2");
+                    if (!text.equals(name) || !file.getCanonicalPath().endsWith("/names?|. /" + name) || !file.renameTo(moved) || file.exists()
+                            || moved.length() != name.getBytes(StandardCharsets.UTF_8).length || !moved.delete()) {
+                        return name + " has " + text + " at " + file.getCanonicalPath();
+                    }
+                }
+                try (android.database.sqlite.SQLiteDatabase data = openOrCreateDatabase("me@x||.entitystore", MODE_PRIVATE, null)) {
+                    data.execSQL("CREATE TABLE t (a)");
+                    data.execSQL("INSERT INTO t VALUES (7)");
+                }
+                boolean kept = Arrays.asList(databaseList()).contains("me@x||.entitystore") && deleteDatabase("me@x||.entitystore");
+                return kept && folder.delete() ? null : "the database was not kept or the folder not empty";
             }
         });
         check("expat", new Check() {
@@ -666,6 +763,31 @@ public class AppsActivity extends Activity {
                 return vpn != null && getPackageManager().resolveActivity(vpn, 0) != null ? null : "vpn " + vpn;
             }
         });
+        // A cache replaces an entry while another request still reads the old one (OkHttp): the reader goes on with
+        // what it opened, and the name has the new file.
+        check("replace_open_file", new Check() {
+            @Override public String run() throws Exception {
+                File directory = new File(getCacheDir(), "replace open");
+                directory.mkdirs();
+                File entry = new File(directory, "entry.1"), next = new File(directory, "entry.1.tmp");
+                for (int way = 0; way < 3; way++) {
+                    try (FileOutputStream out = new FileOutputStream(entry)) { out.write(("old " + way).getBytes("UTF-8")); }
+                    try (FileOutputStream out = new FileOutputStream(next)) { out.write(("new " + way).getBytes("UTF-8")); }
+                    try (java.io.FileInputStream reader = new java.io.FileInputStream(entry)) {
+                        if (reader.read() != 'o') return "way " + way + ": the old file is not there";
+                        if (way == 0) java.nio.file.Files.move(next.toPath(), entry.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        else if (way == 1) Os.rename(next.getPath(), entry.getPath());
+                        else if (!next.renameTo(entry)) return "renameTo refused";
+                        byte[] rest = new byte[16];
+                        int count = reader.read(rest);
+                        if (count != 4 || !new String(rest, 0, count, "UTF-8").equals("ld " + way)) return "way " + way + ": the reader lost the old file, " + count;
+                    }
+                    String now = new String(java.nio.file.Files.readAllBytes(entry.toPath()), "UTF-8");
+                    if (!now.equals("new " + way) || next.exists()) return "way " + way + ": " + now + ", " + next.exists();
+                }
+                return null;
+            }
+        });
         check("file_dup", new Check() {
             @Override public String run() throws Exception {
                 java.io.File file = new java.io.File(getFilesDir(), "dup.txt");
@@ -713,7 +835,8 @@ public class AppsActivity extends Activity {
                         return "a disabled alias is listed";
                     }
                 }
-                return activities == 5 && info.requestedPermissions != null ? null : activities + " activities";
+                // Four screens and the two aliases that are enabled (AndroidManifest.xml).
+                return activities == 6 && info.requestedPermissions != null ? null : activities + " activities";
             }
         });
         check("change_icon", new Check() {
@@ -989,6 +1112,17 @@ public class AppsActivity extends Activity {
         check("texture_image", new Check() {
             @Override public String run() throws Exception {
                 return Textures.image();
+            }
+        });
+        check("hardware_images", new Check() {
+            // Flutter died here: an app with a map or an advertisement in it (image.getHardwareBuffer() was null).
+            @Override public String run() throws Exception {
+                return HardwareImages.images();
+            }
+        });
+        check("hardware_bitmaps", new Check() {
+            @Override public String run() throws Exception {
+                return HardwareImages.bitmaps();
             }
         });
         check("emoji", new Check() {

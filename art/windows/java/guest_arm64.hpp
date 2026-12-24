@@ -58,6 +58,9 @@ uint64_t guest_function(Handler handler,uint64_t data);
 // For the vectored handler: the host tried to execute guest code. Continues in the entry above.
 bool redirect_execution(EXCEPTION_POINTERS* info);
 
+// Any thread: the guest code of that state stops soon, or before it runs next, for Kernel::interrupted.
+void interrupt(State* s);
+
 // Runs the calling thread's registers until it ends (a thread made by clone).
 [[noreturn]] void run_thread(const State& start);
 
@@ -66,6 +69,8 @@ struct Kernel {
     void (*system_call)(State& s);                       // svc #0
     void (*stopped)(State& s,const AndroDosArmStop& stop); // a fault, an undefined instruction, BRK: a signal, or the end
     void (*fatal)(const char* message);
+    void (*interrupted)(State& s);                       // interrupt() was called for this thread's state
+    void (*thread_ends)();                               // before the calling thread's state goes
 };
 void set_kernel(const Kernel& kernel);
 }  // namespace adr_arm64

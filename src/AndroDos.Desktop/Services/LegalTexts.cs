@@ -8,9 +8,6 @@ namespace AndroDos.Desktop.Services;
 /// </summary>
 internal static class HebrewLegalTexts
 {
-    public const string DraftBannerText =
-        "אושר על ידי עורך דין, 23 בדצמבר 2026. © 2026 AndroDos. כל הזכויות שמורות.";
-
     public static readonly string AccessibilityTitle = "הצהרת נגישות";
     public static readonly string AccessibilityBody = """
         עדכון אחרון: 23 בדצמבר 2026
@@ -38,7 +35,7 @@ internal static class HebrewLegalTexts
 
     public static readonly string PrivacyTitle = "מדיניות פרטיות";
     public static readonly string PrivacyBody = """
-        עדכון אחרון: 23 בדצמבר 2026 (לפי חוק הגנת הפרטיות, כולל תיקון 13)
+        עדכון אחרון: 24 בדצמבר 2026 (לפי חוק הגנת הפרטיות, כולל תיקון 13)
 
         1. בעל המאגר ויצירת קשר
         • בעל המאגר והמפעיל: AndroDos. פניות: טופס הפנייה בתוכנה (מסך "דיווח תקלה").
@@ -81,9 +78,10 @@ internal static class HebrewLegalTexts
         • כשהוא פעיל, אפליקציה יכולה לגרום לו לפנות לשרתים של Google, למשל כדי להירשם להתראות. אז Google מקבלת את כתובת ה־IP ואת פרטי הבקשה, לפי מדיניות הפרטיות שלה.
         • איך מכבים: הגדרות ← "שירותי Google". הקבצים של microG נמחקים; הנתונים שלו בתוך כל אפליקציה נמחקים עם האפליקציה.
 
-        8. החנות (נוסף ב-22.12.2026)
+        8. החנות (נוסף ב-22.12.2026, עודכן ב-24.12.2026)
         • החנות מציגה אפליקציות מ־F-Droid, מאגר עצמאי של תוכנה חופשית. רק אחרי שלחצת "פתח את החנות", וכשאתה נכנס אליה, התוכנה מורידה מ־f-droid.org את הרשימה (פעם ביום לכל היותר), את הסמלים שמוצגים ואת האפליקציות שאתה מתקין.
         • F-Droid רואה את כתובת ה־IP שלך, את גרסת AndroDos ואת הקבצים שהורדת, כמו כל אתר. אנחנו לא מקבלים את המידע הזה.
+        • מ-24.12.2026 החנות מציגה גם אפליקציות מ־IzzyOnDroid, מאגר עצמאי נוסף של קוד פתוח, ומורידה באותו אופן מ־apt.izzysoft.de. גם הוא רואה את כתובת ה־IP שלך, את גרסת AndroDos ואת הקבצים שהורדת. אנחנו לא מקבלים את המידע הזה.
         • החיפוש והסינון נעשים במחשב שלך בלבד. אם לא תיכנס לחנות, לא נשלחת אף בקשה.
 
         9. מיקרופון, מיקום, מצלמה ו-Bluetooth (רק אם תאשר; נוסף ב-22.12.2026, עודכן ב-23.12.2026)
@@ -120,7 +118,7 @@ internal static class HebrewLegalTexts
 
     public static readonly string TermsTitle = "תנאי שימוש ורישיונות קוד פתוח";
     public static readonly string TermsBody = """
-        עדכון אחרון: 23 בדצמבר 2026. © 2026 AndroDos. כל הזכויות שמורות.
+        עדכון אחרון: 23 בדצמבר 2026
 
         1. מהות השירות וגרסת הבטא
         • AndroDos היא תוכנת שולחן עבודה המריצה קובצי APK של Android בחלונות Windows בתוך פרופילי AppContainer מבודדים.

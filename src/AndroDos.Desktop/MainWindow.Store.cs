@@ -10,7 +10,7 @@ using AndroDos.Desktop.Views;
 namespace AndroDos.Desktop;
 
 /// <summary>The store (AndroDos.Core Store.cs, docs/STORE.md). Nothing is requested before the user opened it once;
-/// then the list is refreshed at most once a day, when they enter it.</summary>
+/// then the list is refreshed at most once a day, when they enter it or by itself (MainWindow.StoreUpdates.cs).</summary>
 public partial class MainWindow
 {
     private StoreService? store;
@@ -49,7 +49,7 @@ public partial class MainWindow
     private async Task ReadKeptCatalogAsync()
     {
         storeCatalog ??= await Task.Run(Store.Load);
-        if (storeCatalog is not null && !busy) RefreshAll();
+        if (storeCatalog is not null) ShowAppUpdates();
     }
 
     private void WireStore()
@@ -57,6 +57,8 @@ public partial class MainWindow
         iconLoader.Otherwise = StoreIconOf;
         StorePage.RefreshRequested += async () => await RefreshStoreAsync(force: true);
         StorePage.ActionRequested += async card => await StoreActionAsync(card);
+        StorePage.UpdateAllRequested += async () => await UpdateAllAppsAsync();
+        AppsPage.UpdateRequested += async app => await UpdateAppAsync(app);
         StorePage.IconsWanted += cards => _ = LoadStoreIconsAsync(cards);
     }
 
@@ -96,10 +98,12 @@ public partial class MainWindow
         if (storeCatalog is not null) await RefreshStoreAsync(force: false);
     }
 
+    private static string AllSources => string.Join(", ", StoreSource.All.Select(x => x.Name));
+
     private async Task RefreshStoreAsync(bool force)
     {
         if (storeBusy || smokeRun) return;
-        if (!force && storeCatalog is { } kept && DateTimeOffset.UtcNow - kept.Fetched < StoreService.Interval) return;
+        if (!force && storeCatalog is { Missing.Count: 0 } kept && DateTimeOffset.UtcNow - kept.Fetched < StoreService.Interval) return;
         storeBusy = true;
         string? message = null;
         try
@@ -108,10 +112,16 @@ public partial class MainWindow
             ShowDownload(Strings.StoreFetching, 0);
             storeCatalog = await Store.RefreshAsync(DateTimeOffset.UtcNow, force,
                 new Progress<double>(part => { if (storeBusy) ShowDownload(part < 1 ? Strings.StoreFetchingPart(UiFormat.Percent(part)) : Strings.StoreSorting, part); }));
+            // The other sources' apps are there: one line says which source is missing or old.
+            if (storeCatalog.Failed is [var (source, error), ..])
+            {
+                message = error is InvalidDataException ? Strings.StoreBadSignature(source.Name) : Strings.StoreNoConnection(source.Name);
+                message = storeCatalog.Missing.Contains(source) ? Strings.StoreErrorOthers(message) : Strings.StoreErrorOldList(message);
+            }
         }
         catch (Exception e) when (IsStoreFailure(e))
         {
-            message = e is InvalidDataException ? Strings.StoreBadSignature : Strings.StoreNoConnection;
+            message = e is InvalidDataException ? Strings.StoreBadSignature(AllSources) : Strings.StoreNoConnection(AllSources);
             if (storeCatalog is not null) message = Strings.StoreErrorOldList(message);
         }
         finally
@@ -120,6 +130,7 @@ public partial class MainWindow
             EndDownload(null);
             StorePage.ShowStatus(message);
             StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
+            ShowAppUpdates();
         }
         await InstallQueuedAsync();
     }
@@ -130,9 +141,9 @@ public partial class MainWindow
         var app = card.App;
         if (StorePage.JobOf(app.Package) is not null) return;
         var update = card.Action == StoreAction.Update;
-        var lines = new List<string> { Strings.StoreAppLine(app.Version, FormatHelper.FormatBytes(app.Bytes), app.License) };
+        var lines = new List<string> { Strings.StoreAppLine(card.SourceName, app.Version, FormatHelper.FormatBytes(app.Bytes), app.License) };
         if (app.Internet) lines.Add(Strings.StoreAsksInternet);
-        lines.AddRange(app.Notes.Select(StoreNotes.Explain).OfType<string>().Select(x => Strings.StoreFDroidNotes(x)));
+        lines.AddRange(app.Notes.Select(StoreNotes.Explain).OfType<string>().Select(x => Strings.StoreSourceNotes(card.SourceName, x)));
         if (card.PillKind == Models.StatusPillKind.NotTested) lines.Add(Strings.StoreNotTested);
         if (app.Translated) lines.Add(FormatHelper.TranslatedNote);
         if (storeBusy) lines.Add(Strings.StoreWillWait);
@@ -182,7 +193,7 @@ public partial class MainWindow
             {
                 InvalidOperationException => Strings.StoreNoEngine,
                 InvalidDataException => Strings.StoreFileFailed,
-                HttpRequestException { StatusCode: >= System.Net.HttpStatusCode.InternalServerError } => Strings.StoreServerDown,
+                HttpRequestException { StatusCode: >= System.Net.HttpStatusCode.InternalServerError } => Strings.StoreServerDown(card.SourceName),
                 _ => Strings.DownloadFailed,
             }, e.Message);
         }
@@ -222,7 +233,7 @@ public partial class MainWindow
     private static bool IsStoreFailure(Exception e) => e is HttpRequestException or IOException or InvalidDataException or OperationCanceledException or UnauthorizedAccessException;
 }
 
-/// <summary>F-Droid's anti-features, in Hebrew (f-droid.org/docs/Anti-Features).</summary>
+/// <summary>The anti-features of F-Droid (f-droid.org/docs/Anti-Features) and of IzzyOnDroid, in the user's language.</summary>
 public static class StoreNotes
 {
     public static string? Explain(string name) => name switch
@@ -234,6 +245,9 @@ public static class StoreNotes
         "NonFreeAdd" => Strings.AntiNonFreeAdd,
         "NonFreeDep" => Strings.AntiNonFreeDep,
         "NonFreeAssets" => Strings.AntiNonFreeAssets,
+        "SourceArchived" => Strings.AntiSourceArchived,
+        "NonFreeComp" => Strings.AntiNonFreeComp,
+        "ApplicationDebuggable" => Strings.AntiDebuggable,
         "NoSourceSince" => Strings.AntiNoSource,
         "KnownVuln" => Strings.AntiVulnerability,
         "NSFW" => Strings.AntiNsfw,

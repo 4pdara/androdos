@@ -1,0 +1,10 @@
+• When there is a new version, a window opens with the list of changes, and you can update from it or put it off
+• The update offers to close the open apps itself instead of asking you to
+• An app that got stuck before it had a window is listed with the apps in the background, and you can close it
+• When an app from the store has an update, a number appears beside “Store” and a mark on the app, and you can update all of them with one click
+• Fixed a fault that sometimes made apps such as Otzaria close or show a wrong picture
+• The icon of Chrome and of similar apps is shown
+• Fixed a fault that made Moovit get stuck when opening, and one that closed Leumi. If something still does not work, send us a report
+• The privacy policy, accessibility statement and terms of use are shown as tidy documents with headings
+• When you resize a window, its picture is no longer stretched or squeezed for a moment
+• This version also has all the changes of beta 13, which was not released by itself: system sounds and alarms, calendars, typing in calculators and fixes for many apps

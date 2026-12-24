@@ -44,6 +44,7 @@
 #include <media/mediaplayer.h>
 #include <media/AudioSystem.h>
 #include <media/MediaPlayerInterface.h>
+#include "player/host_audio_sink.h"
 #include <media/IMediaRecorder.h>
 #include <atomic>
 #include <time.h>
@@ -462,7 +463,7 @@ namespace {
 // ANDRODOS_REFERENCE_SINK=ideal (for experiments) gives the earlier sink:
 // a 4096-frame buffer whose every frame is presented the moment the wall
 // clock passes it.
-class ReferenceSink : public MediaPlayerBase::AudioSink {
+class ReferenceSink : public HostAudioSink {
 public:
     explicit ReferenceSink(audio_session_t session) : mSession(session) {
         const char* mode = getenv("ANDRODOS_REFERENCE_SINK");
@@ -520,6 +521,8 @@ public:
     }
     audio_session_t getSessionId() const override { return mSession; }
     audio_stream_type_t getAudioStreamType() const override { return AUDIO_STREAM_MUSIC; }
+    void setAudioStreamType(audio_stream_type_t) override {}
+    void setVolume(float, float) override {}
     uint32_t getSampleRate() const override { return mRate; }
     int64_t getBufferDurationInUs() const override { return mRate ? static_cast<int64_t>(mFrameCount) * 1000000LL / mRate : 0; }
     audio_output_flags_t getFlags() const override { return AUDIO_OUTPUT_FLAG_NONE; }
@@ -703,7 +706,7 @@ private:
 sp<ReferenceSink> gSink;
 }  // namespace
 
-sp<MediaPlayerBase::AudioSink> AndroDosCreateAudioSink(audio_session_t session) {
+sp<HostAudioSink> AndroDosCreateAudioSink(audio_session_t session) {
     gSink = new ReferenceSink(session);
     return gSink;
 }

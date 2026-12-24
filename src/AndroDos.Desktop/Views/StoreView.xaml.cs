@@ -28,6 +28,8 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
     public string Summary => app.ShownSummary;
     public string Version => app.Version;
     public string Size => FormatHelper.FormatBytes(app.Bytes);
+    public string SourceName => StoreSource.Of(app).Name;
+    public string SourceText => " • " + SourceName;
     public string AuthorLine => string.Join(" • ", new[] { app.Author, app.License }.Where(x => x.Length > 0));
     public string MonogramLetter => StringInfo.GetNextTextElement(app.ShownName).ToUpperInvariant();
     public int PaletteIndex => app.Package.Sum(c => c) % 6;
@@ -53,10 +55,16 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
         }
     }
     public bool IsIdle => job is null;
+    /// <summary>The card of an app outside the store's list: the test of exactly this version, else of another one.</summary>
+    public static StoreCard Of(StoreApp app, ManagedApp? installed, CompatList? list)
+    {
+        var exact = list?.Match(app.Identity);
+        return new(app, installed, exact ?? list?.Entries.Where(x => x.Package == app.Package && x.Signer == app.Signer).OrderByDescending(x => x.Updated, StringComparer.Ordinal).FirstOrDefault(), exact is not null);
+    }
     public string ActionText => job ?? Action switch { StoreAction.Install => Strings.ButtonInstall, StoreAction.Update => Strings.ButtonUpdate, _ => Strings.Open };
     public string ActionName => $"{ActionText}: {app.ShownName}";
     /// <summary>What the card shows besides the name, for a screen reader that stands on its button.</summary>
-    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, Strings.VersionNamed(Version), Size, "F-Droid" }.Where(x => x.Length > 0));
+    public string Details => string.Join(", ", new[] { PillText, IsInstalled ? InstalledText : "", Summary, AuthorLine, Strings.VersionNamed(Version), Size, SourceName }.Where(x => x.Length > 0));
     public override string ToString() => Name;
     public string ActionId => "Store-" + app.Package;
 
@@ -94,14 +102,20 @@ public partial class StoreView : UserControl
     public int GridColumns { get => (int)GetValue(GridColumnsProperty); set => SetValue(GridColumnsProperty, value); }
     public event Action? RefreshRequested;
     public event Action<StoreCard>? ActionRequested;
+    /// <summary>Every app that has an update.</summary>
+    public event Action? UpdateAllRequested;
     public event Action<IReadOnlyList<StoreCard>>? IconsWanted;
+    /// <summary>A site was chosen for the typed words (none: its home page).</summary>
+    public event Action<SiteRecord, string>? SiteRequested;
     public int RenderedCards => Cards.Items.Count;
+    public bool UpdateAllRendered => UpdateAllButton.IsVisible;
     public bool WelcomeRendered => WelcomePanel.IsVisible && StartStoreButton.IsVisible;
 
     /// <param name="translates">The engine runs apps that have ARM code only; without it they are not offered.</param>
     public void Bind(StoreCatalog? next, IReadOnlyList<ManagedApp> apps, CompatList? compatibility, bool translates = false)
     {
         if (next is not null && !translates) next = next with { Apps = [.. next.Apps.Where(x => !x.Translated)] };
+        if (next is not null) next = next with { Apps = StoreService.OnePerApp(next.Apps, apps, compatibility) };
         (catalog, library, tested) = (next, apps, compatibility);
         WelcomePanel.Visibility = next is null ? Visibility.Visible : Visibility.Collapsed;
         CatalogPanel.Visibility = Filters.Visibility = next is null ? Visibility.Collapsed : Visibility.Visible;
@@ -124,7 +138,11 @@ public partial class StoreView : UserControl
     {
         if (text is null) jobs.Remove(package); else jobs[package] = text;
         foreach (var card in Cards.Items.OfType<StoreCard>().Where(x => x.Package == package)) card.Job = text;
+        if (catalog is not null) ShowWaitingUpdates(StoreService.Updates(catalog, library).Select(x => x.Offered.Package));
     }
+
+    /// <summary>Nothing is left to ask for when all of them wait, download or are installed already.</summary>
+    private void ShowWaitingUpdates(IEnumerable<string> packages) => UpdateAllButton.IsEnabled = packages.Any(x => !jobs.ContainsKey(x));
 
     public string? JobOf(string package) => jobs.GetValueOrDefault(package);
 
@@ -186,11 +204,48 @@ public partial class StoreView : UserControl
         MoreButton.Visibility = found.Count > shown ? Visibility.Visible : Visibility.Collapsed;
         var updates = StoreService.Updates(catalog, library);
         UpdatesPanel.Visibility = updates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // One app has its own button, in its card, which comes first.
+        UpdateAllButton.Visibility = updates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ShowWaitingUpdates(updates.Select(x => x.Offered.Package));
         UpdatesTitle.Text = Strings.StoreUpdatesTitle(updates.Count);
         UpdatesText.Text = string.Join("\n", updates.Select(x => Strings.StoreUpdateLine(x.Offered.ShownName, x.Installed.Identity.VersionName, x.Offered.Version)));
-        SourceText.Text = Strings.StoreSourceLine(FormatHelper.FormatDate(catalog.Fetched));
+        SourceText.Text = Strings.StoreSourceLine(string.Join(", ", StoreSource.All.Except(catalog.Missing).Select(x => x.Name)), FormatHelper.FormatDate(catalog.Fetched));
+        ShowSites(string.Join(' ', words), found.Count == 0);
         IconsWanted?.Invoke(cards);
     }
+
+    /// <summary>The sites in the row after the results.</summary>
+    public IReadOnlyList<SiteRecord> Sites { get; set; } = SiteRecord.Shown;
+
+    /// <summary>One row after the results. It stands out only when nothing was found.</summary>
+    private void ShowSites(string words, bool nothingFound)
+    {
+        SitesRow.Visibility = Sites.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (Sites.Count == 0) return;
+        SitesText.Text = words.Length > 0 ? Strings.SitesSearch(words.Length > 60 ? words[..(char.IsHighSurrogate(words[59]) ? 59 : 60)] + "…" : words) : Strings.SitesMore;
+        SitesNote.Text = Strings.SitesNote + (Sites.Count > 1 ? " " + Strings.SitesSecond(Sites[^1].Name, Sites[0].Name) : "");
+        if (nothingFound) SitesRow.SetResourceReference(StyleProperty, "CardBorderStyle"); else SitesRow.ClearValue(StyleProperty);
+        // The same buttons for every search, so the focus stays on them.
+        if (!SiteButtons.Children.OfType<Button>().Select(x => x.Tag).SequenceEqual(Sites))
+        {
+            SiteButtons.Children.Clear();
+            foreach (var site in Sites)
+            {
+                var button = new Button { Content = site.Name, Tag = site, Margin = new Thickness(0, 0, 8, 8) };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(button, "Site-" + site.Id);
+                button.Click += (_, _) => SiteRequested?.Invoke(site, SearchBox.Text);
+                SiteButtons.Children.Add(button);
+            }
+        }
+        foreach (var button in SiteButtons.Children.OfType<Button>())
+        {
+            var name = ((SiteRecord)button.Tag).Name;
+            button.SetResourceReference(StyleProperty, nothingFound && button == SiteButtons.Children[0] ? "PrimarySmallButtonStyle" : "SecondarySmallButtonStyle");
+            System.Windows.Automation.AutomationProperties.SetName(button, words.Length > 0 ? Strings.SiteSearchName(words, name) : Strings.SiteOpenName(name));
+        }
+    }
+
+    public Button? SiteButton(SiteRecord site) => SiteButtons.Children.OfType<Button>().FirstOrDefault(x => Equals(x.Tag, site));
 
     /// <summary>A decoded, frozen icon from a checked file, or null when it is not a usable picture.</summary>
     public static ImageSource? LoadIcon(string file)
@@ -228,5 +283,6 @@ public partial class StoreView : UserControl
         if (next < Cards.Items.Count && FocusKeeper.First(Cards.ItemContainerGenerator.ContainerFromIndex(next)) is { } first) first.Focus();
     }
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
+    private void UpdateAll_Click(object sender, RoutedEventArgs e) => UpdateAllRequested?.Invoke();
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: StoreCard card }) ActionRequested?.Invoke(card); }
 }

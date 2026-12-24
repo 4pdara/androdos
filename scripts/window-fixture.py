@@ -2,14 +2,16 @@
 art/framework/WINDOW-HOST.md "Window modes"), without running it: one
 activity, com.androdos.windowfixture.WindowActivity, that writes the
 Configuration it sees of its window to files/window.txt after each layout,
-in two apps:
+and one, SurfaceActivity, that draws two squares and is late after a change of
+size (WINDOW-HOST.md "A window's new size"), in these apps:
 
 - portrait.apk, com.androdos.windowportrait: the launcher activity is locked
   to portrait (android:screenOrientation="portrait"), so the engine's
   automatic window mode must open it as a phone;
 - free.apk, com.androdos.windowfree: no orientation lock and every screen
   size, so automatic opens it as a regular window; the phone, tablet,
-  restore and full screen checks run it in those modes.
+  restore and full screen checks run it in those modes;
+- surface.apk, com.androdos.windowsurface: SurfaceActivity.
 
 Each APK is v2-signed with its own temporary key. Public Android APIs only,
 compiled against the official Android 35 SDK like the other fixtures. No
@@ -18,8 +20,9 @@ import argparse, atexit, hashlib, json, os, re, shutil, subprocess, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = {'portrait': 'com.androdos.windowportrait', 'free': 'com.androdos.windowfree', 'landscape': 'com.androdos.windowlandscape'}
-ACTIVITY = 'com.androdos.windowfixture.WindowActivity'
+APPS = {'portrait': 'com.androdos.windowportrait', 'free': 'com.androdos.windowfree', 'landscape': 'com.androdos.windowlandscape',
+        'surface': 'com.androdos.windowsurface'}
+ACTIVITY = 'com.androdos.windowfixture.%s'
 VERSION_CODE = 1
 
 
@@ -99,7 +102,7 @@ def main():
         # The launcher's orientation as linked (recorded; the engine's run reads it with the original PackageParser).
         tree = run([tools / 'aapt2', 'dump', 'xmltree', '--file', 'AndroidManifest.xml', target], 'dump-manifest-' + name)
         orientation = re.search(r'screenOrientation\(0x0101001e\)=([^\r\n]+)', tree)
-        apps[name] = {'file': target.name, 'package': package, 'activity': ACTIVITY, 'portrait_locked': name == 'portrait',
+        apps[name] = {'file': target.name, 'package': package, 'activity': ACTIVITY % ('SurfaceActivity' if name == 'surface' else 'WindowActivity'), 'portrait_locked': name == 'portrait',
                       'manifest_screen_orientation': orientation.group(1).strip() if orientation else None,
                       'bytes': target.stat().st_size, 'sha256': sha(target), 'certificate_sha256': next(iter(certs))}
     report = {'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apps': apps, 'versions': versions, 'steps': steps,

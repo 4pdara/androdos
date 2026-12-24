@@ -1,0 +1,38 @@
+{
+ "schema": 1,
+ "purpose": "Android's calendar provider (packages/providers/CalendarProvider), its recurrence library (frameworks/opt/calendar) and the one class it uses of android-common (frameworks/ex), tag android-16.0.0_r1, Apache-2.0. Built by scripts/calendar-provider-build.py (CALENDAR-HOST.md). A source snapshot is not runtime proof.",
+ "archives": [
+  {
+   "project": "platform/packages/providers/CalendarProvider",
+   "commit": "77bed8f978646fc416a7d90f9e97485421961641",
+   "subdirectory": "",
+   "url": "https://android.googlesource.com/platform/packages/providers/CalendarProvider/+archive/77bed8f978646fc416a7d90f9e97485421961641.tar.gz",
+   "tree_sha256": "1a887fb8ceeea99f16d9ca65152eb08597bac5fe08d262110e793cd6b1006a5a",
+   "destination": "packages/providers/CalendarProvider",
+   "archive": "calendar-provider.tar.gz",
+   "observed_archive_sha256": "956914696c0e7142cd5bf668951dcddbff2521fe374a98c454d4a4bd5c3f3090",
+   "max_archive_bytes": 1048576
+  },
+  {
+   "project": "platform/frameworks/opt/calendar",
+   "commit": "0a8f0578813b86ea2e37dd3ad02723d7eae08301",
+   "subdirectory": "",
+   "url": "https://android.googlesource.com/platform/frameworks/opt/calendar/+archive/0a8f0578813b86ea2e37dd3ad02723d7eae08301.tar.gz",
+   "tree_sha256": "527fb814a9eb980b42994c324b033149a2a461c092923be64de727c80a3957c1",
+   "destination": "frameworks/opt/calendar",
+   "archive": "calendar-common.tar.gz",
+   "observed_archive_sha256": "2b29cabbe305fd658911547f5e711a017627e7c179b1b04cb8efcdfb747638cd",
+   "max_archive_bytes": 1048576
+  }
+ ],
+ "files": [
+  {
+   "project": "platform/frameworks/ex",
+   "commit": "06933c05c643430497ea48c713db04c0feb70d2e",
+   "file": "common/java/com/android/common/content/SyncStateContentProviderHelper.java",
+   "destination": "frameworks/ex/common/java/com/android/common/content/SyncStateContentProviderHelper.java",
+   "bytes": 6007,
+   "sha256": "bbe9e6af971a01e53fe24408cd56440d9101c87090bba0dd6ecd9046f0ee4695"
+  }
+ ]
+}

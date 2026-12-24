@@ -214,6 +214,11 @@ public static partial class Strings
         "פתח תיקיית נתונים של האפליקציה בסייר הקבצים",
         "Open data folder of the app in File Explorer",
         "Ouvrir le dossier de données de l’application dans l’Explorateur");
+    public static string ClearCache => T("נקה מטמון", "Clear cache", "Vider le cache");
+    public static string ClearCacheTip => T(
+        "מוחק קבצים זמניים בלבד. ההגדרות, החשבונות והקבצים שלך נשארים.",
+        "Deletes temporary files only. Your settings, accounts and files stay.",
+        "Supprime uniquement les fichiers temporaires. Vos réglages, comptes et fichiers restent.");
     public static string ClearAppData => T("נקה נתוני אפליקציה", "Clear app data", "Effacer les données de l’application");
     public static string PackageId => T("מזהה חבילה", "Package name", "Nom du package");
     public static string AndroidVersions => T(
@@ -334,6 +339,15 @@ public static partial class Strings
         $"לא ניתן לפתוח את תיקיית הנתונים: {reason}",
         $"The data folder could not be opened: {reason}",
         $"Impossible d’ouvrir le dossier de données : {reason}");
+    public static string CopyAppName => T("העתקת שם האפליקציה", "Copy the app’s name", "Copier le nom de l’application");
+    public static string AppNameCopied => T(
+        "שם האפליקציה הועתק ללוח.",
+        "The app’s name was copied to the clipboard.",
+        "Le nom de l’application est copié dans le Presse-papiers.");
+    public static string NotCopied => T(
+        "לא הצלחנו להעתיק, כי תוכנה אחרת משתמשת בלוח. נסו שוב.",
+        "Nothing was copied, because another program is using the clipboard. Try again.",
+        "Rien n’a été copié : un autre programme utilise le Presse-papiers. Réessayez.");
     public static string SignerCopied => T(
         "טביעת האצבע של החותם הועתקה ללוח.",
         "The signer’s fingerprint was copied to the clipboard.",

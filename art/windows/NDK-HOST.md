@@ -60,6 +60,8 @@ compiled for the SysV x86-64 ABI (AArch64 on ARM). It exports JNI functions
    Every entry point ART calls (`Java_*` found by `dlsym`, `JNI_OnLoad`,
    methods given to `RegisterNatives`) is reached through a thunk that swaps
    the real `JNIEnv`/`JavaVM` for its shadow.
+   A `@CriticalNative` method gets neither `JNIEnv` nor class: its first argument may be a
+   number, so the thunk replaces it only when it is this thread's real `JNIEnv` (check `ndk_critical`).
 4. **Thread pointer.** NDK code reads the stack-protector canary at
    `%fs:0x28` (bionic's TLS slot). Windows x64 has no settable FS base, so the
    loader rewrites each such instruction in the library's executable
@@ -348,7 +350,7 @@ reported on standard error with its number and name):
 | 3 | close | implemented |  |
 | 5 | fstat | implemented | Windows file information; fd 0-2 as character devices |
 | 8 | lseek | implemented | directories: rewind only |
-| 9 | mmap | implemented | anonymous: reserve, commit, MAP_FIXED(_NOREPLACE) inside own mappings, top-down; files: views at any page-aligned offset, pages past the end of the file raise SIGBUS (MAP_FIXED refused, logged) |
+| 9 | mmap | implemented | anonymous: reserve, commit, MAP_FIXED(_NOREPLACE) inside own mappings and over the pages of a loaded library (packed with UPX: Anker soundcore; `samples/native/own_pages.h`), top-down; files: views at any page-aligned offset, pages past the end of the file raise SIGBUS; MAP_FIXED of a file gives a copy of its pages (a shared writable one is refused, logged) |
 | 10 | mprotect | implemented | commits reserved pages on demand |
 | 11 | munmap | implemented | partial: decommit; whole: release; own stack: after the thread left it |
 | 12 | brk | -ENOSYS (logged) |  |
@@ -447,7 +449,7 @@ reported on standard error with its number and name):
 | 127 | rt_sigpending | implemented | this thread's pending self-directed signals |
 | 128 | rt_sigtimedwait | implemented | signals of a POSIX timer, of tgkill by another thread, and the thread's own |
 | 129 | rt_sigqueueinfo | -ENOSYS (logged) |  |
-| 130 | rt_sigsuspend | -ENOSYS (logged) |  |
+| 130 | rt_sigsuspend | implemented | |
 | 131 | sigaltstack | implemented | used by SA_ONSTACK delivery; EPERM while on it |
 | 135 | personality | -ENOSYS (logged) |  |
 | 137 | statfs | implemented | the volume of the path (FileFsFullSizeInformation); f_type ext4 |
@@ -783,7 +785,8 @@ devices (1:3, 1:5, 1:9) and anonymous inodes as Linux does.
   `AndroDosArtVmUnixSockets`): libcore's `Os.socket(AF_UNIX)` and `socketpair`,
   and `LocalSocket`/`LocalServerSocket` (LocalSocketImpl's natives,
   `owned_sockets.cpp`), so Java and native code of one app can connect to each
-  other. The two sides keep separate descriptor tables: a descriptor sent
+  other. The two sides keep separate descriptor tables (a regular file of Java's is known to native code by its
+  number, 32768 and up: `java_slot`): a descriptor sent
   from Java to native code or back is closed, with MSG_CTRUNC and a log line.
 - Network access is the AppContainer's: without the internetClient
   capability Windows refuses the connections and the queries, as for the
@@ -883,8 +886,16 @@ Delivery to the app's handlers, as the kernel does it:
   and delivered as the system call ends, or when `rt_sigprocmask` unblocks
   them; `rt_sigpending` reports them. A broken pipe raises SIGPIPE (not with
   MSG_NOSIGNAL). SIGPIPE starts ignored, as in every Android app process.
-- Not yet: signals to another thread of the process (-ENOSYS, logged),
-  sigsuspend, sigtimedwait, signalfd, timers; the red zone of the faulting
+- Signals to another thread of the process (`bionic_signals.inc`; Boehm's garbage
+  collector in Unity's IL2CPP and Mono stops every thread with one, and waits in
+  `sigsuspend`): a wait in a system call ends (a futex as woken; the others with
+  EINTR, or from the start with SA_RESTART), translated arm64 code stops between two
+  blocks, and x86_64 code is suspended and continued in the handler with every register
+  (upper ymm halves and the red zone too). A thread in host code (Java, a driver) takes
+  the signal when it comes back; if it waits there without end, it does not. AVX-512
+  registers are not kept. Test: `samples/native/stop_threads.h`, in both test apps.
+- Not yet: signalfd; the red zone of a function that faulted (not of one that a signal
+  stopped)
   function is not kept when the handler returns (Windows' dispatcher has
   written below rsp by then), and AVX state above the FXSAVE area is not part
   of the ucontext.
@@ -1155,7 +1166,10 @@ both ways apps draw with OpenGL ES:
   ANativeWindow_setBuffersGeometry (RGBA_8888, RGBX_8888, RGB_565),
   ANativeWindow_lock (a buffer that keeps its contents, refused while EGL is
   connected, as Surface::lock refuses) and ANativeWindow_unlockAndPost;
-  getWidth, getHeight, getFormat, acquire and release.
+  getWidth, getHeight, getFormat, acquire and release. One Surface has one
+  such window while anyone holds it, so that a pointer says whether a resized
+  surface is still the same; the geometry goes with its last EGL surface, as
+  Surface::disconnect drops it.
 - **Window surfaces.** eglCreateWindowSurface (and the platform variants) of
   such a window is an ANGLE pbuffer of the window's buffer size;
   eglSwapBuffers reads the frame back from the current context's default
@@ -1178,9 +1192,9 @@ both ways apps draw with OpenGL ES:
 
 Not given: the window
 functions not listed above (ANativeWindow_setBuffersTransform, _setFrameRate,
-AHardwareBuffer), EGL images of Android buffers (eglCreateImageKHR of an
-EGL_NATIVE_BUFFER_ANDROID: ANGLE's own answer), shared GPU frames for apps'
-surfaces (each frame is read back), Vulkan.
+AHardwareBuffer), shared GPU frames for apps' surfaces (each frame is read
+back), Vulkan. EGL images of Android buffers: `art/framework/GPU-HOST.md`,
+"Hardware buffers".
 
 ### libOpenSLES.so
 
@@ -1435,18 +1449,19 @@ Looper. timerfd_create/settime/gettime count expirations from the clock and
 wake waiters with a thread-pool timer at each deadline; mremap moves and
 grows anonymous mappings (bionic's atexit table).
 
-### ':' in guest names (Binary Eye)
+### Characters of guest names that Windows has another use for (Binary Eye, YouTube)
 
-Rule (guest_system_path.hpp): ':' inside a component of a guest name is
-stored as U+F03A, the private-use character WSL and Cygwin store it as, so
-no ':' of a guest name ever reaches a Windows path: the name is one regular
-file of the same guest directory, never an alternate data stream, a drive or
-a device. Listings, canonical paths and /proc/self/fd links give ':' back.
-Refused: a guest name containing U+F03A itself (the mapping stays
+Rule (guest_system_path.hpp): `: * ? " < > |` anywhere in a component of a guest name, and a dot or
+a space at its end, are stored as U+F000 plus the character, the private-use characters WSL and Cygwin
+store them as, so none of a guest name ever reaches a Windows path: the name is one regular
+file of the same guest directory, never an alternate data stream, a drive, a device, a pattern
+or another file's name. Listings, canonical paths and /proc/self/fd links give the characters back.
+Refused: a guest name containing a stand-in itself (the mapping stays
 one-to-one), a component that starts like a drive ("C:", "c:x"), a device
-name followed by ':' ("NUL:", "COM1:x") besides the device names refused
-before; UNC and device prefixes, wildcards and trailing dots or spaces stay
-refused. tests/guest_system_path_test.cpp checks the rule (113 checks).
+name, also one followed by '.' or ':' ("nul.txt", "COM1:x"), control characters, UNC and device
+prefixes, and other spellings of a mount's name ("/System", "/data."). Until beta 13 only ':' was stored and the
+others were refused: an app that names its files so (`<account>||.entitystore`) could not open them.
+tests/guest_system_path_test.cpp checks the rule; the apps fixture (`file_names`) writes, lists, renames and reads such files.
 
 ### Also in this round
 
@@ -1613,11 +1628,11 @@ YouTube itself was not run with this.
 | `AChoreographer_*` | `ndk_android.cpp` | 60 Hz ticks of `System.nanoTime`'s clock, on the asking thread's Looper; a frame timeline of one; the refresh rate callback once |
 | `AThermal_*`, `APerformanceHint_*`, `AStorageManager_*`, `ASharedMemory_*`, font, sync and helper functions | `ndk_android.cpp`, `ndk_log.cpp` | No thermal pressure, no hint session, no OBB mount; shared memory is a memory file |
 | `android_res_*`, `android_getaddrinfofornetwork`, `android_set*network` | `ndk_net.cpp` | DNS through Windows' resolver. The network `ConnectivityManager` reports (100) and "unspecified" are both the PC's; another is ENONET |
-| `AHardwareBuffer_*`, `HardwareBuffer` | `ndk_buffer.cpp` | Buffers for the processor in a memory file, sendable over a Unix socket. One for the GPU, the compositor, a sensor or the video encoder is not supported and `isSupported` says so |
+| `AHardwareBuffer_*`, `HardwareBuffer` | `ndk_buffer.cpp` | Buffers for the processor in a memory file, sendable over a Unix socket. Allocating one for the GPU, the compositor, a sensor or the video encoder is not supported and `isSupported` says so; the engine makes those of images and bitmaps, which the GPU samples (`art/framework/GPU-HOST.md`, "Hardware buffers") |
 | `AFont*`, `ASystemFontIterator_*`, `AFontMatcher_*`, `AImageDecoder_*`, `AndroidBitmap_*` | `art/framework/windows/ndk_graphics.cpp` | The process's own minikin fonts and Skia codecs |
 | `ASurfaceTexture_*`, `ANativeWindow_toSurface` | `surface_texture.cpp` | The queue of the Java `SurfaceTexture` |
 | `AMediaFormat_*`, `AMediaCodec_*`, `AMediaExtractor_*`, `AMediaMuxer_*`, `AMediaDataSource_*`, every `AMEDIAFORMAT_KEY_*` | `mediacodec/jni/ndk_media.cpp` | The original NDK sources over the stack `android.media` uses, so the codecs are the same. Descriptors are the app's native ones. A codec that does not exist is null |
-| `AImageReader_*`, `AImage_*` | `ndk_image_reader.cpp` | A compositor queue whose frames come to the app, as `android.media.ImageReader`; RGBA, RGBX, RGB 888 and 565, YUV 420, JPEG and PRIVATE. `AImage_getHardwareBuffer` is a copy for the processor |
+| `AImageReader_*`, `AImage_*` | `ndk_image_reader.cpp` | A compositor queue whose frames come to the app, as `android.media.ImageReader`; RGBA, RGBX, RGB 888 and 565, YUV 420, JPEG and PRIVATE. `AImage_getHardwareBuffer` is over the picture's own pixels, and the GPU samples it when the reader was made for that; a reader whose pictures the GPU draws into is not supported |
 | `ASurfaceControl_*`, `ASurfaceTransaction_*` | `ndk_surface_control.cpp` | See below |
 
 - **Surface controls.** The compositor has no layers under a window that an app
@@ -1650,6 +1665,19 @@ decoded through a descriptor and through the app's own data source, and a VP8
 frame goes into a WebM file, out of it and through the decoder into an image
 reader. WhatsApp's 87 native libraries import nothing the engine lacks but
 weak hooks of their own.
+
+## A library in address space the app reserved (24 December 2026)
+
+Chromium's own linker (`libchromium_android_linker.so`, in Chrome and browsers made from it) reserves
+address space with `mmap(PROT_NONE)`, loads its library there with `android_dlopen_ext` and
+`ANDROID_DLEXT_RESERVED_ADDRESS`, and reads the ELF header at that address. The flags had no effect, so it
+read reserved memory and the app ended with SIGSEGV (Chrome, report #28). The loader now takes the pages
+of the app's reservation (`take_place`, app_native.cpp); `..._HINT` goes elsewhere when the library does
+not fit. RELRO sharing between processes has no effect, and a library is still opened by name, not by
+`library_fd` (logged). Fixture: `samples/native/reserved_address.h`, x86-64 and arm64. Not run on Windows yet.
+
+**Chrome itself needs more:** it runs pages and graphics in processes of their own (isolated services). Every
+component of an app runs in one process here (ACTIVITY-HOST.md), so it is not expected to show pages yet.
 
 ## As on a device: beta 11 (23 December 2026)
 

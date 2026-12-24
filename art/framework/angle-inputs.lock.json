@@ -57,5 +57,40 @@
     "include/GLES3",
     "include/KHR"
   ],
-  "build_config_patches": "The pinned Chromium //build targets Windows SDK 10.0.28000.0, which hosted runners do not install. The builder replaces that SDK version string with the newest installed SDK (at least 10.0.22621), replaces NTDDI_VERSION=NTDDI_WIN11_BR (unknown to that SDK) with the newest NTDDI_WIN* the SDK defines and, if the SDK's Debugging Tools are absent, makes the dbghelp.dll copy optional. No ANGLE source file is changed; the report records every replacement."
+  "build_config_patches": "The pinned Chromium //build targets Windows SDK 10.0.28000.0, which hosted runners do not install. The builder replaces that SDK version string with the newest installed SDK (at least 10.0.22621), replaces NTDDI_VERSION=NTDDI_WIN11_BR (unknown to that SDK) with the newest NTDDI_WIN* the SDK defines and, if the SDK's Debugging Tools are absent, makes the dbghelp.dll copy optional. The report records every replacement, and those in ANGLE's own source (source_patches).",
+  "source_patches": {
+    "why": "ANGLE keeps one Direct3D state for a display and expects one context at a time to use it, but an app draws with contexts that are current on several threads at once (a renderer and its texture loader): a draw then used the framebuffer, program and state of another context, also after it was deleted. With these changes every context of a display takes the display's one lock, and the Direct3D state is made again when another context uses it, as eglMakeCurrent does. Marked as changed by AndroDos in each file.",
+    "files": [
+      {
+        "file": "src/libANGLE/Display.cpp",
+        "old": "        else if (usingDisplayTextureShareGroup || usingDisplaySemaphoreShareGroup)\n        {\n",
+        "new": "        else  // AndroDos: one lock for all contexts of a display, which share the renderer's state.\n        {\n"
+      },
+      {
+        "file": "src/libANGLE/renderer/d3d/d3d11/StateManager11.h",
+        "old": "    angle::Result onMakeCurrent(const gl::Context *context);\n",
+        "new": "    angle::Result onMakeCurrent(const gl::Context *context);\n    // AndroDos: the context whose state this is.\n    const gl::Context *getStateContext() const { return mStateContext; }\n"
+      },
+      {
+        "file": "src/libANGLE/renderer/d3d/d3d11/StateManager11.h",
+        "old": "    std::set<Query11 *> mCurrentQueries;\n",
+        "new": "    std::set<Query11 *> mCurrentQueries;\n\n    const gl::Context *mStateContext = nullptr;  // AndroDos\n"
+      },
+      {
+        "file": "src/libANGLE/renderer/d3d/d3d11/StateManager11.cpp",
+        "old": "    mFramebuffer11 = nullptr;\n",
+        "new": "    mFramebuffer11 = nullptr;\n    mStateContext  = context;  // AndroDos\n"
+      },
+      {
+        "file": "src/libANGLE/renderer/d3d/d3d11/Context11.h",
+        "old": "    angle::Result onMakeCurrent(const gl::Context *context) override;\n",
+        "new": "    angle::Result onMakeCurrent(const gl::Context *context) override;\n    // AndroDos: what is not yet applied since another context used the renderer.\n    gl::state::DirtyBits mPendingDirtyBits;\n    gl::state::ExtendedDirtyBits mPendingExtendedDirtyBits;\n"
+      },
+      {
+        "file": "src/libANGLE/renderer/d3d/d3d11/Context11.cpp",
+        "old": "    mRenderer->getStateManager()->syncState(context, dirtyBits, extendedDirtyBits, command);\n",
+        "new": "    // AndroDos: contexts of one display are current on several threads at once. The renderer's\n    // state is made again for this one when another used it last.\n    StateManager11 *stateManager = mRenderer->getStateManager();\n    if (stateManager->getStateContext() != context)\n    {\n        ANGLE_TRY(onMakeCurrent(context));\n        mPendingDirtyBits.set();\n        mPendingExtendedDirtyBits.set();\n    }\n    const gl::state::DirtyBits allBits = dirtyBits | (mPendingDirtyBits & bitMask);\n    const gl::state::ExtendedDirtyBits allExtendedBits =\n        extendedDirtyBits | (mPendingExtendedDirtyBits & extendedBitMask);\n    mPendingDirtyBits &= ~bitMask;\n    mPendingExtendedDirtyBits &= ~extendedBitMask;\n    stateManager->syncState(context, allBits, allExtendedBits, command);\n"
+      }
+    ]
+  }
 }

@@ -24,6 +24,9 @@ public class SignInActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("fails", false)) {
+            throw new IllegalStateException("the sign-in screen that fails");
+        }
         final String caller = getIntent().getStringExtra("caller");
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

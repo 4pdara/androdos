@@ -1,0 +1,143 @@
+{
+ "schema": 1,
+ "purpose": "Android's own alarm, ringtone, notification and camera sounds (frameworks/base data/sounds, android-16.0.0_r1), unchanged, under the names a device gives them in /system/media/audio (SOUNDS-HOST.md). data/sounds/Android.bp gives them the licence Android-Apache-2.0. A source snapshot is not runtime proof.",
+ "archives": [],
+ "files": [
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/Alarm_Classic.ogg",
+   "destination": "media/audio/alarms/Alarm_Classic.ogg",
+   "bytes": 27052,
+   "sha256": "b68968d3da303ca26111dfa2334008bf1258629eb5f75cc7c6f25525d5b71b29"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/Alarm_Beep_03.ogg",
+   "destination": "media/audio/alarms/Alarm_Beep_03.ogg",
+   "bytes": 21153,
+   "sha256": "66a701ce0f5ec1f692faefb456205dc383f6745e3a958e44caa880f26b01b797"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/alarms/material/ogg/Helium_48k.ogg",
+   "destination": "media/audio/alarms/Helium.ogg",
+   "bytes": 60063,
+   "sha256": "67745d8ff5492d8be3f398ed79cab4667da078210e02b7570c22e58851274a0d"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/alarms/material/ogg/Carbon_48k.ogg",
+   "destination": "media/audio/alarms/Carbon.ogg",
+   "bytes": 91902,
+   "sha256": "d778887fb5a788133cfeb71279d162863657136128cf9b34dbdce6d6e72979da"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/alarms/material/ogg/Nudge_OG7_1ch_48k.ogg",
+   "destination": "media/audio/alarms/Nudge.ogg",
+   "bytes": 36895,
+   "sha256": "7c25ec2907d2d1bce800da52139cc79fbac7d69588874cbfc849006961e7f860"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/alarms/material/ogg/Drip_OG7_1ch_48k.ogg",
+   "destination": "media/audio/alarms/Drip.ogg",
+   "bytes": 97111,
+   "sha256": "d900ff356c3027172987058cde04807d9430d3e8208549c179d5568f918080f8"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/ringtones/material/ogg/Luna_48k.ogg",
+   "destination": "media/audio/ringtones/Luna.ogg",
+   "bytes": 107591,
+   "sha256": "ea3d28c5221397cbeb98a4941f55ac4affa9056f674f877ccf9f61362be9d2b8"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/ringtones/material/ogg/Phobos_48k.ogg",
+   "destination": "media/audio/ringtones/Phobos.ogg",
+   "bytes": 113761,
+   "sha256": "b0dc9588307568558fd7ad6f3b58d420a49486f6015cf653f215ec6a3fecdda7"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/Ring_Synth_04.ogg",
+   "destination": "media/audio/ringtones/Ring_Synth_04.ogg",
+   "bytes": 43965,
+   "sha256": "485e1d62aa358996e939389a9b8cbb6ac50ca6117edd31608957cab0eaf7f8b7"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/notifications/material/ogg/Titan_48k.ogg",
+   "destination": "media/audio/notifications/Titan.ogg",
+   "bytes": 32191,
+   "sha256": "2646c33263d6c38570518550f9800fb2319ae320fba24852b256660ff560af97"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/notifications/material/ogg/Europa_48k.ogg",
+   "destination": "media/audio/notifications/Europa.ogg",
+   "bytes": 23063,
+   "sha256": "634f36a4c8f1c9cf95483b360f4612c670c28ccbd8a1e85b11a8cd6f5bcca74c"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/notifications/material/ogg/Rhea_48k.ogg",
+   "destination": "media/audio/notifications/Rhea.ogg",
+   "bytes": 21177,
+   "sha256": "e42227985cad6bc85981be1867dc9f12fd623d679b38e7b282ef609b58527ff3"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/notifications/material/ogg/Elara_48k.ogg",
+   "destination": "media/audio/notifications/Elara.ogg",
+   "bytes": 37207,
+   "sha256": "37e11438d38a4303fe49eae35355e7436b82add920dd58c6e725454166d2dc64"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/effects/ogg/camera_click_48k.ogg",
+   "destination": "media/audio/ui/camera_click.ogg",
+   "bytes": 5951,
+   "sha256": "68f2f07f29dd7a72918ad03911f60031a350fda65b6b52ef8b2208a137de6d72"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/effects/ogg/VideoRecord_48k.ogg",
+   "destination": "media/audio/ui/VideoRecord.ogg",
+   "bytes": 6483,
+   "sha256": "c983e45185253f74cae561ec3bea1ceda6c314f338018b5b6f4caeb09976d830"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/effects/ogg/VideoStop_48k.ogg",
+   "destination": "media/audio/ui/VideoStop.ogg",
+   "bytes": 6528,
+   "sha256": "44c3f88457ba32467f27b75dbd83e08626d1bd197610a718e53a0e916bb2a7c1"
+  },
+  {
+   "project": "platform/frameworks/base",
+   "commit": "99b01a65cc4c104933788b3143285ab6bae65827",
+   "file": "data/sounds/effects/ogg/camera_focus.ogg",
+   "destination": "media/audio/ui/camera_focus.ogg",
+   "bytes": 9376,
+   "sha256": "79831d62299d9cac193a9b98a6925018796d99b23f5cdf0637dc68d0aaed74e4"
+  }
+ ]
+}

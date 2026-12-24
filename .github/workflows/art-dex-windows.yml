@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, or several of the words; arm64 runs the ARM apps' job beside it (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, or several of the words; arm64 runs the ARM apps' job beside it (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -209,6 +209,7 @@ jobs:
             artifacts/windows-resource-apk/microg/*.log
             artifacts/windows-resource-apk/microg/*.apk
             artifacts/windows-resource-apk/microg/set
+            artifacts/windows-resource-apk/microg/shared-system-apps.sha256
             artifacts/windows-resource-apk/split/report.json
             artifacts/windows-resource-apk/split/*.log
             artifacts/windows-resource-apk/split/set/*.apk
@@ -479,6 +480,9 @@ jobs:
       - name: Verify Android's original time zone data
         if: github.event_name == 'workflow_dispatch'
         run: python3 scripts/framework-native-sources.py --profile tzdata --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-tzdata
+      - name: Verify Android's original alarm, ringtone and notification sounds
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 scripts/framework-native-sources.py --profile sounds --cache artifacts/framework-conscrypt-cache --output artifacts/windows-framework-sounds
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         with:
@@ -584,6 +588,17 @@ jobs:
           python3 scripts/framework-native-sources.py --profile apachehttp --cache artifacts/framework-apache-http-cache --output artifacts/windows-framework-apache-http-sources
           python3 scripts/apache-http-build.py --sources artifacts/windows-framework-apache-http-sources --framework artifacts/windows-framework --java-build artifacts/windows-vm-java --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --output artifacts/windows-framework-apache-http
           cp artifacts/windows-framework-apache-http/runtime/org.apache.http.legacy.jar artifacts/windows-java-native/runtime/boot/
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        with:
+          path: artifacts/framework-calendar-cache
+          key: framework-calendar-originals-${{ hashFiles('art/framework/calendar-inputs.lock.json') }}
+      - name: Build Android's original calendar provider (CALENDAR-HOST.md)
+        if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
+        run: |
+          python3 scripts/framework-native-sources.py --profile calendar --cache artifacts/framework-calendar-cache --output artifacts/windows-framework-calendar-sources
+          python3 scripts/calendar-provider-build.py --sources artifacts/windows-framework-calendar-sources --framework artifacts/windows-framework --java-build artifacts/windows-vm-java --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --output artifacts/windows-framework-calendar
+          cp artifacts/windows-framework-calendar/runtime/CalendarProvider.jar artifacts/windows-java-native/runtime/boot/
       - name: Build the WebView provider package com.androdos.webview (A7 WebView)
         if: github.event_name == 'workflow_dispatch' && inputs.framework_probe
         run: python3 scripts/webview-provider-build.py --framework artifacts/windows-framework --java-build artifacts/windows-vm-java --java /usr/lib/jvm/java-21-openjdk-amd64/bin/java --output artifacts/windows-webview-provider
@@ -613,6 +628,10 @@ jobs:
           if [ -d artifacts/windows-framework-tzdata ]; then
             mkdir -p artifacts/windows-java-native/runtime/etc/tz
             (cd artifacts/windows-framework-tzdata/source/system/timezone/output_data && cp iana/tzdata android/tzlookup.xml android/telephonylookup.xml "$GITHUB_WORKSPACE/artifacts/windows-java-native/runtime/etc/tz/")
+          fi
+          if [ -d artifacts/windows-framework-sounds ]; then
+            mkdir -p artifacts/windows-java-native/runtime/media
+            cp -r artifacts/windows-framework-sounds/source/media/audio artifacts/windows-java-native/runtime/media/
           fi
           if [ -d artifacts/windows-framework-cacerts ]; then
             mkdir -p artifacts/windows-java-native/runtime/etc/security/cacerts
@@ -783,6 +802,8 @@ jobs:
             artifacts/windows-framework-host/runtime/androdos-host.jar
             artifacts/windows-framework-apache-http/report.json
             artifacts/windows-framework-apache-http/*.log
+            artifacts/windows-framework-calendar/report.json
+            artifacts/windows-framework-calendar/*.log
             artifacts/windows-webview-provider/report.json
             artifacts/windows-webview-provider/*.log
             artifacts/windows-webview-provider/runtime/system/app/AndroDosWebView/AndroDosWebView.apk
@@ -804,6 +825,7 @@ jobs:
             artifacts/windows-java-native/runtime/icu/*.dat
             artifacts/windows-java-native/runtime/etc/security/cacerts/*
             artifacts/windows-java-native/runtime/etc/tz/*
+            artifacts/windows-java-native/runtime/media/audio/**
             artifacts/windows-vm-java/java-build-report.json
             artifacts/windows-vm-runtime/*.json
             artifacts/windows-vm-runtime/*.log
@@ -1257,8 +1279,8 @@ jobs:
       # the app accepts microG and a microG service answers, and every
       # attestation service is refused. Runs even if an earlier gate failed.
       - name: Run an app without and with microG (microG gate, off by default, no attestation)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
-        run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microg-results
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'microg'))
+        run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-microg-results
       # System apps gate (art/framework/SYSTEM-APPS.md, M4 groundwork): a
       # privileged system app installed from a pinned folder, its permissions
       # decided by the original SystemConfig and DefaultPermissionGrantPolicy,
@@ -1309,8 +1331,8 @@ jobs:
       # given from outside restored on the next run. It raises the display's
       # resolution for the session (restored). Runs even if an earlier gate failed.
       - name: Check the window modes of a run-app app (phone, tablet, automatic, full screen, restored size)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe && inputs.diagnose_only == ''
-        run: python scripts/window-mode-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-window-mode-results
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'modes'))
+        run: python scripts/window-mode-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-window-mode-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.diagnose_only == '' && matrix.os == 'windows-2022'
         with:

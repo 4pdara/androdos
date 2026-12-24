@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace AndroDos.Core;
 
-public enum FailureKind { MissingFeature, Memory, Storage, AppError, NativeCrash, NativeAbort, NotStarted, ClosedItself, Unknown }
+public enum FailureKind { MissingFeature, Memory, Storage, AppError, NativeCrash, NativeAbort, NotStarted, ClosedItself, Unknown, StillRunning }
 
 /// <summary>
 /// Why a run failed. The engine itself always ends with exit code 1 when the app failed; the app's own end
@@ -29,6 +29,7 @@ public sealed record LaunchFailure(FailureKind Kind, string Code, string? Compon
         FailureKind.NativeAbort => Component is null ? Strings.FailureAbort : Strings.FailureAbortIn(Component),
         FailureKind.ClosedItself => Strings.FailureSelfClosed,
         FailureKind.NotStarted => Strings.FailureStart,
+        FailureKind.StillRunning => Strings.FailureStillRunning,
         _ => Strings.FailureUnknown,
     };
 
@@ -56,6 +57,8 @@ public sealed record LaunchFailure(FailureKind Kind, string Code, string? Compon
         if (summary is not null) return new(FailureKind.NativeCrash, "NATIVE", library);
         // System.exit with an error status, and no exception in the log.
         if (SystemExit.Matches(text).LastOrDefault() is { } exit) return new(FailureKind.ClosedItself, "SELF-EXIT-" + exit.Groups[1].Value);
+        // This start waited for the one before it, whose log tells more (ProblemReport adds it).
+        if (child is null && text.Contains(LaunchOutcomes.StillRunningLine, StringComparison.Ordinal)) return new(FailureKind.StillRunning, "RUNNING");
         if (child is null && !text.Contains(LaunchOutcomes.FirstFrameLine, StringComparison.Ordinal)) return new(FailureKind.NotStarted, "START");
         return new(FailureKind.Unknown, "EXIT-" + (child ?? unchecked((uint)exitCode)));
     }

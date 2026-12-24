@@ -108,9 +108,10 @@ for the ones apps are likeliest to call (`scripts/apps-windows-tests.py`).
   `PaintFlagsDrawFilter`, `ByteBufferStreamAdaptor`, `MediaMetadataRetriever` (MEDIA-HOST.md).
 - A feature that is not here answers as a device without it (`windows/absent_features.cpp`,
   `ADR_ANSWER` and `ADR_THROW` of `art/windows/java/absent_natives.h`): `MediaDrm` throws
-  `UnsupportedSchemeException`, `RenderScript.create` `RSRuntimeException`, `ImageWriter`
-  and `MediaSync` `UnsupportedOperationException`. `HardwareBufferRenderer` gives
-  `ERROR_UNKNOWN` for every frame.
+  `UnsupportedSchemeException`, `ImageWriter` and `MediaSync`
+  `UnsupportedOperationException`. `HardwareBufferRenderer` gives `ERROR_UNKNOWN` for
+  every frame. `android.renderscript` works, on the processor:
+  [RENDERSCRIPT-HOST.md](RENDERSCRIPT-HOST.md).
 - `art/windows/java/framework_parcel.h`: `MotionEvent`, `KeyCharacterMap`, `Surface`,
   `HardwareBuffer` and `InputTransferToken` in a `Parcel`. A surface or a buffer in one is
   valid in this process only, and the newest eight are kept alive.

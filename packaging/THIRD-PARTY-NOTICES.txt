@@ -109,6 +109,7 @@ Components
 - Apache Commons Compress android-16.0.0_r1: Apache-2.0
 - Apache Commons Math android-16.0.0_r1: Apache-2.0 AND BSD-3-Clause
 - Apache HttpClient android-16.0.0_r1: Apache-2.0
+- Android's calendar provider and recurrence library android-16.0.0_r1: Apache-2.0
 - Brotli decoder android-16.0.0_r1: MIT
 - cbor-java android-16.0.0_r1: Apache-2.0
 - Chromium network stack classes (Cronet, jni_zero) android-16.0.0_r1: BSD-3-Clause
@@ -131,7 +132,7 @@ Components
 - LLVM libc++ (in ANGLE) 9ba7713d3a0f: Apache-2.0 WITH LLVM-exception AND NCSA AND MIT
 - LLVM libc++abi (in ANGLE) 440f88852530: Apache-2.0 WITH LLVM-exception AND NCSA AND MIT
 - xxHash (in ANGLE) 0.8.4: BSD-2-Clause
-- Microsoft Edge WebView2 SDK (headers and static loader) 1.0.4370.26: BSD-3-Clause
+- Microsoft Edge WebView2 SDK 1.0.4370.26: BSD-3-Clause
 - C++/WinRT 2.0.220110.5: MIT
 - GNU C++ library and compiler support library (libstdc++, libgcc, libatomic) 13.2.0: GPL-3.0-or-later WITH GCC-exception-3.1
 - MinGW-w64 runtime and winpthreads 11.0.1: ZPL-2.1 AND MIT AND BSD-3-Clause AND LicenseRef-MinGW-w64-runtime
@@ -539,7 +540,7 @@ Licence:   Apache-2.0 (SPDX)
 Part of:   AndroDos Engine
 Where:     framework/framework.jar, runtime/AndroDosFrameworkResources.dll,
            runtime/libsoundpool.so, runtime/libaudioeffect_jni.so, runtime/system/etc/*.xml,
-           runtime/libpdfclient.so
+           runtime/libpdfclient.so, runtime/media/audio (Android's own sounds, unchanged)
 Source:    https://android.googlesource.com/platform/frameworks/base/+/99b01a65cc4c104933788b3143285ab6bae65827
 
 Copyright lines:
@@ -681,8 +682,9 @@ Version:   android-16.0.0_r1
 Licence:   Apache-2.0 (SPDX)
 Part of:   AndroDos Engine
 Where:     libcutils, libutils, liblog and libziparchive in the native libraries; minikin in
-           runtime/AndroDosFrameworkResources.dll; the connectivity library; small helper classes
-           of the boot class path
+           runtime/AndroDosFrameworkResources.dll; RenderScript's rules and arithmetic
+           (frameworks/rs), written again, in the same library; the connectivity library; small
+           helper classes of the boot class path
 Source:    https://android.googlesource.com/platform/system/core/+/68be0c2c0006a0740d0b1809abe4717308f90d15
            https://android.googlesource.com/platform/system/logging/+/d78b713380007d3c0dde14712cbcbec27f491ad9
            https://android.googlesource.com/platform/system/libziparchive/+/8c51527debf9394dfa515f7e6c7941d2720c6d01
@@ -692,6 +694,7 @@ Source:    https://android.googlesource.com/platform/system/core/+/68be0c2c0006a
            https://android.googlesource.com/platform/frameworks/minikin/+/1e1d5d137d487df875d7db69b5ff24e7d0291612
            https://android.googlesource.com/platform/packages/modules/Connectivity/+/627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a
            https://android.googlesource.com/platform/frameworks/libs/modules-utils/+/7f0ae25f0e410849caf643da36c9a1ba161caca7
+           https://android.googlesource.com/platform/frameworks/rs/+/0b7a6a27c1a995a9b5969582599248888799b167
            https://android.googlesource.com/tools/platform-compat/+/db0de6104d8527114a7ae441b0a9c35f885d2876
            https://android.googlesource.com/platform/system/tools/sysprop/+/5612a6cb5b56b654f6cd4f1c955606b732a62710
 
@@ -1997,6 +2000,24 @@ Copyright lines:
 Licence texts:
   T152  apache-http NOTICE
 
+=== COMPONENT calendar-provider | Android's calendar provider and recurrence library ===
+
+Name:      Android's calendar provider and recurrence library
+Version:   android-16.0.0_r1
+Licence:   Apache-2.0 (SPDX)
+Part of:   AndroDos Engine
+Where:     runtime/boot/CalendarProvider.jar (CalendarProvider2.java with two log lines changed,
+           and AndroDos' own class HostedCalendarProvider)
+Source:    https://android.googlesource.com/platform/packages/providers/CalendarProvider/+/77bed8f978646fc416a7d90f9e97485421961641
+           https://android.googlesource.com/platform/frameworks/opt/calendar/+/0a8f0578813b86ea2e37dd3ad02723d7eae08301
+           https://android.googlesource.com/platform/frameworks/ex/+/06933c05c643430497ea48c713db04c0feb70d2e
+
+Copyright lines:
+  Copyright (C) The Android Open Source Project
+
+Licence texts:
+  T060  Apache License 2.0, as in AOSP build/soong/licenses/LICENSE
+
 === COMPONENT brotli | Brotli decoder ===
 
 Name:      Brotli decoder
@@ -2345,23 +2366,27 @@ Copyright lines:
 Licence texts:
   T166  xxHash LICENSE
 
-=== COMPONENT webview2-sdk | Microsoft Edge WebView2 SDK (headers and static loader) ===
+=== COMPONENT webview2-sdk | Microsoft Edge WebView2 SDK ===
 
-Name:      Microsoft Edge WebView2 SDK (headers and static loader)
+Name:      Microsoft Edge WebView2 SDK
 Version:   1.0.4370.26
 Licence:   BSD-3-Clause (SPDX)
-Part of:   AndroDos Engine
+Part of:   AndroDos Engine, AndroDos (the manager)
 Where:     runtime/system/app/AndroDosWebView/lib/x86_64/AndroDosWebView2.dll,
-           runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt
+           runtime/system/app/AndroDosWebView/NOTICE.WebView2-SDK.txt;
+           Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.Wpf.dll,
+           Microsoft.Web.WebView2.WinForms.dll and WebView2Loader.dll beside AndroDos.exe
 Source:    https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26
 
 Copyright lines:
   Copyright (C) Microsoft Corporation. All rights reserved.
+  Copyright (c) 2011 The ANTLR Project
 
 The WebView2 Runtime itself is part of Windows and is not in AndroDos.
 
 Licence texts:
   T167  WebView2 SDK LICENSE.txt
+  T168  WebView2 SDK NOTICE.txt
 
 === COMPONENT cppwinrt | C++/WinRT ===
 
@@ -2397,8 +2422,8 @@ Linked into the engine's native libraries by the compiler (package gcc-mingw-w64
 one's choice.
 
 Licence texts:
-  T168  GCC Runtime Library Exception 3.1
-  T169  GNU General Public License 3
+  T169  GCC Runtime Library Exception 3.1
+  T170  GNU General Public License 3
 
 === COMPONENT mingw-w64 | MinGW-w64 runtime and winpthreads ===
 
@@ -2423,8 +2448,8 @@ Copyright lines:
   (C) 2010 Lockless Inc.
 
 Licence texts:
-  T170  MinGW-w64 runtime COPYING
-  T171  winpthreads COPYING
+  T171  MinGW-w64 runtime COPYING
+  T172  winpthreads COPYING
 
 === COMPONENT zlib | zlib ===
 
@@ -2489,8 +2514,8 @@ AndroDos ships the .NET runtime with it. The notices of the third-party code ins
 Microsoft's own list, printed below as it is in the package.
 
 Licence texts:
-  T172  .NET runtime LICENSE.TXT
-  T173  .NET runtime THIRD-PARTY-NOTICES.TXT
+  T173  .NET runtime LICENSE.TXT
+  T174  .NET runtime THIRD-PARTY-NOTICES.TXT
 
 === COMPONENT dotnet-desktop | .NET Windows Desktop runtime (WPF and Windows Forms) ===
 
@@ -2509,9 +2534,9 @@ Copyright lines:
   Copyright © Sven Groot (Ookii.org) 2009
 
 Licence texts:
-  T172  .NET Windows Desktop runtime LICENSE
-  T174  WPF THIRD-PARTY-NOTICES.TXT
-  T175  Windows Forms THIRD-PARTY-NOTICES.TXT
+  T173  .NET Windows Desktop runtime LICENSE
+  T175  WPF THIRD-PARTY-NOTICES.TXT
+  T176  Windows Forms THIRD-PARTY-NOTICES.TXT
 
 === COMPONENT dotnet-library-licence | Microsoft files of the .NET runtime that are not open source ===
 
@@ -2532,7 +2557,7 @@ wpfgfx_cor3.dll come with .NET under the .NET Library licence terms below. D3DCo
 comes with .NET under the licence terms of the Windows SDK, at the third address above.
 
 Licence texts:
-  T176  Microsoft .NET Library licence terms
+  T177  Microsoft .NET Library licence terms
 
 === COMPONENT inno-setup | Inno Setup ===
 
@@ -2548,7 +2573,7 @@ Copyright lines:
   Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
 
 Licence texts:
-  T177  Inno Setup license.txt
+  T178  Inno Setup license.txt
 
 === LICENCE TEXT T001 ===
 
@@ -31939,6 +31964,94 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 === LICENCE TEXT T168 ===
 
+NOTICES AND INFORMATION
+Do Not Translate or Localize
+
+This software incorporates material from third parties. Microsoft makes certain
+open source code available at https://3rdpartysource.microsoft.com, or you may
+send a check or money order for US $5.00, including the product name, the open
+source component name, and version number, to:
+
+Source Code Compliance Team
+Microsoft Corporation
+One Microsoft Way
+Redmond, WA 98052
+USA
+
+Notwithstanding any other terms, you may reverse engineer this software to the
+extent required to debug changes to any libraries licensed under the GNU Lesser
+General Public License.
+
+----------------------------------------------------------------
+
+Antlr3.Runtime 3.5.2-rc1 - BSD 3-Clause
+
+[The "BSD license"]
+Copyright (c) 2011 The ANTLR Project
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ 3. Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---------------------------------------------------------
+
+---------------------------------------------------------
+
+StringTemplate4 4.0.9-rc1 - BSD 3-Clause
+
+[The "BSD license"]
+Copyright (c) 2011 The ANTLR Project
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ 3. Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---------------------------------------------------------
+
+=== LICENCE TEXT T169 ===
+
 GCC RUNTIME LIBRARY EXCEPTION
 
 Version 3.1, 31 March 2009
@@ -32012,7 +32125,7 @@ The availability of this Exception does not imply any general
 presumption that third-party software is unaffected by the copyleft
 requirements of the license of GCC.
 
-=== LICENCE TEXT T169 ===
+=== LICENCE TEXT T170 ===
 
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
@@ -32689,7 +32802,7 @@ the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <http://www.gnu.org/philosophy/why-not-lgpl.html>.
 
-=== LICENCE TEXT T170 ===
+=== LICENCE TEXT T171 ===
 
 MinGW-w64 runtime licensing
 ***************************
@@ -32932,7 +33045,7 @@ but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 Lesser General Public License for more details.
 
-=== LICENCE TEXT T171 ===
+=== LICENCE TEXT T172 ===
 
 Copyright (c) 2011 mingw-w64 project
 
@@ -32992,7 +33105,7 @@ DEALINGS IN THE SOFTWARE.
  * OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-=== LICENCE TEXT T172 ===
+=== LICENCE TEXT T173 ===
 
 The MIT License (MIT)
 
@@ -33018,7 +33131,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-=== LICENCE TEXT T173 ===
+=== LICENCE TEXT T174 ===
 
 .NET Runtime uses third-party libraries or other resources that may be
 distributed under licenses different than the .NET Runtime software.
@@ -34544,7 +34657,7 @@ NIST-developed software is expressly provided "AS IS." NIST MAKES NO WARRANTY OF
 
 You are solely responsible for determining the appropriateness of using and distributing the software and you assume all risks associated with its use, including but not limited to the risks and costs of program errors, compliance with applicable laws, damage to or loss of data, programs or equipment, and the unavailability or interruption of operation. This software is not intended to be used in any situation where a failure could cause risk of injury or damage to property. The software developed by NIST employees is not subject to copyright protection within the United States.
 
-=== LICENCE TEXT T174 ===
+=== LICENCE TEXT T175 ===
 
 .NET Core uses third-party libraries or other resources that may be
 distributed under licenses different than the .NET Core software.
@@ -34609,7 +34722,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-=== LICENCE TEXT T175 ===
+=== LICENCE TEXT T176 ===
 
 .NET Core uses third-party libraries or other resources that may be
 distributed under licenses different than the .NET Core software.
@@ -34654,7 +34767,7 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
 
-=== LICENCE TEXT T176 ===
+=== LICENCE TEXT T177 ===
 
 MICROSOFT SOFTWARE LICENSE TERMS
 
@@ -34742,7 +34855,7 @@ This limitation applies to (a) anything related to the software, services, conte
 
 It also applies even if Microsoft knew or should have known about the possibility of the damages. The above limitation or exclusion may not apply to you because your state or country may not allow the exclusion or limitation of incidental, consequential or other damages.
 
-=== LICENCE TEXT T177 ===
+=== LICENCE TEXT T178 ===
 
 Inno Setup License
 ==================

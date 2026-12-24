@@ -12,8 +12,10 @@ Accepted:
   broadcasts, reads the provider, signs in on the authenticator's screen (its
   window belongs to the system app's process, in the system app's
   AppContainer, and is clicked here), gets a token made by the system app's
-  native library, opens a screen that is not exported through its
-  PendingIntent, and is told when the service's process ends and gets it again;
+  native library, chooses the account in Android's own chooser (a screen of the
+  accounts' process, so an app cannot choose for the user), opens a screen that is not exported through its
+  PendingIntent, and is told when the service's process ends and gets it again,
+  and when the sign-in screen fails and takes the accounts' process with it;
 - what must fail: see check_client;
 - the data folder of each system user names that user's AppContainer in its ACL
   and never the app's; the hub ends by itself after the app;
@@ -105,6 +107,9 @@ def check_client(s, signer, need):
     equal('token', 'native-token:%s:%s:%s:boots=1:pid=%s' % (ACCOUNT, uid, shared_uid, shared_pid))
     equal('resolution_creator', ACCOUNTS + ' true true')
     equal('resolution_result', '77 -1 given pid=%s' % shared_pid)
+    # Android's own account chooser, confirmed by the driver.
+    equal('choose_account', 'started')
+    equal('account_chosen', '-1 %s com.androdos.fixture' % ACCOUNT)
     # The service's process ends, and the platform starts it again.
     equal('service_disconnected', PUSH + '/.PushService')
     equal('service_connected_again', PUSH + '/.PushService')
@@ -115,6 +120,9 @@ def check_client(s, signer, need):
         equal(prefix + 'uid', push_uid)
         equal(prefix + 'settings', 'answer:42;caller:%s;caller_uid:%s;pid:%s;uid:%s;' % (PUSH, push_uid, shared_pid, shared_uid))
         equal(prefix + 'hidden', '0')
+    # A sign-in screen that fails ends the accounts' process: the app hears it, and the next process has the account.
+    equal('account_screen_failed', 'AuthenticatorException disconnected')
+    equal('accounts_after_failure', '1')
     return {'client': client_pid, 'shared': shared_pid, 'push': push_pid, 'push_again': again}
 
 
@@ -203,7 +211,7 @@ class Windows:
 
 class Run:
     """One run-app process over DATA_ROOT `root`."""
-    def __init__(self, name, engine, runtime, client, framework, root, folder, manifest_sha256, out, package=CLIENT):
+    def __init__(self, name, engine, runtime, client, framework, root, folder, manifest_sha256, out, package=CLIENT, extra=()):
         self.name, self.root, self.out = name, root, out
         self.files = root / package / 'first/user/0' / package / 'files'
         for name in ('system.txt', 'done.txt'):  # of the run before
@@ -213,7 +221,7 @@ class Run:
             env.pop(variable, None)
         self.started = time.time()
         self.proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(client), str(framework), sha(framework), str(root), package,
-                                      '--system-apps', str(folder), manifest_sha256],
+                                      '--system-apps', str(folder), manifest_sha256, *extra],
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
         self.output = {}
         self.readers = [threading.Thread(target=lambda key, stream: self.output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)
@@ -286,6 +294,21 @@ def accepted_run(ui, windows, run, record, need, signer):
     record['containers'] = {'sign_in_pid': pid, 'sign_in': windows.container(pid), 'client_pid': client, 'client': windows.container(client)}
     width, height = ui.size(h)
     ui.click(h, width // 4, height * 3 // 4)
+    # Android's account chooser, in the process that holds the accounts and never in the app's; the account is marked.
+    choosers = lambda: [w for w in windows.windows(None) if w != h and windows.window_pid(w) == pid] if 'choose_account' in run.report() else []
+    need(run.until(choosers, 240), 'no account chooser of the system app\'s process')
+    chooser = (choosers() or [None])[0]
+    if chooser:
+        time.sleep(5)
+        (run.out / (run.name + '-choose-account.bmp')).write_bytes(ui.capture(chooser))
+        # Its OK button is the outer one of the two at the bottom: at the right edge from left to right, at the
+        # left edge from right to left (nothing is at the other edge then, and Cancel is at neither).
+        width, height = ui.size(chooser)
+        for x, up in [(x, up) for x in (width - 40, 40) for up in range(16, 112, 16)]:
+            if not windows.there(chooser) or 'account_chosen' in run.report():
+                break
+            ui.click(chooser, x, height - up)
+            time.sleep(0.7)
     record['done'] = run.until(lambda: (run.files / 'done.txt').is_file(), 240)
     record['system'] = run.report()
     need(record['done'], 'the client did not finish its report')

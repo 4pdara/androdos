@@ -53,7 +53,7 @@ public class ClientActivity extends Activity {
             if (ends == 0) {
                 register();
             } else {
-                finishReport();
+                failingScreen();
             }
         }
     };
@@ -322,9 +322,38 @@ public class ClientActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == 78) {
+            record("account_chosen", result + " " + (data == null ? null : data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) + " "
+                    + data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)));
+            // The service's process ends; the platform tells the app, and starts the service again.
+            send(END);
+            return;
+        }
         record("resolution_result", request + " " + result + " " + (data == null ? null : data.getStringExtra("consent")));
-        // The service's process ends; the platform tells the app, and starts the service again.
-        send(END);
+        // Android's account chooser, with the account marked; the driver confirms it.
+        attempt("choose_account", new Attempt() {
+            @Override
+            public Object run() {
+                Account[] all = AccountManager.get(ClientActivity.this).getAccountsByType(TYPE);
+                startActivityForResult(AccountManager.newChooseAccountIntent(all[0], null, new String[] {TYPE}, null, null, null, null), 78);
+                return "started";
+            }
+        });
+    }
+
+    /** The sign-in screen fails, and the accounts' process with it: the app is told, and finds its account in the next one. */
+    private void failingScreen() {
+        final AccountManager manager = AccountManager.get(this);
+        Bundle fails = new Bundle();
+        fails.putBoolean("fails", true);
+        manager.addAccount(TYPE, null, null, fails, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                result("account_screen_failed", future);
+                record("accounts_after_failure", manager.getAccountsByType(TYPE).length);
+                finishReport();
+            }
+        }, handler);
     }
 
     private void finishReport() {

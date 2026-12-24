@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit;
  * no voice at all, and answers the question before Windows' settings open.
  */
 final class Speech {
-    static final int CHECK_DATA = 61;
+    static final int CHECK_DATA = 90;  // no code of another part of the fixture (Sounds has 60 to 66)
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final String SENTENCE = "In two hundred metres, turn left onto the main road.";
     private static final int WORDS = 10;
