@@ -900,7 +900,7 @@ A hardware buffer here is memory. An app can allocate one for the processor
 complete and that nobody writes into afterwards, with the usage a device's would
 have (`art/windows/java/framework_buffer.h`, used here by `hardware_buffers.h`):
 
-- **An image's** (`image_reader.cpp`) lies over the image's
+- **An image's** (`image_reader.cpp`, `ndk_image_reader.cpp`) lies over the image's
   own pixels, without a copy (YUV is copied into the buffer's layout), with
   the usage its reader was made with; what produced the picture adds nothing to it.
   It outlives the image and the reader: the reader takes other memory for the next
@@ -921,11 +921,18 @@ have (`art/windows/java/framework_buffer.h`, used here by `hardware_buffers.h`):
 - **`Bitmap.getHardwareBuffer`** gives the buffer a bitmap was made of, and for one
   asked for as `HARDWARE` one over its pixels; `IllegalStateException` for another, as on
   a device.
+- **An EGL image of a buffer** (`eglCreateImageKHR` of an
+  `EGL_NATIVE_BUFFER_ANDROID`, `app_gl.cpp`) keeps the buffer. A `GL_TEXTURE_2D` it is
+  bound to gets the pixels; a `GL_TEXTURE_EXTERNAL_OES` one an ANGLE image of a
+  texture with them, as `SurfaceTexture` does. That is the same as sharing the
+  memory only while nobody writes into it: so only a buffer with
+  `USAGE_GPU_SAMPLED_IMAGE`, which only the engine makes, has an EGL image, and it
+  cannot be a renderbuffer. RGBA_8888, RGBX_8888, RGB_888, RGB_565, YUV 420 and YV12.
 
 Not here: a buffer an app allocates for the GPU (`HardwareBuffer.isSupported` says
-so), one that the GPU draws into, EGL images of buffers, and Vulkan.
+so), one that the GPU draws into, and Vulkan.
 
-Checks: `hardware_images`, `hardware_bitmaps`, and
+Checks: `hardware_images`, `hardware_bitmaps`, `ndk_image_textures`, and
 `flutter_image` in the window of the run on WARP (`scripts/apps-windows-tests.py`).
 
 ## What remains

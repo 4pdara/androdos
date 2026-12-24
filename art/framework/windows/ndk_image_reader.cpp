@@ -4,17 +4,20 @@
 // (art/windows/NDK-HOST.md, "The rest of the NDK's system libraries"), as
 // frameworks/av/media/ndk NdkImageReader.cpp and NdkImage.cpp answer: a reader
 // is a compositor queue whose frames come here, as android.media.ImageReader's
-// (image_reader.cpp, whose formats and planes these are). The GPU cannot take
-// a picture's AHardwareBuffer here (art/windows/java/ndk_buffer.cpp), so a
-// reader for the GPU, the compositor or the video encoder is not supported.
+// (image_reader.cpp, whose formats, planes and hardware buffers these are). The
+// GPU samples a picture through an EGL image of its buffer (app_gl.cpp), so a
+// reader may be made for that; one whose pictures the GPU draws into, or for
+// the compositor or the video encoder, is not supported.
 // Fences are never pending: -1. System V: the app's code calls them.
 #include "image_reader.h"
+#include "hardware_buffers.h"
 #include "ndk_graphics.h"
 #include "texture_queue.h"
 #include "../../../engine/src/camera_frame.h"
 #include <system/graphics.h>
 #include <windows.h>
 
+#include <atomic>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -24,7 +27,6 @@
 #include <thread>
 #include <vector>
 
-struct AHardwareBuffer;
 struct AImage;
 struct AImageReader;
 
@@ -34,33 +36,9 @@ enum : int {
     kNoBuffer = -30001, kMaxImages = -30002, kCannotLock = -30003,
 };
 constexpr int kJpeg = 0x100, kPrivate = 0x22, kYuv = 0x23;  // AIMAGE_FORMAT_*, else the HAL's numbers
-constexpr uint64_t kCpuRead = 0xf, kCpuOften = 0x3, kCpu = 0xff, kCpuWriteOften = 0x30;
+constexpr uint64_t kCpuRead = 0xf, kCpuOften = 0x3, kCpu = 0xff;
 constexpr int32_t kSpaceJfif = 0x8C20000;
 
-// ---- The buffer functions of the VM's module.
-struct Desc { uint32_t width, height, layers, format; uint64_t usage; uint32_t stride, rfu0; uint64_t rfu1; };
-struct Planes { uint32_t count; struct { void* data; uint32_t pixel_stride, row_stride; } planes[4]; };
-struct Buffers {
-    int (SYSV* allocate)(const Desc*, AHardwareBuffer**) = nullptr;
-    void (SYSV* release)(AHardwareBuffer*) = nullptr;
-    int (SYSV* lock_planes)(AHardwareBuffer*, uint64_t, int32_t, const void*, Planes*) = nullptr;
-    int (SYSV* unlock)(AHardwareBuffer*, int32_t*) = nullptr;
-};
-const Buffers* buffers() {
-    static const Buffers* functions = []() -> const Buffers* {
-        HMODULE vm = GetModuleHandleW(L"AndroDosArtVm.dll");
-        using Symbol = void* (*)(const char*);
-        auto symbol = vm ? reinterpret_cast<Symbol>(reinterpret_cast<void*>(GetProcAddress(vm, "AndroDosArtVmNdkSymbol"))) : nullptr;
-        if (!symbol) return nullptr;
-        static Buffers f;
-        f.allocate = reinterpret_cast<decltype(f.allocate)>(symbol("AHardwareBuffer_allocate"));
-        f.release = reinterpret_cast<decltype(f.release)>(symbol("AHardwareBuffer_release"));
-        f.lock_planes = reinterpret_cast<decltype(f.lock_planes)>(symbol("AHardwareBuffer_lockPlanes"));
-        f.unlock = reinterpret_cast<decltype(f.unlock)>(symbol("AHardwareBuffer_unlock"));
-        return f.allocate && f.release && f.lock_planes && f.unlock ? &f : nullptr;
-    }();
-    return functions;
-}
 void enter_elf_thread() {
     using Enter = void (*)();
     static const Enter enter = [] {
@@ -76,10 +54,8 @@ struct BufferListener { void* context; void (SYSV* removed)(void* context, AImag
 struct Picture {
     int width = 0, height = 0;
     int64_t time_ns = 0;
-    std::vector<uint8_t> bytes;
-    AHardwareBuffer* buffer = nullptr;  // made when it is asked for, and used again with the picture's memory
-    int buffer_width = 0, buffer_height = 0;
-    bool filled = false;
+    std::shared_ptr<std::vector<uint8_t>> bytes;
+    AHardwareBuffer* buffer = nullptr;  // made when it is asked for, for this picture alone
 };
 struct Shared {
     std::mutex lock;
@@ -106,7 +82,8 @@ void drop(Shared& shared, std::unique_ptr<Picture> picture) {
         if (!shared.closed) { removed = shared.removed; reader = shared.reader; }
     }
     if (removed.removed) { enter_elf_thread(); removed.removed(removed.context, reader, picture->buffer); }
-    buffers()->release(picture->buffer);
+    AndroDosBuffers()->release(picture->buffer);
+    picture->buffer = nullptr;
 }
 
 // ---- What draws into the reader's window (image_reader.cpp's post).
@@ -117,11 +94,14 @@ template <typename Make> int post(Shared& shared, int width, int height, int64_t
         if (shared.closed || (shared.full() && !drop_oldest)) return 0;
         if (!shared.spare.empty()) { picture = std::move(shared.spare.back()); shared.spare.pop_back(); }
     }
-    if (picture && picture->buffer && (picture->buffer_width != width || picture->buffer_height != height)) drop(shared, std::move(picture));
+    if (picture && picture->buffer) drop(shared, std::move(picture));
     try {
         if (!picture) picture = std::make_unique<Picture>();
-        picture->width = width; picture->height = height; picture->time_ns = time_ns; picture->filled = false;
-        if (!make(picture->bytes)) return 0;
+        picture->width = width; picture->height = height; picture->time_ns = time_ns;
+        // Memory that a buffer of an earlier picture still shows is not written into.
+        if (!picture->bytes || picture->bytes.use_count() != 1) picture->bytes = std::make_shared<std::vector<uint8_t>>();
+        else std::atomic_thread_fence(std::memory_order_acquire);
+        if (!make(*picture->bytes)) return 0;
     } catch (const std::bad_alloc&) { return 0; }
     std::lock_guard<std::mutex> hold(shared.lock);
     if (shared.closed) return 0;
@@ -196,7 +176,7 @@ int reader_make(int32_t width, int32_t height, int32_t format, uint64_t usage, i
         case kPrivate: if (usage & kCpuOften) return kInvalidParameter; break;  // it has no planes to read
         default: return kUnsupported;
     }
-    if (usage & ~kCpu) return kUnsupported;
+    if (usage & ~(kCpu | kAndroDosGpuSampled)) return kUnsupported;
     const auto* bridge = AndroDosWindowBridge();
     if (!bridge) return kUnknown;
     auto shared = std::make_shared<Shared>();
@@ -335,7 +315,7 @@ int plane_of(const AImage* image, int index, const void* out, AndroDosImagePlane
     const Picture& p = *image->picture;
     if (index < 0 || index > 2) return kInvalidParameter;
     if (!(image->shared->usage & kCpuRead)) return kCannotLock;
-    return AndroDosImagePlane(image->shared->hal, p.width, p.height, p.bytes.size(), index, at) ? kOk : kInvalidParameter;
+    return AndroDosImagePlane(image->shared->hal, p.width, p.height, p.bytes->size(), index, at) ? kOk : kInvalidParameter;
 }
 SYSV int image_pixel_stride(const AImage* image, int index, int32_t* out) {
     if (out) *out = -1;
@@ -357,7 +337,7 @@ SYSV int image_plane_data(const AImage* image, int index, uint8_t** data, int* l
     if (!length) return kInvalidParameter;
     AndroDosImagePlaneAt at{};
     if (const int r = plane_of(image, index, data, &at)) return r;
-    *data = image->picture->bytes.data() + at.start;
+    *data = image->picture->bytes->data() + at.start;
     *length = static_cast<int>(at.size);
     return kOk;
 }
@@ -365,36 +345,10 @@ SYSV int image_plane_data(const AImage* image, int index, uint8_t** data, int* l
 SYSV int image_buffer(const AImage* image, AHardwareBuffer** out) {
     if (out) *out = nullptr;
     if (const int r = image_check(image, out)) return r;
-    const auto* f = buffers();
-    if (!f) return kUnsupported;
     Picture& p = *image->picture;
     const int hal = image->shared->hal == HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED ? static_cast<int>(HAL_PIXEL_FORMAT_RGBA_8888) : image->shared->hal;
-    const bool blob = hal == HAL_PIXEL_FORMAT_BLOB;
-    if (blob && p.buffer) { f->release(p.buffer); p.buffer = nullptr; }  // each file has its own length
-    if (!p.buffer) {
-        const Desc desc{blob ? static_cast<uint32_t>(p.bytes.size()) : static_cast<uint32_t>(p.width), blob ? 1 : static_cast<uint32_t>(p.height), 1,
-                        static_cast<uint32_t>(hal), image->shared->usage | kCpuOften | kCpuWriteOften, 0, 0, 0};
-        if (f->allocate(&desc, &p.buffer) != 0) { p.buffer = nullptr; return kUnknown; }
-        p.buffer_width = p.width; p.buffer_height = p.height; p.filled = false;
-    }
-    if (!p.filled) {
-        Planes to{};
-        if (f->lock_planes(p.buffer, kCpuWriteOften, -1, nullptr, &to) != 0) return kUnknown;
-        for (uint32_t i = 0; i < to.count; ++i) {
-            AndroDosImagePlaneAt at{};
-            if (!AndroDosImagePlane(hal, p.width, p.height, p.bytes.size(), static_cast<int>(i), &at)) break;
-            auto* target = static_cast<uint8_t*>(to.planes[i].data);
-            const uint8_t* source = p.bytes.data() + at.start;
-            if (blob) { std::memcpy(target, source, at.size); break; }
-            const int width = i ? p.width / 2 : p.width, height = i ? p.height / 2 : p.height;
-            for (int y = 0; y < height; ++y, target += to.planes[i].row_stride, source += at.row) {
-                if (!i) { std::memcpy(target, source, static_cast<size_t>(width) * at.pixel); continue; }
-                for (int x = 0; x < width; ++x) target[static_cast<size_t>(x) * to.planes[i].pixel_stride] = source[static_cast<size_t>(x) * at.pixel];
-            }
-        }
-        f->unlock(p.buffer, nullptr);
-        p.filled = true;
-    }
+    if (!p.buffer) p.buffer = AndroDosImageBuffer(hal, p.width, p.height, p.bytes, image->shared->usage);
+    if (!p.buffer) return kUnknown;
     *out = p.buffer;
     return kOk;
 }

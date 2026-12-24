@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "java_file"};
+        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "java_file"};
 
     private Ndk() {
     }
@@ -125,6 +125,10 @@ final class Ndk {
                 return audio();
             case "media_images":
                 return images();
+            case "image_textures":
+                try (HardwareBuffer buffer = HardwareImages.buffer()) {
+                    return textures(buffer);
+                }
             case "media_video":
                 return video(cache.getPath() + "/ndk.webm");
             case "surface_control":
@@ -174,6 +178,8 @@ final class Ndk {
     private static native String audio();
 
     private static native String images();
+
+    private static native String textures(HardwareBuffer buffer);
 
     private static native String layers();
 
