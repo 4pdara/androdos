@@ -160,7 +160,7 @@ std::string encoded(const Bytes& certificate) {
 
 }  // namespace
 
-WindowsRoots stage_windows_roots(const fs::path& android, const fs::path& folder) {
+WindowsRoots stage_windows_roots(const fs::path& android, const fs::path& folder, const std::function<void(const fs::path&, bool)>& readable) {
     WindowsRoots result;
     const fs::path kept = fs::path(folder).concat(L".key"), making = fs::path(folder).concat(L".new");
     std::set<Root> roots = collect(result.refused);
@@ -180,7 +180,7 @@ WindowsRoots stage_windows_roots(const fs::path& android, const fs::path& folder
         return result;
     }
     result.added = roots.size();
-    std::string list = "1\n";
+    std::string list = "2\n";
     std::vector<fs::path> files;
     for (const auto& entry : fs::directory_iterator(android)) files.push_back(entry.path().filename());
     std::sort(files.begin(), files.end());
@@ -191,13 +191,20 @@ WindowsRoots stage_windows_roots(const fs::path& android, const fs::path& folder
     fs::remove_all(making);
     fs::remove_all(folder);
     fs::create_directories(making);
-    for (const auto& file : files) fs::copy_file(android / file, making / file);
+    readable(making, true);
+    for (const auto& file : files) {
+        fs::copy_file(android / file, making / file);
+        readable(making / file, false);
+    }
     for (const Root& root : roots) {
         int n = 0;
         while (fs::exists(making / (root.name + "." + std::to_string(n)))) ++n;
-        std::ofstream out(making / (root.name + "." + std::to_string(n)), std::ios::binary);
+        const fs::path file = making / (root.name + "." + std::to_string(n));
+        std::ofstream out(file, std::ios::binary);
         out << encoded(root.certificate);
-        if (!out.flush()) throw std::runtime_error("Writing a certificate");
+        out.close();
+        if (!out) throw std::runtime_error("Writing a certificate");
+        readable(file, false);
     }
     fs::rename(making, folder);
     std::ofstream out(kept, std::ios::binary);

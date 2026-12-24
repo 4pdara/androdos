@@ -2742,7 +2742,8 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     if (internet) {
         const auto begin = start_times->now();
         try {
-            const auto roots = stage_windows_roots(source / L"etc/security/cacerts", root / L"cacerts");
+            const auto roots = stage_windows_roots(source / L"etc/security/cacerts", root / L"cacerts",
+                [&](const fs::path& path, bool directory) { set_acl(path, user, {sid}, false, directory); });
             std::cerr << "ANDRODOS_WINDOWS_ROOTS added=" << roots.added << " refused=" << roots.refused << " made=" << (roots.made ? 1 : 0) << "\n";
         } catch (const std::exception& error) {  // the app has Android's own list
             std::cerr << "ANDRODOS_WINDOWS_ROOTS unavailable reason=\"" << error.what() << "\"\n";

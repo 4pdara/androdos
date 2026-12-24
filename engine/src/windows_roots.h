@@ -4,6 +4,7 @@
 // (art/framework/FILTERED-NETWORK.md). See windows_roots.cpp.
 #pragma once
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace androdos {
@@ -15,6 +16,8 @@ struct WindowsRoots {
 };
 // Makes folder what the app sees as /system/etc/security/cacerts: Android's files and the PC's own certificates. Without any
 // of the PC's own there is no folder (and one from before goes). Written anew only when one of the two lists changed.
-WindowsRoots stage_windows_roots(const std::filesystem::path& android, const std::filesystem::path& folder);
+// `readable` lets the app read the folder (true) or a file in it: nothing beside the app's data is readable for it by itself.
+WindowsRoots stage_windows_roots(const std::filesystem::path& android, const std::filesystem::path& folder,
+                                 const std::function<void(const std::filesystem::path&, bool)>& readable);
 
 }  // namespace androdos
