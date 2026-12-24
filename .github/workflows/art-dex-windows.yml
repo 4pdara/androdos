@@ -1221,7 +1221,7 @@ jobs:
       # ads without the blocking, and with it none, and goes on as well.
       - name: Run an app with ads, without and with the blocking (ads gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'ads'))
-        run: python scripts/ads-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-ads-results
+        run: python scripts/ads-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle --output artifacts/windows-ads-results
       # Sites gate (docs/SITES.md): the app patterns fixture asks for sites that the
       # engine was told to block: by Java, native code and a WebView; with the lists,
       # with Cloudflare's service, and with that service cut off.

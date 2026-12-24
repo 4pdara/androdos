@@ -25,6 +25,7 @@ def load(name, file):
 
 webview = load('webview_windows_tests', 'webview-windows-tests.py')
 pick = load('file_pick_windows_tests', 'file-pick-windows-tests.py')
+app_run = load('app_windows_run', 'app-windows-run.py')
 fixture = load('ads_fixture', 'ads-fixture.py')
 tests = pick.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
@@ -127,7 +128,7 @@ def run(name, engine, runtime, apk, framework, out, ui, screen, failures):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'webview-provider', 'webview-bridge', 'output']:
+    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'webview-provider', 'webview-bridge', 'angle', 'output']:
         p.add_argument('--' + n, required=True)
     a = p.parse_args()
     require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
@@ -160,6 +161,8 @@ def main():
         result['system_font_files'] = tests.stage_system_fonts(system, font_apk)
         result['system_bionic'] = tests.stage_system_bionic(system, Path(a.bionic).resolve())
         result['webview_provider'] = tests.stage_webview_provider(system, Path(a.webview_provider).resolve(), Path(a.webview_bridge).resolve(), framework_dir)
+        # As in the product: an ad with a video asks for OpenGL (51618856391, Server 2025, ended the app without it).
+        result['angle'] = app_run.stage_angle(Path(a.angle).resolve(), native / 'runtime')
         # A WebView2 runtime as a user's Windows has it: one of the images keeps an old one.
         result['webview_runtime'] = webview.runtime_facts()
         if (webview.version_tuple(result['webview_runtime']['best'] or '') or (0,)) < webview.MINIMUM:
@@ -181,6 +184,8 @@ def main():
         tests.delete_app_profile(profile)
         shutil.rmtree(root, ignore_errors=True)
         shutil.rmtree(system, ignore_errors=True)
+        for name in ['libEGL.dll', 'libGLESv2.dll']:  # the next gates run without them
+            (native / 'runtime' / name).unlink(missing_ok=True)
         save()
     require(result['passed'], 'Ads gate failed:\n' + '\n'.join(failures))
 
