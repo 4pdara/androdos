@@ -41,6 +41,9 @@ int register_android_graphics_Mesh(JNIEnv*);
 int register_android_graphics_MeshSpecification(JNIEnv*);
 int register_android_graphics_DrawFilter(JNIEnv*);
 #endif
+#if defined(ANDRODOS_HWUI_GPU)
+int register_android_graphics_HardwareRendererObserver(JNIEnv*);
+#endif
 #if defined(ANDRODOS_SQLITE)  // core/jni of the same pinned sources
 int register_android_text_AndroidCharacter(JNIEnv*);
 int register_android_util_CharsetUtils(JNIEnv*);
@@ -98,6 +101,12 @@ bool AndroDosRegisterCanvas(JNIEnv* env) {
     if(register_android_graphics_Shader(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_CanvasProperty(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(!AndroDosRegisterVirtualRefBasePtr(env))return false;
+#if defined(ANDRODOS_HWUI_GPU)
+    // A window's frame metrics listener makes its observer also when the window
+    // draws in software (View.addFrameMetricsListener keeps it until there is a
+    // hardware renderer); Chromium asks for one before its first screen.
+    if(android::register_android_graphics_HardwareRendererObserver(env)<0 || env->ExceptionCheck())return false;
+#endif
     if(android::register_android_graphics_ColorFilter(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_Path(env)!=JNI_OK || env->ExceptionCheck())return false;
     if(android::register_android_graphics_PathMeasure(env)!=JNI_OK || env->ExceptionCheck())return false;

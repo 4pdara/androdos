@@ -15,7 +15,10 @@
   in the WebView gate the ads were refused, but the check had filtered the lines that say so out of the log. Corrected in 740d74e; 51622546133 passed on both hosts. **Beta 15's gate 51612424991: the location gate
   failed on both hosts** in its store run only: `install-answer.py` wrote its answer with a CR, which the manager (`AppInstalls.cs`) does not, so "cancelled" was read as something else. The location, Wi-Fi and Hello
   runs were right. Corrected in 292a835 (a check's file only), run alone in 51623497915: passed on both. **Its microG gate failed on both hosts at the map only** (51624354489): the class path fix works, microG's map library loads now, but the check had
-  not staged ANGLE as the product has it (`eglGetDisplay failed`). Corrected in 5292d8c, run alone in 51625664250; **beta 15's full gate is now 51625691797**. The system apps gate (accounts, push, refusals) passed on 2025. 51608429025 (stage 1 alone) was cancelled, a later gate replaces it. The manager of the blocking
+  not staged ANGLE as the product has it (`eglGetDisplay failed`). Corrected in 5292d8c, run alone in 51625664250: **passed on both, the map is drawn with its streets, names and marker** (pictures looked at); **beta 15's full gate is now 51625691797**. All its app matrices (regression, reported, arm64) passed on both. The blocking branch's sites gate failed on 2025 in 51618882976; 51628561718 ran it alone: by the lists, by Cloudflare and with Cloudflare cut off the sites are refused, safe search and YouTube's restricted mode are on;
+  the check itself had three faults (the native library not loaded, English titles where the app is in Hebrew, a page's request that cannot tell a refusal from an answer). Corrected in bbdd343; **51629307761 passed on both hosts**, and the pages of a refusal were looked at. The blocking's full gate waits for beta 15's release: then main is merged into
+  the branch, the version becomes beta 16, and one gate runs for all three stages. Beta 15's older gate 51612424991 has ended: nothing but the two corrected checks failed on either host.
+  Browsers run again on that build in 51630952675. The system apps gate (accounts, push, refusals) passed on both in 51612424991. 51608429025 (stage 1 alone) was cancelled, a later gate replaces it. The manager of the blocking
   branch passed again on both hosts in 51620750211, and the pictures of the locked settings were looked at. The full gate of all three stages, 51618882976, has neither correction and is used for
   its build. The program with the lock: 51617765895 passed on both hosts; 51620750211 has clearer words in "My apps". Next: read these runs; stage 4 (silence in sound ads) is only to be looked at. The microG gate failed too in 51593429583.
 - **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
@@ -29,7 +32,8 @@
   (2) App patterns on Server 2022: the dot was not on the taskbar button; both window icons change now (BACKGROUND-HOST.md). (3) Location gate: a store app was refused
   `REQUEST_INSTALL_PACKAGES`, because its level is signature and only an app op stands for it on Android; the manifest's request counts now (`HostPermissions.requestsInstalls`).
   (4) The filtered gate failed on both hosts; its log is there only when the job ends. `diagnose_only=location` exists now.
-- **Metrolist's missing pictures: cause found, a correction written, not compiled in the build and not run.** Seen on Windows too (51589038497, 2022: texts of the
+- **Metrolist's missing pictures: corrected and seen on both Windows versions** (51612424991, reported apps, with and without the GPU: the home screen has its pictures). To add to beta 15's lists of changes in the pin commit
+  (`docs/update-notes/0.2.0-beta.15.*.txt`, last line; `docs/RELEASE-NOTES-0.2.md`). The clip that cannot be played is still open. How it was found: Seen on Windows too (51589038497, 2022: texts of the
   web, no picture). `ImageDecoder` of a file answers "Not supported on Windows" in Android's own source, and the app's picture library (Coil 3) reads its cache that way; the
   same for content addresses, and `BitmapRegionDecoder` of a descriptor. `windows/images_check.cpp` `AndroDosGuestFileData` reads the file now; still to write: a check in
   `samples/art-apps` (a file, a part of a file, a content address, `decodeFileDescriptor` twice on one descriptor, a region). **Not in the gate 51593429583** (f12da79),
@@ -85,6 +89,10 @@
   own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
   **Quality, found in its source (24 December, evening):** automatic is also bound by the size of the app's window (`getDeviceDisplayMaxVideoHeight`: below 1280 pixels on the long side
   480p), as in a small window on a tablet; AndroDos tells the window's true size. The user can set "Music video quality" in its settings to 1080p. Not tried on Windows.
+  **"לא ניתן לנגן את הקליפ", from its source (24 December, night):** the app says it when YouTube gives no stream with a picture, when its search for the clip failed, or when
+  preparing it failed (`AndroidVideoModeController`). Before it asks, it answers YouTube's own bot check in a page without a window, in its service `PoTokenService`
+  (17 s to start, 35 s in all). Such pages work in AndroDos (WebView gate, `detached_*`); whether this one passes is between the app and YouTube, and AndroDos does not touch
+  that check. The app writes no reason to its log in a release build, so the cause of one failure cannot be told from a report.
 - **Item 3's first Windows run found a fault** (51573066661, Framework gate, both hosts): where Windows has added certificates the app could not read the folder with
   them (no ACL for it), and then trusted nobody: every HTTPS address failed. Fixed after 33d854b; gates 51573066661, 51577159241 and 51579967636 fail there.
 - **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
@@ -128,7 +136,7 @@
   (`leave_java`, app_native.cpp; check `thread_ends`). Not run on Windows yet. Waze also took 5.9 GB of memory (working set 5.1 GB) in 72 seconds: cause not known.
   Its Java heap was small (35 MB live), and its log does not say what the rest is. Since 24 December the engine writes `ANDRODOS_APP_MEMORY_LOOK` when an app
   passes 2.5 GB and each GB after it: kinds, sizes and counts of its memory (app_memory.cpp). The next report of Waze will show it.
-- **Item 4, memory and disk, written, not run on Windows** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
+- **Item 4, memory: 1,143 MB committed for an app before, 289 MB after (median of 32 real apps, both hosts, A6-PERFORMANCE.md); disk not measured yet** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
   needed and is no longer written over at every collection, the boot image's vdex files are shared, an app's libraries are unpacked once and not at every start. Before:
   1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). Gate 51574833989 (at aee4793) stopped in the build: the list of verified
   patches in `art-vm-windows-java-build.py` lacked the new `memory` group; added. After: the next gate. Then: install sessions.

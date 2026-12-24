@@ -11,8 +11,9 @@
 //
 // AndroDosHwuiGpuInstall (called when the process draws on the GPU, after the
 // window presenter is installed) checks EGL and registers the original
-// HardwareRenderer and HardwareRendererObserver JNI; the activity host then
-// enables ThreadedRenderer. Without it nothing here runs.
+// HardwareRenderer JNI; the activity host then enables ThreadedRenderer.
+// Without it nothing here runs. (HardwareRendererObserver's JNI is registered
+// for every process: canvas_check.cpp.)
 #include <jni.h>
 #include <windows.h>
 #include <android/native_window.h>
@@ -37,7 +38,6 @@
 
 namespace android {
 int register_android_view_ThreadedRenderer(JNIEnv*);
-int register_android_graphics_HardwareRendererObserver(JNIEnv*);
 }
 namespace {
 const AndroDosNativeWindowBridge* bridge=nullptr;
@@ -201,7 +201,6 @@ extern "C" __declspec(dllexport) int AndroDosHwuiGpuInstall(JNIEnv* env,const An
     bridge=windows_bridge;
     if(env->GetJavaVM(&java_vm)!=JNI_OK)java_vm=nullptr;
     if(android::register_android_view_ThreadedRenderer(env)<0 || env->ExceptionCheck())return 0;
-    if(android::register_android_graphics_HardwareRendererObserver(env)<0 || env->ExceptionCheck())return 0;
     using android::uirenderer::renderthread::RenderThread;
     render_thread_hook=RenderThread::getOnStartHook();RenderThread::setOnStartHook(&render_thread_started);
     std::fprintf(stderr,"ANDRODOS_GPU_HWUI_EGL=%s\n",identity.c_str());std::fflush(stderr);
