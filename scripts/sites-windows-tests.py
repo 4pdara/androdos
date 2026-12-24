@@ -34,13 +34,17 @@ require, sha, wait = tests.require, tests.sha, pick.wait
 APP_ID = apps.APP_ID
 HOSTS = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/drivers/etc/hosts'
 MALWARE = 'malware.testcategory.com'  # Cloudflare's own name for trying its service
+# What the page of a refusal is called in the app's language, Hebrew, which AndroDos's own apps start with (androdos_webview2.cpp).
+BLOCKED, UNCHECKED = 'title האתר הזה חסום', 'title לא הצלחנו לבדוק את האתר'
+# Two that any page may read: the first is refused in the run `lists`, and `open` proves that it answers.
+READ, READ_TOO = ['https://%s/jquery@3.7.1/package.json' % n for n in ('unpkg.com', 'cdn.jsdelivr.net/npm')]
 NAMES = ['example.com', 'example.org', 'betway.com', 'getoutline.org', 'binance.com']
 RUNS = {
-    'open': ([], ['%s %s' % (how, n) for n in NAMES + [MALWARE] for how in ('java', 'native')] + ['page https://example.org/', 'http https://example.org/']),
-    'lists': (['--block-sites', 'gambling,around', '--sites-refused', 'example.org,www.google.com', '--sites-allowed', 'getoutline.org'],
+    'open': ([], ['%s %s' % (how, n) for n in NAMES + [MALWARE] for how in ('java', 'native')] + ['page https://example.org/', 'http https://example.org/', 'inside ' + READ, 'inside ' + READ_TOO]),
+    'lists': (['--block-sites', 'gambling,around', '--sites-refused', 'example.org,www.google.com,unpkg.com', '--sites-allowed', 'getoutline.org'],
               ['%s %s' % (how, n) for n in NAMES for how in ('java', 'native')] +
-              ['java www.betway.com', 'java nordvpn.com', 'http https://betway.com/', 'http https://example.com/', 'page https://example.com/', 'inside https://example.org/',
-               'inside https://www.betway.com/', 'inside https://example.com/', 'page http://google.com/', 'page https://betway.com/a?b=c']),
+              ['java www.betway.com', 'java nordvpn.com', 'http https://betway.com/', 'http https://example.com/', 'page https://example.com/', 'inside ' + READ,
+               'inside ' + READ_TOO, 'page http://google.com/', 'page https://betway.com/a?b=c']),
     'asked': (['--block-sites', 'adults,fraud', '--safe-youtube'],
               ['%s %s' % (how, n) for n in ('example.com', MALWARE) for how in ('java', 'native')] +
               ['java ' + n for n in ('www.google.com', 'forcesafesearch.google.com', 'www.google.co.il', 'www.bing.com', 'strict.bing.com', 'www.youtube.com', 'restrictmoderate.youtube.com')] +
@@ -105,18 +109,18 @@ def run(name, engine, runtime, apk, framework, out, ui, screen, failures):
         for n in NAMES + [MALWARE]:
             found(n)
         need(answer('page https://example.org/') == 'title Example Domain' and answer('http https://example.org/') == 'status 200', 'example.org: %r, %r' % (answer('page https://example.org/'), answer('http https://example.org/')))
+        need(answer('inside ' + READ) == answer('inside ' + READ_TOO) == '"came"', 'requests of a page: %r, %r' % (answer('inside ' + READ), answer('inside ' + READ_TOO)))
         need(not lines, 'something was blocked without a choice: %r' % lines[:3])
         return record
     need(any(l.startswith('ANDRODOS_SITES blocked=1') for l in lines), 'the engine did not say that sites are blocked')
-    leaked = [n for n in ('betway', 'nordvpn', 'example.org', MALWARE) if any(n in l for l in stderr.splitlines() if 'ANDRODOS' in l)]
+    leaked = [n for n in ('betway', 'nordvpn', 'example.org', 'unpkg', MALWARE) if any(n in l for l in stderr.splitlines() if 'ANDRODOS' in l)]
     need(not leaked, 'names of refused sites in the log: %r' % leaked)
     if name == 'lists':
         for n, yes in [('example.com', True), ('binance.com', True), ('getoutline.org', True), ('example.org', False), ('betway.com', False)]:
             found(n, yes)
         for question, wanted in [('java www.betway.com', 'UnknownHostException'), ('java nordvpn.com', 'UnknownHostException'), ('http https://betway.com/', 'UnknownHostException'),
-                                 ('http https://example.com/', 'status 200'), ('page https://example.com/', 'title Example Domain'), ('inside https://example.org/', '"refused"'),
-                                 ('inside https://www.betway.com/', '"refused"'), ('inside https://example.com/', '"came"'), ('page http://google.com/', 'title This site is blocked'),
-                                 ('page https://betway.com/a?b=c', 'title This site is blocked')]:
+                                 ('http https://example.com/', 'status 200'), ('page https://example.com/', 'title Example Domain'), ('inside ' + READ, '"refused"'),
+                                 ('inside ' + READ_TOO, '"came"'), ('page http://google.com/', BLOCKED), ('page https://betway.com/a?b=c', BLOCKED)]:
             need(answer(question).startswith(wanted), '%s: %r' % (question, answer(question)))
         need(any('file=read' in l for l in lines) and kinds['own'] and kinds['gambling'] and kinds['around'], 'the lists were not read: %r' % lines[:5])
     if name == 'asked':
@@ -127,11 +131,11 @@ def run(name, engine, runtime, apk, framework, out, ui, screen, failures):
             need(answer('java ' + safe).startswith('found') and one & other, '%s is not answered as %s: %r, %r' % (own, safe, one, other))
         need(answer('http https://www.google.com/').startswith('status '), 'Google under its safe name: %r' % answer('http https://www.google.com/'))
         need(answer('page https://example.com/') == 'title Example Domain', 'a page that was asked about: %r' % answer('page https://example.com/'))
-        need(answer('page https://%s/' % MALWARE) == 'title This site is blocked', 'the page of a refused site: %r' % answer('page https://%s/' % MALWARE))
+        need(answer('page https://%s/' % MALWARE) == BLOCKED, 'the page of a refused site: %r' % answer('page https://%s/' % MALWARE))
         need(kinds['service'], 'the service refused nothing')
     if name == 'silent':
         need(answer('java example.com').startswith('UnknownHostException') and answer('java localhost').startswith('found'), 'without the service: %r, %r' % (answer('java example.com'), answer('java localhost')))
-        need(answer('page https://example.com/') == 'title The site could not be checked', 'without the service the page is %r' % answer('page https://example.com/'))
+        need(answer('page https://example.com/') == UNCHECKED, 'without the service the page is %r' % answer('page https://example.com/'))
         need(kinds['no-answer'], 'the log does not say that there was no answer')
     return record
 

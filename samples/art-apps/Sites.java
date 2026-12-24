@@ -57,6 +57,7 @@ final class Sites {
                     Arrays.sort(all);
                     return "found " + String.join(",", all);
                 case "native":
+                    System.loadLibrary("ndk");
                     String wrong = Ndk.lookup(what);
                     return wrong == null ? "found" : wrong;
                 case "http":
@@ -70,8 +71,8 @@ final class Sites {
                     }
                 case "page":
                     return page(activity, what, null);
-                case "inside":  // a request of a page's own program, of example.com
-                    return page(activity, "https://example.com/", "window.said='waits';fetch('" + what + "',{mode:'no-cors'}).then(function(r){said='came'},function(){said='refused'});");
+                case "inside":  // a request of a page's own program, of example.com, for something its site lets every page read: a refusal has no such leave
+                    return page(activity, "https://example.com/", "window.said='waits';fetch('" + what + "').then(function(r){said=r.ok?'came':'refused'},function(){said='refused'});");
                 default:
                     return "no such question";
             }
@@ -137,6 +138,6 @@ final class Sites {
 
     /** The page of a refusal stays in the window, for the picture. */
     private static boolean said(String title) {
-        return title != null && title.contains("blocked");
+        return title != null && (title.contains("\u05d7\u05e1\u05d5\u05dd") || title.contains("\u05dc\u05d1\u05d3\u05d5\u05e7"));  // "blocked", "to check"
     }
 }
