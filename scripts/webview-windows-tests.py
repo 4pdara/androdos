@@ -47,6 +47,7 @@ spec.loader.exec_module(tests)
 require, sha = tests.require, tests.sha
 
 APP_ID = 'com.androdos.webviewfixture'
+REDIRECTED = 'https://www.iana.org/help/example-domains'  # where https://www.iana.org/domains/example sends a browser
 MINIMUM = (156, 0, 0, 0)
 RUNTIME_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
 BOOTSTRAPPER = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
@@ -663,6 +664,7 @@ def webview_checks(record, number, runtime_version, failures):
         check(first(files, 'cookie_set') == 'true', 'CookieManager.setCookie %r' % first(files, 'cookie_set'))
     else:
         check(first(files, 'network') is None and 'Example Domain' in (files.get('title') or []), 'example.com with internetClient: %r %r' % (files.get('network'), files.get('title')))
+        check(first(files, 'redirect') == 'url=%s asked=[%s redirect=true]' % (REDIRECTED, REDIRECTED), 'a page that redirects: %r' % first(files, 'redirect'))
         check('androdos_cm=persist-1' in (first(files, 'cookie_read') or ''), 'cookie across runs: %r' % first(files, 'cookie_read'))
     check((first(files, 'back') or '').startswith('file:///android_asset/index.html can_forward=true'), 'back navigation (goBack, then canGoForward): %r' % first(files, 'back'))
     check(first(files, 'detached_ready') == '20 attached=false' and first(files, 'detached_result') == '42',

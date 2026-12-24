@@ -540,7 +540,9 @@ How it works:
   URLs, `reload`, `stopLoading`, `goBack`, `goForward`. When the app's client
   overrides `shouldOverrideUrlLoading`, a navigation the page starts (and a
   redirect) is stopped in WebView2's `NavigationStarting`, the app decides
-  on its thread, and the provider starts it again if the app lets it go; the
+  on its thread, and the provider starts it again if the app lets it go, but
+  only once WebView2 has reported the stopped one's end: asked for before that,
+  the load was lost and the page stayed empty (a page that redirects). The
   app's own loads and history navigations are never asked, as on Android.
 - **Callbacks:** `onPageStarted` (content loading), `onPageFinished`,
   `onReceivedError` (WebView2's error status mapped to `ERROR_*` codes and

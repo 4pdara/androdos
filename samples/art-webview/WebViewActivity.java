@@ -281,15 +281,44 @@ public final class WebViewActivity extends Activity {
                     main.postDelayed(new Runnable() {
                         @Override public void run() {
                             record("own_link", "overridden=" + overridden);
-                            decoder.setWebViewClient(new WebViewClient());
-                            detachedDone = true;
-                            if (finishWaiting) {
-                                finishRun();
-                            }
+                            redirected();
                         }
                     }, 1500);
                 }
             });
+        }
+
+        /** An address that sends the browser on to another one: the app is asked about that one only, and lets it go on. */
+        private void redirected() {
+            overridden.clear();
+            final Runnable end = new Runnable() {
+                private boolean done;
+
+                @Override public void run() {
+                    if (done) {
+                        return;
+                    }
+                    done = true;
+                    record("redirect", "url=" + decoder.getUrl() + " asked=" + overridden);
+                    decoder.setWebViewClient(new WebViewClient());
+                    detachedDone = true;
+                    if (finishWaiting) {
+                        finishRun();
+                    }
+                }
+            };
+            decoder.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    overridden.add(request.getUrl() + " redirect=" + request.isRedirect());
+                    return false;
+                }
+
+                @Override public void onPageFinished(WebView view, String url) {
+                    main.post(end);
+                }
+            });
+            decoder.loadUrl("https://www.iana.org/domains/example");
+            main.postDelayed(end, 25000);
         }
 
         @JavascriptInterface public void closedPage(String value) {
