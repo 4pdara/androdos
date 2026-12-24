@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "purpose": "Chromium itself, Google's open-source browser, for the browsers made from it (art/framework/BROWSERS.md): smoke-tested on request by the matrix's scripts (art-dex-windows, diagnose_only browsers): a report, not a gate. Fetched in CI only, never committed or shipped.",
+  "provenance": {
+    "index": "https://commondatastorage.googleapis.com/chromium-browser-snapshots/index.html",
+    "method": "The Chromium project's own snapshot 1782009 for Android on x86-64, over HTTPS on 24 December 2026; its APKs are signed with the project's public debug key."
+  },
+  "smoke": {
+    "window_seconds": 240,
+    "first_frame_ms": 120000,
+    "click": "middle of the window",
+    "key": "VK_DOWN",
+    "close": "WM_CLOSE",
+    "internet": true
+  },
+  "regression": [],
+  "apps": [
+    {
+      "id": "org.chromium.chrome",
+      "name": "Chromium",
+      "area": "a browser with processes of its own",
+      "version_name": "162.0.8237.0",
+      "version_code": 823700079,
+      "file": "org.chromium.chrome_823700079.apk",
+      "urls": [
+        "https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/1782009/chrome-android-desktop.zip"
+      ],
+      "archive": {
+        "member": "chrome-android-desktop/apks/ChromePublic.apk",
+        "bytes": 519445753,
+        "sha256": "cccf66c98d3a19ffadf050e4cbf197d43c6a1145bbed3318d4a8db0bb44ed586"
+      },
+      "bytes": 431127706,
+      "sha256": "a922cd0426fb99ba2b07243628d3d9cb291cb00d4dcab0e8c4a12cb8b794d8b0",
+      "signer_sha256": [
+        "32a2fc74d731105859e5a85df16d95f102d85b22099b8064c5d8915c61dad1e0"
+      ],
+      "composed": true,
+      "internet": true,
+      "steps": [
+        {
+          "name": "home",
+          "key": 40,
+          "wait": 30
+        },
+        {
+          "name": "later",
+          "key": 40,
+          "wait": 30
+        }
+      ],
+      "settle_seconds": 60,
+      "min_sdk": 29,
+      "target_sdk": 37,
+      "abis": [
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": []
+    }
+  ]
+}

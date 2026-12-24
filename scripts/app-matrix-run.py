@@ -29,7 +29,7 @@ The APKs are fetched here from f-droid.org (archive, mirror) and accepted only
 with the SHA-256 the Linux job verified with apksigner (--verified); they are
 deleted after their runs and never uploaded.
 """
-import argparse, hashlib, importlib.util, json, os, platform, re, shutil, struct, sys, time, urllib.error, urllib.request, zlib
+import argparse, hashlib, importlib.util, json, os, platform, re, shutil, struct, sys, time, urllib.error, urllib.request, zipfile, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,6 +130,23 @@ def copy_with_deadline(response, out, deadline):
             window_start, window_bytes = now, 0
 
 
+def unpack(app, target):
+    """An APK that comes inside a larger pinned ZIP (Chromium's own builds): the ZIP is checked, then the APK takes its place."""
+    archive = app.get('archive')
+    if not archive:
+        return
+    whole = target.with_suffix('.zip')
+    os.replace(target, whole)
+    try:
+        if whole.stat().st_size == archive['bytes'] and sha(whole) == archive['sha256']:
+            with zipfile.ZipFile(whole) as z, z.open(archive['member']) as source, open(target, 'wb') as out:
+                shutil.copyfileobj(source, out, 1 << 20)
+        else:
+            target.write_bytes(b'')
+    finally:
+        whole.unlink()
+
+
 def fetch(app, target):
     """The pinned APK from its URLs; HTTP 429/503 are retried with a pause."""
     errors = []
@@ -139,6 +156,7 @@ def fetch(app, target):
                 request = urllib.request.Request(url, headers={'User-Agent': 'androdos-ci'})
                 with urllib.request.urlopen(request, timeout=60) as response, open(target, 'wb') as out:
                     copy_with_deadline(response, out, LAST_DEADLINE if url == app['urls'][-1] else DEADLINE)
+                unpack(app, target)
                 if target.stat().st_size == app['bytes'] and sha(target) == app['sha256']:
                     return url, errors
                 errors.append('pinned size or SHA-256 mismatch from ' + url)

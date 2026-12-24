@@ -43,6 +43,10 @@
 - **Metrolist on the owner's PC** (24 December): no picture from the web is shown (artists, albums, player) while music plays; the owner has **no** internet filter.
   Clips look like 360p; its "automatic" quality is at most 720p and follows the speed it measures (from 2 Mbit/s 720p, below that 480p); "לא ניתן לנגן את הקליפ" is its
   own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
+- **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
+  its own switches file. Test: `diagnose_only=browsers` + `app_reported`, Chromium's own x86-64 build. Needs a build with this code (not 51568594879).
+- **microG's sign-in page did not open** in diagnose 51577960563 on both hosts: "just a moment", the WebView stays at about:blank, no error in the log. The bridge now logs
+  the loading (`ANDRODOS_WEBVIEW_BRIDGE page ...`); run 51579470956 is to say where it stops.
 - **Reports read:** #32 Metrolist: the crash is of an older engine (the stack of 984 KB), the app shows its own crash screen once more at the next start. #37 Block Blast:
   `libnesec.so` (NetEase's protection) ends the process itself with 255; an app's own protection is not bypassed. #38 YouTube "EXTENDED" (a changed
   YouTube): wants Google services, `Failed to fetch kids onboarding status, finishing the App`; to be tried again with the shared microG. #39 AstroWings4 (arm64, Unity):

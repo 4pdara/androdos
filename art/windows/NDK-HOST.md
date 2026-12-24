@@ -1676,8 +1676,11 @@ of the app's reservation (`take_place`, app_native.cpp); `..._HINT` goes elsewhe
 not fit. RELRO sharing between processes has no effect, and a library is still opened by name, not by
 `library_fd` (logged). Fixture: `samples/native/reserved_address.h`, x86-64 and arm64. Not run on Windows yet.
 
-**Chrome itself needs more:** it runs pages and graphics in processes of their own (isolated services). Every
-component of an app runs in one process here (ACTIVITY-HOST.md), so it is not expected to show pages yet.
+**Seals.** `memfd_create` with `MFD_ALLOW_SEALING`, `F_ADD_SEALS` and `F_GET_SEALS` work, and `ASharedMemory`'s files have a sealed size,
+as on newer Android (Chromium's shared memory reads them; without them it ended itself, report #35). Not as on Linux: `F_SEAL_WRITE` does not
+refuse while a writable mapping is there. Check `ndk_seals` (`samples/native/seals.h`), which passes on Linux. Not run on Windows yet.
+
+Chrome's processes: [BROWSERS.md](../framework/BROWSERS.md).
 
 ## As on a device: beta 11 (23 December 2026)
 

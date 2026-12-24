@@ -331,6 +331,7 @@ public final class HostActivityLauncher {
                     }
                 }
             }
+            HostBrowserProcess.prepare(parsed);
             // The installer's part (A4, art/windows/NDK-HOST.md): the APK's
             // native libraries for this machine's ABI go to nativeLibraryDir.
             // PackageManager's record of the ABI it chose: null for an app without native code.

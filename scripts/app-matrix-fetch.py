@@ -13,7 +13,7 @@ only), verified against WhatsApp's pinned signing lineage, and analysed
 statically (manifest, Google services, native ABIs, integrity and root
 checks): CI comparison only, like Google's prebuilts. Nothing else is fetched.
 """
-import argparse, hashlib, json, os, re, subprocess, sys, time, urllib.error, urllib.request, zipfile
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,10 +86,29 @@ def download(url, target, attempts=4, deadline=DEADLINE):
     return last
 
 
+def unpack(app, target):
+    """An APK that comes inside a larger pinned ZIP (Chromium's own builds): the ZIP is checked, then the APK takes its place."""
+    archive = app.get('archive')
+    if not archive:
+        return
+    whole = target.with_suffix('.zip')
+    os.replace(target, whole)
+    try:
+        if whole.stat().st_size == archive['bytes'] and sha(whole) == archive['sha256']:
+            with zipfile.ZipFile(whole) as z, z.open(archive['member']) as source, open(target, 'wb') as out:
+                shutil.copyfileobj(source, out, 1 << 20)
+        else:
+            target.write_bytes(b'')
+    finally:
+        whole.unlink()
+
+
 def fetch(app, target):
     errors = []
     for index, url in enumerate(app['urls']):
         error = download(url, target, deadline=LAST_DEADLINE if index == len(app['urls']) - 1 else DEADLINE)
+        if error is None:
+            unpack(app, target)
         if error is None and target.stat().st_size == app['bytes'] and sha(target) == app['sha256']:
             return url, errors
         errors.append(error or 'pinned size or SHA-256 mismatch from ' + url)
