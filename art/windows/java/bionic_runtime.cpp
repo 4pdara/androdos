@@ -421,6 +421,14 @@ template<class F> bool each_run(uintptr_t start,uintptr_t end,F f) {
     }
     return true;
 }
+// Whether the app could write there itself. The kernel answers EFAULT where it could not, and Chromium
+// asks just that of memory it has locked (getrlimit into a read-only page, base/memory/protected_memory_posix.cc).
+// For calls that are made seldom: each look is a call to Windows.
+bool app_writes(const void* address,size_t size) {
+    const auto start=reinterpret_cast<uintptr_t>(address);
+    return start && start+size>start && each_run(start,start+size,[](uintptr_t,size_t,const MEMORY_BASIC_INFORMATION& mbi){
+        return mbi.State==MEM_COMMIT && (mbi.Protect&(PAGE_READWRITE|PAGE_WRITECOPY|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY));});
+}
 // Fresh zero pages with `prot` over [start, start+size) inside one of our reservations.
 bool fresh_pages(uintptr_t start,size_t size,int prot) {
     return each_run(start,start+size,[&](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
@@ -3418,6 +3426,7 @@ int64_t do_prlimit(int64_t pid,int64_t resource,const LinuxRlimit* set,LinuxRlim
     else if(resource==8)value={64u<<10,64u<<10};  // RLIMIT_MEMLOCK
     else if(resource==6)value={16384,16384};    // RLIMIT_NPROC
     else if(resource==14)value={0,0};           // RLIMIT_RTPRIO
+    if(old && !app_writes(old,sizeof *old))return -kEFAULT;
     if(old)*old=value;
     if(set)return unsupported_option(302,"setting resource",resource,-kEPERM);
     return 0;
@@ -3849,7 +3858,7 @@ int64_t dispatch(SyscallFrame* f) {
         sleep_app(ns,(a2&1)?nullptr:ptr<LinuxTimespec>(a4));return 0;
     }
     case 98: {  // getrusage
-        if(!a2)return -kEFAULT;
+        if(!app_writes(ptr<void>(a2),sizeof(LinuxRusage)))return -kEFAULT;
         LinuxRusage* u=ptr<LinuxRusage>(a2);std::memset(u,0,sizeof *u);
         FILETIME c,e,k,us;const BOOL ok=a1==1?GetThreadTimes(GetCurrentThread(),&c,&e,&k,&us):GetProcessTimes(GetCurrentProcess(),&c,&e,&k,&us);
         if(ok){auto tv=[](const FILETIME& t){const uint64_t v=(static_cast<uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime;return LinuxTimeval{static_cast<int64_t>(v/10000000),static_cast<int64_t>((v%10000000)/10)};};
@@ -3866,13 +3875,13 @@ int64_t dispatch(SyscallFrame* f) {
     case 105:case 106:case 113:case 114:case 116:case 117:case 119:case 109:case 112:case 122:case 123:
         return unsupported_option(nr,"changing the process's identity, value",a1,-kEPERM);
     case 63: {  // uname
-        if(!a1)return -kEFAULT;
+        if(!app_writes(ptr<void>(a1),sizeof(LinuxUtsname)))return -kEFAULT;
         auto* u=ptr<LinuxUtsname>(a1);std::memset(u,0,sizeof *u);
         std::strcpy(u->sysname,"Linux");std::strcpy(u->nodename,"localhost");std::strcpy(u->release,"6.6.0-androdos");
         std::strcpy(u->version,"#1 SMP PREEMPT");std::strcpy(u->machine,"x86_64");std::strcpy(u->domainname,"(none)");return 0;
     }
     case 99: {  // sysinfo
-        if(!a1)return -kEFAULT;
+        if(!app_writes(ptr<void>(a1),sizeof(LinuxSysinfo)))return -kEFAULT;
         auto* s=ptr<LinuxSysinfo>(a1);std::memset(s,0,sizeof *s);
         MEMORYSTATUSEX m{};m.dwLength=sizeof m;GlobalMemoryStatusEx(&m);
         s->uptime=static_cast<int64_t>(GetTickCount64()/1000);s->totalram=m.ullTotalPhys;s->freeram=m.ullAvailPhys;
