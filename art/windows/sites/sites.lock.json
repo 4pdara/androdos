@@ -1,0 +1,139 @@
+{
+  "fetched": "2026-12-24",
+  "sha256": "8739296c8cceec3ee91bcbcebf4d4be6ba41a80cb854faa99e64c4acb73d73b6",
+  "bytes": 673192,
+  "names": {
+    "adults": 0,
+    "gambling": 76233,
+    "dating": 1482,
+    "violence": 104,
+    "drugs": 21,
+    "fraud": 0,
+    "sects": 0,
+    "crypto": 1287,
+    "around": 5016
+  },
+  "left_out_public_suffixes": [
+    "eth.link",
+    "vpnplus.to"
+  ],
+  "sources": [
+    {
+      "kind": "gambling",
+      "name": "ShadowWhisperer Gambling",
+      "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Gambling",
+      "license": "Unlicense",
+      "license_url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/LICENSE",
+      "sha256": "1b13c93900b1869ac3e2539785b425417e069ca5a8e7e0649fe2bd96a94dc144",
+      "names": 9711
+    },
+    {
+      "kind": "gambling",
+      "name": "StevenBlack gambling",
+      "url": "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling-only/hosts",
+      "license": "MIT",
+      "license_url": "https://raw.githubusercontent.com/StevenBlack/hosts/master/license.txt",
+      "sha256": "c3f668b6ee92e9bf227a3540e75b8ceee19e86afe279dcd9e6be32eb25831a3c",
+      "names": 5195
+    },
+    {
+      "kind": "gambling",
+      "name": "Sinfonietta gambling",
+      "url": "https://raw.githubusercontent.com/Sinfonietta/hostfiles/master/gambling-hosts",
+      "license": "MIT",
+      "license_url": "https://raw.githubusercontent.com/Sinfonietta/hostfiles/master/LICENSE",
+      "sha256": "55748e7fe622eb7552191f8d50e16b8a96d5a6c54b987f8696de369ecd9c3af0",
+      "names": 1566
+    },
+    {
+      "kind": "gambling",
+      "name": "hostsVN gambling",
+      "url": "https://raw.githubusercontent.com/bigdargon/hostsVN/master/extensions/gambling/hosts",
+      "license": "MIT",
+      "license_url": "https://raw.githubusercontent.com/bigdargon/hostsVN/master/LICENSE",
+      "sha256": "67360a1deb6d1aa636ee23976f106b785a4b41bc37091ef116f4319e231eb7ec",
+      "names": 65111
+    },
+    {
+      "kind": "gambling",
+      "name": "alexsannikov gambling",
+      "url": "https://raw.githubusercontent.com/alexsannikov/adguardhome-filters/master/gambling.txt",
+      "license": "MIT",
+      "license_url": "https://raw.githubusercontent.com/alexsannikov/adguardhome-filters/master/LICENSE",
+      "sha256": "a83032319b6dcfa3d68e3b4bc638b94d59f59d759859132cd66999b48dbd3675",
+      "names": 4367
+    },
+    {
+      "kind": "gambling",
+      "name": "ACMA blocked gambling websites",
+      "url": "https://raw.githubusercontent.com/elliotwutingfeng/ACMA-blocked-gambling-websites/main/urls-pihole.txt",
+      "license": "BSD-3-Clause",
+      "license_url": "https://raw.githubusercontent.com/elliotwutingfeng/ACMA-blocked-gambling-websites/main/LICENSE",
+      "sha256": "8a906f885b26fba18db5f6eb0a7f74c095e4f8183b7885bb4186438d8ea161de",
+      "names": 1853
+    },
+    {
+      "kind": "dating",
+      "name": "ShadowWhisperer Dating",
+      "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Dating",
+      "license": "Unlicense",
+      "license_url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/LICENSE",
+      "sha256": "88719e18d0779a209a3dfaa82951d13bcd2fb282676bf58f4d92145abacfa12f",
+      "names": 1466
+    },
+    {
+      "kind": "violence",
+      "name": "ShadowWhisperer Shock",
+      "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Shock",
+      "license": "Unlicense",
+      "license_url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/LICENSE",
+      "sha256": "98bcd274c5b6370138bc55c76b6489df6c0393d64f3a5d071339c3ce39dbd9af",
+      "names": 99
+    },
+    {
+      "kind": "crypto",
+      "name": "ShadowWhisperer Cryptocurrency",
+      "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Cryptocurrency",
+      "license": "Unlicense",
+      "license_url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/LICENSE",
+      "sha256": "cbe08d47a3fb3d077c3663fbc3fe53641d1ec660f7ed161c22fdb105f5d20eec",
+      "names": 1286
+    },
+    {
+      "kind": "around",
+      "name": "jpgpi250 DoH",
+      "url": "https://raw.githubusercontent.com/jpgpi250/piholemanual/refs/heads/master/DOH/DOHadb.txt",
+      "license": "CC0-1.0",
+      "license_url": null,
+      "sha256": "ba4024618770c0088b18fd8581e0be4900cf4350e069a50f6a39233e5742b362",
+      "names": 4193
+    },
+    {
+      "kind": "around",
+      "name": "ShadowWhisperer DNS",
+      "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/DNS",
+      "license": "Unlicense",
+      "license_url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/LICENSE",
+      "sha256": "6405ce49f9cef5a827b13f888a63e955c100945a8e05ff5c13b50a7813403e4a",
+      "names": 147
+    },
+    {
+      "kind": "around",
+      "name": "ShadowWhisperer Tunnels",
+      "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/Lists/Tunnels",
+      "license": "Unlicense",
+      "license_url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/master/LICENSE",
+      "sha256": "95bfe404c9afa365b7340772985ec11171b7b1747820986c0ed5c61ecd10a0ef",
+      "names": 1030
+    },
+    {
+      "kind": "around",
+      "name": "reflect4 proxies",
+      "url": "https://raw.githubusercontent.com/clsfo/reflect4-blocklist/refs/heads/main/reflect4_domains.txt",
+      "license": "CC0-1.0",
+      "license_url": null,
+      "sha256": "9d9de4a96484d4b11997cd863d60b0938d888ad816ea6a481bfe3031c8b3976d",
+      "names": 251
+    }
+  ]
+}
