@@ -21,6 +21,9 @@
     one for the display; `source_patches` in `angle-inputs.lock.json` give it a lock and apply it again when another context drew last. The new check
     `contexts_on_threads` failed with the old library on Windows (run 51478025276); run 51478152929 checks the repaired one.
   None of the reported apps themselves was run; the owner tries them.
+  **Running for it since 24 December 01:08 UTC:** full gate 51479570002 at 7d29855 (nothing but documents and a check of the program came after it);
+  the program: 51478699009 failed only in the check of an app's menu (it expected a hidden entry), run again as 51479758464 at bf444c4.
+- **The session after this one** starts from [NEXT-SESSION.md](NEXT-SESSION.md); the steps of a release are in [RELEASE-STEPS.md](RELEASE-STEPS.md).
 - **microG in its own process:** account chooser and the sign-in screen's WebView (11a291a, 6a2fafb), not run on Windows yet.
 - The owner decided on 24 December: apps are not made to look installed as programs of Windows. They open from AndroDos.
 

@@ -48,7 +48,7 @@ New reports come before all of these when they break an app that people use.
 
 ## Waiting for the owner
 
-- Send the letter to Google (docs/GOOGLE-SERVICES.md) and the one to APKPure. Show the rest of APKMirror's signed permission; its switch stays off until then.
-- The manual accessibility pass (docs/legal/LAUNCH-CHECKLIST.md).
+- Send the letter to Google and the one to APKPure (the owner has both texts; what happens with the answer is in docs/GOOGLE-SERVICES.md). Show the rest of APKMirror's signed permission; its switch stays off until then.
+- The manual accessibility pass (docs/ui/ACCESSIBILITY-MANUAL-PASS.he.md).
 - Try on their PC what each beta says was fixed (the list is in the handoff).
 - Before the repository becomes private: GitHub Pro (the signing environment needs it), a spending limit, a public place for downloads.
