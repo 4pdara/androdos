@@ -4,7 +4,8 @@
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
 - **Beta 14 is the branch's head from here** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its gate 51488938201
-  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, for gate **51504476884** (93b66d5, running) to prove; when it passes: main, the Setup
+  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, being checked in 51504476884 (93b66d5; its window modes will
+  fail for want of ANGLE in that check, corrected in 8247beb). The gate for the release is the one started after it at the branch's head; when it passes: main, the Setup
   with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md):
   - `HostSoundPicker` crashed as it opened: `RingtoneManager.getCursor()` asks again at every call and starts before the first row. One cursor now.
   - Android's account chooser (new in beta 14, first run on Windows) was a dialog without a screen under it: drawn 48 pixels off, over the window's edge, and
@@ -18,7 +19,9 @@
   The desktop scaled the presenter's swap chain, and the compositor a surface's old frame, with different factors for width and height; and
   `ANativeWindow_fromSurface` gave a new window for the same Surface, so engines rebuilt their EGL surface. Now a picture of another size is fitted with one
   factor, black beside it, and held until the app has drawn (1 second at most): WINDOW-HOST.md "A window's new size". Runs `resize` and `resize-gpu` in
-  `window-mode-windows-tests.py`, first in gate 51493873985 (6b1c058). Left: a game that takes long is seen in its old size at the side for a moment, and the
+  `window-mode-windows-tests.py`, passed on both hosts in
+  51509977308 (only this check, with the build of 51504476884): every picture kept its proportions, the new one after about 0.6 s, which is how late the
+  fixture is on purpose. Gate 51493873985 had run them without ANGLE. Left: a game that takes long is seen in its old size at the side for a moment, and the
   desktop may stretch for a refresh or two before our first present.
 - **Report #31** (24 December 2026, Hopon, beta 12): the crash (`Bad file descriptor` in `NativeSharedCounter.nativeTruncateFile`) is the DataStore fault of
   report #23, corrected for beta 14. The app itself will still not open: its copy protection (com.pairip) asks Google Play for a licence, finds none and
