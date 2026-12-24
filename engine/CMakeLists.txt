@@ -115,7 +115,8 @@ if(WIN32)
   target_compile_definitions(AndroDos.Engine PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
   target_compile_options(AndroDos.Engine PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/WX> $<$<COMPILE_LANGUAGE:CXX>:/permissive-> $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
   # An app's main thread is this program's first thread, and on Android it has 8 MB of stack (Windows gives 1 MB): the
-  # nested screens of Waze need more than 1 MB. Only address space is taken; pages come as they are used.
+  # nested screens of Waze need more than 1 MB. The other threads reserve as much, but only what each
+  # was made with is committed (art/windows/vm/thread_stack.h).
   target_link_options(AndroDos.Engine PRIVATE /STACK:8388608)
   # The PC's location: C++/WinRT from the Windows SDK (Windows.Devices.Geolocation).
   target_sources(AndroDos.Engine PRIVATE src/location.cpp)

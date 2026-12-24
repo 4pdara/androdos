@@ -49,6 +49,7 @@
 #include "replace_file.hpp"
 #include "system_properties.hpp"
 #include "unix_sockets.h"
+#include "../vm/thread_stack.h"
 
 #define SYSV __attribute__((sysv_abi))
 
@@ -3987,10 +3988,11 @@ bool glue_started(){return g_attach!=nullptr;}
 // page moves rsp past a Windows thread's guard page into reserved memory, where not even the
 // exception dispatcher can run (the process ends). A thread that runs ELF code therefore gets its
 // stack committed down to 64 KiB above its reserved bottom (kept reserved, with a guard page
-// above it, so an overflow still faults), as a Linux thread's stack mapping is all usable.
+// above it, so an overflow still faults), as a Linux thread's stack mapping is all usable. Its stack is
+// what it was made with (thread_stack.h), not the reservation.
 void commit_thread_stack() {
     auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
-    ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
+    const auto [low,high]=androdos_stack::current();
     const uintptr_t limit=reinterpret_cast<uintptr_t>(tib->StackLimit),bottom=low+16*kPage;
     if(limit<=bottom+kPage || limit>high)return;
     each_run(bottom,limit,[](uintptr_t at,size_t n,const MEMORY_BASIC_INFORMATION& mbi){
@@ -4010,7 +4012,7 @@ void ensure_thread() {
         return;
     }
     commit_thread_stack();
-    ULONG_PTR low=0,high=0;GetCurrentThreadStackLimits(&low,&high);
+    const auto [low,high]=androdos_stack::current();
     g_attach(low,high);
     init_thread_tls_slot();
 }

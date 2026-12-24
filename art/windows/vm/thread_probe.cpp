@@ -70,6 +70,29 @@ __attribute__((noinline)) void grow_stack(const art::windows::StackBounds& befor
     check(memory[bytes - 4096] == 73, "grown stack memory retained");
 }
 
+// What ART does with a thread it starts or attaches: all it is told of becomes committed.
+void* art_worker(void* argument) {
+    const size_t wanted = *static_cast<const size_t*>(argument);
+    const auto before = inspect_stack();
+    const size_t told = before.end - before.art_begin;
+    check(told < wanted && told + 256 * 1024 > wanted, "a thread's stack for ART is the size it was made with");
+    check(before.end - before.reserved_begin >= 8 * 1024 * 1024, "a thread reserves the program's size");
+    constexpr size_t protect = 16 * 1024;
+    check(art::windows::CommitStackForImplicitChecks(before.art_begin, protect) == 0, "commit a thread's stack");
+    size_t committed = 0;
+    for (uintptr_t at = before.reserved_begin; at < before.end;) {
+        MEMORY_BASIC_INFORMATION region{};
+        check(VirtualQuery(reinterpret_cast<void*>(at), &region, sizeof(region)) != 0, "walk a thread's stack");
+        if (region.State == MEM_COMMIT) committed += region.RegionSize;
+        at = reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize;
+    }
+    check(committed <= wanted, "a thread commits no more than it was made with");
+    art::windows::StackBounds after{};
+    check(art::windows::CurrentStackBounds(&after) == 0 && after.art_begin == before.art_begin, "the size stays after the commit");
+    check(art::windows::SetStackRegionAccess(before.art_begin, protect, true) == 0, "open the protected region");
+    return nullptr;
+}
+
 void* worker(void*) {
     const auto before = inspect_stack();
     grow_stack(before);
@@ -257,6 +280,18 @@ int main() {
         // stack size sets initial commitment and would hide demand growth.
         check(pthread_create(&thread, nullptr, worker, nullptr) == 0, "create worker");
         check(pthread_join(thread, nullptr) == 0, "join worker");
+    }
+    check(main_stack.end - main_stack.art_begin > 7 * 1024 * 1024, "the main thread has all of the program's stack");
+    for (const size_t megabytes : {size_t{0}, size_t{1}, size_t{2}, size_t{3}}) {
+        // 0: no size asked for. The others ask for 64 KB less, as ART's sizes are no whole megabytes either.
+        const size_t wanted = std::max<size_t>(megabytes, 1) * 1024 * 1024;
+        pthread_attr_t attributes;
+        check(pthread_attr_init(&attributes) == 0 &&
+              (megabytes == 0 || pthread_attr_setstacksize(&attributes, wanted - 64 * 1024) == 0), "stack size attribute");
+        pthread_t thread;
+        check(pthread_create(&thread, &attributes, art_worker, const_cast<size_t*>(&wanted)) == 0 && pthread_join(thread, nullptr) == 0,
+              "run a thread as ART does");
+        check(pthread_attr_destroy(&attributes) == 0, "destroy attributes");
     }
     const auto after = inspect_stack();
     check(after.reserved_begin == main_stack.reserved_begin && after.end == main_stack.end,

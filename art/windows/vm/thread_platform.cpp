@@ -1,4 +1,5 @@
 #include "thread_platform.h"
+#include "thread_stack.h"
 #include <windows.h>
 #include <tlhelp32.h>
 #include <algorithm>
@@ -140,6 +141,9 @@ unsigned long CurrentStackBounds(StackBounds* bounds) noexcept {
         cursor += region.RegionSize;
     }
     if (result.committed_begin > current || committed_limit > current) return ERROR_INVALID_DATA;
+    // ART commits all it is told of, so a thread that reserves more than it was made with is told of its own size.
+    const auto own = androdos_stack::current().low;
+    if (own > allocation && own + page + guaranteed < current) result.art_begin = own + page + guaranteed;
     *bounds = result;
     return ERROR_SUCCESS;
 }
