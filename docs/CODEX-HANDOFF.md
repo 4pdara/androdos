@@ -7,12 +7,11 @@ manager, single Setup, update and store 51533638274 at d49c874. Identity in pict
 Setup and of AndroDos.exe, 0.2.0-beta.14 / 0.2.0.14, publisher AndroDos, (c) line, Start menu link, removal entries.
 Not checked: the apps of the reports themselves (Leumi, Moovit, Otzaria, Candy Crush); the owner tries them on their PC.
 
-## Where it stands (24 December 2026, 04:00 Israel)
+## Where it stands (24 December 2026, 09:40 Israel)
 
-- **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
-- **Beta 14's content is commit f22636a** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its full gate **51511075723
-  passed** on both hosts, main has it (e95ff74), and the Setup with 40 minutes of stability runs: 51525946984. Next: steps 7 to 15 of docs/RELEASE-STEPS.md.
-  What follows on the branch is for the next beta. The gate before, 51488938201 (f2889d2), had failed in the `windows` jobs; these
+- **Beta 14 is published** (publishing run 51536536330, tag on 301cce2) and offered inside the program (checked from outside). Its content is f22636a.
+  Nothing runs. The work goes on in a new conversation: docs/NEXT-SESSION.md.
+- What follows on the branch is for the next beta. The gate before, 51488938201 (f2889d2), had failed in the `windows` jobs; these
   corrections passed on both hosts in 51504476884 (93b66d5: everything in it passed but the window modes, whose check lacked ANGLE, corrected in 8247beb):
   - `HostSoundPicker` crashed as it opened: `RingtoneManager.getCursor()` asks again at every call and starts before the first row. One cursor now.
   - Android's account chooser (new in beta 14, first run on Windows) was a dialog without a screen under it: drawn 48 pixels off, over the window's edge, and

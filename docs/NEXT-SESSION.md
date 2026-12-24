@@ -3,6 +3,9 @@
 Read `AGENTS.md`, this page and the first section of [CODEX-HANDOFF.md](CODEX-HANDOFF.md) before anything else. The steps of a release are in
 [RELEASE-STEPS.md](RELEASE-STEPS.md). What is written here are the owner's decisions of December 2026 and the work that is left, in the order they agreed to.
 
+**Where to start from:** the branch `claude/peaceful-meitner-wgr9xz` holds main's beta 14 and, after it, what is written for the next beta (the account
+chooser's page). A new conversation with a branch of its own begins with `git fetch origin claude/peaceful-meitner-wgr9xz` and a merge of it.
+
 ## Working with the owner
 
 - Always in Hebrew, short and simple, the result first. They build with AI tools and do not write code.
