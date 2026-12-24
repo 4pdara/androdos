@@ -5,6 +5,18 @@
 - **Beta 12:** full gate 51431738767 green on both hosts (Bluetooth, classic too, against the simulated device); merged to main (dde5bc9). Setup with 40
   minutes of stability: run 51460534238. **Next:** `pin_windows` values into windows.yml on main, windows.yml on main, identity in pictures, pins in
   release-alpha.yml, docs-only commit, publish, then see that the job `offer` signed and opened the update (its first real run).
+- **What people who run Android apps on a PC ask for most** (public user reports, read 24 December; compared with our code, no app of the list was run):
+  1. Filtered internet: apps must trust Windows' certificates and use Windows' proxy (task after microG; the owner is asked whether to do it first). A store that the
+     filter blocks must say so and not look broken.
+  2. Paying in a cheque with a bank app: a camera that reads the cheque, a picture file as the camera's source, and for some banks a level (we have no
+     sensors: `SystemSensorManager` lists none). A laptop's real accelerometer through Windows' sensor API is the truthful source.
+  3. Pairing smart-home devices (air conditioners, vacuums): the list of Wi-Fi networks and a change to the device's own network.
+     Ours: `HostWifiManager.startScan` answers false, a request for a certain network is not acted on.
+  4. An APK that is only the base of a split app opens and closes at once. Ours: `HostPackageInstaller` refuses this for sets only; a single APK runs
+     (SPLIT-APK.md, Limits). The program should say that parts are missing, before installing. Small.
+  5. An app's saved data can be read by any other Windows program of the same user. Another product moved its data to a protected folder in an
+     upgrade and users' apps disappeared: never move data without a migration that is tested from the previous version.
+  6. Copies of bank apps that were signed again by someone else are in circulation: say who signed, and warn on an app whose known signer differs.
 - **Beta 13:** full gate 51460369613 (e8ec5d3) failed on both hosts, so did 51451559059 (13b3a72) before it. What was found and changed:
   - `Framework-threads-quit`: since the quick end (6f85328) the framework's own preferences thread, which stays 10 s for the next file, was
     counted as left. `HostActivityLauncher.restPreferences` lets it end at once.
