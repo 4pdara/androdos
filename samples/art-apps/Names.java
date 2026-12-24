@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+package com.androdos.appsfixture;
+
+import android.app.Activity;
+import android.net.DnsResolver;
+import android.os.CancellationSignal;
+import android.os.Looper;
+import android.os.MessageQueue;
+import android.system.Os;
+import android.system.OsConstants;
+import android.view.Gravity;
+import android.widget.TextView;
+
+import java.io.FileDescriptor;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * What an app that looks names up by android.net.DnsResolver needs (Waze and
+ * OkHttp do): the main thread's MessageQueue watches descriptors
+ * (art/windows/java/framework_queue.cpp), and the resolver answers
+ * (art/framework/windows/connectivity/connectivity_host.cpp). Each step writes
+ * a line of its own to the report: "ok", or what was wrong. Driven by
+ * scripts/apps-windows-tests.py (names_run).
+ */
+final class Names {
+    private static final String NAME = "example.com";
+    private static final int TYPE_HTTPS = 65;
+
+    private Names() {}
+
+    /** What the listeners of one descriptor were told, on the main thread. */
+    private static final class Heard implements MessageQueue.OnFileDescriptorEventListener {
+        final StringBuilder events = new StringBuilder();
+        private final int[] answers;
+        private int told;
+
+        /** The events to go on listening to, after each call; the last one stays. */
+        Heard(int... answers) {
+            this.answers = answers;
+        }
+
+        @Override
+        public synchronized int onFileDescriptorEvents(FileDescriptor fd, int events) {
+            this.events.append(events);
+            notifyAll();
+            return answers[Math.min(told++, answers.length - 1)];
+        }
+
+        synchronized String after(int calls) throws InterruptedException {
+            final long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (told < calls && System.nanoTime() < end) {
+                wait(100);
+            }
+            wait(200);  // one call too many would have come
+            return events.toString();
+        }
+    }
+
+    private static final Executor AT_ONCE = new Executor() {
+        @Override
+        public void execute(Runnable work) {
+            work.run();
+        }
+    };
+
+    /** The answer to one query. */
+    private static final class Answer<T> implements DnsResolver.Callback<T> {
+        private final CountDownLatch come = new CountDownLatch(1);
+        volatile T value;
+        volatile int rcode = -1;
+        volatile String error;
+
+        @Override
+        public void onAnswer(T answer, int rcode) {
+            value = answer;
+            this.rcode = rcode;
+            come.countDown();
+        }
+
+        @Override
+        public void onError(DnsResolver.DnsException e) {
+            error = e + " " + e.getCause();
+            come.countDown();
+        }
+
+        boolean waited(int seconds) throws InterruptedException {
+            return come.await(seconds, TimeUnit.SECONDS);
+        }
+
+        @Override
+        public String toString() {
+            return "rcode=" + rcode + " error=" + error;
+        }
+    }
+
+    private static String same(String want, String is) {
+        return want.equals(is) ? "ok" : "not " + want + " but " + is;
+    }
+
+    private static String pipes() throws Exception {
+        final MessageQueue queue = Looper.getMainLooper().getQueue();
+        final int input = MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT;
+        final int output = MessageQueue.OnFileDescriptorEventListener.EVENT_OUTPUT;
+        FileDescriptor mine = new FileDescriptor();
+        FileDescriptor other = new FileDescriptor();
+        Os.socketpair(OsConstants.AF_UNIX, OsConstants.SOCK_STREAM, 0, mine, other);
+        // Nothing to read yet; then twice while the byte stays, as it was asked to go on; then no more.
+        Heard reads = new Heard(input, 0);
+        queue.addOnFileDescriptorEventListener(mine, input, reads);
+        Thread.sleep(300);
+        String before = reads.after(0);
+        Os.write(other, new byte[] {7}, 0, 1);
+        String result = same("/11", before + "/" + reads.after(2));
+        // A new listener of the same descriptor, for writing, which is possible at once.
+        Heard writes = new Heard(0);
+        queue.addOnFileDescriptorEventListener(mine, output, writes);
+        result += "," + same("2", writes.after(1));
+        // Taken out before anything happens: silent.
+        Heard silent = new Heard(input);
+        queue.addOnFileDescriptorEventListener(other, input, silent);
+        queue.removeOnFileDescriptorEventListener(other);
+        Os.write(mine, new byte[] {8}, 0, 1);
+        result += "," + same("", silent.after(0));
+        // The other side closes: an error is told also when only reading was asked for.
+        byte[] left = new byte[1];
+        Os.read(mine, left, 0, 1);
+        Heard end = new Heard(0);
+        queue.addOnFileDescriptorEventListener(mine, input, end);
+        Os.close(other);
+        String told = end.after(1);
+        result += "," + (told.length() == 1 && told.charAt(0) > '3' ? "ok" : "at the end " + told);
+        Os.close(mine);
+        return result;
+    }
+
+    private static String sockets() throws Exception {
+        final MessageQueue queue = Looper.getMainLooper().getQueue();
+        final int input = MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT;
+        FileDescriptor in = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_DGRAM, OsConstants.IPPROTO_UDP);
+        InetAddress self = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+        Os.bind(in, new InetSocketAddress(self, 0));
+        Heard packet = new Heard(0);
+        queue.addOnFileDescriptorEventListener(in, input, packet);
+        Thread.sleep(100);
+        try (DatagramSocket out = new DatagramSocket()) {
+            out.send(new DatagramPacket(new byte[] {1}, 1, self, ((InetSocketAddress) Os.getsockname(in)).getPort()));
+        }
+        String result = same("1", packet.after(1));
+        Os.close(in);
+        return result;
+    }
+
+    private static String addresses() throws Exception {
+        Answer<List<InetAddress>> answer = new Answer<>();
+        DnsResolver.getInstance().query(null, NAME, DnsResolver.FLAG_EMPTY, AT_ONCE, null, answer);
+        if (!answer.waited(30)) {
+            return "no answer";
+        }
+        return answer.rcode == 0 && answer.value != null && !answer.value.isEmpty() ? "ok" : answer.toString();
+    }
+
+    private static String raw(String name, int type, int want, boolean records) throws Exception {
+        Answer<byte[]> answer = new Answer<>();
+        DnsResolver.getInstance().rawQuery(null, name, DnsResolver.CLASS_IN, type, DnsResolver.FLAG_EMPTY, AT_ONCE, null, answer);
+        if (!answer.waited(30)) {
+            return "no answer";
+        }
+        byte[] message = answer.value;
+        // A DNS message: an answer (QR) to one question, with its rcode and its count of records.
+        if (answer.rcode != want || message == null || message.length < 12 || message[2] >= 0 || (message[3] & 15) != want || message[5] != 1) {
+            return answer + " message=" + (message == null ? "none" : String.valueOf(message.length));
+        }
+        return records == (message[7] != 0) ? "ok" : "records=" + message[7];
+    }
+
+    private static String cancelled() throws Exception {
+        Answer<byte[]> answer = new Answer<>();
+        CancellationSignal cancel = new CancellationSignal();
+        DnsResolver.getInstance().rawQuery(null, "cancelled." + NAME, DnsResolver.CLASS_IN, DnsResolver.TYPE_A,
+                DnsResolver.FLAG_NO_CACHE_LOOKUP, new Executor() {
+                    @Override
+                    public void execute(Runnable work) {
+                        new Thread(work).start();
+                    }
+                }, cancel, answer);
+        cancel.cancel();
+        // The answer may have come before; an error may not.
+        answer.waited(3);
+        return answer.error == null ? "ok" : answer.toString();
+    }
+
+    static void start(final Activity activity) {
+        TextView view = new TextView(activity);
+        view.setText(NAME);
+        view.setGravity(Gravity.CENTER);
+        activity.setContentView(view);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                for (int step = 0; step < 7; ++step) {
+                    String said;
+                    try {
+                        said = step == 0 ? pipes() : step == 1 ? sockets() : step == 2 ? addresses()
+                                : step == 3 ? raw(NAME, DnsResolver.TYPE_A, 0, true)
+                                : step == 4 ? raw(NAME, TYPE_HTTPS, 0, false)
+                                : step == 5 ? raw("no-such-name.invalid", DnsResolver.TYPE_A, 3, false) : cancelled();
+                    } catch (Exception | LinkageError e) {
+                        said = String.valueOf(e);
+                    }
+                    AppsActivity.record(activity, "names" + step, said);
+                }
+                AppsActivity.record(activity, "names", "done");
+            }
+        }, "names").start();
+    }
+}

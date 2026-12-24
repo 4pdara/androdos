@@ -1675,6 +1675,8 @@ int64_t do_connect(int64_t fd,const void* address,uint64_t length) {
         if(err)return -wsa_errno(err);
         return (got&(POLLERR|POLLHUP)) && !(got&POLLWRNORM)?-kECONNREFUSED:0;
     }
+    // A datagram socket may connect to port 0 on Linux (which address would a packet leave from); Windows refuses it.
+    if(auto& port=reinterpret_cast<sockaddr_in*>(&a)->sin_port;!port && f.type==kSOCK_DGRAM)port=htons(9);
     if(::connect(f.sock,reinterpret_cast<sockaddr*>(&a),a_length)==0)return 0;
     const int e=WSAGetLastError();
     if(e!=WSAEWOULDBLOCK)return e==WSAEINVAL?-kEALREADY:-wsa_errno(e);
