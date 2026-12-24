@@ -26,7 +26,8 @@ The states, and nothing more than they say:
 | Leumi | 25 | RenderScript was missing (RENDERSCRIPT-HOST.md); boxes instead of letters (30 fonts) | cause corrected |
 | Moovit | 26 | providers waited for each other; English | cause corrected; English: the installed file has no Hebrew part, and the install screen says so (BUNDLES.md) |
 | Otzaria | 27, 29, 34 | hardware buffers; contexts on several threads; `inotify` | cause corrected, three times; the app itself was not run |
-| MDY, Hopon | 23, 31 | DataStore's file number | cause corrected; they still do not open: their copy protection asks Google Play for a licence, and that is not bypassed |
+| Hopon | 31 | DataStore's file number | cause corrected; it still does not open: its copy protection asks Google Play for a licence, and that is not bypassed |
+| MDY | 23, 45 | 23: DataStore's file number. 45: "it opens but plays no lesson" | 23: cause corrected; with beta 15 and microG on it opens and fetches its lists (the report's log). 45: not ours: it asked for the page of 25 December at 01:24 that night, and the developer's own site then had lessons up to the day before. Whether a lesson plays: its user has to say |
 | Docs, Gmail | 4, 5, 10, 30, 36 | no crash: they ask for Google's services or an account and close | shared microG is the way (item 1); with an account: not tried |
 | YouTube | 15, 38, 44 | `@CriticalNative`; Google's services missing; the file is a changed YouTube ("EXTENDED", not signed by Google) | first: cause corrected; second: as Docs. Its log also showed that every `java.net` socket for packets failed to open: the row below |
 | Anker soundcore | 20, 33 | `mmap` over a library's pages; then its packer | first: cause corrected; packer: not ours, it works through the insides of a phone's ART and is not bypassed |
