@@ -1,0 +1,5 @@
+• Ads in apps can be blocked, in all of them or only in some. AndroDos asks once when it opens
+• Sites can be blocked by kind, each with its own switch: adults, gambling, dating, violence, drugs, fraud, crypto, and ways around such as VPN and proxies. All off until you turn them on
+• Your own lists of allowed and blocked sites
+• Browsers, VPN apps and any other app can be blocked
+• A lock: changing the blocking asks for the approval of the PC's administrator

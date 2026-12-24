@@ -1,0 +1,5 @@
+• Les publicités peuvent être bloquées dans toutes les applications ou seulement dans certaines. AndroDos le demande une seule fois à l’ouverture
+• Blocage de sites par type, chacun avec son interrupteur : adultes, jeux d’argent, rencontres, violence, drogues, fraude, cryptomonnaies et moyens de contournement comme les VPN et les proxys. Tout est désactivé au départ
+• Vos propres listes de sites autorisés et bloqués
+• Les navigateurs, les applications VPN et toute autre application peuvent être bloqués
+• Un verrou : modifier le blocage demande l’accord de l’administrateur du PC
