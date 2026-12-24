@@ -4,7 +4,7 @@ namespace AndroDos.Core;
 
 /// <summary>
 /// A picture of the user's in the webcam's place, for one app: DATA_ROOT\{app id}\camera-picture.bin, which the app cannot
-/// write or read. "ADCP", width and height as 32-bit little-endian numbers, then rows of B, G, R, x from the top
+/// write. "ADCP", width and height as 32-bit little-endian numbers, then rows of B, G, R, x from the top
 /// (engine/src/camera_frame.h). While it is there the app's camera gives this picture and no webcam is opened; the user's
 /// decision about the camera counts all the same. A running app gets a change within about a second.
 /// </summary>

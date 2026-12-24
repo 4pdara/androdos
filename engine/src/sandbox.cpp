@@ -33,6 +33,7 @@
 #include <tuple>
 #include <vector>
 #include "webview_job.h"
+#include "windows_roots.h"
 #include "background.h"
 #include "broker_pointer.h"
 #include "bluetooth.h"
@@ -2736,6 +2737,17 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     } else {
         std::cerr << "ANDRODOS_RUNTIME_COPY shared=0 reason=\"" << shared.reason << "\"\n";
         stage_own();
+    }
+    // Certificates somebody added to this PC (an internet filter's, a company's), which the app then trusts too, as browsers here do.
+    if (internet) {
+        const auto begin = start_times->now();
+        try {
+            const auto roots = stage_windows_roots(source / L"etc/security/cacerts", root / L"cacerts");
+            std::cerr << "ANDRODOS_WINDOWS_ROOTS added=" << roots.added << " refused=" << roots.refused << " made=" << (roots.made ? 1 : 0) << "\n";
+        } catch (const std::exception& error) {  // the app has Android's own list
+            std::cerr << "ANDRODOS_WINDOWS_ROOTS unavailable reason=\"" << error.what() << "\"\n";
+        }
+        start_times->stage("roots", start_times->now() - begin);
     }
     // An isolation control: a file of the user's next to the app's data.
     const auto host = root / L"host-canary.txt";

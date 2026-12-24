@@ -8,6 +8,7 @@
 #include "background.h"
 #include "clipboard.h"
 #include "notifications.h"
+#include "proxy.h"
 #include "speech.h"
 #include "wifi.h"
 #include <windows.h>
@@ -64,6 +65,7 @@ private:
     std::string clipboard(const std::string& arguments);
     std::string speech(const std::string& arguments);
     std::string wifi(const std::string& arguments);
+    std::string proxy(const std::string& arguments);
     std::string background(const std::string& arguments);
     std::string settings(const std::string& page);
     void recall();
@@ -90,6 +92,7 @@ private:
     std::unique_ptr<SpeechBroker> speech_;
     std::unique_ptr<BackgroundBroker> background_;
     std::unique_ptr<WifiBroker> wifi_;
+    std::unique_ptr<ProxyBroker> proxy_;
 };
 
 }  // namespace androdos

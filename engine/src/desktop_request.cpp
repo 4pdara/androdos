@@ -18,6 +18,7 @@
 //   speech open         -> handles <requests> <answers> | failed  (speech.cpp)
 //   background open     -> handles <requests> <answers> <events> | failed  (background.cpp)
 //   wifi open           -> handles <requests> <answers> | failed  (wifi.cpp)
+//   proxy open          -> handles <requests> <answers> | failed  (proxy.cpp)
 //   settings speech     -> opened | declined | failed   (Windows' page for voices)
 //   settings wifi       -> opened | declined | failed   (Windows' list of networks; no other page)
 // Every byte of a request comes from the app and is not trusted: a line is
@@ -131,6 +132,7 @@ DesktopRequests::~DesktopRequests() {
     if (speech_ && !speech_->finish()) static_cast<void>(speech_.release());
     if (background_ && !background_->finish()) static_cast<void>(background_.release());
     if (wifi_ && !wifi_->finish()) static_cast<void>(wifi_.release());
+    if (proxy_ && !proxy_->finish()) static_cast<void>(proxy_.release());
     for (HANDLE h : {requests_, answers_, child_requests_, child_answers_, app_})
         if (h) CloseHandle(h);
     while (!files_.empty()) close_file(files_.begin()->first);
@@ -205,6 +207,7 @@ std::string DesktopRequests::answer(const std::string& line) {
     if (verb == "clipboard") return clipboard(rest);
     if (verb == "speech") return speech(rest);
     if (verb == "wifi") return wifi(rest);
+    if (verb == "proxy") return proxy(rest);
     if (verb == "background") return background(rest);
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest)
@@ -255,6 +258,12 @@ std::string DesktopRequests::wifi(const std::string& arguments) {
     if (arguments != "open") return "failed";
     if (!wifi_) wifi_ = std::make_unique<WifiBroker>(home_, [app = app_process_] { return app_title(app); });
     return wifi_->open(app_);
+}
+
+std::string DesktopRequests::proxy(const std::string& arguments) {
+    if (arguments != "open" || proxy_) return "failed";
+    proxy_ = std::make_unique<ProxyBroker>();
+    return proxy_->open(app_, app_process_);
 }
 
 // Windows' page where voices are added, or its list of Wi-Fi networks. The user is

@@ -28,6 +28,9 @@
   scan, joining a device's network after the user's Yes and going back, Windows' list of networks for `ACTION_WIFI_SETTINGS`; and `privateNetworkClientServer`,
   without which apps did not reach devices on a home network that Windows calls private. The location gate has the runs `wifi` and `wifi-denied` with made-up
   networks. **Windows' own part cannot run on a hosted runner: the owner's PC with Wi-Fi and a device is the only proof.**
+- **Item 3, written, not run on Windows:** apps trust the certificates that somebody added to this PC's Windows and use Windows' proxy, exceptions
+  and scripts (`art/framework/FILTERED-NETWORK.md`). AndroDos brings no filter's certificate. New gate: `scripts/filtered-windows-tests.py`
+  (`diagnose_only=filtered`), with a filter of its own.
 - **Item 5 of the goal, written after the gate's commit (5157be2):** an APK that is a split, or a base without the parts it asks for (`isSplitRequired`,
   `requiredSplitTypes` against `splitTypes`, as Android does), is refused with words that say what to download; the warning about another signing key shows for
   every file, not only for one from a site, and a file with another key than the installed app's cannot be confirmed. Unit tests on Linux; the

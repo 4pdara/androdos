@@ -1329,8 +1329,16 @@ void init(const AdwMessage& m) {
     const size_t split = third.find(L'\n');
     g_package = third.substr(0, split);
     g_language = split == std::wstring::npos ? L"" : third.substr(split + 1);
+    std::wstring proxy;
+    if (const size_t next = g_language.find(L'\n'); next != std::wstring::npos) {
+        proxy = g_language.substr(next + 1);
+        g_language.resize(next);
+    }
     CreateDirectoryW(g_user_data.c_str(), nullptr);
     auto* options = new EnvironmentOptions(g_language, L"156.0.0.0");
+    // The app's proxy is in its own process (framework_proxy.cpp): one on this PC WebView2 could not reach from the AppContainer.
+    if (!proxy.empty() && proxy.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-:") == std::wstring::npos)
+        options->put_AdditionalBrowserArguments((L"--proxy-server=" + proxy).c_str());
     auto* content = new SchemeRegistration(L"content");
     options->add_scheme(content);
     content->Release();

@@ -115,6 +115,11 @@ public class AppsActivity extends Activity {
             Devices.start(this);
             return;
         }
+        File filtered = new File(getFilesDir(), "filtered");  // scripts/filtered-windows-tests.py
+        if (filtered.exists()) {
+            Filtered.start(this, filtered.length() > 0);
+            return;
+        }
         File microphone = new File(getFilesDir(), "microphone");  // scripts/microphone-windows-tests.py
         if (microphone.exists()) {
             Microphone.start(this, microphone.length() > 0);

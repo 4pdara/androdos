@@ -244,6 +244,7 @@ final class HostNetwork {
             // An adapter that goes while it is asked about: the watch asks again.
             HostLog.record("network addresses " + e.getClass().getSimpleName());
         }
+        link.setHttpProxy(HostProxy.now());
         return new State(flags, link);
     }
 

@@ -185,6 +185,7 @@ def main():
                     ('vm/framework_location.cpp',REPO/'art/windows/java/framework_location.cpp',native_flags),  # the PC's location through the engine
                     ('vm/framework_bluetooth.cpp',REPO/'art/windows/java/framework_bluetooth.cpp',native_flags),  # the PC's Bluetooth through the engine
                     ('vm/framework_network.cpp',REPO/'art/windows/java/framework_network.cpp',native_flags),  # the PC's network for ConnectivityManager
+                    ('vm/framework_proxy.cpp',REPO/'art/windows/java/framework_proxy.cpp',native_flags),  # the PC's proxy for apps
                     ('vm/framework_velocity.cpp',REPO/'art/windows/java/framework_velocity.cpp',native_flags),
                     ('vm/framework_fileobserver.cpp',REPO/'art/windows/java/framework_fileobserver.cpp',native_flags),
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags),

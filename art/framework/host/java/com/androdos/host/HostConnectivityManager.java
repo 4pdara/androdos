@@ -282,6 +282,13 @@ final class HostConnectivityManager extends IConnectivityManager.Default impleme
         if (before.connected() != now.connected()) {
             HostBroadcasts.sticky(state());
         }
+        HostProxy.changed(before.link().getHttpProxy(), now.link().getHttpProxy());
+    }
+
+    /** The app's own process asks when it starts (ActivityThread.handleBindApplication), and for every answer of android.net.Proxy. */
+    @Override
+    public android.net.ProxyInfo getProxyForNetwork(Network network) {
+        return network == null ? HostProxy.now() : known(network) ? HostNetwork.now().link().getHttpProxy() : null;
     }
 
     /** What the state now means to one request. */
