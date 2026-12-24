@@ -19,7 +19,7 @@
     "Hardware buffers"; checks `hardware_images`, `hardware_bitmaps`, `ndk_image_textures`, `flutter_image`).
   - ANGLE: contexts of one display that are current on several threads (Otzaria on beta 12, report #29, a crash in libGLESv2). The state kept for D3D11 is
     one for the display; `source_patches` in `angle-inputs.lock.json` give it a lock and apply it again when another context drew last. The new check
-    `contexts_on_threads` failed with the old library on Windows (run 51478025276); run 51478152929 checks the repaired one.
+    `contexts_on_threads` failed with the old library on Windows (run 51478025276); run 51478152929 passed it with the repaired one.
   None of the reported apps themselves was run; the owner tries them.
   **Running for it since 24 December 01:08 UTC:** full gate 51479570002 at 7d29855 (nothing but documents and a check of the program came after it);
   the program: 51478699009 failed only in the check of an app's menu (it expected a hidden entry), run again as 51479758464 at bf444c4.
