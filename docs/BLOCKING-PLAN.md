@@ -159,7 +159,7 @@ URLCheck (they carry block lists of their own). So the list breaks none of them,
    block advertisements" and name suspension or termination (R). The second half is about **us**. In 2019 it was reported that accounts can be closed without warning
    ([TechCrunch](https://techcrunch.com/?p=1780487)). Ad-Free warns of a temporary ban. Whether muting alone was ever punished: not found.
 4. **Recommendation:** stage 0 records only whether the field, a media id with `:ad:` and the title appear (no song names in the log). If Spotify or SoundCloud set the mark, build stage 4;
-   if not, stop. AndroDos's texts say "players", not "blocks Spotify's ads".
+   if not, stop. AndroDos's texts say "players", not "blocks Spotify's ads". **Since 24 December 2026** the app's log says `ANDRODOS_MEDIA_SESSION ad=flag`, `ad=id` or `ad=none` when the mark changes, nothing of what plays; the look needs an account and a player with ads, so the owner's PC.
 
 ## D. YouTube and other ads from the content's own servers
 

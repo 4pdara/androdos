@@ -93,6 +93,7 @@ final class HostMediaSessionService extends ISessionManager.Default {
         boolean destroyed;
         PendingIntent launchIntent;
         MediaMetadata metadata;
+        private String adMark = "none";
         PlaybackState playbackState;
         CharSequence queueTitle;
         List<MediaSession.QueueItem> queue;
@@ -153,8 +154,22 @@ final class HostMediaSessionService extends ISessionManager.Default {
             callbacks.clear();
         }
 
+        /** Whether what plays is marked by the app itself as an ad (docs/BLOCKING-PLAN.md, C): how, and never what. */
+        private void sayOfAd(MediaMetadata metadata) {
+            String mark = "none";
+            if (metadata != null) {
+                String id = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
+                if (metadata.getLong("android.media.metadata.ADVERTISEMENT") != 0) mark = "flag";
+                else if (id != null && id.contains(":ad:")) mark = "id";
+            }
+            if (mark.equals(adMark)) return;
+            adMark = mark;
+            System.err.println("ANDRODOS_MEDIA_SESSION ad=" + mark);
+        }
+
         @Override
         public void setMetadata(MediaMetadata metadata, long duration, String metadataDescription) {
+            sayOfAd(metadata);
             List<ISessionControllerCallback> listeners;
             synchronized (this) {
                 this.metadata = metadata;
