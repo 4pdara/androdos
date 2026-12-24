@@ -1109,6 +1109,17 @@ public class AppsActivity extends Activity {
                 return Textures.image();
             }
         });
+        check("hardware_images", new Check() {
+            // Flutter died here: an app with a map or an advertisement in it (image.getHardwareBuffer() was null).
+            @Override public String run() throws Exception {
+                return HardwareImages.images();
+            }
+        });
+        check("hardware_bitmaps", new Check() {
+            @Override public String run() throws Exception {
+                return HardwareImages.bitmaps();
+            }
+        });
         check("emoji", new Check() {
             @Override public String run() {
                 Paint paint = new Paint();

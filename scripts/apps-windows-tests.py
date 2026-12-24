@@ -16,8 +16,9 @@ From outside:
   do nothing when the user says no;
 - run again at once after closing, the app must start again; that run draws on
   the GPU path (ANDRODOS_GPU=warp) and shows two TextureViews, one drawn with
-  a Canvas and one with OpenGL ES: the window must show red above green; then
-  it ends its own process, as an Exit button does, which is a normal end;
+  a Canvas and one with OpenGL ES, and a View that draws an engine's OpenGL ES
+  frames through their hardware buffers, as Flutter does: the window must show
+  red above green above blue, the last frame's colour; then it ends its own process, as an Exit button does, which is a normal end;
 - a third run asks for the microphone, the camera and the location
   (art/framework/DEVICE-ACCESS.md): nothing is held before the question; closed
   without an answer it may ask again; No is kept and not asked about again; Yes
@@ -96,7 +97,7 @@ CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_t
           'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
           'native_text', 'native_drawing', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
           'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_java_file', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
-          'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'emoji', 'scripts',
+          'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'hardware_images', 'hardware_bitmaps', 'emoji', 'scripts',
           'fonts', 'main_stack', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
 KEPT = {'ספר מהאפליקציה.pdf': '%PDF של האפליקציה\n'.encode('utf-8'), 'saved picture.png': b'by its path\n'}
@@ -1633,15 +1634,15 @@ def main():
             result['reopened'] = bool(again and second.poll() is None and app_windows(dialogs))
             wait(lambda: 'texture_canvas' in pick.read_report(files / 'apps.txt') and said('end') == '1' or second.poll() is not None, 120)
             textures = result['textures'] = pick.read_report(files / 'apps.txt')
-            for check in ('texture_canvas', 'texture_gl'):
+            for check in ('texture_canvas', 'texture_gl', 'flutter_image'):
                 need(textures.get(check) == 'ok', '%s: %r %r' % (check, textures.get(check), textures.get(check + '_thread')))
             shown = ui.window(5)
             if shown and second.poll() is None:
                 image = ui.capture(shown, True)  # as the desktop composed it: the frames are a GPU swap chain's
                 (out / 'textures.bmp').write_bytes(image)
                 width, height = ui.size(shown)
-                colours = result['texture_colours'] = [split.bmp_pixel(image, width // 2, height * part // 4) for part in (1, 3)]
-                need(split.close_to(colours[0], (255, 0, 0), 8) and split.close_to(colours[1], (0, 255, 0), 8), 'the TextureViews show %r' % colours)
+                colours = result['texture_colours'] = [split.bmp_pixel(image, width // 2, height * part // 6) for part in (1, 3, 5)]
+                need(all(split.close_to(*pair, 8) for pair in zip(colours, ((255, 0, 0), (0, 255, 0), (0, 0, 255)))), 'the TextureViews and the engine\'s frames show %r' % colours)
             else:
                 need(False, 'the TextureViews have no window')
             (files / 'quit').write_text('')  # its Exit button: Process.killProcess(Process.myPid())

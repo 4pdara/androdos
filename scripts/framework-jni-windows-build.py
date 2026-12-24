@@ -460,6 +460,8 @@ def main():
                 entries.append(('windows/ndk_image_reader.cpp',ROOT/'art/framework/windows/ndk_image_reader.cpp'))
                 entry_flags['windows/ndk_image_reader.cpp']=flags[:3]+['-DANDRODOS_MEDIA_CODEC']*bool(media_codec)+flags[3:]
             if media_codec:entry_flags['windows/camera_host.cpp']=flags[:3]+['-DANDRODOS_MEDIA_CODEC']+flags[3:]  # the video profiles ask its encoder
+        # Hardware buffers of images and bitmaps (GPU-HOST.md, "Hardware buffers"); HWUI's Bitmap.cpp calls the second.
+        if a.hwui:entries+=[('windows/'+name,ROOT/'art/framework/windows'/name) for name in ['hardware_buffers.cpp','buffer_bitmap.cpp']]
         def compile(entry):
             name,path=entry;target=objects/(name.replace('/','_')+'.o');cmd=entry_flags.get(name,flags)+['-ferror-limit=5','-c',str(path),'-o',str(target)];proc=subprocess.run(cmd,capture_output=True,text=True,timeout=600);target.with_suffix('.log').write_text(proc.stdout+proc.stderr)
             row={'file':name,'source_sha256':sha(path),'exit':proc.returncode,'command':cmd,'errors':re.findall(r'(?:fatal )?error: (.*)',proc.stderr)[:5]}

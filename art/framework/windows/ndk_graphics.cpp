@@ -8,6 +8,7 @@
 // codes are those of the originals (frameworks/base native/android/
 // system_fonts.cpp, native/graphics/jni/imagedecoder.cpp and bitmap.cpp,
 // libs/hwui/apex/android_bitmap.cpp). System V: the app's code calls them.
+#include "hardware_buffers.h"
 #include "ndk_graphics.h"
 #include "GraphicsJNI.h"
 #include <MimeType.h>
@@ -386,12 +387,15 @@ SYSV int32_t bitmap_data_space(JNIEnv* env, jobject object) {
     const SkImageInfo info = bitmap->info();
     return android::uirenderer::ColorSpaceToADataSpace(info.colorSpace(), info.colorType());
 }
-// A bitmap here is memory of the engine: none is a hardware buffer, which is
-// what a device answers for any bitmap that is not Config.HARDWARE.
+// The buffer of a bitmap made of one, or asked for as Config.HARDWARE
+// (buffer_bitmap.cpp), with a reference for the app.
 SYSV int bitmap_hardware_buffer(JNIEnv* env, jobject object, void** out) {
     if (!env || !object || !out) return ANDROID_BITMAP_RESULT_BAD_PARAMETER;
     *out = nullptr;
-    return bitmap_of(object) ? ANDROID_BITMAP_RESULT_BAD_PARAMETER : ANDROID_BITMAP_RESULT_JNI_EXCEPTION;
+    android::Bitmap* bitmap = bitmap_of(object);
+    if (!bitmap) return ANDROID_BITMAP_RESULT_JNI_EXCEPTION;
+    *out = AndroDosBufferOfBitmap(*bitmap);
+    return *out ? ANDROID_BITMAP_RESULT_SUCCESS : ANDROID_BITMAP_RESULT_BAD_PARAMETER;
 }
 using WriteFunction = bool (SYSV*)(void* context, const void* data, size_t size);
 class AppWriter final : public SkWStream {

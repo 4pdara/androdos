@@ -888,6 +888,46 @@ red and blue exchanged. Skia, HWUI and the JNI are now built with
 a Canvas-drawn frame is converted when it is posted.
 Checks: `bitmap_bytes` and `texture_image` in `scripts/apps-windows-tests.py`.
 
+## Hardware buffers
+
+A Flutter app with a platform view (a map, an advertisement) died on its first
+frame: its `FlutterImageView` draws an `ImageReader`'s image through
+`Image.getHardwareBuffer` and `Bitmap.wrapHardwareBuffer`, and the first was
+null.
+
+A hardware buffer here is memory. An app can allocate one for the processor
+(`art/windows/java/ndk_buffer.cpp`); the engine also makes ones whose pixels are
+complete and that nobody writes into afterwards, with the usage a device's would
+have (`art/windows/java/framework_buffer.h`, used here by `hardware_buffers.h`):
+
+- **An image's** (`image_reader.cpp`) lies over the image's
+  own pixels, without a copy (YUV is copied into the buffer's layout), with
+  the usage its reader was made with; what produced the picture adds nothing to it.
+  It outlives the image and the reader: the reader takes other memory for the next
+  picture while a buffer or a bitmap still shows the last one. Every picture's
+  buffer has an id of its own, as engines keep a texture per id. A `PRIVATE`
+  image's is RGBA_8888, or YUV from the camera.
+- **A bitmap over a buffer** (`buffer_bitmap.cpp`, called by the original
+  `Bitmap.cpp`, `windows-canvas-jni.patch`) has the buffer's memory as its pixels,
+  with its row stride: RGBA_8888, RGBX_8888, RGB_565, RGBA_FP16, RGBA_1010102 and R_8.
+  RGB_888 and 8-bit YUV are converted. It cannot change; HWUI uploads it as any
+  other bitmap, by its own generation id, so every frame is uploaded and leaves the
+  texture cache with its bitmap.
+- **`Config.HARDWARE`**: there are no bitmaps in GPU memory. One that is asked for is
+  a bitmap in memory that cannot change, and `getConfig` answers the format of its
+  pixels; unlike a device's it can be drawn on a canvas in memory and read. Before
+  this, `copy(HARDWARE)` and a decoder asked for `HARDWARE` gave an empty picture
+  (HWUI's own code for a host without a GPU, `windows-hwui.patch`).
+- **`Bitmap.getHardwareBuffer`** gives the buffer a bitmap was made of, and for one
+  asked for as `HARDWARE` one over its pixels; `IllegalStateException` for another, as on
+  a device.
+
+Not here: a buffer an app allocates for the GPU (`HardwareBuffer.isSupported` says
+so), one that the GPU draws into, EGL images of buffers, and Vulkan.
+
+Checks: `hardware_images`, `hardware_bitmaps`, and
+`flutter_image` in the window of the run on WARP (`scripts/apps-windows-tests.py`).
+
 ## What remains
 
 - WebView: `GLFunctorDrawable`/`WebViewFunctorManager` (the host functor

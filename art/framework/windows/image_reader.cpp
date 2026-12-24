@@ -14,13 +14,20 @@
 // A reader keeps no more than its maxImages and one more. A camera's picture
 // that does not fit is refused (the camera drops it, as one that finds no free
 // buffer); another producer does not wait here, its oldest unread frame goes.
-// There is no HardwareBuffer behind an image: getHardwareBuffer answers null.
+//
+// getHardwareBuffer gives a buffer over the image's own pixels, with the
+// reader's usage; it stays as it is after the image closes, when the reader
+// takes other memory for its next picture. A PRIVATE image's is RGBA_8888, or
+// the camera's YUV.
 #include "image_reader.h"
+#include "hardware_buffers.h"
 #include "../../windows/java/framework_gpu.h"
 #include "../../../engine/src/camera_frame.h"
 #include <nativehelper/jni_macros.h>
 #include <system/graphics.h>
 #include <ui/PublicFormat.h>
+#include <atomic>
+#include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -32,8 +39,15 @@ constexpr jint kSuccess=0,kNoBuffers=1,kMaxImages=2;  // ACQUIRE_*
 
 struct Picture {
     int width=0,height=0;int64_t time_ns=0;
-    std::vector<uint8_t> bytes;  // empty for a PRIVATE image
+    int format=0;  // of the bytes: the reader's, or for a PRIVATE image what it came as
+    uint64_t usage=0;
+    std::shared_ptr<std::vector<uint8_t>> bytes;
+    AHardwareBuffer* buffer=nullptr;  // made when it is asked for
     bool detached=false;
+    Picture()=default;
+    Picture(const Picture&)=delete;
+    ~Picture(){forget_buffer();}
+    void forget_buffer(){if(buffer)AndroDosBuffers()->release(buffer);buffer=nullptr;}
 };
 struct Reader {
     std::mutex lock;
@@ -87,7 +101,7 @@ int bytes_per_pixel(int format) {
 // ---- Producers.
 
 // Where the next picture goes; null if there is no room. make fills it.
-template<typename Make> int post(JNIEnv* env,Reader& reader,int width,int height,int64_t time_ns,bool drop_oldest,Make make) {
+template<typename Make> int post(JNIEnv* env,Reader& reader,int format,int width,int height,int64_t time_ns,bool drop_oldest,Make make) {
     std::unique_ptr<Picture> picture;
     const auto full=[&]{return reader.held+static_cast<int>(reader.waiting.size())>reader.most;};
     {
@@ -97,8 +111,12 @@ template<typename Make> int post(JNIEnv* env,Reader& reader,int width,int height
     }
     try {
         if(!picture)picture=std::make_unique<Picture>();
-        picture->width=width;picture->height=height;picture->time_ns=time_ns;picture->detached=false;
-        make(picture->bytes);
+        picture->forget_buffer();
+        picture->width=width;picture->height=height;picture->time_ns=time_ns;picture->format=format;picture->usage=reader.format.usage;picture->detached=false;
+        // Memory that a buffer of the last picture still shows is not written into.
+        if(!picture->bytes || picture->bytes.use_count()!=1)picture->bytes=std::make_shared<std::vector<uint8_t>>();
+        else std::atomic_thread_fence(std::memory_order_acquire);
+        make(*picture->bytes);
     } catch(const std::bad_alloc&){return 0;}
     jobject target=nullptr;
     {
@@ -119,11 +137,15 @@ size_t yv12_chroma(int width){return (yv12_stride(width)/2+15)&~size_t{15};}
 // 32-bit pixels, blue first in memory, as the reader's one plane.
 void to_packed(const uint32_t* bgra,size_t count,int format,std::vector<uint8_t>& out) {
     out.resize(count*bytes_per_pixel(format));uint8_t* to=out.data();
+    if(bytes_per_pixel(format)==4) {  // every frame of a Flutter app with a platform view: a loop the compiler vectorizes
+        const uint32_t opaque=format==HAL_PIXEL_FORMAT_RGBX_8888?0xFF000000u:0;auto* pixels=reinterpret_cast<uint32_t*>(to);
+        for(size_t i=0;i<count;++i){const uint32_t p=bgra[i];pixels[i]=(p&0xFF00FF00u)|((p&0xFF)<<16)|((p>>16)&0xFF)|opaque;}
+        return;
+    }
     for(size_t i=0;i<count;++i) {
         const uint32_t p=bgra[i],r=(p>>16)&255,g=(p>>8)&255,b=p&255;
         if(format==HAL_PIXEL_FORMAT_RGB_565){const uint32_t c=((r>>3)<<11)|((g>>2)<<5)|(b>>3);*to++=static_cast<uint8_t>(c);*to++=static_cast<uint8_t>(c>>8);continue;}
         *to++=static_cast<uint8_t>(r);*to++=static_cast<uint8_t>(g);*to++=static_cast<uint8_t>(b);
-        if(format!=HAL_PIXEL_FORMAT_RGB_888)*to++=format==HAL_PIXEL_FORMAT_RGBX_8888?255:static_cast<uint8_t>(p>>24);
     }
 }
 bool convertible(int format,int width,int height) {
@@ -131,25 +153,23 @@ bool convertible(int format,int width,int height) {
 }
 // The compositor's side: a frame something drew into the reader's Surface.
 int sink_picture(void* context,JNIEnv* env,const uint32_t* bgra,int width,int height,int64_t time_ns) {
-    Reader& reader=*static_cast<ReaderRef*>(taker(context))->reader;const int format=reader.format.hal_format;
+    Reader& reader=*static_cast<ReaderRef*>(taker(context))->reader;const int hal=reader.format.hal_format,format=opaque(hal)?static_cast<int>(HAL_PIXEL_FORMAT_RGBA_8888):hal;
     time_ns=AndroDosPictureTime(time_ns);
-    if(!opaque(format) && !convertible(format,width,height))return 0;
-    return post(env,reader,width,height,time_ns,true,[&](std::vector<uint8_t>& out) {
-        if(opaque(format))out.clear();else AndroDosImageFromBgra(format,bgra,width,height,out);
-    });
+    if(!convertible(format,width,height))return 0;
+    return post(env,reader,format,width,height,time_ns,true,[&](std::vector<uint8_t>& out){AndroDosImageFromBgra(format,bgra,width,height,out);});
 }
 int post_nv21(JNIEnv* env,Reader& reader,const uint8_t* nv21,int width,int height,int64_t time_ns) {
     const int format=reader.format.hal_format;
     if(!opaque(format) && !yuv(format) && format!=HAL_PIXEL_FORMAT_YV12)return 0;
-    return post(env,reader,width,height,time_ns,false,[&](std::vector<uint8_t>& out) {
-        if(opaque(format))out.clear();
-        else if(yuv(format))out.assign(nv21,nv21+androdos::camera::nv21_bytes(width,height));
+    const int kept=opaque(format)?static_cast<int>(HAL_PIXEL_FORMAT_YCbCr_420_888):format;
+    return post(env,reader,kept,width,height,time_ns,false,[&](std::vector<uint8_t>& out) {
+        if(yuv(kept))out.assign(nv21,nv21+androdos::camera::nv21_bytes(width,height));
         else AndroDosNv21ToYv12(nv21,width,height,out);
     });
 }
 int post_jpeg(JNIEnv* env,Reader& reader,const uint8_t* file,size_t size,int64_t time_ns) {
     if(reader.format.hal_format!=HAL_PIXEL_FORMAT_BLOB)return 0;
-    return post(env,reader,reader.format.width,reader.format.height,time_ns,false,[&](std::vector<uint8_t>& out){out.assign(file,file+size);});
+    return post(env,reader,HAL_PIXEL_FORMAT_BLOB,reader.format.width,reader.format.height,time_ns,false,[&](std::vector<uint8_t>& out){out.assign(file,file+size);});
 }
 void sink_release(void* context){delete taker(context);}
 const AndroDosImageSink sink{sink_picture,sink_release};
@@ -271,8 +291,8 @@ jobjectArray create_planes(JNIEnv* env,jobject image,jint count,jint format,jlon
     jobjectArray planes=env->NewObjectArray(count,plane_class,nullptr);if(!planes || opaque(format))return planes;
     for(jint i=0;i<count;++i) {
         AndroDosImagePlaneAt at{};
-        if(!AndroDosImagePlane(format,picture->width,picture->height,picture->bytes.size(),i,&at)){throw_new(env,"java/lang/IllegalStateException","The image has no such plane");return nullptr;}
-        jobject buffer=env->NewDirectByteBuffer(picture->bytes.data()+at.start,static_cast<jlong>(at.size));if(!buffer)return nullptr;
+        if(!AndroDosImagePlane(format,picture->width,picture->height,picture->bytes->size(),i,&at)){throw_new(env,"java/lang/IllegalStateException","The image has no such plane");return nullptr;}
+        jobject buffer=env->NewDirectByteBuffer(picture->bytes->data()+at.start,static_cast<jlong>(at.size));if(!buffer)return nullptr;
         jobject plane=env->NewObject(plane_class,plane_ctor,image,static_cast<jint>(at.row),at.pixel,buffer);if(!plane)return nullptr;
         env->SetObjectArrayElement(planes,i,plane);env->DeleteLocalRef(plane);env->DeleteLocalRef(buffer);
     }
@@ -282,7 +302,13 @@ jint image_width(JNIEnv* env,jobject image){const Picture* p=picture_or_throw(en
 jint image_height(JNIEnv* env,jobject image){const Picture* p=picture_or_throw(env,image);return p?p->height:0;}
 jint image_format(JNIEnv* env,jobject image,jint reader_format){return picture_or_throw(env,image)?reader_format:-1;}
 jint image_fence(JNIEnv*,jobject){return -1;}
-jobject image_hardware_buffer(JNIEnv*,jobject){return nullptr;}
+// The same buffer each time, in an object of its own; null when the image's format has none, as documented.
+jobject image_hardware_buffer(JNIEnv* env,jobject image) {
+    Picture* picture=picture_or_throw(env,image);if(!picture || !AndroDosBuffers())return nullptr;
+    static std::mutex making;std::lock_guard<std::mutex> hold(making);
+    if(!picture->buffer)picture->buffer=AndroDosImageBuffer(picture->format,picture->width,picture->height,picture->bytes,picture->usage);
+    return picture->buffer?AndroDosBuffers()->to_java(env,picture->buffer):nullptr;
+}
 
 // ---- android.media.PublicFormatUtils, as android_media_PublicFormatUtils.cpp.
 // The mapping is that of frameworks/native/libs/ui/PublicFormat.cpp. This
@@ -380,6 +406,32 @@ bool AndroDosImageFromBgra(int format,const uint32_t* bgra,int width,int height,
     androdos::camera::bgrx_to_nv21(reinterpret_cast<const uint8_t*>(bgra),static_cast<ptrdiff_t>(width)*4,width,height,nv21.data(),width,height);
     if(!yuv(format))AndroDosNv21ToYv12(nv21.data(),width,height,out);
     return true;
+}
+AHardwareBuffer* AndroDosImageBuffer(int format,int width,int height,const std::shared_ptr<std::vector<uint8_t>>& bytes,uint64_t usage) {
+    const auto* buffers=AndroDosBuffers();if(!buffers || !bytes || bytes->empty())return nullptr;
+    const bool file=format==HAL_PIXEL_FORMAT_BLOB;
+    if(file || bytes_per_pixel(format)) {
+        auto* kept=new(std::nothrow) std::shared_ptr<std::vector<uint8_t>>(bytes);if(!kept)return nullptr;
+        const uint32_t columns=file?static_cast<uint32_t>(bytes->size()):static_cast<uint32_t>(width);
+        auto* buffer=buffers->wrap(columns,file?1:static_cast<uint32_t>(height),static_cast<uint32_t>(format),usage,columns,bytes->data(),
+            [](void* context){delete static_cast<std::shared_ptr<std::vector<uint8_t>>*>(context);},kept);
+        if(!buffer)delete kept;
+        return buffer;
+    }
+    if(!yuv(format) && format!=HAL_PIXEL_FORMAT_YV12)return nullptr;
+    auto* buffer=buffers->make(static_cast<uint32_t>(width),static_cast<uint32_t>(height),
+        static_cast<uint32_t>(yuv(format)?static_cast<int>(HAL_PIXEL_FORMAT_YCbCr_420_888):format),usage);
+    if(!buffer)return nullptr;
+    AndroDosBufferView to;buffers->view(buffer,&to);
+    for(int i=0;i<3;++i) {
+        AndroDosImagePlaneAt at{};if(!AndroDosImagePlane(format,width,height,bytes->size(),i,&at)){buffers->release(buffer);return nullptr;}
+        const uint8_t* source=bytes->data()+at.start;uint8_t* target=to.plane[i].data;const int columns=i?width/2:width,rows=i?height/2:height;
+        for(int y=0;y<rows;++y,target+=to.plane[i].row,source+=at.row) {
+            if(at.pixel==1 && to.plane[i].pixel==1){std::memcpy(target,source,static_cast<size_t>(columns));continue;}
+            for(int x=0;x<columns;++x)target[static_cast<size_t>(x)*to.plane[i].pixel]=source[static_cast<size_t>(x)*at.pixel];
+        }
+    }
+    return buffer;
 }
 bool AndroDosImagePlane(int format,int picture_width,int picture_height,size_t bytes,int i,AndroDosImagePlaneAt* out) {
     const size_t width=static_cast<size_t>(picture_width),height=static_cast<size_t>(picture_height);const bool planar=yuv(format) || format==HAL_PIXEL_FORMAT_YV12;
