@@ -308,3 +308,27 @@ Read for ideas; no code taken.
 ## K. Measuring again
 
 `scripts/research/`: `ad-sdk-hosts.py` with `ad-sdks.txt`, `family-dns-compare.py`, `webview-refusals.js`. Ranks: Tranco and Umbrella of 23 and 24 December 2026.
+
+## Kinds the owner asked for (24 December 2026)
+
+The owner said that "adult" here also takes in gambling, dating and violence, and asked for a list of all kinds before anything is built. The names were counted that day; how many ordinary
+sites each list refuses, and what its licence allows in a product (UT1 Capitole is CC BY-SA 4.0), is **not checked**. Cloudflare for Families knows only adult and malware: every other kind needs a list.
+
+| Kind | Largest free lists | Coverage | Proposed |
+|---|---|---|---|
+| Pornography | HaGeZi 316,412; Cloudflare | very good | on |
+| Gambling | HaGeZi 739,350; UT1 95,194 | good; `winner.co.il` missing | on, Israeli sites added by hand |
+| Dating | UT1 10,565 | medium; `loveme.co.il` missing | on, the same |
+| Violence, gore | UT1 360; known gore sites are in the adult lists | weak | on, without a promise |
+| Drugs | BlockList Project 26,042; UT1 614 | medium | on |
+| Fraud, malware, phishing | HaGeZi TIF 871,556 and fake 9,680 | very good | on |
+| Ways around (VPN, proxy, DNS over HTTPS) | HaGeZi 15,447; UT1 132,322 | good | on, or the rest is easy to go around |
+| Sects | UT1 144 | weak | the owner's choice |
+| Piracy, torrents | HaGeZi 64,453 | medium | the owner's choice |
+| Social networks, chat | HaGeZi 8,325; UT1 715 and 268 | good | the owner's choice |
+| Games | UT1 33,741 | medium | the owner's choice |
+| Video and music | UT1 3,710 | partial | the owner's choice |
+| Crypto | UT1 1,419 | partial | the owner's choice |
+
+Each kind has its own switch, beside the user's own lists of always allowed and always refused. No free list of **apps** by kind was found: AndroDos needs a short one of its own, and the user's choice.
+**Waiting for the owner's answer to this list and to the five decisions; nothing is built.**
