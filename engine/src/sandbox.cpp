@@ -623,6 +623,11 @@ static std::wstring window_mode_value;
 static bool start_hidden_mode = false;
 // run-app --block-ads: the app does not find ad servers (ANDRODOS_BLOCK_ADS, docs/ADS.md).
 static bool block_ads_mode = false;
+static std::wstring kept_ads_value;  // run-app --keep-ads-of (ANDRODOS_ADS_KEPT)
+bool plain_domain(const std::wstring& name) {
+    return name.size() > 3 && name.size() < 100 && name.find(L'.') != std::wstring::npos &&
+        std::ranges::all_of(name, [](wchar_t c) { return (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'-'; });
+}
 // The last window placement the app process reported this run
 // (ANDRODOS_WINDOW_PLACEMENT on its standard error, read by StreamDrain):
 // x, y, width, height, dpi.
@@ -690,6 +695,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (app && !window_mode_value.empty()) entries.push_back(L"ANDRODOS_WINDOW=" + window_mode_value);
         if (app && start_hidden_mode) entries.push_back(L"ANDRODOS_START_HIDDEN=1");
         if (app && block_ads_mode) entries.push_back(L"ANDRODOS_BLOCK_ADS=1");
+        if (app && block_ads_mode && !kept_ads_value.empty()) entries.push_back(L"ANDRODOS_ADS_KEPT=" + kept_ads_value);
         // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
         // controller, or the runner's explicit 2 or 3, are forwarded, and only
         // together with the resource JNI. 1 runs the lifecycle gate; 2 also
@@ -2876,13 +2882,16 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
 
 int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework, const std::string& framework_sha256,
             const std::wstring& data_root, const std::wstring& app_id, bool internet, const std::vector<std::wstring>& splits,
-            const std::wstring& system_apps, const std::string& system_apps_sha256, const std::wstring& window_mode, bool start_hidden, bool block_ads) {
+            const std::wstring& system_apps, const std::string& system_apps_sha256, const std::wstring& window_mode, bool start_hidden, bool block_ads,
+            const std::wstring& kept_ads) {
 #if defined(ANDRODOS_ARM64)
     (void)runtime; (void)apk; (void)framework; (void)framework_sha256; (void)data_root; (void)app_id; (void)internet;
-    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode; (void)start_hidden; (void)block_ads;
+    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode; (void)start_hidden; (void)block_ads; (void)kept_ads;
     throw ElfError("The product run requires Windows x64");
 #else
     block_ads_mode = block_ads;
+    if (block_ads) std::cerr << "ANDRODOS_ADS blocked=1\n";
+    kept_ads_value = kept_ads;
     try {
         return run_profiled(runtime, apk, framework, framework_sha256, data_root, app_id, internet, splits, system_apps, system_apps_sha256, window_mode, 0, 0, start_hidden);
     } catch (const AlreadyRuns&) {

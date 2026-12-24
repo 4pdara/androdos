@@ -103,8 +103,8 @@ public partial class SettingsView : UserControl
             AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
             UpdatesCaptionText.Text = Strings.YourVersion(Product.DisplayVersion, prefs.AutoUpdatesEnabled ? Strings.UpdatesAutoText : Strings.UpdatesManualText);
 
-            BlockAdsSwitch.IsChecked = !library.Settings.ShowAds;
-            BlockAdsStatusText.Text = library.Settings.ShowAds ? Strings.BlockAdsOff : Strings.BlockAdsOn;
+            BlockAdsSwitch.IsChecked = library.Settings.BlockAds == true;
+            BlockAdsStatusText.Text = library.Settings.BlockAds == true ? Strings.BlockAdsOn : Strings.BlockAdsOff;
             MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
             MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? Strings.MicroGOnVersion(Core.MicroG.Version) : Strings.MicroGOff;
             MicroGAccountPanel.Visibility = MicroGSwitch.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;

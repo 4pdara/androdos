@@ -242,6 +242,7 @@ public partial class AppDetailsView : UserControl
         syncing = true;
         try
         {
+            RefusedAdsText.Visibility = Visibility.Collapsed;
             var can = able && all && app.Identity.Internet;
             BlockAdsHereSwitch.IsEnabled = can;
             BlockAdsHereSwitch.IsChecked = can && app.ShowsAds != true;
@@ -249,6 +250,13 @@ public partial class AppDetailsView : UserControl
                 : app.ShowsAds == true ? Strings.BlockAdsHereOffText : Strings.BlockAdsHereOnText;
         }
         finally { syncing = before; }
+    }
+
+    /// <summary>What the last run said, so that the user can see whether the blocking is what changed the app.</summary>
+    public void ShowRefusedAds(AdBlocking.Refusals? last)
+    {
+        RefusedAdsText.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
+        RefusedAdsText.Text = last switch { null => "", { Count: 0 } => Strings.RefusedAdsNone, { More: true } => Strings.RefusedAdsMore(last.Count), _ => Strings.RefusedAds(last.Count) };
     }
 
     private void BlockAdsHereSwitch_Changed(object sender, RoutedEventArgs e)

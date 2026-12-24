@@ -14,9 +14,10 @@ public enum EngineKind { AndroDos = 2 }
 /// <param name="MicroGPush">The user wants notifications of closed apps too (<see cref="PushBackground"/>); off by default,
 /// and nothing without <paramref name="MicroGAccount"/>.</param>
 /// <param name="Google">The user turned Google's own packages on (<see cref="GooglePackages"/>); off by default, and never with microG.</param>
-/// <param name="ShowAds">Apps find ad servers; false, the default, blocks ads (docs/ADS.md).</param>
+/// <param name="BlockAds">Apps do not find ad servers (docs/ADS.md). Null: the user was not asked yet, and ads show.</param>
 public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false, bool MicroGAccount = false,
-    bool MicroGPush = false, bool ShowAds = false)
+    bool MicroGPush = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? BlockAds = null)
 {
     /// <summary>All three: microG, the account, and messages for closed apps.</summary>
     public bool WakesApps => MicroG && MicroGAccount && MicroGPush;

@@ -89,7 +89,7 @@ try
             // docs/ADS.md: ads block|show for all apps, or for one: ads APP_ID block|show
             var one = Arg(1).ToLowerInvariant() is "block" or "show" ? null : Arg(1);
             var shows = Arg(one is null ? 1 : 2).ToLowerInvariant() switch { "show" => true, "block" => false, _ => throw new ArgumentException("ads takes block or show.") };
-            if (one is null) library.SaveSettings(library.Settings with { ShowAds = shows });
+            if (one is null) library.SaveSettings(library.Settings with { BlockAds = !shows });
             else await library.SetShowsAdsAsync(one, shows);
             Print(new { App = one, ShowsAds = shows });
             break;

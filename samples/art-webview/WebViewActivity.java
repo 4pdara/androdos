@@ -568,6 +568,8 @@ public final class WebViewActivity extends Activity {
         @JavascriptInterface public void data(String value) { note("data", value); }
         @JavascriptInterface public void content(String value) { note("content", value); }
         @JavascriptInterface public void ads(String value) { note("ads", value); }
+        @JavascriptInterface public void adsFrame(String value) { note("ads_frame", value); }
+        @JavascriptInterface public void adsWorker(String value) { note("ads_worker", value); }
         @JavascriptInterface public void loaded(String userAgent, String href, String title) {
             note("loaded", href);
             record("page_user_agent", userAgent);

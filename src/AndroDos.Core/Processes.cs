@@ -245,7 +245,11 @@ public static class EngineCommands
         if (splits is { Count: > AppBundles.MaxChosen - 1 }) throw new InvalidDataException("Too many split APKs.");
         foreach (var split in splits ?? []) { arguments.Add("--split"); arguments.Add(Path.GetFullPath(split)); }
         if (systemApps is not null) arguments.AddRange(["--system-apps", systemApps.Folder, systemApps.ManifestSha256]);
-        if (blockAds && app.Identity.Internet) arguments.Add("--block-ads");
+        if (blockAds && app.Identity.Internet)
+        {
+            arguments.Add("--block-ads");
+            foreach (var domain in AdBlocking.KeptFor(app.Identity.Package)) arguments.AddRange(["--keep-ads-of", domain]);
+        }
         if (hidden) arguments.Add("--start-hidden");
         return new(bundle.Engine, arguments.ToArray(), bundle.Root);
     }

@@ -504,7 +504,12 @@ bool interface_call(const std::wstring& uri) {
 
 // A page asks an ad server and ads are blocked in this app (docs/ADS.md): the
 // names are those of the app's own lookups (ad_names.cpp, in the VM's module).
+bool blocks_ads() {
+    static const bool on = [] { wchar_t v[3]{}; return GetEnvironmentVariableW(L"ANDRODOS_BLOCK_ADS", v, 3) == 1 && v[0] == L'1'; }();
+    return on;
+}
 bool ad_request(const std::wstring& uri) {
+    if (!blocks_ads()) return false;
     using Ask = int (*)(const wchar_t*, size_t) noexcept;
     static const Ask ask = []() -> Ask {
         HMODULE vm = GetModuleHandleW(L"AndroDosArtVm.dll");
@@ -521,6 +526,31 @@ bool ad_request(const std::wstring& uri) {
     return ask(host.c_str(), host.size()) != 0;
 }
 
+// A script or a picture fails, and a request of the page's program is refused, as when the name is not found: a server that
+// answers 204 would let the page think that its ad library is there. A page of its own, which is a frame nearly always, is
+// empty; opened by a tap on an ad it says why.
+void refuse_ad(ICoreWebView2WebResourceRequestedEventArgs* args, bool document) {
+    static constexpr char kPage[] =
+        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title></title><body><script>if(self===top){"
+        "var l=(navigator.language||'').slice(0,2),h=l==='he'||l==='iw',p=document.createElement('p');document.documentElement.lang=h?'he':l==='fr'?'fr':'en';"
+        "document.documentElement.dir=h?'rtl':'ltr';p.style.cssText='font:16px/1.5 sans-serif;margin:2em';"
+        "p.textContent=h?'\\u05d6\\u05d5 \\u05db\\u05ea\\u05d5\\u05d1\\u05ea \\u05e9\\u05dc \\u05e4\\u05e8\\u05e1\\u05d5\\u05de\\u05ea, \\u05d5-AndroDos \\u05d7\\u05d5\\u05e1\\u05de\\u05ea \\u05e4\\u05e8\\u05e1\\u05d5\\u05de\\u05d5\\u05ea \\u05d1\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05d4\\u05d6\\u05d5. \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05e0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d6\\u05d4 \\u05d1\\u05d3\\u05e3 \\u05e9\\u05dc \\u05d4\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05d1-AndroDos.':"
+        "l==='fr'?'Cette adresse est celle d\\u2019une publicit\\u00e9, et AndroDos bloque les publicit\\u00e9s dans cette application. Vous pouvez changer cela sur la page de l\\u2019application dans AndroDos.':"
+        "'This is the address of an ad, and AndroDos blocks ads in this app. You can change that on the app\\u2019s page in AndroDos.';document.body.append(p)}</script>";
+    IStream* page = document ? SHCreateMemStream(reinterpret_cast<const BYTE*>(kPage), sizeof(kPage) - 1) : nullptr;
+    Com<ICoreWebView2WebResourceResponse> response;
+    if (SUCCEEDED(g_environment->CreateWebResourceResponse(page, 403, L"Forbidden", document ? L"Content-Type: text/html; charset=utf-8" : L"", response.out())))
+        args->put_Response(response.get());
+    if (page) page->Release();
+}
+// Not a request of a shared or a service worker.
+bool from_document(ICoreWebView2WebResourceRequestedEventArgs* args) {
+    Com<ICoreWebView2WebResourceRequestedEventArgs2> args2;
+    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS kind = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_DOCUMENT;
+    if (SUCCEEDED(args->QueryInterface(IID_ICoreWebView2WebResourceRequestedEventArgs2, args2.out_void()))) args2->get_RequestedSourceKind(&kind);
+    return kind != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SHARED_WORKER && kind != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SERVICE_WORKER;
+}
+
 HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args) {
     Com<ICoreWebView2WebResourceRequest> request;
     if (FAILED(args->get_Request(request.out()))) return S_OK;
@@ -534,11 +564,10 @@ HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args)
     Com<ICoreWebView2HttpRequestHeaders> headers;
     request->get_Headers(headers.out());
     if (!ours && g_environment && ad_request(uri)) {
-        // Nothing, for a page of its own (a frame) as well: the place stays empty.
-        Com<ICoreWebView2WebResourceResponse> response;
-        if (SUCCEEDED(g_environment->CreateWebResourceResponse(nullptr, 204, L"No Content", L"Access-Control-Allow-Origin: *", response.out()))) args->put_Response(response.get());
+        refuse_ad(args, document);
         return S_OK;
     }
+    if (!ours && blocks_ads() && !from_document(args)) return S_OK;  // heard only because ads are blocked: the app's client gets no such request on Android
     if (!ours && !view.intercept_all) {
         // The app's package name on its main documents, as Android's WebView
         // has sent it (X-Requested-With).
@@ -1069,7 +1098,11 @@ void hook(View& view) {
     view.webview->add_ProcessFailed(failed, &token); failed->Release();
     // Every request passes here: the provider's own origin, content:// and,
     // when the app's client intercepts, every other request too.
-    view.webview->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+    // Requests of frames of other sites and of workers, where most ads of pages are, pass only by the second way.
+    Com<ICoreWebView2_22> webview22;
+    if (!blocks_ads() || FAILED(view.webview->QueryInterface(IID_ICoreWebView2_22, webview22.out_void())) ||
+        FAILED(webview22->AddWebResourceRequestedFilterWithRequestSourceKinds(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)))
+        view.webview->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     view.webview->AddWebResourceRequestedFilter(L"content://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     auto* requested = callback<ICoreWebView2WebResourceRequestedEventHandler>(IID_ICoreWebView2WebResourceRequestedEventHandler,
         [id](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* args) -> HRESULT {

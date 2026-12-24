@@ -25,9 +25,16 @@ if (window.localStorage) localStorage.setItem('androdos', 'persist-' + AndroDos.
 fetch('data.json').then(function (r) { return r.text(); })
   .then(function (t) { AndroDos.data(t); })
   .catch(function (e) { AndroDos.data('error:' + e); });
-// docs/ADS.md: answered with nothing while ads are blocked, also without a network.
+// docs/ADS.md: refused while ads are blocked, also without a network: a request, a frame and a worker's request.
 fetch('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js').then(function (r) { AndroDos.ads(String(r.status)); })
   .catch(function (e) { AndroDos.ads('error'); });
+var adFrame = document.createElement('iframe');
+adFrame.style.display = 'none';
+adFrame.onload = function () { AndroDos.adsFrame('load'); };
+adFrame.src = 'https://googleads.g.doubleclick.net/pagead/ads';
+document.documentElement.appendChild(adFrame);
+new Worker(URL.createObjectURL(new Blob(["fetch('https://ms.applovin.com/x').then(function(r){postMessage(String(r.status))}).catch(function(){postMessage('error')})"])))
+  .onmessage = function (e) { AndroDos.adsWorker(e.data); };
 var image = new Image();
 image.onload = function () { AndroDos.content('loaded ' + image.naturalWidth + 'x' + image.naturalHeight); };
 image.onerror = function () { AndroDos.content('error'); };

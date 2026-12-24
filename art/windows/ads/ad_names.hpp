@@ -27,14 +27,25 @@ template<class Char> std::string plain(const Char* text,size_t length) {
     }
     return name;
 }
-inline bool ad_server(const std::string& name) {
+// Whether `name` is `domain` or inside it.
+inline bool within(std::string_view name,std::string_view domain) {
+    return name.size()>=domain.size() && name.substr(name.size()-domain.size())==domain && (name.size()==domain.size() || name[name.size()-domain.size()-1]=='.');
+}
+// `kept`: domains that this app may reach, with commas between them (run-app --keep-ads-of).
+inline bool ad_server(const std::string& name,std::string_view kept={}) {
     if(name.empty())return false;
-    if(listed(kAdNames,name))return true;
-    const std::string_view all(name);
+    const std::string_view all(name);bool ad=false;
     for(size_t at=0;;) {  // the name itself, then each domain it is in
-        if(listed(kAdDomains,all.substr(at)))return true;
-        const size_t dot=all.find('.',at);if(dot==std::string_view::npos)return false;
+        if(listed(kKeptNames,all.substr(at)))return false;
+        if(!ad && listed(kAdDomains,all.substr(at)))ad=true;
+        const size_t dot=all.find('.',at);if(dot==std::string_view::npos)break;
         at=dot+1;
     }
+    while(ad && !kept.empty()) {
+        const size_t end=std::min(kept.find(','),kept.size());
+        if(end && within(all,kept.substr(0,end)))return false;
+        kept.remove_prefix(std::min(end+1,kept.size()));
+    }
+    return ad;
 }
 }

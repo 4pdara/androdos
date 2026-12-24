@@ -767,7 +767,7 @@ jobjectArray Linux_android_getaddrinfo(JNIEnv* env,jobject,jstring node,jobject 
     wanted.ai_protocol=env->GetIntField(hints,protocol_field);
     const jchar* chars=env->GetStringChars(node,nullptr);if(!chars)return nullptr;
     std::wstring name(reinterpret_cast<const wchar_t*>(chars),env->GetStringLength(node));env->ReleaseStringChars(node,chars);
-    if(ad_name(name)){gai_exception(env,"android_getaddrinfo",WSAHOST_NOT_FOUND);return nullptr;}
+    if(ad_name(name)){gai_exception(env,"android_getaddrinfo",WSANO_DATA);return nullptr;}  // "No address associated with hostname", as a phone says
     ADDRINFOW* list=nullptr;
     const int rc=GetAddrInfoW(name.c_str(),nullptr,&wanted,&list);
     if(rc!=0){gai_exception(env,"android_getaddrinfo",rc);return nullptr;}

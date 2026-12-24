@@ -1,7 +1,9 @@
 # Blocking in AndroDos: research and plan
 
-24 December 2026, branch `claude/blocking-research`. The owner asked for a plan before anything more is built. One page for him, in
-Hebrew: [BLOCKING-PLAN.he.md](BLOCKING-PLAN.he.md). What is written so far (commit `3ce3d41`): [ADS.md](ADS.md).
+24 December 2026, branch `claude/blocking-research`. **The owner approved it the same day**: all five recommendations below, and nine kinds in all, ads among
+them (last section). Two changes to what follows: **VPN apps and other ways around the block are not blocked**, so what sections E2 and F say of refusing them, and of the
+names of public resolvers, is not built; and the first kind is called "adults" ("מבוגרים", "adultes") everywhere, with no explicit word for its content in the program, its
+messages or its documents. In Hebrew, one page: [BLOCKING-PLAN.he.md](BLOCKING-PLAN.he.md). State: stage 1 is written ([ADS.md](ADS.md)).
 
 **M** = measured for this plan. **R** = read in the named source. **C** = read in our own code. **G** = a guess, or known from
 experience and not checked. **Nothing here was run on Windows.**
@@ -13,7 +15,7 @@ experience and not checked. **Nothing here was run on Windows.**
 | 0. Look first (no beta) | A Windows run of `3ce3d41`, blocking off and on, with a network | - | Whether apps show ads in AndroDos at all, and what changes | - |
 | 1. Ads by name (beta) | A list of our own, corrected answers, exceptions per app, a counter | Asked once | Ads of ad networks: banners, full screens, reward videos; ad scripts in pages | Ads from the app's own servers (YouTube, Facebook, Instagram, TikTok, Spotify's sound ads) |
 | 2. Adult sites (beta) | Cloudflare's family service answers name lookups; safe search; YouTube restricted | Off | Most adult sites in every app and page | Adult content inside general sites (Reddit, X, Telegram), addresses without a name |
-| 3. Apps and lock (beta) | Refuse browsers, VPN apps and chosen apps; the lock is Windows' administrator approval | Off | Installing and opening them in AndroDos | The rest of the PC; a user who is an administrator |
+| 3. Apps and lock (beta) | Refuse browsers and chosen apps; the lock is Windows' administrator approval | Off | Installing and opening them in AndroDos | The rest of the PC; a user who is an administrator |
 | 4. Sound ads (beta, if the look is good) | Silence while the app itself says that an ad plays | Off, per app, with a warning | The sound of ads in players that say so | The waiting time; players that do not say so |
 
 **Not recommended:** stopping ad components, answering in an ad library's place, anything inside YouTube's app, any hiding from an app.
@@ -186,12 +188,12 @@ URLCheck (they carry block lists of their own). So the list breaks none of them,
 | YouTube restricted | no | yes, moderate | no | yes | no | no |
 | Use in a product | [terms](https://developers.cloudflare.com/1.1.1.1/terms-of-use/): no ban; equipment and internet providers must name Cloudflare | [EULA](https://adguard-dns.io/en/eula.html): closed-source projects need its licence | "for parents, not organizations", slowed ([filters](https://cleanbrowsing.org/filters/)) | same | [Cisco's terms](https://www.opendns.com/consumer-terms), written for the user | MIT |
 
-The 29 of 400 that Cloudflare did not refuse include dead names and ordinary ones: `nflxvideo.net` (Netflix) contains "xvideo". **So never guess by words in a name.**
+The 29 of 400 that Cloudflare did not refuse include dead names and ordinary ones: `nflxvideo.net` (Netflix) contains the name of such a site. **So never guess by words in a name.**
 Correction to the earlier note: `plex.direct` and `merlincdn.net` are not refused by Cloudflare; they answer 0.0.0.0 everywhere. A real refusal carries `EDE(17): Filtered` in the JSON answer.
 
 **The large free lists do much better than the two MIT lists** (M, 24 December 2026, after the owner asked about AdAway; another random sample of 400 names with an adult word from the top 300,000, 391 of them alive):
 
-| Cloudflare | HaGeZi NSFW, 316,412 names | BlockList Project porn, 952,251 | OISD NSFW, 487,090 | StevenBlack porn-only, 64,341 | any of the four |
+| Cloudflare | HaGeZi, adult list, 316,412 names | BlockList Project, adult list, 952,251 | OISD, adult list, 487,090 | StevenBlack, adult list, 64,341 | any of the four |
 |---|---|---|---|---|---|
 | 365 | 350 | 325 | 316 | 173 | 359 |
 
@@ -227,7 +229,7 @@ Not a guarantee, and nothing for other programs on the PC. AndroDos should say s
    - **Browser** = takes every http address: `VIEW` + `BROWSABLE` + http(s) without a host. Found all 15 web browsers of 19 so labelled (the other 4 are Gemini, Gopher, a kiosk carousel and a reader), and wrongly
      NewPipe and URLCheck. `ApkPresentation.Links` already reads this.
    - **VPN** = a service with `BIND_VPN_SERVICE`: 56 of 73; the other 17 are add-ons, Tor and proxies without it. No false one apart from DuckDuckGo, a browser that has one. VPN apps cannot work in AndroDos anyway (`HostVpnManager` refuses each).
-   - **Adult app:** cannot be told from the file. F-Droid's index has no app marked NSFW now (0 of 5,169). Only names the user adds. The site filter covers what such apps load.
+   - **Adult app:** cannot be told from the file. F-Droid's index has no app marked as adult now (0 of 5,169). Only names the user adds. The site filter covers what such apps load.
 2. **What it does:** three switches (browsers, VPN apps, apps I choose), off. Refuse at installation from every source and at opening (also from a link, a notification and another app), with one sentence why. Installed apps are not deleted. A wrongly
    recognised app can be allowed. Better still for a child: "only apps that I allowed", the same check the other way round.
 3. **The lock. Recommendation: Windows' administrator approval, no password of ours.** AndroDos is installed for one user, in `%LOCALAPPDATA%`, and its settings are the user's own file (C, INSTALLER.md, `SettingsFile`).
@@ -275,7 +277,7 @@ Not legal advice. To be put before a lawyer together with the next change of the
   AndroDos refuses requests and changes no program: the safer side. How Hamburg decided since: not found.
 - **Israel:** no judgment or law on ad blockers was found; that is not proof that there is none.
 - **Terms of services** (Spotify, YouTube, C3 and D): they bind users, and us as far as we have accounts there. Hence no advertising of AndroDos with these names.
-- **Privacy:** ads: nothing leaves the PC. Adult filter: the names of the sites that apps open go to Cloudflare, abroad, together with the user's IP address; they can say something about health, belief or sex life, which Amendment 13 treats as especially sensitive.
+- **Privacy:** ads: nothing leaves the PC. Adult filter: the names of the sites that apps open go to Cloudflare, abroad, together with the user's IP address; they can say something about health, belief or private life, which Amendment 13 treats as especially sensitive.
   So: off by default, a clear sentence at the switch, a paragraph in the three privacy policies, consent before the first request, nothing kept by us, and no blocked adult names in logs or problem reports. When a parent turns it on for a child, the child's data goes there.
 - **Promises:** "helps to block", never "protects your child".
 - **Licences:** with AdAway's list out nothing of others remains. Lists of AdGuard, EasyList and others were used for measuring and are not in the product or the repository. Naming Cloudflare in the program is asked of equipment makers; do it. A short mail to the address its page gives
@@ -316,19 +318,19 @@ sites each list refuses, and what its licence allows in a product (UT1 Capitole 
 
 | Kind | Largest free lists | Coverage | Proposed |
 |---|---|---|---|
-| Pornography | HaGeZi 316,412; Cloudflare | very good | on |
+| Adults | HaGeZi 316,412; Cloudflare | very good | on |
 | Gambling | HaGeZi 739,350; UT1 95,194 | good; `winner.co.il` missing | on, Israeli sites added by hand |
 | Dating | UT1 10,565 | medium; `loveme.co.il` missing | on, the same |
 | Violence, gore | UT1 360; known gore sites are in the adult lists | weak | on, without a promise |
 | Drugs | BlockList Project 26,042; UT1 614 | medium | on |
 | Fraud, malware, phishing | HaGeZi TIF 871,556 and fake 9,680 | very good | on |
-| Ways around (VPN, proxy, DNS over HTTPS) | HaGeZi 15,447; UT1 132,322 | good | on, or the rest is easy to go around |
-| Sects | UT1 144 | weak | the owner's choice |
-| Piracy, torrents | HaGeZi 64,453 | medium | the owner's choice |
-| Social networks, chat | HaGeZi 8,325; UT1 715 and 268 | good | the owner's choice |
-| Games | UT1 33,741 | medium | the owner's choice |
-| Video and music | UT1 3,710 | partial | the owner's choice |
-| Crypto | UT1 1,419 | partial | the owner's choice |
+| Ways around (VPN, proxy, DNS over HTTPS) | HaGeZi 15,447; UT1 132,322 | good | **not blocked** (the owner) |
+| Sects | UT1 144 | weak | on (the owner) |
+| Piracy, torrents | HaGeZi 64,453 | medium | left open (the owner) |
+| Social networks, chat | HaGeZi 8,325; UT1 715 and 268 | good | left open (the owner) |
+| Games | UT1 33,741 | medium | left open (the owner) |
+| Video and music | UT1 3,710 | partial | left open (the owner) |
+| Crypto | UT1 1,419 | partial | on (the owner) |
 
 Each kind has its own switch, beside the user's own lists of always allowed and always refused. No free list of **apps** by kind was found: AndroDos needs a short one of its own, and the user's choice.
-**Waiting for the owner's answer to this list and to the five decisions; nothing is built.**
+**Answered on 24 December 2026.** The kinds: adults, gambling, dating, violence, drugs, fraud and malware, sects, crypto. The rest stays open.

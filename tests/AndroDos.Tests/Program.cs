@@ -963,13 +963,17 @@ Test("run-app command: engine bundle, stored APK, data root, app ID, window mode
     await Reject(() => { EngineCommands.App(settings, app with { Id = "../outside" }, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
     await Reject(() => { EngineCommands.App(new Settings(), app, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
 });
-Test("ads: blocked unless the user allows them for all apps or for one, only with an engine that can and for an app with INTERNET", async () =>
+Test("ads: blocked once the user chose so, but not in an app that the user let out, only with an engine that can and for an app with INTERNET", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "ads"));
     var told = new List<bool>();
     using var library = Library(paths, new FakeVerifier(Facts() with { Internet = true }), info => { told.Add(info.ArgumentList.Contains("--block-ads")); return null; });
     var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
     async Task Launch() { try { await library.LaunchAsync(library.Apps.Single()); } catch (IOException) { /* nothing is started here */ } }
+    library.EngineSupportsAdBlocking = _ => true;
+    await Launch();  // not asked yet
+    Assert(library.Settings.BlockAds is null);
+    library.SaveSettings(library.Settings with { BlockAds = true });
     library.EngineSupportsAdBlocking = _ => false;
     await Launch();
     library.EngineSupportsAdBlocking = _ => true;
@@ -978,11 +982,26 @@ Test("ads: blocked unless the user allows them for all apps or for one, only wit
     await Launch();
     Assert((await library.SetShowsAdsAsync(app.Id, false)).ShowsAds is null && !File.ReadAllText(paths.CatalogFile).Contains("ShowsAds", StringComparison.OrdinalIgnoreCase));
     await Launch();
-    library.SaveSettings(library.Settings with { ShowAds = true });
+    library.SaveSettings(library.Settings with { BlockAds = false });
     await Launch();
-    Assert(told.SequenceEqual([false, true, false, true, false]), string.Join(" | ", told));
+    Assert(told.SequenceEqual([false, false, true, false, true, false]), string.Join(" | ", told));
     var offline = app with { Identity = Facts() };
     Assert(!EngineCommands.App(library.Settings, offline, paths.Apk(app.Sha256), paths.DataRoot, blockAds: true).Arguments.Contains("--block-ads"));
+    string[] Of(string package) => [.. EngineCommands.App(library.Settings, app with { Identity = Facts() with { Internet = true, Package = package } }, paths.Apk(app.Sha256), paths.DataRoot, blockAds: true).Arguments];
+    Assert(Of("com.amazon.mShop.android.shopping")[^3..].SequenceEqual(["--block-ads", "--keep-ads-of", "amazon-adsystem.com"]) && !Of("com.amazonish.app").Contains("--keep-ads-of"));
+
+    // What the last run said, on the app's page.
+    Assert(AdBlocking.LastRun(paths, app) is null);
+    void Log(string time, string text) => File.WriteAllText(Path.Combine(paths.Logs, $"{time}-launch-{app.Id}.stderr.txt"), text);
+    Log("20300101-000000-000", "ANDRODOS_ADS not-found=ads.example count=3\n");
+    Log("20300101-000001-000", "ANDRODOS_ADS blocked=1\nother\nANDRODOS_ADS not-found=a.applovin.com count=1\nANDRODOS_ADS not-found=a.applovin.com count=2\n");
+    Assert(AdBlocking.LastRun(paths, app) == new AdBlocking.Refusals(2, false));
+    Log("20300101-000002-000", "ANDRODOS_ADS blocked=1\nANDRODOS_ADS not-found=a.applovin.com count=120\n");
+    Assert(AdBlocking.LastRun(paths, app) == new AdBlocking.Refusals(120, true));
+    Log("20300101-000003-000", "ANDRODOS_ADS blocked=1\n");
+    Assert(AdBlocking.LastRun(paths, app) == new AdBlocking.Refusals(0, false));
+    Log("20300101-000004-000", "no word of ads\n");
+    Assert(AdBlocking.LastRun(paths, app) is null);
 });
 Test("removing an app deletes its data and APK, never what a link leads to; diagnostic export omits app identity", async () =>
 {

@@ -34,4 +34,19 @@ public static partial class Strings
         $"פרסומות ב\"{app}\" ייחסמו מהפתיחה הבאה.", $"Ads in “{app}” are blocked from the next time it opens.", $"Les publicités dans « {app} » seront bloquées dès sa prochaine ouverture.");
     public static string AdsAllowedSaved(object? app) => T(
         $"\"{app}\" תציג פרסומות כרגיל מהפתיחה הבאה.", $"“{app}” shows ads as usual from the next time it opens.", $"« {app} » affichera les publicités normalement dès sa prochaine ouverture.");
+    public static string AdsQuestionTitle => T("לחסום פרסומות באפליקציות?", "Block ads in apps?", "Bloquer les publicités dans les applications ?");
+    public static string AdsQuestionText => T(
+        "AndroDos יכולה לחסום פרסומות באפליקציות ובמשחקים. רוב הפרסומות לא יופיעו, אבל לא כולן.\n\nלפעמים החסימה מפריעה לאפליקציה: אולי משהו בה לא יעבוד, ולא יהיה אפשר לקבל פרס על צפייה בפרסומת. במקרה כזה מכבים את החסימה לאותה אפליקציה, בדף שלה.\n\nאפשר לשנות את הבחירה בכל רגע בהגדרות.",
+        "AndroDos can block ads in apps and games. Most ads will not appear, but some will.\n\nBlocking sometimes gets in an app’s way: something in it may not work, and there is no reward for watching an ad. If so, turn blocking off for that app, on its page.\n\nYou can change your choice at any time in the settings.",
+        "AndroDos peut bloquer les publicités dans les applications et les jeux. La plupart n’apparaîtront pas, mais certaines resteront.\n\nLe blocage gêne parfois une application : une fonction peut ne plus marcher, et il n’y a pas de récompense pour une publicité regardée. Dans ce cas, désactivez-le pour cette application, sur sa page.\n\nVous pouvez changer d’avis à tout moment dans les paramètres.");
+    public static string AdsQuestionBlock => T("לחסום פרסומות", "Block ads", "Bloquer les publicités");
+    public static string AdsQuestionShow => T("להציג פרסומות", "Show ads", "Afficher les publicités");
+    public static string RefusedAdsNone => T(
+        "בהפעלה האחרונה האפליקציה לא פנתה לשרתי פרסומות.", "In its last run the app did not turn to ad servers.", "Lors de sa dernière exécution, l’application ne s’est adressée à aucun serveur publicitaire.");
+    public static string RefusedAds(int count) => count == 1
+        ? T("בהפעלה האחרונה נחסמה פנייה אחת לשרת פרסומות.", "In the last run, 1 request to an ad server was blocked.", "Lors de la dernière exécution, 1 demande à un serveur publicitaire a été bloquée.")
+        : T($"בהפעלה האחרונה נחסמו {count} פניות לשרתי פרסומות.", $"In the last run, {count} requests to ad servers were blocked.", $"Lors de la dernière exécution, {count} demandes à des serveurs publicitaires ont été bloquées.");
+    public static string RefusedAdsMore(int count) => T(
+        $"בהפעלה האחרונה נחסמו לפחות {count} פניות לשרתי פרסומות.", $"In the last run, at least {count} requests to ad servers were blocked.",
+        $"Lors de la dernière exécution, au moins {count} demandes à des serveurs publicitaires ont été bloquées.");
 }

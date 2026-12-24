@@ -99,7 +99,7 @@ public partial class MainWindow : Window
             _ = Task.Run(FileMenus.ShowLanguage);
             Loaded += (_, _) => StartUpdateCheck();
             // After the window is on the screen: the dialog is centred on it.
-            Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Loaded += (_, _) => Dispatcher.InvokeAsync(async () => { ShowReleaseNotesAfterUpdate(); await AskToBlockAdsAsync(); }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await FinishRemovalsAsync();
             Loaded += async (_, _) => await KeepSystemAsync();
             _ = Task.Run(() => library.SyncLinks());  // of an app that ended when no AndroDos was open
@@ -246,6 +246,7 @@ public partial class MainWindow : Window
         {
             CompleteFirstRun();
             ShowAppsPage();
+            _ = AskToBlockAdsAsync();
         };
         FirstRunOverlay.AccessibilityRequested += OpenAccessibilityDialog;
         FirstRunOverlay.PrivacyRequested += OpenPrivacyDialog;

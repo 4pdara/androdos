@@ -26,7 +26,20 @@ final class Ads {
             try {
                 return name + " was found: " + Arrays.toString(InetAddress.getAllByName(name));
             } catch (UnknownHostException expected) {
-                // as on a phone whose network does not know the name
+                // The words of a phone whose network does not know the name.
+                if (!String.valueOf(expected.getMessage()).contains("No address associated with hostname")) {
+                    return name + ": " + expected.getMessage();
+                }
+            }
+        }
+        for (String name : new String[] {"aax.amazon-adsystem.com", "cmp.inmobi.com"}) {
+            // The test starts the engine with --keep-ads-of amazon-adsystem.com: AndroDos does not refuse it. Whether the PC finds it is the network's matter.
+            try {
+                InetAddress.getAllByName(name);
+            } catch (UnknownHostException expected) {
+                if (String.valueOf(expected.getMessage()).contains("No address associated with hostname")) {
+                    return name + " was refused";
+                }
             }
         }
         try {

@@ -235,7 +235,7 @@ public sealed class LibraryService(AppPaths paths,
         // An app added before the intake refused it: said now, instead of a failure in the engine.
         InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
         var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken,
-            blockAds: !settings.ShowAds && app.ShowsAds != true && EngineSupportsAdBlocking(engine));
+            blockAds: settings.BlockAds == true && app.ShowsAds != true && EngineSupportsAdBlocking(engine));
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
