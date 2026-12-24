@@ -46,6 +46,13 @@ graphics card, without a crash, for the minute and a half of the check: its firs
 The check did not go past that screen, so **no page was seen yet**; the next one presses its button and opens two sites. Known from the log: a proxy that is given
 by a script (PAC) does not work in Chromium here ("Cannot use V8 Proxy resolver in single process mode"); a proxy with an address is not touched by that.
 
+**The fourth run ([51642308685](https://github.com/4pdara/androdos/actions/runs/51642308685), the same build):** the button was pressed and the browser did not come. Chromium's
+browser window ends itself while the first screens show, and they ask for it again with the app's launch intent. The host took that for a second start of the app and only brought the
+task to the front; Android starts an activity of launch mode `singleTask` (and its relatives) when the task has none running. `HostTask.startsAlone` does so now. Two more things from its log, corrected with it: `AudioManager` asked for
+the sound devices every 100 ms for as long as the app ran, because the empty list was given as a failure; and a timer descriptor's waker that Windows calls a little early is armed
+again (seen in the code only, not known to have happened). The process used one processor's whole time from its start, and it is not known yet which thread does: the end of a run names them now (`ANDRODOS_APP_THREADS_CPU_MS`).
+None of this ran on Windows yet.
+
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.
 

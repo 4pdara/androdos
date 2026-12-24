@@ -568,7 +568,7 @@ final class HostTask {
                 post();
                 return ActivityManager.START_TASK_TO_FRONT;
             }
-            if (!wanted && isLaunch(launch)) {
+            if (!wanted && !startsAlone(info) && isLaunch(launch)) {
                 HostLog.record("task.front");
                 comesBack |= returns(origin);
                 post();
@@ -633,6 +633,27 @@ final class HostTask {
     private static boolean single(ActivityInfo info) {
         return info.launchMode == ActivityInfo.LAUNCH_SINGLE_TASK || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE
                 || info.launchMode == ActivityInfo.LAUNCH_SINGLE_INSTANCE_PER_TASK;
+    }
+
+    /**
+     * An activity that a task holds once and that does not run is started, also by the app's launch intent: Chromium's
+     * browser window ends itself for the first screens, and they ask for it again that way.
+     */
+    private static boolean startsAlone(ActivityInfo info) {
+        if (!single(info)) {
+            return false;
+        }
+        for (Record r : stack) {
+            if (!r.finishing && r.runs(info)) {
+                return false;
+            }
+        }
+        for (Record r : pending) {
+            if (r.runs(info)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Whether an activity in front gets the intent instead of another copy of it. */

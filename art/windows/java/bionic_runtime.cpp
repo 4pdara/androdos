@@ -853,7 +853,7 @@ struct Counter {std::mutex lock;uint64_t value=0;bool semaphore=false;uint64_t a
 struct Timer {
     std::mutex lock;int clock=1;int64_t next=0,interval=0;  // next: absolute ns on `clock`; 0: disarmed
     uint64_t pending=0,arrivals=0;PTP_TIMER wake=nullptr;
-    ~Timer(){if(wake){SetThreadpoolTimer(wake,nullptr,0,0);WaitForThreadpoolTimerCallbacks(wake,TRUE);CloseThreadpoolTimer(wake);}}
+    ~Timer(){{std::lock_guard<std::mutex> guard(lock);next=0;}if(wake){SetThreadpoolTimer(wake,nullptr,0,0);WaitForThreadpoolTimerCallbacks(wake,TRUE);CloseThreadpoolTimer(wake);}}
 };
 int64_t clock_ns(int clock){LinuxTimespec now{};clock_now(clock,now);return to_ns(now);}
 // Moves the expirations due by now into `pending` (lock held).
@@ -874,6 +874,13 @@ void timer_arm(Timer& t) {
     FILETIME when;when.dwLowDateTime=due.LowPart;when.dwHighDateTime=due.HighPart;
     const DWORD period=t.interval>0?static_cast<DWORD>(std::clamp<int64_t>(t.interval/1000000,1,0x7fffffff)):0;
     SetThreadpoolTimerEx(t.wake,&when,period,0);
+}
+// Windows may call a little before the deadline: whoever looks then sees nothing, and a Java MessageQueue
+// (watch_readiness) would not look again. So the waker is armed anew for what is left.
+void CALLBACK timer_wakes(PTP_CALLBACK_INSTANCE,PVOID context,PTP_TIMER) {
+    Timer& t=*static_cast<Timer*>(context);
+    {std::lock_guard<std::mutex> guard(t.lock);if(t.next && !t.interval && clock_ns(t.clock)<t.next)timer_arm(t);}
+    notify_ready();
 }
 uint32_t timer_readiness(Timer& t){std::lock_guard<std::mutex> guard(t.lock);timer_update(t);return t.pending?kPOLLIN|kPOLLRDNORM:0;}
 int64_t timer_read(File& f,uint8_t* buffer,size_t n) {
@@ -2682,7 +2689,7 @@ int64_t do_timer_create(int64_t clock,const LinuxSigevent* event,int32_t* id) {
     if(event->notify!=1 && (event->signo<1 || event->signo>64 || (event->notify==4 && event->tid<=0)))return -kEINVAL;
     auto t=std::make_shared<PosixTimer>();t->timer.clock=clock==8?0:clock==9?7:static_cast<int>(clock);
     if(event->notify!=1){t->tid=own_thread?0:event->tid;t->signo=event->signo;t->value=event->value;}
-    t->timer.wake=CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE,PVOID,PTP_TIMER){notify_ready();},nullptr,nullptr);
+    t->timer.wake=CreateThreadpoolTimer(timer_wakes,&t->timer,nullptr);
     if(!t->timer.wake)return -kEAGAIN;
     std::lock_guard<std::mutex> guard(g_waited_lock);
     int32_t free_id=0;while(g_posix_timers.count(free_id))++free_id;
@@ -3744,7 +3751,7 @@ int64_t dispatch(SyscallFrame* f) {
         if(a2&~static_cast<int64_t>(kO_NONBLOCK|kO_CLOEXEC))return -kEINVAL;
         auto f=std::make_shared<File>();f->kind=Kind::timer;f->status=static_cast<int>(a2&kO_NONBLOCK);
         f->timer=std::make_shared<Timer>();f->timer->clock=a1==8?0:a1==9?7:static_cast<int>(a1);
-        f->timer->wake=CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE,PVOID,PTP_TIMER){notify_ready();},nullptr,nullptr);
+        f->timer->wake=CreateThreadpoolTimer(timer_wakes,f->timer.get(),nullptr);
         if(!f->timer->wake)return -kENOMEM;
         return install(std::move(f),a2&kO_CLOEXEC);
     }

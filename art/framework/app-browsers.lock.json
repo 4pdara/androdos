@@ -44,7 +44,8 @@
             640,
             476
           ],
-          "wait": 45
+          "wait": 45,
+          "changes": 0.1
         },
         {
           "name": "address",
@@ -62,7 +63,8 @@
         {
           "name": "page",
           "key": 13,
-          "wait": 40
+          "wait": 40,
+          "changes": 0.02
         },
         {
           "name": "address-again",
@@ -80,7 +82,8 @@
         {
           "name": "large-page",
           "key": 13,
-          "wait": 60
+          "wait": 60,
+          "changes": 0.02
         },
         {
           "name": "scrolled",
