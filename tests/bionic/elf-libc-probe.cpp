@@ -26,6 +26,7 @@
 #include "device_time_zone.hpp"
 #include "ndk_symbols.h"
 #include "unix_sockets.h"
+extern "C" int first_locks(int with_winpthreads_alone);  // first-locks.c
 
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept;
 extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept;
@@ -75,7 +76,14 @@ static int java_threads_check(const wchar_t* path) {
         if(wrong.empty())wrong=ended();
         if(!wrong.empty()){std::fprintf(stderr,"PROBE java-threads round %d: %s\n",round,wrong.c_str());return 1;}
     }
-    std::fprintf(stderr,"PROBE java-threads passed\n");return 0;
+    std::fprintf(stderr,"PROBE java-threads passed\n");
+    const auto rest=text("threads_rest");const std::string restless=rest?rest():"no function";
+    std::fprintf(stderr,"PROBE threads-rest %s\n",restless.empty()?"passed":restless.c_str());
+    const auto files=text("threads_files");const std::string times=files?files():"no function";
+    std::fprintf(stderr,"PROBE file-times %s\n",times.empty()?"passed":times.c_str());
+    const int failed=first_locks(0),before=first_locks(1);
+    std::fprintf(stderr,"PROBE first-locks %s: %d failed, %d with winpthreads alone\n",failed==0?"passed":"failed",failed,before);
+    return restless.empty() && times.empty() && failed==0?0:4;
 }
 
 // Java's view of the process's AF_UNIX sockets: names, blocking calls that a close ends, and

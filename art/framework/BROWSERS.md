@@ -71,6 +71,16 @@ asks for their functions only when `EGL_KHR_fence_sync` is listed (`FunctionsEGL
 now over OpenGL ES 3's own (`art/framework/windows/egl_fences.h`; NDK-HOST.md) and lists both extensions. Checked on Linux with Mesa (`tests/egl-fences`), and the test app checks the same as `ndk_fences`. **Not run on Windows
 yet**: it needs a new full build.
 
+**The ninth run ([51679641132](https://github.com/4pdara/androdos/actions/runs/51679641132), the build of 4e02e07e): Chromium opens sites.** On both hosts, drawn by the processor and by the graphics card, for the three and a half
+minutes of the check and without a crash: its first screens and its new tab page in Hebrew, an address typed, the main page of the Hebrew Wikipedia right to left with its pictures, and scrolling. 1.3 GB of memory at the peak (860 to 880 MB in use).
+The run counts as failed for two reasons that are not Chromium's: its question about notifications covered the first address (the check answers it now), and one frame of the graphics card's drawing was read back.
+**Google's Chrome was not run**: it has no x86-64 build here, and the owner's is arm64, which is translated.
+
+What it showed besides: the network thread used one processor's whole time (203 of 210 seconds). It waits (`epoll`) for connections to become readable, and AndroDos asked Windows whether they can be written to as well,
+which an idle connection always can; so the wait never slept. This touched every app whose native code waits for its connections so. A wait now asks only for what the app asked for, and a change inside the
+process ends it at once (`poll_sockets` in `bionic_runtime.cpp`; check `threads-rest` in the C library's quick check). `utimensat`, with which Chromium keeps its cache in order, exists now
+(check `file-times`). Both checks passed on both servers ([51682110084](https://github.com/4pdara/androdos/actions/runs/51682110084)); Chromium itself has not run with them yet.
+
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.
 

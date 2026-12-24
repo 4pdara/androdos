@@ -6,6 +6,7 @@
 #include <jni.h>
 #include <algorithm>
 #include <atomic>
+#include <csignal>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -341,12 +342,34 @@ void AndroDosAppEndsItself(int signal) {
     TerminateProcess(GetCurrentProcess(),0);for(;;)Sleep(INFINITE);
 }
 extern "C" __declspec(dllexport) void AndroDosArtVmAppEndsItself(int signal){AndroDosAppEndsItself(signal);}  // os_more.cpp
+// abort() in a module of ours ends the process with 3 and, unless its caller wrote something, without a word
+// (BoringSSL's never does). It is the same abort for them all (msvcrt.dll), so one handler tells who called it,
+// in the engine's words for a fault (sandbox.cpp, crash_location; scripts/crash-symbolize.py names the places).
+static void tell_abort(int) {
+    void* frames[40]{};const unsigned depth=RtlCaptureStackBackTrace(1,40,frames,nullptr);bool told=false;
+    for(int pass=0;pass<2;++pass)for(unsigned i=0;i<depth;++i) {
+        HMODULE module=nullptr;wchar_t path[512]{};
+        if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,static_cast<LPCWSTR>(frames[i]),&module))module=nullptr;
+        if(!module && pass==0)continue;
+        const DWORD count=module?GetModuleFileNameW(module,path,512):0;const wchar_t* leaf=path;
+        for(const wchar_t* c=path;*c;++c)if(*c==L'\\')leaf=c+1;
+        if(pass==0 && (count==0 || _wcsicmp(leaf,L"msvcrt.dll")==0))continue;
+        const auto pc=reinterpret_cast<unsigned long long>(frames[i]),base=reinterpret_cast<unsigned long long>(module);
+        char line[256];int size;
+        if(module)size=std::snprintf(line,sizeof line,"%s pc=%016llx base=%016llx rva=%016llx module=%.60ls\n",pass?"ANDRODOS_BACKTRACE":"ANDRODOS_ENGINE_FAULT code=abort",pc,base,pc-base,leaf);
+        else size=std::snprintf(line,sizeof line,"ANDRODOS_BACKTRACE pc=%016llx\n",pc);
+        DWORD written=0;if(size>0)WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,static_cast<DWORD>(size),&written,nullptr);
+        if(pass==0){told=true;break;}
+    }
+    if(!told){static const char line[]="ANDRODOS_ENGINE_FAULT code=abort\n";DWORD written=0;WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,sizeof line-1,&written,nullptr);}
+}
 extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
     *stats={ADR_FRAMEWORK_PROBE_VERSION};
     AppProcessExitScope process_exit_scope;
     std::setvbuf(stderr,nullptr,_IONBF,0);
+    std::signal(SIGABRT,tell_abort);
     // An app that fails once its VM runs ends like a crashed Android app: the
     // process is killed. Returning would wait for the app's own threads.
 #define REQUIRE_APP(value) do {if(!(value)){stats->failure_line=__LINE__;std::fprintf(stderr,"ANDRODOS_APP_FAILURE_LINE=%d\n",__LINE__); \
