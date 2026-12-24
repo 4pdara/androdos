@@ -1415,13 +1415,17 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
             fs::create_directories(directory); set_acl(directory, user, {app}, false, true);
         }
         std::vector<std::wstring> font_files{L"system/etc/fonts.xml", L"system/etc/font_fallback.xml"};
-        for (const auto* font : {L"Roboto", L"NotoSansHebrew", L"NotoSansCJK-Fullwidth", L"NotoSansArabic", L"NotoSerif", L"RobotoMono",
-                L"NotoSansSymbols", L"NotoSansSymbols2", L"NotoSansMath", L"NotoColorEmoji"}) {
+        for (const auto* font : {L"Roboto", L"RobotoMono", L"NotoSerif", L"NotoSansHebrew", L"NotoSansArabic", L"NotoSansEthiopic", L"NotoSansThai",
+                L"NotoSansArmenian", L"NotoSansGeorgian", L"NotoSansDevanagari", L"NotoSansGujarati", L"NotoSansGurmukhi", L"NotoSansTamil",
+                L"NotoSansMalayalam", L"NotoSansBengali", L"NotoSansTelugu", L"NotoSansKannada", L"NotoSansOriya", L"NotoSansSinhala",
+                L"NotoSansKhmer", L"NotoSansLao", L"NotoSansMyanmar", L"NotoSansThaana", L"NotoSansCanadianAboriginal", L"NotoSansCherokee",
+                L"NotoSansMongolian", L"NotoSansSyriac", L"NotoSansTifinagh", L"NotoSansNKo", L"NotoSansAdlam", L"NotoSansJavanese", L"NotoSansYi",
+                L"NotoSerifTibetan", L"NotoSansSC", L"NotoSansKR", L"NotoSansSymbols", L"NotoSansSymbols2", L"NotoSansMath", L"NotoColorEmoji"}) {
             font_files.push_back(std::wstring(L"system/fonts/") + font + L".ttf");
             font_files.push_back(std::wstring(L"system/fonts/") + font + L"-OFL.txt");
         }
         for (const auto& relative : font_files) {
-            stage(source / relative, runtime / relative, "system font profile", 16 * 1024 * 1024);
+            stage(source / relative, runtime / relative, "system font profile", 24 * 1024 * 1024);
         }
     }
     // The WebView provider (art/framework/WEBVIEW-HOST.md), preinstalled as a

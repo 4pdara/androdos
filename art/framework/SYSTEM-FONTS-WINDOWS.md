@@ -62,22 +62,8 @@ requires both canonical names from inside the app on every run.
 
 The owner's app labels a button "＋  בחירת קובץ ספר" with U+FF0B FULLWIDTH
 PLUS SIGN; neither Roboto nor Noto Sans Hebrew has it, so it drew as the
-missing-glyph box. Android's fonts.xml falls back to Noto Sans CJK for the
-Halfwidth and Fullwidth Forms block. The profile now has a third fallback
-family, `NotoSansCJK-Fullwidth.ttf` (`lang="zh-Hans"`, wght 400 and 700):
-the 224 characters of U+FF00-FFEF that Noto Sans SC has (U+FF01-FF5E
-fullwidth ASCII, U+FF5F-FFDC, U+FFE0-FFEE), cut from Noto Sans SC, Google
-Fonts' TrueType build of Noto Sans CJK SC, at the pinned google/fonts commit.
-`font-data.lock.json` ("derived") pins the source font (17,772,300 bytes,
-SHA-256 a3041811...), its OFL.txt and METADATA.pb, the subsetter
-(fontTools 4.69.1, the py3-none-any wheel by SHA-256; a build tool, never
-shipped) and its options, and the result (133,932 bytes, SHA-256
-4fb7de73...): `scripts/framework-font-data.py` makes the subset in CI and
-fails if it differs. Licence: SIL Open Font License 1.1; a subset is a
-Modified Version, distributed under the same licence with the source's
-OFL.txt beside it (`NotoSansCJK-Fullwidth-OFL.txt`, as for the other two
-fonts); its name carries no Reserved Font Name ("Source"). The engine stages
-the two files with the others (fixed list in engine/src/sandbox.cpp).
+missing-glyph box. Until 24 December 2026 a subset of Noto Sans SC, made in
+CI, had only that block; the whole font has it now (below).
 
 The system font check draws U+FF0B with the default typeface through the
 fallback (`FontProbe.drawFullwidth`, no antialiasing) and requires
@@ -103,5 +89,28 @@ every weight of `sans-serif` but two looked the same. The profile now has:
 All are pinned by size and SHA-256 in `font-data.lock.json` (google/fonts at
 the pinned commit; the emoji font from googlefonts/noto-emoji v2.051) under
 the SIL Open Font License 1.1, each with its notice beside it. A staged file
-is at most 16 MB. Still missing: a full Chinese, Japanese and Korean font (only
-the fullwidth forms above), and the Indic and South-East Asian scripts.
+is at most 24 MB.
+
+## The world's scripts (24 December 2026)
+
+The owner's bank app offers Amharic ("אמהרית" in its own letters) in its
+list of languages, and drew it as NO GLYPH boxes: the profile had no font for
+Ethiopic, nor for any script but Latin, Greek, Cyrillic, Hebrew and Arabic.
+It now has 30 more, unmodified, in Android's order:
+
+- Ethiopic, Thai, Armenian, Georgian, Devanagari, Gujarati, Gurmukhi, Tamil,
+  Malayalam, Bengali, Telugu, Kannada, Oriya, Sinhala, Khmer, Lao, Myanmar,
+  Thaana, Canadian Aboriginal, Cherokee, Mongolian, Syriac, Tifinagh, NKo,
+  Adlam, Javanese and Yi (Noto Sans), Tibetan (Noto Serif), each with the
+  weights 400 and 700 where the font has them.
+- Noto Sans SC (17.8 MB): Chinese, simplified and traditional, Japanese kana,
+  bopomofo and the fullwidth forms. Noto Sans KR (10.4 MB): Korean.
+
+Together 41.7 MB, once for the PC: the apps share the runtime. The system
+font check asks for a glyph for every letter of 49 languages' own names
+(`FontProbe.LANGUAGES`).
+
+Still not as Android: characters that Japanese and traditional Chinese draw
+otherwise have the simplified Chinese form (Android has a font for each); no
+serif CJK font; and the scripts of small or former languages (Cham, Balinese,
+Lisu, Vai, runes, cuneiform and about 90 more) are still missing-glyph boxes.

@@ -3,7 +3,7 @@ import argparse,atexit,hashlib,json,os,re,shutil,subprocess,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 def font_assets(lock):
-    """The font assets of the font data (scripts/framework-font-data.py): the pinned files, then each derived font and its notice."""
+    """The font assets of the font data (scripts/framework-font-data.py)."""
     import importlib.util
     spec=importlib.util.spec_from_file_location('framework_font_data',Path(__file__).resolve().parents[1]/'scripts/framework-font-data.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module.font_assets(lock)

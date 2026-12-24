@@ -84,8 +84,8 @@ bool AndroDosCheckFonts(JNIEnv* env,jobject assets) {
 #if defined(ANDRODOS_SYSTEM_FONTS)
     std::fputs("ANDRODOS_FRAMEWORK_GRAPHICS=original-SystemFonts-XML-files-maps-alias-and-Latin-Hebrew-pixels\n",stderr);std::fflush(stderr);
     {
-        // U+FF0B through the system fonts' fallback (the Noto Sans CJK subset
-        // of fonts.xml): a plus sign, not the empty box (tofu) of a missing
+        // U+FF0B through the system fonts' fallback (Noto Sans SC
+        // in fonts.xml): a plus sign, not the empty box (tofu) of a missing
         // glyph. Its ink is a cross: bars through the middle of its bounds
         // and four empty corners, where a box has ink.
         auto probe_class=env->FindClass("com/androdos/resourcefixture/FontProbe");CHECK_FONT(probe_class);

@@ -103,14 +103,226 @@
             <axis tag="wght" stylevalue="700" />
         </font>
     </family>
-    <!-- Halfwidth and Fullwidth Forms (U+FF00-FFEF, e.g. U+FF0B FULLWIDTH PLUS
-         SIGN): Android falls back to Noto Sans CJK for them. A subset of Noto
-         Sans CJK SC (Noto Sans SC) made from the pinned source in CI. -->
-    <family lang="zh-Hans">
-        <font weight="400" style="normal">NotoSansCJK-Fullwidth.ttf
+    <!-- The scripts that languages are written in today, as Android has them (SYSTEM-FONTS-WINDOWS.md
+         says which it has and this list does not). -->
+    <family lang="und-Ethi">
+        <font weight="400" style="normal">NotoSansEthiopic.ttf
             <axis tag="wght" stylevalue="400" />
         </font>
-        <font weight="700" style="normal">NotoSansCJK-Fullwidth.ttf
+        <font weight="700" style="normal">NotoSansEthiopic.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Thai">
+        <font weight="400" style="normal">NotoSansThai.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansThai.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Armn">
+        <font weight="400" style="normal">NotoSansArmenian.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansArmenian.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Geor,und-Geok">
+        <font weight="400" style="normal">NotoSansGeorgian.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansGeorgian.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Deva">
+        <font weight="400" style="normal">NotoSansDevanagari.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansDevanagari.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Gujr">
+        <font weight="400" style="normal">NotoSansGujarati.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansGujarati.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Guru">
+        <font weight="400" style="normal">NotoSansGurmukhi.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansGurmukhi.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Taml">
+        <font weight="400" style="normal">NotoSansTamil.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansTamil.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Mlym">
+        <font weight="400" style="normal">NotoSansMalayalam.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansMalayalam.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Beng">
+        <font weight="400" style="normal">NotoSansBengali.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansBengali.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Telu">
+        <font weight="400" style="normal">NotoSansTelugu.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansTelugu.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Knda">
+        <font weight="400" style="normal">NotoSansKannada.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansKannada.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Orya">
+        <font weight="400" style="normal">NotoSansOriya.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansOriya.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Sinh">
+        <font weight="400" style="normal">NotoSansSinhala.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansSinhala.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Khmr">
+        <font weight="400" style="normal">NotoSansKhmer.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansKhmer.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Laoo">
+        <font weight="400" style="normal">NotoSansLao.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansLao.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Mymr">
+        <font weight="400" style="normal">NotoSansMyanmar.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansMyanmar.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Thaa">
+        <font weight="400" style="normal">NotoSansThaana.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansThaana.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Cans">
+        <font weight="400" style="normal">NotoSansCanadianAboriginal.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansCanadianAboriginal.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Cher">
+        <font weight="400" style="normal">NotoSansCherokee.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansCherokee.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Mong">
+        <font weight="400" style="normal">NotoSansMongolian.ttf</font>
+    </family>
+    <family lang="und-Syre">
+        <font weight="400" style="normal">NotoSansSyriac.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansSyriac.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Tfng">
+        <font weight="400" style="normal">NotoSansTifinagh.ttf</font>
+    </family>
+    <family lang="und-Nkoo">
+        <font weight="400" style="normal">NotoSansNKo.ttf</font>
+    </family>
+    <family lang="und-Adlm">
+        <font weight="400" style="normal">NotoSansAdlam.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansAdlam.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Java">
+        <font weight="400" style="normal">NotoSansJavanese.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansJavanese.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="und-Yiii">
+        <font weight="400" style="normal">NotoSansYi.ttf</font>
+    </family>
+    <family lang="und-Tibt">
+        <font weight="400" style="normal">NotoSerifTibetan.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSerifTibetan.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <!-- Chinese, Japanese kana, bopomofo and the fullwidth forms, then Korean. -->
+    <family lang="zh-Hans">
+        <font weight="400" style="normal">NotoSansSC.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansSC.ttf
+            <axis tag="wght" stylevalue="700" />
+        </font>
+    </family>
+    <family lang="ko">
+        <font weight="400" style="normal">NotoSansKR.ttf
+            <axis tag="wght" stylevalue="400" />
+        </font>
+        <font weight="700" style="normal">NotoSansKR.ttf
             <axis tag="wght" stylevalue="700" />
         </font>
     </family>
