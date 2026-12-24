@@ -388,7 +388,7 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
         record['proof'] = json.loads(output.get('stdout', '') or 'null')
     except ValueError:
         record['proof'] = None
-    record['lines'] = [l for l in stderr.splitlines() if l.startswith(('ANDRODOS_WEBVIEW', 'ANDRODOS_APP_END', 'ANDRODOS_APP_FAILURE', 'ANDRODOS_ACTIVITY_RESULT'))]
+    record['lines'] = [l for l in stderr.splitlines() if l.startswith(('ANDRODOS_WEBVIEW', 'ANDRODOS_APP_END', 'ANDRODOS_APP_FAILURE', 'ANDRODOS_ACTIVITY_RESULT', 'ANDRODOS_ADS'))]
     record['host_calls'] = [c.strip() for l in stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=', 1)[1].strip('[]').split(',')]
     record['files'] = read_files(files)
     time.sleep(3)
