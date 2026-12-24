@@ -29,7 +29,8 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
-- **New in beta 13:** Android's alarm, ringtone and notification sounds; calendars kept on the PC; typing in calculators and code screens that only have buttons; IzzyOnDroid's apps in the store; clearing an app's cache or data.
+- **New in beta 14:** a window that tells of a new version; notices of updates to your apps, and "Update all"; an app that got stuck can be closed.
+- **Since beta 13:** Android's alarm, ringtone and notification sounds; calendars kept on the PC; typing in calculators and code screens that only have buttons; IzzyOnDroid's apps in the store; clearing an app's cache or data.
 - **Since beta 12:** apps can connect to Bluetooth devices, classic and Low Energy, after you allow it; an app can go on running in the background after its window is closed, with an icon beside the clock; the sound goes on in the next device when headphones are disconnected.
 - **From beta 11:** the manager, its Setup and the questions it asks are in Hebrew, English and French; the language is that of Windows until you choose another in Settings.
 - **Also from beta 11:** apps get the computer's time zone; a web page stays when another screen of the app covers it; more apps start, because the engine finds native code the way Android does; removing an app always removes its data.

@@ -4,4 +4,4 @@
 • Quand une application de la boutique a une mise à jour, un nombre s’affiche à côté de « Boutique » et une marque sur l’application ; vous pouvez tout mettre à jour en un clic
 • Correction d’un problème qui fermait parfois des applications comme Otzaria ou affichait une mauvaise image
 • L’icône de Chrome et d’applications semblables s’affiche
-• Correction d’un problème qui bloquait Moovit et d’autres applications à l’ouverture. Si quelque chose ne fonctionne toujours pas, envoyez-nous un rapport
+• Correction d’un problème qui bloquait Moovit à l’ouverture, et d’un autre qui fermait Leumi. Si quelque chose ne fonctionne toujours pas, envoyez-nous un rapport
