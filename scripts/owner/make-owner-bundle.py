@@ -58,6 +58,12 @@ def main():
         for row in sreport['sets']['set']:
             f=split/'set'/row['file'];require(sha(f)==row['sha256'],'Changed signed split fixture APK: '+row['file'])
             shutil.copy2(f,out/'apps/split-fixture'/row['file'])
+    # An app that installs others (art/framework/INSTALL-HOST.md): the Setup test runs it with the installed AndroDos.
+    store=fixture/'location'
+    if (store/'report.json').is_file():
+        sreport=json.loads((store/'report.json').read_text());row=sreport['apps']['store']
+        require(sreport['official_apk_v2_verified'] and sha(store/row['file'])==row['sha256'],'Changed signed store fixture APK')
+        shutil.copy2(store/row['file'],out/'apps/store-fixture.apk')
     shutil.copy2(ROOT/'scripts/owner/owner-reboot-test.ps1',out/'owner-reboot-test.ps1')
     require((out/'owner-reboot-test.ps1').read_bytes()[:6].startswith(b'\xef\xbb\xbf') and not (out/'owner-reboot-test.ps1').read_bytes()[3:6]==b'\xef\xbb\xbf','The PowerShell script needs exactly one UTF-8 byte-order mark (Windows PowerShell 5.1; a second one is read as a command)')
     shutil.copy2(ROOT/'docs/OWNER-PC-TEST.md',out/'OWNER-PC-TEST.md')

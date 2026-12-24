@@ -66,8 +66,11 @@ import java.util.concurrent.ThreadFactory;
  * When an app asks for "the account" of a type and there are several, or one it
  * does not see yet, the user chooses in Android's chooser
  * ({@link HostAccountScreens}).
- * Not here: session bundles (startAddAccountSession) and the platform's access
- * dialog (for authenticators without customTokens).
+ * A sign-in in two steps (startAddAccountSession, finishSession): what the
+ * authenticator says between them stays in this process, where the platform
+ * hands it out encrypted with a key of its own, and ends with it as that key.
+ * Not here: the platform's access dialog (for authenticators without
+ * customTokens).
  */
 final class HostAccounts extends IAccountManager.Stub {
     private static final File FILE = new File("/data/system/androdos-accounts.json");
@@ -929,11 +932,8 @@ final class HostAccounts extends IAccountManager.Stub {
         return told;
     }
 
-    @Override
-    public void addAccount(IAccountManagerResponse response, final String accountType, final String tokenType, final String[] features,
-            boolean expectActivity, Bundle options) {
-        final Bundle told = told(options, Binder.getCallingUid(), Binder.getCallingPid());
-        final Type type = own(accountType);
+    /** Whether the user agreed to accounts of this type; if not, who asks was answered. */
+    private static boolean agreed(Type type, IAccountManagerResponse response) {
         long identity = Binder.clearCallingIdentity();
         try {
             if (type != null && !HostMicroG.signsIn(type.owner)) {
@@ -944,10 +944,21 @@ final class HostAccounts extends IAccountManager.Stub {
                 } catch (RemoteException e) {
                     HostLog.record("accounts.response " + e);
                 }
-                return;
+                return false;
             }
+            return true;
         } finally {
             Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    @Override
+    public void addAccount(IAccountManagerResponse response, final String accountType, final String tokenType, final String[] features,
+            boolean expectActivity, Bundle options) {
+        final Bundle told = told(options, Binder.getCallingUid(), Binder.getCallingPid());
+        final Type type = own(accountType);
+        if (!agreed(type, response)) {
+            return;
         }
         new Session(type, response, expectActivity) {
             @Override void run(IAccountAuthenticator authenticator) throws RemoteException {
@@ -1216,28 +1227,119 @@ final class HostAccounts extends IAccountManager.Stub {
         }.start();
     }
 
-    // What needs the platform's own UID, or parts that are not here.
+    // A sign-in in two steps.
 
-    private static void unsupported(IAccountManagerResponse response) throws RemoteException {
-        response.onError(AccountManager.ERROR_CODE_UNSUPPORTED_OPERATION, "not available");
+    /** In the bundle an app holds between the steps: which one it is. Nothing of what the authenticator said. */
+    private static final String STEP = "androdos.session";
+    private static final int MOST_STEPS = 64;
+    private static final Map<String, Bundle> STEPS = new LinkedHashMap<>();
+
+    /** The type a bundle of the first step is of; null: it is not one. */
+    static String stepType(Bundle step) {
+        return step == null || step.getString(STEP) == null ? null : step.getString(AccountManager.KEY_ACCOUNT_TYPE);
+    }
+
+    /** What the app gets of the first step's result: the password only as the platform gives it, and the session as a name for it. */
+    private static Bundle firstStep(Bundle result, String accountType, boolean password) {
+        result.remove(AccountManager.KEY_AUTHTOKEN);
+        if (!password) {
+            result.remove(AccountManager.KEY_PASSWORD);
+        }
+        Bundle said = result.getBundle(AccountManager.KEY_ACCOUNT_SESSION_BUNDLE);
+        if (said != null) {
+            Bundle kept = new Bundle(said);
+            kept.putString(AccountManager.KEY_ACCOUNT_TYPE, accountType);
+            String name = java.util.UUID.randomUUID().toString();
+            synchronized (STEPS) {
+                if (STEPS.size() >= MOST_STEPS) {
+                    STEPS.remove(STEPS.keySet().iterator().next());
+                }
+                STEPS.put(name, kept);
+            }
+            Bundle step = new Bundle();
+            step.putString(STEP, name);
+            step.putString(AccountManager.KEY_ACCOUNT_TYPE, accountType);
+            result.putBundle(AccountManager.KEY_ACCOUNT_SESSION_BUNDLE, step);
+        }
+        return result;
     }
 
     @Override
-    public void startAddAccountSession(IAccountManagerResponse response, String accountType, String tokenType, String[] features,
-            boolean expectActivity, Bundle options) throws RemoteException {
-        unsupported(response);
+    public void startAddAccountSession(IAccountManagerResponse response, final String accountType, final String tokenType, final String[] features,
+            boolean expectActivity, Bundle options) {
+        final Bundle told = told(options, Binder.getCallingUid(), Binder.getCallingPid());
+        final boolean password = managed(accountType, Binder.getCallingUid());
+        Type type = own(accountType);
+        if (!agreed(type, response)) {
+            return;
+        }
+        new Session(type, response, expectActivity) {
+            @Override void run(IAccountAuthenticator authenticator) throws RemoteException {
+                authenticator.startAddAccountSession(this, accountType, tokenType, features, told);
+            }
+
+            @Override Bundle result(Bundle result) {
+                return firstStep(result, accountType, password);
+            }
+        }.start();
     }
 
     @Override
-    public void startUpdateCredentialsSession(IAccountManagerResponse response, Account account, String tokenType, boolean expectActivity,
-            Bundle options) throws RemoteException {
-        unsupported(response);
+    public void startUpdateCredentialsSession(IAccountManagerResponse response, final Account account, final String tokenType,
+            boolean expectActivity, Bundle options) {
+        final Bundle told = told(options, Binder.getCallingUid(), Binder.getCallingPid());
+        final boolean password = managed(account.type, Binder.getCallingUid());
+        new Session(present(account), response, expectActivity) {
+            @Override void run(IAccountAuthenticator authenticator) throws RemoteException {
+                authenticator.startUpdateCredentialsSession(this, account, tokenType, told);
+            }
+
+            @Override Bundle result(Bundle result) {
+                return firstStep(result, account.type, password);
+            }
+        }.start();
     }
 
     @Override
     public void finishSessionAsUser(IAccountManagerResponse response, Bundle session, boolean expectActivity, Bundle appInfo, int userId)
             throws RemoteException {
-        unsupported(response);
+        if (session == null || session.size() == 0) {
+            throw new IllegalArgumentException("sessionBundle is empty");
+        }
+        Bundle kept;
+        synchronized (STEPS) {
+            kept = STEPS.get(session.getString(STEP));
+        }
+        if (kept == null) {
+            response.onError(AccountManager.ERROR_CODE_BAD_REQUEST, "failed to decrypt session bundle");
+            return;
+        }
+        final String accountType = kept.getString(AccountManager.KEY_ACCOUNT_TYPE);
+        Bundle all = new Bundle(kept);
+        if (appInfo != null) {
+            all.putAll(appInfo);
+        }
+        final Bundle told = told(all, Binder.getCallingUid(), Binder.getCallingPid());
+        Type type = own(accountType);
+        if (!agreed(type, response)) {
+            return;
+        }
+        new Session(type, response, expectActivity) {
+            @Override void run(IAccountAuthenticator authenticator) throws RemoteException {
+                authenticator.finishSession(this, accountType, told);
+            }
+
+            @Override Bundle result(Bundle result) {
+                result.remove(AccountManager.KEY_AUTHTOKEN);
+                return result;
+            }
+        }.start();
+    }
+
+    // What needs the platform's own UID, or parts that are not here.
+
+    private static void unsupported(IAccountManagerResponse response) throws RemoteException {
+        response.onError(AccountManager.ERROR_CODE_UNSUPPORTED_OPERATION, "not available");
     }
 
     @Override

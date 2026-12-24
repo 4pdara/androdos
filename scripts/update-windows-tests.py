@@ -17,20 +17,23 @@ key made here; it offers version 0.2.0-beta.999, whose file is the same Setup.
    the last window moved back it comes, and its button is the one click that
    installs: the manager closes, Setup
    replaces the installed files (one was removed before, and must be back
-   with the same content) and AndroDos opens again by itself.
+   with the same content) and AndroDos opens again by itself. All the while
+   Setup's window has AndroDos's icon, also for when it does not answer.
 The list of changes opens by itself after an update (the first start, whose
 profile knows no version, and the third, whose profile saw beta 5), names what
 it should, and does not open again (the second start).
 Every request may carry only the manager's version, and no request may be
 made while the automatic check is off.
 """
-import argparse, hashlib, http.server, importlib.util, json, os, platform, shutil, subprocess, tempfile, threading, time
+import argparse, hashlib, http.server, importlib.util, json, os, platform, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('publish_update', ROOT / 'scripts/owner/publish-update.py')
 owner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(owner)
+sys.path.insert(0, str(ROOT / 'scripts'))
+import setup_windows  # noqa: E402
 OFFERED = '0.2.0-beta.999'
 SETUP = 'AndroDos-Setup-%s-x64.exe' % OFFERED
 UIA = r'''
@@ -217,11 +220,16 @@ def main():
         first = manager.pid
         label = text(manager, 'TitleText', 60)
         require(label == told, 'the window did not come again: %r' % label)
+        watch = setup_windows.Watch(out)
+        watch.start()
         press(manager, 'PrimaryActionButton')
         require(wait(lambda: manager.poll() is not None, 300), 'the manager did not close for the update')
         require(wait(probe.is_file, 600, 2), 'Setup did not replace the installed files')
         require(wait(lambda: processes(exe) - {first}, 600, 2), 'AndroDos did not open again')
         require(hashlib.sha256(probe.read_bytes()).hexdigest() == expected, 'Setup installed other files')
+        wrong = watch.check()
+        result['setup_windows'] = watch.seen
+        require(not wrong, wrong)
         agents = {r['headers'].get('User-Agent') for r in requests}
         names = {k for r in requests for k in r['headers']}
         require(len(agents) == 1 and names <= {'User-Agent', 'Connection', 'Accept-Encoding'}, 'unexpected request headers: %r %r' % (agents, names))

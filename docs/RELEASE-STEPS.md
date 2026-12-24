@@ -36,7 +36,7 @@ again, and is told after each one. Only `gh api` (REST) is used.
 7. `python3 scripts/release/pin-windows.py ENGINE_RUN GATE_RUN ENGINE_VERSION`, commit, push.
 8. `windows.yml` with `-f ref=main`. This run makes the Setup people download.
 9. Identity (AGENTS.md): download the run's artifacts, `scripts/release/file-identity.py` over the Setup and `AndroDos.exe`, and look at the pictures of both hosts:
-   the icon of the file, of the program, of the Start menu, of the window and taskbar and of the removal entry; name, version, publisher, rights.
+   the icon of the file, of the program, of the Start menu, of the window and taskbar, of Setup's own button in the taskbar during an update (`taskbar-*.png` of `update-windows-tests.py`) and of the removal entry; name, version, publisher, rights.
 10. `python3 scripts/release/pin-release.py DESKTOP_RUN BETA_NUMBER`, commit (it touches `.github/`), push.
 11. A second commit, of documents only: evidence and results in `docs/STABILITY.md`, `docs/RELEASE-X64.md`, `docs/CODEX-HANDOFF.md`. The release is tagged on this commit,
     which must not touch `.github/`: GitHub refuses the tag to the workflow otherwise. Between the commit of step 8 and the tag only `docs/`, the READMEs and

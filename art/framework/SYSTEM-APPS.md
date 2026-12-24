@@ -307,7 +307,9 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - Android's own account chooser (`newChooseAccountIntent`, `HostAccountScreens`) runs in the
   authenticator's process, and an app hears `AuthenticatorException` when that process ends while it
   waits.
-- Not there across processes: access dialogs, account sessions (`startAddAccountSession`),
+- A sign-in in two steps (`startAddAccountSession`, `finishSession`) goes on only while the
+  accounts' process runs: what the authenticator said between them is kept there, and the app holds a name for it.
+- Not there across processes: access dialogs,
   cancel listeners of another process's PendingIntent, and the chooser activity.
 - **Not implemented yet for system apps:**
   - in version 1: activities and broadcast receivers;

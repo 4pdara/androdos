@@ -439,17 +439,66 @@ public class ClientActivity extends Activity {
             @Override
             public void run(AccountManagerFuture<Bundle> future) {
                 result("account_foreign_screen", future);
-                manager.addAccount(TYPE, null, null, null, ClientActivity.this, new AccountManagerCallback<Bundle>() {
-                    @Override
-                    public void run(AccountManagerFuture<Bundle> added) {
-                        Bundle result = result("account_added", added);
-                        record("account_detail", result == null ? null : result.getString("detail"));
-                        signedIn(manager);
-                    }
-                }, handler);
-                view.setText("signing in");
+                steps(manager);
             }
         }, handler);
+    }
+
+    /** A sign-in in two steps: what the app holds between them says nothing of the first, and one it made up is refused. */
+    private void steps(final AccountManager manager) {
+        Bundle options = new Bundle();
+        options.putBoolean("steps", true);
+        options.putString("first", "one");
+        manager.startAddAccountSession(TYPE, null, null, options, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                Bundle first = result("account_first_step", future);
+                Bundle step = first == null ? null : first.getBundle(AccountManager.KEY_ACCOUNT_SESSION_BUNDLE);
+                if (step == null) {
+                    add(manager);
+                    return;
+                }
+                boolean says = false;
+                for (String key : step.keySet()) {
+                    says |= key.equals("steps") || String.valueOf(step.get(key)).contains("one}") || step.get(key) instanceof Bundle;
+                }
+                record("account_first_step_says", says);
+                Bundle forged = new Bundle(step);
+                for (String key : step.keySet()) {
+                    if (!key.equals(AccountManager.KEY_ACCOUNT_TYPE)) {
+                        forged.putString(key, "forged");
+                    }
+                }
+                final Bundle own = step;
+                manager.finishSession(forged, ClientActivity.this, new AccountManagerCallback<Bundle>() {
+                    @Override
+                    public void run(AccountManagerFuture<Bundle> refused) {
+                        result("account_forged_step", refused);
+                        Bundle more = new Bundle(own);
+                        manager.finishSession(more, ClientActivity.this, new AccountManagerCallback<Bundle>() {
+                            @Override
+                            public void run(AccountManagerFuture<Bundle> finished) {
+                                Bundle result = result("account_second_step", finished);
+                                record("account_second_step_token", result == null ? null : result.getString(AccountManager.KEY_AUTHTOKEN));
+                                add(manager);
+                            }
+                        }, handler);
+                    }
+                }, handler);
+            }
+        }, handler);
+    }
+
+    private void add(final AccountManager manager) {
+        manager.addAccount(TYPE, null, null, null, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> added) {
+                Bundle result = result("account_added", added);
+                record("account_detail", result == null ? null : result.getString("detail"));
+                signedIn(manager);
+            }
+        }, handler);
+        view.setText("signing in");
     }
 
     private static Bundle result(String key, AccountManagerFuture<Bundle> future) {

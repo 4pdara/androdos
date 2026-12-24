@@ -119,6 +119,12 @@ def check_client(s, signer, need):
     equal('account_types', 'com.androdos.fixture %s true;' % ACCOUNTS)
     equal('accounts_before', '0')
     starts('account_foreign_screen', 'AuthenticatorException')
+    # A sign-in in two steps: the app holds a name for the first one, and only a real one is finished, for the app that asks.
+    equal('account_first_step', 'null null')
+    equal('account_first_step_says', 'false')
+    starts('account_forged_step', 'AuthenticatorException failed to decrypt session bundle')
+    equal('account_second_step', 'steps:one:null:%s com.androdos.fixture' % CLIENT)
+    equal('account_second_step_token', 'null')
     equal('account_added', ACCOUNT + ' com.androdos.fixture')
     starts('account_detail', 'added=true caller=%s ' % CLIENT)
     equal('accounts_after', '1 ' + ACCOUNT)

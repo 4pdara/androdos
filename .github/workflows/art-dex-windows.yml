@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, ads, sites, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps', browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, ads, sites, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps' (all, or those whose package names stand beside the word), browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -916,6 +916,7 @@ jobs:
     with:
       build_run: ${{ inputs.diagnose_build }}
       kind: ${{ contains(inputs.diagnose_only, 'browsers') && 'browsers' || 'reported' }}
+      only: ${{ inputs.diagnose_only }}
       shards: '[0]'
       shard_count: 1
   windows:

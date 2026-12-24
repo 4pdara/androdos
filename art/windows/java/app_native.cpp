@@ -2040,7 +2040,9 @@ ANDRODOS_BIONIC_MATH(ANDRODOS_MATH_WRAP)
 // its shadow before jumping to the library's function (@CriticalNative methods
 // get no JNIEnv, and nothing is swapped).
 namespace {
-struct ShadowEnv {const void* table;JNIEnv* real;};
+// own: its own address, which tells it from a real JNIEnv. The table does not: an app may put a copy of it, with
+// functions of its own, in its JNIEnv, and calls through that go on working (Chromium's lockPixels ended here).
+struct ShadowEnv {const void* table;JNIEnv* real;const ShadowEnv* own;};
 struct ShadowVm {const void* table;JavaVM* real;};
 std::mutex shadow_lock;std::unordered_map<JNIEnv*,ShadowEnv*> shadow_envs;std::unordered_map<JavaVM*,ShadowVm*> shadow_vms;
 void** sysv_env_table=nullptr;void** sysv_vm_table=nullptr;
@@ -2055,7 +2057,7 @@ extern "C" SYSV JNIEnv* adr_shadow_env(JNIEnv* real) {
     if(real==last_real)return last_shadow;
     std::lock_guard<std::mutex> guard(shadow_lock);build_tables();
     auto& slot=shadow_envs[real];
-    if(!slot)slot=new ShadowEnv{sysv_env_table,real};
+    if(!slot){slot=new ShadowEnv{sysv_env_table,real,nullptr};slot->own=slot;}
     last_real=real;last_shadow=reinterpret_cast<JNIEnv*>(slot);return last_shadow;
 }
 extern "C" SYSV JavaVM* adr_shadow_vm(JavaVM* real) {
@@ -2403,8 +2405,8 @@ const AndroDosNdkAssets* ndk_assets() {
 }
 // The library passes its System V JNIEnv (the shadow); the resource module calls the real one.
 JNIEnv* unshadowed(JNIEnv* env) {
-    if(env && sysv_env_table && *reinterpret_cast<void* const*>(env)==static_cast<const void*>(sysv_env_table))return real_env(env);
-    return env;
+    const auto* shadow=reinterpret_cast<const ShadowEnv*>(env);
+    return shadow && shadow->own==shadow?shadow->real:env;  // a real one has its JavaVM in that place (JNIEnvExt)
 }
 SYSV void* a_manager_from_java(JNIEnv* env,jobject manager){auto* t=ndk_assets();return t && manager?t->manager_from_java(unshadowed(env),manager):nullptr;}
 SYSV void* a_manager_open(void* m,const char* name,int mode){auto* t=ndk_assets();return t && m && name?t->manager_open(m,name,mode):nullptr;}
