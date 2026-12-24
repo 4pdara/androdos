@@ -1,5 +1,12 @@
 # AndroDos — handoff to Codex
 
+## 24 December 2026: beta 14 as it ships
+
+Full gate 51511075723 (f22636a) green on both hosts; engine Setup 0.2.0.13 with 40 minutes 51525946984 (docs/STABILITY.md);
+manager, single Setup, update and store 51533638274 at d49c874. Identity in pictures and in the files on both hosts: the icon of the
+Setup and of AndroDos.exe, 0.2.0-beta.14 / 0.2.0.14, publisher AndroDos, (c) line, Start menu link, removal entries.
+Not checked: the apps of the reports themselves (Leumi, Moovit, Otzaria, Candy Crush); the owner tries them on their PC.
+
 ## Where it stands (24 December 2026, 04:00 Israel)
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
