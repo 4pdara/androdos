@@ -89,6 +89,10 @@
   own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
   **Quality, found in its source (24 December, evening):** automatic is also bound by the size of the app's window (`getDeviceDisplayMaxVideoHeight`: below 1280 pixels on the long side
   480p), as in a small window on a tablet; AndroDos tells the window's true size. The user can set "Music video quality" in its settings to 1080p. Not tried on Windows.
+  **"לא ניתן לנגן את הקליפ", from its source (24 December, night):** the app says it when YouTube gives no stream with a picture, when its search for the clip failed, or when
+  preparing it failed (`AndroidVideoModeController`). Before it asks, it answers YouTube's own bot check in a page without a window, in its service `PoTokenService`
+  (17 s to start, 35 s in all). Such pages work in AndroDos (WebView gate, `detached_*`); whether this one passes is between the app and YouTube, and AndroDos does not touch
+  that check. The app writes no reason to its log in a release build, so the cause of one failure cannot be told from a report.
 - **Item 3's first Windows run found a fault** (51573066661, Framework gate, both hosts): where Windows has added certificates the app could not read the folder with
   them (no ACL for it), and then trusted nobody: every HTTPS address failed. Fixed after 33d854b; gates 51573066661, 51577159241 and 51579967636 fail there.
 - **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
