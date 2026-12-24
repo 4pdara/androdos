@@ -52,6 +52,12 @@
   check itself passes on Linux; not run on Windows yet); that it cures Otzaria is a guess until its file is run. #35 Chrome 159 (arm64): SIGTRAP, a check of
   its own in libchrome.so fails in the browser process: with goal 7. #36 Docs: no crash; wants Google services (`SERVICE_INVALID`) and closes itself: with the
   shared microG. Telegram: no report came.
+- **Item 4, memory and disk, written, not run on Windows** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
+  needed and is no longer written over at every collection, the boot image's vdex files are shared, an app's libraries are unpacked once and not at every start. Before:
+  1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). After: gate 51574833989 (at aee4793, without the libraries' change). Next: Windows Hello, install sessions.
+- **No real Google sign-in was done by anyone yet.** The account chooser was checked with made-up accounts; whether Google's page shows is not known (the test's picture could not
+  show WebView2; corrected in 17bdc45, its first run 51573356892 stopped earlier because the old build lacks the new fonts). To be run again on build 51568594879. The owner
+  asked for a picture of a real sign-in: that takes a real account, so the owner's own PC with the beta.
 - **32-bit apps:** the owner asked for them on 24 December (Angry Birds: `x86` and `armeabi-v7a` only). Task 18; the way to examine first is in
   ARM-TRANSLATION.md, "Next" 4. Nothing is written yet.
 - Next: the full gate at the branch's head, its pictures (`background-dot-*.bmp`, `processes-choose-*.bmp`, `shared-*.bmp`) and microG's memory, then beta 15.
