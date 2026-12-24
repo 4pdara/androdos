@@ -34,8 +34,19 @@ public partial class MainWindow
     private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details", "the question about ads"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details", "the question about ads", "agreeing to a check of sites", "my sites", "my apps", "locking the blocking"];
     private string pictureBase = "";
+
+    /// <summary>Pictures of the settings where the cards of the blocking are.</summary>
+    private async Task ShowBlockingAsync(string state)
+    {
+        foreach (var part in new[] { "SitesStatusText", "SiteListsButton", "LockButton" })
+        {
+            Named<FrameworkElement>(SettingsPage, part).BringIntoView();
+            await SettleAsync();
+            Capture($"{pictureBase}.blocking{state}.{part}.png");
+        }
+    }
 
     /// <summary>A made-up picture in the webcam's place, for the screens' checks: nothing is saved.</summary>
     private static (int, int, byte[]) SampleCameraPicture()
@@ -341,7 +352,9 @@ public partial class MainWindow
         Named<Button>(SettingsPage, "LockButton").BringIntoView();
         await SettleAsync();
         await AuditAsync("settings, the blocking is locked", this, SettingsPage);
+        await ShowBlockingAsync(".locked");
         SettingsPage.BindBlocking(library.Settings, locked: false);
+        await ShowBlockingAsync("");
         await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
             () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         await AuditDialogAsync("notifications of closed apps", Named<Button>(SettingsPage, "CheckUpdatesButton"),
