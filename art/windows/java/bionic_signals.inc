@@ -36,7 +36,7 @@ void end_target(SignalTarget* t) {
 void end_target(){end_target(target_slot()==FLS_OUT_OF_INDEXES?t_target:static_cast<SignalTarget*>(FlsGetValue(target_slot())));}
 void WINAPI target_thread_exit(void* raw){if(raw)end_target(static_cast<SignalTarget*>(raw));}
 DWORD target_slot(){static const DWORD slot=FlsAlloc(&target_thread_exit);return slot;}
-// The calling thread, known to senders from its first system call on.
+// The calling thread, known to senders from its first system call on, and Java's threads from their first native call on.
 SignalTarget* self_target() {
     if(t_target || t_target_ended)return t_target;
     const DWORD exit_slot=target_slot();

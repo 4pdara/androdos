@@ -1737,6 +1737,11 @@ and Unity's garbage collector (IL2CPP; AstroWings4, report 39) needs both:
   `androdos_bionic_end_thread` does what `pthread_exit` does for a detached
   thread, in the same order.
 
+- **Signals did not know the thread before its first system call.** On arm64,
+  attaching makes none, so a thread that only computed got no signal and
+  `pthread_kill` answered ENOSYS (ARM gate of 51674712225, both servers:
+  `java_threads`). `ensure_thread` makes the thread known to senders now.
+
 libc keeps these functions to itself. Its symbol table names them (Android
 ships `libc.so` with it, and so do we), and the loader reads them there
 (`kThreadFunctions` in `app_native.cpp`); a `libc.so` without one of them is
