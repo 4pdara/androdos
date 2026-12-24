@@ -5,6 +5,7 @@
 • A lock: changing the blocking asks for the approval of the PC's administrator
 • The buttons of headphones and the media keys of the keyboard pause, resume and change the song in the app that plays
 • In the settings, on the "Closing the window" card, X can hide AndroDos next to the clock
+• Videos that appeared as an area of one colour, as in MDY Daf Yomi, should play as they should, and playing videos takes less memory
 • Windows in apps that opened empty, such as the account and settings in Metrolist, are shown as they should be
 • During an update, AndroDos keeps its icon on the taskbar
 • Apps that closed suddenly without a message, while opening several internet connections together, should not do so any more
