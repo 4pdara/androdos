@@ -5,7 +5,10 @@
 - **Blocking: approved by the owner on 24 December** (tasks 15, 19): the plan's five recommendations; kinds adults, gambling, dating, violence, drugs, fraud and malware,
   sects, crypto, and **ways around (VPN, proxy sites, secure DNS), which the owner first left open and added later that day**; no explicit word names the first kind, which is "adults" everywhere. Work stays on
   `claude/blocking-research`. Stage 1 (ads) is written there at 66fcb03, with beta 15's corrections merged in; its first Windows runs are 51608429025 (gate without the
-  reported apps) and 51608433031 (the program). Still to do there: an app with ads as a test, stages 2 to 4, one beta each. The microG gate failed too in 51593429583.
+  reported apps) and 51608433031 (the program). The program's run failed on 2022 for one thing: the check's list of screens lacked the question about ads (corrected, 132e0bf, run
+  51609443033). Written since, not run on Windows: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`; an app with Google's test
+  ads, without and with the blocking), and the first part of stage 2 (`art/windows/sites/site_lists.hpp`, used by nothing yet). Next: `ads` with `diagnose_build=51608429025` once its build
+  job ends; the lists of each kind (KINDS.md, being measured); stages 2 to 4, one beta each. The microG gate failed too in 51593429583.
 - **Read this first (14:40 UTC): what the gate 51593429583 (f12da79) said.** The memory work holds: the reported and the ARM apps passed on both hosts. The gate is red for four
   things, so beta 15 needs another full gate, which then also carries the pictures. Corrected, not run: (1) WebView gate: the site of the redirect check
   (`www.iana.org/domains/example`) now goes over http and back to https; the engine told the app rightly, the check knew one address only; it now asks the site itself.
