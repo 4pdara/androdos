@@ -189,7 +189,14 @@
           <StackPanel>
             <TextBlock x:Name="UpdatesTitle" Style="{StaticResource TitleSectionTextStyle}" />
             <TextBlock x:Name="UpdatesText" TextWrapping="Wrap" Margin="0,6,0,0" />
-            <TextBlock Text="{l:Text StoreUpdatesText}" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+            <TextBlock Text="{l:Text StoreUpdatesText}" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+            <Button x:Name="UpdateAllButton"
+                    Content="{l:Text UpdateAll}"
+                    Style="{StaticResource PrimarySmallButtonStyle}"
+                    HorizontalAlignment="Left"
+                    Margin="0,12,0,0"
+                    Click="UpdateAll_Click"
+                    AutomationProperties.AutomationId="StoreUpdateAll" />
           </StackPanel>
         </Border>
 

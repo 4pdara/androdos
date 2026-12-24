@@ -163,6 +163,12 @@ public sealed class AppCardItem : INotifyPropertyChanged
         : App.Identity.VersionName;
     public string ApkSizeText { get; }
     public DateTimeOffset? LastUsed { get; init; }
+    /// <summary>The store has this newer version of the app; null: none that is known.</summary>
+    public string? UpdateVersion { get; init; }
+    public bool HasUpdate => UpdateVersion is not null;
+    /// <summary>An app shown as an icon has room for one badge: that it runs comes first.</summary>
+    public bool UpdateOnIcon => HasUpdate && !IsRunning;
+    public string UpdateText => UpdateVersion is { } version ? Strings.UpdateAppTo(version) : "";
     /// <summary>The APK, the splits and the data together; null until it was counted.</summary>
     public long? TotalBytes { get; set; }
     public AppFacts Facts => new(App.Id, DisplayName, IsPinned, App.InstalledAt, LastUsed, TotalBytes);
@@ -214,6 +220,7 @@ public sealed class AppCardItem : INotifyPropertyChanged
             if (isRunning == value) return;
             isRunning = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(UpdateOnIcon));
             OnPropertyChanged(nameof(Details));
             OnPropertyChanged(nameof(IconDetails));
             OnPropertyChanged(nameof(IconToolTip));
@@ -246,7 +253,7 @@ public sealed class AppCardItem : INotifyPropertyChanged
     /// <summary>The same when pinned: a screen reader adds "pressed" or "not pressed" by itself.</summary>
     public string PinAutomationName => Strings.PinNamed(DisplayName);
     /// <summary>What the card shows besides the name, for a screen reader that stands on it.</summary>
-    public string Details => string.Join(", ", new[] { !IsRunning ? "" : InBackground ? Strings.StatusInBackground : Strings.StatusRunning, StatusText, Strings.VersionNamed(VersionText), ApkSizeText, SortNote }.Where(x => x.Length > 0));
+    public string Details => string.Join(", ", new[] { !IsRunning ? "" : InBackground ? Strings.StatusInBackground : Strings.StatusRunning, HasUpdate ? Strings.PillUpdate : "", StatusText, Strings.VersionNamed(VersionText), ApkSizeText, SortNote }.Where(x => x.Length > 0));
     /// <summary>The same for an app shown as an icon, where the pin has no button of its own.</summary>
     public string IconDetails => IsPinned ? Strings.PinnedNamed(Details) : Details;
     public string IconToolTip => DisplayName + "\n" + IconDetails;

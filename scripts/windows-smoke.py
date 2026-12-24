@@ -128,7 +128,7 @@ def screenshot_ui(name, language="he"):
     return metadata
 
 
-SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "library after an app that needs Google", "library with apps in the background", "app details", "remove an app",
+SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "library after an app that needs Google", "library with apps in the background", "library with updates of apps", "sidebar with updates of apps", "app details", "remove an app",
            "problem report", "works report", "sending marks", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
            "store, first visit", "store", "status bar", "store, nothing found", "a site in the store", "a site without a browser", "install, a file from a site", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
            "changes after an update", "an error", "a new version", "a question", "settings in the smallest window", "library in the smallest window",

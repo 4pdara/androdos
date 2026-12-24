@@ -187,6 +187,19 @@ public partial class MainWindow
         ShowBackgroundApps();
         await ExpectFocusAsync("after an app in the background ended", x => Inside(x, AppsPage));
 
+        // The store has newer versions of two of them: said on the apps, beside "Store" and in an app's menu.
+        StoreApp Newer(ManagedApp app) => new(app.Identity.Package, app.DisplayName, Strings.SampleSummary, Strings.SampleDeveloper, StoreGroup.Tools, "Apache-2.0", "", "1.3", 13,
+            5_000_000, "/x.apk", new string('0', 64), app.Identity.Signers, 24, 35, true, "2026-12-01", null, null, []);
+        storeCatalog = new StoreCatalog(1, "", DateTimeOffset.UtcNow, [Newer(samples[2]), Newer(samples[3])]);
+        RefreshAll();
+        await AuditAsync("library with updates of apps", this, AppsPage);
+        await AuditAsync("sidebar with updates of apps", this, SidebarPanel, isPage: false);
+        await AuditMenuAsync("the menu of an app with an update", AccessibilityAudit.Within<Button>(AppsPage).First(x => x.Name == "AppMoreButton" && x.DataContext is AppCardItem card && card.App.Id == samples[2].Id));
+        if (System.Windows.Automation.AutomationProperties.GetName(NavStore) != Strings.NavStoreWithUpdates(2)) focusProblems.Add("the name of the store's button does not say how many updates there are");
+        storeCatalog = null;
+        RefreshAll();
+        if (StoreUpdatesBadge.IsVisible || System.Windows.Automation.AutomationProperties.GetName(NavStore) != Strings.NavStore) focusProblems.Add("the number of updates stays after the updates are gone");
+
         ShowDetailsPage(samples[0]);
         DetailsPage.BindKeepRunning(true, able: true);
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
@@ -226,13 +239,14 @@ public partial class MainWindow
         await AuditAsync("store, first visit", this, StorePage);
         var offered = Enumerable.Range(1, 70).Select(i => new StoreApp("org.example.store" + i, Strings.SampleAppNumber(i), Strings.SampleSummary, Strings.SampleDeveloper, StoreGroup.Tools, "Apache-2.0", "", "1." + i, i,
             5_000_000, "/x.apk", new string('0', 64), new string('a', 64), 24, 35, true, "2026-12-01", null, null, [])).ToList();
-        StorePage.Bind(new StoreCatalog(1, "", DateTimeOffset.UtcNow, offered), [samples[0] with { Identity = offered[1].Identity with { VersionCode = 1 } }], CompatList.Parse(
+        StorePage.Bind(new StoreCatalog(1, "", DateTimeOffset.UtcNow, offered), [samples[0] with { Identity = offered[1].Identity with { VersionCode = 1 } }, samples[1] with { Identity = offered[3].Identity with { VersionCode = 1 } }], CompatList.Parse(
             "{\"schema\":\"androdos-compat/1\",\"updated\":\"2026-12-21\",\"entries\":[" + string.Join(",", offered.Take(65).Select(x =>
             $"{{\"package\":\"{x.Package}\",\"versionCode\":{{\"min\":{x.VersionCode},\"max\":{x.VersionCode}}},\"signerSha256\":\"{x.Signer}\",\"status\":\"works\",\"source\":\"ci\",\"updated\":\"2026-12-21\"}}")) + "]}"));
         StorePage.ShowStatus(Strings.SampleStoreError);
         ShowDownload(Strings.SampleDownloading, 0.24, canCancel: true);
         StorePage.SetJob(offered[2].Package, Strings.SampleDownloadingShort);
         await AuditAsync("store", this, StorePage);
+        if (!StorePage.UpdateAllRendered) focusProblems.Add("the store does not offer to update all the apps");
         await AuditAsync("status bar", this, (UIElement)DownloadPanel.Parent, isPage: false);
         for (var part = 0.25; part <= 0.5; part += 0.01) ShowDownload(Strings.SampleDownloadingPart(UiFormat.Percent(part)), part, canCancel: true);
         await SettleAsync();

@@ -106,9 +106,9 @@ public static partial class Strings
     public static string LanguageNow => T("השפה הוחלפה לעברית.", "The language is now English.", "La langue est maintenant le français.");
     public static string AutomaticUpdates => T("עדכונים אוטומטיים", "Automatic updates", "Mises à jour automatiques");
     public static string UpdatesOnText => T(
-        "התוכנה בודקת פעם ביום אם יש גרסה חדשה. ההתקנה תמיד רק באישור שלך.",
-        "AndroDos checks once a day for a new version. It is only ever installed with your approval.",
-        "AndroDos recherche une nouvelle version une fois par jour. Elle n’est installée qu’avec votre accord.");
+        "התוכנה בודקת פעם ביום אם יש גרסה חדשה שלה, ואחרי שפתחת את החנות גם אם יש עדכונים לאפליקציות מהחנות. ההתקנה תמיד רק באישור שלך.",
+        "AndroDos checks once a day for a new version of itself and, once you have opened the store, for updates of apps from it. Nothing is ever installed without your approval.",
+        "AndroDos recherche une fois par jour une nouvelle version de lui-même et, une fois la boutique ouverte par vous, les mises à jour des applications qui en viennent. Rien n’est installé sans votre accord.");
     public static string DownloadAndUpdate => T("הורד ועדכן", "Download and update", "Télécharger et mettre à jour");
     public static string DownloadAndUpdateName => T(
         "הורד ועדכן לגרסה החדשה",
@@ -217,9 +217,9 @@ public static partial class Strings
         "The selected folder is not a complete engine package. Make sure it includes AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256.",
         "Le dossier choisi n’est pas un moteur complet. Vérifiez qu’il contient AndroDos.Engine.exe, runtime\\, framework.jar et framework.jar.sha256.");
     public static string UpdatesAutoText => T(
-        "התוכנה בודקת פעם ביום אם יש גרסה חדשה. ההתקנה תמיד רק באישור שלך.",
-        "The program checks once a day for a new version. It is only ever installed with your approval.",
-        "Le programme recherche une nouvelle version une fois par jour. Elle n’est installée qu’avec votre accord.");
+        "התוכנה בודקת פעם ביום אם יש גרסה חדשה שלה, ואחרי שפתחת את החנות גם אם יש עדכונים לאפליקציות מהחנות. ההתקנה תמיד רק באישור שלך.",
+        "The program checks once a day for a new version of itself and, once you have opened the store, for updates of apps from it. Nothing is ever installed without your approval.",
+        "Le programme recherche une fois par jour une nouvelle version de lui-même et, une fois la boutique ouverte par vous, les mises à jour des applications qui en viennent. Rien n’est installé sans votre accord.");
     public static string UpdatesManualText => T(
         "הבדיקה האוטומטית כבויה. אפשר לבדוק בלחיצה.",
         "The automatic check is off. You can check with a click.",

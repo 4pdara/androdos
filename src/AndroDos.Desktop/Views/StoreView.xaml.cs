@@ -55,6 +55,12 @@ public sealed class StoreCard(StoreApp app, ManagedApp? installed, CompatEntry? 
         }
     }
     public bool IsIdle => job is null;
+    /// <summary>The card of an app outside the store's list: the test of exactly this version, else of another one.</summary>
+    public static StoreCard Of(StoreApp app, ManagedApp? installed, CompatList? list)
+    {
+        var exact = list?.Match(app.Identity);
+        return new(app, installed, exact ?? list?.Entries.Where(x => x.Package == app.Package && x.Signer == app.Signer).OrderByDescending(x => x.Updated, StringComparer.Ordinal).FirstOrDefault(), exact is not null);
+    }
     public string ActionText => job ?? Action switch { StoreAction.Install => Strings.ButtonInstall, StoreAction.Update => Strings.ButtonUpdate, _ => Strings.Open };
     public string ActionName => $"{ActionText}: {app.ShownName}";
     /// <summary>What the card shows besides the name, for a screen reader that stands on its button.</summary>
@@ -96,10 +102,13 @@ public partial class StoreView : UserControl
     public int GridColumns { get => (int)GetValue(GridColumnsProperty); set => SetValue(GridColumnsProperty, value); }
     public event Action? RefreshRequested;
     public event Action<StoreCard>? ActionRequested;
+    /// <summary>Every app that has an update.</summary>
+    public event Action? UpdateAllRequested;
     public event Action<IReadOnlyList<StoreCard>>? IconsWanted;
     /// <summary>A site was chosen for the typed words (none: its home page).</summary>
     public event Action<SiteRecord, string>? SiteRequested;
     public int RenderedCards => Cards.Items.Count;
+    public bool UpdateAllRendered => UpdateAllButton.IsVisible;
     public bool WelcomeRendered => WelcomePanel.IsVisible && StartStoreButton.IsVisible;
 
     /// <param name="translates">The engine runs apps that have ARM code only; without it they are not offered.</param>
@@ -129,7 +138,11 @@ public partial class StoreView : UserControl
     {
         if (text is null) jobs.Remove(package); else jobs[package] = text;
         foreach (var card in Cards.Items.OfType<StoreCard>().Where(x => x.Package == package)) card.Job = text;
+        if (catalog is not null) ShowWaitingUpdates(StoreService.Updates(catalog, library).Select(x => x.Offered.Package));
     }
+
+    /// <summary>Nothing is left to ask for when all of them wait, download or are installed already.</summary>
+    private void ShowWaitingUpdates(IEnumerable<string> packages) => UpdateAllButton.IsEnabled = packages.Any(x => !jobs.ContainsKey(x));
 
     public string? JobOf(string package) => jobs.GetValueOrDefault(package);
 
@@ -191,6 +204,9 @@ public partial class StoreView : UserControl
         MoreButton.Visibility = found.Count > shown ? Visibility.Visible : Visibility.Collapsed;
         var updates = StoreService.Updates(catalog, library);
         UpdatesPanel.Visibility = updates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // One app has its own button, in its card, which comes first.
+        UpdateAllButton.Visibility = updates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ShowWaitingUpdates(updates.Select(x => x.Offered.Package));
         UpdatesTitle.Text = Strings.StoreUpdatesTitle(updates.Count);
         UpdatesText.Text = string.Join("\n", updates.Select(x => Strings.StoreUpdateLine(x.Offered.ShownName, x.Installed.Identity.VersionName, x.Offered.Version)));
         SourceText.Text = Strings.StoreSourceLine(string.Join(", ", StoreSource.All.Except(catalog.Missing).Select(x => x.Name)), FormatHelper.FormatDate(catalog.Fetched));
@@ -267,5 +283,6 @@ public partial class StoreView : UserControl
         if (next < Cards.Items.Count && FocusKeeper.First(Cards.ItemContainerGenerator.ContainerFromIndex(next)) is { } first) first.Focus();
     }
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
+    private void UpdateAll_Click(object sender, RoutedEventArgs e) => UpdateAllRequested?.Invoke();
     private void Action_Click(object sender, RoutedEventArgs e) { if (sender is Button { Tag: StoreCard card }) ActionRequested?.Invoke(card); }
 }

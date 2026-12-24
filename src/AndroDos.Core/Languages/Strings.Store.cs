@@ -41,9 +41,23 @@ public static partial class Strings
         "F-Droid et IzzyOnDroid sont des projets indépendants, sans lien avec AndroDos. Leurs serveurs voient votre adresse IP, comme tout site web. Nous ne recevons rien sur ce que vous recherchez ou installez.");
     public static string OpenStore => T("פתח את החנות", "Open the store", "Ouvrir la boutique");
     public static string StoreUpdatesText => T(
-        "אותה חתימה של המפתח, נבדק לפני ההתקנה. לעדכון, לחץ על הכפתור בכרטיס האפליקציה.",
-        "Signed by the same developer key, checked before installation. To update, press the button on the app’s card.",
-        "Même signature du développeur, vérifiée avant l’installation. Pour mettre à jour, cliquez sur le bouton de la carte de l’application.");
+        "אותה חתימה של המפתח, נבדק לפני ההתקנה. לעדכון של אפליקציה אחת, לחץ על הכפתור בכרטיס שלה.",
+        "Signed by the same developer key, checked before installation. To update one app, press the button on its card.",
+        "Même signature du développeur, vérifiée avant l’installation. Pour mettre à jour une seule application, cliquez sur le bouton de sa carte.");
+    public static string UpdateAll => T("עדכן הכל", "Update all", "Tout mettre à jour");
+    public static string UpdateAllTitle(int count) => T($"לעדכן {count} אפליקציות?", $"Update {count} apps?", $"Mettre à jour {count} applications ?");
+    public static string UpdateAllMore(int count) => T($"ועוד {count}", $"and {count} more", $"et {count} de plus");
+    public static string UpdateAllSize(object? size) => T(
+        $"סך הכול להורדה: {size}. האפליקציות יתעדכנו אחת אחרי השנייה.",
+        $"To download in all: {size}. The apps are updated one after the other.",
+        $"À télécharger au total : {size}. Les applications sont mises à jour l’une après l’autre.");
+    public static string NavStoreWithUpdates(int count) => count == 1
+        ? T("חנות, עדכון אחד לאפליקציות", "Store, 1 app update", "Boutique, 1 mise à jour d’application")
+        : T($"חנות, {count} עדכונים לאפליקציות", $"Store, {count} app updates", $"Boutique, {count} mises à jour d’applications");
+    public static string AppUpdatesFound(int count) => count == 1
+        ? T("יש עדכון לאפליקציה אחת. אפשר לעדכן בחנות.", "There is an update for 1 app. You can update it in the store.", "Une mise à jour est disponible pour 1 application. Vous pouvez l’installer dans la boutique.")
+        : T($"יש עדכונים ל־{count} אפליקציות. אפשר לעדכן בחנות.", $"There are updates for {count} apps. You can update them in the store.", $"Des mises à jour sont disponibles pour {count} applications. Vous pouvez les installer dans la boutique.");
+    public static string UpdateAppTo(object? version) => T($"עדכן לגרסה {version}", $"Update to version {version}", $"Mettre à jour vers la version {version}");
     public static string StoreListName => T("אפליקציות בחנות", "Apps in the store", "Applications de la boutique");
     public static string ShowMore => T("הצג עוד", "Show more", "Afficher plus");
     public static string StoreFetching => T(

@@ -42,6 +42,8 @@ public partial class AppsView : UserControl
     public event Action<string>? ApkFileDropped;
     public event Action<ManagedApp>? LaunchRequested;
     public event Action<ManagedApp>? DetailsRequested;
+    /// <summary>Update an app that the store has a newer version of.</summary>
+    public event Action<ManagedApp>? UpdateRequested;
     public event Action<ManagedApp>? ReportRequested;
     public event Action<ManagedApp>? RemoveRequested;
     /// <summary>Copy files of this computer into the app's storage, or show that folder in Explorer.</summary>
@@ -384,6 +386,11 @@ public partial class AppsView : UserControl
             menu.Tag = button.Tag;
             menu.IsOpen = true;
         }
+    }
+
+    private void MoreUpdateMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetContextApp(sender) is ManagedApp app) UpdateRequested?.Invoke(app);
     }
 
     private void MoreDetailsMenuItem_Click(object sender, RoutedEventArgs e)

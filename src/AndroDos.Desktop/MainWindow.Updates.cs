@@ -27,10 +27,11 @@ public partial class MainWindow
         if (smokeRun) return;
         await Task.Run(() => Updates.RemoveInstalled(Product.VersionName));
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
-        timer.Tick += async (_, _) => await LookForUpdateAsync();
+        timer.Tick += async (_, _) => { await LookForUpdateAsync(); await LookForAppUpdatesAsync(); };
         timer.Start();
         Activated += (_, _) => TellOfUpdateSoon();
         await LookForUpdateAsync();
+        await LookForAppUpdatesAsync();
     }
 
     private async Task LookForUpdateAsync()

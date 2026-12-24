@@ -460,10 +460,11 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
     }
 
     /// <summary>Apps in the library that the store has a newer version of, signed by the same key.</summary>
-    public static IReadOnlyList<(ManagedApp Installed, StoreApp Offered)> Updates(StoreCatalog? catalog, IReadOnlyList<ManagedApp> library)
+    /// <param name="translates">The engine runs apps that have ARM code only.</param>
+    public static IReadOnlyList<(ManagedApp Installed, StoreApp Offered)> Updates(StoreCatalog? catalog, IReadOnlyList<ManagedApp> library, bool translates = true)
     {
         if (catalog is null) return [];
-        var offered = catalog.Apps.GroupBy(x => (x.Package, x.Signer)).ToDictionary(x => x.Key, x => x.MaxBy(app => app.VersionCode)!);
+        var offered = catalog.Apps.Where(x => translates || !x.Translated).GroupBy(x => (x.Package, x.Signer)).ToDictionary(x => x.Key, x => x.MaxBy(app => app.VersionCode)!);
         return library.Where(x => offered.TryGetValue((x.Identity.Package, x.Identity.Signers), out var app) && app.VersionCode > x.Identity.VersionCode)
             .Select(x => (x, offered[(x.Identity.Package, x.Identity.Signers)])).ToList();
     }

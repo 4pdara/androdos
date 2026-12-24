@@ -136,6 +136,7 @@ public partial class AppsView
         }
         Add(Strings.Open, "IconStatusRunning", () => LaunchRequested?.Invoke(item.App));
         if (item.InBackground) Add(Strings.Close, "IconClose", () => BackgroundCloseRequested?.Invoke(item.App));
+        if (item.HasUpdate) Add(item.UpdateText, "IconInstallApk", () => UpdateRequested?.Invoke(item.App));
         Add(Strings.AppDetails, "IconInfo", () => DetailsRequested?.Invoke(item.App));
         Add(item.IsPinned ? Strings.UnpinFromTop : Strings.PinTip, "IconPin", () => PinToggled?.Invoke(item.App, !item.IsPinned));
         menu.Items.Add(new Separator());

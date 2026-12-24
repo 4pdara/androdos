@@ -207,6 +207,8 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     Assert(both.Load() is { Missing: [{ Id: "izzy" }], Apps.Count: 1 }, "a list of one source");
     Assert(await both.RefreshAsync(DateTimeOffset.UtcNow) is { Failed: [{ Source.Id: "izzy" }], Missing.Count: 1, Apps.Count: 1 }, "one source did not answer");
     Assert(StoreService.Updates(service.Load(), [Owned(4, app.Signer), Owned(5, app.Signer), Owned(4, new string('c', 64))]).Single().Installed.Identity.VersionCode == 4, "updates only for the same signer");
+    var forArm = pictured with { Apps = [app with { Translated = true }] };
+    Assert(StoreService.Updates(forArm, [Owned(4, app.Signer)]).Count == 1 && StoreService.Updates(forArm, [Owned(4, app.Signer)], translates: false).Count == 0, "no update that the engine cannot run");
 });
 Test("microG: off by default, pinned files only, passed to an engine that knows its rules", async () =>
 {

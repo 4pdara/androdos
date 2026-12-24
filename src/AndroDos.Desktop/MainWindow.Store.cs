@@ -10,7 +10,7 @@ using AndroDos.Desktop.Views;
 namespace AndroDos.Desktop;
 
 /// <summary>The store (AndroDos.Core Store.cs, docs/STORE.md). Nothing is requested before the user opened it once;
-/// then the list is refreshed at most once a day, when they enter it.</summary>
+/// then the list is refreshed at most once a day, when they enter it or by itself (MainWindow.StoreUpdates.cs).</summary>
 public partial class MainWindow
 {
     private StoreService? store;
@@ -49,7 +49,7 @@ public partial class MainWindow
     private async Task ReadKeptCatalogAsync()
     {
         storeCatalog ??= await Task.Run(Store.Load);
-        if (storeCatalog is not null && !busy) RefreshAll();
+        if (storeCatalog is not null) ShowAppUpdates();
     }
 
     private void WireStore()
@@ -57,6 +57,8 @@ public partial class MainWindow
         iconLoader.Otherwise = StoreIconOf;
         StorePage.RefreshRequested += async () => await RefreshStoreAsync(force: true);
         StorePage.ActionRequested += async card => await StoreActionAsync(card);
+        StorePage.UpdateAllRequested += async () => await UpdateAllAppsAsync();
+        AppsPage.UpdateRequested += async app => await UpdateAppAsync(app);
         StorePage.IconsWanted += cards => _ = LoadStoreIconsAsync(cards);
     }
 
@@ -128,6 +130,7 @@ public partial class MainWindow
             EndDownload(null);
             StorePage.ShowStatus(message);
             StorePage.Bind(storeCatalog, library.Apps, compatList, TranslatesArm());
+            ShowAppUpdates();
         }
         await InstallQueuedAsync();
     }

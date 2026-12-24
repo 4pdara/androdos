@@ -65,12 +65,19 @@ privacy policy (`LegalTexts.PrivacyWith`). Turning one on also means a paragraph
   are in the compatibility list. "נבדק ועובד" is said only of the exact version
   tested; a newer one says "גרסה קודמת נבדקה".
 - **Network**: nothing before the user's first click in the store. Then the
-  indexes (about 40 MB) at most once a day, on entering the store,
-  and icons of the cards shown. Search is local. A server error (F-Droid
+  indexes (about 40 MB) at most once a day, on entering the store or by
+  themselves (see Updates), and icons of the cards shown. Search is local. A server error (F-Droid
   answers "502 Bad Gateway" now and then) or a broken connection is tried
   again twice, after 2 and 6 seconds; then the user is told which of them it was.
 - **Updates** of installed apps: same package and signer, higher version, on
-  the user's click.
+  the user's click; an app installed from a file is included when the signer is
+  the same. They are told outside the store too
+  (`MainWindow.StoreUpdates.cs`): a number beside "חנות", "עדכון זמין" on the
+  app and "עדכן לגרסה…" in its menu; "עדכן הכל" in the store asks once for all.
+  For this the indexes are fetched once a day while AndroDos is open, only if a
+  kept catalog exists (the store was opened once), "Automatic updates" is on and
+  Windows does not call the connection metered; after a failure again four hours
+  later. Apps that only a site offers (APKPure) are not checked.
 - **Progress**: a download shows on the app's own button, at the top of the
   store and in the status bar of every screen, with cancel; more apps wait in
   a queue.

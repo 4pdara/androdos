@@ -272,6 +272,7 @@ public partial class MainWindow : Window
     {
         var configured = library.EngineConfigured();
         var pinnedSet = new HashSet<string>(prefs.PinnedAppIds, StringComparer.Ordinal);
+        CountAppUpdates();
 
         // The user's own mark, else the compatibility list, else "לא נבדק עדיין".
         var cards = library.Apps.Select(app =>
@@ -293,6 +294,7 @@ public partial class MainWindow : Window
             {
                 InBackground = hiddenIds.Contains(app.Id),
                 LastUsed = prefs.AppSettings.GetValueOrDefault(app.Id)?.LastUsed,
+                UpdateVersion = appUpdates.GetValueOrDefault(app.Id)?.Version,
                 TotalBytes = appSizes.GetValueOrDefault(app.Id).Bytes
             };
         }).ToList();
