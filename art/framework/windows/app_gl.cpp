@@ -929,8 +929,16 @@ EGLContext EGLAPIENTRY app_eglCreateContext(EGLDisplay dpy,EGLConfig config,EGLC
     attributes.push_back(EGL_NONE);
     EGLContext context=upgraded?angle.createContext(dpy,config,share,attributes.data()):EGL_NO_CONTEXT;
     if(context==EGL_NO_CONTEXT)context=angle.createContext(dpy,config,share,attrib_list);
-    static std::atomic<int> logged{0};
-    if(logged.fetch_add(1)<4)line("ANDRODOS_APP_GL_CONTEXT=%s",context==EGL_NO_CONTEXT?"failed":upgraded?"es3-for-es2":"as-requested");
+    // The first contexts, and apart from them the first refusals with what was
+    // asked: an app that tries ES 3.2 and then less has several.
+    static std::atomic<int> made{0},refused{0};
+    if(context!=EGL_NO_CONTEXT) {
+        if(made.fetch_add(1)<4)line("ANDRODOS_APP_GL_CONTEXT=%s",upgraded?"es3-for-es2":"as-requested");
+    } else if(refused.fetch_add(1)<8) {
+        std::string asked;char pair[40];
+        for(const EGLint* p=attrib_list;p && *p!=EGL_NONE && asked.size()<400;p+=2){std::snprintf(pair,sizeof(pair)," %x=%x",static_cast<unsigned>(p[0]),static_cast<unsigned>(p[1]));asked+=pair;}
+        line("ANDRODOS_APP_GL_CONTEXT=failed share=%d asked=%s",share!=EGL_NO_CONTEXT,asked.empty()?" -":asked.c_str());
+    }
     return context;
 }
 
