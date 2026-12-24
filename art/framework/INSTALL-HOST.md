@@ -36,5 +36,7 @@ after the store was closed (AndroDos still shows what it already got).
 
 `scripts/location-windows-tests.py`, runs `install` and `install-none`, with `samples/art-location/StoreActivity.java` and
 `scripts/install-answer.py` in AndroDos's place. `tests/AndroDos.Tests`: the request, its bundle, its answer. The screen:
-`install, another signer, asked by an app` in the accessibility pictures. **The whole way with the real AndroDos.exe and a real
-store has not run yet.**
+`install, another signer, asked by an app` in the accessibility pictures. The whole way with the installed
+AndroDos.exe is a step of `scripts/combined-setup-windows-test.py` (`installed_by_an_app`, from the first gate whose bundle holds
+`store-fixture.apk`): the fixture offers five real APKs, the installation screen says which app asks, the user agrees there, the
+app hears it. **Written, not run on Windows yet; a real store's own app has not been driven.**
