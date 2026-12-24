@@ -761,33 +761,6 @@
         </StackPanel>
       </Border>
 
-      <!-- Ads in this app (docs/ADS.md) -->
-      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
-        <StackPanel>
-          <TextBlock Text="{l:Text AdsTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="{l:Text BlockAdsHere}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
-            <CheckBox x:Name="BlockAdsHereSwitch"
-                      Grid.Column="1"
-                      Style="{StaticResource ToggleSwitchStyle}"
-                      VerticalAlignment="Center"
-                      Checked="BlockAdsHereSwitch_Changed"
-                      Unchecked="BlockAdsHereSwitch_Changed"
-                      AutomationProperties.AutomationId="DetailsBlockAds"
-                      AutomationProperties.Name="{l:Text BlockAdsHere}" />
-          </Grid>
-          <TextBlock x:Name="BlockAdsHereText"
-                     Style="{StaticResource CaptionTextStyle}"
-                     TextWrapping="Wrap"
-                     Margin="0,6,0,0"
-                     controls:Announcer.Live="Polite" />
-        </StackPanel>
-      </Border>
-
       <!-- Sandbox, Storage & Signature Technical Details -->
       <Border Style="{StaticResource CardBorderStyle}">
         <StackPanel>

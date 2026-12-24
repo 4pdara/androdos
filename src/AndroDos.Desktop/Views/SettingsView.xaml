@@ -443,39 +443,6 @@
         </StackPanel>
       </Border>
 
-      <!-- Ads (docs/ADS.md) -->
-      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
-        <StackPanel>
-          <TextBlock Text="{l:Text AdsTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-              <TextBlock Text="{l:Text BlockAds}" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Text="{l:Text BlockAdsText}"
-                         Style="{StaticResource CaptionTextStyle}"
-                         TextWrapping="Wrap"
-                         Margin="0,2,0,0" />
-              <TextBlock x:Name="BlockAdsStatusText"
-                         Style="{StaticResource CaptionTextStyle}"
-                         TextWrapping="Wrap"
-                         Margin="0,6,0,0"
-                         controls:Announcer.Live="Polite" />
-            </StackPanel>
-            <CheckBox x:Name="BlockAdsSwitch"
-                      Grid.Column="1"
-                      Style="{StaticResource ToggleSwitchStyle}"
-                      VerticalAlignment="Center"
-                      Checked="BlockAdsSwitch_Changed"
-                      Unchecked="BlockAdsSwitch_Changed"
-                      AutomationProperties.AutomationId="SettingsBlockAds"
-                      AutomationProperties.Name="{l:Text BlockAds}" />
-          </Grid>
-        </StackPanel>
-      </Border>
-
       <!-- microG, off by default (AndroDos.Core MicroG.cs) -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>

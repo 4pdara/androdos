@@ -18,11 +18,10 @@
   the page"; checks in the web gate, not run yet). **Moovit in English:** the installed file had no Hebrew part (install record of report #26: 35 APKs, parts `en`
   and `fr` only; "Metro Language" inside Moovit is the language of the stops' names). The install screen now says so before the installation, and parts for all
   languages of Windows are kept (BUNDLES.md). Where a file with Hebrew can be had is not known.
-- **Ads blocked in apps** (task 15, [ADS.md](ADS.md)): written, on by default, a switch for all apps and one for each. Names of ad servers are not found by Java,
-  native code and web pages. Checks `ads`, `ndk_ads` and the first web run; not run on Windows yet. Sound ads (Spotify) are to be examined; YouTube's
-  own video ads are not caught.
-- **Asked by the owner, not begun:** adult sites and apps blocked the same way, with a lock by password (task 19). Needs a list whose licence allows it.
-- **Setup's test failed** at 1851783 (51564194644, both hosts): the test looked for the engine in the wrong folder (`engine\\` was missing), also in the check
+- **Ads, adult sites and sound ads** (tasks 15, 19): at the owner's word (24 December) all of it is on the branch `claude/blocking-research`, also the blocking
+  by names that was written (3ce3d41, taken back here). The owner gets a plan first and decides; nothing of it comes to this branch before every check passed on
+  Windows, with a check that the apps that worked still work.
+- **Setup's test failed** at 1851783 (51564194644, both hosts): the test looked for the engine in the wrong folder (`engine\` was missing), also in the check
   that the uninstaller removes it, which therefore checked nothing. Corrected; what comes after that step has not run yet.
 - **Telegram, digits typed quickly are mixed up** (the owner, 24 December): each typed character now goes to the field that has the focus at that moment
   (WINDOW-HOST.md "Text typed over two fields"; check at the end of `pad_run`). Cause read from the code; not run on Windows yet.

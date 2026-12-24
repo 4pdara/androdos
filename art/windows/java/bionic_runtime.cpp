@@ -1108,7 +1108,6 @@ std::string narrow(const wchar_t* w) {
     std::string s(static_cast<size_t>(n),'\0');WideCharToMultiByte(CP_UTF8,0,w,-1,s.data(),n,nullptr,nullptr);s.resize(static_cast<size_t>(n)-1);return s;
 }
 std::atomic<uint32_t> g_dns_queries{0};
-bool ad_name(const std::wstring& host){return AndroDosArtVmAdName(host.c_str(),host.size())!=0;}  // not found: ads are blocked
 std::string dns_failure(){std::string r("401",4);put_be32(r,4);r.append(4,'\0');return r;}  // DnsProxyOperationFailed
 std::string dns_answer(const std::string& command) {
     std::vector<std::string> word;size_t at=0;
@@ -1121,7 +1120,6 @@ std::string dns_answer(const std::string& command) {
         hints.ai_flags=flags==-1?0:flags;hints.ai_family=family==kAF_INET?AF_INET:family==kAF_INET6?AF_INET6:AF_UNSPEC;
         hints.ai_socktype=std::atoi(word[5].c_str())==-1?0:std::atoi(word[5].c_str());hints.ai_protocol=std::atoi(word[6].c_str())==-1?0:std::atoi(word[6].c_str());
         const std::wstring host=wide(word[1]),service=wide(word[2]);
-        if(word[1]!="^" && ad_name(host))return dns_failure();
         ADDRINFOW* result=nullptr;
         const int r=GetAddrInfoW(word[1]=="^"?nullptr:host.c_str(),word[2]=="^"?nullptr:service.c_str(),&hints,&result);
         if(n<=16)logf("ANDRODOS_BIONIC_DNS getaddrinfo family=%d result=%s",family,r==0?"answered":"failed");
@@ -1150,7 +1148,6 @@ std::string dns_answer(const std::string& command) {
         const int af=std::atoi(word[3].c_str());if(af!=kAF_INET && af!=kAF_INET6)return dns_failure();
         ADDRINFOW hints{};hints.ai_family=af==kAF_INET?AF_INET:AF_INET6;hints.ai_flags=AI_CANONNAME;hints.ai_socktype=SOCK_STREAM;
         ADDRINFOW* result=nullptr;const std::wstring host=wide(word[2]);
-        if(ad_name(host))return dns_failure();
         const int r=GetAddrInfoW(host.c_str(),nullptr,&hints,&result);
         if(n<=16)logf("ANDRODOS_BIONIC_DNS gethostbyname af=%d result=%s",af,r==0?"answered":"failed");
         if(r!=0)return dns_failure();

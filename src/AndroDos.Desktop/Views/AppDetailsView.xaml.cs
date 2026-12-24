@@ -226,34 +226,6 @@ public partial class AppDetailsView : UserControl
         finally { syncing = before; }
     }
 
-    /// <summary>The user chose whether ads are blocked in this app.</summary>
-    public event Action<ManagedApp, bool>? BlockAdsRequested;
-
-    /// <param name="all">Ads are blocked in the apps at all (the settings).</param>
-    /// <param name="able">The installed engine can block them.</param>
-    public void BindBlockAds(ManagedApp app, bool all, bool able)
-    {
-        var before = syncing;
-        syncing = true;
-        try
-        {
-            var can = able && all && app.Identity.Internet;
-            BlockAdsHereSwitch.IsEnabled = can;
-            BlockAdsHereSwitch.IsChecked = can && app.ShowsAds != true;
-            BlockAdsHereText.Text = !app.Identity.Internet ? Strings.BlockAdsNoInternet : !able ? Strings.BlockAdsOldEngine : !all ? Strings.BlockAdsAllOffText
-                : app.ShowsAds == true ? Strings.BlockAdsHereOffText : Strings.BlockAdsHereOnText;
-        }
-        finally { syncing = before; }
-    }
-
-    private void BlockAdsHereSwitch_Changed(object sender, RoutedEventArgs e)
-    {
-        if (syncing || currentApp is null) return;
-        var blocks = BlockAdsHereSwitch.IsChecked == true;
-        BlockAdsHereText.Text = blocks ? Strings.BlockAdsHereOnText : Strings.BlockAdsHereOffText;
-        BlockAdsRequested?.Invoke(currentApp, blocks);
-    }
-
     public void ShowRunning(bool runs, bool inBackground, bool hasNotice)
     {
         NoticeDot.Visibility = NoticeText.Visibility = hasNotice ? Visibility.Visible : Visibility.Collapsed;

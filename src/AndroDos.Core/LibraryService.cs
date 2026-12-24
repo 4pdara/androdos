@@ -62,9 +62,6 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>Whether the configured engine translates arm64-v8a apps; replaceable in tests.</summary>
     public Func<EngineBundle, bool> EngineSupportsArm64 { get; set; } = EngineCapabilities.Arm64;
 
-    /// <summary>Whether the configured engine can block ads in an app; replaceable in tests.</summary>
-    public Func<EngineBundle, bool> EngineSupportsAdBlocking { get; set; } = EngineCapabilities.BlocksAds;
-
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
 
@@ -233,8 +230,7 @@ public sealed class LibraryService(AppPaths paths,
         var windowModes = EngineSupportsWindowModes(engine);
         // An app added before the intake refused it: said now, instead of a failure in the engine.
         InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken,
-            blockAds: !settings.ShowAds && app.ShowsAds != true && EngineSupportsAdBlocking(engine));
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
@@ -404,22 +400,6 @@ public sealed class LibraryService(AppPaths paths,
             JsonFiles.Save(paths.CatalogFile, catalog);
             if (previous != mode) DeleteWindowPlacement(app);
             return app;
-        }
-        finally { gate.Release(); }
-    }
-    /// <summary>Whether this app shows ads although they are blocked in the others (docs/ADS.md); from its next run.</summary>
-    public async Task<ManagedApp> SetShowsAdsAsync(string id, bool shows, CancellationToken token = default)
-    {
-        await gate.WaitAsync(token);
-        try
-        {
-            await using var stateLock = await StateLock.AcquireAsync(paths, token);
-            var catalog = Apps.ToList();
-            var index = catalog.FindIndex(x => x.Id == id);
-            if (index < 0) throw new InvalidOperationException("The application is not in the library.");
-            catalog[index] = catalog[index] with { ShowsAds = shows ? true : null };
-            JsonFiles.Save(paths.CatalogFile, catalog);
-            return catalog[index];
         }
         finally { gate.Release(); }
     }

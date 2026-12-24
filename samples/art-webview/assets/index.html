@@ -25,9 +25,6 @@ if (window.localStorage) localStorage.setItem('androdos', 'persist-' + AndroDos.
 fetch('data.json').then(function (r) { return r.text(); })
   .then(function (t) { AndroDos.data(t); })
   .catch(function (e) { AndroDos.data('error:' + e); });
-// docs/ADS.md: answered with nothing while ads are blocked, also without a network.
-fetch('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js').then(function (r) { AndroDos.ads(String(r.status)); })
-  .catch(function (e) { AndroDos.ads('error'); });
 var image = new Image();
 image.onload = function () { AndroDos.content('loaded ' + image.naturalWidth + 'x' + image.naturalHeight); };
 image.onerror = function () { AndroDos.content('error'); };

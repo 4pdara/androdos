@@ -31,7 +31,6 @@ public partial class SettingsView : UserControl
     public event Action<bool>? MicroGChanged;
     public event Action<bool>? MicroGAccountChanged;
     public event Action<bool>? MicroGPushChanged;
-    public event Action<bool>? BlockAdsChanged;
     public event Action<bool>? GoogleChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
@@ -103,8 +102,6 @@ public partial class SettingsView : UserControl
             AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
             UpdatesCaptionText.Text = Strings.YourVersion(Product.DisplayVersion, prefs.AutoUpdatesEnabled ? Strings.UpdatesAutoText : Strings.UpdatesManualText);
 
-            BlockAdsSwitch.IsChecked = !library.Settings.ShowAds;
-            BlockAdsStatusText.Text = library.Settings.ShowAds ? Strings.BlockAdsOff : Strings.BlockAdsOn;
             MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
             MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? Strings.MicroGOnVersion(Core.MicroG.Version) : Strings.MicroGOff;
             MicroGAccountPanel.Visibility = MicroGSwitch.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -252,13 +249,6 @@ public partial class SettingsView : UserControl
     private void MicroGSwitch_Changed(object sender, RoutedEventArgs e)
     {
         if (!syncing) MicroGChanged?.Invoke(MicroGSwitch.IsChecked == true);
-    }
-
-    private void BlockAdsSwitch_Changed(object sender, RoutedEventArgs e)
-    {
-        if (syncing) return;
-        BlockAdsStatusText.Text = BlockAdsSwitch.IsChecked == true ? Strings.BlockAdsOn : Strings.BlockAdsOff;
-        BlockAdsChanged?.Invoke(BlockAdsSwitch.IsChecked == true);
     }
 
     private void MicroGPushSwitch_Changed(object sender, RoutedEventArgs e)

@@ -624,11 +624,6 @@ public class AppsActivity extends Activity {
                 return LocalSockets.run(AppsActivity.this);
             }
         });
-        check("ads", new Check() {
-            @Override public String run() throws Exception {
-                return Ads.run();
-            }
-        });
         check("socket_close", new Check() {
             @Override public String run() throws Exception {
                 final String[] result = {"did not end"};

@@ -13,8 +13,6 @@
 #include <memory>
 #include <string>
 
-// 1: ads are blocked in this app and the host is an ad server's (art/windows/ads/ad_names.cpp).
-extern "C" int AndroDosArtVmAdName(const wchar_t* name,size_t length) noexcept;
 namespace adr_bionic {
 
 #define ADR_SYSV __attribute__((sysv_abi))

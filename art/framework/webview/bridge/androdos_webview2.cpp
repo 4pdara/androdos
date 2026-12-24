@@ -476,25 +476,6 @@ bool interface_call(const std::wstring& uri) {
     return path != std::wstring::npos && starts_with(uri.substr(path), L"/__androdos_bridge__/");
 }
 
-// A page asks an ad server and ads are blocked in this app (docs/ADS.md): the
-// names are those of the app's own lookups (ad_names.cpp, in the VM's module).
-bool ad_request(const std::wstring& uri) {
-    using Ask = int (*)(const wchar_t*, size_t) noexcept;
-    static const Ask ask = []() -> Ask {
-        HMODULE vm = GetModuleHandleW(L"AndroDosArtVm.dll");
-        return vm ? reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(vm, "AndroDosArtVmAdName"))) : nullptr;
-    }();
-    const size_t scheme = uri.find(L"://");
-    if (!ask || scheme == std::wstring::npos) return false;
-    const size_t start = scheme + 3;
-    std::wstring host = uri.substr(start, std::min(uri.find_first_of(L"/?#", start), uri.size()) - start);
-    const size_t user = host.rfind(L'@');
-    if (user != std::wstring::npos) host.erase(0, user + 1);
-    const size_t port = host.find(L':');
-    if (port != std::wstring::npos) host.resize(port);
-    return ask(host.c_str(), host.size()) != 0;
-}
-
 HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args) {
     Com<ICoreWebView2WebResourceRequest> request;
     if (FAILED(args->get_Request(request.out()))) return S_OK;
@@ -507,12 +488,6 @@ HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args)
     const bool document = context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
     Com<ICoreWebView2HttpRequestHeaders> headers;
     request->get_Headers(headers.out());
-    if (!ours && g_environment && ad_request(uri)) {
-        // Nothing, for a page of its own (a frame) as well: the place stays empty.
-        Com<ICoreWebView2WebResourceResponse> response;
-        if (SUCCEEDED(g_environment->CreateWebResourceResponse(nullptr, 204, L"No Content", L"Access-Control-Allow-Origin: *", response.out()))) args->put_Response(response.get());
-        return S_OK;
-    }
     if (!ours && !view.intercept_all) {
         // The app's package name on its main documents, as Android's WebView
         // has sent it (X-Requested-With).
