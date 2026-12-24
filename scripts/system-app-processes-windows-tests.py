@@ -83,6 +83,14 @@ def check_client(s, signer, need):
     shared_pid, shared_uid = row.groups() if row else (None, None)
     need(shared_pid != client_pid and shared_uid != uid, 'the provider ran in the app\'s process')
     equal('settings_call', 'read:one:' + CLIENT)
+    # File descriptors between the two processes: the provider's file, a pipe it writes while the app reads, and
+    # what the app hands over (a file from where it had read to, a socket pair, memory with and without writing).
+    equal('fd_read', 'written by the provider')
+    starts('fd_write', 'SecurityException Permission Denial: writing')
+    equal('fd_pipe', '1200000')
+    equal('fd_pipe_closed', 'IOException')
+    equal('fd_given', '456789|refused|answer to hello|100000 5 6|77|9 refused|true|by the provider')
+    equal('fd_network', 'null')
     # What an app must not reach.
     starts('settings_write', 'SecurityException Permission Denial: writing')
     starts('settings_secret', 'SecurityException Permission Denial: opening provider com.androdos.settingsfixture.PrivateProvider')

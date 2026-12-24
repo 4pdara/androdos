@@ -136,10 +136,10 @@ under wine, and **waits for the next gate run**. What the run showed is in
 - `com.google.android.maps.jar`, if delivered: the engine takes APKs and
   configuration files only.
 
-Not carried between processes yet: file descriptors, URI permissions, the
-account chooser and access dialogs (art/framework/SYSTEM-APPS.md, "Limits").
-Google's client libraries use the account chooser, so it is the first of these to
-build when the packages run.
+Not carried between processes yet: URI permissions and access dialogs
+(art/framework/SYSTEM-APPS.md, "Limits"). The account chooser works across
+processes since 24 December 2026; file descriptors (files, pipes, shared memory)
+are written and still have to pass on Windows.
 
 ## The day they arrive
 

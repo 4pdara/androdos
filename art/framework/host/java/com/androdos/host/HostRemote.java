@@ -39,7 +39,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *     ({@code Binder.getCallingUid()}), which the hub gives, through the
  *     original {@code Binder.execTransact};</li>
  * <li>a call that comes back while a thread waits for an answer runs on that
- *     thread; one-way calls to one object run in order.</li>
+ *     thread; one-way calls to one object run in order;</li>
+ * <li>a file descriptor in a Parcel goes as Windows handles made for that
+ *     message, which the engine moves to the other process.</li>
  * </ul>
  */
 final class HostRemote {
@@ -48,6 +50,9 @@ final class HostRemote {
     /** Processes have numbers from here; those below name a system user (1 and up), whoever runs it. */
     static final int FIRST_PROCESS = 1000;
     private static final long ENTRY = 1;
+    /** The owner that marks a reference as a file descriptor. */
+    private static final int DESCRIPTOR = 0;
+    private static final int MAX_FILES = 64;
     private static final int CALL = 1, REPLY = 2, RELEASE = 3;
     private static final int WELCOME = 10, INCOMING = 11, ANSWER = 12, RELEASED = 13, GONE = 14, PEER = 15, PACKAGE = 16;
     private static final int OK = 0, DEAD = 1, FAILED = 2, UNKNOWN = 3;
@@ -58,6 +63,8 @@ final class HostRemote {
 
     private static native int[] binders(Parcel parcel);
     private static native IBinder binder(Parcel parcel, int offset);
+    private static native long share(Parcel parcel, int offset);
+    private static native void unshare(long handles);
     private static native int data(Parcel parcel, byte[] out, int at);
     private static native boolean fill(Parcel parcel, byte[] in, int at, int length, int[] offsets, Object[] binders);
     private static native void enter(int uid, int pid);
@@ -315,11 +322,16 @@ final class HostRemote {
         ByteBuffer message = buffer((int) whole);
         int at = header + 4;
         int count = 0;
-        for (int offset : offsets) {
+        long[] files = share(parcel, offsets);
+        for (int i = 0; i < offsets.length; i++) {
+            int offset = offsets[i];
             IBinder object = binder(parcel, offset);
             int owner;
             long id;
-            if (object instanceof HostRemoteBinder) {
+            if (object == null) {
+                owner = DESCRIPTOR;
+                id = files[i];
+            } else if (object instanceof HostRemoteBinder) {
                 HostRemoteBinder remote = (HostRemoteBinder) object;
                 if (!remote.isBinderAlive()) {
                     continue;  // read there as a null binder: the driver gives a dead one, which nobody can call either
@@ -345,6 +357,25 @@ final class HostRemote {
             data(parcel, message.array(), at);
         }
         return message;
+    }
+
+    /** The handles of the file descriptors among a parcel's objects, made for the message they go in; 0 for a binder. */
+    private static long[] share(Parcel parcel, int[] offsets) throws RemoteException {
+        long[] files = new long[offsets.length];
+        int count = 0;
+        for (int i = 0; i < offsets.length; i++) {
+            if (binder(parcel, offsets[i]) != null) {
+                continue;
+            }
+            files[i] = ++count > MAX_FILES ? 0 : share(parcel, offsets[i]);
+            if (files[i] == 0) {
+                for (long made : files) {
+                    unshare(made);
+                }
+                throw new RemoteException(count > MAX_FILES ? "Too many file descriptors" : "A file descriptor that cannot go to another process");
+            }
+        }
+        return files;
     }
 
     private static int self() {
@@ -433,8 +464,10 @@ final class HostRemote {
         }
         switch (pending.status) {
             case OK:
-                if (reply != null && !fill(reply, pending.message, pending.at, pending.message.length - pending.at,
-                        pending.offsets, pending.binders)) {
+                boolean read = reply == null || fill(reply, pending.message, pending.at, pending.message.length - pending.at,
+                        pending.offsets, pending.binders);
+                drop(pending.binders);
+                if (!read) {
                     throw new RemoteException("Malformed answer");
                 }
                 return true;
@@ -529,6 +562,8 @@ final class HostRemote {
                         pending.done = true;
                         pending.notifyAll();
                     }
+                } else {
+                    drop(binders);
                 }
                 break;
             }
@@ -580,6 +615,10 @@ final class HostRemote {
             offsets[i] = b.getInt();
             int owner = b.getInt();
             long id = b.getLong();
+            if (owner == DESCRIPTOR) {
+                binders[i] = id;  // the handles, this process's own: fill() takes them
+                continue;
+            }
             synchronized (LOCK) {
                 if (owner == self) {
                     Export export = exports.get(id);
@@ -599,6 +638,16 @@ final class HostRemote {
             }
         }
         return binders;
+    }
+
+    /** The handles of a message that nobody reads. */
+    private static void drop(Object[] binders) {
+        for (int i = 0; binders != null && i < binders.length; i++) {
+            if (binders[i] instanceof Long) {
+                unshare((Long) binders[i]);
+                binders[i] = null;
+            }
+        }
     }
 
     private static void incoming(byte[] message, ByteBuffer b) {
@@ -623,6 +672,7 @@ final class HostRemote {
             }
         }
         if (call.target == null) {
+            drop(call.binders);
             reply(call, DEAD, null);
             return;
         }
@@ -647,6 +697,7 @@ final class HostRemote {
             int size = waiting.containsKey(call.source) ? waiting.get(call.source) : 0;
             if (size + message.length > MAX_WAITING) {
                 HostLog.record("remote.oneway dropped from " + call.uid);
+                drop(call.binders);
                 return;
             }
             waiting.put(call.source, size + message.length);
@@ -727,6 +778,7 @@ final class HostRemote {
             outer.pollLast();
             leave();
             callers.set(before);
+            drop(call.binders);  // where the data was malformed
         }
         if (call.call != 0) {
             reply(call, status, reply);

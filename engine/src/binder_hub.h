@@ -13,11 +13,18 @@
 // each kind. "refs" is a u32 count, then for each the u32 offset of the
 // binder's record in the data, the u32 process that owns the object and its
 // u64 number there. "data" is the rest of the message.
+//
+// An owner of 0 is a file descriptor instead, whose record is in the data as a
+// binder's is: the u64 holds up to two Windows handles of the process that
+// sends (low and high u32; the high one 0 for a file), made for this message
+// alone. The Windows side takes them out of that process before the hub sees
+// the message, and puts them into the receiver's as it writes the message.
 #pragma once
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -56,12 +63,17 @@ public:
         size_t inbox = 32u << 20;        // an app's own queue: one that does not read is ended
         size_t calls = 128;              // of one process that wait for an answer
         size_t objects = 65536;          // one process's objects that others hold
+        size_t files = 128;              // descriptors of one message
         size_t starts = 5;               // of one system process in start_window_ms
         uint64_t start_window_ms = 60000;
     };
+    // A handle the hub keeps for a message on its way: closed with the last of these.
+    using File = std::shared_ptr<void>;
+    // What a descriptor costs in the bounds of a queue, in bytes.
+    static constexpr size_t kFileCost = 4096;
     struct Out {
         enum class Kind {
-            message,  // `bytes` for `process`; then sent(process, source, bytes)
+            message,  // `bytes` and `files` for `process`; then sent(process, source, cost())
             start,    // start system user `user` as `process`: then connected() or gone()
             question, // `bytes`, asked by `process` in call `call`: then answer()
             drop,     // end `process`: it broke the protocol (`bytes` says how)
@@ -71,6 +83,9 @@ public:
         std::string bytes;
         uint32_t user = 0;
         uint32_t call = 0;
+        // Where in `bytes` the receiver's own u32 handle of each goes.
+        std::vector<std::pair<size_t, File>> files;
+        size_t cost() const { return bytes.size() + files.size() * kFileCost; }
     };
     using Outs = std::vector<Out>;
 
@@ -90,7 +105,11 @@ public:
     void pid(uint32_t process, uint32_t value);
     // A process ended or could not start.
     Outs gone(uint32_t process);
-    Outs receive(uint32_t process, const std::string& message, uint64_t now);
+    // The handles a message brings, in order, each of the process that sent it: to be
+    // taken from there whether the hub passes them on or not. Empty for a malformed message.
+    static std::vector<uint32_t> handles(const std::string& message);
+    // `files`: what became of handles(message), a null for one that may not be passed on.
+    Outs receive(uint32_t process, const std::string& message, uint64_t now, const std::vector<File>& files = {});
     Outs answer(uint32_t process, uint32_t call, const std::string& text);
     // A message left the queue it was in.
     void sent(uint32_t process, uint32_t source, size_t bytes);
@@ -115,15 +134,16 @@ private:
     struct User { std::string name; uint32_t uid; uint32_t process = 0; std::deque<uint64_t> starts; };
     using Key = std::pair<uint32_t, uint64_t>;
 
-    void call(uint32_t source, const std::string& message, uint64_t now, Outs& out);
-    void reply(uint32_t source, const std::string& message, Outs& out);
+    using Files = std::vector<File>;
+    void call(uint32_t source, const std::string& message, uint64_t now, const Files& files, Outs& out);
+    void reply(uint32_t source, const std::string& message, const Files& files, Outs& out);
     void release(uint32_t source, const std::string& message, Outs& out);
     bool holds(uint32_t process, uint32_t owner, uint64_t object) const;
     bool give(uint32_t from, uint32_t to, const std::vector<Ref>& refs);
     void unused(uint32_t from, const std::vector<Ref>& refs, Outs& out);
     void forget(Key key, uint32_t holder, uint32_t times, Outs& out);
     void begin(uint32_t user, uint64_t now, Outs& out);
-    void put(uint32_t target, uint32_t source, std::string bytes, Outs& out);
+    void put(uint32_t target, uint32_t source, std::string bytes, Outs& out, std::vector<std::pair<size_t, File>> files = {});
     void answered(uint32_t process, uint32_t call, uint32_t status, Outs& out);
     void everyone(const std::string& bytes, uint32_t except, Outs& out);
     std::string peer(uint32_t process) const;

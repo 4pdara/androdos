@@ -185,7 +185,14 @@ portable C++ with its own unit tests) does what the kernel driver does:
 - it bounds what one process can make another hold: the size of a message, the
   calls that wait and the bytes in the queue.
 
-File descriptors do not cross (the host's Parcels carry none; see Limits).
+A file descriptor in a call crosses as Windows handles. The sender makes a
+handle for that message, with no more access than its descriptor has; the
+engine, which runs outside both AppContainers, moves it into the receiver
+(`DUPLICATE_CLOSE_SOURCE`) and writes the receiver's own number for it into the
+message. Only an open file, shared memory and a pipe cross: with a folder, a
+pseudo handle or any other kind of handle the call fails. A pipe's or a
+socket pair's end goes over two Windows pipes that both processes read and
+write; the read position of a file goes along, as on a device. At most 64 in a call.
 
 ### What the entry object does (`HostPeer`)
 
@@ -280,8 +287,9 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - **Version 2: one process per Android user.** Components of one user that name
   different processes (`android:process`) run in one, as they already do for
   an app.
-- File descriptors do not cross processes: `openFile` of a system app's
-  provider, and any call that passes a `ParcelFileDescriptor`, fails.
+- A socket of the network does not cross processes (a file, a pipe, a socket
+  pair and `SharedMemory` do): the call fails with a `RemoteException`. File
+  descriptors between processes have not run on Windows yet (24 December 2026).
 - URI permissions are not granted across packages.
 - A closed app gets only pushed messages, and only from a package that `stays`.
 - The screens one system process shows for several apps are one stack: only the
