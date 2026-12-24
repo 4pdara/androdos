@@ -19,7 +19,10 @@ public partial class MainWindow
     private async Task CountAdsAsync(ManagedApp app)
     {
         var last = await Task.Run(() => AdBlocking.LastRun(library.Paths, app));
-        if (DetailsPage.CurrentApp is { } shown && shown.Id == app.Id) DetailsPage.ShowRefusedAds(last);
+        var sites = await Task.Run(() => SiteBlocking.LastRun(library.Paths, app));
+        if (DetailsPage.CurrentApp is not { } shown || shown.Id != app.Id) return;
+        DetailsPage.ShowRefusedAds(last);
+        DetailsPage.ShowRefusedSites(sites);
     }
 
     /// <summary>Asked of the engine itself, not on the window's thread (as in AskEngineAsync).</summary>

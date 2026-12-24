@@ -1003,6 +1003,58 @@ Test("ads: blocked once the user chose so, but not in an app that the user let o
     Log("20300101-000004-000", "no word of ads\n");
     Assert(AdBlocking.LastRun(paths, app) is null);
 });
+Test("sites: the chosen kinds and the user's own lists reach an engine that can block them, for an app with INTERNET", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "sites"));
+    var told = new List<string>();
+    string[] options = ["--block-sites", "--sites-refused", "--sites-allowed", "--safe-youtube"];
+    using var library = Library(paths, new FakeVerifier(Facts() with { Internet = true }), info =>
+    {
+        var arguments = info.ArgumentList.ToList();
+        told.Add(string.Join(' ', arguments.Skip(Math.Max(0, arguments.FindIndex(options.Contains))).Take(arguments.Any(options.Contains) ? 99 : 0)));
+        return null;
+    });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    async Task Launch() { try { await library.LaunchAsync(library.Apps.Single()); } catch (IOException) { /* nothing is started here */ } }
+    library.EngineSupportsSiteBlocking = _ => true;
+    Assert(!SiteBlocking.Of(library.Settings).Any, "something is blocked before the user chose it");
+    await Launch();
+    library.SaveSettings(library.Settings with { SiteKinds = "around,adults,nonsense" });
+    await Launch();
+    library.SaveSettings(library.Settings with { SitesAllowed = "work-vpn.example", SitesRefused = "a.example,b.example", SafeYouTube = true });
+    await Launch();
+    library.EngineSupportsSiteBlocking = _ => false;
+    await Launch();
+    library.EngineSupportsSiteBlocking = _ => true;
+    library.SaveSettings(library.Settings with { SiteKinds = null, SitesRefused = null, SafeYouTube = false });  // what is allowed has nothing to do then
+    await Launch();
+    Assert(told.SequenceEqual(["", "--block-sites adults,around", "--block-sites adults,around --sites-refused a.example,b.example --sites-allowed work-vpn.example --safe-youtube", "", ""]), string.Join(" | ", told));
+    Assert(!EngineCommands.App(library.Settings, app with { Identity = Facts() }, paths.Apk(app.Sha256), paths.DataRoot, sites: new(["adults"], [], [], true)).Arguments.Any(options.Contains));
+    // The words are the engine's own.
+    var header = File.ReadAllText(Path.Combine(LanguageTests.Repository, "art", "windows", "sites", "site_lists.hpp"));
+    foreach (var kind in SiteBlocking.Kinds) Assert(header.Contains('"' + kind + '"', StringComparison.Ordinal), kind);
+
+    // What a user writes or pastes.
+    foreach (var (written, domain) in new (string, string?)[] { ("Example.com", "example.com"), (" https://user@www.example.com:8443/a?b=c.d ", "example.com"), ("*.example.co.il", "example.co.il"),
+        ("www.il", "www.il"), ("example", null), ("exa mple.com", null), ("-a.com", null), ("a..com", null), ("", null), ("com.", null) })
+        Assert(SiteBlocking.Domain(written) == domain, written + ": " + SiteBlocking.Domain(written));
+    Assert(SiteBlocking.Domain("מפעל.קום")!.StartsWith("xn--", StringComparison.Ordinal));
+    Assert(SiteBlocking.Read("a.example\r\n\r\nhttps://b.example/x, a.example", out var wrong) is ["a.example", "b.example"] && wrong is null);
+    Assert(SiteBlocking.Read("a.example\nword", out wrong) is null && wrong == "word");
+    Assert(SiteBlocking.Read(string.Join('\n', Enumerable.Range(0, 900).Select(x => $"site{x}.example")), out wrong) is null && wrong is null, "a list longer than the engine takes");
+
+    // What the last run said: counts and kinds, never a name.
+    Assert(SiteBlocking.LastRun(paths, app) is null);
+    void Log(string time, string text) => File.WriteAllText(Path.Combine(paths.Logs, $"{time}-launch-{app.Id}.stderr.txt"), text);
+    Log("20300101-000000-000", "ANDRODOS_SITES blocked=1\nANDRODOS_SITES file=read\n");
+    Assert(SiteBlocking.LastRun(paths, app) == new SiteBlocking.Refusals(0, false, false));
+    Log("20300101-000001-000", "ANDRODOS_SITES blocked=1\nANDRODOS_SITES refused=gambling count=1\nANDRODOS_SITES refused=no-answer count=2\n");
+    Assert(SiteBlocking.LastRun(paths, app) == new SiteBlocking.Refusals(2, false, true));
+    Log("20300101-000002-000", "ANDRODOS_SITES refused=service count=1200\n");
+    Assert(SiteBlocking.LastRun(paths, app) == new SiteBlocking.Refusals(1200, true, false));
+    Log("20300101-000003-000", "nothing of the kind\n");
+    Assert(SiteBlocking.LastRun(paths, app) is null);
+});
 Test("removing an app deletes its data and APK, never what a link leads to; diagnostic export omits app identity", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "removal"));

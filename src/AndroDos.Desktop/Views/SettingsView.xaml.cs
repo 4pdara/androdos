@@ -33,6 +33,9 @@ public partial class SettingsView : UserControl
     public event Action<bool>? MicroGPushChanged;
     public event Action<bool>? BlockAdsChanged;
     public event Action<bool>? GoogleChanged;
+    /// <summary>A kind of <see cref="SiteBlocking.Kinds"/>, or "youtube", and whether it is now to be blocked.</summary>
+    public event Action<string, bool>? SiteKindChanged;
+    public event Action? SiteListsRequested;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
     public event Action? ReleaseNotesRequested;
@@ -105,6 +108,7 @@ public partial class SettingsView : UserControl
 
             BlockAdsSwitch.IsChecked = library.Settings.BlockAds == true;
             BlockAdsStatusText.Text = library.Settings.BlockAds == true ? Strings.BlockAdsOn : Strings.BlockAdsOff;
+            BindSites(SiteBlocking.Of(library.Settings));
             MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
             MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? Strings.MicroGOnVersion(Core.MicroG.Version) : Strings.MicroGOff;
             MicroGAccountPanel.Visibility = MicroGSwitch.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -253,6 +257,28 @@ public partial class SettingsView : UserControl
     {
         if (!syncing) MicroGChanged?.Invoke(MicroGSwitch.IsChecked == true);
     }
+
+    // The rows stay: a list made anew would take the focus from the switch that was just used.
+    private readonly List<Models.SiteKindRow> siteRows = [.. SiteBlocking.Kinds.Append(Models.SiteKindRow.YouTube).Select(x => new Models.SiteKindRow(x))];
+    /// <summary>Whether the installed engine can block sites; until it was asked, it can.</summary>
+    public bool SitesAble { get; set; } = true;
+
+    public void BindSites(BlockedSites sites)
+    {
+        var able = SitesAble;
+        SiteKindsList.ItemsSource ??= siteRows;
+        foreach (var row in siteRows) row.Set(row.Kind == Models.SiteKindRow.YouTube ? sites.SafeYouTube : sites.Kinds.Contains(row.Kind), able);
+        SitesStatusText.Text = !able ? Strings.SitesOldEngine : sites.Any ? Strings.SitesOn : Strings.SitesOff;
+        SiteListsText.Text = Strings.SiteListsCount(sites.Allowed.Count, sites.Refused.Count);
+        SiteListsButton.IsEnabled = able;
+    }
+
+    private void SiteKindSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: Models.SiteKindRow row } box) SiteKindChanged?.Invoke(row.Kind, box.IsChecked == true);
+    }
+
+    private void SiteLists_Click(object sender, RoutedEventArgs e) => SiteListsRequested?.Invoke();
 
     private void BlockAdsSwitch_Changed(object sender, RoutedEventArgs e)
     {

@@ -216,6 +216,8 @@ public partial class MainWindow : Window
         SettingsPage.MicroGAccountChanged += async enabled => await SetMicroGAccountAsync(enabled);
         SettingsPage.MicroGPushChanged += async enabled => await SetMicroGPushAsync(enabled);
         SettingsPage.BlockAdsChanged += SetBlockAds;
+        SettingsPage.SiteKindChanged += SetSiteKind;
+        SettingsPage.SiteListsRequested += OpenSiteLists;
         DetailsPage.BlockAdsRequested += async (app, blocks) => await SetBlockAdsAsync(app, blocks);
         SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
@@ -439,6 +441,7 @@ public partial class MainWindow : Window
         NavSettings.IsChecked = true;
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
         ShowPage(SettingsPage);
+        if (!smokeRun) _ = AskAboutSitesAsync();
     }
 
     private async Task WorkAsync(Func<Task> action, string errorTitle)

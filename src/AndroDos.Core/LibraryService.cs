@@ -65,6 +65,9 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>Whether the configured engine can block ads in an app; replaceable in tests.</summary>
     public Func<EngineBundle, bool> EngineSupportsAdBlocking { get; set; } = EngineCapabilities.BlocksAds;
 
+    /// <summary>Whether the configured engine can block sites; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineSupportsSiteBlocking { get; set; } = EngineCapabilities.BlocksSites;
+
     /// <summary>What a bundle import chooses for this PC (the desktop app sets the screen density).</summary>
     public BundleOptions BundleOptions { get; set; } = new();
 
@@ -235,7 +238,8 @@ public sealed class LibraryService(AppPaths paths,
         // An app added before the intake refused it: said now, instead of a failure in the engine.
         InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
         var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken,
-            blockAds: settings.BlockAds == true && app.ShowsAds != true && EngineSupportsAdBlocking(engine));
+            blockAds: settings.BlockAds == true && app.ShowsAds != true && EngineSupportsAdBlocking(engine),
+            sites: SiteBlocking.Of(settings) is { Any: true } sites && EngineSupportsSiteBlocking(engine) ? sites : null);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");

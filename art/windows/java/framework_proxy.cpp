@@ -21,6 +21,7 @@
 #include <thread>
 #include <vector>
 #include "proxy_request.h"
+#include "../sites/site_names.hpp"
 
 namespace {
 constexpr int kMostConnections = 256;
@@ -149,6 +150,9 @@ void serve(SOCKET accepted) {
     const std::string more = head.substr(end + 4);
     adr_proxy::Request request;
     if (!adr_proxy::parse(head.substr(0, end + 4), request)) return refuse(app.value, "400 Bad Request");
+    // An app with a proxy looks up no name of its own: what it may not reach is refused here (docs/ADS.md, docs/SITES.md).
+    const std::wstring name(request.host.begin(), request.host.end());
+    if (AndroDosArtVmRefusedName(name.c_str(), name.size())) return refuse(app.value, "403 Forbidden");
     const std::string route = exchange("resolve " + request.url);
     Socket out;
     const bool via = route.compare(0, 4, "via ") == 0;

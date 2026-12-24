@@ -32,6 +32,8 @@ final class Ndk {
 
     private static native String ownPages();
     private static native String seals();
+    /** null: the name was found, by every way that native code has. */
+    static native String lookup(String name);
     private static native String threadEnds();
 
     private static native String reservedAddress();

@@ -242,7 +242,7 @@ public partial class AppDetailsView : UserControl
         syncing = true;
         try
         {
-            RefusedAdsText.Visibility = Visibility.Collapsed;
+            RefusedAdsText.Visibility = RefusedSitesCard.Visibility = Visibility.Collapsed;
             var can = able && all && app.Identity.Internet;
             BlockAdsHereSwitch.IsEnabled = can;
             BlockAdsHereSwitch.IsChecked = can && app.ShowsAds != true;
@@ -257,6 +257,13 @@ public partial class AppDetailsView : UserControl
     {
         RefusedAdsText.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
         RefusedAdsText.Text = last switch { null => "", { Count: 0 } => Strings.RefusedAdsNone, { More: true } => Strings.RefusedAdsMore(last.Count), _ => Strings.RefusedAds(last.Count) };
+    }
+
+    /// <summary>A count alone: which sites they were is written nowhere.</summary>
+    public void ShowRefusedSites(SiteBlocking.Refusals? last)
+    {
+        RefusedSitesCard.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
+        RefusedSitesText.Text = last is null ? "" : (last.Count == 0 ? Strings.RefusedSitesNone : Strings.RefusedSites(last.Count, last.More)) + (last.NoAnswer ? " " + Strings.RefusedSitesNoAnswer : "");
     }
 
     private void BlockAdsHereSwitch_Changed(object sender, RoutedEventArgs e)

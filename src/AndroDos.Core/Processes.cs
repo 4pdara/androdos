@@ -166,6 +166,9 @@ public static class EngineCapabilities
     /// <summary>The engine takes <c>--block-ads</c>: docs/ADS.md.</summary>
     public static bool BlocksAds(EngineBundle bundle) => Has(bundle, "\"blocks_ads\":true");
 
+    /// <summary>The engine takes <c>--block-sites</c> and its companions: docs/SITES.md.</summary>
+    public static bool BlocksSites(EngineBundle bundle) => Has(bundle, "\"blocks_sites\":true");
+
     private static bool Has(EngineBundle bundle, string fact)
     {
         string key;
@@ -230,10 +233,11 @@ public static class EngineCommands
     /// <param name="systemApps">microG's folder or that of Google's packages; one at most.</param>
     /// <param name="hidden">It starts behind its icon in the notification area, for a message (<see cref="PushBackground"/>).</param>
     /// <param name="blockAds">The app is not to find ad servers (<see cref="EngineCapabilities.BlocksAds"/>).</param>
+    /// <param name="sites">Sites that the app is not to find (<see cref="EngineCapabilities.BlocksSites"/>); null for none.</param>
     /// <param name="windowModes">The engine takes <c>--window</c> (<see cref="EngineCapabilities.WindowModes"/>); an
     /// engine from before window modes is run without it and opens the regular window.</param>
     public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot, IReadOnlyList<string>? splits = null,
-        bool windowModes = true, SystemAppsFolder? systemApps = null, bool hidden = false, bool blockAds = false)
+        bool windowModes = true, SystemAppsFolder? systemApps = null, bool hidden = false, bool blockAds = false, BlockedSites? sites = null)
     {
         var bundle = EnsureConfigured(settings, app.Engine);
         // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
@@ -250,6 +254,7 @@ public static class EngineCommands
             arguments.Add("--block-ads");
             foreach (var domain in AdBlocking.KeptFor(app.Identity.Package)) arguments.AddRange(["--keep-ads-of", domain]);
         }
+        if (sites is not null && app.Identity.Internet) arguments.AddRange(SiteBlocking.Arguments(sites));
         if (hidden) arguments.Add("--start-hidden");
         return new(bundle.Engine, arguments.ToArray(), bundle.Root);
     }

@@ -215,6 +215,7 @@ public partial class MainWindow
         DetailsPage.BindKeepRunning(true, able: true);
         DetailsPage.BindBlockAds(samples[0] with { Identity = samples[0].Identity with { Internet = true } }, all: true, able: true);
         DetailsPage.ShowRefusedAds(new(37, false));
+        DetailsPage.ShowRefusedSites(new(12, false, true));
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
         DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
         DetailsPage.BindCameraPicture(true, SampleCameraPicture());
@@ -329,6 +330,9 @@ public partial class MainWindow
             starts: x => x is Button { IsCancel: true });
         await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, Strings.SampleInstallTitle, Strings.SampleInstallText, Strings.Install, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         await AuditDialogAsync("the question about ads", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AskToBlockAds(), starts: x => x is Button);
+        await AuditDialogAsync("agreeing to a check of sites", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AgreeToCheckSites(), starts: x => x is Button { IsCancel: true });
+        await AuditDialogAsync("my sites", Named<Button>(SettingsPage, "SiteListsButton"), () => new SiteListsDialog(new([], ["example.com"], ["example.org"], false)) { Owner = this }.ShowDialog(),
+            async dialog => { ((SiteListsDialog)dialog).ShowWrong("example"); await SettleAsync(); }, starts: x => x is TextBox);
         await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
             () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         await AuditDialogAsync("notifications of closed apps", Named<Button>(SettingsPage, "CheckUpdatesButton"),

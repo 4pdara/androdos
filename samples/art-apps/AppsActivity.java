@@ -120,6 +120,11 @@ public class AppsActivity extends Activity {
             Filtered.start(this, filtered.length() > 0);
             return;
         }
+        File sites = new File(getFilesDir(), "sites");  // scripts/sites-windows-tests.py
+        if (sites.exists()) {
+            Sites.start(this, sites);
+            return;
+        }
         File microphone = new File(getFilesDir(), "microphone");  // scripts/microphone-windows-tests.py
         if (microphone.exists()) {
             Microphone.start(this, microphone.length() > 0);

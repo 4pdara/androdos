@@ -93,6 +93,31 @@ try
             else await library.SetShowsAdsAsync(one, shows);
             Print(new { App = one, ShowsAds = shows });
             break;
+        case "sites":
+            // docs/SITES.md: sites | sites KIND on|off | sites youtube on|off | sites allow|refuse|forget DOMAIN
+            if (arguments.Count > 1)
+            {
+                var (word, now) = (Arg(1).ToLowerInvariant(), library.Settings);
+                var blocked = SiteBlocking.Of(now);
+                if (word is "allow" or "refuse" or "forget")
+                {
+                    var domain = SiteBlocking.Domain(Arg(2)) ?? throw new ArgumentException("That is not the address of a site.");
+                    IEnumerable<string> With(IReadOnlyList<string> list, bool mine) => mine ? list.Append(domain).Distinct() : list.Where(x => x != domain);
+                    now = now with { SitesAllowed = SiteBlocking.Join(With(blocked.Allowed, word == "allow")), SitesRefused = SiteBlocking.Join(With(blocked.Refused, word == "refuse")) };
+                }
+                else
+                {
+                    var on = Arg(2).ToLowerInvariant() switch { "on" => true, "off" => false, _ => throw new ArgumentException("sites takes on or off.") };
+                    if (word == "youtube") now = now with { SafeYouTube = on };
+                    else if (!SiteBlocking.Kinds.Contains(word)) throw new ArgumentException("sites takes one of: " + string.Join(", ", SiteBlocking.Kinds) + ", youtube, allow, refuse, forget.");
+                    else now = now with { SiteKinds = SiteBlocking.Join(SiteBlocking.Kinds.Where(x => x == word ? on : blocked.Kinds.Contains(x))) };
+                    // The manager asks for the user's agreement here; at the command line the word itself is one, once it is told what it means.
+                    if (on && SiteBlocking.AsksService(word)) Console.Error.WriteLine("The names of the sites that apps open are now checked with Cloudflare (docs/SITES.md).");
+                }
+                library.SaveSettings(now);
+            }
+            Print(SiteBlocking.Of(library.Settings));
+            break;
         case "device":
             // The user's decisions about the PC's microphone, location, camera and Bluetooth for an app (docs: DEVICE-ACCESS.md).
             var owner = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");

@@ -476,6 +476,61 @@
         </StackPanel>
       </Border>
 
+      <!-- Blocked sites (docs/SITES.md) -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{l:Text SitesTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <TextBlock Text="{l:Text SitesText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+          <TextBlock x:Name="SitesStatusText"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,6,0,0"
+                     controls:Announcer.Live="Polite" />
+          <!-- One row for each kind, and YouTube's own mode last (SiteKindRow) -->
+          <ItemsControl x:Name="SiteKindsList" Focusable="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,14,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Text}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                  </StackPanel>
+                  <CheckBox Grid.Column="1"
+                            Style="{StaticResource ToggleSwitchStyle}"
+                            VerticalAlignment="Center"
+                            IsChecked="{Binding On, Mode=OneWay}"
+                            IsEnabled="{Binding Able}"
+                            Click="SiteKindSwitch_Click"
+                            AutomationProperties.AutomationId="{Binding Id}"
+                            AutomationProperties.Name="{Binding Title}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Grid Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="{l:Text SiteListsCard}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock x:Name="SiteListsText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button x:Name="SiteListsButton"
+                    Grid.Column="1"
+                    Content="{l:Text SiteListsOpen}"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    VerticalAlignment="Center"
+                    Click="SiteLists_Click"
+                    AutomationProperties.AutomationId="SettingsSiteLists" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- microG, off by default (AndroDos.Core MicroG.cs) -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>

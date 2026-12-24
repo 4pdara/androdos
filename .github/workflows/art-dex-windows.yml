@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, ads, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps', browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, ads, sites, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps', browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -1217,15 +1217,21 @@ jobs:
       - name: Record the engine's test tone in an app the user allowed (microphone gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/microphone-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microphone-results
-      # Filtered network gate (art/framework/FILTERED-NETWORK.md): the same
-      # fixture behind a filter of the script's own: a proxy on this PC that signs
-      # every site with a certificate it added to Windows. Changes Windows' settings
-      # and puts them back. Runs even if an earlier gate failed.
       # Ads gate (docs/ADS.md): an app with Google's own ad library shows its
       # ads without the blocking, and with it none, and goes on as well.
       - name: Run an app with ads, without and with the blocking (ads gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'ads'))
         run: python scripts/ads-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-ads-results
+      # Sites gate (docs/SITES.md): the app patterns fixture asks for sites that the
+      # engine was told to block: by Java, native code and a WebView; with the lists,
+      # with Cloudflare's service, and with that service cut off.
+      - name: Refuse the sites that the user blocked in an app (sites gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'sites'))
+        run: python scripts/sites-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-sites-results
+      # Filtered network gate (art/framework/FILTERED-NETWORK.md): the same
+      # fixture behind a filter of the script's own: a proxy on this PC that signs
+      # every site with a certificate it added to Windows. Changes Windows' settings
+      # and puts them back. Runs even if an earlier gate failed.
       - name: Reach the internet through a filter's proxy and certificate in an app (filtered network gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'filtered'))
         run: python scripts/filtered-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-filtered-results
@@ -1376,6 +1382,7 @@ jobs:
             artifacts/windows-microphone-results
             artifacts/windows-filtered-results
             artifacts/windows-ads-results
+            artifacts/windows-sites-results
             artifacts/windows-speech-results
             artifacts/windows-apps-results
             artifacts/windows-camera-results

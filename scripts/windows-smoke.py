@@ -134,7 +134,7 @@ SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing
            "problem report", "works report", "sending marks", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
            "store, first visit", "store", "status bar", "store, nothing found", "a site in the store", "a site without a browser", "install, a file from a site", "install, another signer, asked by an app",
            "install, a part of an app", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
-           "changes after an update", "an error", "a new version", "a question", "the question about ads", "agreeing to a Google account", "notifications of closed apps", "settings in the smallest window", "library in the smallest window",
+           "changes after an update", "an error", "a new version", "a question", "the question about ads", "agreeing to a check of sites", "my sites", "agreeing to a Google account", "notifications of closed apps", "settings in the smallest window", "library in the smallest window",
            "apps as icons in the smallest window", "library with large text", "apps as icons with large text", "settings with large text", "problem report with large text", "a deletion with large text"]
 # What a screen reader must be told without being asked: a crash, errors, progress (not every percent), results.
 ANNOUNCED = {
