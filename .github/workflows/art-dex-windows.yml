@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, or several of the words; arm64 runs the ARM apps' job beside it (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, or several of the words; arm64 runs the ARM apps' job beside it (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -1331,8 +1331,8 @@ jobs:
       # given from outside restored on the next run. It raises the display's
       # resolution for the session (restored). Runs even if an earlier gate failed.
       - name: Check the window modes of a run-app app (phone, tablet, automatic, full screen, restored size)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe && inputs.diagnose_only == ''
-        run: python scripts/window-mode-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-window-mode-results
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.system_font_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'modes'))
+        run: python scripts/window-mode-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-window-mode-results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.diagnose_only == '' && matrix.os == 'windows-2022'
         with:

@@ -54,6 +54,9 @@ spec.loader.exec_module(tests)
 spec = importlib.util.spec_from_file_location('fidelity_windows_tests', ROOT / 'scripts/fidelity-windows-tests.py')
 fidelity = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fidelity)
+spec = importlib.util.spec_from_file_location('app_windows_run', ROOT / 'scripts/app-windows-run.py')
+app_run = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(app_run)
 require, sha = tests.require, tests.sha
 
 PHONE, TABLET, REGULAR = (412, 915), (1280, 800), (1280, 800)
@@ -391,7 +394,7 @@ def check_mode_line(record, failures):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'output']:
+    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'angle', 'output']:
         p.add_argument('--' + n, required=True)
     a = p.parse_args()
     require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
@@ -519,6 +522,8 @@ def main():
                 ('resize', 'surface', 'phone', base / 'surface', True, resize),
                 ('resize-gpu', 'surface', 'phone', base / 'surface', False, resize)]
         for name, app, mode, root, fresh, check in plan:
+            if name == 'resize':  # the app draws with OpenGL; the runs before go without
+                result['angle'] = app_run.stage_angle(Path(a.angle).resolve(), native / 'runtime')
             record = run(name, engine, native / 'runtime', fixture, framework, out, ui, failures, app, mode, root, fresh, check)
             check_mode_line(record, failures)
             placement = PLACEMENT.match(record.get('placement_file') or '')
@@ -554,6 +559,8 @@ def main():
             tests.delete_app_profile('AndroDos.App.' + app['package'])
         shutil.rmtree(base, ignore_errors=True)
         shutil.rmtree(system, ignore_errors=True)
+        for library in ('libEGL.dll', 'libGLESv2.dll'):
+            (native / 'runtime' / library).unlink(missing_ok=True)
         scale.restore_resolution()
         save()
     require(result['passed'], 'Window modes gate failed:\n' + '\n'.join(failures))
