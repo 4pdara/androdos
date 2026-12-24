@@ -6,7 +6,8 @@
   its texts**: RELEASE-NOTES says that browsers run in one process as an experiment (Chromium does not open: BROWSERS.md) and promises less disk (not measured); and Metrolist's pictures,
   seen on Windows, belong in the last line of the three `docs/update-notes/0.2.0-beta.15.*.txt`.
 - **Beta 16 = the blocking, branch `claude/blocking-research` (e21210c)**: numbered already (engine 0.2.0.15), notes in three languages, this branch merged in. Each of its gates passed on both hosts
-  alone (ads 51620463918, WebView 51622546133, sites 51629307761, the program with the lock 51620750211). Left: after beta 15's release merge main into it, one full gate, release.
+  alone (ads 51620463918, WebView 51622546133, sites 51629307761, the program with the lock 51620750211). Its older full gate 51618882976 (0c309ce): the regression, reported and ARM
+  apps passed on both hosts with the blocking's code; on 2025 only the four checks corrected since failed (WebView, sites, location, microG); 2022 had not ended at 17:34 UTC. Left: after beta 15's release merge main into it, one full gate, release.
 - **Browsers:** Chromium reached its first screen and ended, on both hosts; two causes corrected in 7c81b1c (BROWSERS.md). Its build is 51632232911; with it: `diagnose_only=browsers`.
   Not in beta 15. The build's own Windows jobs are to be cancelled, they repeat beta 15's gate.
 - **Disk of each app:** the matrices write it from 5ace0f1 on (`disk` in report.json: with one APK as installed, and with two as before beta 13). Read it in the next full gate.
