@@ -11,6 +11,9 @@
   recent search makes no route is not proven, and only a user can try it.
 - **AntennaPod's pictures** (the owner's report, 20:31 UTC): on their PC downloads stop in the middle (HTTP/2 streams time out). On both servers the same podcast shows every picture within 15 seconds (51662994160). `names_run` now
   measures how fast an app downloads beside Windows' curl, near and far (`speed` in the report, no condition). Next: read it; if AndroDos is slower, find where; if not, the pictures (up to 2.7 MB each) and the line.
+- **Beta 16's manager passed whole:** 51663773780 (d8376e5d), both servers: manager, single Setup, update, store, and the accessibility audit (55 screens in each of three languages, none with a finding). Its
+  artifact AndroDos-0.2.0-beta.16-windows-x64 is not the release: the engine's gate comes first.
+- **Waze's file:** the owner offered to upload it as a release of the private repository androdos-reports (tag `waze`). It is only for a check: never into this public repository or an artifact of its runs, which others can download.
 - **Chromium, the seventh run** (51663954886): its own window with its toolbar is made now; it ended at Android's surface control, which it is told to leave alone since (BROWSERS.md). The eighth starts beside the gate when its build ends.
 - **microG on disk:** about 108 MB, once for all apps, and its data; turning it off deletes both.
 
