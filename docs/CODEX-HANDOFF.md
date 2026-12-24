@@ -4,15 +4,23 @@
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
 - **Beta 13** waits for full gate 51470344631 at e42ddcb. Merge only e42ddcb into main for it.
-- **For beta 14**, on the branch, passed locally and **not run on Windows yet**:
+- **Beta 14** (engine 0.2.0.13, program 0.2.0.14): code, version, notes and lists of changes are written, on the branch. In it:
   - An update is told in a window that opens by itself, again after three days (`UpdateNotice`, `MainWindow.Updates.cs`), and an offer
     found earlier is shown at the next start too (`updates/offer.json`, its signature checked again).
+  - Updates of the store's apps are told outside the store (`MainWindow.StoreUpdates.cs`, STORE.md): a daily look once the store was opened, a number
+    beside "חנות", a mark on the app, "עדכן הכל".
+  - An app's own icon whose files have no ending (Chrome: `res/ima` is a WebP): `ApkPresentation.IsPicture` reads the first bytes.
   - Apps' providers start by `android:initOrder` (Moovit, report #26, waited for itself for ever).
   - An app that never shows a window is known and can be closed, and an update closes the apps that run
-    (BACKGROUND-HOST.md, "An app that never opens").
-  - `android_dlopen_ext` into reserved address space (Chrome, report #28; NDK-HOST.md). Chrome needs processes of its own after that.
-  - A report of "the app is still running" names the running one and brings its log (5032f9a).
-  - In work, two worktrees: RenderScript (Leumi, report #25), `HardwareBuffer` behind images (Otzaria, report #27).
+    (BACKGROUND-HOST.md, "An app that never opens"). A report of "the app is still running" brings the running one's log.
+  - `android_dlopen_ext` into reserved address space (Chrome, report #28; NDK-HOST.md). **Chrome still does not work:** it needs processes of its own.
+  - RenderScript on the processor (Leumi, report #25; `art/framework/RENDERSCRIPT-HOST.md`; check `renderscript`).
+  - Hardware buffers of images and bitmaps, EGL images of them, `Bitmap.Config.HARDWARE` that is not blank (Otzaria, report #27; GPU-HOST.md,
+    "Hardware buffers"; checks `hardware_images`, `hardware_bitmaps`, `ndk_image_textures`, `flutter_image`).
+  - ANGLE: contexts of one display that are current on several threads (Otzaria on beta 12, report #29, a crash in libGLESv2). The state kept for D3D11 is
+    one for the display; `source_patches` in `angle-inputs.lock.json` give it a lock and apply it again when another context drew last. The new check
+    `contexts_on_threads` failed with the old library on Windows (run 51478025276); run 51478152929 checks the repaired one.
+  None of the reported apps themselves was run; the owner tries them.
 - **microG in its own process:** account chooser and the sign-in screen's WebView (11a291a, 6a2fafb), not run on Windows yet.
 - The owner decided on 24 December: apps are not made to look installed as programs of Windows. They open from AndroDos.
 
@@ -69,7 +77,15 @@
   permission was seen. WebView2 shows the site, AndroDos takes only app files and checks them. Passed on Windows against small local servers, never on the real sites: the search
   addresses and file domains are from memory (`SiteStore.cs`); the owner tries them in beta 13.
 
-## 23 December 2026, evening: beta 12 (engine 0.2.0.11), being tested on Windows
+## 24 December 2026: beta 12 as it ships
+
+Full gate 51431738767 green on both hosts; engine Setup 0.2.0.11 with 40 minutes 51460534238 (docs/STABILITY.md);
+manager, single Setup, update and store 51470478361 at 5c7de2e. Identity in pictures and in the files on both hosts:
+the icon of the Setup and of AndroDos.exe, 0.2.0-beta.12 / 0.2.0.12, publisher AndroDos, (c) line, Start menu link,
+removal entries. This is the first release whose in-app update is signed by release-alpha.yml's second job.
+Not measured: the memory of a real app that goes on behind its icon (only the small fixture, 233 to 238 MB).
+
+## 23 December 2026, evening: beta 12 (engine 0.2.0.11), how it was made
 
 Asked for by the owner on 23 December, written by three agents, joined on the branch; checked on Linux and partly under
 Wine first. **First full gate 51414713592** (cdd441e): on both hosts Low Energy, the background, minimising and the sound
