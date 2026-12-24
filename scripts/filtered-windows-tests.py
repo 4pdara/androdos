@@ -177,6 +177,7 @@ class Filter:
             line, fields = self.head(stream)
             if not line:
                 return
+            self.note(kind)
             method, target = line.split(' ')[:2]
             self.answer(stream, method, target, fields, kind)
 
@@ -294,7 +295,8 @@ def run(name, engine, native, apk, framework, out, ui, dialogs, failures, proxy,
     need(numbers.get('made') == ('0' if again else '1') and int(numbers.get('added', 0)) >= trusted.count(',') + 1, "the engine's certificates: %r" % line)
     count, _, own = str(report.get('roots')).partition(' ')
     need(own == trusted and count == str(android_roots + int(numbers.get('added', 0))), 'the certificates the app sees: %r, Android has %d' % (report.get('roots'), android_roots))
-    need(seen.get('CONNECT filtered.androdos.test', 0) >= 14 and seen.get('plain', 0) >= 14, 'the proxy saw %r' % seen)
+    # Requests, not connections: one that is still open carries the next request, so there are fewer of them.
+    need(seen.get('CONNECT filtered.androdos.test', 0) >= 1 and seen.get('filtered', 0) >= 14 and seen.get('plain', 0) >= 14, 'the proxy saw %r' % seen)
     need('other example.com' not in seen, 'an exception went through the proxy')
     need(name != 'script' or seen.get('script'), 'Windows did not read the script')
     faults = [l[:200] for l in stderr.splitlines() if pick.FAULTS.search(l)][:5]
