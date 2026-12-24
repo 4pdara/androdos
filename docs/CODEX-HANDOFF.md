@@ -1,14 +1,18 @@
 # AndroDos — handoff to Codex
 
-## 24 December 2026, night: where things stand (17:45 UTC). Read this first
+## 24 December 2026, late evening: where things stand (20:10 UTC). Read this first
 
 - **Beta 15 is published** (24 December, 19:35 UTC; the section below).
-- **Beta 16 = the blocking, branch `claude/blocking-research` (e21210c)**: numbered already (engine 0.2.0.15), notes in three languages, this branch merged in. Each of its gates passed on both hosts
-  alone (ads 51620463918, WebView 51622546133, sites 51629307761, the program with the lock 51620750211). Its older full gate 51618882976 (0c309ce): the regression, reported and ARM
-  apps passed on both hosts with the blocking's code; on 2025 only the four checks corrected since failed (WebView, sites, location, microG); 2022 had not ended at 17:34 UTC. Left: after beta 15's release merge main into it, one full gate, release.
-- **Browsers (18:30 UTC):** three causes corrected (7c81b1c, f09352d); Chromium opens and stays open on both hosts (51639964855), at its first screen. The run that pressed "continue" (51642308685)
-  showed why no browser window came; corrected; 51647840214 then ended at a folder name with control characters, corrected as well (BROWSERS.md, "The fifth run"). A new build and the same check run next. f09352d is merged into the blocking branch.
-  Not in beta 15. The build's own Windows jobs are to be cancelled, they repeat beta 15's gate.
+- **Beta 16 = branch `claude/blocking-research`** (numbered 0.2.0-beta.16, engine 0.2.0.15): the blocking, everything of this branch up to d0c59a82, and a setting for X (hide the manager next to the clock,
+  `Services/ClockIcon.cs`, `scripts/close-to-clock-windows-tests.py`). **Its full gate 51657967521 (7e165f0c) runs**; beside it, on its build, Chromium. The manager with the new setting: 51658461965.
+  Left after a green gate: installer with 40 minutes, pins (`pin-windows.py` pins the store fixture too), manager run, identity with `taskbar-*.png` of the update test, release.
+- **Setup's icon in the taskbar** (the owner's picture, update 14 to 15): made again on both servers (51657194222: a window that does not answer gets the icon of its class, and without one the general icon);
+  corrected in `packaging/androdos.iss`, watched by `scripts/setup_windows.py` in the update test; first run 51657843307.
+- **Browsers:** the sixth run 51655220351 ended in `AndroidBitmap_lockPixels`; corrected in d0c59a82 (BROWSERS.md), needs a new build (the gate above has it).
+- **Metrolist** (the owner, 24 December): the window behind the account button is dark and empty; and from clip to song takes long. 51657840038 presses both (`diagnose_only=reported com.metrolist.music`
+  runs one app alone). Metrolist's code: the content of that window fades in (`PopupMotion.kt`, alpha from 0 to 1 in the layer).
+- **Written, not run on Windows before that gate:** sign-in in two steps (57076bc8), a store app that installs another (12fd6af1).
+- **Reported apps with Clock and Forkgram:** 51656171690.
 - **Disk of each app:** the matrices write it from 5ace0f1 on (`disk` in report.json: with one APK as installed, and with two as before beta 13). Read it in the next full gate.
 - **Open with the owner:** whether "sects" gets a switch without a list to rely on (asked twice; not to be asked again unprompted).
 ## 24 December 2026: beta 15 as it ships
