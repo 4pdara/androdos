@@ -28,8 +28,13 @@ public sealed class ClockIcon : IDisposable
     public bool Show()
     {
         if (shown) return true;
-        // The program's own icon (ApplicationIcon), in the size that this place has on this screen.
-        if (picture == IntPtr.Zero) _ = LoadIconMetric(GetModuleHandleW(null), 32512, 0, out picture);
+        // The program's own icon (ApplicationIcon), in the size of small icons on this screen (SM_CXSMICON). LoadIconMetric is not
+        // for this: it is only in version 6 of comctl32, which the manifest does not ask for.
+        if (picture == IntPtr.Zero)
+        {
+            var size = GetSystemMetricsForDpi(49, GetDpiForWindow(source.Handle));
+            picture = LoadImageW(GetModuleHandleW(null), 32512, 1, size, size, 0);
+        }
         var data = Data(0x1 | 0x2 | 0x4 | 0x80);  // NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_SHOWTIP
         shown = Shell_NotifyIconW(0, ref data);
         if (!shown) return false;
@@ -120,7 +125,9 @@ public sealed class ClockIcon : IDisposable
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool Shell_NotifyIconW(uint message, ref NotifyIconData data);
-    [DllImport("comctl32.dll")] private static extern int LoadIconMetric(IntPtr module, IntPtr name, int metric, out IntPtr icon);
+    [DllImport("user32.dll")] private static extern IntPtr LoadImageW(IntPtr module, IntPtr name, uint type, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandleW(string? name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessageW(string name);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
