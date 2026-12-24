@@ -54,7 +54,12 @@
   shared microG. Telegram: no report came.
 - **Item 4, memory and disk, written, not run on Windows** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
   needed and is no longer written over at every collection, the boot image's vdex files are shared, an app's libraries are unpacked once and not at every start. Before:
-  1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). After: gate 51574833989 (at aee4793, without the libraries' change). Next: Windows Hello, install sessions.
+  1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). Gate 51574833989 (at aee4793) stopped in the build: the list of verified
+  patches in `art-vm-windows-java-build.py` lacked the new `memory` group; added. After: the next gate. Then: install sessions.
+- **Windows Hello, written, not run on Windows** (`art/framework/HELLO-HOST.md`): `BiometricPrompt` through Windows Hello as a weak sensor, no keys. Runs `hello` and
+  `hello-windows` in the location gate, with a made-up user; **Windows' own box can only be seen on a PC with Windows Hello, so on the owner's.**
+- **Manager run 51573070087 (ea511aa) passed on both hosts:** 47 screens in 3 languages without a finding, the Setup test whole, the unit tests with item 5's messages.
+  No picture shows item 5's exact words yet.
 - **No real Google sign-in was done by anyone yet.** The account chooser was checked with made-up accounts; whether Google's page shows is not known (the test's picture could not
   show WebView2; corrected in 17bdc45, its first run 51573356892 stopped earlier because the old build lacks the new fonts). To be run again on build 51568594879. The owner
   asked for a picture of a real sign-in: that takes a real account, so the owner's own PC with the beta.

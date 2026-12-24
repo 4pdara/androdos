@@ -12,7 +12,7 @@ unchanged. They reach the AndroDos host over the original AIDL, in process:
 | (returned by `getSecurityLevel`) | `HostKeystoreSecurityLevel` | generate, import, begin operations |
 | (returned by `createOperation`) | `HostKeystoreOperation` | `updateAad`, `update`, `finish`, `abort` |
 | `android.service.gatekeeper.IGateKeeperService` | `HostGateKeeper` | secure user ID 0: no lock screen credential |
-| `auth` | `HostAuthService` | no biometric sensor, no enrolled biometrics |
+| `auth` | `HostAuthService` | Windows Hello as a weak biometric, which no key can use (`HELLO-HOST.md`) |
 
 `HostSecurity` installs `AndroidKeyStoreProvider` as the zygote does for every
 app (`AndroidKeyStoreBCWorkaround` above BC, `AndroidKeyStore` last).
@@ -62,15 +62,17 @@ trusted user presence, trusted confirmation, device ID attestation
 (the app gets `StrongBoxUnavailableException`).
 
 **User authentication.** The Windows session is the lock; there is no Android
-lock screen credential and no biometric sensor. Gatekeeper answers secure
+lock screen credential and no biometric sensor that a key could be bound to
+(Windows Hello is a weak one, `HELLO-HOST.md`). Gatekeeper answers secure
 user ID 0 and `auth` answers no authenticator IDs, so the original provider
 refuses such keys with the same errors as a device without a secure lock
 screen: `At least one biometric must be enrolled to create keys requiring
 user authentication for every use` (biometric-only keys) and `Secure lock
 screen must be enabled to create keys requiring user authentication`
 (time-bound keys), as `InvalidAlgorithmParameterException` from `init`.
-`BiometricManager.canAuthenticate` answers `BIOMETRIC_ERROR_NO_HARDWARE`
-(`BIOMETRIC_ERROR_NONE_ENROLLED` when a device credential is acceptable).
+`BiometricManager.canAuthenticate(BIOMETRIC_STRONG)` answers
+`BIOMETRIC_ERROR_NO_HARDWARE` (`BIOMETRIC_ERROR_NONE_ENROLLED` when a device
+credential is acceptable).
 
 ## Metadata, security level, attestation
 
@@ -125,8 +127,8 @@ checks the DPAPI blob header and that no alias appears in the sealed file.
   AppContainer: another process of the same Windows user can unprotect it
   (the test does). The AppContainer's ACLs on the app's data are what keep
   other apps out. No TPM-backed or Windows Hello-bound key is used.
-- **No user authentication**, so no auth-bound keys, no `BiometricPrompt`
-  `CryptoObject`, no `setUnlockedDeviceRequired` beyond "never locked", no
+- **No user authentication of keys**, so no auth-bound keys, no `BiometricPrompt`
+  with a `CryptoObject`, no `setUnlockedDeviceRequired` beyond "never locked", no
   `KeyPermanentlyInvalidatedException` on credential change.
 - **No hardware security:** no TEE, StrongBox, rollback resistance, Protected
   Confirmation, user presence, or secure key import.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows Hello fixture (art/framework/HELLO-HOST.md): one activity that
+     asks its user to show that it is them, as an app with a lock does. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.hellofixture">
+  <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+  <application android:label="AndroDos Hello fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.locationfixture.HelloActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

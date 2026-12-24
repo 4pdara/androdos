@@ -28,6 +28,12 @@ Runs:
   Yes, and left when the app no longer asks for it; a wrong passphrase is
   "unavailable". No Windows runner has Wi-Fi: Windows' own part is not run.
 - wifi-denied: without the location no name, no scan and no results.
+- hello: the Windows Hello fixture (art/framework/HELLO-HOST.md) with a made-up
+  user (ANDRODOS_HELLO_TEST): one who shows who they are, one who closes the
+  question, one who does nothing until the app takes it back, one Windows locked
+  out. A strong biometric does not exist, whatever the PC has.
+- hello-windows: Windows' own answer. No runner has Windows Hello: the app must
+  hear that there is no sensor, or that nobody set one up. The box itself is not run.
 
 Every run must end with a clean close (the proof passed, AppContainer), and
 nothing the engine or the app's process printed may hold a position.
@@ -47,7 +53,8 @@ FAULTS = pick.FAULTS
 # run: fixture, ANDRODOS_LOCATION_TEST, the decision before it
 RUNS = {'allowed': ('location', '1', None), 'coarse': ('coarse', '1', 'allowed'), 'denied': ('location', '1', 'denied'),
         'off': ('location', 'off', 'allowed'), 'windows': ('location', None, 'allowed'),
-        'wifi': ('wifi', None, 'allowed'), 'wifi-denied': ('wifi', None, 'denied')}
+        'wifi': ('wifi', None, 'allowed'), 'wifi-denied': ('wifi', None, 'denied'),
+        'hello': ('hello', None, None), 'hello-windows': ('hello', None, None)}
 WIFI_QUESTIONS = [False, True, True, True]  # what the user answers, in the fixture's order
 # The test position (engine/src/location_wire.h) in any spelling; in the lines about the location, any two numbers that could be a position.
 POSITION = re.compile(r'33[.,]5\d{3}|32[.,]4876')
@@ -64,6 +71,11 @@ def expected(name):
                 'results': '[/2412/-80/wpa3, AndroDos Home/5180/-48/wpa2, Lamp-1234/2437/-40/open, Lamp-9/2412/-70/open, Plug \u05e9\u05e7\u05e2/2462/-55/wpa2]'}
     if name == 'wifi-denied':
         return {'name': '<unknown ssid>', 'scan': 'false false', 'results': '[]', 'settings': 'true'}
+    if name == 'hello':
+        return {'weak': '0', 'strong': '12', 'credential': '11', 'weak_or_credential': '0', 'yes': 'in 2', 'no': 'error 10', 'left': 'error 5', 'locked': 'error 7',
+                'strong_asked': 'error 12'}
+    if name == 'hello-windows':
+        return {'strong': '12', 'credential': '11', 'weak_or_credential': '11', 'strong_asked': 'error 12'}
     if name == 'denied':
         return {'before': 'refused', 'fine': 'false', 'coarse': 'false', 'after': 'refused'}
     rows = dict(FACTS, before='refused' if name == 'allowed' else 'held', fine='false' if name == 'coarse' else 'true', coarse='true', removed='quiet')
@@ -96,9 +108,11 @@ def run(name, engine, runtime, apks, framework, out, ui, dialogs, failures):
     def need(ok, what):
         if not ok:
             failures.append('%s: %s' % (name, what))
-    env = {k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST', 'ANDRODOS_LOCATION_TEST', 'ANDRODOS_WIFI_TEST')}
+    env = {k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST', 'ANDRODOS_LOCATION_TEST', 'ANDRODOS_WIFI_TEST', 'ANDRODOS_HELLO_TEST')}
     if fixture == 'wifi':
         env['ANDRODOS_WIFI_TEST'] = '1'
+    if name == 'hello':
+        env['ANDRODOS_HELLO_TEST'] = 'ready,verified,canceled,wait,locked'
     if test:
         env['ANDRODOS_LOCATION_TEST'] = test
     proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app_id] + (['--internet'] if fixture == 'wifi' else []),
@@ -135,7 +149,7 @@ def run(name, engine, runtime, apks, framework, out, ui, dialogs, failures):
                     (out / 'wifi-question.bmp').write_bytes(ui.capture(box))
                 dialogs.user.PostMessageW(dialogs.user.GetDlgItem(box, IDYES if yes else IDNO), pick.BM_CLICK, 0, 0)
                 need(dialogs.gone(box, 30), 'question %d stayed open' % number)
-        elif name not in ('denied', 'wifi-denied'):
+        elif name not in ('denied', 'wifi-denied', 'hello', 'hello-windows'):
             need(said('again'), 'the app did not finish listening')
             (files / 'finish').write_text('')
         need(said('end'), 'the app did not finish')
@@ -189,6 +203,13 @@ def run(name, engine, runtime, apks, framework, out, ui, dialogs, failures):
         return record
     for key, value in expected(name).items():
         need(got.get(key) == value, '%s: %r, expected %r' % (key, got.get(key), value))
+    if fixture == 'hello':
+        answers = [l[l.index('ANDRODOS_HELLO answer='):].strip().split('=')[1] for l in stderr.splitlines() if 'ANDRODOS_HELLO answer=' in l]
+        need(answers == (['verified', 'canceled', 'canceled', 'locked'] if name == 'hello' else []), 'answers of the user: %r' % answers)
+        if name == 'hello-windows':
+            # none: no sensor and no error text of a failed question; unset: Windows Hello that nobody set up
+            need((got.get('weak'), got.get('yes'), got.get('no')) in (('12', 'error 12', 'error 12'), ('11', 'error 11', 'error 11')), 'Windows: %r' % got)
+        return record
     if fixture == 'wifi':
         joins = [l[l.index('ANDRODOS_WIFI join='):].strip() for l in stderr.splitlines() if 'ANDRODOS_WIFI join=' in l]
         need(joins == (['ANDRODOS_WIFI join=' + x for x in ('declined', 'joined', 'failed', 'joined')] if name == 'wifi' else []), 'joined: %r' % joins)
@@ -229,7 +250,7 @@ def main():
     location_dir = fixture / 'location'
     location_report = json.loads((location_dir / 'report.json').read_text())
     apks = {name: (row['package'], location_dir / row['file']) for name, row in location_report['apps'].items()}
-    require(location_report['official_apk_v2_verified'] and set(apks) == {'location', 'coarse', 'wifi'}
+    require(location_report['official_apk_v2_verified'] and set(apks) == {'location', 'coarse', 'wifi', 'hello'}
             and all(sha(location_dir / row['file']) == row['sha256'] for row in location_report['apps'].values()), 'Unverified location fixture')
     source_dir = ROOT / 'samples/art-location'
     require(sorted(location_report['sources'], key=lambda r: r['file']) == sorted([{'file': f.relative_to(source_dir).as_posix(), 'sha256': sha(f)}
