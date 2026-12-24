@@ -36,6 +36,11 @@ its library, starts its browser side and reaches its first-run screen, and does 
 
 That the trial was on is read from the source and from what the log shows, not seen directly.
 
+**The second run ([51635605057](https://github.com/4pdara/androdos/actions/runs/51635605057), the build of 7c81b1c):** both causes are gone, drawn either way on both hosts. All four
+runs then ended at one place: Chromium locks some of its memory and sees that it is locked by asking for a limit (`getrlimit`) into it, which must fail with `EFAULT`
+(`base/memory/protected_memory_posix.cc`). AndroDos wrote there and faulted. The calls `getrlimit`, `prlimit`, `getrusage`, `uname` and `sysinfo` look at the address first
+now (`app_writes` in `bionic_runtime.cpp`; check `ndk_own_pages`). Not run on Windows yet.
+
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.
 
