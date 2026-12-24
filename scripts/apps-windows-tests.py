@@ -1056,7 +1056,7 @@ def media_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
     try:
         window = ui.window(420)
         require(window and wait(lambda: said('media') is not None or not alive(), 60) and said('media') is not None, 'no app window with a player')
-        shown = wait(windows, 20, 1)
+        shown = windows() if wait(windows, 20, 1) else None
         need(shown and shown['artist'] == MEDIA_ARTIST and shown['status'] == 'Playing' and shown['next'] and not shown['previous'], 'media: Windows shows %r' % shown)
         windows('pause')
         asked('pause', 'pause')
