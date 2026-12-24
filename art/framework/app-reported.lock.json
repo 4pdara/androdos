@@ -5,7 +5,7 @@
     "index": "https://f-droid.org/repo/index-v2.json",
     "index_sha256": "2e29fa42ff2289f5c637581b6f7e1a86e9a1d31ce226375088c706b12184a4e6",
     "index_timestamp_ms": 1797797630992,
-    "method": "Each pin (file, size, SHA-256, signer, nativecode) is the index entry of the version. The index came over HTTPS; scripts/app-matrix-fetch.py verifies each APK with apksigner against its pinned signer."
+    "method": "Each pin (file, size, SHA-256, signer, nativecode) is the index entry of the version. The index came over HTTPS; scripts/app-matrix-fetch.py verifies each APK with apksigner against its pinned signer. Clock and Forkgram come from the index of 24 December 2026 (timestamp 1798048593533), read the same way."
   },
   "smoke": {
     "window_seconds": 150,
@@ -329,6 +329,78 @@
         "NonFreeNet"
       ],
       "fdroid_page": "https://apt.izzysoft.de/fdroid/index/apk/com.metrolist.music"
+    },
+    {
+      "id": "com.best.deskclock",
+      "name": "Clock",
+      "area": "the clock a user marked as working partly: alarms, timers, a stopwatch",
+      "version_name": "2.41",
+      "version_code": 2041,
+      "file": "com.best.deskclock_2041.apk",
+      "urls": [
+        "https://f-droid.org/repo/com.best.deskclock_2041.apk",
+        "https://f-droid.org/archive/com.best.deskclock_2041.apk"
+      ],
+      "bytes": 7356194,
+      "sha256": "77ff5df28f7ac038df3b47adfe5a1ef2305f4a7c3d4b8ddb4ddf134c514abfab",
+      "signer_sha256": [
+        "91aec64808918f21cfec27339cc5bd3f529759fc79ac32ba4379531595bd375c"
+      ],
+      "steps": [
+        {
+          "name": "tab2",
+          "click": [
+            640,
+            700
+          ],
+          "wait": 4
+        }
+      ],
+      "min_sdk": 23,
+      "target_sdk": 37,
+      "abis": [],
+      "abi_class": "java",
+      "fdroid_page": "https://f-droid.org/packages/com.best.deskclock/"
+    },
+    {
+      "id": "org.forkgram.messenger",
+      "name": "Forkgram",
+      "area": "a Telegram client, arm64 only: two number fields beside each other (digits typed quickly)",
+      "version_name": "13.4.7.0",
+      "version_code": 742108,
+      "file": "org.forkgram.messenger_742108.apk",
+      "urls": [
+        "https://f-droid.org/repo/org.forkgram.messenger_742108.apk",
+        "https://f-droid.org/archive/org.forkgram.messenger_742108.apk"
+      ],
+      "bytes": 44152443,
+      "sha256": "4d1379e7e2237212a0429f80d68a0139bf572fd074a61c162a015d7c80ec0462",
+      "signer_sha256": [
+        "00aa6a469b9439426d491b27f1fc46077694c41d973551b05b0c0594d33f77d7"
+      ],
+      "steps": [
+        {
+          "name": "start",
+          "click": [
+            640,
+            640
+          ],
+          "wait": 10
+        },
+        {
+          "name": "typed",
+          "type": "972501234567",
+          "wait": 4
+        }
+      ],
+      "settle_seconds": 45,
+      "min_sdk": 23,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "abi_class": "arm-only",
+      "fdroid_page": "https://f-droid.org/packages/org.forkgram.messenger/"
     }
   ]
 }

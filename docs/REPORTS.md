@@ -1,0 +1,51 @@
+# What was reported, and what came of it
+
+Every fault the owner reported by the program, by a mark on an app or in the conversation (goal, item 8). One line each; the details are in the
+documents named and in CODEX-HANDOFF.md. No user's words, logs or identifiers stand here.
+
+The states, and nothing more than they say:
+
+- **seen**: the app itself, or the reported behaviour, was run on Windows Server 2022 and 2025 with the correction.
+- **cause corrected**: the cause was found and corrected, and a check that fails without the correction passes on both. The app itself was not run
+  (it is not ours to download, or needs an account); its user has to say.
+- **not ours to correct**: why is said.
+- **open**: not solved.
+
+## Reports and marks (numbers of 4pdara/androdos-reports)
+
+| App | Reports | What it was | State |
+|---|---|---|---|
+| Wikipedia | 6 | a white screen: `rename` over a file that is open (`replace_file.hpp`) | seen (app matrix) |
+| Fossify Calculator | 7 | the PC's number keys did nothing (`pad_run`) | seen (apps gate; the app opens in the matrix) |
+| VLC | 16 | the television view | not ours: a setting VLC kept from beta 5; `tv_ui` in VLC's settings, or install it again |
+| Etar | 19 (partly) | no calendar provider (CALENDAR-HOST.md) | cause corrected; the user first adds an offline calendar in Etar |
+| Clock (DeskClock) | 3 (partly) | the mark names no fault that can be placed (`MISSING-NullPointerException`, beta 11) | open: pinned in `app-reported.lock.json` on 24 December to be run |
+| Metrolist | 24, 32 | the main thread's stack; `statusbar`; pictures did not come | seen: it plays its screens with pictures. Clips: below |
+| Waze | 22, 40 | the main thread's stack; a thread that ended without `DetachCurrentThread`; 5.9 GB of memory | first two: cause corrected (`main_stack`, `thread_ends`). Memory: open, the next report names it (`ANDRODOS_APP_MEMORY_LOOK`) |
+| WhatsApp | 21 | an activity-alias in a start | cause corrected. Registering a number: not ours, WhatsApp refuses after Play Integrity could not be asked |
+| Leumi | 25 | RenderScript was missing (RENDERSCRIPT-HOST.md); boxes instead of letters (30 fonts) | cause corrected |
+| Moovit | 26 | providers waited for each other; English | cause corrected; English: the installed file has no Hebrew part, and the install screen says so (BUNDLES.md) |
+| Otzaria | 27, 29, 34 | hardware buffers; contexts on several threads; `inotify` | cause corrected, three times; the app itself was not run |
+| MDY, Hopon | 23, 31 | DataStore's file number | cause corrected; they still do not open: their copy protection asks Google Play for a licence, and that is not bypassed |
+| Docs, Gmail | 4, 5, 10, 30, 36 | no crash: they ask for Google's services or an account and close | shared microG is the way (item 1); with an account: not tried |
+| YouTube | 15, 38 | `@CriticalNative`; Google's services missing | first: cause corrected; second: as Docs |
+| Anker soundcore | 20, 33 | `mmap` over a library's pages; then its packer | first: cause corrected; packer: not ours, it works through the insides of a phone's ART and is not bypassed |
+| AstroWings4 | 17, 39 | signals between threads; SIGABRT inside `libil2cpp.so` | first: cause corrected; second: open, cause not known |
+| Block Blast! | 11, 37 | `libnesec.so` ends the process itself (255) | not ours: the app's own protection |
+| Chrome | 28, 35 | reserved address space; `F_GET_SEALS`; processes of its own | open: BROWSERS.md (item 7) |
+
+Marks "works" (2, 8, 9, 12, 13, 14, 18) need nothing. 1 was the relay's own test.
+
+## Said in the conversation
+
+| What | Where it is written | State |
+|---|---|---|
+| Digits typed in Telegram mixed up between two fields | WINDOW-HOST.md, "Text typed over two fields" | cause corrected (`pad_run`); Forkgram, the same screens, is pinned to be run |
+| Wikipedia's lead picture; AntennaPod's covered player | WEBVIEW-HOST.md, "Views over the page" | cause corrected (web gate) |
+| AntennaPod: streaming, notes over the screen before | CODEX-HANDOFF, beta 13 | cause corrected |
+| Clips in Metrolist: low quality, "cannot be played" | CODEX-HANDOFF | not ours: its own choice by speed and window size (its settings have 1080p), and YouTube's answer to it |
+| The picture stretched while a window changes size (Candy Crush) | WINDOW-HOST.md, "A window's new size" | seen (`resize`, `resize-gpu`) |
+| Bank Hapoalim installed twice; ended by `System.exit(1)` | CODEX-HANDOFF | the first: cause corrected; the second: open, it says no reason |
+| Angry Birds does not start | ARM-TRANSLATION.md, "Next" 4 | not yet: 32-bit libraries only, refused with the reason |
+| Search suggestions in Lightning are gibberish | CODEX-HANDOFF | not ours: Lightning reads another encoding than Google sends |
+| Ads in apps; kinds of sites | branch `claude/blocking-research` | beta 16 |
