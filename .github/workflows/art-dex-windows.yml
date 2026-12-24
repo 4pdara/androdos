@@ -1288,7 +1288,7 @@ jobs:
       # attestation service is refused. Runs even if an earlier gate failed.
       - name: Run an app without and with microG (microG gate, off by default, no attestation)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'microg'))
-        run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-microg-results
+        run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle --output artifacts/windows-microg-results
       # System apps gate (art/framework/SYSTEM-APPS.md, M4 groundwork): a
       # privileged system app installed from a pinned folder, its permissions
       # decided by the original SystemConfig and DefaultPermissionGrantPolicy,

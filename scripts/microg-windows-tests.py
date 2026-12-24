@@ -47,6 +47,7 @@ tests = load('framework_windows_tests', 'framework-windows-tests.py')
 picker = load('file_pick_windows_tests', 'file-pick-windows-tests.py')
 webview = load('webview_windows_tests', 'webview-windows-tests.py')
 processes = load('system_app_processes_windows_tests', 'system-app-processes-windows-tests.py')
+app_run = load('app_windows_run', 'app-windows-run.py')
 require, sha, read_report, wait = tests.require, tests.sha, picker.read_report, picker.wait
 APP_ID = 'com.androdos.microgfixture'
 MICROG = '9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165'
@@ -282,7 +283,7 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'webview-provider', 'webview-bridge', 'output']:
+    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'webview-provider', 'webview-bridge', 'angle', 'output']:
         p.add_argument('--' + n, required=True)
     a = p.parse_args()
     require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
@@ -311,7 +312,8 @@ def main():
         for name, extra in [('off', []), ('on', ['--system-apps', str(folder), microg['microg_manifest_sha256'], '--internet'])]:
             result['runs'].append(run(name, extra, engine, native / 'runtime', apk, framework, out, ui, result['failures']))
             print(json.dumps({'run': name, 'failures': [f for f in result['failures'] if f.startswith(name + ':')]}, ensure_ascii=False), flush=True)
-        # As the product: the WebView provider in /system, and a runtime a user's Windows has.
+        # As the product: OpenGL, which microG's map draws with, the WebView provider in /system, and a runtime a user's Windows has.
+        result['angle'] = app_run.stage_angle(Path(a.angle).resolve(), native / 'runtime')
         result['webview_provider'] = tests.stage_webview_provider(system, Path(a.webview_provider).resolve(), Path(a.webview_bridge).resolve(), framework_dir)
         result['webview_runtime'] = webview.runtime_facts()
         if (webview.version_tuple(result['webview_runtime']['best'] or '') or (0,)) < webview.MINIMUM:
@@ -326,6 +328,8 @@ def main():
         print(json.dumps(result['runs'][-1], ensure_ascii=False), flush=True)
         result['passed'] = not result['failures']
     finally:
+        for name in ['libEGL.dll', 'libGLESv2.dll']:  # the next gates run without them
+            (native / 'runtime' / name).unlink(missing_ok=True)
         shutil.rmtree(system, ignore_errors=True)
         (out / 'report.json').write_text(json.dumps(result, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     require(result['passed'], 'microG gate failed:\n' + '\n'.join(result['failures']))
