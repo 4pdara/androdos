@@ -34,6 +34,7 @@
 #include <vector>
 #include "webview_job.h"
 #include "windows_roots.h"
+#include "apk_libraries.h"
 #include "app_memory.h"
 #include "background.h"
 #include "broker_pointer.h"
@@ -1789,7 +1790,27 @@ static size_t stage_system_apps(const fs::path& folder, const SystemManifest& ma
         set_acl(target, user, {app}, false, false);
         if (digest != entry.sha256 || size != entry.bytes) throw ElfError("Changed system apps file: " + entry.path);
     });
-    log << "ANDRODOS_SYSTEM_APPS_STAGED files=" << manifest.entries.size() << " bytes=" << total << " manifest=" << manifest_sha256;
+    // Their native libraries, beside the APK as on a device's /system: also for an app that loads a package's code.
+    size_t libraries = 0;
+    for (const auto& entry : manifest.entries) {
+        if (entry.path.compare(entry.path.size() - 4, 4, ".apk") != 0) continue;
+        const auto apk = system_root / fs::path(widen(entry.path));
+        libraries += unpack_apk_libraries(apk, "x86_64", [&](const std::string& name, const std::vector<uint8_t>& bytes) {
+            auto directory = apk.parent_path();
+            for (const auto* part : {L"lib", L"x86_64"}) {
+                directory /= part;
+                if (!fs::is_directory(directory)) { fs::create_directory(directory); set_acl(directory, user, {app}, false, true); }
+            }
+            const auto target = directory / fs::path(widen(name));
+            if (fs::exists(target)) throw ElfError("A library in two APKs of a system app: " + name);
+            {
+                std::ofstream file(target, std::ios::binary);
+                if (!file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())) || !file.flush()) throw ElfError("Cannot write a system app's library: " + name);
+            }
+            set_acl(target, user, {app}, false, false);
+        });
+    }
+    log << "ANDRODOS_SYSTEM_APPS_STAGED files=" << manifest.entries.size() << " bytes=" << total << " libraries=" << libraries << " manifest=" << manifest_sha256;
     if (!manifest.users.empty()) log << " users=" << manifest.users.size();
     log << "\n";
     return manifest.entries.size();

@@ -139,8 +139,10 @@ final class HostSystemApps {
             ai.credentialProtectedDataDir = dataDir;
             ai.deviceProtectedDataDir = dataDir;
             String directory = new File(parsed.baseCodePath).getParent();
-            ai.nativeLibraryRootDir = user != 0 ? dataDir + "/lib" : directory + "/lib";
-            ai.nativeLibraryDir = user != 0 ? dataDir + "/lib" : directory + "/lib/x86_64";
+            // The engine unpacked them there, for the package's own process and for an app that loads its code.
+            ai.nativeLibraryRootDir = directory + "/lib";
+            ai.nativeLibraryRootRequiresIsa = true;
+            ai.nativeLibraryDir = directory + "/lib/x86_64";
             if (ai.processName == null) {
                 ai.processName = packageName;
             }
@@ -311,11 +313,8 @@ final class HostSystemApps {
                     }
                 }
                 if (here && place != null) {
-                    try {
-                        HostActivityLauncher.extractNativeLibraries(parsed.packageName, installed.codePaths, dataDir + "/lib");
-                    } catch (java.io.IOException e) {
-                        report("ANDRODOS_SYSTEM_PACKAGE_LIBRARIES unavailable package=" + parsed.packageName + " " + e);
-                    }
+                    // Until beta 15 its process unpacked them into its own data.
+                    HostNativeLibraries.remove(parsed.packageName, new File(dataDir + "/lib"));
                 }
                 SystemApp app = new SystemApp(parsed, privileged, place != null ? uid(place.user) : nextUid++, dataDir, place != null ? place.user : 0);
                 synchronized (LOCK) {

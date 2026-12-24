@@ -236,8 +236,9 @@ caller's process says about itself decides nothing.
   An app sees an account when the authenticator's package made it visible.
   A request ends with the process that made it: the authenticator is unbound,
   and what it still answers has no effect.
-- **Native libraries** (`lib/x86_64`) of a system package are extracted at its
-  installation, as an app's are.
+- **Native libraries** (`lib/x86_64`) of a system package lie beside its APK, in `/system/priv-app/<Name>/lib/x86_64`, as on a device. The engine
+  unpacks them (`engine/src/apk_libraries.cpp`) when it makes the shared copy of the runtime, once for all processes, from the APK it has just
+  checked against the manifest. So an app that runs a package's code (`createPackageContext`: Google's modules, microG's maps) finds them too.
 - **Providers' callers.** `PermissionChecker` works (`permission_checker`,
   `HostPermissionChecker`), so a provider's own permission check on every call
   is about the UID the hub stamped.
@@ -306,7 +307,7 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - Not there across processes: access dialogs, account sessions (`startAddAccountSession`),
   cancel listeners of another process's PendingIntent, and the chooser activity.
 - **Not implemented yet for system apps:**
-  - in version 1: native libraries, activities and broadcast receivers;
+  - in version 1: activities and broadcast receivers;
   - restricted-permission and background-permission details of default
     grants;
   - updates of system apps;

@@ -25,6 +25,20 @@ final class HostNativeLibraries {
 
     private HostNativeLibraries() {}
 
+    /** Takes away what {@link #place} put into {@code directory}. */
+    static void remove(String owner, File directory) {
+        if (!new File("/data/system/androdos-libraries-" + owner).delete()) {
+            return;
+        }
+        File[] there = directory.listFiles();
+        for (File file : there != null ? there : new File[0]) {
+            if (file.getName().endsWith(".so") && file.isFile()) {
+                file.delete();
+            }
+        }
+        directory.delete();
+    }
+
     /** Puts {@code entries} (each from the APK at the same place in {@code from}) into {@code directory}. True: they were there. */
     static boolean place(String owner, String prefix, List<ZipFile> from, List<ZipEntry> entries, File directory) throws IOException {
         File record = new File("/data/system/androdos-libraries-" + owner);

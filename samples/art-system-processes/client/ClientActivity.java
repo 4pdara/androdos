@@ -135,6 +135,7 @@ public class ClientActivity extends Activity {
     private void begin() {
         settings();
         files();
+        otherCode();
         hostile();
         attempt("bind", new Attempt() {
             @Override
@@ -185,6 +186,19 @@ public class ClientActivity extends Activity {
             out.write(part, 0, n);
         }
         return out.toByteArray();
+    }
+
+    /** Code of the accounts' package, with its native library, in this process: how apps run Google's modules (maps). */
+    private void otherCode() {
+        attempt("package_code", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                Context theirs = createPackageContext("com.androdos.accountfixture", CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY);
+                java.lang.reflect.Method make = theirs.getClassLoader().loadClass("com.androdos.accountfixture.Tokens").getDeclaredMethod("make", String.class, int.class);
+                make.setAccessible(true);
+                return make.invoke(null, "here", 7);
+            }
+        });
     }
 
     /** File descriptors between this process and the provider's. */

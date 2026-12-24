@@ -23,7 +23,8 @@ after the user was told in its window where to turn that on. microG's sign-in
 screen is then opened directly, its button is pressed, and Google's page is
 photographed for people to look at. It is a WebView: the product's provider is
 in /system, and Windows' WebView2 runtime is brought up to date first where the
-image's is too old (webview-windows-tests.py). Nobody signs in. What every
+image's is too old (webview-windows-tests.py). Nobody signs in. Last, a map of
+Google's client library, which microG draws in the app's process. What every
 process holds in memory is recorded.
 
 All runs must end with a clean close. No log may show a heap corruption
@@ -243,8 +244,9 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
             (out / (name + '-not-agreed.bmp')).write_bytes(ui.capture(h))
             need(run.until(lambda: 'add_account' in report(), 60), 'no answer to a new account')
             screen('sign-in', client, 'sign_in', google)
-            need(run.until(lambda: report().get('end') == '1', 60), 'the app did not finish')
+            need(run.until(lambda: report().get('end') == '1', 150), 'the app did not finish')
             (out / (name + '-window.bmp')).write_bytes(ui.capture(h))
+            (out / (name + '-map.bmp')).write_bytes(ui.capture(h, composed=True))
             if run.proc.poll() is None:
                 ui.close(h)
             run.proc.wait(timeout=180)
@@ -270,6 +272,8 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
     need(said.get('account_type') == 'com.google.android.gms', 'who signs in to Google accounts: %r' % said.get('account_type'))
     need(said.get('push') not in (None, 'no answer', 'registered'), 'the answer to a registration for push: %r' % said.get('push'))
     need(said.get('add_account') == 'android.accounts.OperationCanceledException' and 6000 < int(said.get('told_ms', '0')) < 60000, 'a new account before the user agreed: %r' % said)
+    # microG's map in the app's own process: its code comes from microG's APK and its native library from /system.
+    need(said.get('map_library') == '0' and said.get('map') == 'ready', 'the map: %r %r' % (said.get('map_library'), said.get('map')))
     need(re.search(r'BRIDGE page view=\d+ finished id=\d+ ok=1 error=0 http=200', log), "Google's page did not load to its end")
     need('ANDRODOS_MICROG account refused reason=not-agreed' in log, 'the refusal is not in microG\'s log')
     record['google_pages'] = sorted(set(re.findall(r'https://accounts\.google\.com/[\w/.-]*', log)))

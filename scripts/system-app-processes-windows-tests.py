@@ -91,6 +91,8 @@ def check_client(s, signer, need):
     equal('fd_pipe_closed', 'IOException')
     equal('fd_given', '456789|refused|answer to hello|100000 5 6|77|9 refused|true|by the provider')
     equal('fd_network', 'null')
+    # The accounts' package's code and native library in the app's process, as the app's user.
+    equal('package_code', 'native-token:here:7:%s' % uid)
     # What an app must not reach.
     starts('settings_write', 'SecurityException Permission Denial: writing')
     starts('settings_secret', 'SecurityException Permission Denial: opening provider com.androdos.settingsfixture.PrivateProvider')
@@ -670,7 +672,7 @@ def main():
             need(record['exit'] == 0 and proof.get('passed') is True and proof.get('app_ran_and_closed') is True and proof.get('appcontainer') == 1,
                  'the app did not run and close cleanly: exit %r' % record['exit'])
             need(proof.get('system_processes') == 2 and proof.get('system_app_files') == 3, 'system processes and files %r %r' % (proof.get('system_processes'), proof.get('system_app_files')))
-            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=3 bytes=%d manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*.apk')), digest)], 'staging %r' % record['staged'])
+            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=3 bytes=%d libraries=1 manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*.apk')), digest)], 'staging %r' % record['staged'])
             need(record['host'] == ['ANDRODOS_SYSTEM_HOST connected'] and record['streams_closed'], 'hub %r, streams closed %r' % (record['host'], record['streams_closed']))
             need(len(record['installed']) == 3 and not record['package_refused'], 'packages %r %r' % (record['installed'], record['package_refused']))
             need(not record['faults'], 'faults in a log: %r' % record['faults'])
