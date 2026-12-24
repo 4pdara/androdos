@@ -430,6 +430,19 @@ final class HostTask {
                 info.targetActivity = target.name;
             }
         }
+        if (HostAccountScreens.is(info)) {
+            HostPackage holder = HostAccountScreens.holder(intent);
+            if (holder == null) {
+                HostLog.record("task.chooseAccount without accounts");
+                answered(resultTo, resultWho, requestCode, android.app.Activity.RESULT_CANCELED, null);
+                HostPeer.answer(origin == null ? null : origin.caller, android.app.Activity.RESULT_CANCELED, null);
+                return ActivityManager.START_SUCCESS;
+            }
+            HostPackage there = HostPeer.elsewhere(holder.packageName);
+            if (there != null) {
+                return elsewhere(there, info, new Intent(intent), resolvedType, resultTo, resultWho, requestCode, origin, client);
+            }
+        }
         if (HostPackageManager.isHome(info)) {
             // The Home screen: an app goes to the background with it. Here it stays in its window.
             HostLog.record("task.home");

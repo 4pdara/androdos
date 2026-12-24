@@ -12,7 +12,8 @@ Accepted:
   broadcasts, reads the provider, signs in on the authenticator's screen (its
   window belongs to the system app's process, in the system app's
   AppContainer, and is clicked here), gets a token made by the system app's
-  native library, opens a screen that is not exported through its
+  native library, chooses the account in Android's own chooser (a screen of the
+  accounts' process, so an app cannot choose for the user), opens a screen that is not exported through its
   PendingIntent, and is told when the service's process ends and gets it again;
 - what must fail: see check_client;
 - the data folder of each system user names that user's AppContainer in its ACL
@@ -105,6 +106,9 @@ def check_client(s, signer, need):
     equal('token', 'native-token:%s:%s:%s:boots=1:pid=%s' % (ACCOUNT, uid, shared_uid, shared_pid))
     equal('resolution_creator', ACCOUNTS + ' true true')
     equal('resolution_result', '77 -1 given pid=%s' % shared_pid)
+    # Android's own account chooser, confirmed by the driver.
+    equal('choose_account', 'started')
+    equal('account_chosen', '-1 %s com.androdos.fixture' % ACCOUNT)
     # The service's process ends, and the platform starts it again.
     equal('service_disconnected', PUSH + '/.PushService')
     equal('service_connected_again', PUSH + '/.PushService')
@@ -286,6 +290,20 @@ def accepted_run(ui, windows, run, record, need, signer):
     record['containers'] = {'sign_in_pid': pid, 'sign_in': windows.container(pid), 'client_pid': client, 'client': windows.container(client)}
     width, height = ui.size(h)
     ui.click(h, width // 4, height * 3 // 4)
+    # Android's account chooser, in the process that holds the accounts and never in the app's; the account is marked.
+    choosers = lambda: [w for w in windows.windows(None) if w != h and windows.window_pid(w) == pid] if 'choose_account' in run.report() else []
+    need(run.until(choosers, 240), 'no account chooser of the system app\'s process')
+    chooser = (choosers() or [None])[0]
+    if chooser:
+        time.sleep(5)
+        (run.out / (run.name + '-choose-account.bmp')).write_bytes(ui.capture(chooser))
+        # Its OK button is the lower right one (English, left to right): from the bottom up, until it answers.
+        width, height = ui.size(chooser)
+        for up in range(16, height // 2, 16):
+            if not windows.there(chooser) or 'account_chosen' in run.report():
+                break
+            ui.click(chooser, width * 3 // 4, height - up)
+            time.sleep(0.7)
     record['done'] = run.until(lambda: (run.files / 'done.txt').is_file(), 240)
     record['system'] = run.report()
     need(record['done'], 'the client did not finish its report')

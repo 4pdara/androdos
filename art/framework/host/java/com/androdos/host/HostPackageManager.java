@@ -508,6 +508,9 @@ final class HostPackageManager extends IPackageManager.Default {
     @Override
     public ActivityInfo getActivityInfo(ComponentName component, long flags, int userId) {
         HostLog.record("package.getActivityInfo " + (component == null ? null : component.flattenToShortString()));
+        if (HostAccountScreens.is(component)) {
+            return HostAccountScreens.info(component, platform());
+        }
         HostPackage system = component == null ? null : processes(component.getPackageName());
         if (system != null) {
             PackageParser.Activity a = find(system.parsed.activities, component);
@@ -698,6 +701,9 @@ final class HostPackageManager extends IPackageManager.Default {
      * (HostPermissionRequest).
      */
     private List<ResolveInfo> activities(Intent intent, String resolvedType, long flags) {
+        if (intent != null && HostAccountScreens.is(intent.getComponent())) {
+            return HostAccountScreens.resolve(HostAccountScreens.info(intent.getComponent(), platform()));
+        }
         List<ResolveInfo> found = resolve(parsed.activities, intent, resolvedType, flags, 0);
         for (HostPackage system : others()) {
             if (processes(system.packageName) == null) {
@@ -930,7 +936,7 @@ final class HostPackageManager extends IPackageManager.Default {
     }
 
     static boolean isHome(ActivityInfo info) {
-        return info != null && PLATFORM.equals(info.packageName);
+        return info != null && PLATFORM.equals(info.packageName) && !HostAccountScreens.is(info);
     }
 
     /** No default is chosen. */

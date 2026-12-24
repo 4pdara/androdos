@@ -393,6 +393,10 @@ final class HostAccounts extends IAccountManager.Stub {
     @Override
     public Account[] getAccountsForPackage(String packageName, int uid, String opPackageName) {
         int caller = Binder.getCallingUid();
+        if (caller == android.os.Process.myUid() && uid != caller) {
+            // The account chooser (HostAccountScreens), which the system runs for the app that asked: what that app sees.
+            return list(null, uid, packageName);
+        }
         if (caller != uid || !owns(uid, packageName)) {
             throw new SecurityException("getAccountsForPackage() called from unauthorized uid " + caller + " with uid=" + uid);
         }
