@@ -68,12 +68,14 @@ def windows():
     def each(window, _):
         if user.IsWindowVisible(window):
             process, image = image_of(window)
-            if 'androdos' in image.lower() or image.lower().endswith('.tmp'):
+            named = ctypes.create_unicode_buffer(256)
+            user.GetClassNameW(window, named, 256)
+            if 'androdos' in image.lower() or image.lower().endswith('.tmp') or named.value == 'Ghost':
                 cls, title = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
                 user.GetClassNameW(window, cls, 256), user.GetWindowTextW(window, title, 256)
                 icons = {name: ask(window, kind) for name, kind in (('small', 0), ('big', 1), ('small2', 2))}
                 icons.update(class_big=user.GetClassLongPtrW(window, -14), class_small=user.GetClassLongPtrW(window, -34))
-                found.append({'process': process, 'image': Path(image).name, 'folder_there': Path(image).is_file(), 'class': cls.value, 'title': title.value,
+                found.append({'process': process, 'image': Path(image).name, 'hung': bool(user.IsHungAppWindow(window)), 'class': cls.value, 'title': title.value,
                               'owner': bool(user.GetWindow(window, 4)), 'exstyle': hex(user.GetWindowLongPtrW(window, -20)),
                               'icons': {k: v if v == 'silent' else picture(v) for k, v in icons.items()}})
         return True
@@ -93,7 +95,7 @@ def bar(path):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('--first', required=True)
+    p.add_argument('--first')
     p.add_argument('--then', nargs='+', required=True)
     p.add_argument('--output', required=True)
     a = p.parse_args()
@@ -102,21 +104,23 @@ def main():
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
     report = {'windows_own_icon': picture(user.LoadIconW(None, 32512)), 'runs': []}
     exe = Path(os.environ['LOCALAPPDATA']) / 'Programs/AndroDos/AndroDos.exe'
-    print(subprocess.run([a.first, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=900).returncode)
+    if a.first:
+        print(subprocess.run([a.first, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=900).returncode)
     if not user.FindWindowW('Shell_TrayWnd', None):
         subprocess.Popen(['explorer.exe'])
         time.sleep(15)
     for number, setup in enumerate(a.then):
         run = {'setup': Path(setup).name, 'looks': []}
         report['runs'].append(run)
-        manager = subprocess.Popen([str(exe), '--root', str(out.resolve() / ('library%d' % number))])
-        time.sleep(12)
+        manager = a.first and subprocess.Popen([str(exe), '--root', str(out.resolve() / ('library%d' % number))])
+        time.sleep(12 if manager else 2)
         run['bar_before'] = bar(out / ('%d-before.png' % number))
         run['before'] = windows()
         started = time.time()
         proc = subprocess.Popen([setup, '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'], cwd=os.environ['TEMP'])
         time.sleep(0.4)
-        manager.terminate()
+        if manager:
+            manager.terminate()
         last = None
         while proc.poll() is None and time.time() - started < 600:
             seen = windows()
@@ -125,7 +129,7 @@ def main():
                 at = round(time.time() - started, 1)
                 run['looks'].append({'at': at, 'windows': seen})
                 bar(out / ('%d-%05.1f.png' % (number, at)))
-            elif int(time.time() - started) % 5 == 0:
+            elif int(time.time() - started) % (5 if a.first else 1) == 0:
                 bar(out / ('%d-t%03d.png' % (number, int(time.time() - started))))
             time.sleep(0.3)
         run['exit'], run['seconds'] = proc.poll(), round(time.time() - started, 1)
