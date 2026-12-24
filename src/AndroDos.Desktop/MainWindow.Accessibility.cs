@@ -204,6 +204,7 @@ public partial class MainWindow
 
         ShowDetailsPage(samples[0]);
         DetailsPage.BindKeepRunning(true, able: true);
+        DetailsPage.BindBlockAds(samples[0] with { Identity = samples[0].Identity with { Internet = true } }, all: true, able: true);
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
         DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
         await AuditAsync("app details", this, DetailsPage);

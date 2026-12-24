@@ -250,7 +250,7 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
     if test:
         env['ANDRODOS_WEBVIEW_TEST'] = test
     started = time.time()
-    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID] + (['--internet'] if internet else []),
+    proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), APP_ID] + (['--internet'] if internet else ['--block-ads']),
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
     output = {}
     readers = [threading.Thread(target=lambda key, stream: output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)
@@ -645,6 +645,10 @@ def webview_checks(record, number, runtime_version, failures):
     check(first(files, 'storage') == ('null' if number == 1 else 'persist-%d' % (number - 1)), 'localStorage across runs: %r' % first(files, 'storage'))
     data = first(files, 'data') or ''
     check(data == '{"from":"shouldInterceptRequest","run":%d,"text":"%s"}' % (number, HEBREW), 'asset intercepted by the app: %r' % data)
+    # docs/ADS.md: the first run blocks ads and has no network, so a 204 can only be AndroDos's; the second one lets them.
+    blocked = [l for l in lines if l.startswith('ANDRODOS_ADS not-found=pagead2.googlesyndication.com ')]
+    check((first(files, 'ads') == '204' and blocked) if number == 1 else (first(files, 'ads') in ('200', 'error') and not blocked),
+          'an ad script in the page: %r, log %r' % (first(files, 'ads'), blocked))
     check(first(files, 'intercept_asset_thread') == 'WebViewIO', 'shouldInterceptRequest thread %r' % first(files, 'intercept_asset_thread'))
     check(first(files, 'content') == 'loaded 3x2' and (first(files, 'intercept_content') or '').startswith('content://com.androdos.webviewfixture.data/pixel.png'),
           'content:// through shouldInterceptRequest: %r' % first(files, 'content'))

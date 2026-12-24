@@ -85,6 +85,14 @@ try
                 Print(new { changed.Id, Window = changed.WindowMode.ToString(), Engine = AppWindowModes.EngineName(changed.WindowMode) });
             }
             break;
+        case "ads":
+            // docs/ADS.md: ads block|show for all apps, or for one: ads APP_ID block|show
+            var one = Arg(1).ToLowerInvariant() is "block" or "show" ? null : Arg(1);
+            var shows = Arg(one is null ? 1 : 2).ToLowerInvariant() switch { "show" => true, "block" => false, _ => throw new ArgumentException("ads takes block or show.") };
+            if (one is null) library.SaveSettings(library.Settings with { ShowAds = shows });
+            else await library.SetShowsAdsAsync(one, shows);
+            Print(new { App = one, ShowsAds = shows });
+            break;
         case "device":
             // The user's decisions about the PC's microphone, location, camera and Bluetooth for an app (docs: DEVICE-ACCESS.md).
             var owner = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");

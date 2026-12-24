@@ -59,6 +59,7 @@ jobs:
           python scripts/version-identity-check.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/third-party-notices-tests.py
+          python scripts/ad-names-generate.py --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/third-party-sources-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -165,7 +165,8 @@ struct RecordList {DNS_RECORDW* first=nullptr;~RecordList(){if(first)DnsRecordLi
 int resolve_query(const std::string& query,const Question& q,uint32_t flags,std::string& response) {
     constexpr uint32_t kNoCacheLookup=4;  // ANDROID_RESOLV_NO_CACHE_LOOKUP
     RecordList list;DNS_STATUS status=DNS_ERROR_RCODE_SERVER_FAILURE;
-    if(q.type_class==DNS_CLASS_INTERNET && carried(q.type))
+    if(AndroDosArtVmAdName(q.name.c_str(),q.name.size()))status=DNS_ERROR_RCODE_NAME_ERROR;
+    else if(q.type_class==DNS_CLASS_INTERNET && carried(q.type))
         status=DnsQuery_W(q.name.c_str(),q.type,(flags&kNoCacheLookup?DNS_QUERY_BYPASS_CACHE:DNS_QUERY_STANDARD)|DNS_QUERY_TREAT_AS_FQDN,nullptr,
             reinterpret_cast<PDNS_RECORD*>(&list.first),nullptr);
     uint8_t rcode=kServFail;

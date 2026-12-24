@@ -73,6 +73,7 @@ int art_java_test(const std::wstring& runtime, const std::wstring& apk, const st
 // fullscreen; empty: the window as before modes, nothing saved), see
 // art/framework/WINDOW-HOST.md "Window modes". `start_hidden`: without a
 // window, behind its icon (art/framework/BACKGROUND-HOST.md "Woken").
+// `block_ads`: the app does not find ad servers (docs/ADS.md).
 // system-start: the system apps that stay run without an app (see `stays` in the manifest).
 int system_start(const std::wstring& runtime, const std::wstring& framework, const std::string& framework_sha256,
                  const std::wstring& data_root, const std::wstring& system_apps, const std::string& system_apps_sha256);
@@ -80,7 +81,7 @@ int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wst
             const std::string& framework_sha256, const std::wstring& data_root, const std::wstring& app_id,
             bool internet = false, const std::vector<std::wstring>& splits = {},
             const std::wstring& system_apps = L"", const std::string& system_apps_sha256 = "",
-            const std::wstring& window_mode = L"", bool start_hidden = false);
+            const std::wstring& window_mode = L"", bool start_hidden = false, bool block_ads = false);
 // The hub between the apps of data_root and the system apps' own processes
 // (art/framework/SYSTEM-APPS.md "Processes of their own"): run_app starts it;
 // it ends by itself.

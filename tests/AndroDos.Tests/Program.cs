@@ -920,6 +920,27 @@ Test("run-app command: engine bundle, stored APK, data root, app ID, window mode
     await Reject(() => { EngineCommands.App(settings, app with { Id = "../outside" }, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
     await Reject(() => { EngineCommands.App(new Settings(), app, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
 });
+Test("ads: blocked unless the user allows them for all apps or for one, only with an engine that can and for an app with INTERNET", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "ads"));
+    var told = new List<bool>();
+    using var library = Library(paths, new FakeVerifier(Facts() with { Internet = true }), info => { told.Add(info.ArgumentList.Contains("--block-ads")); return null; });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    async Task Launch() { try { await library.LaunchAsync(library.Apps.Single()); } catch (IOException) { /* nothing is started here */ } }
+    library.EngineSupportsAdBlocking = _ => false;
+    await Launch();
+    library.EngineSupportsAdBlocking = _ => true;
+    await Launch();
+    Assert((await library.SetShowsAdsAsync(app.Id, true)).ShowsAds == true);
+    await Launch();
+    Assert((await library.SetShowsAdsAsync(app.Id, false)).ShowsAds is null && !File.ReadAllText(paths.CatalogFile).Contains("ShowsAds", StringComparison.OrdinalIgnoreCase));
+    await Launch();
+    library.SaveSettings(library.Settings with { ShowAds = true });
+    await Launch();
+    Assert(told.SequenceEqual([false, true, false, true, false]), string.Join(" | ", told));
+    var offline = app with { Identity = Facts() };
+    Assert(!EngineCommands.App(library.Settings, offline, paths.Apk(app.Sha256), paths.DataRoot, blockAds: true).Arguments.Contains("--block-ads"));
+});
 Test("removing an app deletes its data and APK, never what a link leads to; diagnostic export omits app identity", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "removal"));

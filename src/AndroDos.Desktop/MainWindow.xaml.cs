@@ -214,6 +214,8 @@ public partial class MainWindow : Window
         SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
         SettingsPage.MicroGAccountChanged += async enabled => await SetMicroGAccountAsync(enabled);
         SettingsPage.MicroGPushChanged += async enabled => await SetMicroGPushAsync(enabled);
+        SettingsPage.BlockAdsChanged += SetBlockAds;
+        DetailsPage.BlockAdsRequested += async (app, blocks) => await SetBlockAdsAsync(app, blocks);
         SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
         SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;
@@ -335,6 +337,7 @@ public partial class MainWindow : Window
                     CompatibilityOf(latest),
                     library.HasWindowPlacement(latest));
                 BindKeepRunning(latest);
+                BindBlockAds(latest);
                 ShowMarkSending(latest);
             }
             else
@@ -424,6 +427,7 @@ public partial class MainWindow : Window
             CompatibilityOf(app),
             library.HasWindowPlacement(app));
         BindKeepRunning(app);
+        BindBlockAds(app);
         ShowMarkSending(app);
         ShowPage(DetailsPage);
     }

@@ -2590,6 +2590,34 @@
    ]
   },
   {
+   "id": "adaway-hosts",
+   "name": "AdAway default blocklist (names of ad servers)",
+   "version": "2026-12-24 (SHA-256 ab12df220d2c)",
+   "spdx": "CC-BY-3.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/AndroDosArtVm.dll",
+   "files": [
+    "runtime/AndroDosArtVm.dll"
+   ],
+   "source": [
+    "https://adaway.org/hosts.txt",
+    "https://github.com/AdAway/adaway.github.io"
+   ],
+   "covers": [],
+   "copyright": [
+    "By Kicelo, Dominik Schuermann and the contributors named in the history at https://github.com/AdAway/adaway.github.io/commits/master"
+   ],
+   "copyright_from_texts": false,
+   "notes": [
+    "Used to block ads in apps. Changed by AndroDos: the names alone, without addresses and comments, sorted, without those of services that do not show ads, and beside a list of AndroDos's own (scripts/ad-names-generate.py). The authors of the list do not endorse AndroDos."
+   ],
+   "texts": [
+    "cc-by-3.0:legalcode"
+   ]
+  },
+  {
    "id": "dlmalloc",
    "name": "dlmalloc",
    "version": "android-16.0.0_r1",
@@ -6710,6 +6738,13 @@
    "url": "https://raw.githubusercontent.com/boostorg/exception/11f102a9872f2d12f4a75bca8c5daafaded2eb97/LICENSE_1_0.txt",
    "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
    "text_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+  },
+  {
+   "id": "cc-by-3.0:legalcode",
+   "title": "Creative Commons Attribution 3.0 Unported",
+   "url": "https://creativecommons.org/licenses/by/3.0/legalcode.txt",
+   "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+   "text_sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76"
   }
  ]
 }

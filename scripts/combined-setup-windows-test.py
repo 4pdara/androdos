@@ -501,7 +501,7 @@ def main():
         quiet = lambda *more: subprocess.run([str(manager_exe), '--root', str(profile), *more], timeout=300).returncode
         require(quiet('--background') == 0 and starts_with_windows() is None, 'It still starts with Windows after it was turned off')
         record = {'step': 'notifications of closed apps', 'setup_ended_microg': True}
-        doctor = subprocess.run([str(engine_dir / 'AndroDos.Engine.exe'), 'doctor'], capture_output=True, text=True, encoding='utf-8', timeout=60)
+        doctor = subprocess.run([str(engine_dir / 'engine/AndroDos.Engine.exe'), 'doctor'], capture_output=True, text=True, encoding='utf-8', timeout=60)
         require(quiet('--wake', app_id) == 2 and not list((profile / 'logs').glob('*-woken-*')), 'An app was started for a message that nobody wants')
         if '"wakes_apps":true' in doctor.stdout:
             kept = (profile / 'settings.json').read_text(encoding='utf-8-sig')
@@ -559,7 +559,7 @@ def main():
                 break
             time.sleep(2)
         require(not manager_exe.exists() and entry(MANAGER_ID, 'DisplayVersion') is None, 'The manager was not removed')
-        require(entry(ENGINE_ID, 'DisplayVersion') is None and not (engine_dir / 'AndroDos.Engine.exe').exists(), 'The engine was not removed')
+        require(entry(ENGINE_ID, 'DisplayVersion') is None and not (engine_dir / 'engine/AndroDos.Engine.exe').exists(), 'The engine was not removed')
         left = {e: (opens_with(e), app_menu(e)) for e in APP_FILES}
         require(not any(m or (g and Path(g).resolve() == manager_exe.resolve()) for g, m in left.values()), 'Windows still knows AndroDos for app files: %r' % left)
         require(starts_with_windows() is None, 'Windows still starts AndroDos: %r' % starts_with_windows())
