@@ -39,7 +39,12 @@ That the trial was on is read from the source and from what the log shows, not s
 **The second run ([51635605057](https://github.com/4pdara/androdos/actions/runs/51635605057), the build of 7c81b1c):** both causes are gone, drawn either way on both hosts. All four
 runs then ended at one place: Chromium locks some of its memory and sees that it is locked by asking for a limit (`getrlimit`) into it, which must fail with `EFAULT`
 (`base/memory/protected_memory_posix.cc`). AndroDos wrote there and faulted. The calls `getrlimit`, `prlimit`, `getrusage`, `uname` and `sysinfo` look at the address first
-now (`app_writes` in `bionic_runtime.cpp`; check `ndk_own_pages`). Not run on Windows yet.
+now (`app_writes` in `bionic_runtime.cpp`; check `ndk_own_pages`).
+
+**The third run ([51639964855](https://github.com/4pdara/androdos/actions/runs/51639964855), the build of f09352d):** Chromium opens on both hosts, drawn by the processor and by the
+graphics card, without a crash, for the minute and a half of the check: its first screen, in Hebrew and right to left, a window after 11 to 13 seconds; 860 to 880 MB of memory at the peak.
+The check did not go past that screen, so **no page was seen yet**; the next one presses its button and opens two sites. Known from the log: a proxy that is given
+by a script (PAC) does not work in Chromium here ("Cannot use V8 Proxy resolver in single process mode"); a proxy with an address is not touched by that.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.

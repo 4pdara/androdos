@@ -8,7 +8,8 @@
 - **Beta 16 = the blocking, branch `claude/blocking-research` (e21210c)**: numbered already (engine 0.2.0.15), notes in three languages, this branch merged in. Each of its gates passed on both hosts
   alone (ads 51620463918, WebView 51622546133, sites 51629307761, the program with the lock 51620750211). Its older full gate 51618882976 (0c309ce): the regression, reported and ARM
   apps passed on both hosts with the blocking's code; on 2025 only the four checks corrected since failed (WebView, sites, location, microG); 2022 had not ended at 17:34 UTC. Left: after beta 15's release merge main into it, one full gate, release.
-- **Browsers:** Chromium reached its first screen and ended, on both hosts; two causes corrected in 7c81b1c (BROWSERS.md). Its build is 51632232911; with it: `diagnose_only=browsers`.
+- **Browsers (18:30 UTC):** three causes corrected (7c81b1c, f09352d); Chromium opens and stays open on both hosts (51639964855), at its first screen. Next: a run that presses "continue"
+  and opens two sites (the steps in `app-browsers.lock.json`). Build to use: 51636569398 (`diagnose_only=browsers`). f09352d is merged into the blocking branch.
   Not in beta 15. The build's own Windows jobs are to be cancelled, they repeat beta 15's gate.
 - **Disk of each app:** the matrices write it from 5ace0f1 on (`disk` in report.json: with one APK as installed, and with two as before beta 13). Read it in the next full gate.
 - **Open with the owner:** whether "sects" gets a switch without a list to rely on (asked twice; not to be asked again unprompted).
