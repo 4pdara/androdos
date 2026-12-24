@@ -312,7 +312,7 @@ final class HostSystemApps {
                 }
                 if (here && place != null) {
                     try {
-                        HostActivityLauncher.extractNativeLibraries(installed.codePaths, dataDir + "/lib");
+                        HostActivityLauncher.extractNativeLibraries(parsed.packageName, installed.codePaths, dataDir + "/lib");
                     } catch (java.io.IOException e) {
                         report("ANDRODOS_SYSTEM_PACKAGE_LIBRARIES unavailable package=" + parsed.packageName + " " + e);
                     }

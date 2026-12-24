@@ -182,6 +182,20 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     calls=[c.strip() for l in stderr.splitlines() if l.startswith('ANDRODOS_ACTIVITY_HOST_CALLS=') for c in l.split('=',1)[1].strip('[]').split(',')]
     record['host_calls_ok']=all(any(c.startswith(want) for c in calls) for want in spec.get('expect_host_calls',[])) and \
         not any(c.startswith(bad) for c in calls for bad in spec.get('forbid_host_calls',[]))
+    # The app's libraries are unpacked by its first start only (HostNativeLibraries); the ABI may be another one in a later run.
+    record['libraries']=[c for c in calls if c.startswith('installer.nativeLibraries ')]
+    if number>1 and not spec.get('abi') and any(c.endswith(' unpacked') for c in record['libraries']):
+        record['host_calls_ok']=False;record['error']=record.get('error') or name+': a later start unpacked the libraries again: %r'%record['libraries']
+    # What the app takes on the disk after this run, by folder (its APKs apart: in the product they are the library's own files).
+    disk={}
+    for f in base.rglob('*') if base.is_dir() else []:
+        try:
+            if f.is_file():
+                parts=f.relative_to(base).parts
+                key='apks' if parts[:2]==('first','app') else 'webview' if 'app_webview' in parts else 'cache' if 'cache' in parts or 'code_cache' in parts else 'libraries' if len(parts)>4 and parts[4]=='lib' else 'other'
+                disk[key]=disk.get(key,0)+f.stat().st_size
+        except OSError:pass
+    record['disk_kb']={k:v//1024 for k,v in sorted(disk.items())}
     # A4: the C library the app's native code ran over (logged by the process), and the
     # system call layer's log in original-libc mode.
     record['bionic_lines']=[l for l in stderr.splitlines() if l.startswith('ANDRODOS_BIONIC')][:200]
@@ -238,7 +252,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))
-    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','start_times','resources','boot_image_used','webview_ok','guest_paths_ok','guest_paths_error']},'gpu':record['gpu'],'crash':record['crash'],
+    print(json.dumps({'run':{k:record.get(k) for k in ['run','mode','restart','passed','exit','window_seconds','start_times','resources','disk_kb','boot_image_used','webview_ok','guest_paths_ok','guest_paths_error']},'gpu':record['gpu'],'crash':record['crash'],
         'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 
