@@ -258,8 +258,30 @@ final class HostSounds {
             if (next != null) {
                 next.setLooping(insists);
                 next.play();
+                if (!insists) {
+                    release(next);
+                }
             }
         }
+    }
+
+    /** A sound that is over gives its player back, as SystemUI's does; its notification may stay for days. */
+    private static void release(final Ringtone sound) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() {
+                synchronized (PLAYING) {
+                    if (playing != sound) {
+                        return;
+                    }
+                    if (sound.isPlaying()) {
+                        release(sound);
+                    } else {
+                        sound.stop();
+                        playing = null;
+                    }
+                }
+            }
+        }, 1000);
     }
 
     /** The notification went, or the user answered it. */

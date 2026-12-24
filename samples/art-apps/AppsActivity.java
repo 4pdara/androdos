@@ -512,6 +512,43 @@ public class AppsActivity extends Activity {
                 }
             }
         });
+        check("file_names", new Check() {
+            /** Names Android allows and Windows does not: a file each, not a pattern, a stream or another file. */
+            @Override public String run() throws Exception {
+                String[] names = {"me@x||.entitystore", "what?.txt", "a*b", "\"<q>\"", "10:30", "end.", "end ", "end", "aXb"};
+                File folder = new File(getFilesDir(), "names?|. ");
+                if (!folder.isDirectory() && !folder.mkdir()) {
+                    return "no folder";
+                }
+                for (String name : names) {
+                    try (FileOutputStream out = new FileOutputStream(new File(folder, name))) {
+                        out.write(name.getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                String[] listed = folder.list();
+                Arrays.sort(listed);
+                String[] expected = names.clone();
+                Arrays.sort(expected);
+                if (!Arrays.equals(expected, listed)) {
+                    return "listed " + Arrays.toString(listed);
+                }
+                for (String name : names) {
+                    File file = new File(folder, name);
+                    String text = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+                    File moved = new File(folder, name + "|2");
+                    if (!text.equals(name) || !file.getCanonicalPath().endsWith("/names?|. /" + name) || !file.renameTo(moved) || file.exists()
+                            || moved.length() != name.getBytes(StandardCharsets.UTF_8).length || !moved.delete()) {
+                        return name + " has " + text + " at " + file.getCanonicalPath();
+                    }
+                }
+                try (android.database.sqlite.SQLiteDatabase data = openOrCreateDatabase("me@x||.entitystore", MODE_PRIVATE, null)) {
+                    data.execSQL("CREATE TABLE t (a)");
+                    data.execSQL("INSERT INTO t VALUES (7)");
+                }
+                boolean kept = Arrays.asList(databaseList()).contains("me@x||.entitystore") && deleteDatabase("me@x||.entitystore");
+                return kept && folder.delete() ? null : "the database was not kept or the folder not empty";
+            }
+        });
         check("expat", new Check() {
             @Override public String run() throws Exception {
                 final StringBuilder names = new StringBuilder();

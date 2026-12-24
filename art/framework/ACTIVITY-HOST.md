@@ -597,7 +597,7 @@ An app's notifications are Windows notifications.
 - **Who plays the sound.** Windows, when the channel has the default sound and
   the user chose no other; its notification is silent in every other case, and
   the host plays the channel's own sound, once (`FLAG_INSISTENT`: until it is
-  answered), only when the engine showed a popup. A channel without a sound is
+  answered), only when the engine showed a popup, and gives its player back when it is over. A channel without a sound is
   silent (SOUNDS-HOST.md).
 - **Click and dismissal.** The engine brings the window forward and the host
   sends `contentIntent` as SystemUI does (then `FLAG_AUTO_CANCEL`), or

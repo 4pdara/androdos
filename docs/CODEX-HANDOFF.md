@@ -5,7 +5,15 @@
 - **Beta 12:** full gate 51431738767 green on both hosts (Bluetooth, classic too, against the simulated device); merged to main (dde5bc9). Setup with 40
   minutes of stability: run 51460534238. **Next:** `pin_windows` values into windows.yml on main, windows.yml on main, identity in pictures, pins in
   release-alpha.yml, docs-only commit, publish, then see that the job `offer` signed and opened the update (its first real run).
-- **Beta 13:** full gate 51460369613 at e8ec5d3; the program: 51458757401 at cddb654. The runs before it (51451559059 at 13b3a72, 51459275556) are not its evidence.
+- **Beta 13:** full gate 51460369613 (e8ec5d3) failed on both hosts, so did 51451559059 (13b3a72) before it. What was found and changed:
+  - `Framework-threads-quit`: since the quick end (6f85328) the framework's own preferences thread, which stays 10 s for the next file, was
+    counted as left. `HostActivityLauncher.restPreferences` lets it end at once.
+  - WebView gate, page without a background: the test kept the handle of a window that had rightly been replaced. It finds the new one.
+  - Apps gate, sounds: the fixture waited for the end of an alarm sound that goes round by itself on Android too (SOUNDS-HOST.md). The host's player
+    of a notification's sound was kept open while the notification stayed; it is given back.
+  - Added: file names with `* ? " < > |` or a dot or space at the end (NDK-HOST.md, `file_names` in the apps fixture). Probably
+    what YouTube needs (it names a database `<account>||.entitystore`); YouTube itself was not tried.
+  **Next:** the results of the apps gate in 51460369613, then a new full gate at the head. The program: 51464111144, green on both hosts.
 - **Beta 13's sites in the store:** `windows.yml` 51461659255 and 51463004476 failed in the new check: a second download was
   denied without a word (fixed, 8b85401), then the check itself did not wait for the browser to forget its last click (6bed099).
   Both hosts passed the check in 51464111144 (against two small servers, not the real sites); its Setup jobs are still running.

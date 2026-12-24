@@ -65,3 +65,8 @@ the sound page; an alarm with the window closed, stopped by the notification's b
 the app. A hosted runner has no sound device: that the sound is heard, how Windows shows the
 notification, what a screen reader says and an alarm after real sleep need a PC. Not run on Windows yet
 (23 December 2026).
+
+**Alarm and ringtone files go round by themselves.** They carry Android's mark `ANDROID_LOOP=true`, which the original player
+obeys on every stream but the notifications' one: a `MediaPlayer` without `setLooping` that plays them never says that it is over, as on a
+phone (NuPlayerDriver, `mAutoLoop`). The fixture's first version waited for that end and stopped there (gate 51451559059); it
+now requires the going round, and the end from a notification sound, which has no such mark.

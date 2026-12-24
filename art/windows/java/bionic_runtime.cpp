@@ -562,9 +562,9 @@ int64_t host_name(const std::string& guest,std::wstring& out) {
     out.resize(static_cast<size_t>(n)-1);
     // No Windows namespace may be named from a guest path: UNC or device
     // prefixes (two leading separators) are refused here, as libcore's
-    // adr_java::path refuses them; drive-like components are refused and ':'
-    // inside a component is stored as U+F03A by the guest path model
-    // (guest_system_path.hpp), so no ':' reaches Windows (no drive, no stream).
+    // adr_java::path refuses them; drive-like components are refused, and ':'
+    // and the others Windows has a use for are stored as stand-ins by the guest path model
+    // (guest_system_path.hpp), so none reaches Windows (no drive, no stream, no pattern).
     const auto separator=[](wchar_t c){return c==L'/' || c==L'\\';};
     if(out.size()>1 && separator(out[0]) && separator(out[1]))return -kENOENT;
     // The same guest file system as libcore's files and the subset's (/system, /data,
@@ -3059,7 +3059,7 @@ int64_t do_getdents(int64_t fd,uint8_t* buffer,size_t size) {
         WIN32_FIND_DATAW data;HANDLE find=FindFirstFileW((host+L"\\*").c_str(),&data);
         if(find!=INVALID_HANDLE_VALUE) {
             do {
-                adr_system_path::guest_colons_in(data.cFileName);  // U+F03A is a guest ':'
+                adr_system_path::guest_characters_in(data.cFileName);  // stand-ins of ':', '?', '|' and others
                 char name[1024];const int n=WideCharToMultiByte(CP_UTF8,0,data.cFileName,-1,name,sizeof name,nullptr,nullptr);
                 if(n>0)f.listing.emplace_back(name,(data.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)?4:8);  // DT_DIR, DT_REG
             } while(FindNextFileW(find,&data));

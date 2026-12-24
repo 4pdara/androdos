@@ -234,11 +234,11 @@ final class Sounds {
         }, 4000);  // the own channel's sound is over
     }
 
-    private static MediaPlayer player(boolean loops) throws Exception {
+    private static MediaPlayer player(Uri sound, boolean loops) throws Exception {
         MediaPlayer made = new MediaPlayer();
         made.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-        made.setDataSource(activity, Settings.System.DEFAULT_ALARM_ALERT_URI);
+        made.setDataSource(activity, sound);
         made.setLooping(loops);
         made.prepare();
         return made;
@@ -246,10 +246,28 @@ final class Sounds {
 
     private static void alarm() {
         try {
-            final MediaPlayer once = player(false);
+            final MediaPlayer alarm = player(Settings.System.DEFAULT_ALARM_ALERT_URI, false);
+            alarm.start();
+            main.postDelayed(new Runnable() {
+                @Override public void run() {  // longer than the sound, which says itself (ANDROID_LOOP) that it goes round
+                    boolean goes = alarm.isPlaying() && !alarm.isLooping();
+                    alarm.release();
+                    once(goes ? "ok" : "the alarm's sound ended");
+                }
+            }, 5000);
+        } catch (Exception e) {
+            AppsActivity.record(activity, "sounds_player", String.valueOf(e));
+            ask(0);
+        }
+    }
+
+    /** A sound without that mark plays once, and says that it is over. */
+    private static void once(final String before) {
+        try {
+            final MediaPlayer once = player(Settings.System.DEFAULT_NOTIFICATION_URI, false);
             once.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                 @Override public void onCompletion(MediaPlayer mp) {
-                    AppsActivity.record(activity, "sounds_player", "ok");
+                    AppsActivity.record(activity, "sounds_player", before);
                     once.release();
                     ask(0);
                 }
@@ -412,7 +430,7 @@ final class Sounds {
                 .addAction(new Notification.Action.Builder(null, "MARK stop", stop).build()).build());
         final boolean hidden = !resumed;
         try {
-            player = player(true);
+            player = player(Settings.System.DEFAULT_ALARM_ALERT_URI, true);
             player.start();
             service.getSystemService(Vibrator.class).vibrate(VibrationEffect.createWaveform(new long[] {500, 500}, 0));
         } catch (Exception e) {

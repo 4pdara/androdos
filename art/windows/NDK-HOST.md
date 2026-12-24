@@ -1446,18 +1446,19 @@ Looper. timerfd_create/settime/gettime count expirations from the clock and
 wake waiters with a thread-pool timer at each deadline; mremap moves and
 grows anonymous mappings (bionic's atexit table).
 
-### ':' in guest names (Binary Eye)
+### Characters of guest names that Windows has another use for (Binary Eye, YouTube)
 
-Rule (guest_system_path.hpp): ':' inside a component of a guest name is
-stored as U+F03A, the private-use character WSL and Cygwin store it as, so
-no ':' of a guest name ever reaches a Windows path: the name is one regular
-file of the same guest directory, never an alternate data stream, a drive or
-a device. Listings, canonical paths and /proc/self/fd links give ':' back.
-Refused: a guest name containing U+F03A itself (the mapping stays
+Rule (guest_system_path.hpp): `: * ? " < > |` anywhere in a component of a guest name, and a dot or
+a space at its end, are stored as U+F000 plus the character, the private-use characters WSL and Cygwin
+store them as, so none of a guest name ever reaches a Windows path: the name is one regular
+file of the same guest directory, never an alternate data stream, a drive, a device, a pattern
+or another file's name. Listings, canonical paths and /proc/self/fd links give the characters back.
+Refused: a guest name containing a stand-in itself (the mapping stays
 one-to-one), a component that starts like a drive ("C:", "c:x"), a device
-name followed by ':' ("NUL:", "COM1:x") besides the device names refused
-before; UNC and device prefixes, wildcards and trailing dots or spaces stay
-refused. tests/guest_system_path_test.cpp checks the rule (113 checks).
+name, also one followed by '.' or ':' ("nul.txt", "COM1:x"), control characters, UNC and device
+prefixes, and other spellings of a mount's name ("/System", "/data."). Until beta 13 only ':' was stored and the
+others were refused: an app that names its files so (`<account>||.entitystore`) could not open them.
+tests/guest_system_path_test.cpp checks the rule; the apps fixture (`file_names`) writes, lists, renames and reads such files.
 
 ### Also in this round
 

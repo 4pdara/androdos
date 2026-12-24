@@ -73,7 +73,7 @@ jobjectArray UnixFileSystem_list0(JNIEnv* env,jobject,jobject file) {
                         jniThrowException(env,"java/lang/OutOfMemoryError","directory listing quota");return nullptr;
                     }
                     entries.emplace_back(entry->FileName,length);characters+=length;
-                    adr_system_path::guest_colons(entries.back());  // U+F03A is a guest ':' (guest_system_path.hpp)
+                    adr_system_path::guest_characters(entries.back());  // stand-ins of ':', '?', '|' and others (guest_system_path.hpp)
                 }
                 if(!entry->NextEntryOffset)break;
                 if(entry->NextEntryOffset<header+entry->FileNameLength || entry->NextEntryOffset>sizeof(buffer)-offset || entry->NextEntryOffset%alignof(FILE_FULL_DIR_INFO))return nullptr;

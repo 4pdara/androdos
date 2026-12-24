@@ -309,6 +309,9 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
             where = first(read_files(files), 'transparent')
             if where:
                 x, y = map(int, where.split())
+                # The activity's window went while another covered it (HostTask): this is its new one.
+                h = ui.window(60)
+                require(h, name + ': no window after the other activity')
                 for kind, capture in (('composed', lambda: ui.capture(h, True)), ('screen', lambda: screen.capture(h)[0])):
                     try:
                         shot = capture()

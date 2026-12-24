@@ -1748,6 +1748,7 @@ public final class HostActivityLauncher {
             pool.shutdown();
             pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
         }
+        restPreferences();
         awaitWork(self);
         for (Thread t : Thread.getAllStackTraces().keySet()) {
             if (t != self && t.isAlive() && !t.isDaemon()) {
@@ -1759,6 +1760,17 @@ public final class HostActivityLauncher {
         }
         HostLog.record("launcher.shutdownThreads left=" + left);
         return left;
+    }
+
+    /** The framework's thread that reads preferences stays 10 seconds for the next file; without one it ends now. The pool goes on. */
+    private static void restPreferences() {
+        try {
+            java.lang.reflect.Field pool = Class.forName("android.app.SharedPreferencesImpl").getDeclaredField("sLoadExecutor");
+            pool.setAccessible(true);
+            ((java.util.concurrent.ThreadPoolExecutor) pool.get(null)).setKeepAliveTime(0, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (ReflectiveOperationException e) {
+            HostLog.record("launcher.restPreferences " + e);
+        }
     }
 
     /** How long the app's own threads may go on after its last activity, and how long they must all rest before it ends sooner. */

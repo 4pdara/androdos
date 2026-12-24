@@ -121,6 +121,7 @@ void ot_observe(JNIEnv* env,jobject thread,jint fd) {
             std::wstring name(info->FileName,info->FileNameLength/sizeof(wchar_t));
             const bool file_watch=!w->file.empty();
             if(!file_watch || CompareStringOrdinal(name.c_str(),-1,w->file.c_str(),-1,TRUE)==CSTR_EQUAL) {
+                adr_system_path::guest_characters(name);  // stand-ins of ':', '?', '|' and others; the watched file's own name is Windows' one
                 const std::wstring* reported=file_watch?nullptr:&name;
                 std::vector<jint> masks;
                 switch(info->Action) {

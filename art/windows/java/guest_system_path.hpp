@@ -46,30 +46,42 @@ inline bool device_component(std::wstring_view part) {
     }
     return false;
 }
+// No name of a guest file at all: control characters and DOS devices.
+inline bool refused_component(std::wstring_view part) {
+    for(auto c:part)if(c<0x20)return true;
+    return device_component(part);
+}
 inline bool ambiguous_component(std::wstring_view part) {
     if(part==L"." || part==L"..")return false;
-    for(auto c:part)if(c<0x20)return true;
-    return part.back()==L'.' || part.back()==L' ' || part.find_first_of(L"*?\"<>|")!=part.npos || device_component(part);
+    if(refused_component(part))return true;
+    return part.back()==L'.' || part.back()==L' ' || part.find_first_of(L"*?\"<>|")!=part.npos;
 }
-// ':' in a guest name. Linux allows it in a file name; on Windows it names a
-// drive or an alternate data stream. A ':' inside a guest component is stored
-// as U+F03A, the private-use character WSL and Cygwin store it as, so no ':'
-// of a guest name ever reaches a Windows path: the name stays one regular
-// file of the guest directory (never a stream, a drive or a device). The
-// mapping is one-to-one: a guest name that contains U+F03A itself is
+// Characters Linux allows in a file name and Windows does not. ':' names a drive or an alternate
+// data stream there, '*', '?', '"', '<' and '>' are wildcards, '|' is refused, and a '.' or ' ' at the
+// end is dropped (YouTube names a database "<account>||.entitystore"). Each is stored as its
+// private-use stand-in, U+F000 plus the character, as WSL and Cygwin store it, so none
+// of them ever reaches a Windows path: the name stays one regular
+// file of the guest directory (never a stream, a drive, a device, a pattern or another name). The
+// mapping is one-to-one: a guest name that contains a stand-in itself is
 // refused, and names read back from the host (listings, canonical paths)
-// show ':' again. A component that starts like a drive ("C:", "c:x") and a
-// device name followed by ':' are refused, as before.
-constexpr wchar_t kColonStandIn=0xF03A;
+// show the characters again. A component that starts like a drive ("C:", "c:x"), a
+// device name, also one followed by ':' or '.', and control characters are refused, as before.
+constexpr std::wstring_view kStoredElsewhere=L":*?\"<>|. ";
+constexpr wchar_t kStandIns=0xF000;
+inline bool stand_in(wchar_t c) {return c>kStandIns && c<=kStandIns+0x7F && kStoredElsewhere.find(static_cast<wchar_t>(c-kStandIns))!=kStoredElsewhere.npos;}
 inline bool drive_like_component(std::wstring_view part) {
     return part.size()>=2 && part[1]==L':' && ((part[0]>=L'A' && part[0]<=L'Z') || (part[0]>=L'a' && part[0]<=L'z'));
 }
 inline std::wstring host_component(std::wstring_view part) {
-    std::wstring result(part);for(auto& c:result)if(c==L':')c=kColonStandIn;
+    std::wstring result(part);
+    // Only the last '.' or ' ' of a name is dropped by Windows; every other one stays as it is.
+    for(size_t i=0;i<result.size();++i)
+        if(kStoredElsewhere.find(result[i])!=kStoredElsewhere.npos && ((result[i]!=L'.' && result[i]!=L' ') || i+1==result.size()))
+            result[i]=static_cast<wchar_t>(kStandIns+result[i]);
     return result;
 }
-inline void guest_colons(std::wstring& name) {for(auto& c:name)if(c==kColonStandIn)c=L':';}
-inline void guest_colons_in(wchar_t* name) {for(;*name;++name)if(*name==kColonStandIn)*name=L':';}
+inline void guest_characters(std::wstring& name) {for(auto& c:name)if(stand_in(c))c=static_cast<wchar_t>(c-kStandIns);}
+inline void guest_characters_in(wchar_t* name) {for(;*name;++name)if(stand_in(*name))*name=static_cast<wchar_t>(*name-kStandIns);}
 enum class Mapping {unmapped,mapped,rejected};
 // mounted: the path is inside a mount, not only below the guest root.
 struct Translation {Mapping kind=Mapping::unmapped;std::wstring path;bool mounted=false;};
@@ -115,21 +127,21 @@ struct Mount {std::wstring name;std::wstring directory;};
 // the app's working directory "/", lexically resolved, so ".." never leaves
 // "/". The mount with the longest matching name maps it; every other name
 // maps below `root`, the directory that is the guest's "/". No guest name
-// reaches the host's drive, a device, a stream or another volume: ':' inside
-// a component is stored as U+F03A (kColonStandIn above), drive-like
-// components, UNC and device prefixes, and Windows aliases of names (case
-// variants of a mount name, trailing dots or spaces, wildcards, DOS device
-// names) are refused. An 8.3 short name is only ever looked up
+// reaches the host's drive, a device, a stream or another volume: the characters
+// Windows has another use for are stored as their stand-ins (kStoredElsewhere above),
+// drive-like components, UNC and device prefixes, aliases of a mount's name
+// (case variants, trailing dots or spaces) and DOS device names are
+// refused. An 8.3 short name is only ever looked up
 // inside a mount or inside `root`, so it cannot name a host directory either.
 inline Translation translate_guest(std::wstring_view path,const std::vector<Mount>& mounts,std::wstring_view root) {
     if(path.empty())return {};
-    if(path.find(L'\0')!=path.npos || path.find(kColonStandIn)!=path.npos)return {Mapping::rejected,{}};
+    if(path.find(L'\0')!=path.npos || std::any_of(path.begin(),path.end(),stand_in))return {Mapping::rejected,{}};
     if(path.size()>1 && separator(path[0]) && separator(path[1]))return {Mapping::rejected,{}};
     std::vector<std::wstring_view> pieces;bool ambiguous=false;
     for(size_t start=0;start<path.size();) {
         size_t end=start;while(end<path.size() && !separator(path[end]))++end;
         const auto part=path.substr(start,end-start);
-        if(!part.empty() && (ambiguous_component(part) || drive_like_component(part)))ambiguous=true;
+        if(!part.empty() && (refused_component(part) || drive_like_component(part)))ambiguous=true;
         if(part==L"..") {if(!pieces.empty())pieces.pop_back();}
         else if(!part.empty() && part!=L".")pieces.push_back(part);
         start=end+1;
@@ -169,7 +181,7 @@ inline std::optional<std::wstring> to_guest_named(std::wstring_view canonical_ho
        (canonical_host.size()>root.size() && !separator(canonical_host[root.size()])))return {};
     std::wstring result(guest);result+=canonical_host.substr(root.size());
     for(auto& c:result)if(c==L'\\')c=L'/';
-    guest_colons(result);
+    guest_characters(result);
     return result;
 }
 inline std::optional<std::wstring> to_guest(std::wstring_view canonical_host,std::wstring_view canonical_system_directory) {
