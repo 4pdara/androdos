@@ -305,6 +305,24 @@ Estimated 40-60 working days to M-c.
     (`RtlInstallFunctionTableCallback`) for native stack walks and crash dumps;
     the views are kept for the life of the process (one code cache per process).
 
+- **Disk of every app** (24 December 2026, goal item 4; **measured on Windows**, 51669065921, `disk` of each app's report).
+  48 real apps after their runs: the APK, unpacked libraries, compiled code, WebView's and the app's own files. Until beta 13 an installed app had its APK on the
+  disk twice, once in the library and once in its folder; it is one file under two names now (the apps gate checks it: `ANDRODOS_APP_APKS_SHARED`). The test
+  copies the APK from outside, so "before" is its files with the APK counted twice, and "now" with it once:
+
+  | | Before | Now |
+  | --- | --- | --- |
+  | The middle app | 27.3 MB | 15.4 MB |
+  | All 48 together | 3,021 MB | 1,884 MB (38% less) |
+  | Wikipedia | 233.6 MB | 126.6 MB |
+  | Organic Maps | 149.6 MB | 83.6 MB |
+  | Forkgram | 127.2 MB | 83.1 MB |
+  | Metrolist | 46.2 MB | 32.2 MB |
+  | AntennaPod | 36.2 MB | 19.6 MB |
+  | Clock (DeskClock) | 14.7 MB | 7.4 MB |
+
+  What an app downloads for itself later is not in this, and neither is the runtime that all apps share.
+
 - **Memory of every app** (24 December 2026, goal item 4; **measured on both hosts**).
   The same 32 real apps, each with and without the GPU (64 runs a host), beta 14 (51511075723) and beta 15's code (51612424991):
 
@@ -315,8 +333,7 @@ Estimated 40-60 working days to M-c.
   | Peak working set, Server 2025 | 626 MB (601-823) | 245 MB (191-401) |
   | Peak working set, Server 2022 | 622 MB (598-819) | 241 MB (187-397) |
 
-  The time to the window is about the same (3.1 and 3.1 s on 2025, 2.8 and 2.6 s on 2022). Peaks of short runs, not of a day's use. What an app
-  takes on the disk was not measured.
+  The time to the window is about the same (3.1 and 3.1 s on 2025, 2.8 and 2.6 s on 2022). Peaks of short runs, not of a day's use.
   Before (run 51554859680, Windows 2025, six real apps): 1,104-1,210 MB committed and a peak working set of 604-717 MB for each app.
   Three causes, three changes:
   - *The Java heap.* Both semispaces of 384 MB were committed when the runtime started, 768 MB in every app. They are reservations now
