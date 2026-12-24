@@ -189,6 +189,14 @@ URLCheck (they carry block lists of their own). So the list breaks none of them,
 The 29 of 400 that Cloudflare did not refuse include dead names and ordinary ones: `nflxvideo.net` (Netflix) contains "xvideo". **So never guess by words in a name.**
 Correction to the earlier note: `plex.direct` and `merlincdn.net` are not refused by Cloudflare; they answer 0.0.0.0 everywhere. A real refusal carries `EDE(17): Filtered` in the JSON answer.
 
+**The large free lists do much better than the two MIT lists** (M, 24 December 2026, after the owner asked about AdAway; another random sample of 400 names with an adult word from the top 300,000, 391 of them alive):
+
+| Cloudflare | HaGeZi NSFW, 316,412 names | BlockList Project porn, 952,251 | OISD NSFW, 487,090 | StevenBlack porn-only, 64,341 | any of the four |
+|---|---|---|---|---|---|
+| 365 | 350 | 325 | 316 | 173 | 359 |
+
+Not checked: how many ordinary sites these four refuse, and what each licence allows in a product. "Half the coverage" below is true of the two MIT lists only. A large list can be a second source beside Cloudflare, downloaded and not shipped, if both checks are good.
+
 **Recommendation: Cloudflare for Families alone.** Fewest ordinary sites refused, no licence obstacle found. It has servers in Tel Aviv and Haifa
 ([status page](https://www.cloudflarestatus.com/)); the delay from Israel could not be measured here. No list of adult names in the product: half the coverage, more mistakes, always old, and such a file in the program is itself unpleasant.
 Beside it, a short list by the user of sites always allowed and always refused.
