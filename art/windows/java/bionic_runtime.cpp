@@ -2351,14 +2351,16 @@ std::atomic<void (*)()> g_thread_end{nullptr};
 // Before the thread leaves the stack ART knows it on.
 void end_thread() {if(void (*const end)()=g_thread_end.load(std::memory_order_acquire))end();}
 [[noreturn]] void finish_child(void* raw) {
-    end_target();
-    forget_waiter(static_cast<int>(GetCurrentThreadId()));
     auto* record=static_cast<ThreadRecord*>(raw);
-    // Back on this thread's own Windows stack: restore its bounds, then release the bionic
-    // stack (if the thread asked to unmap it) and tell joiners (CLONE_CHILD_CLEARTID).
+    // Back on this thread's own Windows stack: restore its bounds before anything else, for this
+    // stack still grows by its guard page, and Windows takes that page for a fault while the bounds
+    // are another stack's. Then release the bionic stack (if the thread asked to unmap it) and tell
+    // joiners (CLONE_CHILD_CLEARTID).
     auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
     tib->StackBase=reinterpret_cast<void*>(record->stack_base);tib->StackLimit=reinterpret_cast<void*>(record->stack_limit);
     teb_deallocation_stack()=record->deallocation_stack;
+    end_target();
+    forget_waiter(static_cast<int>(GetCurrentThreadId()));
     // As the kernel's CLONE_CHILD_CLEARTID: a tid field inside memory the thread just unmapped
     // is not written (bionic's detached threads also turn it off with set_tid_address(NULL)).
     const auto tid=reinterpret_cast<uintptr_t>(record->clear_tid);
@@ -2401,6 +2403,7 @@ DWORD WINAPI child_main(void* raw) {
         if(it!=g_regions.end()) {
             const uintptr_t base=it->first,top=it->first+it->second.size;
             const uintptr_t room=std::min<uintptr_t>(48*1024,(top-base)/4)&~static_cast<uintptr_t>(kPage-1);
+            record->stack_limit=reinterpret_cast<ULONG_PTR>(tib->StackLimit);  // it may have grown since
             teb_deallocation_stack()=base;
             tib->StackLimit=reinterpret_cast<void*>(base+room);tib->StackBase=reinterpret_cast<void*>(top);
         }

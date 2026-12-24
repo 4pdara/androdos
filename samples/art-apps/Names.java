@@ -21,6 +21,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
+import java.net.PortUnreachableException;
 import java.net.SocketTimeoutException;
 import java.net.StandardProtocolFamily;
 import java.net.StandardSocketOptions;
@@ -173,7 +174,7 @@ final class Names {
         return result;
     }
 
-    /** A java.net socket for packets: one that is cut to the buffer, one to a closed port (told to a connected socket only), and none in time. */
+    /** A java.net socket for packets: one that is cut to the buffer, one to a closed port (told to a connected socket only: before, while and after it is connected), and none in time. */
     private static String packets() throws Exception {
         InetAddress self = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
         String result;
@@ -192,6 +193,24 @@ final class Names {
             try {
                 out.receive(new DatagramPacket(new byte[2], 2));
                 result += ",a packet from nowhere";
+            } catch (SocketTimeoutException e) {
+                result += ",ok";
+            }
+            out.connect(self, closed);
+            out.send(new DatagramPacket(new byte[] {1}, 1));
+            try {
+                out.receive(new DatagramPacket(new byte[2], 2));
+                result += ",a packet from a closed port";
+            } catch (PortUnreachableException e) {
+                result += ",ok";
+            } catch (SocketTimeoutException e) {
+                result += ",the closed port was not told";
+            }
+            out.disconnect();
+            out.send(new DatagramPacket(new byte[] {1}, 1, self, closed));
+            try {
+                out.receive(new DatagramPacket(new byte[2], 2));
+                result += ",a packet after disconnect";
             } catch (SocketTimeoutException e) {
                 result += ",ok";
             }

@@ -1604,6 +1604,7 @@ char16_t typed_by(UINT vk,LPARAM lparam,bool ctrl,bool alt) {
     const int length=ToUnicodeEx(vk,static_cast<UINT>((lparam>>16)&0xff),state,text,8,4,GetKeyboardLayout(0));
     return length==1 && text[0]>0x20 && text[0]!=0x7f?static_cast<char16_t>(text[0]):0;
 }
+bool windows_key(WPARAM key) {return key>=VK_VOLUME_MUTE && key<=VK_MEDIA_PLAY_PAUSE;}
 void send_key(HWND window,bool down,WPARAM wparam,LPARAM lparam) {
     auto* entry=entry_of(window);if(!entry || !focused_input(entry))return;
     const UINT vk=static_cast<UINT>(wparam)&0xff;const bool extended=(lparam>>24)&1;
@@ -2603,8 +2604,10 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         if(GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_BACKWARD || GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_FORWARD){
             send_navigation(window,GET_APPCOMMAND_LPARAM(lparam)==APPCOMMAND_BROWSER_FORWARD);return TRUE;}
         break;
-    case WM_KEYDOWN:if(!opens_bar(window,wparam))send_key(window,true,wparam,lparam);return 0;
-    case WM_KEYUP:case WM_SYSKEYUP:if(message==WM_SYSKEYUP && (wparam==VK_LEFT || wparam==VK_RIGHT) && ((lparam>>29)&1))return 0;send_key(window,false,wparam,lparam);if(message==WM_SYSKEYUP)break;return 0;
+    // The volume and media keys are Windows' own: DefWindowProc makes a WM_APPCOMMAND of them, which goes on to the shell and
+    // so to the player that played last (Windows 10 has no other way for them; Windows 11 takes them before any window).
+    case WM_KEYDOWN:if(windows_key(wparam))break;if(!opens_bar(window,wparam))send_key(window,true,wparam,lparam);return 0;
+    case WM_KEYUP:case WM_SYSKEYUP:if(windows_key(wparam))break;if(message==WM_SYSKEYUP && (wparam==VK_LEFT || wparam==VK_RIGHT) && ((lparam>>29)&1))return 0;send_key(window,false,wparam,lparam);if(message==WM_SYSKEYUP)break;return 0;
     // Desktop focus is the window's input focus (the dispatcher's FocusEvent).
     case WM_SETFOCUS:{
         std::fprintf(stderr,"ANDRODOS_FOCUS=desktop %p focused=%p\n",static_cast<void*>(window),static_cast<void*>(wm_focused));std::fflush(stderr);
