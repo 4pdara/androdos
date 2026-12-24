@@ -203,7 +203,7 @@ class Windows:
 
 class Run:
     """One run-app process over DATA_ROOT `root`."""
-    def __init__(self, name, engine, runtime, client, framework, root, folder, manifest_sha256, out, package=CLIENT):
+    def __init__(self, name, engine, runtime, client, framework, root, folder, manifest_sha256, out, package=CLIENT, extra=()):
         self.name, self.root, self.out = name, root, out
         self.files = root / package / 'first/user/0' / package / 'files'
         for name in ('system.txt', 'done.txt'):  # of the run before
@@ -213,7 +213,7 @@ class Run:
             env.pop(variable, None)
         self.started = time.time()
         self.proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(client), str(framework), sha(framework), str(root), package,
-                                      '--system-apps', str(folder), manifest_sha256],
+                                      '--system-apps', str(folder), manifest_sha256, *extra],
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
         self.output = {}
         self.readers = [threading.Thread(target=lambda key, stream: self.output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)

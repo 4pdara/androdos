@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.microgfixture;
 
+import android.accounts.AccountManager;
+import android.accounts.AccountManagerCallback;
+import android.accounts.AccountManagerFuture;
+import android.accounts.AuthenticatorDescription;
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -27,6 +34,12 @@ import java.security.MessageDigest;
 //   gms, vending     each package's version and the certificate apps see (SHA-256)
 //   ad_id_bound, ad_id   a real call to a microG service over Binder
 //   attest.*         whether an attestation service could be bound: always false
+// Installed as com.androdos.microgshared (the same classes), with microG in a
+// process of its own, it goes on, one step after the other:
+//   account_type     the package that signs in to Google accounts, or none
+//   push             the answer to a registration for push, by broadcast (microG's device registration is off: an error)
+//   settings         microG's settings screen, opened and closed again from outside
+//   add_account      its sign-in screen, the same: closed without an account
 public class MicroGActivity extends Activity {
     private static final String GMS = "com.google.android.gms";
     private static final String VENDING = "com.android.vending";
@@ -52,7 +65,7 @@ public class MicroGActivity extends Activity {
                 data.recycle();
                 reply.recycle();
             }
-            done();
+            next();
         }
 
         @Override
@@ -85,15 +98,96 @@ public class MicroGActivity extends Activity {
         }
         line("ad_id_bound", String.valueOf(bound));
         if (!bound) {
-            done();
+            next();
         } else {
             view.postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    done();
+                    next();
                 }
             }, 60000);
         }
+    }
+
+    // microG in a process of its own.
+
+    private boolean went;
+    private boolean answered;
+
+    private void next() {
+        if (went) {
+            return;
+        }
+        went = true;
+        if (!getPackageName().endsWith("shared")) {
+            done();
+            return;
+        }
+        String owner = "none";
+        for (AuthenticatorDescription type : AccountManager.get(this).getAuthenticatorTypes()) {
+            if ("com.google".equals(type.type)) {
+                owner = type.packageName;
+            }
+        }
+        line("account_type", owner);
+        // As a push client registers: who it is, by a PendingIntent, and a project's number.
+        registerReceiver(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                pushed(intent.getStringExtra("error"), intent.getStringExtra("registration_id"));
+            }
+        }, new IntentFilter("com.google.android.c2dm.intent.REGISTRATION") {{ addCategory(getPackageName()); }},
+                "com.google.android.c2dm.permission.SEND", null, Context.RECEIVER_EXPORTED);
+        try {
+            Intent register = new Intent("com.google.android.c2dm.intent.REGISTER").setPackage(GMS);
+            register.putExtra("app", PendingIntent.getBroadcast(this, 0, new Intent().setPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE));
+            register.putExtra("sender", "0");
+            line("push_service", String.valueOf(startService(register)));
+        } catch (Exception e) {
+            line("push_service", e.toString());
+        }
+        view.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                pushed("no answer", null);
+            }
+        }, 60000);
+    }
+
+    private void pushed(String error, String registration) {
+        if (answered) {
+            return;
+        }
+        answered = true;
+        line("push", registration != null ? "registered" : String.valueOf(error));
+        save();
+        try {
+            startActivityForResult(new Intent().setClassName(GMS, "org.microg.gms.ui.MainSettingsActivity"), 1);
+        } catch (Exception e) {
+            line("settings", e.toString());
+            signIn();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        line("settings", String.valueOf(result));
+        signIn();
+    }
+
+    private void signIn() {
+        save();
+        AccountManager.get(this).addAccount("com.google", null, null, null, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                try {
+                    line("add_account", future.getResult().containsKey(AccountManager.KEY_ACCOUNT_NAME) ? "added" : "no account");
+                } catch (Exception e) {
+                    line("add_account", e.getClass().getName());
+                }
+                done();
+            }
+        }, null);
     }
 
     private void describe(String key, String name) {
@@ -139,6 +233,10 @@ public class MicroGActivity extends Activity {
         }
         finished = true;
         report.append("end=1\n");
+        save();
+    }
+
+    private synchronized void save() {
         view.setText(report);
         try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "microg.txt"))) {
             out.write(report.toString().getBytes(StandardCharsets.UTF_8));

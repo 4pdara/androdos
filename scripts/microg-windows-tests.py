@@ -12,7 +12,16 @@ inside its AppContainer, twice:
   advertising ID); and every attestation service (SafetyNet, DroidGuard, Play
   Integrity, express integrity) is refused: AndroDos forges no verdict.
 
-Both runs must end with a clean close. No log may show a heap corruption
+A third run, `shared`, has microG in a process of its own, for every app of the
+user (SYSTEM-APPS.md "Processes of their own"), under a second name of the
+fixture: the same answers; the attestation services refused by microG's own
+process too; the app registers for push and is answered (an error: microG's
+device registration is off, and nothing here turns it on); microG's settings and
+its Google sign-in screen each open in a window of microG's process and are
+closed from here. Nobody signs in. What every process holds in memory is
+recorded.
+
+All runs must end with a clean close. No log may show a heap corruption
 (0xC0000374) or an engine fault.
 """
 import argparse, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
@@ -30,10 +39,12 @@ def load(name, file):
 
 tests = load('framework_windows_tests', 'framework-windows-tests.py')
 picker = load('file_pick_windows_tests', 'file-pick-windows-tests.py')
+processes = load('system_app_processes_windows_tests', 'system-app-processes-windows-tests.py')
 require, sha, read_report, wait = tests.require, tests.sha, picker.read_report, picker.wait
 APP_ID = 'com.androdos.microgfixture'
 MICROG = '9bd06727e62796c0130eb6dab39b73157451582cbd138e86c468acc395d14165'
 STATED = 'f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83'  # what microG's manifest states
+SHARED = 'com.androdos.microgshared'
 ATTESTATION = ['safetynet', 'droidguard', 'integrity', 'express_integrity']
 FAULTS = re.compile(r'c0000374|ANDRODOS_(ENGINE_FAULT|ART_CRASH|ENGINE_CRASH)', re.I)
 
@@ -111,6 +122,101 @@ def run(name, extra, engine, runtime, apk, framework, out, ui, failures):
     return record
 
 
+def engine_memory():
+    """Every engine process: its working set and what it has committed, in MB."""
+    r = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='AndroDos.Engine.exe'\" | "
+                        "ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.WorkingSetSize, $_.PrivatePageCount, $_.CommandLine }"],
+                       capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+    rows = []
+    for line in r.stdout.splitlines():
+        parts = line.split('|', 3)
+        if len(parts) == 4 and parts[0].isdigit():
+            rows.append({'pid': int(parts[0]), 'working_set_mb': round(int(parts[1]) / 2**20, 1), 'committed_mb': round(int(parts[2]) / 2**20, 1),
+                         'command': ' '.join(parts[3].split()[1:2])})
+    return rows
+
+
+def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failures):
+    name, root = 'shared', Path(tempfile.gettempdir()) / 'AndroDos microG שלום shared'
+    shutil.rmtree(root, ignore_errors=True)
+    windows, record = processes.Windows(), {'run': name, 'screens': {}}
+
+    def need(ok, what):
+        if not ok:
+            failures.append('%s: %s' % (name, what))
+    run = processes.Run(name, engine, runtime, apk, framework, root, folder, manifest, out, package=SHARED, extra=['--internet'])
+    report = lambda: read_report(run.files / 'microg.txt')
+    seen = set()
+
+    def other(client):
+        """A window of another process than the app's, not seen before."""
+        for h in windows.windows(None):
+            if h not in seen and windows.window_pid(h) != client:
+                return h
+
+    def screen(label, client, line):
+        found = []
+        need(run.until(lambda: found.append(other(client)) or found[-1], 240), 'no window for microG\'s ' + label)
+        h = found[-1] if found else None
+        if not h:
+            return
+        seen.add(h)
+        shown = {'title': tests_title(h), 'pid': windows.window_pid(h), 'container': windows.container(windows.window_pid(h))}
+        record['screens'][label] = shown
+        time.sleep(15)  # its content comes after its window; the picture is looked at by people
+        if windows.there(h):
+            (out / ('%s-%s.bmp' % (name, label))).write_bytes(ui.capture(h))
+            shown['memory'] = engine_memory()
+            ui.close(h)
+        else:
+            need(False, 'microG\'s %s closed by itself' % label)
+        need(shown['container'] == windows.profile_sid('AndroDos.System.com.google.android.gms'), '%s is not in microG\'s AppContainer: %r' % (label, shown))
+        need(run.until(lambda: line in report(), 90), 'the app was not told that microG\'s %s closed' % label)
+
+    def tests_title(h):
+        text = processes.ctypes.create_unicode_buffer(256)
+        windows.user.GetWindowTextW(h, text, 256)
+        return text.value
+    try:
+        need(run.until(lambda: windows.windows(None), 420), 'no app window')
+        h = (windows.windows(None) or [None])[0]
+        if h:
+            record['window_seconds'] = round(time.time() - run.started, 1)
+            seen.add(h)
+            client = windows.window_pid(h)
+            need(run.until(lambda: 'push' in report(), 240), 'no answer to the registration for push')
+            record['pushed_seconds'] = round(time.time() - run.started, 1)
+            screen('settings', client, 'settings')
+            screen('sign-in', client, 'add_account')
+            need(run.until(lambda: report().get('end') == '1', 60), 'the app did not finish')
+            (out / (name + '-window.bmp')).write_bytes(ui.capture(h))
+            if run.proc.poll() is None:
+                ui.close(h)
+            run.proc.wait(timeout=180)
+            need(wait(lambda: any(l.startswith('ANDRODOS_HUB ended') for l in processes.hub_log(root)), 90), 'the hub did not end after the app')
+    except Exception as error:
+        need(False, '%s: %s' % (type(error).__name__, error))
+    finally:
+        record['report'] = report()
+        run.end(record)
+        for profile in ('App.' + SHARED, 'System.com.google.android.gms', 'System.com.android.vending'):
+            tests.delete_app_profile('AndroDos.' + profile)
+        shutil.rmtree(root, ignore_errors=True)
+    said, proof = record['report'], record.get('proof') or {}
+    log = '\n'.join(p.read_text(encoding='utf-8', errors='replace') for p in out.glob(name + '.*') if 'google.android.gms' in p.name)
+    need(record['exit'] == 0 and proof.get('passed') is True and proof.get('app_ran_and_closed') is True, 'run failed: exit %r proof %r' % (record['exit'], proof))
+    need(not record['faults'], 'faults %r' % record['faults'])
+    need(said.get('available') == '0', 'Google\'s client library does not accept microG: %r' % said)
+    need(all(said.get(key) == STATED for key in ('gms_signature', 'gms_signing_info', 'vending_signature', 'vending_signing_info')), 'certificates %r' % said)
+    need(said.get('ad_id_bound') == 'true' and re.fullmatch(r'[0-9a-f-]{36}', said.get('ad_id', '')), 'the microG service did not answer: %r' % said)
+    need(all(said.get('attest.' + kind) == 'false' for kind in ATTESTATION), 'an attestation service answered: %r' % said)
+    need('attestation service removed package=com.google.android.gms' in log, 'microG\'s own process kept its attestation services')
+    need(said.get('account_type') == 'com.google.android.gms', 'who signs in to Google accounts: %r' % said.get('account_type'))
+    need(said.get('push') not in (None, 'no answer', 'registered'), 'the answer to a registration for push: %r' % said.get('push'))
+    need(said.get('add_account') == 'android.accounts.OperationCanceledException', 'a sign-in screen that was closed: %r' % said.get('add_account'))
+    return record
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'output']:
@@ -142,6 +248,12 @@ def main():
         for name, extra in [('off', []), ('on', ['--system-apps', str(folder), microg['microg_manifest_sha256'], '--internet'])]:
             result['runs'].append(run(name, extra, engine, native / 'runtime', apk, framework, out, ui, result['failures']))
             print(json.dumps({'run': name, 'failures': [f for f in result['failures'] if f.startswith(name + ':')]}, ensure_ascii=False), flush=True)
+        shared, second = fixture / 'microg/shared', fixture / 'microg' / microg['apps']['shared']['file']
+        require(sha(second) == microg['apps']['shared']['sha256'], 'Unverified second microG fixture')
+        shutil.copytree(folder, shared)
+        shutil.copyfile(fixture / 'microg/shared-system-apps.sha256', shared / 'system-apps.sha256')
+        result['runs'].append(shared_run(engine, native / 'runtime', second, framework, shared, microg['shared_manifest_sha256'], out, ui, result['failures']))
+        print(json.dumps(result['runs'][-1], ensure_ascii=False), flush=True)
         result['passed'] = not result['failures']
     finally:
         shutil.rmtree(system, ignore_errors=True)
