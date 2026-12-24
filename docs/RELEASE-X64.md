@@ -129,3 +129,18 @@ Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
 (`docs/validation/windows-ndk-cpp-library-2026-12-07.json`). Resource
 measurement (peak memory, CPU, run time, time to window) is recorded per
 run from 4c85a26.
+
+State on 24 December (toward beta 15; what each run proved is in `docs/CODEX-HANDOFF.md`). "Written" means that the code and its check
+exist and that the check has **not** passed on Windows.
+
+| Item | State |
+| --- | --- |
+| Shared microG: the switch in the manager and Setup, choosing between several accounts | Passed on both hosts (51554859240, 51554859680) |
+| Shared microG: Google's own sign-in page | **Fails** on both hosts: the page stays empty (51577960563) |
+| Notifications of closed apps, a sign-in in the Windows browser that returns, the dot | Written |
+| Filtered internet: Windows' certificates and proxy | Written; the first run found that apps could not read the certificates (51573066661), corrected in 55dfb37 |
+| Less committed memory per app, libraries unpacked once, Windows Hello | Written. Before: 1,104-1,210 MB committed, 604-717 MB peak working set |
+| Installation from a store app (`art/framework/INSTALL-HOST.md`) | Written |
+| A part of an app is refused with words; warning about another signing key | Unit tests and the screens of the manager run 51573070087 passed |
+| Smart devices through the list of Wi-Fi networks (`WIFI-HOST.md`), a picture as the camera | Written. Windows' own Wi-Fi part can only be seen on a PC with Wi-Fi |
+| Chrome and browsers with processes of their own (`BROWSERS.md`) | Written |
