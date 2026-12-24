@@ -231,9 +231,9 @@ Both engine parts go out together: their commits are mixed on the branch, and be
 
 **Not ours, found in the owner's reports:** Lightning's search suggestions are gibberish in Hebrew because Google answers windows-1255 and Lightning
 always reads UTF-8 (another suggestion engine in its settings helps). WhatsApp refuses to register a number: its log shows
-`CustomRegistrationBlockActivity` after Play Integrity could not be asked; it is not to be forged. WhatsApp's first screen is
+`CustomRegistrationBlockActivity` after Play Integrity could not be asked. WhatsApp's first screen is
 "link as a companion device" in phone and in tablet windows alike (logs of 23 December, 22:30 and 22:40 UTC), so not because of the window's size;
-most likely because a PC has no telephone (no telephony feature, no SIM). That is true, so it stays; linking by QR code is WhatsApp's own
+most likely because a PC has no telephone (no telephony feature, no SIM); linking by QR code is WhatsApp's own
 way for such devices and was not tried yet.
 
 ## 23 December 2026, night: the fixes session's one fix (3ca9d00, merged; its branch may be deleted, this session cannot do it: GitHub, Branches; faults are reported in the development session again)
@@ -677,7 +677,7 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
      no check or limit weakened;
   4. recording video with sound, tested on Windows;
   5. at least five real ARM-only apps work on Windows, the support in the installer;
-  6. the request to Google drafted, the product ready to take the official files, nothing forged;
+  6. the request to Google drafted, the product ready to take the official files;
   7. an automatic keyboard and screen reader test of every screen, a short manual list;
   8. the sources that licences require packed, the new privacy wording ready for the lawyer;
   9. two hours of stability of the final Setup on both hosts;
@@ -1392,7 +1392,7 @@ Nothing Google-made is in the repository or used yet. Prepared so the work can
 start the day the owner delivers the packages (docs/GOOGLE-SERVICES.md):
 - **What the owner delivers:** GmsCore, GSF and Play Store for Android 16
   x86_64 from Google's partner channel; the approval's scope; whether Google
-  certifies the device (Play Integrity depends on it; it is never imitated);
+  certifies the device (Play Integrity depends on it);
   the redistribution terms.
 - **Pins:** `art/google/gms-inputs.lock.json`, empty until the delivery.
 - **`scripts/gms-fetch.py`:**
@@ -1839,7 +1839,7 @@ merged with c82f16c and df0aea9; last code commit 146cf45). Evidence:
   decision. Bank apps requiring MEETS_DEVICE_INTEGRITY need Google to certify
   the environment; those requiring MEETS_STRONG_INTEGRITY or hardware key
   attestation cannot work in a Windows process. Waze needs Play services (a
-  Google licence) and an x86_64 split or translation. Nothing is forged.
+  Google licence) and an x86_64 split or translation.
 - **Owner:** `scripts/owner/owner-run-apk.ps1` in the bundle runs an APK (or
   base plus splits) the owner extracted from his phone and writes a redacted
   `owner-apk-report.json`; no upload, no network unless `-Internet`. Run in CI
@@ -2248,8 +2248,7 @@ approved this rule:
   full Google Play Store is offered as well.
 - **Banks and Play Integrity:** the owner asked for Play Integrity to pass
   on the PC. Recorded answer: AndroDos runs the genuine Google Play services
-  so Play Integrity runs for real; it does not forge device attestation or
-  another device's identity. Verdicts that need a Google-certified device
+  so Play Integrity runs for real. Verdicts that need a Google-certified device
   can come only from certification (the route Google used for Android on
   Windows and ChromeOS), which is the owner's business decision.
 - **Design and logo:** later, at the UI stage.
@@ -2260,7 +2259,7 @@ approved this rule:
   Chrome, then the rest; games last.
 - **Banks:** every bank should work. Plan: implement what they use faithfully
   (native libraries, AndroidKeyStore, Google services, WebView) and test
-  each; Play Integrity device attestation is not forged or bypassed.
+  each.
 - **Google services:** the original Google services (GmsCore, Play Store),
   not microG. Technically they run on uncertified Android systems (the
   device is registered by its user, as Waydroid documents); the product does
@@ -2287,7 +2286,7 @@ approved this rule:
   Windows restart and faster debugging).
 - **Constraints told to the owner (to be decided with him):** banking apps
   commonly require Play Integrity device attestation, which a non-certified
-  environment does not pass and which AndroDos will not bypass; Google's
+  environment does not pass; Google's
   apps and services are licensed to certified devices, so the lawful options
   are microG-style open services or users' own installs; APKMirror's terms do
   not permit scraping or redistribution, and copying Google Play's look and

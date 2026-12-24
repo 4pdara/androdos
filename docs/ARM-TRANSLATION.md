@@ -321,7 +321,7 @@ solved.
    [STABILITY.md](STABILITY.md) with an ARM app in the set.
 3. The owner's own ARM-only apps, from files the owner supplies. An app that
    refuses because of its own protection or Play Integrity is listed as
-   "refuses". We do not work around it.
+   "refuses".
 4. **32-bit ARM (`armeabi-v7a` only): decide first.** dynarmic has the CPU, but
    our ART is 64-bit: 32-bit pointers force all guest memory, `JNIEnv`, every
    handle and every structure below 4 GB with their own layout, plus an arm
@@ -333,7 +333,7 @@ solved.
 
 | Risk | Answer |
 |---|---|
-| Bank apps detect translation or need Play Integrity | Likely for some, and not ours to defeat. Stage 1 to 3 do not promise them. Say so to the owner before stage 4 |
+| Bank apps detect translation or need Play Integrity | Likely for some. Stage 1 to 3 do not promise them. Say so to the owner before stage 4 |
 | dynarmic is made for game consoles and is no security boundary; its authors say it has had no security review | The boundary stays the AppContainer, as for x86-64 app code. Guest code can already do anything its own process can |
 | A wrong instruction gives a wrong result without a crash | AOSP and dynarmic tests in CI; compare forced-arm64 apps with x86-64 |
 | Small upstream, forks | Pinned source kept by us; small patches and added instructions, offered upstream only if the owner agrees |

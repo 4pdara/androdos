@@ -27,8 +27,7 @@ The engine is Android 16 (`android-16.0.0_r1`) on x86_64.
    as a device, and if so the registered build fingerprint and model. Without
    certification GMS runs, sign-in and push work, but Play Integrity cannot
    report a certified device, so banking apps and Google Pay may refuse.
-   Certification needs Google's compatibility suites (CTS, GTS); it is never
-   imitated.
+   Certification needs Google's compatibility suites (CTS, GTS).
 4. **The redistribution terms in writing**: whether the installer may include
    the packages, or the user downloads them from Google at install time.
    Until they are on record the packages are used only for testing.
@@ -127,8 +126,7 @@ under wine, and **waits for the next gate run**. What the run showed is in
   verifies every system APK's signature. For hundreds of megabytes this may need
   a check that is done once and kept.
 - Google's sign-in screen, which is a web page inside GmsCore, and whether
-  Google's servers accept an uncertified device. AndroDos reports what it is; it never
-  imitates a certified device.
+  Google's servers accept an uncertified device.
 - Modules that GmsCore downloads and loads by itself (Chimera, Dynamite).
 - Real FCM: the connection to Google lives in GmsCore's process, so messages
   arrive only while an AndroDos app is open (system processes end 30 seconds

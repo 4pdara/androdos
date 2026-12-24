@@ -15,7 +15,7 @@ not contain or redistribute it.
   `%LOCALAPPDATA%\AndroDos\microg`. Every app opened from then on is run with
   `--system-apps FOLDER MANIFEST_SHA256` (SYSTEM-APPS.md); the engine checks
   every byte again. Turned off: the files are deleted.
-- **No attestation, ever.** microG has services that answer SafetyNet and
+- **No attestation today.** microG has services that answer SafetyNet and
   Play Integrity requests by running Google's DroidGuard. The engine removes
   all four (SafetyNet, DroidGuard, Play Integrity, express integrity) from the
   packages at install (`HostMicroG.prepare`), so nothing can bind to them. Apps
