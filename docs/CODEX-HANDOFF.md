@@ -4,7 +4,8 @@
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
 - **Beta 14 is the branch's head from here** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its gate 51488938201
-  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, for the next gate to prove:
+  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, for gate **51504476884** (93b66d5, running) to prove; when it passes: main, the Setup
+  with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md):
   - `HostSoundPicker` crashed as it opened: `RingtoneManager.getCursor()` asks again at every call and starts before the first row. One cursor now.
   - Android's account chooser (new in beta 14, first run on Windows) was a dialog without a screen under it: drawn 48 pixels off, over the window's edge, and
     clicks missed it. It is a page now (`HostAccountScreens`). The same fault remains for any app whose first screen has a dialog theme with a shadow
