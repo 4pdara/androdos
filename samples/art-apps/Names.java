@@ -2,7 +2,9 @@
 package com.androdos.appsfixture;
 
 import android.app.Activity;
+import android.net.ConnectivityManager;
 import android.net.DnsResolver;
+import android.net.Network;
 import android.os.CancellationSignal;
 import android.os.Looper;
 import android.os.MessageQueue;
@@ -22,6 +24,8 @@ import java.net.URLConnection;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -170,6 +174,25 @@ final class Names {
         return answer.rcode == 0 && answer.value != null && !answer.value.isEmpty() ? "ok" : answer.toString();
     }
 
+    /** The same with the network named, a thread of the app's own for the answer and a way to take the question back, as Waze's connections ask. */
+    private static String onNetwork(Activity activity) throws Exception {
+        Network network = activity.getSystemService(ConnectivityManager.class).getActiveNetwork();
+        if (network == null) {
+            return "no active network";
+        }
+        Answer<List<InetAddress>> answer = new Answer<>();
+        ExecutorService own = Executors.newSingleThreadExecutor();
+        try {
+            DnsResolver.getInstance().query(network, NAME, DnsResolver.FLAG_EMPTY, own, new CancellationSignal(), answer);
+            if (!answer.waited(30)) {
+                return "no answer";
+            }
+        } finally {
+            own.shutdown();
+        }
+        return answer.rcode == 0 && answer.value != null && !answer.value.isEmpty() ? "ok" : answer.toString();
+    }
+
     private static String raw(String name, int type, int want, boolean records) throws Exception {
         Answer<byte[]> answer = new Answer<>();
         DnsResolver.getInstance().rawQuery(null, name, DnsResolver.CLASS_IN, type, DnsResolver.FLAG_EMPTY, AT_ONCE, null, answer);
@@ -225,13 +248,14 @@ final class Names {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                for (int step = 0; step < 7; ++step) {
+                for (int step = 0; step < 8; ++step) {
                     String said;
                     try {
                         said = step == 0 ? pipes() : step == 1 ? sockets() : step == 2 ? addresses()
                                 : step == 3 ? raw(NAME, DnsResolver.TYPE_A, 0, true)
                                 : step == 4 ? raw(NAME, TYPE_HTTPS, 0, false)
-                                : step == 5 ? raw("no-such-name.invalid", DnsResolver.TYPE_A, 3, false) : cancelled();
+                                : step == 5 ? raw("no-such-name.invalid", DnsResolver.TYPE_A, 3, false)
+                                : step == 6 ? cancelled() : onNetwork(activity);
                     } catch (Exception | LinkageError e) {
                         said = String.valueOf(e);
                     }

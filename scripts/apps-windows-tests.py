@@ -1092,7 +1092,7 @@ def media_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
 # Near, and far away (a long way there and back needs a window that grows).
 SPEEDS = ['https://speed.cloudflare.com/__down?bytes=20000000', 'https://ftp.jaist.ac.jp/pub/Linux/ubuntu/ls-lR.gz',
           'https://mirror.aarnet.edu.au/pub/ubuntu/archive/ls-lR.gz']
-NAMES = ('pipes', 'network sockets', 'addresses', 'an A record', 'no HTTPS record', 'a name that is not there', 'a query taken back')
+NAMES = ('pipes', 'network sockets', 'addresses', 'an A record', 'no HTTPS record', 'a name that is not there', 'a query taken back', 'addresses on the active network')
 
 
 def names_run(engine, runtime, apk, framework, root, files, ui, out, result, need):
