@@ -238,6 +238,66 @@
    "texts": []
   },
   {
+   "id": "site-lists",
+   "name": "Lists of site names by kind",
+   "version": "2026-12-24",
+   "spdx": "MIT AND BSD-3-Clause AND Unlicense AND CC0-1.0",
+   "products": [
+    "engine"
+   ],
+   "where": "runtime/etc/sites/sites.bin",
+   "files": [
+    "runtime/etc/sites/*"
+   ],
+   "source": [
+    "https://github.com/StevenBlack/hosts",
+    "https://github.com/Sinfonietta/hostfiles",
+    "https://github.com/bigdargon/hostsVN",
+    "https://github.com/alexsannikov/adguardhome-filters",
+    "https://github.com/elliotwutingfeng/ACMA-blocked-gambling-websites",
+    "https://github.com/ShadowWhisperer/BlockLists",
+    "https://github.com/jpgpi250/piholemanual",
+    "https://github.com/clsfo/reflect4-blocklist"
+   ],
+   "covers": [
+    {
+     "source": "github.com/StevenBlack/hosts"
+    },
+    {
+     "source": "github.com/Sinfonietta/hostfiles"
+    },
+    {
+     "source": "github.com/bigdargon/hostsVN"
+    },
+    {
+     "source": "github.com/alexsannikov/adguardhome-filters"
+    },
+    {
+     "source": "github.com/elliotwutingfeng/ACMA-blocked-gambling-websites"
+    },
+    {
+     "source": "github.com/ShadowWhisperer/BlockLists"
+    },
+    {
+     "source": "github.com/jpgpi250/piholemanual"
+    },
+    {
+     "source": "github.com/clsfo/reflect4-blocklist"
+    }
+   ],
+   "notes": [
+    "The file holds numbers made from the names in these lists and from our own (scripts/site-lists-generate.py; art/windows/sites/sites.lock.json has every address and checksum). The lists of jpgpi250 (addresses of public DNS servers) and of reflect4 (proxies) are CC0."
+   ],
+   "texts": [
+    "sites:stevenblack",
+    "sites:sinfonietta",
+    "sites:bigdargon",
+    "sites:alexsannikov",
+    "sites:elliotwutingfeng",
+    "sites:shadowwhisperer"
+   ]
+  },
+  {
    "id": "font-roboto",
    "name": "Font: Roboto",
    "version": "google/fonts ea38d571f5af",
@@ -6714,6 +6774,48 @@
    "url": "https://raw.githubusercontent.com/boostorg/exception/11f102a9872f2d12f4a75bca8c5daafaded2eb97/LICENSE_1_0.txt",
    "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
    "text_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+  },
+  {
+   "id": "sites:stevenblack",
+   "title": "StevenBlack/hosts license.txt",
+   "url": "https://raw.githubusercontent.com/StevenBlack/hosts/8066d290cd6a2e677e9f1540dc717a7f66a8ddf0/license.txt",
+   "sha256": "8fea4b3d2ea66f1186ab6a029231441d6f3a9b4a36648d63711eb25f9eb72aa5",
+   "text_sha256": "8fea4b3d2ea66f1186ab6a029231441d6f3a9b4a36648d63711eb25f9eb72aa5"
+  },
+  {
+   "id": "sites:sinfonietta",
+   "title": "Sinfonietta/hostfiles LICENSE",
+   "url": "https://raw.githubusercontent.com/Sinfonietta/hostfiles/ebc26a55c012af6ffc6978374de4f633043304c7/LICENSE",
+   "sha256": "b32ce488900c449c858b636ac18aab77ae483586508e3aa2e6a916d7a6ace1ae",
+   "text_sha256": "b32ce488900c449c858b636ac18aab77ae483586508e3aa2e6a916d7a6ace1ae"
+  },
+  {
+   "id": "sites:bigdargon",
+   "title": "bigdargon/hostsVN LICENSE",
+   "url": "https://raw.githubusercontent.com/bigdargon/hostsVN/3e053eecd575971498d8052301bf05a3cc7b5460/LICENSE",
+   "sha256": "cc2838265743cf60eba810025e50f880cccf24e5a17768533b7f8cc5c0dc7e67",
+   "text_sha256": "cc2838265743cf60eba810025e50f880cccf24e5a17768533b7f8cc5c0dc7e67"
+  },
+  {
+   "id": "sites:alexsannikov",
+   "title": "alexsannikov/adguardhome-filters LICENSE",
+   "url": "https://raw.githubusercontent.com/alexsannikov/adguardhome-filters/226009cacdcd5ba862938ee4f2ee9e826d699e6c/LICENSE",
+   "sha256": "b93b2e1ba9f90c37c1c8c85983280b0323cc6d9c3371ecabf6dcd1353c710d84",
+   "text_sha256": "5a9dde7eed70d575357451707cc4a1567ec21561ecc45a97429d8670047801b3"
+  },
+  {
+   "id": "sites:elliotwutingfeng",
+   "title": "elliotwutingfeng/ACMA-blocked-gambling-websites LICENSE",
+   "url": "https://raw.githubusercontent.com/elliotwutingfeng/ACMA-blocked-gambling-websites/27dcc812b0c6258bea99383f9c9fad4ade1c7308/LICENSE",
+   "sha256": "ce01593b77edf8eb7949c7d14b8653c66df2872a0f30dfcf9b429d9b512fb35d",
+   "text_sha256": "ce01593b77edf8eb7949c7d14b8653c66df2872a0f30dfcf9b429d9b512fb35d"
+  },
+  {
+   "id": "sites:shadowwhisperer",
+   "title": "ShadowWhisperer/BlockLists LICENSE",
+   "url": "https://raw.githubusercontent.com/ShadowWhisperer/BlockLists/6ba8d9bedf45172f3e39e43eb9dcd1a21606258c/LICENSE",
+   "sha256": "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e",
+   "text_sha256": "6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e"
   }
  ]
 }

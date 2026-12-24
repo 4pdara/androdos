@@ -1,7 +1,23 @@
 # Blocked sites by kind (stage 2)
 
-The plan: [BLOCKING-PLAN.md](BLOCKING-PLAN.md), section E. What was measured of the lists: [SITE-LISTS.md](SITE-LISTS.md). **State, 24 December 2026: the file of names
-and its matcher are written and tested on Linux; no app uses them yet.**
+The plan: [BLOCKING-PLAN.md](BLOCKING-PLAN.md), section E. What was measured of the lists: [SITE-LISTS.md](SITE-LISTS.md). **State, 24 December 2026: written
+end to end, tried on Linux in parts and with Cloudflare's service itself; the Windows gate (`scripts/sites-windows-tests.py`) has not passed yet.**
+
+## How it works
+
+| Way to a site | Where it is refused |
+|---|---|
+| Java, bionic, the NDK's resolver | the lookup (`art/windows/sites/site_names.cpp`, asked by `owned_sockets.cpp`, `bionic_runtime.cpp`, `ndk_net.cpp`): the name does not exist |
+| An app behind a Windows proxy, which looks up nothing | the app's own proxy (`framework_proxy.cpp`): 403 |
+| A page in a WebView | `on_request` in the bridge: a page of ours that says that the site is blocked. A page that only the service can tell about waits for its answer; a request inside a page goes by the lists and by answers that are there already |
+| A page that a server sends on to another site | `NavigationStarting`: the refused address is opened again, which brings our page |
+
+- **Options** (`run-app`): `--block-sites KINDS`, `--sites-allowed` and `--sites-refused` (domains with commas), `--safe-youtube`. An app does not start when a kind is
+  blocked and the file is missing. The manager gives them to every app with INTERNET (`SiteBlocking.cs`, the card "Blocked sites" in the settings, `AndroDos.Cli sites`).
+- **The service does not answer:** no site opens, and the page says so with a button to try again. Otherwise cutting it off would switch the blocking off.
+- **Safe search** comes with `adults`: by name for lookups (`safe_search.hpp`), by the request's address in a WebView.
+- **The log** has the kind and a count, never a name. The app's page shows the count.
+- **Privacy:** Cloudflare gets the names of sites and the PC's IP address, only after the user agreed (`SitesAskText`). The policy says so in three languages, with its date.
 
 ## Decisions
 
@@ -26,4 +42,4 @@ and its matcher are written and tested on Linux; no app uses them yet.**
   say which kind it was, so neither does AndroDos's page.
 - A refusal is `EDE 17` for adults, `EDE 16` for phishing and malware. Both count.
 - AndroDos's own questions to Cloudflare do not pass the `around` list; an app that asks for the same names is refused.
-- **Limits:** an app with a resolver's address in it (1.1.1.1) asks no name. Dynamic DNS is left out: homes' own servers and cameras live there.
+- **Limits:** WebSockets of a page do not pass `on_request`. An app with a proxy that is no WebView gets no safe search by name. An app with a resolver's address in it (1.1.1.1) asks no name. Dynamic DNS is left out: homes' own servers and cameras live there.
