@@ -3,3 +3,7 @@
 • Your own lists of allowed and blocked sites
 • Browsers, VPN apps and any other app can be blocked
 • A lock: changing the blocking asks for the approval of the PC's administrator
+• The buttons of headphones and the media keys of the keyboard pause, resume and change the song in the app that plays
+• In the settings, on the "Closing the window" card, X can hide AndroDos next to the clock
+• Windows in apps that opened empty, such as the account and settings in Metrolist, are shown as they should be
+• During an update, AndroDos keeps its icon on the taskbar

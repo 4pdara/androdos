@@ -103,6 +103,9 @@ The program does not include Google services and passes no information to them. 
 - A new app (for Android 13 and later) shows notifications only after you have allowed it to. You can turn off the notifications of any app in the app's details in AndroDos, and also in the Windows settings.
 - The notifications are shown by Windows on your computer. AndroDos does not log what they say and does not send it.
 
+## What is playing (added on 24 December 2026)
+- When an app plays, AndroDos gives Windows the title and the artist, so that the buttons of headphones and keyboards reach the app. Windows shows them beside the volume and on the lock screen, and other programs on the computer can read them, as with any player. AndroDos does not log them and does not send them.
+
 ## Copy and paste (added on 22 December 2026; the Hebrew text was approved by a lawyer on the same day, according to the owner)
 - An app can read text that you copied in Windows only when it asks for it and its window is in front. What it does with the text is subject to its own privacy policy.
 - Text that the app marked as sensitive (such as a password) is passed to Windows with a mark that asks not to keep it in the clipboard history and not to sync it to the cloud.

@@ -103,6 +103,9 @@ Le logiciel ne comprend pas les services Google et ne leur transmet aucune infor
 - Une application récente (pour Android 13 et versions ultérieures) n’affiche des notifications qu’après votre autorisation. Vous pouvez désactiver les notifications de chaque application dans ses détails dans AndroDos, ainsi que dans les paramètres de Windows.
 - C’est Windows qui affiche les notifications sur votre ordinateur. AndroDos n’inscrit pas leur contenu dans un journal et ne l’envoie pas.
 
+## Ce qui est en lecture (ajouté le 24 décembre 2026)
+- Quand une application lit un morceau, AndroDos en donne le titre et l’artiste à Windows, pour que les boutons des écouteurs et du clavier arrivent à l’application. Windows les affiche près du volume et sur l’écran de verrouillage, et d’autres programmes de l’ordinateur peuvent les lire, comme pour tout lecteur. AndroDos ne les inscrit pas dans un journal et ne les envoie pas.
+
 ## Copier et coller (ajouté le 22 décembre 2026 ; texte en hébreu approuvé par un avocat le même jour, selon le propriétaire)
 - Une application ne peut lire un texte que vous avez copié dans Windows que lorsqu’elle le demande et que sa fenêtre est au premier plan. Ce qu’elle fait de ce texte dépend de sa propre politique de confidentialité.
 - Un texte que l’application a marqué comme sensible (un mot de passe, par exemple) est transmis à Windows avec une marque qui demande de ne pas le garder dans l’historique du Presse-papiers et de ne pas le synchroniser avec le cloud.
