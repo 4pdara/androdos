@@ -51,8 +51,8 @@ import java.util.concurrent.TimeUnit;
  * do for them at boot, in the app's process:
  * <ul>
  * <li>each package directory is installed by the original parsers, as user
- *     apps are ({@link HostPackageInstaller#installSystem}): every APK's
- *     signature verified;</li>
+ *     apps are ({@link HostPackageInstaller#installSystem}); its certificates are
+ *     read, and the engine has checked every byte against the folder's manifest;</li>
  * <li>the scan marks it as PackageManagerService does: {@code FLAG_SYSTEM},
  *     and {@code PRIVATE_FLAG_PRIVILEGED} for {@code priv-app}; a UID of its
  *     own and its data directory {@code /data/user/0/<package>};</li>
@@ -139,8 +139,10 @@ final class HostSystemApps {
             ai.credentialProtectedDataDir = dataDir;
             ai.deviceProtectedDataDir = dataDir;
             String directory = new File(parsed.baseCodePath).getParent();
-            ai.nativeLibraryRootDir = user != 0 ? dataDir + "/lib" : directory + "/lib";
-            ai.nativeLibraryDir = user != 0 ? dataDir + "/lib" : directory + "/lib/x86_64";
+            // The engine unpacked them there, for the package's own process and for an app that loads its code.
+            ai.nativeLibraryRootDir = directory + "/lib";
+            ai.nativeLibraryRootRequiresIsa = true;
+            ai.nativeLibraryDir = directory + "/lib/x86_64";
             if (ai.processName == null) {
                 ai.processName = packageName;
             }
@@ -273,6 +275,7 @@ final class HostSystemApps {
                 }
                 if (main != null && place == main()) {
                     HostMicroG.prepare(main.parsed);  // in its own process too: what binds there is decided there
+                    HostMicroG.start(main.parsed);
                     own = new SystemApp(main.parsed, privileged, clientUid, clientDataDir, place.user);
                     continue;
                 }
@@ -310,11 +313,8 @@ final class HostSystemApps {
                     }
                 }
                 if (here && place != null) {
-                    try {
-                        HostActivityLauncher.extractNativeLibraries(installed.codePaths, dataDir + "/lib");
-                    } catch (java.io.IOException e) {
-                        report("ANDRODOS_SYSTEM_PACKAGE_LIBRARIES unavailable package=" + parsed.packageName + " " + e);
-                    }
+                    // Until beta 15 its process unpacked them into its own data.
+                    HostNativeLibraries.remove(parsed.packageName, new File(dataDir + "/lib"));
                 }
                 SystemApp app = new SystemApp(parsed, privileged, place != null ? uid(place.user) : nextUid++, dataDir, place != null ? place.user : 0);
                 synchronized (LOCK) {
@@ -774,7 +774,7 @@ final class HostSystemApps {
     /** Whether {@code callerUid} may open a provider, else SecurityException; a package of the same UID always may. */
     static void checkProvider(ProviderInfo info, String authority, int callerUid) {
         int owner = info.applicationInfo.uid;
-        if (callerUid == owner) {
+        if (callerUid == owner || HostUriGrants.gave(authority, callerUid)) {
             return;
         }
         if (!info.exported) {
@@ -826,9 +826,11 @@ final class HostSystemApps {
         if (info == null) {
             return null;
         }
-        checkProvider(info, authority, callerUid);
+        if (!owner.remote() || !info.grantUriPermissions) {
+            checkProvider(info, authority, callerUid);
+        }
         if (owner.remote()) {
-            // Checked again there, where the caller is who the engine says.
+            // Checked there, where the caller is who the engine says, and what was given to it is known.
             return HostPeer.provider(owner, info, authority);
         }
         String key = info.packageName + "/" + info.name;

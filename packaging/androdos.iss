@@ -1,4 +1,4 @@
-﻿#define AppVersion "0.2.0-beta.14"
+﻿#define AppVersion "0.2.0-beta.15"
 ; One Setup for the manager and the engine: when EngineSetup is defined (the
 ; pinned, CI-signed engine installer, see windows.yml), it is unpacked to {tmp}
 ; and run silently after the manager is installed; uninstalling AndroDos runs
@@ -7,7 +7,7 @@
 AppId={{9C916701-CC7B-42B4-A0DD-045035A52153}
 AppName=AndroDos
 AppVersion={#AppVersion}
-VersionInfoVersion=0.2.0.14
+VersionInfoVersion=0.2.0.15
 AppPublisher=AndroDos
 AppPublisherURL=https://github.com/4pdara/androdos
 AppCopyright=© 2026 AndroDos. כל הזכויות שמורות.
@@ -17,7 +17,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\artifacts
-OutputBaseFilename=AndroDos-Setup-0.2.0-beta.14-x64
+OutputBaseFilename=AndroDos-Setup-0.2.0-beta.15-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -129,6 +129,45 @@ begin
     Exec(ExpandConstant('{app}\AndroDos.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
+// microG that runs without an app, for notifications of closed apps (AndroDos.Core PushBackground): what Windows starts it
+// with is there only while the user wants that. Its files must be free before they are changed or removed; AndroDos starts
+// it again when it opens, or Windows at the next sign-in.
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+procedure EndBackground;
+var
+  Command: String;
+  ResultCode: Integer;
+begin
+  if not RegQueryStringValue(HKCU, RunKey, 'AndroDos', Command) or not FileExists(ExpandConstant('{app}\AndroDos.exe')) then Exit;
+  Delete(Command, 1, Pos('" ', Command) + 1);  // the program; what stays is its data folder and --background
+  StringChangeEx(Command, '--background', '--end-background', True);
+  if Exec(ExpandConstant('{app}\AndroDos.exe'), Command, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('Background ended: ' + IntToStr(ResultCode));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  EndBackground;
+  Result := '';
+end;
+
+// The kinds of address that running apps take back from a browser (AndroDos.Core AppLinks); each goes with its app's end, but
+// an app may have ended with the computer.
+procedure ForgetLinks;
+var
+  Kinds: TArrayOfString;
+  I: Integer;
+begin
+  if RegGetValueNames(HKCU, 'Software\AndroDos\Links', Kinds) then
+    for I := 0 to GetArrayLength(Kinds) - 1 do
+      if (Kinds[I] <> '') and RegValueExists(HKCU, 'Software\Classes\' + Kinds[I], 'AndroDos') then
+        RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\' + Kinds[I]);
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\AndroDos\Links');
+  RegDeleteKeyIfEmpty(HKCU, 'Software\AndroDos');
+end;
+
 // The words for the file menus: the language the user chose in AndroDos (its settings file, also of an older version,
 // which has "he"), else the language of Setup.
 function InAndroDosLanguage(Name: String): String;
@@ -165,6 +204,9 @@ var
   I: Integer;
 begin
   if CurUninstallStep <> usUninstall then Exit;
+  EndBackground;
+  RegDeleteValue(HKCU, RunKey, 'AndroDos');
+  ForgetLinks;
   Kinds := ['.apk', '.apks', '.apkm', '.xapk'];
   for I := 0 to GetArrayLength(Kinds) - 1 do
     if RegQueryStringValue(HKCU, 'Software\Classes\' + Kinds[I], '', Kind) and (Kind = 'AndroDos.App') then

@@ -12,8 +12,8 @@ public partial class MainWindow
 {
     private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(25);  // the engine ends an app that does not answer after ten
     private readonly DispatcherTimer backgroundTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
-    // Running by their engines' own events, and those of them without a window.
-    private HashSet<string> aliveIds = new(StringComparer.Ordinal), hiddenIds = new(StringComparer.Ordinal);
+    // Running by their engines' own events, those of them without a window, and those with a notification that waits.
+    private HashSet<string> aliveIds = new(StringComparer.Ordinal), hiddenIds = new(StringComparer.Ordinal), noticeIds = new(StringComparer.Ordinal);
     private IReadOnlyList<ManagedApp> knownApps = [];
     private bool oldEngine;  // it cannot keep an app in the background
 
@@ -39,16 +39,17 @@ public partial class MainWindow
         var hidden = knownApps.Where(x => alive.Contains(x.Id) && AppBackground.IsHidden(library.Paths, x)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         // One that never came to a window is listed too, so that its user can close it.
         foreach (var stuck in knownApps.Where(x => AppBackground.IsStuck(library.Paths, x))) { alive.Add(stuck.Id); hidden.Add(stuck.Id); }
-        if (alive.SetEquals(aliveIds) && hidden.SetEquals(hiddenIds)) return;
-        (aliveIds, hiddenIds) = (alive, hidden);
+        var notices = knownApps.Where(x => alive.Contains(x.Id) && AppBackground.HasNotice(library.Paths, x)).Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        if (alive.SetEquals(aliveIds) && hidden.SetEquals(hiddenIds) && notices.SetEquals(noticeIds)) return;
+        (aliveIds, hiddenIds, noticeIds) = (alive, hidden, notices);
         ShowBackgroundApps();
     }
 
     /// <summary>The badges and the list of what runs in the background; the cards stay as they are.</summary>
     private void ShowBackgroundApps()
     {
-        AppsPage.ShowRunning(IsOpen, hiddenIds);
-        if (DetailsPage.CurrentApp is { } shown) DetailsPage.ShowRunning(IsOpen(shown.Id), hiddenIds.Contains(shown.Id));
+        AppsPage.ShowRunning(IsOpen, hiddenIds, noticeIds);
+        if (DetailsPage.CurrentApp is { } shown) DetailsPage.ShowRunning(IsOpen(shown.Id), hiddenIds.Contains(shown.Id), noticeIds.Contains(shown.Id));
     }
 
     private void BindKeepRunning(ManagedApp app)
@@ -57,7 +58,7 @@ public partial class MainWindow
         try { keeps = AppBackground.Read(library.Paths, app); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { keeps = null; }
         DetailsPage.BindKeepRunning(keeps, able: !oldEngine);
-        DetailsPage.ShowRunning(IsOpen(app.Id), hiddenIds.Contains(app.Id));
+        DetailsPage.ShowRunning(IsOpen(app.Id), hiddenIds.Contains(app.Id), noticeIds.Contains(app.Id));
         if (!smokeRun) _ = AskEngineAsync(app);
     }
 
@@ -129,7 +130,7 @@ public partial class MainWindow
     /// <summary>True when no app runs. Those that do, with a window or without, are named and closed when the user agrees.</summary>
     private async Task<bool> CloseAppsForUpdateAsync()
     {
-        if (!AppsAreRunning()) return true;
+        if (!await AppsUseTheSystemAsync()) return true;
         LookForBackgroundApps();
         var running = await Task.Run(() => knownApps.Where(x => AppBackground.HasEngine(library.Paths, x)).ToList());
         if (running.Count == 0)
@@ -140,7 +141,8 @@ public partial class MainWindow
         if (!AppMessageDialog.Confirm(this, Strings.UpdateAppsOpen, Strings.UpdateBackgroundText(string.Join("\n", running.Select(x => x.DisplayName))),
                 Strings.CloseThemAndGoOn, Strings.NotNow)) return false;
         await Task.WhenAll(running.Select(EndAsync));
-        // What served them (Google's apps, in engines of their own) ends a moment later.
+        // What served them (Google's apps, in engines of their own) ends a moment later, or stays for messages.
+        await AppsUseTheSystemAsync();
         for (var i = 0; i < 50 && AppsAreRunning(); i++) await Task.Delay(200);
         LookForBackgroundApps();
         if (!AppsAreRunning()) return true;
@@ -160,7 +162,7 @@ public partial class MainWindow
         var said = new List<string> { DetailsPage.KeepRunningState };
         DetailsPage.ToggleKeepRunning();
         said.Add($"{DetailsPage.KeepRunningState}={AppBackground.Read(library.Paths, app)}");
-        (aliveIds, hiddenIds) = ([app.Id], [app.Id]);
+        (aliveIds, hiddenIds, noticeIds) = ([app.Id], [app.Id], [app.Id]);
         ShowBackgroundApps();
         var rendered = await PictureAsync(DetailsPage.BackgroundCardElement, ".background.light.png");
         said.Add(DetailsPage.KeepRunningState);
@@ -171,8 +173,10 @@ public partial class MainWindow
         App.Theme.SetMode(Models.ThemeMode.Light);
         rendered &= await PictureAsync(AppsPage.BackgroundStripElement, ".background-apps.light.png");
         Capture(output + ".background-apps.png");
+        var card = AppsPage.CardFor(app.Id);
+        rendered &= card is not null && await PictureAsync(card, ".notice-card.light.png");
         var listed = AppsPage.BackgroundText;
-        (aliveIds, hiddenIds) = ([], []);
+        (aliveIds, hiddenIds, noticeIds) = ([], [], []);
         ShowBackgroundApps();
         listed += "|" + AppsPage.BackgroundText;
         ShowDetailsPage(app);

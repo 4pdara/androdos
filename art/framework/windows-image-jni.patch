@@ -1,6 +1,44 @@
 --- a/BitmapFactory.cpp
 +++ b/BitmapFactory.cpp
-@@ -764,30 +764,15 @@
+@@ -684,10 +684,25 @@
+     return bitmap;
+ }
+ 
++#ifdef _WIN32
++#include <SkData.h>
++// AndroDos: the bytes of the file behind libcore's number, whose position stays (windows/images_check.cpp).
++sk_sp<SkData> AndroDosGuestFileData(int descriptor, int64_t length, bool fromPosition);
++bool AndroDosGuestFileSeekable(int descriptor);
++#endif
++
+ static jobject nativeDecodeFileDescriptor(JNIEnv* env, jobject clazz, jobject fileDescriptor,
+         jobject padding, jobject bitmapFactoryOptions, jlong inBitmapHandle, jlong colorSpaceHandle) {
+-#ifdef _WIN32  // LayoutLib for Windows does not support F_DUPFD_CLOEXEC
+-    return nullObjectReturn("Not supported on Windows");
++#ifdef _WIN32
++    NPE_CHECK_RETURN_ZERO(env, fileDescriptor);
++    sk_sp<SkData> data = AndroDosGuestFileData(jniGetFDFromFileDescriptor(env, fileDescriptor),
++                                               /*length=*/-1, /*fromPosition=*/true);
++    if (!data) {
++        doThrowIOE(env, "broken file descriptor");
++        return nullObjectReturn("Could not open file");
++    }
++    return doDecode(env, SkMemoryStream::Make(std::move(data)), padding, bitmapFactoryOptions,
++                    inBitmapHandle, colorSpaceHandle);
+ #else
+     NPE_CHECK_RETURN_ZERO(env, fileDescriptor);
+ 
+@@ -758,36 +773,25 @@
+ 
+ static jboolean nativeIsSeekable(JNIEnv* env, jobject, jobject fileDescriptor) {
+     jint descriptor = jniGetFDFromFileDescriptor(env, fileDescriptor);
++#ifdef _WIN32
++    return AndroDosGuestFileSeekable(descriptor) ? JNI_TRUE : JNI_FALSE;
++#else
+     return isSeekable(descriptor) ? JNI_TRUE : JNI_FALSE;
++#endif
+ }
+ 
  ///////////////////////////////////////////////////////////////////////////////
  
  static const JNINativeMethod gMethods[] = {
@@ -42,7 +80,32 @@
  int register_android_graphics_BitmapFactory(JNIEnv* env) {
 --- a/ImageDecoder.cpp
 +++ b/ImageDecoder.cpp
-@@ -536,18 +536,17 @@
+@@ -161,10 +161,22 @@
+                           animated, isNinePatch);
+ }
+ 
++#ifdef _WIN32
++#include <SkData.h>
++// AndroDos: the bytes of the file behind libcore's number, whose position stays (windows/images_check.cpp).
++sk_sp<SkData> AndroDosGuestFileData(int descriptor, int64_t length, bool fromPosition);
++bool AndroDosGuestFileSeekable(int descriptor);
++#endif
++
+ static jobject ImageDecoder_nCreateFd(JNIEnv* env, jobject /*clazz*/,
+         jobject fileDescriptor, jlong length, jboolean preferAnimation, jobject source) {
+-#ifdef _WIN32  // LayoutLib for Windows does not support F_DUPFD_CLOEXEC
+-    return throw_exception(env, kSourceException, "Not supported on Windows", nullptr, source);
++#ifdef _WIN32
++    sk_sp<SkData> data = AndroDosGuestFileData(jniGetFDFromFileDescriptor(env, fileDescriptor),
++                                               length, /*fromPosition=*/true);
++    if (!data) {
++        return throw_exception(env, kSourceMalformedData, "Could not open file", nullptr, source);
++    }
++    return native_create(env, SkMemoryStream::Make(std::move(data)), source, preferAnimation);
+ #else
+     int descriptor = jniGetFDFromFileDescriptor(env, fileDescriptor);
+ 
+@@ -536,18 +548,17 @@
  }
  
  static const JNINativeMethod gImageDecoderMethods[] = {

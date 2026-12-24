@@ -65,6 +65,7 @@
   <SolidColorBrush x:Key="StatusPartialBorderBrush" Color="#E2A634" />
   <SolidColorBrush x:Key="StatusPartialFgBrush" Color="#FAD075" />
 
+  <SolidColorBrush x:Key="NoticeDotBrush" Color="#FF6B5E" />
   <SolidColorBrush x:Key="StatusBrokenBgBrush" Color="#3A171D" />
   <SolidColorBrush x:Key="StatusBrokenBorderBrush" Color="#EA626D" />
   <SolidColorBrush x:Key="StatusBrokenFgBrush" Color="#FDA7AE" />

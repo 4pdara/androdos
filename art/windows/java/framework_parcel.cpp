@@ -9,7 +9,8 @@
 // policy, the work-source uid and the 'SYST' header. Binders are flattened as
 // flat_binder_object records plus a stability word, indexing a per-Parcel
 // table of global references, so a Parcel read back in this process returns
-// the same objects. File descriptors are not carried yet: writing one throws.
+// the same objects. A file descriptor is such a record too, over a number of
+// the Parcel's own in libjavacore's tables (owned_files.cpp), closed with it.
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
@@ -20,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <type_traits>
 #include <vector>
 
 int32_t AndroDosBinderStrictModePolicy();
@@ -33,9 +35,10 @@ namespace {
 constexpr uint32_t kParcel=0x50524345;  // 'PRCE'
 // status_t values (utils/Errors.h).
 constexpr int32_t OK=0,NO_MEMORY=-12,INVALID_OPERATION=-38,BAD_VALUE=-22,BAD_INDEX=-75,NAME_NOT_FOUND=-2,
-    PERMISSION_DENIED=-1,NOT_ENOUGH_DATA=-61,NO_INIT=-19,ALREADY_EXISTS=-17,DEAD_OBJECT=-32,
+    PERMISSION_DENIED=-1,NOT_ENOUGH_DATA=-61,kBadDescriptor=-9,NO_INIT=-19,ALREADY_EXISTS=-17,DEAD_OBJECT=-32,
     BAD_TYPE=INT32_MIN+1,FAILED_TRANSACTION=INT32_MIN+2,FDS_NOT_ALLOWED=INT32_MIN+7,UNEXPECTED_NULL=INT32_MIN+8;
 constexpr uint32_t kBinderType=0x73622a85;  // BINDER_TYPE_BINDER, B_PACK_CHARS('s','b','*',0x85)
+constexpr uint32_t kFileType=0x66642a85;    // BINDER_TYPE_FD, B_PACK_CHARS('f','d','*',0x85)
 constexpr size_t kFlatBinderSize=24;        // flat_binder_object
 constexpr int32_t kSystemStability=0x0c;    // Stability::Level::SYSTEM
 constexpr int32_t kHeader=('S'<<24)|('Y'<<16)|('S'<<8)|'T';
@@ -44,12 +47,31 @@ constexpr int32_t kBlobInplace=0;
 std::atomic<int64_t> live_parcels{0},live_bytes{0};
 JavaVM* vm=nullptr;
 
+// libjavacore's tables of descriptors (owned_files.cpp).
+struct Descriptors {
+    jint (*dup)(jint)=nullptr;bool (*close)(jint)=nullptr;
+    uint64_t (*send)(jint,int*)=nullptr;void (*close_sent)(uint64_t)=nullptr;jint (*receive)(uint64_t,int)=nullptr;
+    bool ready() const {return dup && close && send && close_sent && receive;}
+};
+const Descriptors& descriptors() {
+    static const Descriptors table=[] {
+        Descriptors d;HMODULE javacore=GetModuleHandleW(L"libjavacore.so");if(!javacore)return d;
+        const auto find=[&](auto& to,const char* name){to=reinterpret_cast<std::remove_reference_t<decltype(to)>>(reinterpret_cast<void*>(GetProcAddress(javacore,name)));};
+        find(d.dup,"AndroDosGuestDupDescriptor");find(d.close,"AndroDosGuestCloseFile");find(d.send,"AndroDosGuestSendDescriptor");
+        find(d.close_sent,"AndroDosGuestCloseSent");find(d.receive,"AndroDosGuestReceiveDescriptor");
+        return d;
+    }();
+    return table;
+}
+
 size_t pad(size_t size){return (size+3)&~size_t{3};}
 struct Parcel {
     uint32_t magic=kParcel;
     std::vector<uint8_t> data;size_t size=0,position=0;
     std::vector<size_t> objects;     // offsets of non-null binder records
     std::vector<jobject> binders;    // global references, indexed by the record
+    std::vector<size_t> file_records;  // offsets of file descriptor records
+    std::vector<jint> files;         // their numbers, this Parcel's own, indexed by the record
     bool allow_fds=true;bool header=false;size_t work_source_position=0;
     ~Parcel(){release_binders();live_bytes.fetch_sub(static_cast<int64_t>(data.capacity()));}
     void release_binders() {
@@ -57,6 +79,8 @@ struct Parcel {
         if(!binders.empty() && vm && vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)==JNI_OK && env)
             for(auto ref:binders)if(ref)env->DeleteGlobalRef(ref);
         binders.clear();objects.clear();
+        for(const jint file:files)if(file>=0)descriptors().close(file);
+        files.clear();file_records.clear();
     }
     int32_t reserve(size_t capacity) {
         if(capacity>static_cast<size_t>(INT32_MAX))return BAD_VALUE;
@@ -97,7 +121,8 @@ struct Parcel {
         if(new_size>size)std::memset(data.data()+size,0,new_size-size);
         size=new_size;position=std::min(position,size);
         // Records past the end are gone (their references stay owned until reset).
-        objects.erase(std::remove_if(objects.begin(),objects.end(),[&](size_t at){return at+kFlatBinderSize>size;}),objects.end());
+        for(auto* records:{&objects,&file_records})
+            records->erase(std::remove_if(records->begin(),records->end(),[&](size_t at){return at+kFlatBinderSize>size;}),records->end());
         return OK;
     }
     void reset() {
@@ -330,17 +355,51 @@ jboolean has_binders_in_range(JNIEnv* env,jclass,jlong value,jint offset,jint le
     for(auto at:p->objects)if(at+kFlatBinderSize>static_cast<size_t>(offset) && at<static_cast<size_t>(offset)+length)return JNI_TRUE;
     return JNI_FALSE;
 }
-jboolean has_fds(jlong){return JNI_FALSE;}
+// File descriptors: a record as a binder's, whose handle indexes the Parcel's own numbers; no stability word.
+bool has_record(const std::vector<size_t>& records,size_t from,size_t length) {
+    return std::any_of(records.begin(),records.end(),[&](size_t at){return at+kFlatBinderSize>from && at<from+length;});
+}
+jboolean has_fds(jlong value){auto* p=parcel(value);return p && !p->file_records.empty()?JNI_TRUE:JNI_FALSE;}
 jboolean has_fds_in_range(JNIEnv* env,jclass,jlong value,jint offset,jint length) {
     auto* p=parcel_or_throw(env,value);if(!p)return JNI_FALSE;
-    if(!range_ok(*p,offset,length))signal_error(env,BAD_VALUE);
-    return JNI_FALSE;
+    if(!range_ok(*p,offset,length)){signal_error(env,BAD_VALUE);return JNI_FALSE;}
+    return has_record(p->file_records,static_cast<size_t>(offset),static_cast<size_t>(length))?JNI_TRUE:JNI_FALSE;
 }
-void write_fd(JNIEnv* env,jclass,jlong value,jobject) {
-    if(!parcel_or_throw(env,value))return;
-    throw_new(env,"java/lang/UnsupportedOperationException","AndroDos Parcels do not carry file descriptors yet");
+// Takes `file`, a number of the Parcel's own from here on.
+int32_t write_file(Parcel& p,jint file) {
+    const size_t at=p.position;int32_t status=OK;
+    try{p.files.reserve(p.files.size()+1);p.file_records.reserve(p.file_records.size()+1);}catch(const std::bad_alloc&){status=NO_MEMORY;}
+    auto* out=status==OK?p.write_inplace(kFlatBinderSize,&status):nullptr;
+    if(!out){descriptors().close(file);return status;}
+    p.files.push_back(file);p.file_records.push_back(at);
+    const uint64_t index=p.files.size();
+    std::memset(out,0,kFlatBinderSize);std::memcpy(out,&kFileType,4);std::memcpy(out+8,&index,8);return OK;
 }
-jobject read_fd(JNIEnv* env,jclass,jlong value){parcel_or_throw(env,value);return nullptr;}
+// The Parcel's number that the record at `at` names, or -1. Only a record this Parcel wrote (or copied) there is one.
+jint file_at(const Parcel& p,size_t at) {
+    uint32_t type=0;uint64_t index=0;
+    if(at+kFlatBinderSize>p.size || std::find(p.file_records.begin(),p.file_records.end(),at)==p.file_records.end())return -1;
+    std::memcpy(&type,p.data.data()+at,4);std::memcpy(&index,p.data.data()+at+8,8);
+    return type==kFileType && index && index<=p.files.size()?p.files[index-1]:-1;
+}
+void write_fd(JNIEnv* env,jclass,jlong value,jobject object) {
+    auto* p=parcel_or_throw(env,value);if(!p)return;
+    if(!object){throw_new(env,"java/lang/NullPointerException","FileDescriptor");return;}
+    if(!p->allow_fds){signal_error(env,FDS_NOT_ALLOWED);return;}
+    auto type=env->GetObjectClass(object);auto number=env->GetFieldID(type,"descriptor","I");env->DeleteLocalRef(type);if(!number)return;
+    const jint copy=descriptors().ready()?descriptors().dup(env->GetIntField(object,number)):-1;
+    signal_error(env,copy<0?kBadDescriptor:write_file(*p,copy));
+}
+jobject read_fd(JNIEnv* env,jclass,jlong value) {
+    auto* p=parcel_or_throw(env,value);if(!p)return nullptr;
+    const jint file=file_at(*p,p->position);if(file<0)return nullptr;
+    p->position+=kFlatBinderSize;
+    auto type=env->FindClass("java/io/FileDescriptor");if(!type)return nullptr;
+    auto constructor=env->GetMethodID(type,"<init>","()V");auto number=env->GetFieldID(type,"descriptor","I");
+    auto result=constructor && number?env->NewObject(type,constructor):nullptr;env->DeleteLocalRef(type);if(!result)return nullptr;
+    const jint copy=descriptors().dup(file);if(copy<0){env->DeleteLocalRef(result);return nullptr;}
+    env->SetIntField(result,number,copy);return result;
+}
 
 // Interface tokens and work source.
 void write_interface_token(JNIEnv* env,jclass,jlong value,jstring name) {
@@ -377,7 +436,7 @@ jboolean replace_work_source(jlong value,jint uid) {
 
 // Marshalling: only plain data leaves the Parcel as bytes.
 bool plain(JNIEnv* env,const Parcel& p) {
-    if(p.objects.empty())return true;
+    if(p.objects.empty() && p.file_records.empty())return true;
     throw_new(env,"java/lang/RuntimeException","Tried to marshall a Parcel that contains objects (binders or FDs).");
     return false;
 }
@@ -444,6 +503,12 @@ void append_from(JNIEnv* env,jclass,jlong value,jlong other_value,jint offset,ji
         if(index==0 || index>other->binders.size())continue;
         records.emplace_back(at-offset,other->binders[index-1]);
     }
+    std::vector<std::pair<size_t,jint>> files;
+    for(auto at:other->file_records) {
+        if(at<static_cast<size_t>(offset) || at+kFlatBinderSize>static_cast<size_t>(offset)+length)continue;
+        if(const jint file=file_at(*other,at);file>=0)files.emplace_back(at-offset,file);
+    }
+    if(!files.empty() && !p->allow_fds){signal_error(env,FDS_NOT_ALLOWED);return;}
     const size_t base=p->position;
     if(auto status=p->reserve(base+bytes.size());status!=OK){signal_error(env,status);return;}
     for(auto& record:records) {
@@ -451,9 +516,15 @@ void append_from(JNIEnv* env,jclass,jlong value,jlong other_value,jint offset,ji
         p->binders.push_back(ref);const uint64_t index=p->binders.size();
         std::memcpy(bytes.data()+record.first+8,&index,8);
     }
+    for(auto& file:files) {
+        file.second=descriptors().dup(file.second);if(file.second<0){signal_error(env,kBadDescriptor);return;}
+        p->files.push_back(file.second);const uint64_t index=p->files.size();
+        std::memcpy(bytes.data()+file.first+8,&index,8);
+    }
     if(!bytes.empty())std::memcpy(p->data.data()+base,bytes.data(),bytes.size());
     p->position=base+bytes.size();p->size=std::max(p->size,p->position);
     for(auto& record:records)p->objects.push_back(base+record.first);
+    for(auto& file:files)p->file_records.push_back(base+file.first);
 }
 void signal_exception(JNIEnv* env,jclass,jint error){signal_error(env,error);}
 
@@ -534,7 +605,7 @@ extern "C" __declspec(dllexport) int AndroDosParcelSetDataPosition(jlong value,s
     p->position=position;return 1;
 }
 
-// com.androdos.host.HostRemote's natives: a Parcel's data and binders apart,
+// com.androdos.host.HostRemote's natives: a Parcel's data, binders and descriptors apart,
 // for a transaction with another process (art/framework/SYSTEM-APPS.md
 // "Processes of their own"), and the identity of a call from one.
 namespace {
@@ -550,11 +621,12 @@ uint64_t record_index(const Parcel& p,size_t at) {
     std::memcpy(&type,p.data.data()+at,4);std::memcpy(&index,p.data.data()+at+8,8);
     return type==kBinderType && index<=p.binders.size()?index:0;
 }
-// static native int[] binders(Parcel p): the offsets of its binders, in order.
+// static native int[] binders(Parcel p): the offsets of its binders and file descriptors, in order.
 jintArray remote_binders(JNIEnv* env,jclass,jobject java) {
     auto* p=native_parcel(env,java);if(!p)return nullptr;
     std::vector<jint> offsets;
     for(auto at:p->objects)if(record_index(*p,at))offsets.push_back(static_cast<jint>(at));
+    for(auto at:p->file_records)if(file_at(*p,at)>=0)offsets.push_back(static_cast<jint>(at));
     std::sort(offsets.begin(),offsets.end());offsets.erase(std::unique(offsets.begin(),offsets.end()),offsets.end());
     auto result=env->NewIntArray(static_cast<jsize>(offsets.size()));
     if(result && !offsets.empty())env->SetIntArrayRegion(result,0,static_cast<jsize>(offsets.size()),offsets.data());
@@ -566,8 +638,20 @@ jobject remote_binder(JNIEnv* env,jclass,jobject java,jint offset) {
     const uint64_t index=offset>=0?record_index(*p,static_cast<size_t>(offset)):0;
     return index?env->NewLocalRef(p->binders[index-1]):nullptr;
 }
+// static native long share(Parcel p, int offset): the Windows handles of a file
+// descriptor for the process this goes to (AndroDosGuestSendDescriptor); 0 for
+// one that cannot go. What it may do there is written into its record, which goes with the data.
+jlong remote_share(JNIEnv* env,jclass,jobject java,jint offset) {
+    auto* p=native_parcel(env,java);if(!p)return 0;
+    const jint file=offset>=0?file_at(*p,static_cast<size_t>(offset)):-1;if(file<0)return 0;
+    int kind=0;const uint64_t handles=descriptors().send(file,&kind);if(!handles)return 0;
+    const int64_t written=kind;std::memcpy(p->data.data()+static_cast<size_t>(offset)+16,&written,8);
+    return static_cast<jlong>(handles);
+}
+// static native void unshare(long handles): of a message that was not sent, or not read.
+void remote_unshare(JNIEnv*,jclass,jlong handles){if(handles && descriptors().ready())descriptors().close_sent(static_cast<uint64_t>(handles));}
 // static native int data(Parcel p, byte[] out, int at): its size; copied when
-// out is given. A binder's record holds nothing of this process.
+// out is given. A record holds nothing of this process.
 jint remote_data(JNIEnv* env,jclass,jobject java,jbyteArray out,jint at) {
     auto* p=native_parcel(env,java);if(!p)return -1;
     const auto size=static_cast<jint>(p->size);
@@ -576,12 +660,14 @@ jint remote_data(JNIEnv* env,jclass,jobject java,jbyteArray out,jint at) {
     std::vector<uint8_t> bytes(p->data.begin(),p->data.begin()+size);
     const uint64_t none=0;
     for(auto offset:p->objects)if(record_index(*p,offset))std::memcpy(bytes.data()+offset+8,&none,8);
+    for(auto offset:p->file_records)if(file_at(*p,offset)>=0)std::memcpy(bytes.data()+offset+8,&none,8);
     if(size)env->SetByteArrayRegion(out,at,size,reinterpret_cast<const jbyte*>(bytes.data()));
     return size;
 }
 // static native boolean fill(Parcel p, byte[] in, int at, int length, int[] offsets, Object[] binders):
-// what another process sent. Its data alone never makes a binder: only the
-// offsets of the message do, with the objects HostRemote resolved.
+// what another process sent. Its data alone never makes a binder or a descriptor: only the
+// offsets of the message do, with the objects HostRemote resolved. A descriptor's is a Long,
+// the handles the engine put into this process: taken here, and its place in the array is null then.
 jboolean remote_fill(JNIEnv* env,jclass,jobject java,jbyteArray in,jint at,jint length,jintArray offsets,jobjectArray binders) {
     auto* p=native_parcel(env,java);if(!p || !in || !array_range(env,in,at,length))return JNI_FALSE;
     std::vector<uint8_t> bytes(static_cast<size_t>(length));
@@ -594,9 +680,20 @@ jboolean remote_fill(JNIEnv* env,jclass,jobject java,jbyteArray in,jint at,jint 
     for(jsize i=0;i<count;++i) {
         const jint given=places[static_cast<size_t>(i)];const auto place=static_cast<size_t>(given);uint32_t type=0;
         if(given<0 || place%4 || place<end || place+kFlatBinderSize>p->size)return JNI_FALSE;
-        std::memcpy(&type,p->data.data()+place,4);if(type!=kBinderType)return JNI_FALSE;
+        std::memcpy(&type,p->data.data()+place,4);if(type!=kBinderType && type!=kFileType)return JNI_FALSE;
         end=place+kFlatBinderSize;
         auto local=env->GetObjectArrayElement(binders,i);uint64_t index=0;
+        auto number=env->FindClass("java/lang/Long");if(!number)return JNI_FALSE;
+        const bool handles=local && env->IsInstanceOf(local,number);
+        if(local && handles!=(type==kFileType))return JNI_FALSE;
+        if(handles) {
+            const jlong sent=env->CallLongMethod(local,env->GetMethodID(number,"longValue","()J"));env->DeleteLocalRef(local);local=nullptr;
+            env->SetObjectArrayElement(binders,i,nullptr);
+            int64_t kind=0;std::memcpy(&kind,p->data.data()+place+16,8);
+            const jint file=descriptors().ready()?descriptors().receive(static_cast<uint64_t>(sent),static_cast<int>(kind)):-1;
+            if(file>=0){p->files.push_back(file);p->file_records.push_back(place);index=p->files.size();}
+        }
+        env->DeleteLocalRef(number);
         if(local) {  // null: the object died on the way
             auto ref=env->NewGlobalRef(local);env->DeleteLocalRef(local);if(!ref)return JNI_FALSE;
             p->binders.push_back(ref);index=p->binders.size();p->objects.push_back(place);
@@ -615,6 +712,8 @@ jstring remote_channel(JNIEnv* env,jclass) {
 JNINativeMethod remote_methods[]={
     MAKE_JNI_NATIVE_METHOD("binders","(Landroid/os/Parcel;)[I",remote_binders),
     MAKE_JNI_NATIVE_METHOD("binder","(Landroid/os/Parcel;I)Landroid/os/IBinder;",remote_binder),
+    MAKE_JNI_NATIVE_METHOD("share","(Landroid/os/Parcel;I)J",remote_share),
+    MAKE_JNI_NATIVE_METHOD("unshare","(J)V",remote_unshare),
     MAKE_JNI_NATIVE_METHOD("data","(Landroid/os/Parcel;[BI)I",remote_data),
     MAKE_JNI_NATIVE_METHOD("fill","(Landroid/os/Parcel;[BII[I[Ljava/lang/Object;)Z",remote_fill),
     MAKE_JNI_NATIVE_METHOD("enter","(II)V",remote_enter),

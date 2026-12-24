@@ -418,7 +418,7 @@
                        Style="{StaticResource SubtitleTextStyle}"
                        Margin="0,0,0,10" />
 
-            <!-- Only for a file that a site in the store gave -->
+            <!-- For a file that a site in the store gave, and a warning for any file -->
             <StackPanel x:Name="OriginPanel" Visibility="Collapsed" Margin="0,0,0,10">
               <TextBlock x:Name="OriginFromText" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13.5" />
               <TextBlock x:Name="OriginText" TextWrapping="Wrap" FontSize="13.5" Margin="0,4,0,0" />

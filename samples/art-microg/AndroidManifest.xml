@@ -4,8 +4,12 @@
      calls one of their services, and asks for attestation. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.microgfixture">
   <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <application android:label="AndroDos microG fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
     <meta-data android:name="com.google.android.gms.version" android:value="12451000" />
+    <!-- Google's map library asks for a key; microG's map uses none of Google's. -->
+    <meta-data android:name="com.google.android.geo.API_KEY" android:value="none" />
     <activity android:name="com.androdos.microgfixture.MicroGActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

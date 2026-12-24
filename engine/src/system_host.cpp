@@ -202,7 +202,8 @@ bool SystemHost::run(const std::wstring& name, SECURITY_ATTRIBUTES* security) {
             size_t apps;
             { std::lock_guard<std::mutex> turn(turn_); apps = hub_.apps(); }
             if (apps || joining_ || there) used = GetTickCount64();
-            else if (GetTickCount64() - used >= host_.idle_ms) stopping_ = true;
+            else if (host_.stop && WaitForSingleObject(host_.stop, 0) == WAIT_OBJECT_0) stopping_ = true;
+            else if (!host_.stays && GetTickCount64() - used >= host_.idle_ms) stopping_ = true;
         }
         DWORD ignored = 0;
         if (pending && !there) { CancelIoEx(pipe, &state); GetOverlappedResult(pipe, &state, &ignored, TRUE); break; }
@@ -283,6 +284,11 @@ void SystemHost::serve(HANDLE pipe) {
         std::string text;
         ok = read_line(pipe, text, 120000) && text.compare(0, 4, "pid ") == 0 && number(text.substr(4), 0xffffffffu, pid);
     }
+    if (ok) {
+        // The controller keeps its child until this connection ends, so the PID is that child's.
+        connection->child = OpenProcess(PROCESS_DUP_HANDLE, FALSE, static_cast<DWORD>(pid));
+        if (!connection->child) std::cerr << "ANDRODOS_HUB no files with pid=" << pid << " error=" << GetLastError() << std::endl;
+    }
     if (!refused.empty()) { send_line(pipe, refused); std::cerr << "ANDRODOS_HUB refused " << refused << std::endl; }
     if (ok) {
         {
@@ -311,6 +317,7 @@ void SystemHost::serve(HANDLE pipe) {
     if (connection->writer.joinable()) connection->writer.join();
     close_handle(connection->to_child);
     close_handle(connection->from_child);
+    close_handle(connection->child);
     if (!ok) --joining_;
     FlushFileBuffers(pipe);
     DisconnectNamedPipe(pipe);
@@ -332,6 +339,23 @@ bool SystemHost::open(HANDLE pipe, Connection& connection, uint32_t user, uint32
         std::to_string(reinterpret_cast<uintptr_t>(there_write)) + " " + std::to_string(user) + " " + std::to_string(uid));
 }
 
+// A handle of a child, which it made for the message it sent: ours from here on. Only
+// a file or the end of a pipe goes on: what a child may name else (a process, a
+// thread, a section, the pseudo handles) would be more than a file descriptor is.
+BinderHub::File SystemHost::take(HANDLE child, uint32_t handle) {
+    HANDLE mine = nullptr;
+    if (!child || !handle || handle > 0x7fffffffu ||
+        !DuplicateHandle(child, reinterpret_cast<HANDLE>(static_cast<uintptr_t>(handle)), GetCurrentProcess(), &mine, 0, FALSE,
+            DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE) || !mine)
+        return {};
+    BinderHub::File file(mine, [](void* value) { CloseHandle(value); });
+    const DWORD type = GetFileType(mine);
+    if (type == FILE_TYPE_PIPE) return file;
+    BY_HANDLE_FILE_INFORMATION information{};
+    if (type != FILE_TYPE_DISK || !GetFileInformationByHandle(mine, &information) || (information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return {};
+    return file;
+}
+
 void SystemHost::read(Connection& connection) {
     for (;;) {
         unsigned char size[4];
@@ -340,15 +364,20 @@ void SystemHost::read(Connection& connection) {
         if (length > BinderHub::Limits().message) { std::cerr << "ANDRODOS_HUB message too long process=" << connection.process << std::endl; return; }
         std::string message(length, '\0');
         if (!read_all(connection.from_child, message.data(), length)) return;
+        // Before the turn: a pipe with a call in it makes only this child wait.
+        std::vector<BinderHub::File> files;
+        const auto handles = BinderHub::handles(message);
+        if (handles.size() <= BinderHub::Limits().files)
+            for (const auto handle : handles) files.push_back(take(connection.child, handle));
         std::lock_guard<std::mutex> turn(turn_);
         { std::lock_guard<std::mutex> hold(connection.lock); if (connection.closed) return; }
-        deliver(hub_.receive(connection.process, message, GetTickCount64()));
+        deliver(hub_.receive(connection.process, message, GetTickCount64(), files));
     }
 }
 
 void SystemHost::write(Connection& connection) {
     for (;;) {
-        std::pair<uint32_t, std::string> next;
+        BinderHub::Out next;
         {
             std::unique_lock<std::mutex> hold(connection.lock);
             connection.wake.wait(hold, [&] { return connection.closed || !connection.queue.empty(); });
@@ -356,10 +385,16 @@ void SystemHost::write(Connection& connection) {
             next = std::move(connection.queue.front());
             connection.queue.pop_front();
         }
-        const auto length = static_cast<uint32_t>(next.second.size());
+        for (const auto& file : next.files) {
+            HANDLE there = nullptr;  // null: the descriptor is an invalid one there
+            if (!connection.child || !DuplicateHandle(GetCurrentProcess(), file.second.get(), connection.child, &there, 0, FALSE, DUPLICATE_SAME_ACCESS)) there = nullptr;
+            const auto value = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(there));
+            for (size_t i = 0; i < 4; ++i) next.bytes[file.first + i] = static_cast<char>(value >> (8 * i));
+        }
+        const auto length = static_cast<uint32_t>(next.bytes.size());
         const char size[4] = {static_cast<char>(length), static_cast<char>(length >> 8), static_cast<char>(length >> 16), static_cast<char>(length >> 24)};
-        const bool ok = write_all(connection.to_child, size, 4) && write_all(connection.to_child, next.second.data(), next.second.size());
-        hub_.sent(connection.process, next.first, next.second.size());
+        const bool ok = write_all(connection.to_child, size, 4) && write_all(connection.to_child, next.bytes.data(), next.bytes.size());
+        hub_.sent(connection.process, next.source, next.cost());
         if (!ok) return;  // the child ended: the reader sees it too
     }
 }
@@ -391,12 +426,14 @@ void SystemHost::deliver(BinderHub::Outs outs) {
         case BinderHub::Out::Kind::message: {
             const auto found = connections_.find(out.process);
             bool queued = false;
+            const uint32_t process = out.process, source = out.source;
+            const size_t cost = out.cost();
             if (found != connections_.end()) {
                 std::lock_guard<std::mutex> hold(found->second->lock);
-                if (!found->second->closed) { found->second->queue.emplace_back(out.source, std::move(out.bytes)); queued = true; }
+                if (!found->second->closed) { found->second->queue.push_back(std::move(out)); queued = true; }
                 found->second->wake.notify_all();
             }
-            if (!queued) hub_.sent(out.process, out.source, out.bytes.size());
+            if (!queued) hub_.sent(process, source, cost);
             break;
         }
         case BinderHub::Out::Kind::start:

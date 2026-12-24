@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, or several of the words; arm64 runs the ARM apps' job beside it (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps', browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -210,6 +210,7 @@ jobs:
             artifacts/windows-resource-apk/microg/*.apk
             artifacts/windows-resource-apk/microg/set
             artifacts/windows-resource-apk/microg/shared-system-apps.sha256
+            artifacts/windows-resource-apk/microg/shared-microg.xml
             artifacts/windows-resource-apk/split/report.json
             artifacts/windows-resource-apk/split/*.log
             artifacts/windows-resource-apk/split/set/*.apk
@@ -904,11 +905,11 @@ jobs:
       shard_count: 3
   app-reported:
     needs: [build, resource-apk, angle]
-    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && inputs.diagnose_only == ''
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_reported && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'reported') || contains(inputs.diagnose_only, 'browsers'))
     uses: ./.github/workflows/app-matrix-windows.yml
     with:
       build_run: ${{ inputs.diagnose_build }}
-      kind: reported
+      kind: ${{ contains(inputs.diagnose_only, 'browsers') && 'browsers' || 'reported' }}
       shards: '[0]'
       shard_count: 1
   windows:
@@ -1210,6 +1211,13 @@ jobs:
       - name: Record the engine's test tone in an app the user allowed (microphone gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/microphone-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microphone-results
+      # Filtered network gate (art/framework/FILTERED-NETWORK.md): the same
+      # fixture behind a filter of the script's own: a proxy on this PC that signs
+      # every site with a certificate it added to Windows. Changes Windows' settings
+      # and puts them back. Runs even if an earlier gate failed.
+      - name: Reach the internet through a filter's proxy and certificate in an app (filtered network gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'filtered'))
+        run: python scripts/filtered-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-filtered-results
       # Speech gate (art/framework/SPEECH-HOST.md): the same fixture; text to
       # speech with the runner's own voices (which there are is in the report),
       # the engine's test voices with a known sound, and no voice at all. Runs
@@ -1223,7 +1231,7 @@ jobs:
       # off; then once with Windows' own location service, whatever the runner
       # has. Runs even if an earlier gate failed.
       - name: Give the PC's location to a run-app app, as the user decided (location gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'location'))
         run: python scripts/location-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-location-results
       # Bluetooth gate (art/framework/BLUETOOTH-HOST.md): the Bluetooth fixture
       # with the engine's simulated device: found, connected, read, written,
@@ -1280,7 +1288,7 @@ jobs:
       # attestation service is refused. Runs even if an earlier gate failed.
       - name: Run an app without and with microG (microG gate, off by default, no attestation)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'microg'))
-        run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-microg-results
+        run: python scripts/microg-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle --output artifacts/windows-microg-results
       # System apps gate (art/framework/SYSTEM-APPS.md, M4 groundwork): a
       # privileged system app installed from a pinned folder, its permissions
       # decided by the original SystemConfig and DefaultPermissionGrantPolicy,
@@ -1355,6 +1363,7 @@ jobs:
             artifacts/windows-split-apk-results
             artifacts/windows-file-pick-results
             artifacts/windows-microphone-results
+            artifacts/windows-filtered-results
             artifacts/windows-speech-results
             artifacts/windows-apps-results
             artifacts/windows-camera-results

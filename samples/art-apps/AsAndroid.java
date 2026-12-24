@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.appsfixture;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.webkit.MimeTypeMap;
@@ -18,7 +19,7 @@ import java.util.TimeZone;
 
 /** What every process has on a device before the app's first line runs (scripts/apps-windows-tests.py). */
 final class AsAndroid {
-    static final String[] CHECKS = {"time_zone", "time_zones", "file_types", "http_agent", "uncaught",
+    static final String[] CHECKS = {"time_zone", "time_zones", "file_types", "http_agent", "class_loaders", "uncaught",
         "maps", "abi", "provider_order", "library_of_library"};
     /** 1 July 2026, 12:00 UTC: Israel's summer time. */
     private static final long SUMMER = 1782907200000L;
@@ -62,6 +63,17 @@ final class AsAndroid {
             case "http_agent": {
                 String agent = System.getProperty("http.agent");
                 return agent != null && agent.startsWith("Dalvik/") && agent.contains("Android") ? null : agent;
+            }
+            case "class_loaders": {  // microG gives a map its own classes by asking the runtime's loader, which knows none of an app's
+                ClassLoader runtime = ClassLoader.getSystemClassLoader();
+                try {
+                    return "the runtime's loader has the app's class of " + runtime.loadClass(AsAndroid.class.getName()).getClassLoader();
+                } catch (ClassNotFoundException e) {
+                    // as on a phone
+                }
+                return runtime.loadClass("android.app.Activity") != Activity.class ? "Activity of another loader"
+                        : Thread.currentThread().getContextClassLoader() != context.getClassLoader() ? "the thread's loader is " + Thread.currentThread().getContextClassLoader()
+                        : ".".equals(System.getProperty("java.class.path")) ? null : "java.class.path is " + System.getProperty("java.class.path");
             }
             case "uncaught": {  // crash reporters keep the handler before theirs, and end the process when there is none
                 Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();

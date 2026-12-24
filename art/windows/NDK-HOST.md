@@ -519,8 +519,8 @@ reported on standard error with its number and name):
 | 233 | epoll_ctl | implemented | ADD/MOD/DEL; regular files -EPERM; EPOLLET, EPOLLONESHOT, EPOLLRDHUP |
 | 234 | tgkill | implemented | as tkill |
 | 247 | waitid | implemented | -ECHILD |
-| 254 | inotify_add_watch | -ENOSYS (logged) |  |
-| 255 | inotify_rm_watch | -ENOSYS (logged) |  |
+| 254 | inotify_add_watch | implemented | ReadDirectoryChangesW: CREATE, DELETE, MODIFY, CLOSE_WRITE, MOVED_FROM/TO, DELETE_SELF, MOVE_SELF; no OPEN, ACCESS, CLOSE_NOWRITE, ATTRIB |
+| 255 | inotify_rm_watch | implemented | IGNORED |
 | 257 | openat | implemented | guest mounts; O_CREAT/EXCL/TRUNC/APPEND/DIRECTORY/CLOEXEC/PATH; /dev/null, /dev/zero, /dev/urandom, /dev/random |
 | 258 | mkdirat | implemented |  |
 | 259 | mknodat | implemented | FIFOs (a marker file joined to an in-process channel, "M3 round 4") and regular files; device nodes -EPERM (logged) |
@@ -551,7 +551,7 @@ reported on standard error with its number and name):
 | 291 | epoll_create1 | implemented | EPOLL_CLOEXEC |
 | 292 | dup3 | implemented |  |
 | 293 | pipe2 | implemented | an in-process channel (64 KiB, F_SETPIPE_SZ): readiness, O_NONBLOCK, atomic writes up to PIPE_BUF, EPIPE/SIGPIPE |
-| 294 | inotify_init1 | -ENOSYS (logged) |  |
+| 294 | inotify_init1 | implemented | `bionic_inotify.inc` |
 | 295 | preadv | implemented |  |
 | 296 | pwritev | implemented |  |
 | 297 | rt_tgsigqueueinfo | implemented | as tgkill |
@@ -713,7 +713,7 @@ decide. (Done with the native gaps: "Default C library" below.)
 
 - Sockets, readiness, record locks, signal delivery and ELF TLS: done for
   the original libc ("Native gaps" below), with what remains of each there.
-- System calls: `timerfd`, `signalfd`, `mremap`, POSIX timers, `inotify`,
+- System calls: `timerfd`, `signalfd`, `mremap`, POSIX timers,
   `utimensat`, `fork`/`exec`, `close_range` (xattrs,
   `statfs`, `flock` and `fallocate`: "NDK apps" below).
 - System properties (`/dev/__properties__`) are read-only and only the
@@ -1676,8 +1676,11 @@ of the app's reservation (`take_place`, app_native.cpp); `..._HINT` goes elsewhe
 not fit. RELRO sharing between processes has no effect, and a library is still opened by name, not by
 `library_fd` (logged). Fixture: `samples/native/reserved_address.h`, x86-64 and arm64. Not run on Windows yet.
 
-**Chrome itself needs more:** it runs pages and graphics in processes of their own (isolated services). Every
-component of an app runs in one process here (ACTIVITY-HOST.md), so it is not expected to show pages yet.
+**Seals.** `memfd_create` with `MFD_ALLOW_SEALING`, `F_ADD_SEALS` and `F_GET_SEALS` work, and `ASharedMemory`'s files have a sealed size,
+as on newer Android (Chromium's shared memory reads them; without them it ended itself, report #35). Not as on Linux: `F_SEAL_WRITE` does not
+refuse while a writable mapping is there. Check `ndk_seals` (`samples/native/seals.h`), which passes on Linux. Not run on Windows yet.
+
+Chrome's processes: [BROWSERS.md](../framework/BROWSERS.md).
 
 ## As on a device: beta 11 (23 December 2026)
 

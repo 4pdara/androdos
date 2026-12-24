@@ -51,6 +51,9 @@ void register_code(uintptr_t start,uintptr_t end);
 // it cannot be made safe to run). Both get writable pages and run under one lock.
 struct CodeHooks {void (*release)(void* library,uintptr_t from,uintptr_t to);bool (*claim)(void* library,uintptr_t from,uintptr_t to);};
 void set_code_hooks(const CodeHooks& hooks);
+// Called at the end of each thread the app's native code made, on that thread, after bionic ran its
+// destructors: what is still attached to Java is detached then.
+void set_thread_end(void (*end)());
 void register_code_image(uintptr_t start,uintptr_t end,void* library);
 // The whole image of a loaded library, a reservation of the loader's: mmap with MAP_FIXED may
 // replace its pages, as a library packed with UPX does with its own.

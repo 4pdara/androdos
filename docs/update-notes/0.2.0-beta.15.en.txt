@@ -1,0 +1,11 @@
+• You can add a Google account through microG, several too, and choose which one each app gets. microG is off until you turn it on in the settings
+• Apps can show notifications while they are closed, if you turned that on
+• A red dot marks an app with a notification that waits for you: in the taskbar, beside the clock and in AndroDos
+• A sign-in that opens in your Windows browser returns to the app
+• Apps that ask for a fingerprint or a face use Windows Hello
+• Each app needs less memory, and less work every time it opens
+• A store app that runs in AndroDos can ask to install apps, and you approve on AndroDos's own screen
+• A file that is only a part of an app is explained, and you are warned when the key of a known app has changed
+• You can give an app a picture from a file instead of the camera, and set up smart home devices through the list of Wi-Fi networks
+• Apps trust the certificates and the proxy of Windows, for filtered internet
+• Problems you reported were handled: letters shown as boxes, digits mixed up while typing, pictures over web pages, and Waze closing

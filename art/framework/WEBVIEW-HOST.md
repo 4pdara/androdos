@@ -164,7 +164,7 @@ runner images have it). We never ship the runtime.
   | `postWebMessage`, `WebMessagePort` | `PostWebMessageAsJson/String`, `WebMessageReceived` | ports are emulated |
   | `shouldOverrideUrlLoading`, `onPageStarted/Finished` | `NavigationStarting` (cancel), `ContentLoading`, `NavigationCompleted`, `DOMContentLoaded` | redirect and same-document distinctions to map |
   | `shouldInterceptRequest` (`file:///android_asset`, `content://`) | `WebResourceRequested` with deferral; custom schemes through `CoreWebView2CustomSchemeRegistration` | `file://` interception to be verified in milestone 1 |
-  | `onReceivedError`, `onReceivedHttpError`, `onReceivedSslError`, `onReceivedHttpAuthRequest`, `onReceivedClientCertRequest` | `WebErrorStatus`, `WebResourceResponseReceived`, `ServerCertificateErrorDetected`, `BasicAuthenticationRequested`, `ClientCertificateRequested` | |
+  | `onReceivedError`, `onReceivedHttpError`, `onReceivedSslError`, `onReceivedHttpAuthRequest`, `onReceivedClientCertRequest` | `WebErrorStatus`, `WebResourceResponseReceived`, `ServerCertificateErrorDetected`, `BasicAuthenticationRequested`, `ClientCertificateRequested` | the app answers for a bad certificate as on Android; without its answer the load stops |
   | `onJsAlert/Confirm/Prompt`, `onPermissionRequest`, `onCreateWindow`, `onConsoleMessage` | `ScriptDialogOpening`, `PermissionRequested`, `NewWindowRequested`, DevTools protocol events | `onShowFileChooser`, `onProgressChanged`: no direct event found |
   | `CookieManager` | `ICoreWebView2CookieManager` (per profile) | `setCookie(url, String)` needs header parsing |
   | `WebSettings` | `ICoreWebView2Settings*` (script, user agent, zoom, dialogs, status bar, password autosave, SmartScreen) | DOM storage, mixed content, cache mode, `allowFileAccess` have no direct switch |
@@ -540,7 +540,9 @@ How it works:
   URLs, `reload`, `stopLoading`, `goBack`, `goForward`. When the app's client
   overrides `shouldOverrideUrlLoading`, a navigation the page starts (and a
   redirect) is stopped in WebView2's `NavigationStarting`, the app decides
-  on its thread, and the provider starts it again if the app lets it go; the
+  on its thread, and the provider starts it again if the app lets it go, but
+  only once WebView2 has reported the stopped one's end: asked for before that,
+  the load was lost and the page stayed empty (a page that redirects). The
   app's own loads and history navigations are never asked, as on Android.
 - **Callbacks:** `onPageStarted` (content loading), `onPageFinished`,
   `onReceivedError` (WebView2's error status mapped to `ERROR_*` codes and
@@ -881,10 +883,11 @@ renders the pages.
 Honest limits of the provider as gated; none is hidden by a check.
 
 - **Drawing order.** The page is a Win32 child window over the activity's
-  window: Android views drawn over a WebView (a floating button, a snackbar)
-  and a dialog's dim layer are under the page, not over it; dialogs and
-  popups are over it, but one that never takes the focus only once something
-  else redraws the activity. View transforms
+  window. What the app draws over it is seen through holes in that window
+  ("Views over the page"), so a see-through view (a dialog's dim layer, a
+  gradient, a shadow) is either all there without the page, or not there.
+  Dialogs and popups are over the page, but one that never takes the focus
+  only once something else redraws the activity. View transforms
   (`setTranslationX`, scale, rotation), `setAlpha` and clipping by a
   scrolling parent are not applied to the page; the child follows the view's
   position, size and visibility only.
@@ -952,6 +955,29 @@ Honest limits of the provider as gated; none is hidden by a check.
   in each run (`signatures=unavailable`).
 - **Windows client editions, ARM64 and a hardware GPU** are not proven
   (runners: Windows Server 2022 and 2025 x64, WARP).
+
+## Views over the page
+
+Written 24 December 2026 for two faults the owner saw: Wikipedia's lead picture and search bar were missing, and the show
+notes of AntennaPod covered the player. **Not run on Windows yet.**
+
+- **Holes for the app's views** (`Overlays.java`). On a phone the page is a view like others, and the app draws over it:
+  Wikipedia's lead picture lies over the page's empty top. The page's window gets a hole (`SetWindowRgn`) where a view that is
+  drawn after the `WebView` shows something: a picture, a text, a background. A view that draws by its own code (Compose, an
+  app's own class) is drawn small into memory after the frame, at most five times a second, and gives a hole where it left
+  something. A see-through thing over most of the page makes no hole: the page would vanish behind a dim layer. At most 60
+  rectangles.
+- **The page's scrolling is the view's.** The page says where it is (`scroll,...` of the page script, `EVENT_SCROLL`), the
+  `WebView` scrolls to it, so `onScrollChanged`, `getScrollY` and `canScrollVertically` are true, and a picture over the page moves
+  with it. `scrollTo` of the app moves the page.
+- **Thin scroll bars** over the page (`ICoreWebView2EnvironmentOptions8`, fluent overlay) in place of Windows' wide ones,
+  which also took width from the page and gave it a horizontal bar. An older Edge runtime keeps the old ones.
+- **A page that moved while the browser was starting** (AntennaPod): WebView2 needs a second or more. The view's place at
+  the start was kept and what followed was lost, so the page appeared where the view had been, over the player.
+  The request that waits now takes every later place, and a page closed meanwhile is not made at all.
+
+Check: the start of `WebViewActivity` (it slides while the browser starts) and `transparentPage` (`over_*`, `app_scroll`,
+`page_scroll`) with `scripts/webview-windows-tests.py`.
 
 ## A page with a transparent background
 

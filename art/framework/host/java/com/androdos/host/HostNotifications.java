@@ -63,6 +63,8 @@ final class HostNotifications {
         int stays;
         /** Not in Windows: the user closed it while it goes on, or its group's children are shown. */
         boolean hidden;
+        /** The app's icons get the dot for it (BACKGROUND-HOST.md, "The dot"). */
+        boolean dot;
         boolean changed;
         long sentAt;
         boolean sent;
@@ -155,10 +157,11 @@ final class HostNotifications {
     /**
      * {@code importance}, {@code tone}, {@code attributes}: the channel's;
      * {@code opens}: its full screen intent may be used; {@code service}: of a
-     * service in the foreground.
+     * service in the foreground; {@code badge}: its channel may show a dot
+     * on the app's icon.
      */
     static void post(String pkg, String opPkg, String tag, int id, Notification given, int importance, Uri tone,
-            AudioAttributes attributes, boolean opens, boolean service) {
+            AudioAttributes attributes, boolean opens, boolean service, boolean badge) {
         if (!enabled()) {
             HostLog.record("notification.blocked");
             return;
@@ -205,6 +208,8 @@ final class HostNotifications {
             p.text = shortened(text(extras));
             p.labels = labels;
             p.buttons = buttons;
+            // As Android's launcher: not one without words. Nor one that only says that something goes on, for nobody has to deal with it.
+            p.dot = badge && !ongoing && !(p.title + p.text).trim().isEmpty();
             // One that goes on shows a popup when it comes, if it is urgent; what follows is quiet.
             boolean alerts = importance >= NotificationManager.IMPORTANCE_DEFAULT && !n.suppressAlertingDueToGrouping()
                     && (n.flags & Notification.FLAG_SILENT) == 0 && !Notification.GROUP_KEY_SILENT.equals(n.getGroup())
@@ -440,6 +445,7 @@ final class HostNotifications {
             int key = 0;
             boolean popup = false;
             boolean sound = false;
+            boolean dot = false;
             boolean insists = false;
             int stays = 0;
             Uri tone = null;
@@ -482,6 +488,7 @@ final class HostNotifications {
                     key = next.key;
                     popup = next.popup;
                     sound = next.sound;
+                    dot = next.dot;
                     title = next.title;
                     text = next.text;
                     labels = next.labels;
@@ -504,7 +511,7 @@ final class HostNotifications {
             byte[][] parts = new byte[labels.size() + 3][];
             parts[1] = HostChannel.bytes(title);
             parts[2] = HostChannel.bytes(text);
-            StringBuilder head = new StringBuilder("show " + key + " " + (!popup ? 0 : stays != 0 ? stays : 1) + (sound && !own ? " 1" : " 0"));
+            StringBuilder head = new StringBuilder("show " + key + " " + (!popup ? 0 : stays != 0 ? stays : 1) + " " + ((sound && !own ? 1 : 0) + (dot ? 2 : 0)));
             for (int i = 1; i < parts.length; i++) {
                 if (i > 2) {
                     parts[i] = HostChannel.bytes(labels.get(i - 3));

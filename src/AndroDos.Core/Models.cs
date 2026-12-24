@@ -9,8 +9,17 @@ namespace AndroDos.Core;
 public enum EngineKind { AndroDos = 2 }
 /// <param name="EngineBundle">Folder of the AndroDos engine bundle (see <see cref="AndroDos.Core.EngineBundle"/>).</param>
 /// <param name="MicroG">The user turned microG on (<see cref="Core.MicroG"/>); off by default.</param>
+/// <param name="MicroGAccount">The user agreed that microG registers this computer with Google, for a Google account and
+/// for push; off by default, and nothing without <paramref name="MicroG"/>.</param>
+/// <param name="MicroGPush">The user wants notifications of closed apps too (<see cref="PushBackground"/>); off by default,
+/// and nothing without <paramref name="MicroGAccount"/>.</param>
 /// <param name="Google">The user turned Google's own packages on (<see cref="GooglePackages"/>); off by default, and never with microG.</param>
-public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false);
+public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false, bool MicroGAccount = false,
+    bool MicroGPush = false)
+{
+    /// <summary>All three: microG, the account, and messages for closed apps.</summary>
+    public bool WakesApps => MicroG && MicroGAccount && MicroGPush;
+}
 /// <summary>A folder of system apps for the engine (run-app <c>--system-apps</c>, art/framework/SYSTEM-APPS.md), with
 /// the SHA-256 of its manifest. The engine checks every file against it at each run.</summary>
 public sealed record SystemAppsFolder(string Folder, string ManifestSha256);
@@ -133,6 +142,8 @@ public sealed class AppPaths
     public string WindowPlacement(ManagedApp app) => Path.Combine(Data(app), "window-placement.txt");
     /// <summary>The user's decisions about the microphone, location, camera and Bluetooth (<see cref="Core.DeviceAccess"/>).</summary>
     public string DeviceAccess(ManagedApp app) => Path.Combine(Data(app), "device-access.txt");
+    /// <summary>A picture of the user's in the webcam's place (<see cref="Core.CameraPicture"/>).</summary>
+    public string CameraPicture(ManagedApp app) => Path.Combine(Data(app), "camera-picture.bin");
     /// <summary>The user's decision about the app's notifications (<see cref="AppNotifications"/>).</summary>
     public string Notifications(ManagedApp app) => Path.Combine(Data(app), "notifications.txt");
     /// <summary>What the X of the app's window does (<see cref="AppBackground"/>).</summary>
@@ -165,8 +176,8 @@ public static class VerificationFacts
     public static void CheckUpdate(ApkIdentity previous, ApkIdentity next)
     {
         if (previous.Package != next.Package || previous.Signers != next.Signers)
-            throw new InvalidDataException("The update is signed by a different key. Key rotation is not supported yet.");
+            throw InstallRefusals.Create(InstallRefusal.SignerChanged, "The update is signed by a different key. Key rotation is not supported yet.");
         if (next.VersionCode < previous.VersionCode)
-            throw new InvalidDataException("Downgrading an installed application is blocked.");
+            throw InstallRefusals.Create(InstallRefusal.OlderVersion, "Downgrading an installed application is blocked.");
     }
 }

@@ -511,6 +511,18 @@ SYSV int app_setspecific(unsigned key,const void* value) {
 
 // ---------------------------------------------------------- process/time ----
 SYSV int* app_errno_location(){return &app_errno;}
+// A thread of the app's own that ends without DetachCurrentThread. On a device ART keeps itself in
+// a slot of bionic's TLS there, so its check at a thread's end (Thread::ThreadExitCallback) never
+// runs: the thread goes, its ART record stays. Here ART uses a thread key and would end the
+// process (Waze, report #40). Such a thread is detached; an exception nobody saw goes with it.
+void leave_java() {
+    JavaVM* vm=nullptr;jsize count=0;void* env=nullptr;
+    if(JNI_GetCreatedJavaVMs(&vm,1,&count)!=JNI_OK || !count || vm->GetEnv(&env,JNI_VERSION_1_6)!=JNI_OK)return;
+    static std::atomic<int> times{0};
+    if(times.fetch_add(1)<4)adr_bionic::log_line("ANDRODOS_APP_NATIVE a thread ended without DetachCurrentThread: detached");
+    static_cast<JNIEnv*>(env)->ExceptionClear();
+    vm->DetachCurrentThread();
+}
 SYSV void app_abort(){std::fputs("ANDRODOS_APP_NATIVE abort\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
 SYSV void app_stack_chk_fail(){std::fputs("ANDRODOS_APP_NATIVE stack corruption detected\n",stderr);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);}
 // _FORTIFY_SOURCE entry points (bionic's __*_chk): the compiler passes the
@@ -1118,6 +1130,7 @@ bool decide_libc_mode() {
         std::string error;
         if(!adr_bionic::initialize(error)){adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=runtime-failed %s",error.c_str());return fail_load(error);}
         adr_bionic::set_code_hooks({&release_code,&claim_code});
+        adr_bionic::set_thread_end(&leave_java);
         libc_mode=LibcMode::original;
         adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=%s",reason);
     }

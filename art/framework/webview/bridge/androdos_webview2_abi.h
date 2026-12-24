@@ -85,6 +85,7 @@ enum {
     ADW_OP_TEST_SPAWN = 17,       // tests only: start a non-WebView2 child -> ADW_EVENT_TEST
     ADW_OP_FOCUS = 18,            // ints[0] 1 give the page keyboard focus
     ADW_OP_DIALOG = 19,           // id; ints[0] 1 OK, 0 cancel; s1 the text of a prompt
+    ADW_OP_CERTIFICATE = 20,      // id; ints[0] 1 go on all the same, 0 no. id 0: forget every such answer
 };
 
 // Events (bridge -> engine).
@@ -113,6 +114,11 @@ enum {
     // The user went back or forward over the page. ints[0]: 1 Back, 2 Forward (keys, the mouse's side
     // buttons); a swipe on the touchpad: 3 fingers to the right, 4 fingers to the left
     ADW_EVENT_NAVIGATE = 20,
+    // The page scrolled, or has another size. ints: x, y, width and height of the whole page, in the view's pixels
+    ADW_EVENT_SCROLL = 21,
+    // A site's certificate is not good. id; s1 url; s2 the certificate (PEM); ints[0] web error status.
+    // The request waits for ADW_OP_CERTIFICATE
+    ADW_EVENT_CERTIFICATE = 22,
 };
 
 #ifdef __cplusplus

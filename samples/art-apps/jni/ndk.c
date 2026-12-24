@@ -32,6 +32,9 @@
 #include <semaphore.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/epoll.h>
+#include <sys/inotify.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -207,9 +210,11 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_memory(JNIEnv* env,j
     if(ASharedMemory_create("none",0)!=-EINVAL)FAIL("size 0");
     int fd=ASharedMemory_create("ndk",100000);if(fd<0)FAIL("create %d",errno);
     if(ASharedMemory_getSize(fd)!=100000)FAIL("size %zu",ASharedMemory_getSize(fd));
+    if(fcntl(fd,1034)!=6)FAIL("seals %d",fcntl(fd,1034));  // F_GET_SEALS: the size is sealed
     char* writer=mmap(NULL,100000,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(writer==MAP_FAILED)FAIL("map %d",errno);
     memset(writer,0x5a,100000);
     if(ASharedMemory_setProt(fd,PROT_READ))FAIL("setProt %d",errno);
+    if(fcntl(fd,1034)!=22)FAIL("seals after setProt %d",fcntl(fd,1034));  // and F_SEAL_FUTURE_WRITE
     errno=0;if(mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0)!=MAP_FAILED || errno!=EPERM)FAIL("writable after setProt: %d",errno);
     errno=0;if(ASharedMemory_setProt(fd,PROT_READ|PROT_WRITE)!=-1 || errno!=EINVAL)FAIL("writing given back: %d",errno);
     const char* reader=mmap(NULL,100000,PROT_READ,MAP_SHARED,fd,0);
@@ -284,6 +289,19 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_reservedAddress(JNIE
     (void)c;const char* wrong=reserved_address();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
 }
 
+// seals: a memory file that is sealed, as Chromium's shared memory is.
+#include "../../native/seals.h"
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_seals(JNIEnv* env,jclass c) {
+    (void)c;const char* wrong=seals();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
+// thread_ends: threads of the app's own that Java knows, however they leave it.
+#include "../../native/thread_ends.h"
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_threadEnds(JNIEnv* env,jclass c) {
+    (void)c;JavaVM* vm=NULL;if((*env)->GetJavaVM(env,&vm)!=JNI_OK)FAIL("GetJavaVM");
+    const char* wrong=thread_ends(vm);return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
 // java_file: the number of a file that Java opened is the same file here. The first four bytes after 100 are for Java.
 static jstring file_wrong(JNIEnv* env,const char* what){char text[120];snprintf(text,sizeof text,"%s: %d",what,errno);return (*env)->NewStringUTF(env,text);}
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_useFile(JNIEnv* env,jclass c,jint fd) {
@@ -323,4 +341,65 @@ static jint nothing(void){return 7;}
 JNIEXPORT jboolean JNICALL Java_com_androdos_appsfixture_Ndk_register(JNIEnv* env,jclass c) {
     const JNINativeMethod methods[]={{"registered","(JID)J",(void*)registered},{"nothing","()I",(void*)nothing}};
     return (*env)->RegisterNatives(env,c,methods,2)==JNI_OK;
+}
+
+// Reads events until nothing new comes for half a second, as "mask:name " pairs.
+static void watched(int fd,char* text,size_t room) {
+    size_t used=0;text[0]=0;
+    char buffer[4096] __attribute__((aligned(8)));
+    for(;;) {
+        struct pollfd wait={fd,POLLIN,0};
+        if(poll(&wait,1,500)<1)return;
+        ssize_t n=read(fd,buffer,sizeof buffer);
+        if(n<=0){snprintf(text+used,room-used,"read %zd %d",n,errno);return;}
+        for(ssize_t at=0;at<n;) {
+            const struct inotify_event* e=(const struct inotify_event*)(buffer+at);
+            int k=snprintf(text+used,room-used,"%x:%s ",e->mask,e->len?e->name:"-");
+            if(k<0 || (size_t)k>=room-used)return;
+            used+=(size_t)k;at+=(ssize_t)(sizeof *e+e->len);
+        }
+    }
+}
+
+// Flutter's Directory.watch (Otzaria) watches folders so.
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_watch(JNIEnv* env,jclass c,jstring folder) {
+    (void)c;
+    char dir[512],a[600],b[600],sub[600],text[1024];
+    const char* chars=(*env)->GetStringUTFChars(env,folder,NULL);
+    snprintf(dir,sizeof dir,"%s",chars);(*env)->ReleaseStringUTFChars(env,folder,chars);
+    snprintf(a,sizeof a,"%s/one",dir);snprintf(b,sizeof b,"%s/\xd7\xa9\xd7\xaa\xd7\x99\xd7\x9d",dir);snprintf(sub,sizeof sub,"%s/sub",dir);
+    unlink(a);unlink(b);rmdir(sub);
+    int fd=inotify_init1(IN_CLOEXEC|IN_NONBLOCK);
+    if(fd<0)FAIL("inotify_init1: %d",errno);
+    if(read(fd,text,sizeof text)!=-1 || errno!=EAGAIN)FAIL("an empty queue: %d",errno);
+    if(inotify_add_watch(fd,a,IN_ALL_EVENTS)!=-1 || errno!=ENOENT)FAIL("a missing file: %d",errno);
+    const uint32_t mask=IN_CREATE|IN_DELETE|IN_CLOSE_WRITE|IN_MOVE;
+    int wd=inotify_add_watch(fd,dir,mask|IN_ONLYDIR);
+    if(wd<0)FAIL("inotify_add_watch: %d",errno);
+    if(inotify_add_watch(fd,dir,mask)!=wd)FAIL("the same folder has another number");
+    int file=open(a,O_CREAT|O_WRONLY|O_CLOEXEC,0600);
+    if(file<0 || write(file,"text",4)!=4)FAIL("write: %d",errno);
+    close(file);
+    // It wakes an epoll loop.
+    int loop=epoll_create1(EPOLL_CLOEXEC);struct epoll_event event={EPOLLIN,{.u64=1}};
+    if(epoll_ctl(loop,EPOLL_CTL_ADD,fd,&event) || epoll_wait(loop,&event,1,5000)!=1)FAIL("epoll: %d",errno);
+    close(loop);
+    watched(fd,text,sizeof text);
+    if(strncmp(text,"100:one 8:one ",14))FAIL("a new file: %s",text);
+    if(rename(a,b))FAIL("rename: %d",errno);
+    watched(fd,text,sizeof text);
+    if(strncmp(text,"40:one 80:\xd7\xa9\xd7\xaa\xd7\x99\xd7\x9d ",19))FAIL("renamed: %s",text);
+    if(mkdir(sub,0700) || rmdir(sub))FAIL("mkdir: %d",errno);
+    watched(fd,text,sizeof text);
+    if(strncmp(text,"40000100:sub ",13) && strncmp(text,"100:sub ",8))FAIL("a folder: %s",text);
+    if(!strstr(text,"200:sub "))FAIL("a removed folder: %s",text);
+    unlink(b);
+    watched(fd,text,sizeof text);
+    if(!strstr(text,"200:\xd7\xa9\xd7\xaa\xd7\x99\xd7\x9d "))FAIL("deleted: %s",text);
+    if(inotify_rm_watch(fd,wd))FAIL("inotify_rm_watch: %d",errno);
+    watched(fd,text,sizeof text);
+    if(!strstr(text,"8000:- "))FAIL("no longer watched: %s",text);
+    if(inotify_rm_watch(fd,wd)!=-1 || errno!=EINVAL)FAIL("removed twice: %d",errno);
+    if(close(fd))FAIL("close: %d",errno);
+    return NULL;
 }

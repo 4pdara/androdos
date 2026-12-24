@@ -51,7 +51,7 @@ final class HostDesktop {
     static native void allowForeground();
 
     /** A descriptor for a file handle the engine gave this process, or -1. */
-    private static native int adopt(long handle, boolean writable, boolean append);
+    static native int adopt(long handle, boolean writable, boolean append);
 
     /** One request at a time: the engine answers in turn, some only after the user did. */
     private static final ReentrantLock TURN = new ReentrantLock();
@@ -96,13 +96,20 @@ final class HostDesktop {
 
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
-        if (intent != null && (HostTextToSpeech.checks(intent) || HostTextToSpeech.settings(intent))) {
+        if (intent != null && (HostTextToSpeech.checks(intent) || HostTextToSpeech.settings(intent) || networks(intent))) {
             return available();
         }
-        if (intent == null || intent.getPackage() != null || !available()) {
+        if (intent == null || !available()) {
             return false;
         }
+        if (HostInstallSessions.handles(intent)) {
+            return true;
+        }
         String action = intent.getAction();
+        if (intent.getPackage() != null) {
+            // An app that looked for a browser, found this one and names it (AppAuth).
+            return intent.getPackage().equals(HostActivityLauncher.packageName()) && Intent.ACTION_VIEW.equals(action) && web(intent.getData());
+        }
         return Intent.ACTION_VIEW.equals(action) && web(intent.getData()) || Intent.ACTION_CHOOSER.equals(action)
                 || Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
     }
@@ -116,12 +123,25 @@ final class HostDesktop {
     static ResolveInfo resolveInfo(ApplicationInfo app) {
         ResolveInfo resolved = HostPermissionRequest.resolveInfo(app);
         resolved.activityInfo.name = HostDesktop.class.getName();
+        // What a browser says of itself: sign-in libraries look for one that takes every web address.
+        resolved.filter = new android.content.IntentFilter(Intent.ACTION_VIEW);
+        resolved.filter.addCategory(Intent.CATEGORY_DEFAULT);
+        resolved.filter.addCategory(Intent.CATEGORY_BROWSABLE);
+        resolved.filter.addDataScheme("http");
+        resolved.filter.addDataScheme("https");
         return resolved;
     }
 
     /** What the chooser was made for; null without one. */
     static Intent chosen(Intent chooser) {
         return chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+    }
+
+    /** Whether the intent asks for a phone's screen of Wi-Fi networks: Windows has its own. */
+    private static boolean networks(Intent intent) {
+        String action = intent.getAction();
+        return android.provider.Settings.ACTION_WIFI_SETTINGS.equals(action) || android.provider.Settings.ACTION_WIRELESS_SETTINGS.equals(action)
+                || android.provider.Settings.Panel.ACTION_WIFI.equals(action) || android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY.equals(action);
     }
 
     /** Does what the intent asks, off the main thread. */
@@ -145,6 +165,18 @@ final class HostDesktop {
         if (intent != null && HostTextToSpeech.settings(intent)) {
             if (ask("settings speech").equals("failed")) {
                 HostToast.show(text("failed"));
+            }
+            return;
+        }
+        if (intent != null && networks(intent)) {
+            if (ask("settings wifi").equals("failed")) {
+                HostToast.show(text("failed"));
+            }
+            return;
+        }
+        if (intent != null && HostInstallSessions.handles(intent)) {
+            if (!HostInstallSessions.answer(intent)) {
+                HostToast.show(text("no-install"));
             }
             return;
         }
@@ -312,11 +344,15 @@ final class HostDesktop {
                     : "Saved in the app, but it could not be copied to this PC's Downloads";
             case "copied": return hebrew ? "הטקסט הועתק" : french ? "Texte copié" : "Text copied";
             case "no-link": return hebrew ? "לא ניתן לפתוח את הקישור" : french ? "Impossible d’ouvrir le lien" : "The link cannot be opened";
+            case "no-install": return hebrew ? "לא ניתן להתקין מכאן אפליקציות" : french ? "Impossible d’installer des applications ici" : "Apps cannot be installed from here";
             case "nothing": return hebrew ? "אין אפליקציה שיכולה לבצע את הפעולה" : french ? "Aucune application ne peut faire cela" : "No app can do this";
             case "failed": return hebrew ? "הפעולה נכשלה" : french ? "L’opération a échoué" : "This did not work";
             case "app-settings": return hebrew ? "את ההרשאות משנים ב‑AndroDos, בפרטי האפליקציה"
                     : french ? "Modifiez les autorisations dans AndroDos, dans les détails de l’application"
                     : "Change permissions in AndroDos, in the app's details";
+            case "google-account": return hebrew ? "כדי להיכנס לחשבון Google, הפעל ב‑AndroDos: הגדרות, שירותי Google, חשבון Google והתראות"
+                    : french ? "Pour vous connecter à un compte Google, activez dans AndroDos : Paramètres, Services Google, Compte Google et notifications"
+                    : "To sign in to a Google account, turn on in AndroDos: Settings, Google services, Google account and notifications";
             case "notification-settings": return hebrew ? "את ההתראות מפעילים ומכבים ב‑AndroDos, בפרטי האפליקציה"
                     : french ? "Activez ou désactivez les notifications dans AndroDos, dans les détails de l’application"
                     : "Turn notifications on or off in AndroDos, in the app's details";

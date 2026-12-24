@@ -14,6 +14,7 @@ import android.os.IBinder;
 
 /** The authenticator of the fixture's account type: a sign-in screen, and tokens made by the native library. */
 public class AuthenticatorService extends Service {
+    static final String HIDDEN = "hidden@example.invalid";
     private Authenticator authenticator;
 
     @Override
@@ -44,6 +45,14 @@ public class AuthenticatorService extends Service {
                 result.putParcelable(AccountManager.KEY_INTENT, new Intent().setClassName(callers[0], callers[0] + ".ClientActivity"));
                 return result;
             }
+            if (options.getBoolean("hidden")) {
+                // An account that nobody asked the user to show to an app yet.
+                Account hidden = new Account(HIDDEN, type);
+                result.putBoolean("added", AccountManager.get(context).addAccountExplicitly(hidden, "password", null));
+                result.putString(AccountManager.KEY_ACCOUNT_NAME, hidden.name);
+                result.putString(AccountManager.KEY_ACCOUNT_TYPE, hidden.type);
+                return result;
+            }
             result.putParcelable(AccountManager.KEY_INTENT, new Intent(context, SignInActivity.class)
                     .putExtra(AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE, response)
                     .putExtra("fails", options.getBoolean("fails"))
@@ -72,7 +81,8 @@ public class AuthenticatorService extends Service {
         @Override
         public Bundle hasFeatures(AccountAuthenticatorResponse response, Account account, String[] features) {
             Bundle result = new Bundle();
-            result.putBoolean(AccountManager.KEY_BOOLEAN_RESULT, features.length == 1 && "fixture".equals(features[0]));
+            result.putBoolean(AccountManager.KEY_BOOLEAN_RESULT, features.length == 1
+                    && ("fixture".equals(features[0]) || "hidden".equals(features[0]) && HIDDEN.equals(account.name)));
             return result;
         }
 

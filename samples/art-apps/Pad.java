@@ -17,12 +17,15 @@ import android.widget.TextView;
  * for a phone (art/framework/WINDOW-HOST.md, "Keys on a number pad"), driven
  * from outside by scripts/apps-windows-tests.py. files/apps.txt says what the
  * buttons were pressed for ("pad"), how often the app took the key 9 itself
- * ("own"), and what the text field has, which the key E opens ("text").
+ * ("own"), and what the text field has, which the key E opens ("text"). At its
+ * third character that field passes the typing to the next one ("next"), and
+ * puts what came to it afterwards in front, as Telegram's country code does.
  */
 final class Pad {
     private static EditText field;
     private static LinearLayout all;
     private static int own;
+    private static boolean passing;
 
     private Pad() {}
 
@@ -68,13 +71,34 @@ final class Pad {
             AppsActivity.record(activity, "own", String.valueOf(++own));
         } else if (event.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_E) {
             field = new EditText(activity);
+            final EditText next = new EditText(activity);
+            next.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable text) {
+                    AppsActivity.record(activity, "next", text.toString());
+                }
+            });
             field.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
                 @Override public void afterTextChanged(Editable text) {
                     AppsActivity.record(activity, "text", text.toString());
+                    if (text.length() >= 3 && !passing) {
+                        passing = true;
+                        String rest = text.toString().substring(3);
+                        text.delete(3, text.length());
+                        next.requestFocus();
+                        if (rest.length() > 0) {
+                            next.setText(rest + next.getText());
+                        }
+                        next.setSelection(next.length());
+                        android.os.SystemClock.sleep(150);  // the user types on meanwhile
+                        passing = false;
+                    }
                 }
             });
+            all.addView(next, 0);
             all.addView(field, 0);
             field.requestFocus();
             field.postDelayed(new Runnable() {

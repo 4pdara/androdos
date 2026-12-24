@@ -57,6 +57,9 @@ struct Root {
     // GetFinalPathNameByHandle gives them), for restore(): a canonical path
     // below it is the app's /data path, never the host's.
     std::wstring canonical_data;
+    // The certificates of this PC's own that the engine put beside the app's data, over Android's
+    // list (engine/src/windows_roots.cpp); empty without any. The app can only read them.
+    std::wstring certificates,canonical_certificates;
     // Every mount over the root, by guest name.
     std::vector<adr_system_path::Mount> mounts;
     // The NT name of the runtime directory's volume (\Device\HarddiskVolumeN),
@@ -108,6 +111,17 @@ struct Root {
         // The app's emulated shared storage (/storage/emulated/0) is its own
         // ANDROID_DATA/media/0, as /data/media/0 backs it on a device.
         if(!data.empty()){mounts.push_back({L"data",data});mounts.push_back({L"storage/emulated/0",data+L"\\media\\0"});}
+        const auto beside=[](const std::wstring& directory) {
+            const auto end=directory.find_last_of(L'\\');
+            return end==directory.npos || end<3?std::wstring():directory.substr(0,end)+L"\\cacerts";
+        };
+        if(const auto folder=beside(data);!folder.empty()) {
+            const auto attributes=GetFileAttributesW(folder.c_str());
+            if(attributes!=INVALID_FILE_ATTRIBUTES && (attributes&FILE_ATTRIBUTE_DIRECTORY) && !(attributes&FILE_ATTRIBUTE_REPARSE_POINT)) {
+                certificates=folder;canonical_certificates=beside(canonical_data);
+                mounts.push_back({L"system/etc/security/cacerts",certificates});
+            }
+        }
         // The i18n and time zone modules, where ANDROID_I18N_ROOT and
         // ANDROID_TZDATA_ROOT name them for the app (ICU and tz data).
         mounts.push_back({L"apex/com.android.i18n",directory+L"i18n"});
@@ -163,6 +177,8 @@ inline bool restore(std::wstring& canonical_disk_path) {
         if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"tzdata",L"/apex/com.android.tzdata");
         if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"system",L"/system");
     }
+    for(const auto* directory:{&mount.canonical_certificates,&mount.certificates})
+        if(!resolved && !directory->empty())resolved=adr_system_path::to_guest_named(host,*directory,L"/system/etc/security/cacerts");
     for(const auto* directory:{&mount.canonical_data,&mount.data}) {
         if(resolved || directory->empty())continue;
         resolved=adr_system_path::to_guest_named(host,*directory+L"\\media\\0",L"/storage/emulated/0");

@@ -4,8 +4,8 @@
 // The app sends one message, gets one:
 //   state                                        -> enabled | blocked | unasked
 //   identity <name bytes> <size>\n<name><RGBA>   -> ok | failed
-//   show <key> 0|1|2|3 0|1 <title bytes> <text bytes> [<label bytes>]...\n<title><text><label>...
-//        (popup: 2 and 3 stay until the user answers, 3 an alarm; sound; at most three buttons)
+//   show <key> 0|1|2|3 0|1|2|3 <title bytes> <text bytes> [<label bytes>]...\n<title><text><label>...
+//        (popup: 2 and 3 stay until the user answers, 3 an alarm; 1 a sound, 2 a dot on the app's icons, 3 both; at most three buttons)
 //                                                -> popup | quiet | limited | blocked | failed
 //   remove <key>                                 -> ok
 // and gets events: clicked <key>, clicked <key> <button from 0>, dismissed <key> (by the user).
@@ -107,6 +107,7 @@ struct NotificationBroker::Shown {
     // Both with the lock held.
     void remove(unsigned key) {
         if (!toasts_by_key.erase(key)) return;
+        notice_gone(key);
         if (const std::wstring folder = test_folder(); !folder.empty()) DeleteFileW((std::filesystem::path(folder) / (std::to_wstring(key) + L".xml")).c_str());
         toasts::ToastNotificationManager::History().Remove(tag(key), kGroup, id);
     }
@@ -133,6 +134,7 @@ struct NotificationBroker::Shown {
     void dismissed(unsigned key) {
         const std::lock_guard<std::mutex> hold(lock);
         if (!channel || !toasts_by_key.erase(key)) return;
+        notice_gone(key);
         if (const std::wstring folder = test_folder(); !folder.empty()) DeleteFileW((std::filesystem::path(folder) / (std::to_wstring(key) + L".xml")).c_str());
         channel->event("dismissed " + std::to_string(key));
     }
@@ -163,7 +165,10 @@ bool NotificationBroker::finish() {
         const std::lock_guard<std::mutex> hold(shown_->lock);
         shown_->channel = nullptr;
         registered = shown_->registered;
-        shown_->toasts_by_key.clear();
+        while (!shown_->toasts_by_key.empty()) {
+            notice_gone(shown_->toasts_by_key.begin()->first);
+            shown_->toasts_by_key.erase(shown_->toasts_by_key.begin());
+        }
     }
     if (test_.joinable()) test_.join();
     if (!channel_.finish()) return false;
@@ -319,7 +324,7 @@ std::string NotificationBroker::show(const std::string& arguments, const std::st
     const bool first = !shown_->toasts_by_key.count(key);
     if ((first && shown_->toasts_by_key.size() >= kMostShown) || !limit_.change(now)) return "limited";
     const bool popup = values[1] && limit_.popup(now);
-    look.sound = popup && values[2];
+    look.sound = popup && (values[2] & 1);
     look.stay = !popup || values[1] == 1 ? ToastStay::Popup : values[1] == 3 ? ToastStay::Alarm : ToastStay::Reminder;
     const std::string xml = toast_xml(key, title, text, look);
     winrt::Windows::Data::Xml::Dom::XmlDocument document;
@@ -347,6 +352,8 @@ std::string NotificationBroker::show(const std::string& arguments, const std::st
         std::osyncstream(std::cerr) << "ANDRODOS_NOTIFICATIONS not shown error=0x" << std::hex << static_cast<unsigned long>(error.code()) << std::dec << "\n";
     }
     shown_->toasts_by_key.insert_or_assign(key, toast);
+    if (!(values[2] & 2)) notice_gone(key);  // it had a dot, and goes on without
+    else if (first || popup) notice_shown(key);
     if (const std::wstring folder = test_folder(); !folder.empty())
         replace_file(std::filesystem::path(folder) / (std::to_wstring(key) + L".xml"), xml);
     if (first || popup)

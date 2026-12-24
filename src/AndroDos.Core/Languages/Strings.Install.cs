@@ -73,11 +73,11 @@ public static partial class Strings
         "קובץ APK זה לא נבדק במאגר תאימות של AndroDos. איננו טוענים שהוא יעבוד במלואו; לאחר ההתקנה הוא יופיע בסטטוס ״לא נבדק עדיין״.",
         "This APK file was not tested in the AndroDos compatibility list. We do not claim that it will work in full; once installed, it is shown as “Not tested yet”.",
         "Ce fichier APK n’a pas été testé pour la liste de compatibilité d’AndroDos. Nous n’affirmons pas qu’il fonctionnera entièrement ; une fois installé, il apparaît comme « Pas encore testée ».");
-    public static string WithoutGoogleLabel => T("ללא שירותי גוגל: ", "No Google services: ", "Sans services Google : ");
+    public static string WithoutGoogleLabel => T("שירותי Google: ", "Google services: ", "Services Google : ");
     public static string WithoutGoogleText => T(
-        "חנות Google Play, התחברות עם Google והתראות Push אינם כלולים עדיין ב־AndroDos. אפליקציות שתלויות בהם עשויות לעבוד חלקית או לא לעבוד כלל.",
-        "The Google Play store, signing in with Google and push notifications are not part of AndroDos yet. Apps that depend on them may work only in part, or not at all.",
-        "Le Google Play Store, la connexion avec Google et les notifications Push ne font pas encore partie d’AndroDos. Les applications qui en dépendent peuvent ne fonctionner qu’en partie, ou pas du tout.");
+        "AndroDos לא כוללת את שירותי Google ואת חנות Google Play. אפליקציה שתלויה בהם עשויה לעבוד חלקית או לא לעבוד כלל. לחלק מהאפליקציות עוזר microG, שמפעילים בהגדרות.",
+        "AndroDos does not include Google services or the Google Play store. An app that depends on them may work only in part, or not at all. microG, which you turn on in Settings, helps some of these apps.",
+        "AndroDos n’inclut ni les services Google ni le Google Play Store. Une application qui en dépend peut ne fonctionner qu’en partie, ou pas du tout. microG, à activer dans les Paramètres, aide certaines de ces applications.");
     public static string RequestedPermissions => T(
         "הרשאות מבוקשות וארגז חול",
         "Requested permissions and sandbox",
@@ -153,6 +153,22 @@ public static partial class Strings
         "חלקי החבילה שייכים לגרסאות שונות של האפליקציה.",
         "The bundle’s parts belong to different versions of the app.",
         "Les éléments du lot appartiennent à des versions différentes de l’application.");
+    public static string PartOnly => T("הקובץ הוא רק חלק מאפליקציה", "The file is only a part of an app", "Le fichier n’est qu’une partie d’une application");
+    public static string PartOnlyText => T(
+        "יש אפליקציות שמחולקות לכמה קבצים, והקובץ הזה הוא אחד מהם. לבדו הוא לא יכול לפעול. צריך להוריד את האפליקציה כקובץ אחד שלם: חבילה (XAPK, APKS או APKM), או APK שרשום לידו universal.",
+        "Some apps are divided into several files, and this file is one of them. It cannot work alone. Download the app as one whole file: a bundle (XAPK, APKS or APKM), or an APK marked “universal”.",
+        "Certaines applications sont divisées en plusieurs fichiers, et celui-ci est l’un d’eux. Seul, il ne peut pas fonctionner. Téléchargez l’application en un seul fichier complet : un lot (XAPK, APKS ou APKM), ou un APK marqué « universal ».");
+    public static string PartsMissing => T("חסרים חלקים של האפליקציה", "Parts of the app are missing", "Il manque des parties de l’application");
+    public static string PartsMissingText => T(
+        "זה הקובץ הראשי של האפליקציה, אבל היא צריכה קבצים נוספים שלא נמצאים כאן, ובלעדיהם היא לא תעבוד. צריך להוריד אותה כקובץ אחד שלם: חבילה (XAPK, APKS או APKM), או APK שרשום לידו universal.",
+        "This is the app’s main file, but the app needs more files that are not here, and it does not work without them. Download it as one whole file: a bundle (XAPK, APKS or APKM), or an APK marked “universal”.",
+        "C’est le fichier principal de l’application, mais elle a besoin d’autres fichiers absents ici, sans lesquels elle ne fonctionne pas. Téléchargez-la en un seul fichier complet : un lot (XAPK, APKS ou APKM), ou un APK marqué « universal ».");
+    public static string SignerChanged => T("הקובץ נחתם במפתח אחר", "The file was signed with another key", "Le fichier est signé avec une autre clé");
+    public static string OlderVersion => T("מותקנת גרסה חדשה יותר", "A newer version is installed", "Une version plus récente est installée");
+    public static string OlderVersionText => T(
+        "הגרסה שבקובץ ישנה מזו שמותקנת. כדי להתקין אותה צריך קודם להסיר את האפליקציה המותקנת, ואז גם הנתונים שלה נמחקים.",
+        "The version in the file is older than the installed one. To install it, remove the installed app first; its data is deleted too.",
+        "La version du fichier est plus ancienne que celle installée. Pour l’installer, supprimez d’abord l’application installée ; ses données sont aussi effacées.");
     public static string WrongProcessor => T(
         "האפליקציה לא מתאימה למחשב הזה",
         "The app does not fit this computer",
@@ -276,6 +292,13 @@ public static partial class Strings
     public static string PartLanguages(int count) => T(count == 1 ? "שפה אחת" : $"{count} שפות", count == 1 ? "one language" : $"{count} languages", count == 1 ? "une langue" : $"{count} langues");
     public static string PartFeatures(int count) => T(count == 1 ? "רכיב אחד" : $"{count} רכיבים", count == 1 ? "one component" : $"{count} components", count == 1 ? "un composant" : $"{count} composants");
     public static string PartOthers(int count) => T(count == 1 ? "חלק נוסף" : $"{count} חלקים נוספים", count == 1 ? "one more part" : $"{count} more parts", count == 1 ? "un autre élément" : $"{count} autres éléments");
+    public static string PartHebrew => T("עברית", "Hebrew", "hébreu");
+    public static string PartFrench => T("צרפתית", "French", "français");
+    /// <summary>The bundle has parts for other languages, but none for the user's (<see cref="WindowsLanguages.Name"/>).</summary>
+    public static string PartLanguageMissing(object? name) => T(
+        $"שימו לב: בקובץ הזה אין את חלק השפה {name}, ולכן האפליקציה תופיע בשפה אחרת. אם היא קיימת גם ב{name}, חפשו קובץ שכולל את החלק הזה.",
+        $"Note: this file has no {name} language part, so the app will be in another language. If the app exists in {name}, look for a file that includes that part.",
+        $"Attention : ce fichier ne contient pas la partie de langue « {name} » ; l’application sera donc dans une autre langue. Si elle existe en {name}, cherchez un fichier qui contient cette partie.");
     public static string PartsChosen(object? kind, int chosen, object? total, object? details) => T(
         $"חבילת {kind}: נבחרו {(chosen == 1 ? "קובץ APK אחד" : $"{chosen} קובצי APK")} מתוך {total} למחשב הזה ({details}).",
         $"{kind} bundle: {(chosen == 1 ? "one APK file" : $"{chosen} APK files")} of {total} chosen for this computer ({details}).",

@@ -15,6 +15,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.net.http.SslCertificate;
+import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -48,6 +49,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.JsDialogHelper;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
@@ -167,6 +169,11 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         this.handler = new Handler(looper != null ? looper : Looper.getMainLooper());
         this.id = Engine.register(this);
         this.settings = new Settings(this, context);
+        this.overlays = new Overlays(webView, handler, new Runnable() {
+            @Override public void run() {
+                updateBounds();
+            }
+        });
     }
 
     /** How long a page waits for its view to get a place in a window before it loads without one. */
@@ -365,10 +372,11 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         int ox = (int) window[1], oy = (int) window[2];
         int[] g = {location[0] + ox, location[1] + oy, webView.getWidth(), webView.getHeight(),
             visible.left + ox, visible.top + oy, visible.right + ox, visible.bottom + oy, shown ? 1 : 0};
+        windowsOver = false;
         if (shown) {
             g = withCover(g, window[0]);
         }
-        covered = g.length > 9;
+        covered = windowsOver;
         if (!create(window[0], g)) {
             synchronized (this) {
                 if (!Arrays.equals(g, geometry) || place != window[0]) {
@@ -384,8 +392,9 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     }
 
     /** Whether a window of the app is over the page (the UI thread's). */
-    private boolean covered;
+    private boolean covered, windowsOver;
     private int coverChecks;
+    private final Overlays overlays;
 
     /**
      * Nothing of this view changes when a dialog or a popup opens over it, but
@@ -406,6 +415,13 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         Rect page = new Rect(g[4], g[5], g[6], g[7]);
         View own = webView.getRootView();
         List<Integer> found = new ArrayList<>();
+        // The views of its own window that Android draws after this one.
+        int[] inWindow = new int[2];
+        webView.getLocationInWindow(inWindow);
+        int ownX = g[0] - inWindow[0], ownY = g[1] - inWindow[1];
+        for (Rect hole : overlays.over(new Rect(g[4] - ownX, g[5] - ownY, g[6] - ownX, g[7] - ownY))) {
+            Collections.addAll(found, hole.left + ownX, hole.top + ownY, hole.right + ownX, hole.bottom + ownY);
+        }
         boolean above = false, modal = false;
         for (View other : WindowManagerGlobal.getInstance().getWindowViews()) {  // in the order they were added
             if (other == own) {
@@ -415,12 +431,13 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             ViewRootImpl root = above && other.isShown() ? other.getViewRootImpl() : null;
             SurfaceControl layer = root != null ? root.getSurfaceControl() : null;
             long[] place = layer != null && layer.isValid() ? WebView2Native.nativeWindow(layer) : null;
-            if (place == null || place[0] != window || found.size() >= 48) {  // a command takes 64 numbers
+            if (place == null || place[0] != window || found.size() >= 800) {  // a command takes 1024 numbers
                 continue;
             }
             int x = (int) place[1], y = (int) place[2];
             if (Rect.intersects(page, new Rect(x, y, x + other.getWidth(), y + other.getHeight()))) {
                 Collections.addAll(found, x, y, x + other.getWidth(), y + other.getHeight());
+                windowsOver = true;
                 int flags = other.getLayoutParams() instanceof WindowManager.LayoutParams ? ((WindowManager.LayoutParams) other.getLayoutParams()).flags : 0;
                 modal |= (flags & (WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)) == 0;
@@ -922,6 +939,58 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         }
     }
 
+    /** Addresses whose certificate the app was asked about and refused, until the load ends. */
+    private final java.util.Set<String> refused = new java.util.HashSet<>();
+
+    /**
+     * A certificate that is not good: the app decides, once; Android's own
+     * WebViewClient says no. After a no the load ends without onReceivedError,
+     * of which the app was told here.
+     */
+    private void certificate(final long errorId, String at, String pem, int status) {
+        final String page = toAndroid(at);
+        java.security.cert.X509Certificate certificate = null;
+        try {
+            certificate = (java.security.cert.X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new java.io.ByteArrayInputStream(pem.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        } catch (java.security.cert.CertificateException | RuntimeException e) {
+            System.err.println("ANDRODOS_WEBVIEW_CERTIFICATE unreadable " + e.getClass().getSimpleName());
+        }
+        SslErrorHandler answer = new SslErrorHandler() {
+            private boolean done;
+
+            private void answer(boolean go) {
+                synchronized (this) {
+                    if (done) {
+                        return;
+                    }
+                    done = true;
+                }
+                if (!go) {
+                    synchronized (refused) {
+                        refused.add(page);
+                    }
+                }
+                WebView2Native.command(id, WebView2Native.OP_CERTIFICATE, errorId, null, null, null, new int[] {go ? 1 : 0}, null, 0);
+            }
+
+            @Override public void proceed() {
+                answer(true);
+            }
+
+            @Override public void cancel() {
+                answer(false);
+            }
+        };
+        if (certificate == null) {
+            answer.cancel();
+            return;
+        }
+        int error = status == 1 ? SslError.SSL_IDMISMATCH : status == 2 ? SslError.SSL_DATE_INVALID
+                : status == 5 ? SslError.SSL_UNTRUSTED : SslError.SSL_INVALID;
+        client.onReceivedSslError(webView, answer, new SslError(error, certificate, page));
+    }
+
     /** {@code rest}: the object's name and the method's, encoded; {@code json}: the arguments. Its result, as the page's script reads it. */
     private String interfaceCall(String rest, String json) {
         int slash = rest.indexOf('/');
@@ -1281,6 +1350,18 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             });
             return;
         }
+        if (kind == WebView2Native.EVENT_CERTIFICATE) {
+            handler.post(new Runnable() {
+                @Override public void run() {
+                    if (destroyed) {
+                        WebView2Native.command(id, WebView2Native.OP_CERTIFICATE, eventId, null, null, null, new int[] {0}, null, 0);
+                    } else {
+                        certificate(eventId, s1, s2, ints != null && ints.length > 0 ? ints[0] : 0);
+                    }
+                }
+            });
+            return;
+        }
         handler.post(new Runnable() {
             @Override public void run() {
                 if (!destroyed) {
@@ -1367,10 +1448,15 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                     forget(s1, true);
                 }
                 Request request = new Request(page, true, false, false, "GET", null);
+                boolean told;
+                synchronized (refused) {
+                    told = refused.contains(page) && status >= 1 && status <= 5;
+                    refused.clear();
+                }
                 if (http >= 400) {
                     client.onReceivedHttpError(webView, request, new WebResourceResponse("text/html", "utf-8", http,
                             "HTTP " + http, new HashMap<String, String>(), null));
-                } else if (!success && status != 14) {
+                } else if (!success && status != 14 && !told) {
                     client.onReceivedError(webView, request, new Error(code(status), description(status)));
                 }
                 if (page != null) {
@@ -1434,6 +1520,13 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                     String[] parts = s2 == null ? new String[0] : s2.split("\n", -1);
                     download.onDownloadStart(s1, settings.effectiveUserAgent(), parts.length > 1 ? parts[1] : "",
                             parts.length > 0 ? parts[0] : "", length);
+                }
+                return;
+            case WebView2Native.EVENT_SCROLL:
+                if (ints != null && ints.length > 3) {
+                    pageWidth = ints[2];
+                    pageHeight = ints[3];
+                    pageScrolled(ints[0], ints[1]);
                 }
                 return;
             case WebView2Native.EVENT_NAVIGATE:
@@ -1547,6 +1640,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             destroyed = true;
         }
         stopObserving();
+        overlays.stop();
         WebView2Native.command(id, WebView2Native.OP_CLOSE, 0, null, null, null, null, null, 0);
         Engine.unregister(id);
     }
@@ -1615,7 +1709,9 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     @Override public void clearCache(boolean includeDiskFiles) {}
     @Override public void clearFormData() {}
     @Override public void clearHistory() {}
-    @Override public void clearSslPreferences() {}
+    @Override public void clearSslPreferences() {
+        WebView2Native.command(id, WebView2Native.OP_CERTIFICATE, 0, null, null, null, new int[] {0}, null, 0);
+    }
     @Override public WebBackForwardList copyBackForwardList() {
         final String current = url, currentTitle = title;
         return new WebBackForwardList() {
@@ -1706,6 +1802,10 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
 
     @Override
     public void onDraw(Canvas canvas) {
+        if (Overlays.painting) {
+            canvas.drawColor(Overlays.PAGE);
+            return;
+        }
         if (!unavailable) {
             return;  // the WebView2 child window shows the page
         }
@@ -1853,6 +1953,7 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     @Override
     public void onDetachedFromWindow() {
         stopObserving();
+        overlays.stop();
         hide();
     }
 
@@ -1870,7 +1971,42 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     }
     @Override public boolean setFrame(int left, int top, int right, int bottom) { return access.super_setFrame(left, top, right, bottom); }
     @Override public void onSizeChanged(int w, int h, int ow, int oh) { updateBounds(); }
-    @Override public void onScrollChanged(int l, int t, int oldl, int oldt) {}
+
+    /** The view scrolled: the page did (scrolled), or the app asked it to. */
+    @Override public void onScrollChanged(int l, int t, int oldl, int oldt) {
+        if (pageScrolls || unavailable) {
+            return;
+        }
+        evaluateJavaScript("(function(x,y){var e=document.scrollingElement;if(!e)return '';var r=devicePixelRatio,"
+                + "w=getComputedStyle(e).direction=='rtl'?e.scrollWidth-e.clientWidth:0;"
+                + "scrollTo({left:x/r-w,top:y/r,behavior:'instant'});"
+                + "return Math.round((e.scrollLeft+w)*r)+' '+Math.round(e.scrollTop*r)})(" + l + "," + t + ")", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String value) {
+                String[] at = value == null ? new String[0] : value.replace("\"", "").split(" ");
+                if (at.length == 2) {  // no further than the page goes
+                    pageScrolled(Integer.parseInt(at[0]), Integer.parseInt(at[1]));
+                }
+            }
+        });
+    }
+
+    /** While the page's own scrolling is told to the view. */
+    private boolean pageScrolls;
+    private int pageWidth, pageHeight;
+
+    /**
+     * The page scrolled: the view has its position, as Android's WebView does.
+     * Apps move their own bars and pictures over the page by it, and a list
+     * that is pulled to refresh asks whether the page is at its top.
+     */
+    private void pageScrolled(int x, int y) {
+        pageScrolls = true;
+        try {
+            access.super_scrollTo(Math.max(0, x), Math.max(0, y));
+        } finally {
+            pageScrolls = false;
+        }
+    }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
@@ -2051,10 +2187,10 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     @Override public boolean onCheckIsTextEditor() { return !unavailable; }
 
     // ------------------------------------------------------ scroll delegate
-    @Override public int computeHorizontalScrollRange() { return webView.getWidth(); }
-    @Override public int computeHorizontalScrollOffset() { return 0; }
-    @Override public int computeVerticalScrollRange() { return webView.getHeight(); }
-    @Override public int computeVerticalScrollOffset() { return 0; }
+    @Override public int computeHorizontalScrollRange() { return Math.max(webView.getWidth(), pageWidth); }
+    @Override public int computeHorizontalScrollOffset() { return webView.getScrollX(); }
+    @Override public int computeVerticalScrollRange() { return Math.max(webView.getHeight(), pageHeight); }
+    @Override public int computeVerticalScrollOffset() { return webView.getScrollY(); }
     @Override public int computeVerticalScrollExtent() { return webView.getHeight(); }
     @Override public void computeScroll() {}
 

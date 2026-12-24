@@ -3,23 +3,28 @@ art/framework/MICROG-HOST.md), without running it, and fetch the two pinned
 microG packages the test runs it with:
 
 - com.androdos.microgfixture contains Google's own client library
-  (play-services-basement from Google's Maven repository, pinned by its
-  SHA-256; tests only, never shipped), so the check is the one real apps make;
+  (play-services-basement, and -maps with what it needs, from Google's Maven
+  repository, pinned by SHA-256; tests only, never shipped), so the check is the one real apps make;
 - the microG packages are the ones src/AndroDos.Core/MicroG.cs pins, laid out
-  as the manager keeps them. The manifest's SHA-256 is computed here from the
-  same pins (tests only: the product never contains microG).
+  as the manager keeps them. The manifests' SHA-256 are computed here from the
+  same pins (tests only: the product never contains microG): in the app's
+  process (version 1), and as the manager has them, in a process of its own
+  with microG's settings file and nothing registered with Google (version 2).
 
 The APK is v2-signed with a temporary key and compiled against the official
 Android 35 SDK like the other fixtures. No APK is committed."""
-import argparse, atexit, hashlib, json, os, re, shutil, subprocess, urllib.request, zipfile
+import argparse, atexit, hashlib, json, os, re, shutil, subprocess, textwrap, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # The second is the same app under another name: with microG in a process of its own it also registers for push and opens microG's screens.
 APPS = {'microg': 'com.androdos.microgfixture', 'shared': 'com.androdos.microgshared'}
 ACTIVITY = 'com.androdos.microgfixture.MicroGActivity'
-CLIENT = ('https://dl.google.com/dl/android/maven2/com/google/android/gms/play-services-basement/18.4.0/play-services-basement-18.4.0.aar',
-          'ce5c936fd66814b3602f5c6a5e929911ff973d4b05f6de9996da596bef97cad2')
+MAVEN = 'https://dl.google.com/dl/android/maven2/com/google/android/gms/'
+CLIENT = {'play-services-basement/18.4.0': 'ce5c936fd66814b3602f5c6a5e929911ff973d4b05f6de9996da596bef97cad2',
+          'play-services-base/18.4.0': 'eb1a063e5f2bccfc0568957d6699b6efbe741eb7ca785d8dcc9fac4de5d092bc',
+          'play-services-tasks/18.1.0': 'd60575eae39350e6234858bc9d7d775375707ae82a684e6caf7f3e41a12e25a2',
+          'play-services-maps/19.0.0': 'eeb5e23ef456b816010009b4c94a88d88334430eb1c3678aebdfa67ecefa0ab1'}
 PIN = re.compile(r'new\("([a-z.]+)", "(\w+)", (\d+), (\d+), "([0-9a-f]{64})"\)')
 
 
@@ -74,17 +79,20 @@ def main():
     versions = {name: run(cmd, 'version-' + name) for name, cmd in [('aapt2', [tools / 'aapt2', 'version']), ('d8', [tools / 'd8', '--version']),
                                                                      ('apksigner', [tools / 'apksigner', 'version']), ('javac', ['javac', '-version'])]}
     # The activity's classes.
-    fetch([CLIENT[0]], CLIENT[1], work / 'client.aar')
-    client = work / 'client.jar'
-    with zipfile.ZipFile(work / 'client.aar') as z:
-        client.write_bytes(z.read('classes.jar'))
+    client = []
+    for path, digest in CLIENT.items():
+        name = path.replace('/', '-')
+        fetch(['%s%s/%s.aar' % (MAVEN, path, name)], digest, work / (name + '.aar'))
+        client.append(work / (name + '.jar'))
+        with zipfile.ZipFile(work / (name + '.aar')) as z:
+            client[-1].write_bytes(z.read('classes.jar'))
     classes = work / 'classes'
     classes.mkdir()
-    run(['javac', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-classpath', '%s:%s' % (android, client), '-d', classes,
+    run(['javac', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-classpath', ':'.join(map(str, [android, *client])), '-d', classes,
          *sorted(source.glob('*.java'))], 'javac')
     dex = work / 'dex'
     dex.mkdir()
-    run([tools / 'd8', '--min-api', '26', '--lib', android, '--output', dex, client, *sorted(classes.rglob('*.class'))], 'd8')
+    run([tools / 'd8', '--min-api', '26', '--lib', android, '--output', dex, *client, *sorted(classes.rglob('*.class'))], 'd8')
     apps = {}
     for name, package in APPS.items():
         linked = work / (name + '-linked.apk')
@@ -133,8 +141,11 @@ def main():
             raise ValueError('Unexpected size: ' + name)
         lines.append('file %s %s priv-app/%s/%s.apk' % (digest, size, directory, directory))
     (folder / 'system-apps.sha256').write_text('\n'.join(lines) + '\n', encoding='ascii', newline='\n')
-    # The same files for processes of their own (SYSTEM-APPS.md, version 2): each package is its own Android user (no sharedUserId).
-    processes = ['androdos-system-apps 2'] + ['package %s priv-app/%s %s' % (p[0], p[1], p[0]) for p in sorted(pins, key=lambda p: p[1])] + lines[1:]
+    # As the manager has them (MicroG.Manifest; SYSTEM-APPS.md, version 2): each package is its own Android user (no sharedUserId).
+    settings = textwrap.dedent(re.search(r'SettingsText = """\n(.*?)\n *""";', code, re.S).group(1)).replace('ACCOUNT', 'false') + '\n'
+    (out / 'shared-microg.xml').write_text(settings, encoding='ascii', newline='\n')
+    processes = ['androdos-system-apps 2'] + ['package %s priv-app/%s %s' % (p[0], p[1], p[0]) for p in sorted(pins, key=lambda p: p[1])] + [
+        'file %s %d etc/microg.xml' % (sha(out / 'shared-microg.xml'), len(settings))] + lines[1:]
     (out / 'shared-system-apps.sha256').write_text('\n'.join(processes) + '\n', encoding='ascii', newline='\n')
     report = {'microg_manifest_sha256': sha(folder / 'system-apps.sha256'), 'shared_manifest_sha256': sha(out / 'shared-system-apps.sha256'), 'microg_sources': fetched, 'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apps': apps, 'versions': versions, 'steps': steps,
               'sources': [{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}

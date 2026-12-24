@@ -208,6 +208,16 @@ final class HostTask {
         post();
     }
 
+    /** The app runs because something was sent to it: no activity, until the user opens it ({@link #show}). */
+    static void startHidden(ActivityInfo launcher) {
+        HostCompositor.background(true);
+        synchronized (LOCK) {
+            first = launcher;
+            left(Place.HIDDEN, true);
+            HostLog.record("task.startHidden");
+        }
+    }
+
     private static Record find(IBinder token) {
         for (Record r : stack) {
             if (r.token == token) {
@@ -313,6 +323,20 @@ final class HostTask {
 
     private static String[] orEmpty(String[] names) {
         return names == null ? new String[0] : names;
+    }
+
+    /** A link from the user's browser: only an activity that says it takes links from there, as on a phone. */
+    static boolean link(android.net.Uri address) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, address).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ResolveInfo resolved = HostActivityLauncher.packages().resolveIntent(intent, null, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY, 0);
+        ActivityInfo info = resolved == null ? null : resolved.activityInfo;
+        if (info == null || !info.exported || HostDesktop.is(info) || !HostActivityLauncher.packageName().equals(info.packageName)) {
+            HostLog.record("task.link without an activity");
+            return false;
+        }
+        int result = startActivity(intent, null, null, null, -1, null, 0);
+        HostLog.record("task.link " + info.name + " " + result);
+        return ActivityManager.isStartResultSuccessful(result);
     }
 
     /** The activity of a PendingIntent of this process, for another that sends it: started as its creator. */
@@ -460,6 +484,7 @@ final class HostTask {
             if (there != null) {
                 return elsewhere(there, info, new Intent(intent), resolvedType, resultTo, resultWho, requestCode, origin, client);
             }
+            intent = HostAccountScreens.titled(intent, info);
         }
         if (HostPackageManager.isHome(info)) {
             // The Home screen: an app goes to the background with it. Here it stays in its window.

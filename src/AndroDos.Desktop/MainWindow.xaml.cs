@@ -35,13 +35,9 @@ public partial class MainWindow : Window
         var paths = new AppPaths(root);
         library = new LibraryService(paths)
         {
-            DrawsWithCpu = app => GetAppGraphicsOverride(app.Id) switch
-            {
-                AppGraphicsOverride.SoftwareCpu => true,
-                AppGraphicsOverride.GpuAuto => false,
-                _ => prefs?.Graphics == GraphicsPreference.SoftwareCpu
-            },
-            InterfaceLanguage = () => prefs?.ChosenLanguage
+            DrawsWithCpu = app => prefs?.DrawsWithCpu(app) == true,
+            InterfaceLanguage = () => prefs?.ChosenLanguage,
+            LinkProgram = smokeOutput is null && accessibilityOutput is null && siteCheck is null ? Environment.ProcessPath : null
         };
         // The engine installer's program folder is found without asking (docs/INSTALLER.md);
         // a folder the user chose in Settings is kept.
@@ -105,6 +101,8 @@ public partial class MainWindow : Window
             // After the window is on the screen: the dialog is centred on it.
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await FinishRemovalsAsync();
+            Loaded += async (_, _) => await KeepSystemAsync();
+            _ = Task.Run(() => library.SyncLinks());  // of an app that ended when no AndroDos was open
             SendMarksSoon(TimeSpan.FromSeconds(20));
             Loaded += async (_, _) => await NameAppsAsync();
             Loaded += async (_, _) => { await TakeLastUseFromLogsAsync(); await Task.Run(() => LogPrivacy.DeleteOld(library.Paths, DateTimeOffset.UtcNow)); };
@@ -204,6 +202,7 @@ public partial class MainWindow : Window
         DetailsPage.WindowModeRequested += async (app, mode) => await SetWindowModeAsync(app, mode);
         DetailsPage.WindowResetRequested += ResetWindowPlacement;
         DetailsPage.DeviceDecisionRequested += SetDeviceDecision;
+        DetailsPage.CameraPictureRequested += SetCameraPicture;
         DetailsPage.NotificationDecisionRequested += SetNotificationDecision;
         // The engine's question may have been answered while the manager was behind the app's window.
         Activated += (_, _) => { if (!smokeRun && DetailsPage.IsVisible) DetailsPage.RefreshDevices(); };
@@ -214,6 +213,8 @@ public partial class MainWindow : Window
         SettingsPage.GraphicsChanged += OnGraphicsPreferenceChanged;
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
         SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
+        SettingsPage.MicroGAccountChanged += async enabled => await SetMicroGAccountAsync(enabled);
+        SettingsPage.MicroGPushChanged += async enabled => await SetMicroGPushAsync(enabled);
         SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
         SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;
@@ -293,6 +294,7 @@ public partial class MainWindow : Window
                 IsOpen(app.Id))
             {
                 InBackground = hiddenIds.Contains(app.Id),
+                HasNotice = noticeIds.Contains(app.Id),
                 LastUsed = prefs.AppSettings.GetValueOrDefault(app.Id)?.LastUsed,
                 UpdateVersion = appUpdates.GetValueOrDefault(app.Id)?.Version,
                 TotalBytes = appSizes.GetValueOrDefault(app.Id).Bytes
@@ -301,7 +303,7 @@ public partial class MainWindow : Window
 
         AppsPage.SetData(cards, configured);
         knownApps = [.. cards.Select(x => x.App)];
-        AppsPage.ShowRunning(Runs, hiddenIds);
+        AppsPage.ShowRunning(Runs, hiddenIds, noticeIds);
         MeasureSizes();
         InstallPage.SetEngineConfigured(configured);
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
@@ -480,7 +482,7 @@ public partial class MainWindow : Window
             InstallPage.MarkInstalling();
             // Bundles: the splits for the density the engine gives apps on this PC
             // (its primary monitor's scale; Windows 100% = Android mdpi).
-            library.BundleOptions = new BundleOptions(DisplayDensity.EngineAndroidDpi());
+            library.BundleOptions = BundleOptions.ForThisPc();
             ManagedApp installed;
             try { installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName, replaceSame: false); }
             catch (AlreadyInstalledException there)
@@ -492,6 +494,7 @@ public partial class MainWindow : Window
                     : AppMessageDialog.Confirm(this, name, Strings.AlreadyInstalledOtherText(version), Strings.ReplaceInstalled, Strings.Cancel);
                 if (there.SameFile || !agreed)
                 {
+                    if (there.SameFile && AppInstalls.AskerOf(library.Paths, library.Apps, filePath) is not null) AppInstalls.Installed(filePath, there.App.Identity.Package);
                     thenOpen = agreed;
                     added = agreed ? there.App : null;
                     InstallPage.Reset();
@@ -502,6 +505,7 @@ public partial class MainWindow : Window
                 installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
             }
             added = installed;
+            if (AppInstalls.AskerOf(library.Paths, library.Apps, filePath) is not null) AppInstalls.Installed(filePath, installed.Identity.Package);
             await EndBackgroundRunAsync(installed);  // of the version before this one
             InstallPage.Reset();
             ShowAppsPage();
@@ -704,6 +708,32 @@ public partial class MainWindow : Window
             AppMessageDialog.ShowError(this, Strings.DecisionNotSaved, error.Message);
             DetailsPage.RefreshDevices();
         }
+    }
+
+    private async void SetCameraPicture(ManagedApp app, bool choose)
+    {
+        try
+        {
+            if (choose)
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog { Title = Strings.CameraPictureDialog, Filter = Strings.CameraPictureFilter };
+                if (picker.ShowDialog(this) != true) return;
+                var file = picker.FileName;
+                await Task.Run(() =>
+                {
+                    var (width, height, pixels) = PictureFile.Load(file);
+                    CameraPicture.Set(library.Paths, app, width, height, pixels);
+                });
+            }
+            else CameraPicture.Clear(library.Paths, app);
+            StatusText.Text = choose ? Strings.CameraPictureIsSet(app.DisplayName) : Strings.CameraPictureCleared(app.DisplayName);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            StatusText.Text = Strings.ActionNotCompleted;
+            AppMessageDialog.ShowError(this, Strings.CameraPictureFailed, error is InvalidDataException ? Strings.CameraPictureUnreadable : error.Message);
+        }
+        DetailsPage.RefreshDevices();
     }
 
     private void SetNotificationDecision(ManagedApp app, DeviceDecision decision)
@@ -1101,6 +1131,11 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-microg.png");
             var microGSwitchOff = SettingsPage.MicroGSwitchRendered && !SettingsPage.MicroGSwitchOn && !library.MicroG.Installed;
+            var microGAccountHidden = !SettingsPage.MicroGAccountRendered && !library.Settings.MicroGAccount;
+            SettingsPage.ShowMicroGAccount();
+            await Task.Delay(150);
+            var microGAccountRendered = SettingsPage.MicroGAccountRendered;
+            Capture(smokeOutput + ".settings-microg-account.png");
 
             // The store before the first visit, and with a made-up catalog (nothing is requested).
             ShowStorePage();
@@ -1197,6 +1232,7 @@ public partial class MainWindow : Window
                 BackgroundRendered = false,
                 Devices = "",
                 DevicesCardRendered = false,
+                PictureFiles = "",
             };
 
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
@@ -1229,6 +1265,7 @@ public partial class MainWindow : Window
                 DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
                 DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), new Dictionary<AppDevice, DeviceDecision>
                     { [AppDevice.Microphone] = DeviceDecision.Allowed, [AppDevice.Location] = DeviceDecision.Denied, [AppDevice.Camera] = DeviceDecision.Unasked, [AppDevice.Bluetooth] = DeviceDecision.Allowed });
+                DetailsPage.BindCameraPicture(true, SampleCameraPicture());
                 await Task.Delay(150);
                 var devices = DetailsPage.DeviceChoicesText;
                 var notificationsAsked = DetailsPage.NotificationChoicesText;
@@ -1294,6 +1331,7 @@ public partial class MainWindow : Window
                     BackgroundRendered = backgroundRendered,
                     Devices = devices,
                     DevicesCardRendered = devicesLight && devicesDark,
+                    PictureFiles = PictureFile.SelfCheck(smokeOutput + ".picture.tmp"),
                 };
             }
 
@@ -1316,6 +1354,8 @@ public partial class MainWindow : Window
                 SendMarks = sendMarks,
                 UpdateOfferRendered = updateOfferRendered,
                 MicroGOffByDefault = microGSwitchOff,
+                MicroGAccountHidden = microGAccountHidden,
+                MicroGAccountRendered = microGAccountRendered,
                 LowestButtonTextContrast = Math.Round(Math.Min(buttonContrast, storeContrast), 2),
                 LowestToolTipContrast = Math.Round(tipContrast, 2),
                 StoreWelcomeRendered = storeWelcome,

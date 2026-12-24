@@ -16,7 +16,7 @@ public final class HostLog {
     private HostLog() {}
 
     static void record(String call) {
-        String kept = withoutAddress(withoutPosition(call));
+        String kept = withoutAddress(withoutPosition(withoutLink(call)));
         synchronized (CALLS) {
             CALLS.add(kept);
         }
@@ -34,12 +34,39 @@ public final class HostLog {
         return Positions.PAIR.matcher(text).replaceAll("(position)");
     }
 
+    /**
+     * {@code text} with no more of a link than its scheme and host: the rest
+     * can hold the code of a sign-in that came back from the browser, a mail
+     * address or a phone number. The addresses of content and files stay.
+     */
+    static String withoutLink(String text) {
+        if (text == null || text.indexOf(':') < 0) {
+            return text;
+        }
+        java.util.regex.Matcher m = Links.ONE.matcher(text);
+        StringBuffer kept = new StringBuffer();
+        while (m.find()) {
+            String host = m.group(3) == null ? "" : m.group(3);
+            boolean own = Links.OWN.contains(m.group(2).toLowerCase(java.util.Locale.ROOT));
+            m.appendReplacement(kept, java.util.regex.Matcher.quoteReplacement(own ? m.group()
+                    : m.group(1) + m.group(2) + ":" + (host.indexOf('@') < 0 ? host : "//") + "(link)"));
+        }
+        return m.appendTail(kept).toString();
+    }
+
     /** {@code text} without any Bluetooth address, which names a device of the user's. */
     static String withoutAddress(String text) {
         if (text == null || text.indexOf(':') < 0) {
             return text;
         }
         return Addresses.ONE.matcher(text).replaceAll("(address)");
+    }
+
+    /** scheme://host and what follows, scheme:/path, and an intent's data of any other form (mailto:, tel:). */
+    private static final class Links {
+        static final java.util.regex.Pattern ONE = java.util.regex.Pattern.compile(
+                "(\\bdat=|(?<![\\w.+-]))([A-Za-z][A-Za-z0-9+.-]+):(?:(//[^/?#\\s,\\]}]*)(?:[/?#][^\\s,\\]}]*)|/[^/\\s][^\\s,\\]}]*|(?<=dat=[A-Za-z0-9+.-]{2,40}:)[^/\\s][^\\s]*)");
+        static final java.util.Set<String> OWN = new java.util.HashSet<>(java.util.Arrays.asList("content", "file", "android.resource", "package"));
     }
 
     /** AA:BB:CC:DD:EE:FF. */

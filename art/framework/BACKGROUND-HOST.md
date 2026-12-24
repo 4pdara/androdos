@@ -5,11 +5,12 @@ services, alarms, jobs and notifications continue, and it stands in the
 notification area (the icons beside the clock, behind the taskbar's arrow)
 with its own icon and name. By default the X ends the app, as before.
 
-Milestone 1 (below) keeps the app's process alive. Milestone 2 (the last
+Milestone 1 (below) keeps the app's process alive. A message for an app that is
+closed starts it ("Woken by a message"). The rest of milestone 2 (the last
 section) is a design only: nothing of it is built.
 
-Messages that a sender pushes through Google (FCM) depend on Google's own
-services and are no part of this; no text in the manager may promise them.
+Messages that a sender pushes through Google (FCM) come through microG, when the
+user has it on with an account (MICROG-HOST.md).
 Nothing runs while the PC sleeps: an alarm whose time passed then fires when
 it wakes.
 
@@ -144,6 +145,42 @@ Known limits: an app that ended all its activities and stayed gets its first
 screen again when it is opened. The windows of a system app (Google's, microG's)
 that the app opened are processes of their own and do not hide with it.
 
+## The dot (24 December 2026)
+
+The owner asked for Android's notification dot: a mark on the icon of an app
+that has a notification nobody dealt with yet. It is in three places: on the
+app's button in the taskbar (`ITaskbarList3::SetOverlayIcon`), on its icon in
+the notification area while its window is closed, and on its icon in AndroDos's
+own window.
+
+- **Which notifications.** The host says it with each one (`show`, the third
+  number): the channel allows a badge (`canShowBadge`) and there are words in
+  it, as Android's launcher asks. Not one that only says that something goes on
+  (ongoing, a service in the foreground), which Android's launcher does count:
+  there is nothing in it to deal with, and the dot would never go.
+- **Until when.** It comes with a new notification or with one that alerts
+  again. It goes when the notification is dismissed or taken back, when the
+  user opens the app (its icon, the manager, a click on the notification) and
+  while the app's window is in front. A button of the notification leaves it,
+  as the app stays where it is. On Android it stays as long as the
+  notification does, also after the app was opened.
+- **Who draws it.** The engine, from the app's own pixels and a circle it
+  computes (`draw_notice_dot` in background_text.cpp): the app sends only the
+  number. The manager reads the event `notice` beside `hidden` and `open`.
+- **Windows 10's taskbar** (and Windows Server 2022's) showed no mark in the
+  gate, while Windows 11's (Server 2025's) did: the documentation wants the
+  call from the process whose window it is. Where the call is refused the dot is
+  drawn into the window's own icons (`WM_SETICON`), one of which the button
+  shows, and they go back with the dot. The log says the error once. The large
+  icon alone was not enough (51593429583, Server 2022: the button kept its old
+  picture): both are changed now, and the title is set again, after which the
+  taskbar looks at them. **Not seen on Windows yet.**
+- **Not by colour or shape alone.** The icon's text, the taskbar button's
+  description and the app's description in AndroDos say "New notification".
+- **Limits.** Windows shows no marks on small taskbar buttons, nor when its
+  user turned off "Show badges on taskbar apps". An app that is not running has
+  no notifications in Windows, so it has no dot.
+
 ## Memory
 
 Five and sixty seconds after the window went, the engine writes
@@ -194,7 +231,58 @@ Not for the processes of system apps, which have no window. Test: `stuck_run` in
   usually goes behind the arrow; the user can drag it out), and the menu with a
   screen reader.
 
-## Milestone 2: waking an app that is not running (design, not built)
+## Woken by a message
+
+The user's own choice, off by default: microG then runs without an app
+(SYSTEM-APPS.md, "Apps that wake others"), and a message for a closed app starts
+that app as `run-app ... --start-hidden`. Its application and the message's
+receiver run, no activity, and its icon is beside the clock from the start. An
+app that already runs is left as it is. When it has shown no window, it ends 60
+seconds after it has nothing more to do: no notification of its own that waits,
+no job, no foreground service. Opening its window (the icon, its notification,
+AndroDos) makes it an app like any other.
+
+The program that starts it is the manager's, not the engine: `AndroDos.exe
+--root ROOT --wake APP_ID` reads the user's settings again, checks the APK's
+hash as for any run, passes the same choices (graphics, language, window) and
+keeps the run's log, named `-woken-` where a run of the user's is `-launch-`:
+the "last used" order does not count it, a problem report brings it.
+
+## A link that comes back
+
+A sign-in that an app opens in the user's browser ends with an address of the
+app's own kind (`com.example.app:/signed-in?code=...`), by which a phone goes back
+to the app. So it does here:
+
+1. The app finds a browser as on a phone (`HostDesktop.resolveInfo` says that it
+   takes every web address; libraries such as AppAuth look for that), and its
+   link opens in the user's browser after the engine's question.
+2. While the app runs, Windows knows the kinds of address it takes
+   (`AppLinks.Sync`, from the manifest's VIEW and BROWSABLE filters, in the user's
+   own registry). A kind that a program of the computer has, and those of the web
+   and of Windows, are never touched. With the app's end they are forgotten; what
+   an app left that ended with the computer goes when AndroDos opens, when such an
+   address is opened, or with the uninstaller (`HKCU\Software\AndroDos\Links` lists
+   them).
+3. The browser asks its user and starts `AndroDos.exe --root ROOT --link ADDRESS`.
+   Only these four arguments, in this order, are obeyed. The address goes to the
+   running app that takes its kind and host (of several, the one that opened the
+   browser last), in `DATA_ROOT\APP_ID\link.txt`, and the event `link` tells the engine,
+   which reads the file, deletes it, checks the address again (`app_link`) and
+   sends the app `link <address>`.
+4. The app starts its screen for it (exported, BROWSABLE) **before** its window comes
+   forward. In the other order the screen that waits would resume without an
+   address, which AppAuth and others take for "the user cancelled".
+
+No address is ever logged.
+
+**Not possible this way:** an app whose sign-in ends with an address of the web
+(`https://...`, Android's App Links). Windows gives such an address to the browser and
+no program of ours can take it; an app that has both ways uses the first. An app
+that insists on Chrome itself, or on a browser it knows by signature, finds none.
+Windows' browsers hand over about 2,000 characters.
+
+## Milestone 2, the rest: an app's own alarms (design, not built)
 
 Both choices are off by default and offered only for an app whose X already
 keeps it in the background.

@@ -192,6 +192,18 @@ MessageQueue; the queue's Windows event wakes the Looper (the qualified
 `framework_queue.cpp` wait) and the original `dispatchInputEvent` runs.
 `finishInputEvent` acknowledges each event back to the dispatcher.
 
+### Text typed over two fields
+
+A field can pass the typing on while it takes a character: Telegram's country code to
+the phone number, one box of a code to the next. What Windows typed used to be sent
+at once to the field that was bound when the key was pressed. A digit pressed before the app
+had moved the focus still came to the first field, and that field put it in front of what the
+second already had: digits typed quickly were mixed up (the owner's report on Telegram, 24
+December 2026; the cause is read from the code, Telegram itself was not run). Now
+`HostInputMethodManager.deliver` gives one character at a time on the thread of the views,
+and lets `InputMethodManager.checkFocus` bind the focused field before each. Check: the
+last lines of `pad_run` in `scripts/apps-windows-tests.py`. **Not run yet.**
+
 ### Keys on a number pad
 
 A calculator, a dialler or a PIN screen made for a phone has buttons and often no

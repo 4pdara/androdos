@@ -161,6 +161,26 @@ def main():
             ('bool OS::DirectoryExists(const char* name) {\n  struct stat st;\n  if (stat(name, &st) == 0) {',
              'bool OS::DirectoryExists(const char* name) {\n#ifdef _WIN32\n  struct _stat64 st;\n  if (AdrStat(name, &st) == 0) {\n#else\n'
              '  struct stat st;\n  if (stat(name, &st) == 0) {\n#endif', 1)])
+        # An app's uncompressed dex files are views of its APK. A private view that may be written
+        # counts whole against the PC's memory at once; nothing here writes to a dex file.
+        patch('art/libartbase/base/zip_archive.cc', [
+            ("""                      PROT_READ | PROT_WRITE,
+                      MAP_PRIVATE,
+                      zip_fd,
+""", """#ifdef _WIN32
+                      PROT_READ,
+                      MAP_SHARED,
+#else
+                      PROT_READ | PROT_WRITE,
+                      MAP_PRIVATE,
+#endif
+                      zip_fd,
+""", 1)])
+        # So such a view is read only already when it is made so.
+        patch('art/libdexfile/dex/dex_file_loader.cc', [
+            ("""  if (!container->DisableWrite()) {
+""", """  if (!container->IsReadOnly() && !container->DisableWrite()) {
+""", 1)])
         # The foundation object must be compiled from the cache adaptation;
         # patching the source later in the VM layer would retain the old object.
         cache_patch = repo / 'art/windows/dex/file-cache.patch'

@@ -68,6 +68,13 @@ public partial class MainWindow
 
     private async Task OpenFileAsync(string file)
     {
+        if (AppInstalls.AskerOf(library.Paths, library.Apps, file) is { } asker)
+        {
+            ComeForward();
+            ShowInstallPage();
+            await InstallPage.InspectFileAsync(file, from: new Views.SiteFile(asker.DisplayName, null));
+            return;
+        }
         var installed = InstalledFrom(AppBundles.IsBundle(file) ? null : await DigestAsync(file));
         if (installed is null)
         {
@@ -91,6 +98,18 @@ public partial class MainWindow
             OpenRequests.LetAppComeForward();
             await LaunchAppAsync(installed);
         }
+    }
+
+    /// <summary>The installation screen has no more use for a file that an app asked to install: the app hears why, unless it already heard that it was
+    /// installed. Its user goes back to it, except where this window still says why the file was refused.</summary>
+    private void AnswerAsker(string file)
+    {
+        if (AppInstalls.AskerOf(library.Paths, library.Apps, file) is not { } asker) return;
+        if (InstallPage.Refusal is { } why) { AppInstalls.Refused(file, why); return; }
+        AppInstalls.Cancelled(file);
+        if (!AppBackground.IsRunning(library.Paths, asker)) return;
+        OpenRequests.LetAppComeForward();
+        AppBackground.Open(library.Paths, asker);
     }
 
     /// <summary>Null when the file cannot be read: the install screen then says why.</summary>

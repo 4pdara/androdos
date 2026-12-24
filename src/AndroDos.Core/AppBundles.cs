@@ -9,7 +9,13 @@ namespace AndroDos.Core;
 public enum InstallRefusal
 {
     NotZip, Encrypted, Unsafe, NoApk, NoBase, TwoBases, DuplicateSplit, OtherPackage, OtherSigner, OtherVersion,
-    NoX86Code, ExpansionFiles, TooManyParts, Unverified, TooLarge
+    NoX86Code, ExpansionFiles, TooManyParts, Unverified, TooLarge,
+    /// <summary>The APK is a split of an app, not the app.</summary>
+    PartOnly,
+    /// <summary>The app's base APK says that it does not work without splits that are not there.</summary>
+    PartsMissing,
+    /// <summary>Another key than the installed app's; or an older version than it.</summary>
+    SignerChanged, OlderVersion
 }
 
 /// <summary>The app is in the library in this very version. SameFile: from this very file; otherwise another build with
@@ -29,6 +35,17 @@ public static class InstallRefusals
         var error = new InvalidDataException(message, inner);
         error.Data[Key] = reason;
         return error;
+    }
+    /// <summary>Refuses what is only a part of an app, as Android does (INSTALL_FAILED_MISSING_SPLIT): a split by itself, or a
+    /// base without the splits it asks for. A site that offers an app of many files lets one of them be downloaded alone.</summary>
+    /// <param name="parts">The manifests of the APKs that are to be installed together.</param>
+    public static void RequireWhole(IReadOnlyList<BinaryXml.ManifestFacts> parts)
+    {
+        if (parts.All(x => x.Split != "")) throw Create(InstallRefusal.PartOnly, "The file is the split " + parts[0].Split + " of " + parts[0].Package + ", not the app.");
+        static IEnumerable<string> Types(string list) => list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var missing = parts.SelectMany(x => Types(x.RequiredSplitTypes)).Except(parts.SelectMany(x => Types(x.SplitTypes))).Distinct().Order(StringComparer.Ordinal).ToList();
+        if (missing.Count > 0) throw Create(InstallRefusal.PartsMissing, "The app needs parts that are not in the file: " + string.Join(", ", missing) + ".");
+        if (parts.Count == 1 && parts[0].SplitRequired) throw Create(InstallRefusal.PartsMissing, "The app needs split APKs, and the file has none.");
     }
     public static InvalidDataException NoRunnableCode(IEnumerable<string> abis, bool arm64) => Create(InstallRefusal.NoX86Code,
         "The app's native code is only for " + string.Join(", ", abis.Distinct().Order(StringComparer.Ordinal)) + (arm64
@@ -58,12 +75,16 @@ public static class InstallRefusals
 /// <param name="Dpi">The screen density in Android dots per inch (160 = mdpi = Windows 100%).</param>
 /// <param name="Languages">Language splits to keep, besides the base's own resources.</param>
 /// <param name="Arm64">The engine translates arm64-v8a code: chosen where a module has no x86_64 code.</param>
-public sealed record BundleOptions(int Dpi = BundleOptions.DefaultDpi, IReadOnlyList<string>? Languages = null, bool Arm64 = false)
+/// <param name="First">The language apps start in here; a bundle without it says so (<see cref="BundleIntake.MissingLanguage"/>).</param>
+public sealed record BundleOptions(int Dpi = BundleOptions.DefaultDpi, IReadOnlyList<string>? Languages = null, bool Arm64 = false, string? First = null)
 {
     /// <summary>xhdpi: the default where no density is given (the manager and the command line give the engine's, DisplayDensity).</summary>
     public const int DefaultDpi = 320;
     public static readonly IReadOnlyList<string> DefaultLanguages = ["he", "en", "fr"];
     public IReadOnlyList<string> ChosenLanguages => Languages ?? DefaultLanguages;
+    /// <summary>The density and the languages the engine gives apps on this PC: those of Windows besides he, en and fr.</summary>
+    public static BundleOptions ForThisPc() => new(DisplayDensity.EngineAndroidDpi(),
+        DefaultLanguages.Union(WindowsLanguages.All).ToList(), First: WindowsLanguages.All[0]);
     /// <summary>Windows DPI (96 = 100%) to Android density (160 = mdpi).</summary>
     public static int AndroidDpi(double windowsDpi) => (int)Math.Clamp(Math.Round(windowsDpi / 96 * 160), 120, 640);
 }
@@ -77,7 +98,7 @@ public sealed record BundlePart(string File, string Entry, string Split, string 
 /// <summary>A verified bundle: the base APK and the split APKs chosen for this PC, extracted to
 /// <see cref="Folder"/>, which <see cref="Dispose"/> deletes.</summary>
 public sealed class BundleIntake(string kind, string displayName, BundlePart @base, IReadOnlyList<BundlePart> splits,
-    int totalApks, IReadOnlyList<string> skipped, string folder) : IDisposable
+    int totalApks, IReadOnlyList<string> skipped, string folder, string? missingLanguage = null) : IDisposable
 {
     /// <summary>apks, apkm or xapk.</summary>
     public string Kind { get; } = kind;
@@ -90,6 +111,9 @@ public sealed class BundleIntake(string kind, string displayName, BundlePart @ba
     /// <summary>Split names not chosen for this PC.</summary>
     public IReadOnlyList<string> Skipped { get; } = skipped;
     public string Folder { get; } = folder;
+    /// <summary>The user's language ("he"), when the bundle has parts for languages and nothing in this one: the app will
+    /// be in another language, whatever Windows says (Moovit's bundle of 35 APKs without a Hebrew one). Else null.</summary>
+    public string? MissingLanguage { get; } = missingLanguage;
     public int ChosenApks => 1 + Splits.Count;
     public void Dispose()
     {
@@ -104,7 +128,7 @@ public sealed class BundleIntake(string kind, string displayName, BundlePart @ba
 /// APK in it is extracted under a numbered name, the base APK is the one whose manifest has no
 /// split name, and the splits this PC needs are chosen as Play would deliver them to the engine's
 /// device: the x86_64 ABI split (or arm64-v8a without one, where the engine translates it; 32-bit code is refused), the density nearest the
-/// screen, the languages he, en and fr, and every feature split with its own configuration splits.
+/// screen, the languages he, en and fr and those of Windows, and every feature split with its own configuration splits.
 /// Every chosen APK is verified with AndroDos's own verifier and must have the base's package,
 /// signer and versionCode; the engine then installs the set as PackageManager does
 /// (art/framework/SPLIT-APK.md).
@@ -162,7 +186,7 @@ public static class AppBundles
             }
             foreach (var config in configs.Where(x => !Abis.Contains(x.Qualifier) && !Densities.ContainsKey(x.Qualifier)))
             {
-                if (Regex.IsMatch(config.Qualifier, "^[a-z]{2,3}([-_][A-Za-z0-9]+)*$"))
+                if (IsLanguage(config.Qualifier))
                 {
                     if (languages.Contains(Language(config.Qualifier))) chosen.Add((config.Name, "language"));
                 }
@@ -179,7 +203,15 @@ public static class AppBundles
         var at = split.IndexOf(".config.", StringComparison.Ordinal);
         return at > 0 ? new(split, split[..at], split[(at + ".config.".Length)..]) : new(split, null, "");
     }
-    private static string Language(string qualifier)
+    private static bool IsLanguage(string qualifier) => !Abis.Contains(qualifier) && !Densities.ContainsKey(qualifier)
+        && Regex.IsMatch(qualifier, "^[a-z]{2,3}([-_][A-Za-z0-9]+)*$");
+    /// <summary>Whether the parts hold languages, but not this one (English is what the base of nearly every app has).</summary>
+    public static bool LacksLanguage(IEnumerable<string> splitNames, string language)
+    {
+        var languages = splitNames.Select(Parse).Where(x => x.Module is not null && IsLanguage(x.Qualifier)).Select(x => Language(x.Qualifier)).ToHashSet();
+        return languages.Count > 0 && Language(language) != "en" && !languages.Contains(Language(language));
+    }
+    internal static string Language(string qualifier)
     {
         var code = qualifier.Split('-', '_')[0].ToLowerInvariant();
         return code switch { "iw" => "he", "in" => "id", "ji" => "yi", _ => code };
@@ -312,13 +344,16 @@ public static class AppBundles
                         ", the base APK " + basePart.Identity.VersionCode + ".");
                 chosenParts.Add(part);
             }
+            InstallRefusals.RequireWhole([bases[0].Facts, .. splits.Where(x => chosen.Any(c => c.Split == x.Facts.Split)).Select(x => x.Facts)]);
             // Native code in the chosen set (base and splits) must include code this engine runs.
             InstallRefusals.RequireRunnableCode(string.Join(',', new[] { basePart }.Concat(chosenParts).Select(x => x.Identity.Abis)), options.Arm64);
             var keep = chosenParts.Select(x => x.File).Append(basePart.File).ToHashSet(StringComparer.Ordinal);
             foreach (var part in parts.Where(x => !keep.Contains(x.File))) File.Delete(part.File);
             var skipped = splits.Select(x => x.Facts.Split).Except(chosen.Select(x => x.Split)).Order(StringComparer.Ordinal).ToList();
             var displayName = metadata.Name ?? Path.GetFileNameWithoutExtension(source);
-            return new BundleIntake(kind, displayName, basePart, chosenParts, parts.Count, skipped, folder);
+            var missing = options.First is { } first && LacksLanguage(splits.Select(x => x.Facts.Split), first)
+                && !ApkPresentation.HasLanguage(basePart.File, first) ? Language(first) : null;
+            return new BundleIntake(kind, displayName, basePart, chosenParts, parts.Count, skipped, folder, missing);
         }
     }
 

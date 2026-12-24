@@ -104,7 +104,7 @@ def screenshot_ui(name, language="he"):
     # Ten small touchpad messages scroll as far as the mouse notch they add up to, not ten notches.
     assert metadata["WheelMouse"] >= 16 and abs(metadata["WheelTouchpad"] - metadata["WheelMouse"]) < 2, metadata
     # microG: its switch is shown, off, and nothing of it is on the disk.
-    assert metadata.get("MicroGOffByDefault") is True and not (root / "microg").exists(), metadata
+    assert metadata.get("MicroGOffByDefault") is True and metadata.get("MicroGAccountHidden") is True and metadata.get("MicroGAccountRendered") is True and not (root / "microg").exists(), metadata
     # The open source licences: the file beside the program, and the button on the terms (only there) that opens it.
     shown = metadata["Licences"]
     assert shown["ButtonOnTerms"] and not shown["ButtonOnPrivacy"] and shown["Components"] > 90, shown
@@ -132,8 +132,9 @@ def screenshot_ui(name, language="he"):
 
 SCREENS = ["first run", "empty library", "library", "sidebar", "library, nothing found", "apps as icons", "an app that does not open", "library after a crash", "library after an app that needs Google", "library with apps in the background", "library with updates of apps", "sidebar with updates of apps", "app details", "remove an app",
            "problem report", "works report", "sending marks", "install", "install, a file that was refused", "install, while a file is checked", "install, before it is added",
-           "store, first visit", "store", "status bar", "store, nothing found", "a site in the store", "a site without a browser", "install, a file from a site", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
-           "changes after an update", "an error", "a new version", "a question", "settings in the smallest window", "library in the smallest window",
+           "store, first visit", "store", "status bar", "store, nothing found", "a site in the store", "a site without a browser", "install, a file from a site", "install, another signer, asked by an app",
+           "install, a part of an app", "settings", "terms", "accessibility statement", "open source licences", "list of changes",
+           "changes after an update", "an error", "a new version", "a question", "agreeing to a Google account", "notifications of closed apps", "settings in the smallest window", "library in the smallest window",
            "apps as icons in the smallest window", "library with large text", "apps as icons with large text", "settings with large text", "problem report with large text", "a deletion with large text"]
 # What a screen reader must be told without being asked: a crash, errors, progress (not every percent), results.
 ANNOUNCED = {
@@ -304,6 +305,8 @@ def require_marked_ui(name, metadata, app, language="he"):
     # requests and decisions each row shows its choice.
     assert card["DevicesUnrequested"] == "" and card["DevicesCardRendered"], card
     assert card["Devices"] == "microphone=allowed location=denied camera=ask bluetooth=allowed", card
+    # Files of pictures for the webcam's place: one held sideways, a see-through one, a large one, and a text.
+    assert card["PictureFiles"] == "turned 32x64 100 001; clear 111 010; large 1920x480; refused", card["PictureFiles"]
     # Notifications: an app for API 32 may show them until its user says no; one for API 33 asks.
     assert card["Notifications"] == "allowed/denied=allowed" and card["NotificationsAsked"] == "ask/allowed/denied=ask", card
     # Keeping the app running in the background: off until the user turns it on, kept in the engine's file, Close while

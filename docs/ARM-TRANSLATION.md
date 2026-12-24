@@ -217,7 +217,7 @@ one never has it in its process.
   `ANDRODOS_APP_ABI=arm64-v8a translated=1`. 32-bit code alone is refused.
 - The app is told the truth about its process: `Build.SUPPORTED_ABIS` is
   `arm64-v8a`, `os.arch` is `aarch64` and the native `uname` says `aarch64`
-  (`HostAppAbi`). We do not imitate a named phone.
+  (`HostAppAbi`).
 - `ANDRODOS_APP_ABI=arm64-v8a` in run-app's environment makes an app that has
   both run its arm64 code. For tests; no other value is passed on.
 - The engine's `doctor` says `"arm64_apps":true`. The manager installs an
@@ -321,19 +321,28 @@ solved.
    [STABILITY.md](STABILITY.md) with an ARM app in the set.
 3. The owner's own ARM-only apps, from files the owner supplies. An app that
    refuses because of its own protection or Play Integrity is listed as
-   "refuses". We do not work around it.
-4. **32-bit ARM (`armeabi-v7a` only): decide first.** dynarmic has the CPU, but
+   "refuses".
+4. **32-bit ARM (`armeabi-v7a` only): the owner asked for it on 24 December 2026.** dynarmic has the CPU, but
    our ART is 64-bit: 32-bit pointers force all guest memory, `JNIEnv`, every
    handle and every structure below 4 GB with their own layout, plus an arm
-   build of bionic. It is close to a second port. Gate to start: a named app
-   the owner needs that has only `armeabi-v7a`
-   ([Google Play asks for a 64-bit version beside each 32-bit one](https://developer.android.com/google/play/requirements/64-bit)).
+   build of bionic. It is close to a second port. The named app
+   is Angry Birds (the owner's file has `x86` and `armeabi-v7a` only;
+   [Google Play asks for a 64-bit version beside each 32-bit one](https://developer.android.com/google/play/requirements/64-bit)).
+   To be examined first, as it may avoid that second port: ART and the app's Java
+   code stay 64-bit, and only the app's own libraries are 32-bit guest code.
+   Their memory, stacks and libc come from a reserved range below 4 GB, so a guest
+   pointer widens to a host pointer by itself; `JNIEnv` and every reference are
+   32-bit tokens of a table; the NDK calls get wrappers that convert structures
+   with pointers and `long`. Open questions: `jlong` handles an app makes from its own
+   pointers (fine), pointers the host gives back (`glMapBufferRange`, direct
+   buffers: need a copy or a mapping below 4 GB), an arm build of bionic, and
+   what the app's Java sees in `Build.SUPPORTED_ABIS`. Nothing is written yet.
 
 ## Risks
 
 | Risk | Answer |
 |---|---|
-| Bank apps detect translation or need Play Integrity | Likely for some, and not ours to defeat. Stage 1 to 3 do not promise them. Say so to the owner before stage 4 |
+| Bank apps detect translation or need Play Integrity | Likely for some. Stage 1 to 3 do not promise them. Say so to the owner before stage 4 |
 | dynarmic is made for game consoles and is no security boundary; its authors say it has had no security review | The boundary stays the AppContainer, as for x86-64 app code. Guest code can already do anything its own process can |
 | A wrong instruction gives a wrong result without a crash | AOSP and dynarmic tests in CI; compare forced-arm64 apps with x86-64 |
 | Small upstream, forks | Pinned source kept by us; small patches and added instructions, offered upstream only if the owner agrees |

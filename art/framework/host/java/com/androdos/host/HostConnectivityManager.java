@@ -60,6 +60,9 @@ final class HostConnectivityManager extends IConnectivityManager.Default impleme
             this.intent = intent;
         }
 
+        /** For a Wi-Fi network the app described (WifiNetworkSpecifier): the PC joins it when its user says so. */
+        HostWifi.Join wifi;
+
         boolean satisfied(HostNetwork.State state) {
             return state.connected() && (request.type == NetworkRequest.Type.TRACK_DEFAULT
                     || request.type == NetworkRequest.Type.TRACK_SYSTEM_DEFAULT || request.canBeSatisfiedBy(state.capabilities()));
@@ -218,8 +221,47 @@ final class HostConnectivityManager extends IConnectivityManager.Default impleme
                 }, timeoutMillis);
             }
         }
+        if (nc.getNetworkSpecifier() instanceof android.net.wifi.WifiNetworkSpecifier && type == NetworkRequest.Type.REQUEST && messenger != null) {
+            joinWifi(added, (android.net.wifi.WifiNetworkSpecifier) nc.getNetworkSpecifier());
+        }
         HostLog.record("connectivity.request " + type + " " + added.request.requestId + (added.has ? " available" : " waits"));
         return added.request;
+    }
+
+    /** What WifiNetworkFactory does for a specifier: a question to the user, then the network, or that there is none. */
+    private void joinWifi(final Waiting request, android.net.wifi.WifiNetworkSpecifier wanted) {
+        request.wifi = new HostWifi.Join() {
+            @Override
+            public void joined() {
+                boolean wants;
+                synchronized (waiting) {
+                    wants = waiting.contains(request);
+                    if (wants) {
+                        request.has = true;
+                        send(request, ConnectivityManager.CALLBACK_AVAILABLE, HostNetwork.now());
+                    }
+                }
+                if (!wants) {
+                    HostWifi.leave(this);
+                }
+            }
+
+            @Override
+            public void failed() {
+                expired(request);
+            }
+
+            @Override
+            public void lost() {
+                synchronized (waiting) {
+                    if (waiting.contains(request) && request.has) {
+                        request.has = false;
+                        send(request, ConnectivityManager.CALLBACK_LOST, null);
+                    }
+                }
+            }
+        };
+        HostWifi.join(HostWifi.request(wanted), request.wifi);
     }
 
     private void expired(Waiting request) {
@@ -240,10 +282,24 @@ final class HostConnectivityManager extends IConnectivityManager.Default impleme
         if (before.connected() != now.connected()) {
             HostBroadcasts.sticky(state());
         }
+        HostProxy.changed(before.link().getHttpProxy(), now.link().getHttpProxy());
+    }
+
+    /** The app's own process asks when it starts (ActivityThread.handleBindApplication), and for every answer of android.net.Proxy. */
+    @Override
+    public android.net.ProxyInfo getProxyForNetwork(Network network) {
+        HostNetwork.begin();  // from here on, a change of the proxy is told
+        return network == null ? HostProxy.now() : known(network) ? HostNetwork.now().link().getHttpProxy() : null;
     }
 
     /** What the state now means to one request. */
     private void tell(Waiting one, HostNetwork.State before, HostNetwork.State now) {
+        if (one.wifi != null) {
+            if (one.has && before != now && !before.link().equals(now.link())) {
+                send(one, ConnectivityManager.CALLBACK_IP_CHANGED, now);
+            }
+            return;
+        }
         boolean satisfied = one.satisfied(now);
         if (satisfied && !one.has) {
             one.has = true;
@@ -342,8 +398,10 @@ final class HostConnectivityManager extends IConnectivityManager.Default impleme
     public void releaseNetworkRequest(NetworkRequest networkRequest) {
         synchronized (waiting) {
             for (Iterator<Waiting> i = waiting.iterator(); i.hasNext();) {
-                if (i.next().request.equals(networkRequest)) {
+                Waiting one = i.next();
+                if (one.request.equals(networkRequest)) {
                     i.remove();
+                    HostWifi.leave(one.wifi);
                 }
             }
         }

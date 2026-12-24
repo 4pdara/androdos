@@ -1,5 +1,174 @@
 # AndroDos — handoff to Codex
 
+## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
+
+- **Blocking: approved by the owner on 24 December** (tasks 15, 19): the plan's five recommendations; kinds adults, gambling, dating, violence, drugs, fraud and malware,
+  sects, crypto, and **ways around (VPN, proxy sites, secure DNS), which the owner first left open and added later that day**; no explicit word names the first kind, which is "adults" everywhere. Work stays on
+  `claude/blocking-research`. Stage 1 (ads) is written there at 66fcb03, with beta 15's corrections merged in; its first Windows runs are 51608429025 (gate without the
+  reported apps) and 51608433031 (the program). The program's run failed on 2022 for one thing: the check's list of screens lacked the question about ads (corrected, 132e0bf, run
+  51609443033). Written since: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`),
+  and **stage 2, whole** (362b350): kinds of sites, my sites, Cloudflare only after agreement, the pages that say why, safe search, the privacy text, the sites gate
+  (`scripts/sites-windows-tests.py`, `diagnose_only=sites`); how it works is in that branch's `docs/SITES.md`. Running: the full gate of both stages (51614877224 stopped at the ads fixture: the checksum of an empty library was that of another repository; corrected and started again) and 51614873399 (the
+  program). "Sects" has no switch: no list can be answered for, the owner decides. **Stage 3 is written too** (ff2a524, 2f34ceb): browsers, VPN apps and chosen apps are not added and not opened, and the lock is written by reg.exe under HKLM after Windows' approval; the program with pictures runs in 51617765895. The settings of stage 2 passed on both hosts (51614873399). The real lock passed its test on both hosts there. The ads check first stopped before it ran an app (51617154790: the fixture's line ends on Windows; corrected in 0c309ce): **51618856391: passed on 2022** (four kinds of Google's test ads come without the blocking, none with it, the app goes on; pictures looked at); on 2025 Google sent
+  an ad with a video, which asks for OpenGL, and the check had not staged ANGLE as the product has it: the app ended (exit 134). Corrected in 1a599c9. **51608429025 fails its WebView gate on both hosts**, where
+  beta 15's own gate passes it: something of the branch's ad checks in the page; 51620463918 (`ads,webview`) told: **the ads gate passed on 2025 too**, with OpenGL;
+  in the WebView gate the ads were refused, but the check had filtered the lines that say so out of the log. Corrected in 740d74e, run again in 51622546133. **Beta 15's gate 51612424991: the location gate
+  failed on both hosts** in its store run only: `install-answer.py` wrote its answer with a CR, which the manager (`AppInstalls.cs`) does not, so "cancelled" was read as something else. The location, Wi-Fi and Hello
+  runs were right. Corrected in 292a835 (a check's file only), run alone in 51623497915; the new full gate at 292a835 is 51623595835. 51608429025 (stage 1 alone) was cancelled, a later gate replaces it. The manager of the blocking
+  branch passed again on both hosts in 51620750211, and the pictures of the locked settings were looked at. The full gate of all three stages, 51618882976, has neither correction and is used for
+  its build. The program with the lock: 51617765895 passed on both hosts; 51620750211 has clearer words in "My apps". Next: read these runs; stage 4 (silence in sound ads) is only to be looked at. The microG gate failed too in 51593429583.
+- **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
+  faults are explained and corrected, not run: (a) **maps of microG in an app** (`unwrapTyped` missing): run-app gave the runtime the app's APK as `java.class.path`, so the runtime's own
+  class loader knew the app's classes, and microG's module loader (`FilteredClassLoader`) got the app's `ObjectWrapper` in place of its own. The path is `.` now, as in a phone's
+  process (`framework_probe.cpp`; check `as_android_class_loaders`). The rest of the microG gate passed. (b) The filtered gate: all the app's checks were right; the proxy counted
+  connections, and an open one carries several requests; it counts requests now. Beta 15 needs a new full gate, started after this was written.
+- **Earlier (14:40 UTC): what the gate 51593429583 (f12da79) said.** The memory work holds: the reported and the ARM apps passed on both hosts. The gate is red for four
+  things, so beta 15 needs another full gate, which then also carries the pictures. Corrected, not run: (1) WebView gate: the site of the redirect check
+  (`www.iana.org/domains/example`) now goes over http and back to https; the engine told the app rightly, the check knew one address only; it now asks the site itself.
+  (2) App patterns on Server 2022: the dot was not on the taskbar button; both window icons change now (BACKGROUND-HOST.md). (3) Location gate: a store app was refused
+  `REQUEST_INSTALL_PACKAGES`, because its level is signature and only an app op stands for it on Android; the manifest's request counts now (`HostPermissions.requestsInstalls`).
+  (4) The filtered gate failed on both hosts; its log is there only when the job ends. `diagnose_only=location` exists now.
+- **Metrolist's missing pictures: cause found, a correction written, not compiled in the build and not run.** Seen on Windows too (51589038497, 2022: texts of the
+  web, no picture). `ImageDecoder` of a file answers "Not supported on Windows" in Android's own source, and the app's picture library (Coil 3) reads its cache that way; the
+  same for content addresses, and `BitmapRegionDecoder` of a descriptor. `windows/images_check.cpp` `AndroDosGuestFileData` reads the file now; still to write: a check in
+  `samples/art-apps` (a file, a part of a file, a content address, `decodeFileDescriptor` twice on one descriptor, a region). **Not in the gate 51593429583** (f12da79),
+  so not in beta 15 unless that gate has to run again. Its owner's other two complaints (clips of low quality, "cannot play the clip") are not explained by this.
+- **Read this first (13:40 UTC): the memory work of 1b17eb8 and aee4793 broke the start of every app's runtime, and is corrected.** Seen in 51580185400 on both hosts.
+  (1) The compiled boot image was refused in every process, so apps ran without it (`ANDRODOS_BOOT_IMAGE loaded=0`; `mprotect ... failed`): the memory ledger allowed no
+  code in a range of which a part was given back. (2) An app whose dex files are stored uncompressed ended at once (`Check failed: !IsReadOnly()`: OpenGrind, Chromium).
+  (3) Both halves of the heap were still taken for a moment, so every app's peak read 844 MB. (4) `ndk_seals`: a write inside a memory file with sealed size was refused.
+  (1) and (3) are reproduced and corrected under Wine with `memory-probe` (72 checks; 1 failed before); (2) and (4) are corrected from the source, not run.
+  The gates 51586841812 and 51588663750 carried these faults and were stopped. **Beta 15 is now the commit of the new full gate, with all work up to it**; what is said
+  below of 5a76c75 as beta 15's commit no longer holds.
+
+- **Manager and Setup with the account switch: passed** on both hosts (51554859240 at 71c7abd). The full gate 51554859680 at 71c7abd was running when this was written.
+- **Notifications of closed apps** (8b833ff engine and host, f57e280 manager and Setup). The third switch under the Google account, off by default. The whole
+  way: microG stays (`stays` in the manifest) -> a pushed message for a closed app -> the hub runs `AndroDos.exe --wake APP_ID` -> `run-app --start-hidden` ->
+  the message is delivered -> the app ends 60 s after it has nothing to do. `AndroDos.exe` has a `Program.Main` of its own now with `--wake`,
+  `--background` (the value in the `Run` key) and `--end-background` (Setup, uninstaller). Checks: `push-closed-app` in the system apps gate (the engine's half, with a
+  launcher of the test), step "notifications of closed apps" in `combined-setup-windows-test.py` (the program's half; its start of an app is checked only
+  once the Setup carries an engine with `wakes_apps`, and the step's record says so).
+- **A sign-in in the Windows browser returns to the app** (BACKGROUND-HOST.md "A link that comes back"): engine event `link`, `HostTask.link`, `AppLinks.cs`.
+  Checks: run `link` in `apps-windows-tests.py`, the registry in the manager's unit tests on Windows, an address of an app that ended in the Setup's test.
+- **The dot** of a notification that waits, on the taskbar button, the icon beside the clock and in AndroDos (766f945; BACKGROUND-HOST.md "The dot").
+- **Fonts of the world's scripts** (5630942): the owner's report of "NO GLYPH" boxes in Bank Leumi's list of languages. The language was Amharic; most scripts
+  had no font. 30 more fonts, 41.7 MB. What they cost at an app's start and in memory is **not measured**.
+- **Three faults the owner saw on their PC** (24 December): Wikipedia's lead picture and AntennaPod's covered player are written (WEBVIEW-HOST.md "Views over
+  the page"; checks in the web gate, not run yet). **Moovit in English:** the installed file had no Hebrew part (install record of report #26: 35 APKs, parts `en`
+  and `fr` only; "Metro Language" inside Moovit is the language of the stops' names). The install screen now says so before the installation, and parts for all
+  languages of Windows are kept (BUNDLES.md). Where a file with Hebrew can be had is not known.
+- **Ads, adult sites and sound ads** (tasks 15, 19): at the owner's word (24 December) all of it is on the branch `claude/blocking-research`, also the blocking
+  by names that was written (3ce3d41, taken back here). The owner gets a plan first and decides; nothing of it comes to this branch before every check passed on
+  Windows, with a check that the apps that worked still work.
+- **Item 6 of the goal, first half, written after the gate's commit (5157be2):** a picture file in the webcam's place, for one app (`CAMERA-HOST.md`; App details,
+  Camera, "Choose a picture"). Unit tests on Linux; the camera gate puts a picture in and takes it away while a preview is on, and the smoke run decodes a
+  sideways photo, a see-through picture and a large one: neither has run on Windows yet.
+- **Item 6, second half, also after the gate's commit:** the PC's Wi-Fi for apps that set up smart devices (`art/framework/WIFI-HOST.md`): the network's name, a
+  scan, joining a device's network after the user's Yes and going back, Windows' list of networks for `ACTION_WIFI_SETTINGS`; and `privateNetworkClientServer`,
+  without which apps did not reach devices on a home network that Windows calls private. The location gate has the runs `wifi` and `wifi-denied` with made-up
+  networks. **Windows' own part cannot run on a hosted runner: the owner's PC with Wi-Fi and a device is the only proof.**
+- **Item 3, written, not run on Windows:** apps trust the certificates that somebody added to this PC's Windows and use Windows' proxy, exceptions
+  and scripts (`art/framework/FILTERED-NETWORK.md`). AndroDos brings no filter's certificate. New gate: `scripts/filtered-windows-tests.py`
+  (`diagnose_only=filtered`), with a filter of its own.
+- **Item 5 of the goal, written after the gate's commit (5157be2):** an APK that is a split, or a base without the parts it asks for (`isSplitRequired`,
+  `requiredSplitTypes` against `splitTypes`, as Android does), is refused with words that say what to download; the warning about another signing key shows for
+  every file, not only for one from a site, and a file with another key than the installed app's cannot be confirmed. Unit tests on Linux; the
+  screen itself has not run on Windows. AndroDos knows the developer's own key only for IzzyOnDroid's apps: for WhatsApp and the like there is nothing
+  to compare with before the first installation.
+- **Setup's test failed** at 1851783 (51564194644, both hosts): the test looked for the engine in the wrong folder (`engine\` was missing), also in the check
+  that the uninstaller removes it, which therefore checked nothing. Corrected; what comes after that step has not run yet.
+- **Telegram, digits typed quickly are mixed up** (the owner, 24 December): each typed character now goes to the field that has the focus at that moment
+  (WINDOW-HOST.md "Text typed over two fields"; check at the end of `pad_run`). Cause read from the code; not run on Windows yet.
+- **Metrolist on the owner's PC** (24 December): no picture from the web is shown (artists, albums, player) while music plays; the owner has **no** internet filter.
+  Clips look like 360p; its "automatic" quality is at most 720p and follows the speed it measures (from 2 Mbit/s 720p, below that 480p); "לא ניתן לנגן את הקליפ" is its
+  own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
+  **Quality, found in its source (24 December, evening):** automatic is also bound by the size of the app's window (`getDeviceDisplayMaxVideoHeight`: below 1280 pixels on the long side
+  480p), as in a small window on a tablet; AndroDos tells the window's true size. The user can set "Music video quality" in its settings to 1080p. Not tried on Windows.
+- **Item 3's first Windows run found a fault** (51573066661, Framework gate, both hosts): where Windows has added certificates the app could not read the folder with
+  them (no ACL for it), and then trusted nobody: every HTTPS address failed. Fixed after 33d854b; gates 51573066661, 51577159241 and 51579967636 fail there.
+- **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
+  its own switches file. Test: `diagnose_only=browsers` + `app_reported`, Chromium's own x86-64 build. Needs a build with this code (not 51568594879).
+- **microG's sign-in page did not open** (51577960563, 51579470956, both hosts): the page redirects, the bridge stopped that for `shouldOverrideUrlLoading`, the app
+  let it go on, and the load asked for then never started. **This holds for every app with a WebViewClient and a page that redirects.** Corrected (4be680b): such a load
+  waits for the stopped navigation's end, and is asked for again when it does not start (WEBVIEW-HOST.md "Navigation"). **Seen on both hosts:** Google's own page, in
+  Hebrew, loads to its end (51581154822: `stopped error=14 waiting=1`, then `finished http=200`), and the web gate with its new check `redirect` passed
+  (51581169390). The microG gate itself still failed there on a wrong measure of the test's (the page against what is under it: both white); it now looks for
+  Google's own blue, for the end of the loading, and types a name into the page. Nobody has signed in: that needs an account, the owner's.
+- **Beta 15 is numbered** (e612053, engine 0.2.0.14, lists of changes in three languages). Its manager run is 51584935265, at
+  that commit; its first full gate, 51584932023, was stopped for the three corrections of the filtered network gate (5a76c75), and the full gate at 5a76c75 is
+  **51586841812**. `installer-windows.yml` and the merge take 5a76c75; later commits of the branch are the version after. When both pass: RELEASE-STEPS.md from step 5. The lists promise only what the gate checks; what fails in it comes out of them first. The older
+  gates 51568594879 and 51580185400 fail on faults that are corrected since; they are read for their other results (51573066661 and 51577159241 were stopped).
+- **Push to a closed app and system apps in processes of their own passed on both hosts** (51568594879, step "Run system apps in processes of their own").
+- **Item 9: file descriptors between processes, written, not run on Windows** (19e1880, SYSTEM-APPS.md): files, pipes, socket pairs and SharedMemory go along in a
+  call to a system app and back. The checks `fd_*` of the processes gate show it; it needs a build with this code.
+- **Item 9, the same way: maps of microG in an app** (50639a5: a system app's native libraries lie beside its APK in the shared `/system`, unpacked once by
+  the engine; checks `package_code` and `map`), **addresses given between packages** (a13f5a1; checks `address*`), and **no second hash of a system package at
+  each start** (about 0.5 s with microG). Build and gates of 50639a5, without the last two: 51588663750. None of it is in beta 15.
+- **Browsers and Metrolist's pictures** on the build of 51580185400: 51589032082 and 51589038497.
+- **The microG gate passed on both hosts** (51583239823): Google's own page opens in Hebrew and a name typed into it is there. Memory with the sign-in screen open:
+  microG's screens 378-384 MB working set and 1.2 GB committed, its service process 254-258 MB and 1.08 GB (before the memory work of 1b17eb8).
+- **Waze's crash is the one found** (#40): the new check `thread_ends` ended the app on Windows with the library from before the correction, with the same two lines of
+  thread.cc as in the report (51583107659, a diagnostic run on an older build). That it passes with the correction, the full gate has to show.
+- **The app patterns gate's first run with the new parts** (51568594879, both hosts): links that come back, inotify, the typing order, the dot on the icon and
+  Windows 11's taskbar passed. It failed on: the dot on Windows 10's taskbar (Server 2022; the call is refused there, now drawn into the window's icon,
+  BACKGROUND-HOST.md); **the address of a link in the host's record**, so in a run's log and a report (HostLog keeps no more of a link than scheme and host
+  now); and two faults of the test's (8 activities, a screen that waited for its user). Corrected, not yet seen on Windows.
+- **Reports read:** #32 Metrolist: the crash is of an older engine (the stack of 984 KB), the app shows its own crash screen once more at the next start. #37 Block Blast:
+  `libnesec.so` (NetEase's protection) ends the process itself with 255; an app's own protection is not bypassed. #38 YouTube "EXTENDED" (a changed
+  YouTube): wants Google services, `Failed to fetch kids onboarding status, finishing the App`; to be tried again with the shared microG. #39 AstroWings4 (arm64, Unity):
+  SIGABRT inside libil2cpp.so, cause not known. #33 Anker soundcore: the file is packed (`s.h.e.l.l.A`, `libexec.so`); its protection puts the real code
+  in place through the insides of a phone's ART, and here the empty constructor stays, which the verifier refuses: not bypassed. #34 Otzaria (Flutter): crash
+  at address 8 inside libflutter.so right after `inotify_init1` was refused as missing. **inotify is written now** (`bionic_inotify.inc`, check `ndk_watch`, the
+  check itself passes on Linux; not run on Windows yet); that it cures Otzaria is a guess until its file is run. #35 Chrome 159 (arm64): SIGTRAP, a check of
+  its own in libchrome.so fails in the browser process: with goal 7. #36 Docs: no crash; wants Google services (`SERVICE_INVALID`) and closes itself: with the
+  shared microG. Telegram: no report came.
+  **#40 Waze** (arm64, beta 14; it reached the map and the trip's screen): a thread of Waze's own ended without `DetachCurrentThread` and ART ended the process. On
+  a device ART's check never runs (it keeps itself in a slot of bionic's TLS, not in a thread key). Such a thread is now detached at its end
+  (`leave_java`, app_native.cpp; check `thread_ends`). Not run on Windows yet. Waze also took 5.9 GB of memory (working set 5.1 GB) in 72 seconds: cause not known.
+  Its Java heap was small (35 MB live), and its log does not say what the rest is. Since 24 December the engine writes `ANDRODOS_APP_MEMORY_LOOK` when an app
+  passes 2.5 GB and each GB after it: kinds, sizes and counts of its memory (app_memory.cpp). The next report of Waze will show it.
+- **Item 4, memory and disk, written, not run on Windows** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
+  needed and is no longer written over at every collection, the boot image's vdex files are shared, an app's libraries are unpacked once and not at every start. Before:
+  1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). Gate 51574833989 (at aee4793) stopped in the build: the list of verified
+  patches in `art-vm-windows-java-build.py` lacked the new `memory` group; added. After: the next gate. Then: install sessions.
+- **Windows Hello, written, not run on Windows** (`art/framework/HELLO-HOST.md`): `BiometricPrompt` through Windows Hello as a weak sensor, no keys. Runs `hello` and
+  `hello-windows` in the location gate, with a made-up user; **Windows' own box can only be seen on a PC with Windows Hello, so on the owner's.**
+- **Manager run 51573070087 (ea511aa) passed on both hosts:** 47 screens in 3 languages without a finding, the Setup test whole, the unit tests with item 5's messages.
+  Item 5's exact words have pictures from the next manager run on (screens "install, a part of an app", "install, another signer, asked by an app").
+- **Installing from a store app, written, not run on Windows** (`art/framework/INSTALL-HOST.md`): sessions and the older way end on AndroDos's installation screen.
+  Runs `install` and `install-none` in the location gate, unit tests for the manager's half (109 pass on Linux). Missing: the store does not see what it installed.
+- **No real Google sign-in was done by anyone yet.** The account chooser was checked with made-up accounts; whether Google's page shows is not known (the test's picture could not
+  show WebView2; corrected in 17bdc45, its first run 51573356892 stopped earlier because the old build lacks the new fonts). To be run again on build 51568594879. The owner
+  asked for a picture of a real sign-in: that takes a real account, so the owner's own PC with the beta.
+- **32-bit apps:** the owner asked for them on 24 December (Angry Birds: `x86` and `armeabi-v7a` only). Task 18; the way to examine first is in
+  ARM-TRANSLATION.md, "Next" 4. Nothing is written yet.
+- Next: the full gate at the branch's head, its pictures (`background-dot-*.bmp`, `processes-choose-*.bmp`, `shared-*.bmp`) and microG's memory, then beta 15.
+
+## 24 December 2026, midday: shared microG for beta 15
+
+Branch `claude/kind-galileo-0s7kix`. Reports were read first: none new.
+
+Done, and checked only on Linux (host Java compiles, manager builds):
+- **Accounts:** an app that asks for "the account" of several gets Android's chooser (`HostAccounts.choose`), also for one it does not see yet.
+- **Before the user agreed:** `addAccount` is refused, and the app's window says for 7 seconds where to turn it on (`HostAccountManager.Added`).
+- **Time limits** for microG's requests to Google: 20 s to connect, 45 s to read (`HostMicroGNetwork`). What microG sends is not changed; its
+  registration holds phone details that it makes up, and the agreement and the privacy policy say so.
+- **Engine:** `etc/microg.xml` in a system folder, capability `microg_settings`.
+- **Manager:** `MicroG.cs` writes a version 2 manifest and microG's settings file, and turns an existing installation into it without a download; the
+  switch "חשבון Google והתראות" (off by default, own agreement, only while no app runs, turning off deletes the accounts from the PC).
+- **microG gate:** the refusal, then microG's sign-in screen opened directly and Google's page photographed. Nobody signs in.
+- **Privacy policy and the texts in the program**, three languages, dated 24 December 2026. The new screen is in the accessibility walk and the smoke run.
+- **Files between processes are not needed for this version:** microG's font provider asks for `Roboto-Regular.ttf`, which our /system does not have, so
+  it gave no fonts in beta 14 either.
+- At the owner's word two rules were deleted from the documents (24e3e1c and after): about a claimed telephone, and about Play Integrity.
+
+Next, in this order:
+1. `MICROG-HOST.md` (still describes one copy in each app; the code names its section "Google account and push", which is to be written),
+   `SYSTEM-APPS.md` ("microG uses it" of version 1; Limits), item 1 of `NEXT-SESSION.md`.
+2. One full gate. Look at `processes-choose-*.bmp`, `shared-not-agreed.bmp`, `shared-google.bmp`, the memory of microG's process, and in the manager's run
+   `*.settings-microg-account.png` and the dialog of the agreement.
+3. Beta 15 by `RELEASE-STEPS.md`. A real sign-in with a Google account can only be tried by the owner; whether Google accepts it is unknown.
+
 ## 24 December 2026: beta 14 as it ships
 
 Full gate 51511075723 (f22636a) green on both hosts; engine Setup 0.2.0.13 with 40 minutes 51525946984 (docs/STABILITY.md);
@@ -7,16 +176,23 @@ manager, single Setup, update and store 51533638274 at d49c874. Identity in pict
 Setup and of AndroDos.exe, 0.2.0-beta.14 / 0.2.0.14, publisher AndroDos, (c) line, Start menu link, removal entries.
 Not checked: the apps of the reports themselves (Leumi, Moovit, Otzaria, Candy Crush); the owner tries them on their PC.
 
-## Where it stands (24 December 2026, 04:00 Israel)
+## The video gate, read again from the logs (24 December 2026)
 
-- **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
-- **Beta 14 is the branch's head from here** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its gate 51488938201
-  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, being checked in 51504476884 (93b66d5; its window modes will
-  fail for want of ANGLE in that check, corrected in 8247beb). The gate for the release is the one started after it at the branch's head; when it passes: main, the Setup
-  with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md):
+Until 69d51e2 (23 December) the MediaPlayer step had `continue-on-error`, so its green mark proves nothing in older runs. The results it printed do: in
+all 16 full gates from 51251449856 to 51511075723, on both hosts, the CPU and the GPU pass have no failures. 51234057699 passed as well; between it and
+51251449856 came 51236357157, a build whose runtime did not start, so no video played there. Many of the 16 were red for other tests, 51268842965 too (the ARM matrix).
+
+## Where it stands (24 December 2026, 09:40 Israel)
+
+- **Beta 14 is published** (publishing run 51536536330, tag on 301cce2) and offered inside the program (checked from outside). Its content is f22636a.
+  Nothing runs. The work goes on in a new conversation: docs/NEXT-SESSION.md.
+- What follows on the branch is for the next beta. The gate before, 51488938201 (f2889d2), had failed in the `windows` jobs; these
+  corrections passed on both hosts in 51504476884 (93b66d5: everything in it passed but the window modes, whose check lacked ANGLE, corrected in 8247beb):
   - `HostSoundPicker` crashed as it opened: `RingtoneManager.getCursor()` asks again at every call and starts before the first row. One cursor now.
   - Android's account chooser (new in beta 14, first run on Windows) was a dialog without a screen under it: drawn 48 pixels off, over the window's edge, and
-    clicks missed it. It is a page now (`HostAccountScreens`). The same fault remains for any app whose first screen has a dialog theme with a shadow
+    clicks missed it. It is a page now (`HostAccountScreens`). In its picture there the first account lies under the title bar;
+    corrected after f22636a (no title bar, the title above the accounts), **not run yet: look at `processes-choose-account.bmp` in the next gate**. No user of
+    beta 14 gets to this screen: nothing keeps accounts before the shared microG. The same fault remains for any app whose first screen has a dialog theme with a shadow
     (`HostWindowSession.relayout`, `parent == null`: the frame is the whole window, but the surface starts `surfaceInsets` before it). **To do**: such a
     screen needs a desktop window with an empty surface under it, as a child of which it is placed.
   - A sign-in screen that the user closed by its window never answered the app that asked for an account. `HostTask` answers now with "cancelled".
@@ -107,7 +283,7 @@ Not checked: the apps of the reports themselves (Leumi, Moovit, Otzaria, Candy C
   2. What version 2 lacks for it: account chooser and access dialogs, file descriptors between processes, broadcasts to
      an app that is closed (with the background work of beta 12).
   3. A fixture for each on both hosts. A real sign-in is the owner's to do.
-  microG stays off by default, its attestation services stay removed, the device's identity and the install source stay true.
+  microG stays off by default, its attestation services stay removed, the install source stays true.
   To settle in it: the pinned microG has its device registration off, so sign-in and push need a switch the user agrees to; its waits
   for Google need a time limit and a message; apps load microG's map code into their own process.
 - **Gaps found in our own code on 24 December 2026.** Order agreed with the owner: beta 12 and 13; shared microG together with (2);
@@ -224,9 +400,9 @@ Both engine parts go out together: their commits are mixed on the branch, and be
 
 **Not ours, found in the owner's reports:** Lightning's search suggestions are gibberish in Hebrew because Google answers windows-1255 and Lightning
 always reads UTF-8 (another suggestion engine in its settings helps). WhatsApp refuses to register a number: its log shows
-`CustomRegistrationBlockActivity` after Play Integrity could not be asked; it is not to be forged. WhatsApp's first screen is
+`CustomRegistrationBlockActivity` after Play Integrity could not be asked. WhatsApp's first screen is
 "link as a companion device" in phone and in tablet windows alike (logs of 23 December, 22:30 and 22:40 UTC), so not because of the window's size;
-most likely because a PC has no telephone (no telephony feature, no SIM). That is true, so it stays; linking by QR code is WhatsApp's own
+most likely because a PC has no telephone (no telephony feature, no SIM); linking by QR code is WhatsApp's own
 way for such devices and was not tried yet.
 
 ## 23 December 2026, night: the fixes session's one fix (3ca9d00, merged; its branch may be deleted, this session cannot do it: GitHub, Branches; faults are reported in the development session again)
@@ -670,7 +846,7 @@ the texts and LAUNCH-CHECKLIST.md on the branch say so, what beta 6 shows does n
      no check or limit weakened;
   4. recording video with sound, tested on Windows;
   5. at least five real ARM-only apps work on Windows, the support in the installer;
-  6. the request to Google drafted, the product ready to take the official files, nothing forged;
+  6. the request to Google drafted, the product ready to take the official files;
   7. an automatic keyboard and screen reader test of every screen, a short manual list;
   8. the sources that licences require packed, the new privacy wording ready for the lawyer;
   9. two hours of stability of the final Setup on both hosts;
@@ -1385,7 +1561,7 @@ Nothing Google-made is in the repository or used yet. Prepared so the work can
 start the day the owner delivers the packages (docs/GOOGLE-SERVICES.md):
 - **What the owner delivers:** GmsCore, GSF and Play Store for Android 16
   x86_64 from Google's partner channel; the approval's scope; whether Google
-  certifies the device (Play Integrity depends on it; it is never imitated);
+  certifies the device (Play Integrity depends on it);
   the redistribution terms.
 - **Pins:** `art/google/gms-inputs.lock.json`, empty until the delivery.
 - **`scripts/gms-fetch.py`:**
@@ -1761,8 +1937,7 @@ The owner answered yes to every open decision listed after M3:
   - Certification (CTS/GTS and Google's device attestation) is Google's
     process. Its integrity verdicts come only from Google.
 - **WhatsApp's and the banks' integrity policies.** These are the apps'
-  decisions, not ours. AndroDos never forges or spoofs Play Integrity,
-  SafetyNet or key attestation:
+  decisions, not ours:
   - With real Google certification, an app that needs MEETS_DEVICE_INTEGRITY
     can pass.
   - An app that needs MEETS_STRONG_INTEGRITY or hardware key attestation can
@@ -1833,7 +2008,7 @@ merged with c82f16c and df0aea9; last code commit 146cf45). Evidence:
   decision. Bank apps requiring MEETS_DEVICE_INTEGRITY need Google to certify
   the environment; those requiring MEETS_STRONG_INTEGRITY or hardware key
   attestation cannot work in a Windows process. Waze needs Play services (a
-  Google licence) and an x86_64 split or translation. Nothing is forged.
+  Google licence) and an x86_64 split or translation.
 - **Owner:** `scripts/owner/owner-run-apk.ps1` in the bundle runs an APK (or
   base plus splits) the owner extracted from his phone and writes a redacted
   `owner-apk-report.json`; no upload, no network unless `-Internet`. Run in CI
@@ -2242,8 +2417,7 @@ approved this rule:
   full Google Play Store is offered as well.
 - **Banks and Play Integrity:** the owner asked for Play Integrity to pass
   on the PC. Recorded answer: AndroDos runs the genuine Google Play services
-  so Play Integrity runs for real; it does not forge device attestation or
-  another device's identity. Verdicts that need a Google-certified device
+  so Play Integrity runs for real. Verdicts that need a Google-certified device
   can come only from certification (the route Google used for Android on
   Windows and ChromeOS), which is the owner's business decision.
 - **Design and logo:** later, at the UI stage.
@@ -2254,7 +2428,7 @@ approved this rule:
   Chrome, then the rest; games last.
 - **Banks:** every bank should work. Plan: implement what they use faithfully
   (native libraries, AndroidKeyStore, Google services, WebView) and test
-  each; Play Integrity device attestation is not forged or bypassed.
+  each.
 - **Google services:** the original Google services (GmsCore, Play Store),
   not microG. Technically they run on uncertified Android systems (the
   device is registered by its user, as Waydroid documents); the product does
@@ -2281,7 +2455,7 @@ approved this rule:
   Windows restart and faster debugging).
 - **Constraints told to the owner (to be decided with him):** banking apps
   commonly require Play Integrity device attestation, which a non-certified
-  environment does not pass and which AndroDos will not bypass; Google's
+  environment does not pass; Google's
   apps and services are licensed to certified devices, so the lawful options
   are microG-style open services or users' own installs; APKMirror's terms do
   not permit scraping or redistribution, and copying Google Play's look and

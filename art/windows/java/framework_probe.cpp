@@ -335,7 +335,10 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
     bool boot_image=false;
     {char mode[2]{};boot_image=GetEnvironmentVariableA("ANDRODOS_BOOT_IMAGE",mode,2)==1 && mode[0]=='1' &&
         GetFileAttributesW(L"boot\\x86_64\\boot.art")!=INVALID_FILE_ATTRIBUTES;}
-    std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,std::string("-Djava.class.path=")+apk};
+    // The class path of an app's process on a phone (the zygote's): the runtime's own class loader
+    // finds no class of the app, which LoadedApk's loader has. microG's maps rely on it: with the
+    // app's file here they were given the app's classes in place of their own.
+    std::vector<std::string> strings={std::string("-Xbootclasspath:")+boot,"-Djava.class.path=."};
     if(boot_image){
         strings.push_back(std::string("-Xbootclasspath-locations:")+boot);strings.push_back("-Ximage:boot/boot.art");
         // The JIT with the thresholds ART used by default in Android 7 to 9

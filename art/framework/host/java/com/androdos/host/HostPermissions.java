@@ -82,6 +82,7 @@ final class HostPermissions {
     private static String packageName;
     private static boolean old;
     private static boolean notifications;
+    private static boolean installs;
 
     private HostPermissions() {}
 
@@ -93,6 +94,7 @@ final class HostPermissions {
             // An app made before Android 13 has it without requesting it.
             notifications = parsed.requestedPermissions.contains(HostNotifications.PERMISSION)
                     || parsed.applicationInfo.targetSdkVersion < Build.VERSION_CODES.TIRAMISU;
+            installs = parsed.requestedPermissions.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES);
             granted.clear();
             devices.clear();
             calendar.clear();
@@ -225,7 +227,10 @@ final class HostPermissions {
         return check(permission, system != null ? system.uid : owner);
     }
 
-    static int checkUri(Uri uri, int callerUid) {
+    static int checkUri(Uri uri, int callerUid, int mode) {
+        if (HostUriGrants.gave(uri, callerUid, mode)) {
+            return PackageManager.PERMISSION_GRANTED;
+        }
         synchronized (LOCK) {
             return uri != null && callerUid == uid && (authorities.contains(uri.getAuthority()) || HostUriGrants.holds(uri))
                     ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
@@ -235,6 +240,16 @@ final class HostPermissions {
     /** Whether every app that requests it holds a permission. */
     static boolean always(String permission) {
         return POLICY.contains(permission);
+    }
+
+    /**
+     * Whether the app's manifest says that it installs others. No app of a user holds that permission itself: its level is
+     * signature, and on Android an app op, which the user allows, stands for it. Here AndroDos asks at each installation.
+     */
+    static boolean requestsInstalls() {
+        synchronized (LOCK) {
+            return installs;
+        }
     }
 
     /** The app's package name. */

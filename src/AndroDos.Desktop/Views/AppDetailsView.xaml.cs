@@ -50,6 +50,8 @@ public partial class AppDetailsView : UserControl
     public event Action<ManagedApp>? WindowResetRequested;
     /// <summary>The user decided about the microphone, location, camera or Bluetooth for the app.</summary>
     public event Action<ManagedApp, AppDevice, DeviceDecision>? DeviceDecisionRequested;
+    /// <summary>The user wants a picture in the webcam's place, or no longer (false).</summary>
+    public event Action<ManagedApp, bool>? CameraPictureRequested;
     /// <summary>The user decided about the app's notifications.</summary>
     public event Action<ManagedApp, DeviceDecision>? NotificationDecisionRequested;
 
@@ -174,12 +176,15 @@ public partial class AppDetailsView : UserControl
         try
         {
             var permissions = ApkFiles.ReadManifest(paths.Apk(app.Sha256)).Permissions;
-            BindDevices(DeviceAccess.Requested(permissions), DeviceAccess.Read(paths, app));
+            var requested = DeviceAccess.Requested(permissions);
+            BindDevices(requested, DeviceAccess.Read(paths, app));
+            BindCameraPicture(requested.Contains(AppDevice.Camera), CameraPicture.Read(paths, app));
             BindNotifications(AppNotifications.Asks(app), permissions.Contains(AppNotifications.Permission), AppNotifications.Read(paths, app));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             BindDevices(null, null);
+            BindCameraPicture(false, null);
             BindNotifications(false, false, null);
         }
     }
@@ -226,8 +231,9 @@ public partial class AppDetailsView : UserControl
         finally { syncing = before; }
     }
 
-    public void ShowRunning(bool runs, bool inBackground)
+    public void ShowRunning(bool runs, bool inBackground, bool hasNotice)
     {
+        NoticeDot.Visibility = NoticeText.Visibility = hasNotice ? Visibility.Visible : Visibility.Collapsed;
         RunningBadge.Visibility = runs ? Visibility.Visible : Visibility.Collapsed;
         RunningBadge.Kind = inBackground ? StatusPillKind.Background : StatusPillKind.Running;
         BackgroundNowRow.Visibility = inBackground ? Visibility.Visible : Visibility.Collapsed;
@@ -298,6 +304,27 @@ public partial class AppDetailsView : UserControl
             }
         }
         finally { syncing = before; }
+    }
+
+    /// <summary>The picture in the webcam's place, for an app that asks for the camera.</summary>
+    public void BindCameraPicture(bool camera, (int Width, int Height, byte[] Bgrx)? picture)
+    {
+        CameraPicturePanel.Visibility = camera ? Visibility.Visible : Visibility.Collapsed;
+        CameraPictureText.Text = picture is null ? Strings.CameraPictureNone : Strings.CameraPictureSet;
+        CameraPictureImage.Source = picture is { } shown ? PictureFile.Shown(shown.Width, shown.Height, shown.Bgrx) : null;
+        CameraPictureFrame.Visibility = CameraPictureClearButton.Visibility = picture is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void CameraPictureChoose_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is not null) CameraPictureRequested?.Invoke(currentApp, true);
+    }
+
+    private void CameraPictureClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (currentApp is null) return;
+        CameraPictureChooseButton.Focus();  // the pressed button goes
+        CameraPictureRequested?.Invoke(currentApp, false);
     }
 
     private static string DeviceExplanation(DeviceDecision decision) => decision switch

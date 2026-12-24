@@ -84,17 +84,18 @@ public static class ProblemReport
         return target;
     }
 
-    /// <summary>Most recent first. Launch logs are named yyyyMMdd-HHmmss-fff-launch-{id}.</summary>
+    /// <summary>Most recent first. Launch logs are named yyyyMMdd-HHmmss-fff-launch-{id}, or -woken-{id} when
+    /// a message started the app.</summary>
     public static IEnumerable<LaunchRecord> Launches(AppPaths paths, ManagedApp app)
     {
-        var suffix = "-launch-" + app.Id;
-        var names = Directory.EnumerateFiles(paths.Logs, "*" + suffix + ".*")
+        string[] suffixes = ["-launch-" + app.Id, "-woken-" + app.Id];
+        var names = suffixes.SelectMany(suffix => Directory.EnumerateFiles(paths.Logs, "*" + suffix + ".*")
             .Select(Path.GetFileName).OfType<string>()
-            .Select(x => x[..(x.IndexOf(suffix, StringComparison.Ordinal) + suffix.Length)])
+            .Select(x => x[..(x.IndexOf(suffix, StringComparison.Ordinal) + suffix.Length)]))
             .Distinct().OrderDescending(StringComparer.Ordinal);
         foreach (var name in names)
         {
-            if (!DateTimeOffset.TryParseExact(name[..^suffix.Length], "yyyyMMdd-HHmmss-fff",
+            if (!DateTimeOffset.TryParseExact(name[..^suffixes[name.EndsWith(suffixes[0], StringComparison.Ordinal) ? 0 : 1].Length], "yyyyMMdd-HHmmss-fff",
                     System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.AssumeUniversal, out var started)) continue;
             var exitFile = Path.Combine(paths.Logs, name + ".exit.json");

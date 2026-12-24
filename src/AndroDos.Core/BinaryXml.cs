@@ -17,11 +17,16 @@ public static class BinaryXml
     /// <param name="Split">The manifest's split attribute: empty for a base APK, the split name for a split APK
     /// (config.x86_64, config.xhdpi, config.he, a feature module's name, feature.config.x86_64).</param>
     /// <param name="ConfigForSplit">The configForSplit attribute: the feature split a configuration split belongs to.</param>
+    /// <param name="SplitRequired">isSplitRequired: the base APK does not work without split APKs.</param>
+    /// <param name="RequiredSplitTypes">requiredSplitTypes ("base__abi,base__density"): kinds of splits that must be there.</param>
+    /// <param name="SplitTypes">splitTypes: the kinds a split APK answers.</param>
     public sealed record ManifestFacts(string Package, long VersionCode, string VersionName, int MinSdk, int TargetSdk,
-        IReadOnlyList<string> Permissions, string Split = "", string ConfigForSplit = "");
+        IReadOnlyList<string> Permissions, string Split = "", string ConfigForSplit = "",
+        bool SplitRequired = false, string RequiredSplitTypes = "", string SplitTypes = "");
 
     private const int VersionCodeId = 0x0101021b, VersionNameId = 0x0101021c, VersionCodeMajorId = 0x01010576;
     private const int MinSdkId = 0x0101020c, TargetSdkId = 0x01010270, NameId = 0x01010003, MaxSdkId = 0x01010271;
+    private const int SplitRequiredId = 0x01010591, RequiredSplitTypesId = 0x0101064e, SplitTypesId = 0x0101064f;
     private const int MaxStrings = 1 << 20;
 
     public static ManifestFacts ReadManifest(byte[] data, int platformSdk = int.MaxValue)
@@ -30,10 +35,10 @@ public static class BinaryXml
             throw new InvalidDataException("AndroidManifest.xml is not a compiled Android XML document.");
         string[] strings = [];
         int[] resourceIds = [];
-        string? package = null, versionName = null, split = null, configForSplit = null;
+        string? package = null, versionName = null, split = null, configForSplit = null, requiredSplitTypes = null, splitTypes = null;
         long versionCode = -1, versionMajor = 0;
         int minSdk = 1, targetSdk = 0, depth = 0;
-        bool manifestSeen = false, sdkSeen = false;
+        bool manifestSeen = false, sdkSeen = false, splitRequired = false;
         var permissions = new List<string>();
         var offset = U16(data, 2);
         while (offset < data.Length)
@@ -82,6 +87,9 @@ public static class BinaryXml
                             else if (id == 0 && Text(strings, nameIndex) == "configForSplit") configForSplit = AsString();
                             else if (id == VersionCodeId) versionCode = (uint)(AsInt() ?? throw new InvalidDataException("Invalid versionCode."));
                             else if (id == VersionCodeMajorId) versionMajor = (uint)(AsInt() ?? 0);
+                            else if (id == SplitRequiredId) splitRequired = valueType == 0x12 && value != 0;
+                            else if (id == RequiredSplitTypesId) requiredSplitTypes = AsString();
+                            else if (id == SplitTypesId) splitTypes = AsString();
                             else if (id == VersionNameId) versionName = valueType == 0x03 ? AsString() : "";
                         }
                         else if (isPermission)
@@ -104,7 +112,7 @@ public static class BinaryXml
         if (versionCode < 0) versionCode = 0;
         if (targetSdk == 0) targetSdk = minSdk;
         return new(package, (versionMajor << 32) | versionCode, versionName ?? "", minSdk, targetSdk, permissions,
-            split ?? "", configForSplit ?? "");
+            split ?? "", configForSplit ?? "", splitRequired, requiredSplitTypes ?? "", splitTypes ?? "");
     }
 
     /// <summary>One attribute as compiled: its resource ID, value type and value, and the text of a string value.</summary>

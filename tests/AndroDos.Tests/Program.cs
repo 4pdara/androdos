@@ -51,8 +51,8 @@ string Fixture(string root, params string[] names)
     using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
     foreach (var name in names.Length == 0 ? ["AndroidManifest.xml", "classes.dex"] : names)
     {
-        using var writer = new StreamWriter(zip.CreateEntry(name).Open());
-        writer.Write("test-data-only-not-a-real-APK");
+        using var stream = zip.CreateEntry(name).Open();
+        stream.Write(name == "AndroidManifest.xml" ? TestApk.Manifest("lab.androdos.fixture", 1, "1.0", 24, 35) : "test-data-only-not-a-real-APK"u8);
     }
     return path;
 }
@@ -214,9 +214,17 @@ Test("microG: off by default, pinned files only, passed to an engine that knows 
 {
     var paths = new AppPaths(Path.Combine(temporary, "microg"));
     var micro = new MicroG(paths);
-    Assert(!new Settings().MicroG && !micro.Installed);
+    Assert(!new Settings().MicroG && !new Settings().MicroGAccount && !micro.Installed);
     // The manifest the engine pins, as scripts/microg-windows-tests.py and the engine build it from the same files.
-    Assert(MicroG.Manifest.Split('\n') is ["androdos-system-apps 1", var store, var core, ""] && store.EndsWith("4219114 priv-app/FakeStore/FakeStore.apk") && core.StartsWith("file 9538d04e") && core.EndsWith("108649515 priv-app/GmsCore/GmsCore.apk"));
+    Assert(MicroG.Manifest(false).Split('\n') is ["androdos-system-apps 2", "package com.android.vending priv-app/FakeStore com.android.vending", "package com.google.android.gms priv-app/GmsCore com.google.android.gms",
+        var settings, var store, var core, ""] && settings.EndsWith($" {MicroG.SettingsFile(false).Length} etc/microg.xml") && store.EndsWith("4219114 priv-app/FakeStore/FakeStore.apk") && core.StartsWith("file 9538d04e") && core.EndsWith("108649515 priv-app/GmsCore/GmsCore.apk"));
+    // Nothing is registered with Google without the user's agreement, and the device is never another's.
+    foreach (var account in new[] { false, true })
+    {
+        var written = System.Xml.Linq.XDocument.Parse(MicroG.SettingsFile(account)).Root!.Elements().ToDictionary(x => x.Attribute("name")!.Value, x => x.Attribute("value")?.Value ?? x.Value);
+        Assert(written.Count == 3 && written["device_profile"] == "native" && written["checkin_enable_service"] == (account ? "true" : "false") && written["gcm_enable_mcs_service"] == written["checkin_enable_service"]);
+        Assert(MicroG.SettingsFile(account).All(char.IsAscii) && !MicroG.SettingsFile(account).Contains('\r'));
+    }
     var body = UpdateTestFile();
     MicroG.Package[] small = [new("com.google.android.gms", "GmsCore", 7, body.Length, Convert.ToHexStringLower(SHA256.HashData(body)))];
     Task<ApkIdentity> Signed(string file, CancellationToken token) => Task.FromResult(new ApkIdentity("com.google.android.gms", 7, "1", MicroG.Signer, 2, "", 19, 29));
@@ -225,8 +233,20 @@ Test("microG: off by default, pinned files only, passed to an engine that knows 
     await micro.InstallAsync(null, (url, _) => { asked.Add(url); return asked.Count == 1 ? throw new HttpRequestException("down") : Task.FromResult<Stream>(new MemoryStream(body)); }, Signed, small);
     Assert(asked.Count == 2 && asked[0].StartsWith("https://microg.org/") && asked[1].StartsWith("https://github.com/microg/GmsCore/releases/download/"));
     Assert(File.ReadAllBytes(Path.Combine(micro.Folder, "priv-app/GmsCore/GmsCore.apk")).SequenceEqual(body) && !micro.Installed, "not the real files, so not installed");
-    micro.Remove();
-    Assert(!Directory.Exists(micro.Root));
+    Assert(File.ReadAllText(Path.Combine(micro.Folder, "etc/microg.xml")) == MicroG.SettingsFile(false) && !micro.HasData);
+    // The user's choice, and an installation of an earlier version, whose manifest was another: the packages stay.
+    foreach (var (account, before) in new[] { (true, ""), (false, "androdos-system-apps 1\n") })
+    {
+        if (before != "") { File.WriteAllText(Path.Combine(micro.Folder, "system-apps.sha256"), before); File.Delete(Path.Combine(micro.Folder, "etc/microg.xml")); }
+        var folder = micro.SystemApps(account);
+        Assert(folder == micro.SystemApps(account) && folder.ManifestSha256 == Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(micro.Folder, "system-apps.sha256")))));
+        Assert(File.ReadAllText(Path.Combine(micro.Folder, "system-apps.sha256")) == MicroG.Manifest(account) && File.ReadAllText(Path.Combine(micro.Folder, "etc/microg.xml")) == MicroG.SettingsFile(account));
+        Assert(Directory.GetFiles(micro.Folder, "*", SearchOption.AllDirectories).Length == 3, "exactly the listed files and the manifest");
+    }
+    Directory.CreateDirectory(Path.Combine(micro.Data, "com.google.android.gms", "first"));
+    Assert(micro.HasData && micro.RemoveData() && !micro.HasData && Directory.Exists(micro.Folder), "accounts go, the files stay");
+    Directory.CreateDirectory(micro.Data);
+    Assert(micro.Remove() && !Directory.Exists(micro.Root) && !micro.HasData);
     var changed = (byte[])body.Clone(); changed[1] ^= 1;
     try { await micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(changed)), Signed, small); Assert(false, "changed file accepted"); } catch (IOException) { }
     await Reject(() => micro.InstallAsync(null, (_, _) => Task.FromResult<Stream>(new MemoryStream(body)), (f, t) => Task.FromResult(Signed(f, t).Result with { Signers = new string('b', 64) }), small));
@@ -299,16 +319,165 @@ Test("Google packages and microG exclude one another, and go only to an engine t
         using var file = File.Create(Path.Combine(library.MicroG.Folder, package.SystemPath));
         file.SetLength(package.Bytes);
     }
-    File.WriteAllText(Path.Combine(library.MicroG.Folder, "system-apps.sha256"), MicroG.Manifest);
+    File.WriteAllText(Path.Combine(library.MicroG.Folder, "system-apps.sha256"), MicroG.Manifest(false));
     var engine = new EngineBundle("", "", "", "", "");
     Assert(google.Installed && library.MicroG.Installed);
     Assert(library.SystemApps(new Settings(), engine) is null);
     Assert(library.SystemApps(new Settings(Google: true), engine) == new SystemAppsFolder(google.Folder, google.List.ManifestSha256));
-    Assert(library.SystemApps(new Settings(MicroG: true), engine) == library.MicroG.SystemApps);
+    Assert(library.SystemApps(new Settings(MicroG: true), engine) == library.MicroG.SystemApps(false));
+    Assert(library.SystemApps(new Settings(MicroG: true, MicroGAccount: true), engine) == library.MicroG.SystemApps(true) && library.MicroG.SystemApps(true) != library.MicroG.SystemApps(false));
+    Assert(library.SystemApps(new Settings(MicroGAccount: true), engine) is null, "no account without microG");
+    // Notifications of closed apps: only with the account, and only an engine that can.
+    var push = new Settings(MicroG: true, MicroGAccount: true, MicroGPush: true);
+    library.EngineWakesApps = _ => true;
+    Assert(push.WakesApps && !new Settings().MicroGPush && !(push with { MicroGAccount = false }).WakesApps && !(push with { MicroG = false }).WakesApps);
+    Assert(library.SystemApps(push, engine) == library.MicroG.SystemApps(true, stays: true) && library.MicroG.SystemApps(true, stays: true) != library.MicroG.SystemApps(true));
+    Assert(library.SystemApps(push with { MicroGAccount = false }, engine) == library.MicroG.SystemApps(false));
+    Assert(MicroG.Manifest(true, stays: true).Split('\n').Where(x => x.EndsWith(" stays")).SequenceEqual(["package com.google.android.gms priv-app/GmsCore com.google.android.gms stays"]));
+    library.EngineWakesApps = _ => false;
+    Assert(library.SystemApps(push, engine) == library.MicroG.SystemApps(true), "an older engine does not take the word");
     library.EngineSupportsSystemProcesses = _ => false;
     Assert(library.SystemApps(new Settings(Google: true), engine) is null && library.SystemApps(new Settings(MicroG: true, Google: true), engine) is null);
     Directory.CreateDirectory(Path.Combine(google.Data, "com.google.uid.shared", "first"));
     Assert(google.Remove() && !google.Installed && !Directory.Exists(google.Data), "accounts go with the packages");
+});
+Test("notifications of closed apps: what the engine and Windows start, a run without a window, its log is not a use of the app", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "push background"));
+    async Task NotStarted(Func<Task> run)
+    {
+        try { await run(); }
+        catch (IOException) { return; }
+        throw new Exception("Expected an engine that does not start.");
+    }
+    ProcessStartInfo? seen = null;
+    using var library = Library(paths, new FakeVerifier(Facts()), info => { seen = info; return null; });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat");
+    Assert(!await library.StartSystemAsync("C:\\x\\AndroDos.exe") && seen is null, "nothing starts by itself unless the user chose it");
+    await NotStarted(() => library.LaunchAsync(app, woken: true));
+    Assert(seen!.ArgumentList[0] == "run-app" && seen.ArgumentList[^1] == "--start-hidden");
+    await NotStarted(() => library.LaunchAsync(app));
+    Assert(!seen.ArgumentList.Contains("--start-hidden"));
+
+    PushBackground.WriteLauncher(paths, "C:\\תוכניות\\AndroDos.exe");
+    var launcher = File.ReadAllText(Path.Combine(paths.DataRoot, ".system", "launcher.txt"));
+    Assert(launcher == $"androdos-launcher 1\nC:\\תוכניות\\AndroDos.exe\n--root\n{paths.Root}\n--wake\n", launcher);
+    Assert(PushBackground.StartCommand("C:\\x\\AndroDos.exe", "C:\\a b") == "\"C:\\x\\AndroDos.exe\" --root \"C:\\a b\" --background");
+    Assert(!PushBackground.IsRunning(paths) && await PushBackground.StopAsync(paths), "nothing to end");
+    if (OperatingSystem.IsWindows())
+    {
+        var close = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(Path.Combine(paths.DataRoot, ".system"), "close"));
+        Assert(PushBackground.IsRunning(paths) && !await PushBackground.StopAsync(paths, TimeSpan.FromMilliseconds(300)) && close.WaitOne(0), "it was asked, and did not end");
+        close.Dispose();
+        Assert(await PushBackground.StopAsync(paths));
+    }
+
+    // Its log is in a problem report, but nobody opened the app.
+    LogPrivacy.DeleteOf(paths, app.Id);
+    File.WriteAllText(Path.Combine(paths.Logs, $"20261224-100000-000-woken-{app.Id}.stderr.txt"), "x");
+    File.WriteAllText(Path.Combine(paths.Logs, $"20261224-090000-000-launch-{app.Id}.stderr.txt"), "x");
+    Assert(ProblemReport.Launches(paths, app).Select(x => (x.Name[20..25], x.StartedUtc.Hour)).SequenceEqual([("woken", 10), ("launc", 9)]));
+    Assert(AppUse.FromLogs(paths)[app.Id].Hour == 9);
+    LogPrivacy.DeleteOf(paths, app.Id);
+    Assert(!Directory.EnumerateFiles(paths.Logs, "*" + app.Id + "*").Any(), "the logs of an app that was removed");
+});
+Test("an app that asks to install another: the request, its files, the answer", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "app installs"));
+    var facts = Facts();
+    var store = new ManagedApp(Guid.NewGuid().ToString("N"), facts, EngineKind.AndroDos, new string('0', 64), "Store", DateTimeOffset.UtcNow);
+    var other = store with { Id = Guid.NewGuid().ToString("N") };
+    Directory.CreateDirectory(paths.Data(store));
+    AppInstalls.WriteLauncher(paths, store, "C:\\תוכניות\\AndroDos.exe");
+    Assert(File.ReadAllText(Path.Combine(paths.Data(store), "installer.txt")) == $"androdos-launcher 1\nC:\\תוכניות\\AndroDos.exe\n--root\n{paths.Root}\n--install-from\n{store.Id}\n");
+    Assert(AppInstalls.Asked(["--root", "C:\\a b", "--install-from", store.Id, "7"]) == ("C:\\a b", store.Id, 7));
+    foreach (var bad in new string[][] { ["--install-from", store.Id, "7"], ["--root", "r", "--install-from", "..\\x", "7"], ["--root", "r", "--install-from", store.Id, "..\\7"], ["--root", "r", "--install-from", store.Id, "-7"],
+                 ["--root", "r", "--install-from", store.Id, "7", "x.apk"], ["--root", "r", "--install-from", store.Id] })
+        Assert(AppInstalls.Asked(bad) is null, string.Join(" ", bad));
+
+    string Folder(int number, params string[] files)
+    {
+        var folder = Path.Combine(paths.Data(store), "installs", number.ToString());
+        Directory.CreateDirectory(folder);
+        foreach (var file in files) File.WriteAllText(Path.Combine(folder, file), "content of " + file);
+        return folder;
+    }
+    Assert(AppInstalls.Prepare(paths, store.Id, 1) is null, "there is no such request");
+    Folder(2, "shown.txt");
+    Assert(AppInstalls.Prepare(paths, store.Id, 2) is null, "a request without files");
+    var one = Folder(3, "1.apk", "shown.txt");
+    Assert(AppInstalls.Prepare(paths, store.Id, 3) == Path.Combine(one, "1.apk"));
+    var several = Folder(4, "1.apk", "2.apk", "10.apk");
+    using (var held = new FileStream(Path.Combine(several, "1.apk"), FileMode.Open, FileAccess.Read, FileShare.Read)) Assert(AppInstalls.Prepare(paths, store.Id, 4) == Path.Combine(several, "app.apks"));
+    var bundle = AppInstalls.Prepare(paths, store.Id, 4)!;  // again, over the first
+    using (var zip = System.IO.Compression.ZipFile.OpenRead(bundle))
+        Assert(zip.Entries.Select(x => x.FullName).Order(StringComparer.Ordinal).SequenceEqual(["1.apk", "10.apk", "2.apk"]) && new StreamReader(zip.GetEntry("2.apk")!.Open()).ReadToEnd() == "content of 2.apk");
+
+    ManagedApp[] apps = [other, store];
+    Assert(AppInstalls.AskerOf(paths, apps, bundle)?.Id == store.Id && AppInstalls.AskerOf(paths, [other], bundle) is null);
+    Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(paths.Data(store), "first", "x", "installs", "4", "1.apk")) is null, "the app's own files are not a request");
+    Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(temporary, "x.apk")) is null);
+    Assert(AppInstalls.Installed(bundle, "com.example.app") && !AppInstalls.Cancelled(bundle), "the first answer stays");
+    Assert(File.ReadAllText(Path.Combine(several, "result.txt")) == "installed com.example.app\n");
+    Assert(AppInstalls.Refused(Path.Combine(one, "1.apk"), "two\nlines") && File.ReadAllText(Path.Combine(one, "result.txt")) == "failed two lines\n");
+    Directory.Delete(one, true);
+    Assert(!AppInstalls.Cancelled(Path.Combine(one, "1.apk")), "nobody asks any more");
+    return Task.CompletedTask;
+});
+Test("a link that comes back from the browser: what an app takes, what Windows is told, what the program obeys", () =>
+{
+    const int name = 0x01010003, scheme = 0x01010027, host = 0x01010028;
+    (int, string, (int, string)[]) At(int depth, string element, params (int, string)[] attributes) => (depth, element, attributes);
+    var view = At(5, "action", (name, "android.intent.action.VIEW"));
+    var browsable = At(5, "category", (name, "android.intent.category.BROWSABLE"));
+    var file = Path.Combine(temporary, "links.apk");
+    File.WriteAllBytes(file, TestApk.Zip(TestApk.Xml(At(1, "manifest"), At(2, "application"),
+        At(3, "activity"), At(4, "intent-filter"), At(5, "action", (name, "android.intent.action.MAIN")),
+        At(4, "intent-filter"), view, browsable, At(5, "data", (scheme, "com.Example.app")),
+        At(4, "intent-filter"), view, At(5, "data", (scheme, "inside")),
+        At(3, "activity-alias"), At(4, "intent-filter"), view, browsable, At(5, "data", (scheme, "msauth"), (host, "com.example.app")), At(5, "data", (scheme, "https"), (host, "*.example.com")),
+        At(3, "service"), At(4, "intent-filter"), view, browsable, At(5, "data", (scheme, "service")))));
+    var links = ApkPresentation.Links(file);
+    Assert(links.Select(x => x.Scheme + ":" + string.Join(",", x.Hosts)).SequenceEqual(["com.example.app:", "msauth:com.example.app,*.example.com", "https:com.example.app,*.example.com"]),
+        string.Join(" ", links));
+    Assert(ApkPresentation.Links(Fixture(temporary)).Count == 0, "a file that cannot be read has no links");
+
+    Assert(AppLinks.Takes(links, "com.example.app:/signed-in?code=1") && AppLinks.Takes(links, "MSAUTH://com.example.app/hash%3D") && AppLinks.Takes(links, "msauth://x@a.example.com:1/"));
+    Assert(!AppLinks.Takes(links, "msauth://com.other/hash") && !AppLinks.Takes(links, "msauth://example.com.evil/") && !AppLinks.Takes(links, "other:/x") && !AppLinks.Takes(links, "nothing"));
+    foreach (var kind in new[] { "com.example.app", "fb123456", "msauth", "a+b", "msal0123-4567" }) Assert(AppLinks.Allowed(kind), kind);
+    foreach (var kind in new[] { "http", "https", "file", "javascript", "mailto", "ms-settings", "search-ms", "shell", "c", "", "1a", "a b", "a\\b", "A" }) Assert(!AppLinks.Allowed(kind), kind);
+
+    const string address = "com.example.app:/signed-in?code=1&state=a%22b";
+    Assert(AppLinks.Command("C:\\x\\AndroDos.exe", "C:\\a b") == "\"C:\\x\\AndroDos.exe\" --root \"C:\\a b\" --link \"%1\"");
+    Assert(AppLinks.Asked(["--root", "C:\\a b", "--link", address]) == ("C:\\a b", address));
+    foreach (var bad in new string[][] { ["--link", address], ["--root", "r", "--link", address, "--end-background"], ["--root", "r", "--link", "https://example.com/"],
+                 ["--root", "r", "--link", "file:///C:/x"], ["--root", "r", "--link", "app:/a b"], ["--root", "r", "--link", "app:" + new string('a', 8000)], ["--root", "r", "--wake", address] })
+        Assert(AppLinks.Asked(bad) is null, string.Join(" ", bad)[..Math.Min(60, string.Join(" ", bad).Length)]);
+    if (OperatingSystem.IsWindows())
+    {
+        // Told while the app runs, forgotten with its end; what another program has stays as it is.
+        using var classes = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes");
+        var paths = new AppPaths(Path.Combine(temporary, "links"));
+        var other = new AppPaths(Path.Combine(temporary, "links of another"));
+        File.Copy(file, paths.Apk(new string('b', 64)));
+        File.Copy(file, other.Apk(new string('b', 64)));
+        var app = new ManagedApp(new string('a', 32), Facts(), EngineKind.AndroDos, new string('b', 64), "Links", DateTimeOffset.UtcNow);
+        string? Opens(string kind) { using var key = classes.OpenSubKey(kind + @"\shell\open\command"); return key?.GetValue(null) as string; }
+        try
+        {
+            using (var theirs = classes.CreateSubKey("msauth")) theirs.SetValue("URL Protocol", "theirs");
+            AppLinks.Sync(paths, [app], "C:\\x\\AndroDos.exe");
+            Assert(Opens("com.example.app") == AppLinks.Command("C:\\x\\AndroDos.exe", paths.Root) && Opens("msauth") is null && Opens("https") is null, "told: " + Opens("com.example.app"));
+            AppLinks.Sync(other, [], "C:\\x\\AndroDos.exe");
+            Assert(Opens("com.example.app") is not null, "another data folder's");
+            AppLinks.Sync(paths, [], "C:\\x\\AndroDos.exe");
+            using var gone = classes.OpenSubKey("com.example.app");
+            using var left = classes.OpenSubKey("msauth");
+            Assert(gone is null && left?.GetValue("URL Protocol") as string == "theirs", "forgotten");
+        }
+        finally { classes.DeleteSubKeyTree("com.example.app", false); classes.DeleteSubKeyTree("msauth", false); }
+    }
+    return Task.CompletedTask;
 });
 Test("the list of changes has this version and is shown once after an update", () =>
 {
@@ -1013,6 +1182,26 @@ Test("apks bundle: base and the chosen splits verified and kept, the rest delete
     }
     Assert(!Directory.Exists(folder), "the intake folder was not deleted");
 });
+Test("bundle languages: those of Windows are kept, and a bundle without the user's says so", async () =>
+{
+    string[] moovit = ["config.x86_64", "config.arm64_v8a", "config.xhdpi", "config.en", "config.fr", "config.de", "config.pt_BR"];
+    Assert(AppBundles.LacksLanguage(moovit, "he") && !AppBundles.LacksLanguage([.. moovit, "config.iw"], "he") && !AppBundles.LacksLanguage(moovit, "pt"));
+    // No language parts at all: the base has whatever the app has. English is the base's own.
+    Assert(!AppBundles.LacksLanguage(["config.x86_64", "config.xhdpi", "feature"], "he") && !AppBundles.LacksLanguage(["config.de"], "en"));
+    Assert(string.Join(" ", WindowsLanguages.Of(["he-IL", "en-US", "en-GB", "pt-BR", "qps-ploc", ""])) == "he en pt" && WindowsLanguages.Of([]).Single() == "en");
+    var pc = BundleOptions.ForThisPc();
+    Assert(pc.First == WindowsLanguages.All[0] && pc.ChosenLanguages.Take(3).SequenceEqual(BundleOptions.DefaultLanguages) && WindowsLanguages.All.All(pc.ChosenLanguages.Contains));
+    Console.WriteLine("languages of this PC: " + string.Join(" ", WindowsLanguages.All));
+    var german = AppBundles.ChooseSplits(moovit, new(Languages: ["he", "en", "fr", "de"])).Select(x => x.Split);
+    Assert(german.Contains("config.de") && !german.Contains("config.pt_BR"));
+    async Task<string?> Missing(string? first)
+    {
+        using var intake = await AppBundles.OpenAsync(BundleFile(".apks", TypicalBundle(rsa)), temporary, new(First: first), ApkVerifier.VerifyAsync);
+        return intake.MissingLanguage;
+    }
+    Assert(await Missing("he") is null && await Missing("iw") is null && await Missing("fr") == "fr" && await Missing(null) is null);
+    foreach (var code in new[] { "he", "fr", "pt" }) Assert(Strings.PartLanguageMissing(WindowsLanguages.Name(code)).Contains(WindowsLanguages.Name(code)) && WindowsLanguages.Name(code) != code);
+});
 Test("bundletool apks layout: splits/ chosen, standalones/ ignored, toc.pb optional", async () =>
 {
     var file = BundleFile(".apks", ("toc.pb", [1, 2, 3]),
@@ -1038,6 +1227,31 @@ Test("bundle entries that differ only by case are accepted", async () =>
     var file = BundleFile(".apks", [.. TypicalBundle(rsa), ("res/aB.txt", [1]), ("res/Ab.txt", [2])]);
     using var intake = await AppBundles.OpenAsync(file, temporary, new(), ApkVerifier.VerifyAsync);
     Assert(intake.ChosenApks == 5);
+});
+Test("a part of an app is refused, by itself or without the parts its base asks for; another key and an older version by their names", async () =>
+{
+    var rsa = TestApk.Rsa();
+    var other = TestApk.Rsa("Another");
+    byte[] Part(string? split = null, bool required = false, string? needs = null, string? gives = null, int version = 5, string? abi = null, TestApk.Key? key = null) =>
+        TestApk.Sign(TestApk.Zip(TestApk.Manifest("lab.androdos.whole", version, "5.0-test", 24, 35, split, required, needs, gives),
+            abi is null ? [] : [("lib/" + abi + "/libpart.so", "elf-test-only"u8.ToArray())]), key ?? rsa);
+    string Single(byte[] data) { var file = Path.Combine(temporary, Guid.NewGuid().ToString("N") + ".apk"); File.WriteAllBytes(file, data); return file; }
+    var facts = ApkFiles.ReadManifest(Single(Part(required: true, needs: "base__abi,base__density")));
+    Assert(facts is { SplitRequired: true, RequiredSplitTypes: "base__abi,base__density", SplitTypes: "", Split: "", VersionCode: 5, MinSdk: 24, TargetSdk: 35 }, facts.ToString());
+    Assert(ApkFiles.ReadManifest(Single(Part("config.x86_64", gives: "base__abi"))) is { SplitRequired: false, RequiredSplitTypes: "", SplitTypes: "base__abi", Split: "config.x86_64" });
+    using var library = new LibraryService(new AppPaths(Path.Combine(temporary, "whole")), ApkVerifier.VerifyAsync) { EngineSupportsArm64 = _ => false };
+    library.SaveSettings(new Settings(Bundle(library.Paths.Root)));
+    async Task<InstallRefusal?> Import(string file) { try { await library.ImportAsync(file, EngineKind.AndroDos); return null; } catch (InvalidDataException e) { return InstallRefusals.Of(e); } }
+    Assert(await Import(Single(Part("config.x86_64", gives: "base__abi", abi: "x86_64"))) == InstallRefusal.PartOnly);
+    Assert(await Import(Single(Part(required: true))) == InstallRefusal.PartsMissing);
+    Assert(await Import(Single(Part(needs: "base__abi"))) == InstallRefusal.PartsMissing);
+    Assert(library.Apps.Count == 0);
+    Assert(await Import(BundleFile(".apks", ("base.apk", Part(required: true, needs: "base__abi,base__density")), ("a.apk", Part("config.x86_64", gives: "base__abi", abi: "x86_64")))) == InstallRefusal.PartsMissing);
+    Assert(await Import(BundleFile(".apks", ("base.apk", Part(required: true, needs: "base__abi,base__density")), ("a.apk", Part("config.x86_64", gives: "base__abi", abi: "x86_64")),
+        ("b.apk", Part("config.xhdpi", gives: "base__density")))) is null);
+    Assert(library.Apps.Single().Splits!.Length == 2);
+    Assert(await Import(Single(Part(version: 4))) == InstallRefusal.OlderVersion && await Import(Single(Part(version: 6, key: other))) == InstallRefusal.SignerChanged);
+    Assert(await Import(Single(Part(version: 6))) is null && library.Apps.Single().Identity.VersionCode == 6);
 });
 Test("bundle refusals: not a ZIP, encrypted, no base, two bases, duplicate split, mixed signers, other package or version, ARM only, OBB, unsafe names", async () =>
 {
@@ -1643,6 +1857,26 @@ Test("engine version for reports: installer version, bundle, or not configured",
     Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
     return Task.CompletedTask;
 });
+Test("a picture in the webcam's place: written as the engine reads it, replaced whole, taken away", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "camera-picture"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    Assert(!CameraPicture.IsSet(paths, app) && CameraPicture.Read(paths, app) is null);
+    byte[] pixels = [1, 2, 3, 255, 4, 5, 6, 255];
+    CameraPicture.Set(paths, app, 1, 2, pixels);
+    Assert(Convert.ToHexString(File.ReadAllBytes(paths.CameraPicture(app))) == "41444350" + "01000000" + "02000000" + "010203FF040506FF");
+    Assert(CameraPicture.Read(paths, app) is (1, 2, var kept) && kept.SequenceEqual(pixels));
+    CameraPicture.Set(paths, app, 2, 1, pixels);
+    Assert(CameraPicture.Read(paths, app) is (2, 1, _) && Directory.GetFiles(paths.Data(app), "camera-*").Length == 1);
+    foreach (var (width, height) in new[] { (0, 1), (1921, 1), (1, 1), (-2, -1) })
+        try { CameraPicture.Set(paths, app, width, height, pixels); throw new Exception(width + " x " + height + " accepted"); } catch (ArgumentException) { }
+    File.WriteAllBytes(paths.CameraPicture(app), [65, 68, 67, 80, 1, 0, 0, 0, 9, 0, 0, 0, 1, 1, 1, 1]);
+    Assert(CameraPicture.IsSet(paths, app) && CameraPicture.Read(paths, app) is null, "a file that is not as written");
+    CameraPicture.Clear(paths, app);
+    CameraPicture.Clear(paths, app);
+    Assert(!CameraPicture.IsSet(paths, app));
+});
 Test("microphone, location, camera, Bluetooth: asked by default, kept in the engine's file, only the devices the manifest requests", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "devices"));
@@ -1744,6 +1978,9 @@ Test("background: the X closes unless the user chose otherwise, in the engine's 
         Assert(AppBackground.IsHidden(paths, app) && AppBackground.IsHidden(paths, app) && !open.WaitOne(0));
         Assert(AppBackground.Open(paths, app) && open.WaitOne(0) && !close.WaitOne(0));
         Assert(AppBackground.Close(paths, app) && close.WaitOne(0));
+        Assert(!AppBackground.HasNotice(paths, app));  // an older engine has no "notice"
+        using (var notice = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(paths.Data(app), "notice")))
+            Assert(!AppBackground.HasNotice(paths, app) && notice.Set() && AppBackground.HasNotice(paths, app) && AppBackground.HasNotice(paths, app) && notice.Reset() && !AppBackground.HasNotice(paths, app));
         // An older engine has no "end"; one that never showed a window has only these two.
         Assert(!AppBackground.End(paths, app) && !AppBackground.IsStuck(paths, app));
         using var end = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "end"));

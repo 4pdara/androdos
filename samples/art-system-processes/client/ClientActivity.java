@@ -22,13 +22,20 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
+import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.os.RemoteException;
+import android.os.SharedMemory;
+import android.system.OsConstants;
 import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -127,6 +134,9 @@ public class ClientActivity extends Activity {
 
     private void begin() {
         settings();
+        files();
+        addresses();
+        otherCode();
         hostile();
         attempt("bind", new Attempt() {
             @Override
@@ -166,6 +176,164 @@ public class ClientActivity extends Activity {
             @Override
             public Object run() {
                 return getContentResolver().query(Uri.parse("content://com.androdos.settingsfixture.secret/all"), null, null, null, null);
+            }
+        });
+    }
+
+    private static byte[] all(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] part = new byte[8192];
+        for (int n; (n = in.read(part)) > 0; ) {
+            out.write(part, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    /** Addresses of this app's provider for the other package: given, for reading only, and taken back. */
+    private void addresses() {
+        final Uri theirs = Uri.parse("content://com.androdos.settingsfixture"), mine = Uri.parse("content://" + getPackageName() + ".given/two");
+        attempt("address", new Attempt() {
+            private String ask(String method, Uri uri) {
+                return getContentResolver().call(theirs, method, uri.toString(), null).getString("value");
+            }
+
+            @Override
+            public Object run() {
+                String text = ask("open", mine);
+                grantUriPermission("com.androdos.settingsfixture", mine, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                text += "|" + ask("open", mine) + "|" + ask("change", mine) + "|" + ask("open", Uri.parse(mine.toString() + "/other"));
+                revokeUriPermission(mine, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                return text + "|" + ask("open", mine);
+            }
+        });
+        attempt("address_theirs", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                try (InputStream in = getContentResolver().openInputStream(Uri.parse("content://com.androdos.settingsfixture.given/one"))) {
+                    return new String(all(in), StandardCharsets.UTF_8);
+                }
+            }
+        });
+    }
+
+    /** Code of the accounts' package, with its native library, in this process: how apps run Google's modules (maps). */
+    private void otherCode() {
+        attempt("package_code", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                Context theirs = createPackageContext("com.androdos.accountfixture", CONTEXT_INCLUDE_CODE | CONTEXT_IGNORE_SECURITY);
+                java.lang.reflect.Method make = theirs.getClassLoader().loadClass("com.androdos.accountfixture.Tokens").getDeclaredMethod("make", String.class, int.class);
+                make.setAccessible(true);
+                return make.invoke(null, "here", 7);
+            }
+        });
+    }
+
+    /** File descriptors between this process and the provider's. */
+    private void files() {
+        final Uri uri = Uri.parse("content://com.androdos.settingsfixture/all");
+        attempt("fd_read", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                try (InputStream in = getContentResolver().openInputStream(Uri.withAppendedPath(uri, "file"))) {
+                    return new String(all(in), StandardCharsets.UTF_8);
+                }
+            }
+        });
+        attempt("fd_write", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(Uri.withAppendedPath(uri, "file"), "rwt")) {
+                    out.write("by the app".getBytes(StandardCharsets.UTF_8));
+                }
+                return "written";
+            }
+        });
+        attempt("fd_pipe", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                byte[] got;
+                try (InputStream in = getContentResolver().openInputStream(Uri.withAppendedPath(uri, "pipe"))) {
+                    got = all(in);
+                }
+                for (int i = 0; i < got.length; i++) {
+                    if (got[i] != 'a' + i / 100000) {
+                        return "another byte at " + i;
+                    }
+                }
+                return got.length;
+            }
+        });
+        attempt("fd_pipe_closed", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                try (InputStream in = getContentResolver().openInputStream(Uri.withAppendedPath(uri, "pipe"))) {
+                    in.read();
+                }
+                String said = "";
+                for (int i = 0; i < 50 && said.isEmpty(); i++) {
+                    Thread.sleep(100);
+                    said = getContentResolver().call(uri, "pipe_end", null, null).getString("value");
+                }
+                return said;
+            }
+        });
+        attempt("fd_given", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                File file = new File(getFilesDir(), "mine.txt");
+                write("mine.txt", "0123456789");
+                Bundle given = new Bundle();
+                ParcelFileDescriptor read = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+                new FileInputStream(read.getFileDescriptor()).read(new byte[4]);  // the position goes along
+                given.putParcelable("file", read);
+                ParcelFileDescriptor[] pair = ParcelFileDescriptor.createSocketPair();
+                new FileOutputStream(pair[0].getFileDescriptor()).write("hello".getBytes(StandardCharsets.UTF_8));
+                given.putParcelable("socket", pair[1]);
+                SharedMemory memory = SharedMemory.create("fixture", 100000);
+                ByteBuffer map = memory.mapReadWrite();
+                map.put(0, (byte) 5).put(99999, (byte) 6);
+                given.putParcelable("memory", memory);
+                write("theirs.txt", "");
+                File theirs = new File(getFilesDir(), "theirs.txt");
+                ParcelFileDescriptor write = ParcelFileDescriptor.open(theirs, ParcelFileDescriptor.MODE_READ_WRITE);
+                given.putParcelable("write", write);
+                SharedMemory readOnly = SharedMemory.create("fixture", 4096);
+                ByteBuffer first = readOnly.mapReadWrite();
+                first.put(0, (byte) 9);
+                SharedMemory.unmap(first);
+                readOnly.setProtect(OsConstants.PROT_READ);
+                given.putParcelable("memory_read", readOnly);
+                Bundle result = getContentResolver().call(uri, "take", null, given);
+                pair[1].close();
+                String answer = new String(all(new FileInputStream(pair[0].getFileDescriptor())), StandardCharsets.UTF_8);
+                String text = result.getString("file") + "|" + result.getString("read_only") + "|" + answer + "|" + result.getString("memory") + "|" + map.get(1)
+                        + "|" + result.getString("memory_read") + "|" + given.hasFileDescriptors();
+                try (InputStream in = new FileInputStream(theirs)) {
+                    text += "|" + new String(all(in), StandardCharsets.UTF_8);
+                }
+                write.close();
+                SharedMemory.unmap(map);
+                pair[0].close();
+                memory.close();
+                readOnly.close();
+                read.close();
+                return text;
+            }
+        });
+        attempt("fd_network", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                // A socket of the network does not go to another process here: the app is told, and nothing hangs.
+                java.net.Socket socket = new java.net.Socket();
+                socket.bind(null);
+                Bundle given = new Bundle();
+                given.putParcelable("file", ParcelFileDescriptor.fromSocket(socket));
+                try {
+                    return getContentResolver().call(uri, "take", null, given);
+                } finally {
+                    socket.close();
+                }
             }
         });
     }
@@ -224,12 +392,30 @@ public class ClientActivity extends Activity {
         }
     }
 
+    /** Whether the app has had an activity in this process. */
+    static boolean opened() {
+        return current != null;
+    }
+
+    /** What the driver asks to be sent later, "MESSAGE:SECONDS ...", when the app no longer runs; once. */
+    private String later() {
+        File file = new File(getFilesDir(), "later.txt");
+        try {
+            return file.exists() ? new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8) : null;
+        } catch (java.io.IOException e) {
+            throw new RuntimeException(e);
+        } finally {
+            file.delete();
+        }
+    }
+
     private void register() {
         Intent mine = new Intent(this, PlainReceiver.class);
+        String later = later();
         attempt("register", new Attempt() {
             @Override
             public Object run() {
-                return startService(new Intent("com.androdos.pushfixture.REGISTER").setPackage(PUSH)
+                return startService(new Intent("com.androdos.pushfixture.REGISTER").setPackage(PUSH).putExtra("later", later)
                         .putExtra("app", PendingIntent.getBroadcast(ClientActivity.this, 0, mine, PendingIntent.FLAG_IMMUTABLE)));
             }
         });
@@ -325,11 +511,19 @@ public class ClientActivity extends Activity {
         if (request == 78) {
             record("account_chosen", result + " " + (data == null ? null : data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) + " "
                     + data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)));
-            // The service's process ends; the platform tells the app, and starts the service again.
-            send(END);
+            hiddenAccount();
             return;
         }
         record("resolution_result", request + " " + result + " " + (data == null ? null : data.getStringExtra("consent")));
+        final Uri address = data == null ? null : data.getData();
+        attempt("address_result", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                try (InputStream in = getContentResolver().openInputStream(address)) {
+                    return new String(all(in), StandardCharsets.UTF_8);
+                }
+            }
+        });
         // Android's account chooser, with the account marked; the driver confirms it.
         attempt("choose_account", new Attempt() {
             @Override
@@ -339,6 +533,48 @@ public class ClientActivity extends Activity {
                 return "started";
             }
         });
+    }
+
+    /** "The account" with a feature: the only one that has it is not the app's to see until the user chooses it. */
+    private void hiddenAccount() {
+        final AccountManager manager = AccountManager.get(this);
+        Bundle hidden = new Bundle();
+        hidden.putBoolean("hidden", true);
+        manager.addAccount(TYPE, null, null, hidden, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                result("account_hidden", future);
+                record("accounts_hidden", manager.getAccountsByType(TYPE).length);
+                byFeature("hidden", new Runnable() {
+                    @Override
+                    public void run() {
+                        // Two accounts have this one: the user says which.
+                        byFeature("fixture", new Runnable() {
+                            @Override
+                            public void run() {
+                                // The service's process ends; the platform tells the app, and starts the service again.
+                                send(END);
+                            }
+                        });
+                    }
+                });
+            }
+        }, handler);
+    }
+
+    private void byFeature(final String feature, final Runnable next) {
+        final AccountManager manager = AccountManager.get(this);
+        record("choose_" + feature, "asked");
+        manager.getAuthTokenByFeatures(TYPE, "any", new String[] {feature}, this, null, null, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                Bundle result = result("chosen_" + feature, future);
+                String token = result == null ? null : result.getString(AccountManager.KEY_AUTHTOKEN);
+                record("chosen_" + feature + "_token", token != null && token.startsWith("native-token:" + result.getString(AccountManager.KEY_ACCOUNT_NAME) + ":"));
+                record("chosen_" + feature + "_visible", manager.getAccountsByType(TYPE).length);
+                next.run();
+            }
+        }, handler);
     }
 
     /** The sign-in screen fails, and the accounts' process with it: the app is told, and finds its account in the next one. */

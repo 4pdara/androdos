@@ -95,10 +95,10 @@ tests = pick.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
-CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
+CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'class_loaders', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
           'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
-          'native_text', 'native_drawing', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'renderscript', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
+          'native_text', 'native_drawing', 'picture_files', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'renderscript', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
+          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'ndk_watch', 'ndk_seals', 'ndk_thread_ends', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
           'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'hardware_images', 'hardware_bitmaps', 'emoji', 'scripts',
           'fonts', 'main_stack', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
@@ -953,6 +953,11 @@ def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need,
         key('E opens a text field', ord('E'), 'field', 'true')
         key('4 in the field', ord('4'), 'text', '4')
         need(said('pad') == pressed, '%s: a digit for the text field pressed a button: %r' % (name, said('pad')))
+        # Typed quickly, over a field that passes the typing on to the next one: each digit where it belongs.
+        ui.type(window, '970501234567')
+        wait(lambda: len(said('next') or '') >= 10 or not alive(), 15, 0.1)
+        time.sleep(0.5)
+        need((said('text'), said('next')) == ('497', '0501234567'), '%s: digits typed over two fields: %r %r' % (name, said('text'), said('next')))
         record['report'] = pick.read_report(files / 'apps.txt')
         if alive():
             ui.close(window)
@@ -1269,7 +1274,8 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         """A run of the app with the choice on, to the first look at its screen."""
         choice.write_bytes(b'close=background\n')  # as AppBackground.Set writes it
         (files / 'background').write_text(how)
-        (files / 'apps.txt').unlink(missing_ok=True)
+        for flag in ('apps.txt', 'no-screen'):
+            (files / flag).unlink(missing_ok=True)
         proc, output, readers = start(engine, runtime, apk, framework, root, extra={'ANDRODOS_NOTIFICATIONS_TEST': str(given), 'ANDRODOS_UI_LANGUAGE': 'he'}, window=mode)
         process = None
         try:
@@ -1360,6 +1366,18 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
             time.sleep(0.3)
         need(wait(lambda: not dialogs.user.IsWindow(shown) or not dialogs.user.IsWindowVisible(shown), 10), 'the menu stayed open')
 
+    def dot(proc, what, on, taskbar=False):
+        """The dot for a notification that waits (BACKGROUND-HOST.md): the event that AndroDos reads, and the icons."""
+        need(wait(lambda: tray.event('notice') is on or proc.poll() is not None, 15) and tray.event('notice') is on, '%s: the dot is %r' % (what, tray.event('notice')))
+        time.sleep(3)
+        if on:
+            bar = (tray.windows(None, 'Shell_TrayWnd') or [None])[0]
+            area = area_of(bar)
+            if area:
+                where, picture = 'taskbar' if taskbar else 'icon', screen(ui, area)
+                (out / ('background-dot-%s.bmp' % where)).write_bytes(picture)
+                record.setdefault('dot_red', {})[where] = reds(picture)
+
     dialogs.user.GetWindowRect.argtypes = [tray.w.HWND, ctypes.POINTER(tray.w.RECT)]
     dialogs.user.IsIconic.argtypes = [tray.w.HWND]
     try:
@@ -1370,6 +1388,7 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 record['while_hidden'] = pick.read_report(files / 'apps.txt')
                 need(said('bg_refused') == 'ok' and not app_windows(dialogs), 'a screen opened by itself: %r' % said('bg_refused'))
                 need(reminder(), 'no notification from the background')
+                dot(proc, 'a notification in the background', True)
                 need(wait(lambda: said('bg_trims') == '20,40', 15), 'the memory calls: %r' % said('bg_trims'))
                 need(int(said('bg_importance') or 0) >= 300, 'the app thinks that it is on the screen: %r' % said('bg_importance'))
                 # Explorer started anew: the icon is added again.
@@ -1380,8 +1399,10 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 need(tray.place(proc.pid), 'no icon after the taskbar was made anew')
                 tray.send(proc.pid, tray.SELECT)
                 back(proc, 'a click on the icon', 2)
+                dot(proc, 'opened by its icon', False)
             if hide(proc, 'the second X', 2):
                 need(wait(lambda: said('bg_alarms') == '2' or proc.poll() is not None, 60) and reminder(), 'no second notification')
+                dot(proc, 'the same notification anew', True)
                 (given / ('click-%s' % reminder())).write_text('')
                 back(proc, 'a click on the notification', 3)
                 need(wait(lambda: said('bg_clicked') == 'ok', 10), 'the click did not reach the app: %r' % said('bg_clicked'))
@@ -1396,11 +1417,28 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 record['second_launch'] = {'exit': second.returncode, 'stdout': second_output.get('stdout', '')[-300:]}
                 need(second.returncode == 0 and '"opened_running_app":true' in second_output.get('stdout', ''), 'the second launch: %r' % record['second_launch'])
                 back(proc, 'a second launch', 4)
-            if hide(proc, 'the fourth X', 4):
+            # Minimised to the taskbar: the dot is on its button there. Dismissed, it goes. (A screen that a minimised app
+            # starts waits for its user, WINDOW-HOST.md; here the first one is looked for.)
+            (files / 'no-screen').write_text('')
+            minimise(proc, 'minimised with a notification', 4)
+            if wait(lambda: reminder() or proc.poll() is not None, 60) and reminder():
+                dot(proc, 'a notification while minimised', True, taskbar=True)
+                (given / ('dismiss-%s' % reminder())).write_text('')
+                dot(proc, 'the notification dismissed', False)
+            else:
+                need(False, 'no notification while minimised')
+            need(tray.event('open', 'set'), 'the app minimised with a notification cannot be opened')
+            back(proc, 'opened after the dot', 5)
+            if hide(proc, 'the fourth X', 5):
                 menu(proc)
         lines = record['lines'] = [l.strip()[:200] for l in output.get('stderr', '').splitlines() if 'ANDRODOS_BACKGROUND' in l or 'ANDRODOS_ACTIVITY_REFUSED' in l]
         need(sum('hidden icon=1' in l for l in lines) == 4 and sum(l.endswith('BACKGROUND shown') for l in lines) == 3, 'the log: %r' % lines)
         need(any('close by=icon' in l for l in lines) and any('reason=background' in l for l in lines) and not any('did not answer' in l for l in lines), 'the log: %r' % lines)
+        marks = [dict(part.split('=') for part in l.split('ANDRODOS_BACKGROUND ')[1].split()) for l in lines if 'ANDRODOS_BACKGROUND notice=' in l]
+        need(any(m == {'notice': '1', 'icon': '1', 'taskbar_buttons': '0'} for m in marks) and any(m['notice'] == '1' and int(m['taskbar_buttons']) > 0 for m in marks),
+             'the dot on the icon and on the taskbar button: %r' % marks)
+        # And in the picture of the taskbar: its red, which was not there while the window was away.
+        need(record['dot_red'].get('taskbar', 0) >= record['dot_red'].get('icon', 0) + 12, 'the dot is not to be seen on the taskbar: %r' % record['dot_red'])
         need('MARK' not in output.get('stderr', '') and SHOWN_NAME not in output.get('stderr', ''), 'a text or the app\'s name is in the engine\'s log')
 
         # The manager's part, the memory after a minute, and the choice taken back while the app runs.
@@ -1440,6 +1478,39 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 need(tray.event('close', 'set'), 'the running app cannot be closed')
         lines = record['minimised'] = [l.strip()[:200] for l in output.get('stderr', '').splitlines() if 'ANDRODOS_BACKGROUND' in l or 'ANDRODOS_WINDOW_TASK' in l]
         need(sum('hidden icon=1' in l for l in lines) == 2 and sum(l.endswith('BACKGROUND shown') for l in lines) == 1, 'minimised, the log: %r' % lines)
+
+        # A sign-in that comes back from the user's browser (BACKGROUND-HOST.md, "A link that comes back"): the manager's
+        # part is played here. The waiting screen gets the address, and never sees itself come back without one.
+        with app('link', 'browser') as (proc, output):
+            need(wait(lambda: said('link_state') == 'waiting' or proc.poll() is not None, 60) and said('link_state') == 'waiting', 'the sign-in did not start: %r' % said('link_state'))
+            need(said('link_browser') == 'ok', 'an app that looks for a browser finds: %r' % said('link_browser'))
+            time.sleep(2)
+
+            def link(what, address, state, shown=True):
+                (home / 'link.txt').write_bytes(address.encode() + b'\n')  # as AppLinks.Give writes it
+                need(tray.event('link', 'set'), what + ': the app takes no links')
+                need(wait(lambda: said('link_state') == state or proc.poll() is not None, 30) and said('link_state') == state, '%s: %r' % (what, said('link_state')))
+                need(not (home / 'link.txt').exists(), what + ': the address is left on the disk')
+                need(not shown or wait(lambda: app_windows(dialogs) and not iconic() and not tray.event('hidden'), 15), what + ': the app did not come forward')
+                time.sleep(2)
+
+            link('a link with the window open', 'com.androdos.appsfixture://signed-in?code=MARK1', 'got MARK1')
+            dialogs.user.PostMessageW(ui.window(5), 0x0112, 0xF020, 0)
+            need(wait(iconic, 15), 'the app that signs in was not minimised')
+            time.sleep(3)
+            link('a link while minimised', 'com.androdos.appsfixture://signed-in?code=MARK2', 'got MARK2')
+            ui.close(ui.window(5))
+            need(wait(lambda: tray.event('hidden') and not app_windows(dialogs), 30), 'the app that signs in was not hidden')
+            time.sleep(3)
+            link('a link while hidden', 'com.androdos.appsfixture://signed-in?code=MARK3', 'got MARK3')
+            link('a web address', 'https://signed-in.example/?code=MARK4', 'got MARK3')
+            link('an address no screen takes', 'com.androdos.appsfixture://other?code=MARK5', 'got MARK3')
+            need(tray.event('close', 'set'), 'the app that signed in cannot be closed')
+        stderr = output.get('stderr', '')
+        lines = record['link'] = [l.strip()[:200] for l in stderr.splitlines() if 'ANDRODOS_BACKGROUND link=' in l or 'ANDRODOS_LINK' in l]
+        need(sum('link=taken' in l for l in lines) == 4 and sum('link=refused' in l for l in lines) == 1 and
+             [l for l in lines if 'ANDRODOS_LINK' in l] == ['ANDRODOS_LINK started=true'] * 3 + ['ANDRODOS_LINK started=false'], 'the links, the log: %r' % lines)
+        need('MARK' not in stderr, 'an address is in the log')
 
         with app('hangs', 'hang') as (proc, output):
             if hide(proc, 'the X of an app that hangs', 1):
@@ -1500,6 +1571,14 @@ def stuck_run(engine, runtime, apk, framework, root, files, dialogs, tray, ui, o
     if len(runs) == 2:
         need('ANDRODOS_APP_STUCK no window' in runs[0][1].get('stderr', '') and 'ended the previous run, which was stuck' in runs[1][1].get('stderr', ''), 'stuck: the logs do not say so')
         need('ended=the user ended it' in runs[1][1].get('stderr', '') and 'ANDRODOS_APP_STUCK' not in runs[1][1].get('stderr', ''), 'the second run: its log')
+
+
+def reds(picture):
+    """How many pixels of a 24-bit BMP have the red of the notification dot (background_text.cpp, kDot)."""
+    width, height = (int.from_bytes(picture[at:at + 4], 'little') for at in (18, 22))
+    stride = (width * 3 + 3) & ~3
+    return sum(all(abs(a - b) < 12 for a, b in zip(picture[at:at + 3], (37, 48, 217)))
+               for y in range(height) for at in range(54 + y * stride, 54 + y * stride + width * 3, 3))
 
 
 def screen(ui, area):

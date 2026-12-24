@@ -37,6 +37,10 @@ public static class AppBackground
     /// <summary>The app runs and its window is closed.</summary>
     public static bool IsHidden(AppPaths paths, ManagedApp app) => Use(paths, app, "hidden", x => x.WaitOne(0));
 
+    /// <summary>A notification of the running app waits for its user, who has not opened the app since it came: its icons have
+    /// a dot, as on Android. False for an engine that does not say.</summary>
+    public static bool HasNotice(AppPaths paths, ManagedApp app) => Use(paths, app, "notice", x => x.WaitOne(0));
+
     /// <summary>The app runs, with a window or without, and is not ending. False for an engine without background work.</summary>
     public static bool IsRunning(AppPaths paths, ManagedApp app) => Use(paths, app, "open", _ => true);
 
@@ -63,6 +67,9 @@ public static class AppBackground
 
     /// <summary>Ends the running app; its engine ends one that does not answer after ten seconds. False when it does not run.</summary>
     public static bool Close(AppPaths paths, ManagedApp app) => Use(paths, app, "close", x => x.Set());
+
+    /// <summary>The app's link.txt has an address for it (<see cref="AppLinks"/>). False when it does not run, or its engine is an older one.</summary>
+    public static bool TakeLink(AppPaths paths, ManagedApp app) => Use(paths, app, "link", x => x.Set());
 
     /// <summary>The app was started long ago, does nothing and has never shown a window (engine/src/background.cpp, RunWatch).</summary>
     public static bool IsStuck(AppPaths paths, ManagedApp app) => Use(paths, app, "stuck", x => x.WaitOne(0));

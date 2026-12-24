@@ -41,6 +41,7 @@ inline constexpr SystemProperty kSystemProperties[]={
     {"ro.product.device","androdos"},
     {"ro.product.board","androdos"},
     {"ro.hardware","androdos"},
+    {"fw.revocable_fd","true"},  // PackageInstaller sessions write to the file itself, not through a socket (HostInstallSessions)
     {"dalvik.vm.heapgrowthlimit","384m"},
     {"dalvik.vm.heapsize","384m"}
 };

@@ -95,6 +95,7 @@ final class HostPeer extends Binder {
                     String type = data.readString();
                     String[] permissions = data.createStringArray();
                     IIntentReceiver result = IIntentReceiver.Stub.asInterface(data.readStrongBinder());
+                    HostBackground.received();
                     HostBroadcasts.deliverFor(uid, where(uid), intent, type, permissions, result, data.readInt(), data.readString(),
                             data.readBundle());
                     return true;
@@ -162,7 +163,7 @@ final class HostPeer extends Binder {
 
     private static Intent intent(Parcel data) {
         Intent intent = Intent.CREATOR.createFromParcel(data);
-        // A grant names URIs of the sender's, and none cross packages here.
+        // What the sender gave is kept in its own process (HostUriGrants), where the provider asks.
         intent.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
         return intent;
@@ -231,6 +232,7 @@ final class HostPeer extends Binder {
     }
 
     static boolean bind(HostPackage target, Intent intent, String type, IServiceConnection connection, long flags) {
+        HostUriGrants.give(intent, target.uid);
         Parcel data = request();
         intent.writeToParcel(data, 0);
         data.writeString(type);
@@ -246,6 +248,9 @@ final class HostPeer extends Binder {
     }
 
     static boolean service(HostPackage target, boolean start, Intent intent, String type) {
+        if (start) {
+            HostUriGrants.give(intent, target.uid);
+        }
         Parcel data = request();
         intent.writeToParcel(data, 0);
         data.writeString(type);
@@ -292,9 +297,10 @@ final class HostPeer extends Binder {
             HostPackage target = elsewhere(to);
             int owner = target == null ? 0 : owner(target);
             if (owner == 0) {
-                return 0;
+                return target != null && wakes(intent) && wake(target, broadcast(intent, type, permissions, result, code, text, extras, true)) ? 1 : 0;
             }
             owners.add(owner);
+            HostUriGrants.give(intent, target.uid);
         } else {
             options = HostRemote.ONLY_RUNNING;
             for (HostRemote.Peer peer : HostRemote.peers(false)) {
@@ -306,17 +312,122 @@ final class HostPeer extends Binder {
         }
         int sent = 0;
         for (int owner : owners) {
-            Parcel data = request();
-            intent.writeToParcel(data, 0);
-            data.writeString(type);
-            data.writeStringArray(permissions);
-            data.writeStrongBinder(to == null || result == null ? null : result.asBinder());
-            data.writeInt(code);
-            data.writeString(text);
-            data.writeBundle(extras);
-            sent += send(owner, BROADCAST, data, options) ? 1 : 0;
+            sent += send(owner, BROADCAST, broadcast(intent, type, permissions, result, code, text, extras, to != null), options) ? 1 : 0;
         }
         return sent;
+    }
+
+    private static Parcel broadcast(Intent intent, String type, String[] permissions, IIntentReceiver result, int code, String text,
+            Bundle extras, boolean answers) {
+        Parcel data = request();
+        intent.writeToParcel(data, 0);
+        data.writeString(type);
+        data.writeStringArray(permissions);
+        data.writeStrongBinder(!answers || result == null ? null : result.asBinder());
+        data.writeInt(code);
+        data.writeString(text);
+        data.writeBundle(extras);
+        return data;
+    }
+
+    // A message pushed to an app that does not run (SYSTEM-APPS.md "Apps that wake others"): the engine starts it without
+    // a window, where the user chose so, and the message waits here until its process comes.
+
+    /** The one broadcast that starts an app: a message from Google's push service, which a phone delivers to a closed app too. */
+    private static final String PUSHED = "com.google.android.c2dm.intent.RECEIVE";
+    private static final long KEPT_NANOS = 300_000_000_000L;
+    private static final int MOST_KEPT = 50;
+
+    private static final class Kept {
+        final Parcel data;
+        final long at = System.nanoTime();
+
+        Kept(Parcel data) {
+            this.data = data;
+        }
+    }
+
+    private static final Map<Integer, java.util.ArrayDeque<Kept>> waking = new HashMap<>();
+
+    private static boolean wakes(Intent intent) {
+        return HostRemote.user() != 0 && PUSHED.equals(intent.getAction());
+    }
+
+    private static boolean wake(final HostPackage target, Parcel data) {
+        final int uid = target.uid;
+        boolean asks;
+        synchronized (waking) {
+            java.util.ArrayDeque<Kept> kept = waking.get(uid);
+            asks = kept == null;
+            if (asks) {
+                kept = new java.util.ArrayDeque<>();
+                waking.put(uid, kept);
+            }
+            if (kept.size() >= MOST_KEPT) {
+                kept.removeFirst().data.recycle();
+            }
+            kept.addLast(new Kept(data));
+        }
+        if (asks) {
+            Thread thread = new Thread(new Runnable() {
+                @Override public void run() {
+                    String answer = HostRemote.ask("wake " + uid);
+                    System.err.println("ANDRODOS_WAKE uid=" + uid + " " + answer);
+                    for (HostRemote.Peer peer : HostRemote.peers(true)) {
+                        arrived(peer);  // it came before its message was kept
+                    }
+                    if ("started".equals(answer) || "runs".equals(answer)) {
+                        for (int i = 0; i < 60 && waits(uid); i++) {
+                            android.os.SystemClock.sleep(500);  // the hub says next that it is there
+                        }
+                    }
+                    drop(uid);
+                }
+            }, "AndroDos wake");
+            thread.setDaemon(true);
+            thread.start();
+        }
+        return true;
+    }
+
+    private static boolean waits(int uid) {
+        synchronized (waking) {
+            return waking.containsKey(uid);
+        }
+    }
+
+    private static void drop(int uid) {
+        synchronized (waking) {
+            java.util.ArrayDeque<Kept> kept = waking.remove(uid);
+            while (kept != null && !kept.isEmpty()) {
+                kept.removeFirst().data.recycle();
+            }
+        }
+    }
+
+    /** Another process of the device is there: it gets what waited for it. */
+    static void arrived(final HostRemote.Peer peer) {
+        final java.util.ArrayDeque<Kept> kept;
+        synchronized (waking) {
+            kept = peer.user != 0 ? null : waking.remove(peer.uid);
+        }
+        if (kept == null) {
+            return;
+        }
+        Thread thread = new Thread(new Runnable() {  // the caller reads what the hub sends
+            @Override public void run() {
+                while (!kept.isEmpty()) {
+                    Kept next = kept.removeFirst();
+                    if (System.nanoTime() - next.at > KEPT_NANOS) {
+                        next.data.recycle();
+                    } else {
+                        send(peer.process, BROADCAST, next.data, 0);
+                    }
+                }
+            }
+        }, "AndroDos wake delivery");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /**
@@ -325,6 +436,7 @@ final class HostPeer extends Binder {
      * when a system app's screen starts it; else 0.
      */
     static boolean activity(HostPackage target, Intent intent, String type, IBinder caller, ComponentName from, int client) {
+        HostUriGrants.give(intent, target.uid);
         Parcel data = request();
         intent.writeToParcel(data, 0);
         data.writeString(type);
@@ -504,6 +616,10 @@ final class HostPeer extends Binder {
             ((Result) caller).once(code, intent);  // came back to this process
             return;
         }
+        HostRemote.Peer waits = maker(caller);
+        if (waits != null) {
+            HostUriGrants.give(intent, waits.uid);
+        }
         Parcel data = Parcel.obtain();
         try {
             data.writeInterfaceToken(Result.DESCRIPTOR);
@@ -523,6 +639,7 @@ final class HostPeer extends Binder {
     /** Another process ended. */
     static void gone(HostRemote.Peer peer) {
         HostLog.record("peer.gone " + peer.name);
+        HostUriGrants.gone(peer.uid);
         List<Result> waiting = new ArrayList<>();
         synchronized (results) {
             for (Map.Entry<Result, Integer> e : results.entrySet()) {

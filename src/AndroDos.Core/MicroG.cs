@@ -8,7 +8,8 @@ namespace AndroDos.Core;
 /// turns on; off by default, and then nothing is fetched or passed to the engine (art/framework/MICROG-HOST.md).
 /// AndroDos does not contain it: turning it on downloads these two pinned files from microG itself. They are checked
 /// (size, SHA-256, microG's own signing key) and kept as a system apps folder, which the engine checks again at
-/// every run (run-app --system-apps). Attestation (SafetyNet, Play Integrity) is removed in the engine.
+/// every run (run-app --system-apps). It runs in a process of its own, shared by the apps (version 2 of the engine's
+/// manifest). Without the user's agreement to an account it registers nothing with Google. Attestation (SafetyNet, Play Integrity) is removed in the engine.
 /// </summary>
 public sealed class MicroG(AppPaths paths)
 {
@@ -35,13 +36,53 @@ public sealed class MicroG(AppPaths paths)
     public static long TotalBytes => Packages.Sum(x => x.Bytes);
 
     /// <summary>The engine's manifest of the folder: the pins above, so it is the same on every computer.</summary>
-    public static readonly string Manifest = "androdos-system-apps 1\n" +
-        string.Concat(Packages.OrderBy(x => x.SystemPath, StringComparer.Ordinal).Select(x => $"file {x.Sha256} {x.Bytes} {x.SystemPath}\n"));
-    public static readonly string ManifestSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(Manifest)));
+    /// <summary>What microG starts with (its /system/etc/microg.xml): the device as it is, and its registration with
+    /// Google only by the user's choice. What the user sets in microG's own settings comes before it.</summary>
+    private const string SettingsText = """
+        <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+        <map>
+            <string name="device_profile">native</string>
+            <boolean name="checkin_enable_service" value="ACCOUNT" />
+            <boolean name="gcm_enable_mcs_service" value="ACCOUNT" />
+        </map>
+        """;
+    private const string SettingsPath = "etc/microg.xml";
+    public static string SettingsFile(bool account) => SettingsText.ReplaceLineEndings("\n").Replace("ACCOUNT", account ? "true" : "false") + "\n";
+
+    /// <summary>The engine's manifest, version 2: each package is an Android user of its own.</summary>
+    /// <param name="stays">Google's services go on without an app, and wake the one a message is for (<see cref="PushBackground"/>).</param>
+    public static string Manifest(bool account, bool stays = false)
+    {
+        var settings = Encoding.ASCII.GetBytes(SettingsFile(account));
+        return "androdos-system-apps 2\n" + string.Concat(Packages.Select(x => $"package {x.Name} priv-app/{x.Directory} {x.Name}{(stays && x.Directory == "GmsCore" ? " stays" : "")}\n")) +
+            $"file {Convert.ToHexStringLower(SHA256.HashData(settings))} {settings.Length} {SettingsPath}\n" +
+            string.Concat(Packages.OrderBy(x => x.SystemPath, StringComparer.Ordinal).Select(x => $"file {x.Sha256} {x.Bytes} {x.SystemPath}\n"));
+    }
 
     public string Root => Path.Combine(paths.Root, "microg");
     public string Folder => Path.Combine(Root, Version);
-    public SystemAppsFolder SystemApps => new(Folder, ManifestSha256);
+    /// <summary>What microG stores for all the apps, accounts included (the engine's DATA_ROOT\.system).</summary>
+    public string Data => Path.Combine(paths.DataRoot, ".system");
+    public bool HasData => Directory.Exists(Data);
+
+    /// <summary>The folder for the engine, with the user's choice written in it. An installation of an earlier version, whose
+    /// files are the same, becomes this one here. The choice changes only while no app runs.</summary>
+    public SystemAppsFolder SystemApps(bool account, bool stays = false)
+    {
+        var manifest = Manifest(account, stays);
+        var file = Path.Combine(Folder, "system-apps.sha256");
+        var settings = Path.Combine(Folder, SettingsPath);
+        if (!File.Exists(settings) || File.ReadAllText(settings) != SettingsFile(account)) Write(settings, SettingsFile(account));
+        if (File.ReadAllText(file) != manifest) Write(file, manifest);
+        return new(Folder, Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(manifest))));
+    }
+
+    private static void Write(string file, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file + ".new", text, new ASCIIEncoding());
+        File.Move(file + ".new", file, true);
+    }
 
     /// <summary>Complete by name and size; the engine checks every byte at each run.</summary>
     public bool Installed
@@ -50,7 +91,7 @@ public sealed class MicroG(AppPaths paths)
         {
             try
             {
-                return File.Exists(Path.Combine(Folder, "system-apps.sha256")) && File.ReadAllText(Path.Combine(Folder, "system-apps.sha256")) == Manifest
+                return File.Exists(Path.Combine(Folder, "system-apps.sha256"))
                     && Packages.All(x => new FileInfo(Path.Combine(Folder, x.SystemPath)) is { Exists: true } file && file.Length == x.Bytes);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
@@ -94,8 +135,9 @@ public sealed class MicroG(AppPaths paths)
                     throw new InvalidDataException("The downloaded microG package is not signed by microG.");
                 done += package.Bytes;
             }
-            await File.WriteAllTextAsync(Path.Combine(staged, "system-apps.sha256"), Manifest, new ASCIIEncoding(), token);
-            Remove();
+            Write(Path.Combine(staged, SettingsPath), SettingsFile(false));
+            Write(Path.Combine(staged, "system-apps.sha256"), Manifest(false));
+            if (Directory.Exists(Root)) Directory.Delete(Root, true);
             Directory.CreateDirectory(Root);
             Directory.Move(staged, Folder);
         }
@@ -126,5 +168,9 @@ public sealed class MicroG(AppPaths paths)
             throw new InvalidDataException("The downloaded file is not the pinned one: " + package.FileName);
     }
 
-    public void Remove() { if (Directory.Exists(Root)) Directory.Delete(Root, true); }
+    /// <summary>Removes its files and everything it stored for the apps, accounts included. False: an app still uses it.</summary>
+    public bool Remove() => FileTree.Delete(Root) & FileTree.Delete(Data);
+
+    /// <summary>Removes what it stored, accounts included; its files stay. False: an app still uses it.</summary>
+    public bool RemoveData() => FileTree.Delete(Data);
 }

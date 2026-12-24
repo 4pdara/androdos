@@ -17,6 +17,9 @@
 // must pass valid_size. The pictures go one way, into a section the app may only
 // read; the webcam's own format, stride and size never reach the app, which
 // always gets the size it asked for. No picture is written to a file or a log.
+// The user can put a picture of theirs in the webcam's place, for one app: while
+// camera-picture.bin is there (camera_frame.h) the app gets it, no webcam is
+// opened, and the user's decision about the camera counts all the same.
 #include "camera.h"
 #include "camera_frame.h"
 #include "device_access.h"
@@ -137,6 +140,26 @@ const char* reason(HRESULT error) {
     return "failed";
 }
 
+// When the user's own picture was put in the webcam's place; 0 without one.
+uint64_t still_time(const std::filesystem::path& home) {
+    WIN32_FILE_ATTRIBUTE_DATA about{};
+    if (!GetFileAttributesExW((home / L"camera-picture.bin").c_str(), GetFileExInfoStandard, &about) || (about.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return 0;
+    return static_cast<uint64_t>(about.ftLastWriteTime.dwHighDateTime) << 32 | about.ftLastWriteTime.dwLowDateTime;
+}
+std::vector<uint8_t> read_still(const std::filesystem::path& home) {
+    std::vector<uint8_t> data;
+    const HANDLE file = CreateFileW((home / L"camera-picture.bin").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return data;
+    LARGE_INTEGER size{};
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart <= static_cast<LONGLONG>(camera::kMostStillBytes)) {
+        data.resize(static_cast<size_t>(size.QuadPart));
+        DWORD count = 0;
+        if (!ReadFile(file, data.data(), static_cast<DWORD>(data.size()), &count, nullptr) || count != data.size()) data.clear();
+    }
+    CloseHandle(file);
+    return data;
+}
+
 // One opened webcam.
 struct Webcam {
     Com<IMFMediaSource> source;
@@ -250,6 +273,8 @@ struct CameraBroker::Capture {
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr), ended = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     HANDLE over = CreateEventW(nullptr, TRUE, FALSE, nullptr);  // no more pictures: the watch ends too
     std::atomic<bool> stop{false}, blocked{false};
+    std::atomic<bool> changed{false};  // the user put a picture in the webcam's place, another one, or took it away
+    std::atomic<uint64_t> shown{0};  // still_time() of what is given now
     HANDLE unused = CreateEventW(nullptr, TRUE, TRUE, nullptr);  // no webcam is open
     const char* result = "failed";  // before ready
     HRESULT error = S_OK;
@@ -279,6 +304,10 @@ struct CameraBroker::Capture {
     // second the webcam closes, whatever the app does, or opens again.
     void watch() {
         while (WaitForSingleObject(over, kDecisionMs) == WAIT_TIMEOUT) {
+            if (!stop && !changed && still_time(home) != shown) {
+                changed = true;
+                shut(unused, 500);
+            }
             const bool allowed = device_usable(home, Device::Camera, true);
             if (stop || allowed == !blocked) continue;
             blocked = !allowed;
@@ -307,10 +336,16 @@ struct CameraBroker::Capture {
                 const bool again = pictures != 0;
                 real = 0;
                 ResetEvent(unused);
-                if (test) known_pictures();
+                changed = false;
+                shown = still_time(home);
+                if (shown && still_pictures()) {}
+                else if (test) known_pictures();
                 else webcam();
                 SetEvent(unused);
-                if (blocked) continue;
+                if (blocked || changed) {
+                    tries = 0;
+                    continue;
+                }
                 if (!again || real) break;
                 ++tries;
                 black_pictures(1000);
@@ -341,11 +376,32 @@ struct CameraBroker::Capture {
         }
     }
 
+    // The user's picture, until they take it away; false when the file is not one.
+    bool still_pictures() {
+        std::vector<uint8_t> nv21;
+        {
+            const std::vector<uint8_t> file = read_still(home);
+            camera::Still still;
+            if (!camera::parse_still(file.data(), file.size(), still)) return false;
+            const std::vector<uint8_t> whole = camera::whole_still(still, want.width, want.height);
+            nv21.resize(camera::nv21_bytes(want.width, want.height));
+            camera::bgrx_to_nv21(whole.data(), static_cast<ptrdiff_t>(want.width) * 4, want.width, want.height, nv21.data(), want.width, want.height);
+        }
+        std::osyncstream(std::cerr) << "ANDRODOS_CAMERA picture=1\n";
+        const int64_t start = now_ns();
+        for (uint64_t number = 1; !stop && !blocked && !changed; ++number) {
+            publish([&](uint8_t* out) { std::copy(nv21.begin(), nv21.end(), out); });
+            ++real;
+            pace(start, number);
+        }
+        return true;
+    }
+
     // ANDRODOS_CAMERA_TEST=1: the test's moving picture instead of a webcam.
     void known_pictures() {
         std::vector<uint8_t> pixels(static_cast<size_t>(want.width) * want.height * 4);
         const int64_t start = now_ns();
-        for (uint64_t number = 1; !stop && !blocked; ++number) {
+        for (uint64_t number = 1; !stop && !blocked && !changed; ++number) {
             camera::test_picture(pixels.data(), want.width, want.height, ++drawn, beat && camera::test_beat(now_ns()));
             publish([&](uint8_t* nv21) {
                 camera::bgrx_to_nv21(pixels.data(), static_cast<ptrdiff_t>(want.width) * 4, want.width, want.height, nv21, want.width, want.height);
@@ -362,7 +418,7 @@ struct CameraBroker::Capture {
         result = devices.count ? "failed" : "none";
         // The first that gives pictures: a device may be one of another
         // program or give no colour picture.
-        for (UINT32 i = 0; i < devices.count && !stop && !blocked && !real; ++i) {
+        for (UINT32 i = 0; i < devices.count && !stop && !blocked && !changed && !real; ++i) {
             Webcam device;
             HRESULT hr = device.open(devices.list[i], want);
             { const std::lock_guard<std::mutex> hold(lock); open_source = device.source.p; }
@@ -379,7 +435,7 @@ struct CameraBroker::Capture {
     HRESULT read(Webcam& device) {
         const int64_t least = 1000000000 / want.fps * 3 / 4;  // a faster webcam's pictures in between are dropped
         int64_t last = 0;
-        while (!stop && !blocked) {
+        while (!stop && !blocked && !changed) {
             Com<IMFSample> sample;
             DWORD flags = 0;
             HRESULT hr = device.reader->ReadSample(kStream, 0, nullptr, &flags, nullptr, sample.out());
@@ -389,7 +445,7 @@ struct CameraBroker::Capture {
                 hr = device.layout();
                 if (FAILED(hr)) return hr;
             }
-            if (blocked) break;  // while it waited for this picture
+            if (blocked || changed) break;  // while it waited for this picture
             const int64_t now = now_ns();
             if (!sample.p || (last && now - last < least)) continue;
             last = now;
@@ -479,7 +535,7 @@ void CameraBroker::serve() {
 
 std::string CameraBroker::answer(const std::string& line) {
     if (line == "cameras") {
-        if (test_) return "cameras 1";
+        if (test_ || still_time(home_)) return "cameras 1";
         const Session session;
         return SUCCEEDED(session.started) && Devices().count ? "cameras 1" : "cameras 0";
     }

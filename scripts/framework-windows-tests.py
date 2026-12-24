@@ -9,7 +9,7 @@ _spec=importlib.util.spec_from_file_location('canvas_audit',ROOT/'scripts/framew
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def font_assets(lock):
-    """The font assets of the font data (scripts/framework-font-data.py): the pinned files, then each derived font and its notice."""
+    """The font assets of the font data (scripts/framework-font-data.py)."""
     import importlib.util
     spec=importlib.util.spec_from_file_location('framework_font_data',Path(__file__).resolve().parents[1]/'scripts/framework-font-data.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module.font_assets(lock)
@@ -718,9 +718,11 @@ def stage_system_fonts(system,apk):
     xml=(root/'art/framework/system/fonts.xml').read_bytes()
     stage('etc/fonts.xml',xml);stage('etc/font_fallback.xml',xml)
     with zipfile.ZipFile(apk) as archive:
-        for name,asset in [('Roboto','roboto'),('NotoSansHebrew','notosanshebrew'),('NotoSansCJK-Fullwidth','notosanscjk-fullwidth'),
-                ('NotoSansArabic','notosansarabic'),('NotoSerif','notoserif'),('RobotoMono','robotomono'),('NotoSansSymbols','notosanssymbols'),
-                ('NotoSansSymbols2','notosanssymbols2'),('NotoSansMath','notosansmath'),('NotoColorEmoji','notocoloremoji')]:
+        # A font's file on the system is named as its family; its asset is that name in small letters.
+        names=sorted(set(re.findall(r'(\w+)\.ttf',xml.decode('utf-8'))));assets={name.lower() for name in names}
+        require(assets=={row['asset'].split('/')[1] for row in json.loads((root/'art/framework/font-data.lock.json').read_text())['files']},'fonts.xml names other fonts than font-data.lock.json has')
+        for name in names:
+            asset=name.lower()
             stage('fonts/'+name+'.ttf',archive.read('assets/fonts/'+asset+'/font.ttf'))
             stage('fonts/'+name+'-OFL.txt',archive.read('assets/fonts/'+asset+'/OFL.txt'))
     return staged
@@ -1774,7 +1776,7 @@ def main():
                     if result['system_fonts_requested']:
                         require('ANDRODOS_FRAMEWORK_GRAPHICS=original-SystemFonts-XML-files-maps-alias-and-Latin-Hebrew-pixels' in proc.stderr,'Missing actual original system font loading')
                         require('ANDRODOS_FRAMEWORK_SYSTEM=readonly-files-and-font-open-denied' in proc.stderr,'Missing native read-only system ACL proof')
-                        # U+FF0B FULLWIDTH PLUS SIGN through the system fallback (the Noto Sans CJK subset): a plus, not tofu.
+                        # U+FF0B FULLWIDTH PLUS SIGN through the system fallback (Noto Sans SC): a plus, not tofu.
                         result['fullwidth_plus_sign']=fullwidth_plus_sign(proc.stderr)
                         require('Failed to open/read system font configurations' not in proc.stderr,'System font XML initialization recovered from an error')
                         result['system_fonts_verified']=True

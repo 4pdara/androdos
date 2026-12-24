@@ -59,6 +59,74 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
         finally { foreach (var (_, zip) in zips) zip.Dispose(); }
     }
 
+    /// <summary>The addresses that the app's screens take from a browser (VIEW and BROWSABLE), the web's too: one for each intent
+    /// filter and scheme. As Android, a filter's schemes and hosts go together in every way. Empty when the files cannot be read.</summary>
+    public static IReadOnlyList<AppLink> Links(string apk, IEnumerable<string>? splits = null)
+    {
+        const int nameId = 0x01010003, schemeId = 0x01010027, hostId = 0x01010028;
+        try
+        {
+            Table? table = null;
+            string? Named(uint id)  // most manifests have the text itself
+            {
+                if (table is null)
+                {
+                    table = new Table();
+                    foreach (var file in new[] { apk }.Concat(splits ?? []))
+                    {
+                        using var zip = ZipFile.OpenRead(file);
+                        if (zip.GetEntry("resources.arsc") is not null) table.Add(Bytes(zip, "resources.arsc", MaxTable), file);
+                    }
+                }
+                return table.Text(id);
+            }
+            var links = new List<AppLink>();
+            HashSet<string> says = [], schemes = [], hosts = [];
+            void End()
+            {
+                if (says.Contains("android.intent.action.VIEW") && says.Contains("android.intent.category.BROWSABLE"))
+                    links.AddRange(schemes.Select(x => new AppLink(x.ToLowerInvariant(), hosts.ToList())));
+                says = []; schemes = []; hosts = [];
+            }
+            var activity = false;
+            foreach (var (name, attributes, depth) in BinaryXml.Elements(ApkFiles.ManifestBytes(apk)))
+            {
+                string? Value(int id)
+                {
+                    foreach (var x in attributes)
+                        if (x.Id == id) return x.Text ?? (x.Type == 0x01 ? Named(x.Value) : null);
+                    return null;
+                }
+                if (depth <= 4) End();
+                if (depth == 3) activity = name is "activity" or "activity-alias";
+                if (depth != 5 || !activity) continue;
+                if (name is "action" or "category") says.Add(Value(nameId) ?? "");
+                if (name != "data") continue;
+                if (Value(schemeId) is { Length: > 0 } scheme) schemes.Add(scheme);
+                if (Value(hostId) is { Length: > 0 } host) hosts.Add(host);
+            }
+            End();
+            return links;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or OverflowException
+                                      or IndexOutOfRangeException or ArgumentException or KeyNotFoundException or NotSupportedException) { return []; }
+    }
+
+    /// <summary>Whether the APK's own resources have anything in a language ("he"). False when it has none or cannot be read.</summary>
+    public static bool HasLanguage(string apk, string language)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(apk);
+            if (zip.GetEntry("resources.arsc") is null) return false;
+            var table = new Table();
+            table.Add(Bytes(zip, "resources.arsc", MaxTable), apk);
+            return table.Languages().Any(x => AppBundles.Language(x) == AppBundles.Language(language));
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or OverflowException
+                                      or IndexOutOfRangeException or ArgumentException or NotSupportedException) { return false; }
+    }
+
     /// <summary>
     /// Whether a library name is only an installation file's name ("VLC-Android-3.7.0-x86_64"): one word
     /// that holds the app's package, its version or a processor's name. A name a person wrote is not one.
@@ -127,6 +195,17 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
             public string Text => BinaryXml.PoolString(Data, Strings, checked((int)Value));
         }
 
+        /// <summary>The language of a type's configuration: two letters, three packed in two bytes, or none.</summary>
+        private static string Language(byte[] data, int at)
+        {
+            byte a = data[at + 28], b = data[at + 29];
+            if (a == 0) return "";
+            return a < 0x80 ? $"{(char)a}{(char)b}"
+                : $"{(char)('a' + (b & 0x1f))}{(char)('a' + ((b & 0xe0) >> 5 | (a & 3) << 3))}{(char)('a' + ((a & 0x7c) >> 2))}";
+        }
+
+        public IEnumerable<string> Languages() => types.Select(x => Language(x.Data, x.Offset)).Where(x => x.Length > 0).Distinct();
+
         private IEnumerable<Found> Values(uint id, int depth = 0)
         {
             int package = (int)(id >> 24), kind = (int)(id >> 16 & 0xff), index = (int)(id & 0xffff);
@@ -156,8 +235,7 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
                     (type, value) = (data[body + 3], BinaryXml.U32(data, body + 4));
                 }
                 var config = at + 20;
-                byte a = data[config + 8], b = data[config + 9];
-                var language = a == 0 ? "" : a < 0x80 ? $"{(char)a}{(char)b}" : "?";
+                var language = Language(data, at);
                 if (type == 0x01) { if (value != id && depth < 6) foreach (var next in Values(value, depth + 1)) yield return next; }
                 else yield return new(type, value, language, BinaryXml.U16(data, config + 14), data, file, strings);
             }

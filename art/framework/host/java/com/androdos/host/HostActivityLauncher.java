@@ -104,6 +104,7 @@ public final class HostActivityLauncher {
     // Product mode: the user runs the app; no checks, no time limit, the
     // desktop's close ends it.
     private static boolean interactive;
+    private static boolean startHidden;
     // A3: the second run of the same app checks the state the first saved.
     private static boolean restoreCheck;
     private static boolean restoredOk;
@@ -123,11 +124,11 @@ public final class HostActivityLauncher {
      * native libraries: NativeLibraryHelper picks one ABI over the base and
      * every split (an app bundle's native code is in its ABI split,
      * split_config.x86_64.apk) and copies that ABI's libraries from each APK.
-     * Plain file names only; existing copies are replaced.
+     * Plain file names only; what an earlier start unpacked stays when it is the same ({@link HostNativeLibraries}).
      *
      * @return the ABI chosen, or null when no APK has native libraries for one the device runs.
      */
-    static String extractNativeLibraries(List<String> apkPaths, String directory) throws java.io.IOException {
+    static String extractNativeLibraries(String owner, List<String> apkPaths, String directory) throws java.io.IOException {
         String[] abis = HostAppAbi.wanted();
         List<java.util.zip.ZipFile> zips = new ArrayList<>();
         try {
@@ -160,18 +161,8 @@ public final class HostActivityLauncher {
                         throw new java.io.IOException("Cannot create " + target, e);
                     }
                 }
-                for (int i = 0; i < found.size(); i++) {
-                    java.util.zip.ZipEntry entry = found.get(i);
-                    File file = new File(target, entry.getName().substring(prefix.length()));
-                    try (java.io.InputStream in = from.get(i).getInputStream(entry);
-                         java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
-                        byte[] buffer = new byte[65536];
-                        for (int n; (n = in.read(buffer)) > 0; ) {
-                            out.write(buffer, 0, n);
-                        }
-                    }
-                }
-                HostLog.record("installer.nativeLibraries " + abi + " " + found.size());
+                boolean there = HostNativeLibraries.place(owner, prefix, from, found, target);
+                HostLog.record("installer.nativeLibraries " + abi + " " + found.size() + (there ? " unchanged" : " unpacked"));
                 HostAppAbi.chosen(abi);
                 return abi;
             }
@@ -220,7 +211,7 @@ public final class HostActivityLauncher {
                         return;
                     }
                     synchronized (LOCK) {
-                        if (drawn || finished) {
+                        if (drawn || finished || startHidden) {
                             return;
                         }
                     }
@@ -340,10 +331,11 @@ public final class HostActivityLauncher {
                     }
                 }
             }
+            HostBrowserProcess.prepare(parsed);
             // The installer's part (A4, art/windows/NDK-HOST.md): the APK's
             // native libraries for this machine's ABI go to nativeLibraryDir.
             // PackageManager's record of the ABI it chose: null for an app without native code.
-            app.primaryCpuAbi = extractNativeLibraries(installed.codePaths, app.nativeLibraryDir);
+            app.primaryCpuAbi = extractNativeLibraries(app.packageName, installed.codePaths, app.nativeLibraryDir);
             // A5 (art/framework/GPU-HOST.md): with ANDRODOS_GPU and HWUI's GPU
             // renderer installed, windows are drawn by the original
             // ThreadedRenderer (HWUI's RenderThread, SkiaOpenGLPipeline over
@@ -666,8 +658,20 @@ public final class HostActivityLauncher {
         }
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
+        boolean woken;
+        synchronized (LOCK) {
+            woken = interactive && startHidden;
+        }
+        if (woken) {
+            HostTask.startHidden(activity);  // before the engine can say that the user opened it
+        }
         HostBackground.start();
         HostCalendar.started();
+        if (woken) {
+            HostPublicFiles.start();
+            HostBackground.woken();
+            return;
+        }
         if (interactive()) {
             // Product run: the app's task (back stack, results, close) drives it.
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -915,6 +919,13 @@ public final class HostActivityLauncher {
     }
 
     /** True when the app ran and was closed (product mode). */
+    /** Product run: something was sent to the app, which did not run (HostBackground "woken"): no activity starts. */
+    public static void setStartHidden() {
+        synchronized (LOCK) {
+            startHidden = true;
+        }
+    }
+
     public static boolean ranAndClosed() {
         synchronized (LOCK) {
             return interactive && finished && failure == null && "destroyed".equals(state);

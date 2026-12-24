@@ -115,6 +115,11 @@ public class AppsActivity extends Activity {
             Devices.start(this);
             return;
         }
+        File filtered = new File(getFilesDir(), "filtered");  // scripts/filtered-windows-tests.py
+        if (filtered.exists()) {
+            Filtered.start(this, filtered.length() > 0);
+            return;
+        }
         File microphone = new File(getFilesDir(), "microphone");  // scripts/microphone-windows-tests.py
         if (microphone.exists()) {
             Microphone.start(this, microphone.length() > 0);
@@ -464,6 +469,11 @@ public class AppsActivity extends Activity {
         check("native_drawing", new Check() {
             @Override public String run() throws Exception {
                 return Natives.drawing();
+            }
+        });
+        check("picture_files", new Check() {
+            @Override public String run() throws Exception {
+                return Pictures.files(AppsActivity.this);
             }
         });
         check("native_absent", new Check() {
@@ -835,8 +845,8 @@ public class AppsActivity extends Activity {
                         return "a disabled alias is listed";
                     }
                 }
-                // Four screens and the two aliases that are enabled (AndroidManifest.xml).
-                return activities == 6 && info.requestedPermissions != null ? null : activities + " activities";
+                // Six screens and the two aliases that are enabled (AndroidManifest.xml).
+                return activities == 8 && info.requestedPermissions != null ? null : activities + " activities";
             }
         });
         check("change_icon", new Check() {

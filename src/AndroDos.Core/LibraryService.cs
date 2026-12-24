@@ -54,7 +54,9 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>The system apps the user turned on, if they are there and the engine can run them; never both.</summary>
     public SystemAppsFolder? SystemApps(Settings settings, EngineBundle engine) =>
         settings.Google ? Google.Installed && EngineSupportsSystemProcesses(engine) ? Google.SystemApps : null
-        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps : null;
+        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps(settings.MicroGAccount, settings.WakesApps && EngineWakesApps(engine)) : null;
+    /// <summary>Whether the configured engine can start a closed app for a message; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineWakesApps { get; set; } = EngineCapabilities.WakesApps;
     /// <summary>Whether the configured engine can keep an app running after its window closed (<see cref="AppBackground"/>).</summary>
     public Func<EngineBundle, bool> EngineSupportsBackground { get; set; } = EngineCapabilities.BackgroundApps;
     /// <summary>Whether the configured engine translates arm64-v8a apps; replaceable in tests.</summary>
@@ -113,6 +115,7 @@ public sealed class LibraryService(AppPaths paths,
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
                 Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(identity), ""));
+                InstallRefusals.RequireWhole([ApkFiles.ReadManifest(snapshot)]);
                 InstallRefusals.RequireRunnableCode(identity.Abis, arm64);
             }
             var catalog = Apps.ToList();
@@ -219,7 +222,7 @@ public sealed class LibraryService(AppPaths paths,
     /// logs\ as {time}-launch-{id}.stdout.txt / .stderr.txt with the exit code in .exit.json;
     /// problem reports include them.
     /// </summary>
-    public async Task<AppLaunch> LaunchAsync(ManagedApp app, CancellationToken token = default)
+    public async Task<AppLaunch> LaunchAsync(ManagedApp app, CancellationToken token = default, bool woken = false)
     {
         var apk = paths.Apk(app.Sha256);
         var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
@@ -228,27 +231,56 @@ public sealed class LibraryService(AppPaths paths,
         var windowModes = EngineSupportsWindowModes(engine);
         // An app added before the intake refused it: said now, instead of a failure in the engine.
         InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine));
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
         Directory.CreateDirectory(paths.Data(app));
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
-        var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
+        try { if (LinkProgram is { } installer) AppInstalls.WriteLauncher(paths, app, installer); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* It hears that it may not install others. */ }
+        var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + (woken ? "-woken-" : "-launch-") + app.Id;  // AppUse counts what the user opened
         var started = CommandRunner.StartInfo(command);
         if (DrawsWithCpu(app)) started.Environment["ANDRODOS_GPU"] = "0";
         if (NavigationDirection(InterfaceLanguage()) is { } direction) started.Environment["ANDRODOS_NAVIGATION_DIRECTION"] = direction;
         var process = start(started) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
+        var links = LinkProgram is not null && EngineOpensLinks(engine);
+        if (links) await Task.Run(() => SyncLinks(app), CancellationToken.None);
         var window = new AppWindow();
-        var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name), window);
+        var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name), window, links);
         Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular
             ? Strings.LibraryLaunchAsked
             : Strings.LibraryLaunchOldEngine);
         return new(process, name, completion, window);
     }
-    private async Task<int> MonitorLaunchAsync(Process process, string log, AppWindow window)
+    /// <summary>microG by itself, when the user chose notifications of closed apps (<see cref="PushBackground"/>).
+    /// False when they did not, or when this engine cannot.</summary>
+    /// <param name="program">This program: the engine starts apps through it.</param>
+    public async Task<bool> StartSystemAsync(string program, CancellationToken token = default)
+    {
+        var settings = Settings;
+        if (!settings.WakesApps) return false;
+        var engine = EngineBundle.Open(settings.EngineBundle);
+        if (!EngineWakesApps(engine) || SystemApps(settings, engine) is not { } system) return false;
+        PushBackground.WriteLauncher(paths, program);
+        using var process = start(CommandRunner.StartInfo(EngineCommands.SystemStart(engine, paths.DataRoot, system), redirected: false))
+            ?? throw new IOException("Could not start the AndroDos engine.");
+        await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromMinutes(3), token);
+        return process.ExitCode == 0;
+    }
+    /// <summary>AndroDos.exe, which Windows starts for an address that a browser gives back to a running app; null: Windows is
+    /// told nothing.</summary>
+    public string? LinkProgram { get; set; }
+    /// <summary>Whether the configured engine gives a running app such an address; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineOpensLinks { get; set; } = EngineCapabilities.OpensLinks;
+    /// <summary>What Windows knows of the running apps' addresses, after an app started or ended, also in another AndroDos.</summary>
+    public void SyncLinks(ManagedApp? started = null)
+    {
+        if (LinkProgram is { } program) AppLinks.Sync(paths, Apps.Where(x => x.Id == started?.Id || AppBackground.HasEngine(paths, x)).ToList(), program);
+    }
+    private async Task<int> MonitorLaunchAsync(Process process, string log, AppWindow window, bool links)
     {
         async Task Drain(StreamReader reader, string file, Action<string>? lines = null)
         {
@@ -275,7 +307,11 @@ public sealed class LibraryService(AppPaths paths,
             return process.ExitCode;
         }
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { return -1; }
-        finally { window.Ended(); }
+        finally
+        {
+            window.Ended();
+            if (links) await Task.Run(() => SyncLinks());
+        }
     }
     /// <summary>Removes an app as a phone uninstalls it: its data (also what it saved in its own storage), its logs and
     /// its APK files, except those another app in the library uses. True when nothing was left behind.</summary>

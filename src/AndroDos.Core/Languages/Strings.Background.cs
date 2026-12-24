@@ -31,6 +31,7 @@ public static partial class Strings
         $"“{app}” will close with its window.",
         $"« {app} » se fermera avec sa fenêtre.");
     public static string StatusInBackground => T("פועל ברקע", "In the background", "En arrière-plan");
+    public static string NewNotification => T("התראה חדשה", "New notification", "Nouvelle notification");
     public static string BackgroundNow => T("פועלות עכשיו ברקע", "Running in the background now", "En arrière-plan actuellement");
     public static string BackgroundNowText => T(
         "החלונות שלהן סגורים, והן ממשיכות לפעול.",

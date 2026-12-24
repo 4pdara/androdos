@@ -9,8 +9,8 @@ using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Views;
 
-/// <summary>Where a file came from: a site in the store, and the page the user was on.</summary>
-public sealed record SiteFile(string Site, string Address);
+/// <summary>Where a file came from: a site in the store, and the page the user was on; or an app that asks to install it, without an address.</summary>
+public sealed record SiteFile(string Site, string? Address);
 
 public partial class InstallApkView : UserControl
 {
@@ -38,6 +38,12 @@ public partial class InstallApkView : UserControl
     /// <summary>This page has no more use for the file: it was installed, refused, or left for another one.</summary>
     public event Action<string>? FileLeft;
 
+    /// <summary>The file on this page; null without one.</summary>
+    public string? CurrentFile => selectedFilePath;
+
+    /// <summary>Why the file was refused; null when it was not.</summary>
+    public string? Refusal => refused is null ? null : VerificationErrorTitle.Text;
+
     /// <summary>What the signing key says about where an app came from (asked for files from a site).</summary>
     public Func<ApkIdentity, SignerOrigin> OriginOf { get; set; } = _ => SignerOrigin.Unknown;
 
@@ -54,7 +60,7 @@ public partial class InstallApkView : UserControl
     {
         engineConfigured = configured;
         EngineMissingBanner.Visibility = configured ? Visibility.Collapsed : Visibility.Visible;
-        ConfirmInstallButton.IsEnabled = configured && verifiedIdentity is not null;
+        ConfirmInstallButton.IsEnabled = configured && verifiedIdentity is not null && origin != SignerOrigin.OtherThanInstalled;
     }
 
     public void Reset()
@@ -127,7 +133,7 @@ public partial class InstallApkView : UserControl
             // A bundle is opened, its splits for this PC chosen (the density the engine gives
             // apps here) and every chosen APK verified, as the import will do; the extracted
             // copies are deleted here.
-            var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
+            var options = BundleOptions.ForThisPc();
             var (identity, icon, fileSize, abis, ownName, partsText, digest) = await Task.Run(async () =>
             {
                 options = options with { Arm64 = EngineRunsArm64() };
@@ -149,6 +155,7 @@ public partial class InstallApkView : UserControl
                 {
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
+                InstallRefusals.RequireWhole([ApkFiles.ReadManifest(filePath)]);
                 InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm64);
                 var stated = ApkPresentation.Read(filePath);
                 return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (Func<string?>)(() => null), await ApkFiles.HashAsync(filePath));
@@ -161,19 +168,25 @@ public partial class InstallApkView : UserControl
         }
         catch (Exception error)
         {
-            VerifyingPanel.Visibility = Visibility.Collapsed;
-            refused = (error, fileName);
-            ShowRefusal();
-            lastErrorDetails = $"File: {fileName}\nError: {error.Message}";
-            VerificationErrorDetails.Text = lastErrorDetails;
-            VerificationErrorExpander.IsExpanded = false;
-            VerificationErrorPanel.Visibility = Visibility.Visible;
-            StatusMessage?.Invoke(Strings.ErrorNotInstalled(VerificationErrorTitle.Text));
+            ShowRefused(error, fileName);
             if (from is not null && selectedFilePath == filePath) LeaveFile();
         }
     }
 
     private sealed class UnsupportedFileException() : NotSupportedException(BundleMessages.UnsupportedFile);
+
+    internal void ShowRefused(Exception error, string fileName)
+    {
+        VerifyingPanel.Visibility = Visibility.Collapsed;
+        ReviewPanel.Visibility = Visibility.Collapsed;
+        refused = (error, fileName);
+        ShowRefusal();
+        lastErrorDetails = $"File: {fileName}\nError: {error.Message}";
+        VerificationErrorDetails.Text = lastErrorDetails;
+        VerificationErrorExpander.IsExpanded = false;
+        VerificationErrorPanel.Visibility = Visibility.Visible;
+        StatusMessage?.Invoke(Strings.ErrorNotInstalled(VerificationErrorTitle.Text));
+    }
 
     private void ShowRefusal()
     {
@@ -206,7 +219,7 @@ public partial class InstallApkView : UserControl
     {
         verifiedIdentity = identity;
         cameFrom = from;
-        origin = from is null ? SignerOrigin.Unknown : OriginOf(identity);
+        origin = OriginOf(identity);
         (parts, verifiedAbis) = (partsText, abis);
         var defaultDisplayName = ownName ?? Path.GetFileNameWithoutExtension(fileName);
         SelectedFileNameText.Text = fileName;
@@ -238,23 +251,26 @@ public partial class InstallApkView : UserControl
         SignerFingerprintText.Text = FormatHelper.FormatSha256(identity.Signers);
         ShowReviewTexts(identity);
 
-        ConfirmInstallButton.IsEnabled = engineConfigured;
+        ConfirmInstallButton.IsEnabled = engineConfigured && origin != SignerOrigin.OtherThanInstalled;  // refused by the import too
         VerifyingPanel.Visibility = Visibility.Collapsed;
         ReviewPanel.Visibility = Visibility.Visible;
         StatusMessage?.Invoke(partsText() is null
             ? Strings.ReviewApk(ConfirmInstallButton.Content)
             : Strings.ReviewBundle(ConfirmInstallButton.Content));
         // Said last, so that a screen reader does not lose it to the line above.
-        if (from is not null && SignerCheck.IsWarning(origin)) StatusMessage?.Invoke(Strings.Origin(origin));
+        if (SignerCheck.IsWarning(origin)) StatusMessage?.Invoke(Strings.Origin(origin));
     }
 
-    /// <summary>For a file from a site: where from, and what its signing key says. A valid signature alone says little.</summary>
+    /// <summary>What the signing key says: for a file from a site always, with where it is from; for any other file when it is a
+    /// warning. A valid signature alone says little.</summary>
     private void ShowOrigin()
     {
-        var warning = cameFrom is not null && SignerCheck.IsWarning(origin);
-        OriginFromText.Text = cameFrom is { } from ? Strings.OriginFrom(from.Site, from.Address) : "";
-        OriginText.Text = OriginWarningText.Text = cameFrom is null ? "" : Strings.Origin(origin);
-        OriginPanel.Visibility = cameFrom is null ? Visibility.Collapsed : Visibility.Visible;
+        var warning = SignerCheck.IsWarning(origin);
+        var shown = warning || cameFrom is not null;
+        OriginFromText.Text = cameFrom is not { } from ? "" : from.Address is { } address ? Strings.OriginFrom(from.Site, address) : Strings.AskedByApp(from.Site);
+        OriginFromText.Visibility = cameFrom is null ? Visibility.Collapsed : Visibility.Visible;
+        OriginText.Text = OriginWarningText.Text = shown ? Strings.Origin(origin) : "";
+        OriginPanel.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         OriginText.Visibility = warning ? Visibility.Collapsed : Visibility.Visible;
         OriginWarning.Visibility = warning ? Visibility.Visible : Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetHelpText(ConfirmInstallButton, warning ? Strings.Origin(origin) : "");

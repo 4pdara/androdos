@@ -1,7 +1,10 @@
 """Build and officially sign the location fixture (samples/art-location,
 art/framework/LOCATION-HOST.md), without running it: one activity that uses
 the framework's LocationManager, as com.androdos.locationfixture (precise and
-approximate location) and com.androdos.locationcoarse (approximate alone).
+approximate location), com.androdos.locationcoarse (approximate alone),
+com.androdos.wififixture (art/framework/WIFI-HOST.md: networks and joining one),
+com.androdos.hellofixture (art/framework/HELLO-HOST.md: Windows Hello) and
+com.androdos.storefixture (art/framework/INSTALL-HOST.md: installing others).
 
 The APKs are v2-signed with temporary keys. Public Android APIs only, compiled
 against the official Android 35 SDK like the other fixtures. No APK is
@@ -10,7 +13,9 @@ import argparse, atexit, hashlib, json, os, re, shutil, subprocess, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APPS = {'location': ('com.androdos.locationfixture', 'AndroidManifest.xml'), 'coarse': ('com.androdos.locationcoarse', 'CoarseManifest.xml')}
+APPS = {'location': ('com.androdos.locationfixture', 'AndroidManifest.xml'), 'coarse': ('com.androdos.locationcoarse', 'CoarseManifest.xml'),
+        'wifi': ('com.androdos.wififixture', 'WifiManifest.xml'), 'hello': ('com.androdos.hellofixture', 'HelloManifest.xml'),
+        'store': ('com.androdos.storefixture', 'StoreManifest.xml')}
 ACTIVITY = 'com.androdos.locationfixture.LocationActivity'
 VERSION_CODE = 1
 
@@ -88,7 +93,7 @@ def main():
         with zipfile.ZipFile(target) as z:
             if not {'AndroidManifest.xml', 'classes.dex'} <= set(z.namelist()):
                 raise ValueError('Incomplete APK: ' + name)
-        apps[name] = {'file': target.name, 'package': package, 'activity': ACTIVITY,
+        apps[name] = {'file': target.name, 'package': package, 'activity': ACTIVITY.replace('Location', 'Wifi') if name == 'wifi' else ACTIVITY,
                       'bytes': target.stat().st_size, 'sha256': sha(target), 'certificate_sha256': next(iter(certs))}
     report = {'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apps': apps, 'versions': versions, 'steps': steps,
               'sources': [{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}

@@ -56,6 +56,7 @@ bool AndroDosRegisterHostDesktop(JNIEnv*);
 bool AndroDosRegisterHostLocation(JNIEnv*);
 bool AndroDosRegisterHostBluetooth(JNIEnv*);
 bool AndroDosRegisterHostNetwork(JNIEnv*);
+bool AndroDosRegisterHostProxy(JNIEnv*);
 bool AndroDosRegisterHostRemote(JNIEnv*);
 
 // mode 1: lifecycle (A1); 2: windows and input (A2); 3: windows and the
@@ -83,11 +84,17 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
     if(!AndroDosRegisterHostLocation(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostBluetooth(env)){failed(env,__LINE__);return false;}
     if(!AndroDosRegisterHostNetwork(env)){failed(env,__LINE__);return false;}
+    if(!AndroDosRegisterHostProxy(env)){failed(env,__LINE__);return false;}
     // Binder with other processes, through the engine's hub (framework_parcel.cpp).
     if(!AndroDosRegisterHostRemote(env)){failed(env,__LINE__);return false;}
     if(mode==4) {
         auto interactive=env->GetStaticMethodID(launcher,"setInteractive","(Z)V");ACTIVITY_CHECK(interactive);
         jvalue on[1]{};on[0].z=JNI_TRUE;env->CallStaticVoidMethodA(launcher,interactive,on);ACTIVITY_CHECK(!env->ExceptionCheck());
+        wchar_t hidden[2]{};
+        if(GetEnvironmentVariableW(L"ANDRODOS_START_HIDDEN",hidden,2)==1 && hidden[0]==L'1') {
+            auto start=env->GetStaticMethodID(launcher,"setStartHidden","()V");ACTIVITY_CHECK(start);
+            env->CallStaticVoidMethodA(launcher,start,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
+        }
     }
     if(mode==3) {
         auto restore=env->GetStaticMethodID(launcher,"setRestoreCheck","(Z)V");ACTIVITY_CHECK(restore);

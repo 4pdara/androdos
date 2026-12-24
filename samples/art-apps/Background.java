@@ -32,7 +32,7 @@ import java.io.File;
  * hidden: an exact alarm, a broadcast's alarm (which shows a notification and
  * tries to open a screen) and the memory calls. With "hang" in files/background
  * its main thread stops answering two seconds after it was hidden; with
- * "quiet" it sets no alarms.
+ * "quiet" it sets no alarms, and with "browser" it signs in instead ({@link SignIn}).
  */
 final class Background {
     private static final String ALARM = "com.androdos.appsfixture.BACKGROUND_ALARM";
@@ -50,13 +50,17 @@ final class Background {
     static void start(final Activity activity) {
         final long how = new File(activity.getFilesDir(), "background").length();
         final boolean hangs = how == "hang".length();
-        final boolean quiet = how == "quiet".length();
+        final boolean signs = how == "browser".length();
+        final boolean quiet = how == "quiet".length() || signs;
         final EditText text = new EditText(activity);
         text.setText("typed " + SystemClock.elapsedRealtimeNanos());
         activity.setContentView(text);
         activity.getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel("background", "Background", NotificationManager.IMPORTANCE_HIGH));
         AppsActivity.record(activity, "bg_typed", text.getText().toString());
+        if (signs) {
+            SignIn.start(activity);
+        }
         count(activity, 0, "bg_created");
         activity.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityCreated(Activity other, Bundle state) {
@@ -136,7 +140,9 @@ final class Background {
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("MARK reminder").setContentText("while hidden").setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(activity, 22, open, PendingIntent.FLAG_IMMUTABLE)).build());
         final int created = counts[0];
-        activity.startActivity(new Intent(activity, SecondActivity.class));
+        if (!new File(activity.getFilesDir(), "no-screen").exists()) {
+            activity.startActivity(new Intent(activity, SecondActivity.class));
+        }
         main.postDelayed(new Runnable() {
             @Override public void run() {
                 AppsActivity.record(activity, "bg_refused", counts[0] == created && !resumed ? "ok" : "the screen opened");

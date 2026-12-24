@@ -329,8 +329,7 @@ back to readback; it passes in 49505398756).
   trampoline window) is drawn in software (Surface.lockCanvas; "Surface's
   mNativeObject != mLockedObject"), so "every frame by HWUI" fails. Past the
   EULA is phone-number registration; Firebase Messaging already logs "Google
-  Play services missing". Google services are not provided, emulated or
-  spoofed.
+  Play services missing". Google services are not provided.
 - **Aves:** Flutter's Skia rejects the GL interface. Likely cause, from one
   look: ANGLE advertises GL extensions (GL_ANGLE_*, GL_CHROMIUM_*) whose entry
   points are not in the app GL table (generated from Android's NDK headers,
@@ -1151,9 +1150,8 @@ Waze and the bank apps are distributed only through Google Play, so CI cannot
 fetch them lawfully; the owner can run the copy installed on his own phone with
 `scripts/owner/owner-run-apk.ps1` (below), which reports the same facts for it.
 
-The rules hold for every app here: AndroDos does not forge Play Integrity or
-SafetyNet verdicts, does not spoof device attestation or another device's
-identity, and does not hide what it is from root or emulator checks.
+The rule holds for every app here: AndroDos does not hide what it is from root
+or emulator checks.
 
 ### WhatsApp (com.whatsapp 2.26.49.75, official APK, 174.6 MB)
 
@@ -1165,9 +1163,9 @@ identity, and does not hide what it is from root or emulator checks.
 | Google sign-in, Drive backup | `gms.auth.api.signin`, `backup.google.*` activities and services | Play services and a Google account; optional (local backup otherwise) |
 | SMS Retriever | `gms.auth.api.phone` | Optional: the code can be typed by hand |
 | Maps, location | `com.google.android.maps.v2.API_KEY`, `gms.location` (18 and 7 references) | Maps SDK and fused location from Play services for location sharing; optional for messaging |
-| Play Integrity | `com/google/android/play/core/integrity` (27), `StandardIntegrityManager` (15) | A Play Integrity verdict comes only from Google Play services on a device Google certifies. AndroDos returns none and forges none |
+| Play Integrity | `com/google/android/play/core/integrity` (27), `StandardIntegrityManager` (15) | A Play Integrity verdict comes only from Google Play services on a device Google certifies. AndroDos returns none |
 | Key attestation | `setAttestationChallenge` (2), `KeyAttestation` (17) | AndroDos keys are software keys without an attestation chain (KEYSTORE-HOST.md); an app that requires attestation sees an unattested key |
-| Root, emulator checks | strings `/system/xbin/su`, `Superuser.apk`, `test-keys`, `goldfish`, `Emulator` | Nothing to hide: AndroDos is not rooted; it does not pretend to be a phone |
+| Root, emulator checks | strings `/system/xbin/su`, `Superuser.apk`, `test-keys`, `goldfish`, `Emulator` | Nothing to hide: AndroDos is not rooted |
 | Other Google parts | ML Kit barcode and document scanner, Credential Manager (`credentials.playservices`), Play billing, install referrer, Wear, Android Auto, Nearby | Optional features; each needs Play services |
 | Platform | 91 permissions: contacts, SMS, phone state, camera, microphone, Bluetooth, foreground services (location, microphone, phone call), accounts, 21 content providers | Contacts provider, telephony state, camera and microphone, AudioRecord, video MediaCodec, foreground services, notifications, network (`--internet`) |
 
@@ -1175,7 +1173,7 @@ What decides whether WhatsApp works on AndroDos: the platform services above
 (our work), and WhatsApp's server accepting registration from a device without
 a Play Integrity verdict. WhatsApp is widely used on Android builds without
 Google Play services, so the second is plausible but is WhatsApp's decision
-and can change; AndroDos must not forge a verdict to get it. The matrix runs
+and can change. The matrix runs
 the official APK (offline) in CI: in both matrix runs it stopped before its
 window on a missing libcore native (`sun.nio.ch.FileKey.init`, FileChannel
 locking), on both hosts.

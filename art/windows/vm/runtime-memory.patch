@@ -1,0 +1,172 @@
+diff --git a/art/runtime/gc/heap.cc b/art/runtime/gc/heap.cc
+--- a/art/runtime/gc/heap.cc
++++ b/art/runtime/gc/heap.cc
+@@ -37,6 +37,9 @@
+ #include "base/histogram-inl.h"
+ #include "base/logging.h"  // For VLOG.
+ #include "base/memory_tool.h"
++#ifdef _WIN32
++#include "port.h"
++#endif
+ #include "base/mutex.h"
+ #include "base/os.h"
+ #include "base/stl_util.h"
+@@ -606,6 +609,11 @@
+                         ? non_moving_space_mem_map.End()
+                         : kPreferredAllocSpaceBegin;
+   }
++#ifdef _WIN32
++  // Only addresses for the two bump pointer spaces: they take memory as objects need it
++  // (BumpPointerSpace::TakeMemory), and never both spaces' whole size at the start.
++  androdos_art_maps_on_demand(foreground_collector_type_ == kCollectorTypeSS);
++#endif
+   // Attempt to create 2 mem maps at or after the requested begin.
+   if (foreground_collector_type_ != kCollectorTypeCC) {
+     ScopedTrace trace2("Create main mem map");
+@@ -639,6 +647,10 @@
+     CHECK(main_mem_map_2.IsValid()) << error_str;
+   }
+ 
++#ifdef _WIN32
++  androdos_art_maps_on_demand(false);
++#endif
++
+   // Create the non moving space first so that bitmaps don't take up the address range.
+   if (separate_non_moving_space) {
+     ScopedTrace trace2("Add non moving space");
+diff --git a/art/runtime/gc/space/bump_pointer_space-inl.h b/art/runtime/gc/space/bump_pointer_space-inl.h
+--- a/art/runtime/gc/space/bump_pointer_space-inl.h
++++ b/art/runtime/gc/space/bump_pointer_space-inl.h
+@@ -51,6 +51,11 @@
+   if (end + num_bytes > growth_end_) {
+     return nullptr;
+   }
++#ifdef _WIN32
++  if (UNLIKELY(!HasMemory(end + num_bytes))) {
++    return nullptr;
++  }
++#endif
+   mirror::Object* obj = reinterpret_cast<mirror::Object*>(end);
+   end_.store(end + num_bytes, std::memory_order_relaxed);
+   *bytes_allocated = num_bytes;
+@@ -77,6 +82,11 @@
+     if (UNLIKELY(new_end > growth_end_)) {
+       return nullptr;
+     }
++#ifdef _WIN32
++    if (UNLIKELY(!HasMemory(new_end))) {
++      return nullptr;
++    }
++#endif
+   } while (!end_.CompareAndSetWeakSequentiallyConsistent(old_end, new_end));
+   return reinterpret_cast<mirror::Object*>(old_end);
+ }
+diff --git a/art/runtime/gc/space/bump_pointer_space.cc b/art/runtime/gc/space/bump_pointer_space.cc
+--- a/art/runtime/gc/space/bump_pointer_space.cc
++++ b/art/runtime/gc/space/bump_pointer_space.cc
+@@ -16,6 +16,10 @@
+ 
+ #include "bump_pointer_space.h"
+ #include "bump_pointer_space-inl.h"
++#ifdef _WIN32
++#include <algorithm>
++#include "base/mman.h"
++#endif
+ #include "mirror/class-inl.h"
+ #include "mirror/object-inl.h"
+ #include "thread_list.h"
+@@ -24,6 +28,28 @@
+ namespace gc {
+ namespace space {
+ 
++#ifdef _WIN32
++bool BumpPointerSpace::TakeMemory(uint8_t* end) {
++  // Whole megabytes, up to the end of the space. Two threads may ask for the same pages: the
++  // second changes nothing. The space is emptied (Clear) only while no thread allocates.
++  constexpr size_t kStep = 1 * MB;
++  uint8_t* from = backed_end_.load(std::memory_order_acquire);
++  if (end <= from) {
++    return true;
++  }
++  uint8_t* to = Begin() + std::min(RoundUp(static_cast<size_t>(end - Begin()), kStep),
++                                   static_cast<size_t>(Limit() - Begin()));
++  if (androdos_art_backed(from, to - from) != 0) {
++    PLOG(WARNING) << "Windows has no " << PrettySize(to - from) << " more for " << GetName();
++    return false;
++  }
++  while (from < to && !backed_end_.CompareAndSetWeakRelease(from, to)) {
++    from = backed_end_.load(std::memory_order_relaxed);
++  }
++  return true;
++}
++#endif
++
+ BumpPointerSpace* BumpPointerSpace::Create(const std::string& name, size_t capacity) {
+   capacity = RoundUp(capacity, gPageSize);
+   std::string error_msg;
+@@ -47,6 +73,9 @@
+ BumpPointerSpace::BumpPointerSpace(const std::string& name, uint8_t* begin, uint8_t* limit)
+     : ContinuousMemMapAllocSpace(
+           name, MemMap::Invalid(), begin, begin, limit, kGcRetentionPolicyAlwaysCollect),
++#ifdef _WIN32
++      backed_end_(limit),
++#endif
+       growth_end_(limit),
+       objects_allocated_(0),
+       bytes_allocated_(0),
+@@ -63,6 +92,9 @@
+                                  mem_map.Begin(),
+                                  mem_map.End(),
+                                  kGcRetentionPolicyAlwaysCollect),
++#ifdef _WIN32
++      backed_end_(mem_map_.Begin()),
++#endif
+       growth_end_(mem_map_.End()),
+       objects_allocated_(0),
+       bytes_allocated_(0),
+@@ -72,14 +104,25 @@
+       accounting::ContinuousSpaceBitmap::Create("bump-pointer space live bitmap",
+                                                 Begin(),
+                                                 Capacity());
++#ifdef _WIN32
++  CHECK_EQ(androdos_art_on_demand(mem_map_.BaseBegin(), mem_map_.BaseSize()), 0) << "on demand failed";
++#endif
+ }
+ 
+ void BumpPointerSpace::Clear() {
+   // Release the pages back to the operating system.
++#ifdef _WIN32
++  // Windows gives zeroed pages at the next use: nothing is written here.
++  CHECK_NE(madvise(Begin(), Limit() - Begin(), MADV_DONTNEED), -1) << "madvise failed";
++  if (GetMemMap()->IsValid()) {
++    backed_end_.store(Begin(), std::memory_order_release);
++  }
++#else
+   if (!kMadviseZeroes) {
+     memset(Begin(), 0, Limit() - Begin());
+   }
+   CHECK_NE(madvise(Begin(), Limit() - Begin(), MADV_DONTNEED), -1) << "madvise failed";
++#endif
+   if (GetMarkBitmap() != nullptr) {
+     GetMarkBitmap()->Clear();
+   }
+diff --git a/art/runtime/gc/space/bump_pointer_space.h b/art/runtime/gc/space/bump_pointer_space.h
+--- a/art/runtime/gc/space/bump_pointer_space.h
++++ b/art/runtime/gc/space/bump_pointer_space.h
+@@ -180,6 +180,16 @@
+   // allocation. The main block starts at the space Begin().
+   void UpdateMainBlock() REQUIRES(lock_);
+ 
++#ifdef _WIN32
++  // AndroDos: the space's memory comes from Windows as objects need it (runtime-memory.patch).
++  // Everything below backed_end_ has memory. False: the PC has no more; nothing was allocated.
++  bool HasMemory(uint8_t* end) {
++    return LIKELY(end <= backed_end_.load(std::memory_order_acquire)) || TakeMemory(end);
++  }
++  bool TakeMemory(uint8_t* end);
++  Atomic<uint8_t*> backed_end_;
++#endif
++
+   uint8_t* growth_end_;
+   AtomicInteger objects_allocated_;  // Accumulated from revoked thread local regions.
+   AtomicInteger bytes_allocated_;  // Accumulated from revoked thread local regions.

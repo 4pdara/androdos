@@ -32,6 +32,10 @@ public static class BundleMessages
             InstallRefusal.OtherVersion => (Strings.BundleVersions, Strings.BundleVersionsText),
             InstallRefusal.NoX86Code => (Strings.WrongProcessor,
                 Strings.WrongProcessorText),
+            InstallRefusal.PartOnly => (Strings.PartOnly, Strings.PartOnlyText),
+            InstallRefusal.PartsMissing => (Strings.PartsMissing, Strings.PartsMissingText),
+            InstallRefusal.SignerChanged => (Strings.SignerChanged, Strings.OriginOtherInstalled),
+            InstallRefusal.OlderVersion => (Strings.OlderVersion, Strings.OlderVersionText),
             InstallRefusal.ExpansionFiles => (Strings.ObbNotSupported,
                 Strings.ObbNotSupportedText),
             InstallRefusal.TooManyParts => (Strings.TooManyParts, Strings.TooManyPartsText),
@@ -58,6 +62,7 @@ public static class BundleMessages
         if (features > 0) details.Add(Strings.PartFeatures(features));
         var other = intake.Splits.Count(x => x.Role == "other");
         if (other > 0) details.Add(Strings.PartOthers(other));
-        return Strings.PartsChosen(intake.Kind.ToUpperInvariant(), intake.ChosenApks, intake.TotalApks, string.Join(", ", details));
+        var chosen = Strings.PartsChosen(intake.Kind.ToUpperInvariant(), intake.ChosenApks, intake.TotalApks, string.Join(", ", details));
+        return intake.MissingLanguage is { } language ? chosen + Environment.NewLine + Strings.PartLanguageMissing(WindowsLanguages.Name(language)) : chosen;
     }
 }

@@ -110,6 +110,11 @@ void log_line(const std::string& line) {
     DWORD written = 0;
     WriteFile(GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
 }
+// How a page's loading goes, without its address (a problem report holds the log). The first lines only.
+void log_loading(int32_t view, const std::string& what) {
+    static int lines = 0;
+    if (lines < 80 && ++lines) log_line("page view=" + std::to_string(view) + " " + what);
+}
 std::string hex(HRESULT hr) {
     char buffer[16];
     std::snprintf(buffer, sizeof(buffer), "0x%08lx", static_cast<unsigned long>(hr));
@@ -215,10 +220,14 @@ public:
     HRESULT STDMETHODCALLTYPE put_HasAuthorityComponent(BOOL value) override { authority_ = value; return S_OK; }
 };
 
-class EnvironmentOptions : public ICoreWebView2EnvironmentOptions, public ICoreWebView2EnvironmentOptions4 {
+class EnvironmentOptions : public ICoreWebView2EnvironmentOptions, public ICoreWebView2EnvironmentOptions4,
+                           public ICoreWebView2EnvironmentOptions8 {
     std::atomic<ULONG> refs_{1};
     std::wstring arguments_, language_, target_;
     BOOL single_sign_on_ = FALSE;
+    // Thin bars over the page that go away, as Android's: Windows' own take their width from the page, which then
+    // no longer fits and scrolls sideways too (Wikipedia).
+    COREWEBVIEW2_SCROLLBAR_STYLE scroll_bars_ = COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY;
     std::vector<ICoreWebView2CustomSchemeRegistration*> schemes_;
     static HRESULT copy(const std::wstring& text, LPWSTR* value) {
         if (!value) return E_POINTER;
@@ -240,10 +249,19 @@ public:
         if (IsEqualIID(riid, IID_ICoreWebView2EnvironmentOptions4)) {
             *object = static_cast<ICoreWebView2EnvironmentOptions4*>(this); AddRef(); return S_OK;
         }
+        if (IsEqualIID(riid, IID_ICoreWebView2EnvironmentOptions8)) {
+            *object = static_cast<ICoreWebView2EnvironmentOptions8*>(this); AddRef(); return S_OK;
+        }
         *object = nullptr; return E_NOINTERFACE;
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
     ULONG STDMETHODCALLTYPE Release() override { const ULONG left = --refs_; if (!left) delete this; return left; }
+    HRESULT STDMETHODCALLTYPE get_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE* value) override {
+        if (!value) return E_POINTER;
+        *value = scroll_bars_;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE value) override { scroll_bars_ = value; return S_OK; }
     HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* value) override { return copy(arguments_, value); }
     HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR value) override { arguments_ = value ? value : L""; return S_OK; }
     HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* value) override { return copy(language_, value); }
@@ -282,6 +300,9 @@ constexpr UINT kTestDone = WM_APP + 40;
 // From the engine's window thread to a host window in it: the activity's window is about to be
 // destroyed (framework_surface.cpp, release_web_views).
 constexpr UINT kParkMessage = WM_APP + 41;
+// To a view's own host window: the navigation that was stopped has ended, the loads that waited for it go on.
+constexpr UINT kHeldMessage = WM_APP + 42;
+constexpr UINT_PTR kHeldTimer = 1, kAskedTimer = 2;
 
 struct PendingRequest {
     int32_t view = 0;
@@ -341,6 +362,13 @@ struct View {
         return true;
     }
     std::set<UINT64> cancelled;
+    // A load asked for while WebView2 is still stopping a navigation (for the app's decision) can be lost with it:
+    // no NavigationStarting ever comes. Seen with a page that redirects, Google's sign-in page. So loads wait for that
+    // navigation's end, a second at most.
+    std::set<UINT64> stopping;
+    std::vector<Owned> held;
+    Owned allowed;  // the load the app let go on, until it starts; asked for again when it does not
+    int allowed_again = 0;
     std::map<int64_t, std::wstring> scripts;  // provider id -> WebView2 script id
     std::vector<int64_t> scripts_waiting_removal;
     Com<ICoreWebView2DevToolsProtocolEventReceiver> console_receiver, exception_receiver, navigation_receiver;
@@ -361,6 +389,12 @@ struct PendingDialog {
 };
 std::map<int64_t, PendingRequest> g_requests;
 std::map<int64_t, PendingDialog> g_dialogs;
+struct PendingCertificate {
+    int32_t view = 0;
+    Com<ICoreWebView2ServerCertificateErrorDetectedEventArgs> args;
+    Com<ICoreWebView2Deferral> deferral;
+};
+std::map<int64_t, PendingCertificate> g_certificates;
 int64_t g_next_request = 1;
 std::vector<Owned> g_cookie_waiting;
 HWND g_message_window = nullptr;
@@ -373,6 +407,8 @@ View* view_of(int32_t id) {
 }
 
 void park(HWND host);
+void release_held(HWND host, bool waited);
+void ask_again(HWND host);
 LRESULT CALLBACK host_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     if (message == WM_ERASEBKGND) {
         // Windows keeps what the activity's window had there until something is drawn.
@@ -386,6 +422,9 @@ LRESULT CALLBACK host_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
         return 1;
     }
     if (message == kParkMessage) { park(window); return 1; }
+    if (message == kHeldMessage) { release_held(window, false); return 0; }
+    if (message == WM_TIMER && w == kHeldTimer) { release_held(window, true); return 0; }
+    if (message == WM_TIMER && w == kAskedTimer) { ask_again(window); return 0; }
     return DefWindowProcW(window, message, w, l);
 }
 void report_test(std::wstring text);
@@ -560,6 +599,45 @@ void answer_dialog(const AdwMessage& m) {
     pending.deferral->Complete();
 }
 
+// A certificate Windows does not trust, of another site or past its time: the app
+// decides (WebViewClient.onReceivedSslError), as on Android; without an answer, no.
+HRESULT on_certificate(View& view, ICoreWebView2ServerCertificateErrorDetectedEventArgs* args) {
+    PendingCertificate pending;
+    pending.view = view.id;
+    pending.args.attach(args);
+    args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL);
+    COREWEBVIEW2_WEB_ERROR_STATUS status{};
+    args->get_ErrorStatus(&status);
+    LPWSTR raw = nullptr;
+    std::wstring uri, pem;
+    if (SUCCEEDED(args->get_RequestUri(&raw))) uri = take(raw);
+    Com<ICoreWebView2Certificate> certificate;
+    raw = nullptr;
+    if (SUCCEEDED(args->get_ServerCertificate(certificate.out())) && certificate && SUCCEEDED(certificate->ToPemEncoding(&raw))) pem = take(raw);
+    if (FAILED(args->GetDeferral(pending.deferral.out()))) return S_OK;  // cancelled
+    const int64_t id = g_next_request++;
+    g_certificates[id] = pending;
+    log_loading(view.id, "certificate error=" + std::to_string(static_cast<int>(status)));
+    emit(view.id, ADW_EVENT_CERTIFICATE, id, &uri, &pem, nullptr, {static_cast<int32_t>(status)});
+    return S_OK;
+}
+
+void answer_certificate(const AdwMessage& m) {
+    if (!m.id) {
+        const auto view = g_views.find(m.view);
+        Com<ICoreWebView2_14> webview14;
+        if (view != g_views.end() && view->second->webview && SUCCEEDED(view->second->webview->QueryInterface(IID_ICoreWebView2_14, webview14.out_void())))
+            webview14->ClearServerCertificateErrorActions(nullptr);
+        return;
+    }
+    const auto at = g_certificates.find(m.id);
+    if (at == g_certificates.end()) return;
+    const PendingCertificate pending = at->second;
+    g_certificates.erase(at);
+    if (m.int_count > 0 && m.ints[0]) pending.args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
+    pending.deferral->Complete();
+}
+
 // ------------------------------------------------------------------ views
 // The app's dialogs and popups are drawn in the activity's window, under its
 // child windows: the page's window has holes where they are, and while one of
@@ -661,6 +739,37 @@ void flush_queue(View& view) {
     for (const auto& item : queued) { const auto message = item.message(); run(message); }
 }
 
+void release_held(HWND host, bool waited) {
+    for (auto& [id, view] : g_views) {
+        if (view->host != host) continue;
+        KillTimer(host, kHeldTimer);
+        if (waited) log_loading(id, "stopping took too long");
+        view->stopping.clear();
+        std::vector<Owned> held;
+        held.swap(view->held);
+        for (const auto& item : held) { const auto message = item.message(); run(message); }
+        return;  // run() may have changed g_views
+    }
+}
+// The load the app let go on has not started: once more, twice at most.
+void ask_again(HWND host) {
+    KillTimer(host, kAskedTimer);
+    for (auto& [id, view] : g_views) {
+        if (view->host != host || !view->allowed.kind) continue;
+        // The page asks the user whether to leave it: the load waits for that.
+        if (std::any_of(g_dialogs.begin(), g_dialogs.end(), [&](const auto& dialog) { return dialog.second.view == id; })) {
+            SetTimer(host, kAskedTimer, 3000, nullptr);
+            return;
+        }
+        if (view->allowed_again++ >= 2) { log_loading(id, "never started"); view->allowed = {}; return; }
+        log_loading(id, "not started, again");
+        const Owned again = view->allowed;
+        const auto message = again.message();
+        run(message);
+        return;
+    }
+}
+
 void devtools(View& view, const wchar_t* method, const wchar_t* json) {
     if (!view.webview) return;
     auto* handler = callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>(IID_ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
@@ -710,6 +819,10 @@ void subscribe_navigation(View& view) {
             else if (json.find(L"\"payload\":\"left\"") != std::wstring::npos) what = 3;  // the content would go left: fingers to the right
             else if (json.find(L"\"payload\":\"right\"") != std::wstring::npos) what = 4;
             if (what) emit(id, ADW_EVENT_NAVIGATE, 0, nullptr, nullptr, nullptr, {what});
+            int at[4]{};
+            const size_t scroll = json.find(L"\"payload\":\"scroll,");
+            if (scroll != std::wstring::npos && swscanf_s(json.c_str() + scroll, L"\"payload\":\"scroll,%9d,%9d,%9d,%9d", &at[0], &at[1], &at[2], &at[3]) == 4)
+                emit(id, ADW_EVENT_SCROLL, 0, nullptr, nullptr, nullptr, {at[0], at[1], at[2], at[3]});
             return S_OK;
         });
     receiver->add_DevToolsProtocolEventReceived(handler, &token);
@@ -767,14 +880,20 @@ void hook(View& view) {
             args->get_IsUserInitiated(&user);
             UINT64 navigation = 0;
             args->get_NavigationId(&navigation);
+            v->allowed = {};
+            v->allowed_again = 0;
             const bool own = !redirected && v->take_own_navigation(uri, user != FALSE);
             v->started[navigation] = v->own_loads;
+            log_loading(id, "starting id=" + std::to_string(navigation) + " own=" + std::to_string(own) + " asked=" + std::to_string(v->ask_navigation && !own) +
+                " redirected=" + std::to_string(redirected != FALSE));
             if (v->ask_navigation && !own) {
                 // The app decides (shouldOverrideUrlLoading on its thread):
                 // this navigation stops here and the provider starts it again
                 // if the app lets it proceed.
                 args->put_Cancel(TRUE);
                 v->cancelled.insert(navigation);
+                v->stopping.insert(navigation);
+                SetTimer(v->host, kHeldTimer, 1000, nullptr);
                 emit(id, ADW_EVENT_NAVIGATION_ASK, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {redirected ? 1 : 0, user ? 1 : 0});
                 return S_OK;
             }
@@ -814,13 +933,23 @@ void hook(View& view) {
             COREWEBVIEW2_WEB_ERROR_STATUS status{};
             args->get_WebErrorStatus(&status);
             v->navigation_completed(navigation, asked || (!success && status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED));
-            if (asked) return S_OK;
+            if (asked) {
+                log_loading(id, "stopped id=" + std::to_string(navigation) + " error=" + std::to_string(static_cast<int>(status)) + " waiting=" + std::to_string(v->held.size()));
+                v->stopping.erase(navigation);
+                if (v->stopping.empty()) {
+                    KillTimer(v->host, kHeldTimer);
+                    if (!v->held.empty()) PostMessageW(v->host, kHeldMessage, 0, 0);
+                }
+                return S_OK;
+            }
             int http = 0;
             Com<ICoreWebView2NavigationCompletedEventArgs2> args2;
             if (SUCCEEDED(args->QueryInterface(IID_ICoreWebView2NavigationCompletedEventArgs2, args2.out_void()))) args2->get_HttpStatusCode(&http);
             LPWSTR raw = nullptr;
             sender->get_Source(&raw);
             const std::wstring uri = take(raw);
+            log_loading(id, "finished id=" + std::to_string(navigation) + " ok=" + std::to_string(success != FALSE) + " error=" + std::to_string(static_cast<int>(status)) +
+                " http=" + std::to_string(http));
             emit(id, ADW_EVENT_LOADING, 0, nullptr, nullptr, nullptr, {100});
             emit(id, ADW_EVENT_PAGE_FINISHED, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {success ? 1 : 0, static_cast<int32_t>(status), http});
             return S_OK;
@@ -929,6 +1058,15 @@ void hook(View& view) {
             return v ? on_dialog(*v, args) : S_OK;
         });
     view.webview->add_ScriptDialogOpening(dialog, &token); dialog->Release();
+    Com<ICoreWebView2_14> webview14;
+    if (SUCCEEDED(view.webview->QueryInterface(IID_ICoreWebView2_14, webview14.out_void()))) {
+        auto* certificate = callback<ICoreWebView2ServerCertificateErrorDetectedEventHandler>(IID_ICoreWebView2ServerCertificateErrorDetectedEventHandler,
+            [id](ICoreWebView2*, ICoreWebView2ServerCertificateErrorDetectedEventArgs* args) -> HRESULT {
+                View* v = view_of(id);
+                return v ? on_certificate(*v, args) : S_OK;
+            });
+        webview14->add_ServerCertificateErrorDetected(certificate, &token); certificate->Release();
+    }
     Com<ICoreWebView2Settings> settings;
     if (SUCCEEDED(view.webview->get_Settings(settings.out()))) {
         // No window.chrome.webview on Android pages; no Edge status bar or
@@ -1050,6 +1188,10 @@ void close_view(View& view) {
     }
     for (auto it = g_dialogs.begin(); it != g_dialogs.end();) {
         if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_dialogs.erase(it); }
+        else ++it;
+    }
+    for (auto it = g_certificates.begin(); it != g_certificates.end();) {
+        if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_certificates.erase(it); }
         else ++it;
     }
 }
@@ -1174,7 +1316,7 @@ void cookie(const AdwMessage& m) {
         cookie_result(id, SUCCEEDED(hr), SUCCEEDED(hr) ? std::wstring() : L"error " + std::to_wstring(static_cast<long>(hr)));
         return;
     }
-    if (op == 3) { const HRESULT hr = manager->DeleteAllCookies(); cookie_result(id, SUCCEEDED(hr), L""); return; }
+    if (op == 3) { const HRESULT hr = manager->DeleteAllCookies(); log_loading(0, "cookies removed hr=" + hex(hr)); cookie_result(id, SUCCEEDED(hr), L""); return; }
     // get (2), remove session (4), has (5), remove expired (6): through the list.
     auto* handler = callback<ICoreWebView2GetCookiesCompletedHandler>(IID_ICoreWebView2GetCookiesCompletedHandler,
         [id, op](HRESULT error, ICoreWebView2CookieList* list) -> HRESULT {
@@ -1232,6 +1374,7 @@ void shutdown(const AdwMessage& m) {
     g_views.clear();
     g_requests.clear();
     g_dialogs.clear();
+    g_certificates.clear();
     g_cookie_manager.reset();
     const double started = now_ms();
     // browser_exited: 1 the browser process exited, 0 it did not in time,
@@ -1312,8 +1455,16 @@ void init(const AdwMessage& m) {
     const size_t split = third.find(L'\n');
     g_package = third.substr(0, split);
     g_language = split == std::wstring::npos ? L"" : third.substr(split + 1);
+    std::wstring proxy;
+    if (const size_t next = g_language.find(L'\n'); next != std::wstring::npos) {
+        proxy = g_language.substr(next + 1);
+        g_language.resize(next);
+    }
     CreateDirectoryW(g_user_data.c_str(), nullptr);
     auto* options = new EnvironmentOptions(g_language, L"156.0.0.0");
+    // The app's proxy is in its own process (framework_proxy.cpp): one on this PC WebView2 could not reach from the AppContainer.
+    if (!proxy.empty() && proxy.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-:") == std::wstring::npos)
+        options->put_AdditionalBrowserArguments((L"--proxy-server=" + proxy).c_str());
     auto* content = new SchemeRegistration(L"content");
     options->add_scheme(content);
     content->Release();
@@ -1376,6 +1527,7 @@ void run(const AdwMessage& m) {
     case ADW_OP_SHUTDOWN: shutdown(m); return;
     case ADW_OP_RESPOND: respond(m); return;
     case ADW_OP_DIALOG: answer_dialog(m); return;
+    case ADW_OP_CERTIFICATE: answer_certificate(m); return;
     case ADW_OP_COOKIE: cookie(m); return;
     case ADW_OP_TEST_SPAWN: test_spawn(); return;
     case ADW_OP_CREATE:
@@ -1387,6 +1539,17 @@ void run(const AdwMessage& m) {
         create_view(m);
         return;
     default: break;
+    }
+    // WebView2 is still starting (a second or more, the first time): the view is made where it is then, not where
+    // it was when it asked. AntennaPod's notes stayed over the player they had been on while it slid in.
+    if (m.kind == ADW_OP_BOUNDS || m.kind == ADW_OP_CLOSE) {
+        const auto waiting = std::find_if(g_waiting.begin(), g_waiting.end(), [&](const Owned& w) { return w.view == m.view && w.kind == ADW_OP_CREATE; });
+        if (waiting != g_waiting.end()) {
+            if (m.kind == ADW_OP_CLOSE) { g_waiting.erase(waiting); g_views.erase(m.view); return; }
+            if (m.int_count > 0) waiting->ints.assign(m.ints, m.ints + m.int_count);
+            if (m.window) waiting->window = m.window;
+            return;
+        }
     }
     View* view = view_of(m.view);
     if (!view) {
@@ -1417,9 +1580,20 @@ void run(const AdwMessage& m) {
     }
     if (!view->ready) { view->queued.push_back(Owned::of(m)); return; }
     ICoreWebView2* webview = view->webview.get();
+    const bool stop = m.kind == ADW_OP_HISTORY && m.int_count > 0 && m.ints[0] == 4;
+    if (m.kind == ADW_OP_NAVIGATE || m.kind == ADW_OP_NAVIGATE_STRING || m.kind == ADW_OP_HISTORY) {
+        if (stop) view->held.clear();
+        else if (!view->stopping.empty() || !view->held.empty()) { view->held.push_back(Owned::of(m)); return; }
+        if (m.kind != ADW_OP_NAVIGATE) view->allowed = {};
+    }
     switch (m.kind) {
     case ADW_OP_NAVIGATE: {
         view->expect_navigation(m.s1 ? m.s1 : L"about:blank");
+        log_loading(m.view, "asked for");
+        if (m.int_count > 0 && m.ints[0] == 1 && m.s1 && (starts_with(m.s1, L"https:") || starts_with(m.s1, L"http:"))) {
+            view->allowed = Owned::of(m);
+            SetTimer(view->host, kAskedTimer, 3000, nullptr);
+        } else view->allowed = {};
         const std::wstring method = m.s3 ? m.s3 : L"GET";
         if ((m.s2 && *m.s2) || m.byte_count || method != L"GET") {
             Com<ICoreWebView2_2> webview2;

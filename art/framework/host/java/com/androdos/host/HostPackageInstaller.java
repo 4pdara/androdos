@@ -168,7 +168,10 @@ final class HostPackageInstaller {
         PackageParser.Package parsed;
         try {
             parsed = new PackageParser().parsePackage(directory, parseFlags);
-            PackageParser.collectCertificates(parsed, false);
+            // A system package's file is what the engine compared with its pinned digest when it copied it to /system, which
+            // nobody here can write: its certificates are read and its contents not hashed again at each start, as
+            // PackageManagerService does for the verified system partition.
+            PackageParser.collectCertificates(parsed, system != null);
         } catch (PackageParser.PackageParserException e) {
             // "Failed reading classes.dex in ...": the cause says that its digest is wrong.
             String cause = e.getCause() == null ? null : e.getCause().getMessage();

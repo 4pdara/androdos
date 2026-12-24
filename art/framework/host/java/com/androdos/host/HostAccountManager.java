@@ -150,6 +150,10 @@ final class HostAccountManager extends IAccountManager.Default {
         HostLog.record("account." + name + " " + type);
         if (type != null && !owners.isEmpty()) {
             IAccountManager owner = owners.get(0);
+            if (name.startsWith("addAccount") && args[0] instanceof IAccountManagerResponse) {
+                args = args.clone();
+                args[0] = new Added((IAccountManagerResponse) args[0]);
+            }
             if (args.length > 0 && args[0] instanceof IAccountManagerResponse && owner.asBinder() instanceof HostRemoteBinder) {
                 Object[] own = args.clone();
                 own[0] = Answer.of((IAccountManagerResponse) args[0], owner.asBinder());
@@ -169,6 +173,38 @@ final class HostAccountManager extends IAccountManager.Default {
             return null;
         }
         return method.invoke(this, args);
+    }
+
+    /** A new account's answer; when the user has not agreed to Google accounts, they are told where to. */
+    private static final class Added extends IAccountManagerResponse.Stub {
+        private final IAccountManagerResponse app;
+
+        Added(IAccountManagerResponse app) {
+            this.app = app;
+        }
+
+        @Override
+        public void onResult(Bundle result) throws RemoteException {
+            app.onResult(result);
+        }
+
+        @Override
+        public void onError(int code, String message) throws RemoteException {
+            if (!HostMicroG.NOT_AGREED.equals(message)) {
+                app.onError(code, message);
+                return;
+            }
+            // The app hears it after them: one that needs an account may close.
+            HostToast.show(this, HostDesktop.text("google-account"), 7000, null, new Runnable() {
+                @Override public void run() {
+                    try {
+                        app.onError(AccountManager.ERROR_CODE_CANCELED, "canceled");
+                    } catch (RemoteException e) {
+                        HostLog.record("account.response " + e);
+                    }
+                }
+            });
+        }
     }
 
     /**

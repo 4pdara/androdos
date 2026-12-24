@@ -359,6 +359,10 @@ final class HostServiceRecords {
             HostLog.record("service.bind unresolved " + service);
             return 0;
         }
+        if (HostBrowserProcess.refuses(info)) {
+            HostLog.record("service.bind browser-child " + info.name);
+            return 0;
+        }
         if (denied(info, caller) != null) {
             return -1;
         }
@@ -587,6 +591,18 @@ final class HostServiceRecords {
             Binding b = r == null ? null : r.binding(service);
             return b == null ? null : b.published;
         }
+    }
+
+    /** Whether a service of the app is in the foreground. */
+    static boolean inForeground() {
+        synchronized (LOCK) {
+            for (Record r : records) {
+                if (r.created && r.foreground) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     static List<String> running() {

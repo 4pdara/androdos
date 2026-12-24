@@ -34,8 +34,17 @@ public partial class MainWindow
     private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details"];
     private string pictureBase = "";
+
+    /// <summary>A made-up picture in the webcam's place, for the screens' checks: nothing is saved.</summary>
+    private static (int, int, byte[]) SampleCameraPicture()
+    {
+        const int width = 160, height = 90;
+        var pixels = new byte[width * height * 4];
+        for (var i = 0; i < width * height; i++) pixels.AsSpan(i * 4, 4).Fill((i % width / 10 + i / width / 10) % 2 == 0 ? (byte)60 : (byte)235);
+        return (width, height, pixels);
+    }
 
     private async Task RunAccessibilityAsync(string output)
     {
@@ -179,11 +188,13 @@ public partial class MainWindow
         AppsPage.ClearCrashBanner();
 
         // Two of them as if they went on after their windows closed (nothing runs).
-        (aliveIds, hiddenIds) = ([samples[0].Id, samples[2].Id], [samples[0].Id, samples[2].Id]);
+        (aliveIds, hiddenIds, noticeIds) = ([samples[0].Id, samples[2].Id], [samples[0].Id, samples[2].Id], [samples[2].Id]);
         ShowBackgroundApps();
+        if (!AccessibilityAudit.Within<Button>(AppsPage).Any(x => x.Name == "AppTitleButton" && x.DataContext is AppCardItem card && card.App.Id == samples[2].Id
+            && System.Windows.Automation.AutomationProperties.GetHelpText(x).Contains(Strings.NewNotification))) focusProblems.Add("a notification's dot is not said");
         await AuditAsync("library with apps in the background", this, AppsPage);
         AccessibilityAudit.Within<Button>(AppsPage).First(x => System.Windows.Automation.AutomationProperties.GetAutomationId(x) == "BackgroundCloseButton" && x.DataContext is AppCardItem card && card.App.Id == samples[2].Id).Focus();
-        (aliveIds, hiddenIds) = ([samples[0].Id], [samples[0].Id]);
+        (aliveIds, hiddenIds, noticeIds) = ([samples[0].Id], [samples[0].Id], [samples[0].Id]);
         ShowBackgroundApps();
         await ExpectFocusAsync("after an app in the background ended", x => Inside(x, AppsPage));
 
@@ -204,6 +215,7 @@ public partial class MainWindow
         DetailsPage.BindKeepRunning(true, able: true);
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
         DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
+        DetailsPage.BindCameraPicture(true, SampleCameraPicture());
         await AuditAsync("app details", this, DetailsPage);
         await AuditDialogAsync("remove an app", Named<Button>(DetailsPage, "RemoveButton"), () => AppMessageDialog.ConfirmDestructive(this, Strings.SampleRemoveTitle, Strings.SampleRemoveText, Strings.ConfirmRemoveAndDelete),
             starts: x => x is Button { IsCancel: true });
@@ -216,7 +228,7 @@ public partial class MainWindow
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); },
             starts: x => x is Button { IsCancel: true });
 
-        (aliveIds, hiddenIds) = ([], []);
+        (aliveIds, hiddenIds, noticeIds) = ([], [], []);
         ShowBackgroundApps();
 
         ShowInstallPage();
@@ -280,6 +292,11 @@ public partial class MainWindow
         InstallPage.OriginOf = _ => SignerOrigin.OtherThanDeveloper;
         InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", Strings.SampleApp, () => null, new SiteFile(SiteRecord.All[0].Name, SiteRecord.Readable(SiteRecord.All[0].Home)));
         await AuditAsync("install, a file from a site", this, InstallPage);
+        InstallPage.OriginOf = _ => SignerOrigin.OtherThanInstalled;
+        InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", Strings.SampleApp, () => null, new SiteFile(Strings.SampleApp, null));
+        await AuditAsync("install, another signer, asked by an app", this, InstallPage);
+        InstallPage.ShowRefused(InstallRefusals.Create(InstallRefusal.PartOnly, "The file is the split config.xxhdpi of com.example.app, not the app."), "split_config.xxhdpi.apk");
+        await AuditAsync("install, a part of an app", this, InstallPage);
         InstallPage.Reset();
 
         ShowSettingsPage();
@@ -287,6 +304,7 @@ public partial class MainWindow
         ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", Strings.SampleNotes, "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));
         SettingsPage.ShowEngineError(Strings.SampleEngineError);
         SettingsPage.ShowUpdateStatus(Strings.UpdateNone);
+        SettingsPage.ShowMicroGAccount();
         await AuditAsync("settings", this, SettingsPage);
         Named<Button>(SettingsPage, "InstallUpdateButton").Focus();
         SettingsPage.ShowUpdateProgress(0.1);
@@ -308,6 +326,10 @@ public partial class MainWindow
             () => UpdateWindow(new UpdateOffer("0.2.0-beta.999", "2026-12-24", string.Join("\n", ReleaseHistory.All[0].Changes.Select(x => "• " + x)), "AndroDos-Setup.exe", 200_000_000, new string('0', 64))).ShowDialog(),
             starts: x => x is Button { IsCancel: true });
         await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, Strings.SampleInstallTitle, Strings.SampleInstallText, Strings.Install, Strings.Cancel), starts: x => x is Button { IsDefault: true });
+        await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
+            () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
+        await AuditDialogAsync("notifications of closed apps", Named<Button>(SettingsPage, "CheckUpdatesButton"),
+            () => AppMessageDialog.Confirm(this, Strings.MicroGPushOnTitle, Strings.MicroGPushOnText, Strings.MicroGPushAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         SettingsPage.ShowUpdateStatus(Strings.UpdateChecking);
         await SettleAsync();
 

@@ -908,7 +908,8 @@ final class HostPackageManager extends IPackageManager.Default {
         info.packageName = PLATFORM;
         info.processName = "system";
         info.uid = android.os.Process.SYSTEM_UID;
-        info.flags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_HAS_CODE | ApplicationInfo.FLAG_PERSISTENT | ApplicationInfo.FLAG_INSTALLED;
+        info.flags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_HAS_CODE | ApplicationInfo.FLAG_PERSISTENT | ApplicationInfo.FLAG_INSTALLED
+                | ApplicationInfo.FLAG_SUPPORTS_RTL;
         info.enabled = true;
         info.targetSdkVersion = Build.VERSION.SDK_INT;
         info.minSdkVersion = Build.VERSION.SDK_INT;
@@ -956,6 +957,12 @@ final class HostPackageManager extends IPackageManager.Default {
         candidates.addAll(resolve(parsed.activities, new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), null,
                 PackageManager.GET_META_DATA, 0));
         return null;
+    }
+
+    /** The user decides about every app on AndroDos's own installation screen, so nothing else has to be allowed first. */
+    @Override
+    public boolean canRequestPackageInstalls(String packageName, int userId) {
+        return ours(packageName) && HostInstallSessions.allowed();
     }
 
     @Override

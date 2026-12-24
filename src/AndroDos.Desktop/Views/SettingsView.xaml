@@ -470,6 +470,54 @@
                       Unchecked="MicroGSwitch_Changed"
                       AutomationProperties.Name="{l:Text MicroGSwitchName}" />
           </Grid>
+          <!-- microG's registration with Google, for an account and push: only with the user's agreement, and only while microG is on -->
+          <Grid x:Name="MicroGAccountPanel" Visibility="Collapsed" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="{l:Text MicroGAccountTitle}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text MicroGAccountText}"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+              <TextBlock x:Name="MicroGAccountStatusText"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,6,0,0"
+                         controls:Announcer.Live="Polite" />
+            </StackPanel>
+            <CheckBox x:Name="MicroGAccountSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="MicroGAccountSwitch_Changed"
+                      Unchecked="MicroGAccountSwitch_Changed"
+                      AutomationProperties.Name="{l:Text MicroGAccountTitle}" />
+          </Grid>
+          <!-- microG without an app, for messages to closed apps: only while the account is on -->
+          <Grid x:Name="MicroGPushPanel" Visibility="Collapsed" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="{l:Text MicroGPushTitle}" FontWeight="SemiBold" />
+              <TextBlock Text="{l:Text MicroGPushText}"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+              <TextBlock x:Name="MicroGPushStatusText"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,6,0,0"
+                         controls:Announcer.Live="Polite" />
+            </StackPanel>
+            <CheckBox x:Name="MicroGPushSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="MicroGPushSwitch_Changed"
+                      Unchecked="MicroGPushSwitch_Changed"
+                      AutomationProperties.Name="{l:Text MicroGPushTitle}" />
+          </Grid>
           <!-- Google's own packages: shown only when this version has a list of them (AndroDos.Core GooglePackages.cs) -->
           <Grid x:Name="GooglePanel" Visibility="Collapsed" Margin="0,14,0,0">
             <Grid.ColumnDefinitions>

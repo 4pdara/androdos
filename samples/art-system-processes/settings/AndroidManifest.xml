@@ -11,5 +11,7 @@
         android:exported="true" android:readPermission="com.androdos.settingsfixture.permission.READ"
         android:writePermission="com.androdos.settingsfixture.permission.WRITE" />
     <provider android:name=".PrivateProvider" android:authorities="com.androdos.settingsfixture.secret" android:exported="false" />
+    <provider android:name=".GivenProvider" android:authorities="com.androdos.settingsfixture.given" android:exported="false"
+        android:grantUriPermissions="true" />
   </application>
 </manifest>

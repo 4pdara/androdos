@@ -47,8 +47,14 @@ metadata: the base is the APK whose manifest has no `split` attribute.
      `--dpi N` overrides it. A window moved to a monitor with another scale
      changes the density (art/framework/WINDOW-HOST.md); resources from the
      chosen density split still resolve there (Android scales them).
-   - Languages: he (also the legacy `iw`), en and fr; the base keeps its own
-     default resources.
+   - Languages: he (also the legacy `iw`), en and fr, and the Windows user's
+     display languages (`WindowsLanguages`, the list the engine gives apps as the
+     device's); the base keeps its own default resources. A bundle that has
+     language parts, but neither a part nor resources in its base for the first
+     of the Windows languages, says so before the installation
+     (`BundleIntake.MissingLanguage`): the app will be in another language.
+     Report #26's Moovit was such a file: 35 APKs with English and French parts
+     and no Hebrew one. A choice of language inside an app cannot add a part.
    - Every feature split, with its own configuration splits; other
      configuration splits (for example texture formats) are kept.
    At most 64 APKs (the engine's limit).

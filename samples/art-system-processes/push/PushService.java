@@ -69,6 +69,17 @@ public class PushService extends Service {
                     send(target, "com.androdos.pushfixture.RECEIVE", "message", "pushed from pid " + Process.myPid());
                 }
             }, 1000);
+            String later = intent.getStringExtra("later");
+            for (String each : later == null ? new String[0] : later.trim().split(" ")) {
+                final String[] parts = each.split(":");
+                handler.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        // As Google's messaging service delivers one: also to an app that does not run.
+                        sendOrderedBroadcast(new Intent("com.google.android.c2dm.intent.RECEIVE").setPackage(target).putExtra("message", parts[0]), null);
+                    }
+                }, Long.parseLong(parts[1]) * 1000);
+            }
         }
         return START_STICKY;
     }

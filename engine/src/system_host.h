@@ -60,9 +60,11 @@ public:
         std::function<std::string(const std::string& question)> answer;
         std::function<Package(const std::string& app_id)> install;  // the app's APKs for the system processes; UID 0: refused
         DWORD idle_ms = 30000;                                     // without an app
+        bool stays = false;                                        // also without an app, until `stop` is set
+        HANDLE stop = nullptr;                                     // ends the hub once no app runs
     };
     explicit SystemHost(Host host);
-    // Serves until no app runs for idle_ms. False: another hub has the pipe.
+    // Serves until no app runs for idle_ms (see stays). False: another hub has the pipe.
     // Threads may still run afterwards: the object lives as long as the process.
     bool run(const std::wstring& pipe, SECURITY_ATTRIBUTES* security);
 
@@ -70,9 +72,10 @@ private:
     struct Connection {
         uint32_t process = 0;
         HANDLE to_child = nullptr, from_child = nullptr;
+        HANDLE child = nullptr;    // the child itself, to pass handles of files (PROCESS_DUP_HANDLE only)
         std::mutex lock;
         std::condition_variable wake;
-        std::deque<std::pair<uint32_t, std::string>> queue;
+        std::deque<BinderHub::Out> queue;
         bool closed = false;
         std::thread writer;
         HANDLE writing = nullptr;  // the writer thread, to end a write that waits
@@ -81,6 +84,7 @@ private:
 
     void serve(HANDLE pipe);
     bool open(HANDLE pipe, Connection& connection, uint32_t user, uint32_t uid);
+    static BinderHub::File take(HANDLE child, uint32_t handle);
     void read(Connection& connection);
     void write(Connection& connection);
     void end(uint32_t process);

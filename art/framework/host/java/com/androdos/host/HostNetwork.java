@@ -130,17 +130,35 @@ final class HostNetwork {
                 if (stopped) {
                     return state;
                 }
-                watch = new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        watch();
-                    }
-                }, "AndroDos network");
-                watch.setDaemon(true);
-                watch.start();
+                startWatch();
             }
             return state;
         }
+    }
+
+    /** Begins the watch, and does not wait for its first look: an app that only listens is told of what changes too. */
+    static void begin() {
+        synchronized (LOCK) {
+            if (state == null && !stopped) {
+                startWatch();
+            }
+        }
+    }
+
+    /** With LOCK held. */
+    private static void startWatch() {
+        if (watch != null) {
+            return;
+        }
+        watch = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                now();
+                watch();
+            }
+        }, "AndroDos network");
+        watch.setDaemon(true);
+        watch.start();
     }
 
     static void listen(Listener listener) {
@@ -178,7 +196,13 @@ final class HostNetwork {
         }
     }
 
-    private static void check() {
+    /** The PC's network may have just changed: looks at once, on the caller's thread. */
+    static void look() {
+        now();
+        check();
+    }
+
+    private static synchronized void check() {
         State next = ask();
         if (next.same(now())) {
             return;
@@ -238,6 +262,7 @@ final class HostNetwork {
             // An adapter that goes while it is asked about: the watch asks again.
             HostLog.record("network addresses " + e.getClass().getSimpleName());
         }
+        link.setHttpProxy(HostProxy.now());
         return new State(flags, link);
     }
 

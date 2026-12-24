@@ -7,8 +7,12 @@
 #pragma once
 #include "background.h"
 #include "clipboard.h"
+#include "hello.h"
+#include "install.h"
 #include "notifications.h"
+#include "proxy.h"
 #include "speech.h"
+#include "wifi.h"
 #include <windows.h>
 #include <atomic>
 #include <filesystem>
@@ -62,6 +66,10 @@ private:
     std::string notifications(const std::string& arguments);
     std::string clipboard(const std::string& arguments);
     std::string speech(const std::string& arguments);
+    std::string wifi(const std::string& arguments);
+    std::string proxy(const std::string& arguments);
+    std::string hello(const std::string& arguments);
+    std::string install(const std::string& arguments);
     std::string background(const std::string& arguments);
     std::string settings(const std::string& page);
     void recall();
@@ -87,6 +95,10 @@ private:
     std::unique_ptr<ClipboardBroker> clipboard_;
     std::unique_ptr<SpeechBroker> speech_;
     std::unique_ptr<BackgroundBroker> background_;
+    std::unique_ptr<WifiBroker> wifi_;
+    std::unique_ptr<ProxyBroker> proxy_;
+    std::unique_ptr<HelloBroker> hello_;
+    std::unique_ptr<InstallBroker> install_;
 };
 
 }  // namespace androdos

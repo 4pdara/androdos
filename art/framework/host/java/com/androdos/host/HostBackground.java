@@ -6,6 +6,7 @@ import android.app.IApplicationThread;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.os.RemoteException;
+import android.os.SystemClock;
 
 /**
  * The app after its user closed its window and chose that it goes on
@@ -18,6 +19,8 @@ import android.os.RemoteException;
  */
 final class HostBackground {
     private static final long TRIM_MILLIS = 5_000;
+    /** How long a woken app stays with nothing to do, and how often that is looked at. */
+    private static final long QUIET_MILLIS = 60_000, LOOK_MILLIS = 5_000;
     private static final Object LOCK = new Object();
     private static HostChannel channel;
     private static boolean asking;
@@ -45,12 +48,84 @@ final class HostBackground {
                     channel = opened;
                 }
                 for (String event = opened.event(); event != null; event = opened.event()) {
-                    HostLog.record("background." + event);
+                    HostLog.record("background." + (event.startsWith("link ") ? "link" : event));  // the address stays out of the log
                     if ("open".equals(event)) {
                         bring();
                     } else if ("close".equals(event)) {
                         HostTask.closeAll();
+                    } else if (event.startsWith("link ")) {
+                        link(event.substring(5));
                     }
+                }
+            }
+        });
+    }
+
+    /**
+     * An address of the app's own kind that the user's browser gave back
+     * (a sign-in that ended, art/framework/BACKGROUND-HOST.md "A link that
+     * comes back"): the screen that takes it starts, and then the app comes
+     * forward.
+     */
+    private static void link(final String address) {
+        HostTask.asked();
+        HostActivityLauncher.post(new Runnable() {  // where the task takes its steps: nothing resumes before the new screen is known
+            @Override public void run() {
+                final boolean started = HostTask.link(android.net.Uri.parse(address));
+                System.err.println("ANDRODOS_LINK started=" + started);
+                thread(new Runnable() {
+                    @Override public void run() {
+                        HostChannel engine;
+                        synchronized (LOCK) {
+                            engine = channel;
+                        }
+                        engine.exchange(HostChannel.bytes("linked"));  // also without a screen for it: the user is sent to the app
+                    }
+                });
+            }
+        });
+    }
+
+    private static volatile long received = SystemClock.uptimeMillis();
+
+    /** Something was sent to the app from another process: a woken one has work. */
+    static void received() {
+        received = SystemClock.uptimeMillis();
+    }
+
+    /**
+     * The app runs without a window because a message was pushed to it. It
+     * stays while the user can answer a notification of it (a click needs the
+     * app), a job runs or a service is in the foreground, and ends after a
+     * minute with none of them, unless its user chose that its X keeps it
+     * running, or opened it meanwhile.
+     */
+    static void woken() {
+        thread(new Runnable() {
+            @Override public void run() {
+                long busy = SystemClock.uptimeMillis();
+                while (true) {
+                    SystemClock.sleep(LOOK_MILLIS);
+                    if (!HostTask.hidden() || HostTask.closedOrEnded()) {
+                        return;
+                    }
+                    long now = SystemClock.uptimeMillis();
+                    if (!HostNotifications.active().isEmpty() || HostJobScheduler.working() || HostServiceRecords.inForeground()) {
+                        busy = now;
+                    }
+                    if (now - Math.max(busy, received) >= QUIET_MILLIS) {
+                        break;
+                    }
+                }
+                HostChannel engine;
+                synchronized (LOCK) {
+                    engine = channel;
+                }
+                boolean stays = engine != null && "background".equals(engine.exchange(HostChannel.bytes("closing")));
+                HostLog.record("background.woken stays=" + stays);
+                System.err.println("ANDRODOS_WOKEN stays=" + stays);
+                if (!stays) {
+                    HostTask.closeAll();
                 }
             }
         });

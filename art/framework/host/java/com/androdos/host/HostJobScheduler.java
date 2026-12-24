@@ -60,6 +60,7 @@ final class HostJobScheduler extends IJobScheduler.Default {
     private final String packageName;
     private final Map<String, Map<Integer, Job>> namespaces = new HashMap<>();
     private final List<Run> running = new ArrayList<>();
+    private static volatile HostJobScheduler instance;
     private int nextWorkId = 1;
 
     /** One scheduled job (JobStatus). */
@@ -301,6 +302,13 @@ final class HostJobScheduler extends IJobScheduler.Default {
     HostJobScheduler(String packageName) {
         this.packageName = packageName;
         binder.attachInterface(this, DESCRIPTOR);
+        instance = this;
+    }
+
+    /** Whether one of the app's jobs runs now. */
+    static boolean working() {
+        HostJobScheduler jobs = instance;
+        return jobs != null && !jobs.getStartedJobs().isEmpty();
     }
 
     private Run find(Job job) {

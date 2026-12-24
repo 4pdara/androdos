@@ -27,6 +27,7 @@ public partial class MainWindow
         SitePage.OpenOutside = OpenInBrowser;
         SitePage.DownloadStarted += async download => await TakeSiteFileAsync(download);
         InstallPage.FileLeft += file => { if (SiteFiles.IsOurs(library.Paths, file)) _ = DeleteSiteFileAsync(file); };
+        InstallPage.FileLeft += AnswerAsker;
         InstallPage.OriginOf = identity => SignerCheck.Compare(identity.Signers, SignerCheck.KnownFor(identity.Package, storeCatalog, compatList),
             library.Apps.FirstOrDefault(x => x.Identity.Package == identity.Package)?.Identity.Signers);
     }
@@ -108,6 +109,7 @@ public partial class MainWindow
 
     private void CloseSites()
     {
+        if (InstallPage.CurrentFile is { } asked) AnswerAsker(asked);
         SitePage.Shut();
         SiteFiles.CleanUp(library.Paths);
     }
