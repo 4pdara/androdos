@@ -6,9 +6,10 @@
   sects, crypto, and **ways around (VPN, proxy sites, secure DNS), which the owner first left open and added later that day**; no explicit word names the first kind, which is "adults" everywhere. Work stays on
   `claude/blocking-research`. Stage 1 (ads) is written there at 66fcb03, with beta 15's corrections merged in; its first Windows runs are 51608429025 (gate without the
   reported apps) and 51608433031 (the program). The program's run failed on 2022 for one thing: the check's list of screens lacked the question about ads (corrected, 132e0bf, run
-  51609443033). Written since, not run on Windows: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`; an app with Google's test
-  ads, without and with the blocking), and the first part of stage 2 (`art/windows/sites/site_lists.hpp`, used by nothing yet). Next: `ads` with `diagnose_build=51608429025` once its build
-  job ends; the lists of each kind (KINDS.md, being measured); stages 2 to 4, one beta each. The microG gate failed too in 51593429583.
+  51609443033). Written since: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`),
+  and **stage 2, whole** (362b350): kinds of sites, my sites, Cloudflare only after agreement, the pages that say why, safe search, the privacy text, the sites gate
+  (`scripts/sites-windows-tests.py`, `diagnose_only=sites`); how it works is in that branch's `docs/SITES.md`. Running: 51614877224 (full gate, both stages) and 51614873399 (the
+  program). "Sects" has no switch: no list can be answered for, the owner decides. Next: stage 3 (browsers and chosen apps, the lock). The microG gate failed too in 51593429583.
 - **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
   faults are explained and corrected, not run: (a) **maps of microG in an app** (`unwrapTyped` missing): run-app gave the runtime the app's APK as `java.class.path`, so the runtime's own
   class loader knew the app's classes, and microG's module loader (`FilteredClassLoader`) got the app's `ObjectWrapper` in place of its own. The path is `.` now, as in a phone's
