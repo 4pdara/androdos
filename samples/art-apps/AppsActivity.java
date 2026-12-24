@@ -471,6 +471,11 @@ public class AppsActivity extends Activity {
                 return Natives.drawing();
             }
         });
+        check("picture_files", new Check() {
+            @Override public String run() throws Exception {
+                return Pictures.files(AppsActivity.this);
+            }
+        });
         check("native_absent", new Check() {
             @Override public String run() throws Exception {
                 return Natives.absent(AppsActivity.this);

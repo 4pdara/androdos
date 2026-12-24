@@ -170,8 +170,11 @@ own window.
 - **Windows 10's taskbar** (and Windows Server 2022's) showed no mark in the
   gate, while Windows 11's (Server 2025's) did: the documentation wants the
   call from the process whose window it is. Where the call is refused the dot is
-  drawn into the window's own large icon (`WM_SETICON`), which the button shows,
-  and the icon goes back with the dot. The log says the error once.
+  drawn into the window's own icons (`WM_SETICON`), one of which the button
+  shows, and they go back with the dot. The log says the error once. The large
+  icon alone was not enough (51593429583, Server 2022: the button kept its old
+  picture): both are changed now, and the title is set again, after which the
+  taskbar looks at them. **Not seen on Windows yet.**
 - **Not by colour or shape alone.** The icon's text, the taskbar button's
   description and the app's description in AndroDos say "New notification".
 - **Limits.** Windows shows no marks on small taskbar buttons, nor when its

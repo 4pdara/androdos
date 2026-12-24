@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps', browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps', browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -1231,7 +1231,7 @@ jobs:
       # off; then once with Windows' own location service, whatever the runner
       # has. Runs even if an earlier gate failed.
       - name: Give the PC's location to a run-app app, as the user decided (location gate)
-        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'location'))
         run: python scripts/location-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-location-results
       # Bluetooth gate (art/framework/BLUETOOTH-HOST.md): the Bluetooth fixture
       # with the engine's simulated device: found, connected, read, written,

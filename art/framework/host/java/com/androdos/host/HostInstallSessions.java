@@ -66,7 +66,7 @@ final class HostInstallSessions extends IPackageInstaller.Default {
     /** Whether the app may ask to install others: it says so in its manifest, or is from before Android 8. */
     static boolean allowed() {
         return ActivityThread.currentApplication().getApplicationInfo().targetSdkVersion < Build.VERSION_CODES.O
-                || HostPermissions.checkPackage(HostPermissions.packageName(), Manifest.permission.REQUEST_INSTALL_PACKAGES) == PackageManager.PERMISSION_GRANTED;
+                || HostPermissions.requestsInstalls();
     }
 
     private static boolean archive(Intent intent) {

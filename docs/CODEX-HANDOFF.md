@@ -2,6 +2,12 @@
 
 ## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
+- **Read this first (15:00 UTC): what the gate 51593429583 (f12da79) said.** The memory work holds: the reported and the ARM apps passed on both hosts. The gate is red for four
+  things, so beta 15 needs another full gate, which then also carries the pictures. Corrected, not run: (1) WebView gate: the site of the redirect check
+  (`www.iana.org/domains/example`) now goes over http and back to https; the engine told the app rightly, the check knew one address only; it now asks the site itself.
+  (2) App patterns on Server 2022: the dot was not on the taskbar button; both window icons change now (BACKGROUND-HOST.md). (3) Location gate: a store app was refused
+  `REQUEST_INSTALL_PACKAGES`, because its level is signature and only an app op stands for it on Android; the manifest's request counts now (`HostPermissions.requestsInstalls`).
+  (4) The filtered gate failed on both hosts; its log is there only when the job ends. `diagnose_only=location` exists now.
 - **Metrolist's missing pictures: cause found, a correction written, not compiled in the build and not run.** Seen on Windows too (51589038497, 2022: texts of the
   web, no picture). `ImageDecoder` of a file answers "Not supported on Windows" in Android's own source, and the app's picture library (Coil 3) reads its cache that way; the
   same for content addresses, and `BitmapRegionDecoder` of a descriptor. `windows/images_check.cpp` `AndroDosGuestFileData` reads the file now; still to write: a check in

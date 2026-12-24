@@ -128,14 +128,23 @@ std::string icon_pixels(HICON icon, int& size) {
     if (info.hbmMask) DeleteObject(info.hbmMask);
     return out;
 }
+// A window has two, and which one a taskbar button shows depends on Windows and on the size of the buttons.
+constexpr WPARAM kIconKinds[] = {ICON_BIG, ICON_SMALL};
 // A window of the app may not answer: it is not waited for long.
-HICON window_icon(HWND window) {
+HICON window_icon(HWND window, WPARAM kind) {
     DWORD_PTR icon = 0;
-    return SendMessageTimeoutW(window, WM_GETICON, ICON_BIG, 0, SMTO_ABORTIFHUNG, 200, &icon) ? reinterpret_cast<HICON>(icon) : nullptr;
+    return SendMessageTimeoutW(window, WM_GETICON, kind, 0, SMTO_ABORTIFHUNG, 200, &icon) ? reinterpret_cast<HICON>(icon) : nullptr;
 }
-bool set_window_icon(HWND window, HICON icon) {
+bool set_window_icon(HWND window, WPARAM kind, HICON icon) {
     DWORD_PTR before = 0;
-    return SendMessageTimeoutW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(icon), SMTO_ABORTIFHUNG, 200, &before) != 0;
+    return SendMessageTimeoutW(window, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon), SMTO_ABORTIFHUNG, 200, &before) != 0;
+}
+// The taskbar looks at a window's icon again when its title is set, also to the one that it has.
+void look_again(HWND window) {
+    wchar_t title[512]{};
+    DWORD_PTR answer = 0;
+    if (GetWindowTextW(window, title, static_cast<int>(std::size(title))) > 0)
+        SendMessageTimeoutW(window, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(title), SMTO_ABORTIFHUNG, 200, &answer);
 }
 
 struct TaskbarWindows { DWORD app; std::vector<HWND> windows; };
@@ -672,33 +681,43 @@ void BackgroundBroker::mark_windows() {
 // Windows 10's taskbar takes a mark only from the process whose window it is, and that one, in its AppContainer, does not
 // reach the taskbar. There the dot is drawn into the window's own icon, which the button shows.
 void BackgroundBroker::mark_icon(HWND window) {
-    const HICON now = window_icon(window);
-    const auto known = window_icons_.find(window);
-    if (!now || (known != window_icons_.end() && known->second.dotted == now)) return;
-    int size = 0;
-    std::string picture = icon_pixels(now, size);
-    if (picture.empty()) return;
-    draw_notice_dot(picture, size, false);
-    const HICON dotted = make_icon(picture, size);
-    if (!dotted) return;
-    if (!set_window_icon(window, dotted)) {
-        DestroyIcon(dotted);
-        return;
+    WindowIcons& all = window_icons_[window];
+    bool changed = false;
+    for (size_t i = 0; i < std::size(kIconKinds); ++i) {
+        WindowIcon& one = all[i];
+        const HICON now = window_icon(window, kIconKinds[i]);
+        if (!now || one.dotted == now) continue;
+        int size = 0;
+        std::string picture = icon_pixels(now, size);
+        if (picture.empty()) continue;
+        draw_notice_dot(picture, size, false);
+        const HICON dotted = make_icon(picture, size);
+        if (!dotted) continue;
+        if (!set_window_icon(window, kIconKinds[i], dotted)) {
+            DestroyIcon(dotted);
+            continue;
+        }
+        if (one.dotted) DestroyIcon(one.dotted);  // the app gave its window another icon meanwhile
+        one = {now, dotted};
+        changed = true;
+        std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND window icon=" << (kIconKinds[i] == ICON_BIG ? "big" : "small") << " size=" << size
+                                    << " taken=" << (window_icon(window, kIconKinds[i]) == dotted) << "\n";
     }
-    if (known != window_icons_.end()) {  // the app gave its window another icon meanwhile
-        DestroyIcon(known->second.dotted);
-        known->second = {now, dotted};
-    } else {
-        window_icons_.emplace(window, WindowIcon{now, dotted});
-    }
+    if (changed) look_again(window);
+    if (!all[0].dotted && !all[1].dotted) window_icons_.erase(window);
 }
 
 void BackgroundBroker::unmark_icon(HWND window) {
     const auto known = window_icons_.find(window);
     if (known == window_icons_.end()) return;
-    // A window that does not answer now takes its icon back when it does; until then it still shows this one, which stays.
-    const bool answered = !IsWindow(window) || window_icon(window) != known->second.dotted || set_window_icon(window, known->second.before);
-    if (answered) DestroyIcon(known->second.dotted);
+    for (size_t i = 0; i < std::size(kIconKinds); ++i) {
+        const WindowIcon& one = known->second[i];
+        if (!one.dotted) continue;
+        // A window that does not answer now takes its icon back when it does; until then it still shows this one, which stays.
+        const bool answered = !IsWindow(window) || window_icon(window, kIconKinds[i]) != one.dotted || set_window_icon(window, kIconKinds[i], one.before);
+        if (answered) DestroyIcon(one.dotted);
+    }
+    if (IsWindow(window)) look_again(window);
     window_icons_.erase(known);
 }
 
