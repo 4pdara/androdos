@@ -51,8 +51,8 @@ import java.util.concurrent.TimeUnit;
  * do for them at boot, in the app's process:
  * <ul>
  * <li>each package directory is installed by the original parsers, as user
- *     apps are ({@link HostPackageInstaller#installSystem}): every APK's
- *     signature verified;</li>
+ *     apps are ({@link HostPackageInstaller#installSystem}); its certificates are
+ *     read, and the engine has checked every byte against the folder's manifest;</li>
  * <li>the scan marks it as PackageManagerService does: {@code FLAG_SYSTEM},
  *     and {@code PRIVATE_FLAG_PRIVILEGED} for {@code priv-app}; a UID of its
  *     own and its data directory {@code /data/user/0/<package>};</li>

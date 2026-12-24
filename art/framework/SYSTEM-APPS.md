@@ -300,9 +300,11 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - The ActivityThread's context class loader is restored to the app's after
   a system app's code loads. `NetworkSecurityConfig` follows the last
   application loaded, as in a shared process on Android.
-- Each start copies and hashes every system file, and every process verifies
-  every system APK's signature. With packages of Google's size that costs time
-  at each start; how much, only the real files can show.
+- The files are copied and hashed when the shared copy of the runtime is made
+  (engine/SHARED-RUNTIME.md), not at each start. Until beta 15 every process also
+  verified each system APK's signature over all its bytes, about half a second at each start
+  of an app with microG (108 MB; 51583239823: first frame 330 ms after the VM without it, 825 ms
+  with it). Since then it reads the certificates only, as Android does for its verified system partition.
 - Android's own account chooser (`newChooseAccountIntent`, `HostAccountScreens`) runs in the
   authenticator's process, and an app hears `AuthenticatorException` when that process ends while it
   waits. Both not run on Windows yet (24 December 2026).

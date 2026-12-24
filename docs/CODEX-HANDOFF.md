@@ -60,6 +60,10 @@
 - **Push to a closed app and system apps in processes of their own passed on both hosts** (51568594879, step "Run system apps in processes of their own").
 - **Item 9: file descriptors between processes, written, not run on Windows** (19e1880, SYSTEM-APPS.md): files, pipes, socket pairs and SharedMemory go along in a
   call to a system app and back. The checks `fd_*` of the processes gate show it; it needs a build with this code.
+- **Item 9, the same way: maps of microG in an app** (50639a5: a system app's native libraries lie beside its APK in the shared `/system`, unpacked once by
+  the engine; checks `package_code` and `map`), **addresses given between packages** (a13f5a1; checks `address*`), and **no second hash of a system package at
+  each start** (about 0.5 s with microG). Build and gates of 50639a5, without the last two: 51588663750. None of it is in beta 15.
+- **Browsers and Metrolist's pictures** on the build of 51580185400: 51589032082 and 51589038497.
 - **The microG gate passed on both hosts** (51583239823): Google's own page opens in Hebrew and a name typed into it is there. Memory with the sign-in screen open:
   microG's screens 378-384 MB working set and 1.2 GB committed, its service process 254-258 MB and 1.08 GB (before the memory work of 1b17eb8).
 - **Waze's crash is the one found** (#40): the new check `thread_ends` ended the app on Windows with the library from before the correction, with the same two lines of
