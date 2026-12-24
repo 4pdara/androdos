@@ -34,7 +34,7 @@ public partial class MainWindow
     private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version"];
     private string pictureBase = "";
 
     private async Task RunAccessibilityAsync(string output)
@@ -60,12 +60,12 @@ public partial class MainWindow
         await SettleAsync();
         var found = AccessibilityAudit.Run(screen, window, root, isPage);
         var problems = found.Problems.ToList();
-        if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen}.png".Replace(' ', '-'));
+        if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen}.png".Replace(' ', '-'), window);
         foreach (var (name, apply) in new (string, Action)[] { ("dark", () => App.Theme.SetMode(Theme.Dark)), ("high contrast", () => App.Theme.ShowHighContrast(true)) })
         {
             apply();
             await SettleAsync();
-            if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen} in {name}.png".Replace(' ', '-'));
+            if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen} in {name}.png".Replace(' ', '-'), window);
             problems.AddRange(AccessibilityAudit.ContrastProblems(window, root).Select(x => name + ": " + x));
         }
         App.Theme.ShowHighContrast(false);

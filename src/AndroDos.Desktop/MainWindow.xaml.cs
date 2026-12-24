@@ -1442,16 +1442,17 @@ public partial class MainWindow : Window
         png.Save(output);
     }
 
-    private void Capture(string path)
+    private void Capture(string path, Window? other = null)
     {
-        UpdateLayout();
-        var surface = (FrameworkElement)Content;
+        var window = other ?? this;
+        window.UpdateLayout();
+        var surface = (FrameworkElement)window.Content;
         // Render at the Window root so WPF applies the inherited RTL transform
         // once. Rendering its content directly mirrors all text in the bitmap.
-        var pixelWidth = Math.Max(1, (int)ActualWidth);
-        var pixelHeight = Math.Max(1, (int)ActualHeight);
+        var pixelWidth = Math.Max(1, (int)window.ActualWidth);
+        var pixelHeight = Math.Max(1, (int)window.ActualHeight);
         var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(this);
+        bitmap.Render(window);
         var cropWidth = Math.Clamp((int)surface.ActualWidth, 1, bitmap.PixelWidth);
         var cropHeight = Math.Clamp((int)surface.ActualHeight, 1, bitmap.PixelHeight);
         var png = new PngBitmapEncoder();
