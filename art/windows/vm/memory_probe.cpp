@@ -48,9 +48,9 @@ int main() {
     constexpr size_t kLarge=64*1024*1024;
     auto state=[](void* at){MEMORY_BASIC_INFORMATION info{};check(VirtualQuery(at,&info,sizeof(info))!=0,"query");return info;};
     auto* large=static_cast<unsigned char*>(androdos_art_runtime_mmap(nullptr,kLarge,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
-    check(large!=MAP_FAILED && androdos_art_on_demand(large+4096,4096)==-1 && errno==EINVAL,"on demand only as a whole");
+    check(large!=MAP_FAILED && androdos_art_on_demand(large+1,4096)==-1 && androdos_art_on_demand(large,kLarge+4096)==-1 && errno==EINVAL,"on demand: only whole pages of one mapping");
+    large[0]=1;
     check(androdos_art_on_demand(large,kLarge)==0 && state(large).State==MEM_RESERVE && state(large).RegionSize==kLarge,"reserved only");
-    check(androdos_art_on_demand(large,kLarge)==-1,"on demand once");
     check(androdos_art_backed(large+1,4096)==-1 && androdos_art_backed(large,kLarge+4096)==-1,"reject other ranges");
     check(androdos_art_backed(large,1<<20)==0 && state(large).State==MEM_COMMIT && state(large).RegionSize==1<<20 && zero(large,1<<20),"backed where asked");
     std::memset(large,0x33,1<<20);
@@ -60,6 +60,13 @@ int main() {
     check(androdos_art_runtime_mprotect(large,kLarge,PROT_READ|PROT_WRITE)==0 && large[0]==0x33 && large[2<<20]==0,"readable again");
     check(androdos_art_runtime_madvise(large,kLarge,ANDRODOS_MADV_DONTNEED)==0 && state(large).State==MEM_RESERVE && state(large).RegionSize==kLarge,"given back");
     check(androdos_art_backed(large,4096)==0 && zero(large,4096) && androdos_art_runtime_munmap(large,kLarge)==0,"zeroed again, released");
+    // A part of a mapping on demand: the rest is as before.
+    auto* part=static_cast<unsigned char*>(androdos_art_runtime_mmap(nullptr,4*65536,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
+    check(part!=MAP_FAILED,"mapping with a part on demand");std::memset(part,0x44,4*65536);
+    check(androdos_art_on_demand(part+65536,65536)==0 && state(part+65536).State==MEM_RESERVE && part[65535]==0x44 && part[2*65536]==0x44,"only that part gave its memory back");
+    check(androdos_art_runtime_madvise(part+2*65536,65536,ANDRODOS_MADV_DONTNEED)==0 && zero(part+2*65536,65536) && part[3*65536]==0x44,"the rest is discarded as before");
+    check(androdos_art_runtime_mprotect(part,4*65536,PROT_READ)==0 && state(part).Protect==PAGE_READONLY && state(part+65536).State==MEM_RESERVE,"protected over the part");
+    check(androdos_art_runtime_munmap(part,4*65536)==0,"release a mapping with a part on demand");
     wchar_t temp[MAX_PATH]{},path[MAX_PATH]{};
     check(GetTempPathW(MAX_PATH,temp) && GetTempFileNameW(temp,L"adm",0,path),"create mapped-file fixture");
     int fd=_wopen(path,_O_BINARY|_O_RDWR);
@@ -69,7 +76,12 @@ int main() {
     check(file!=MAP_FAILED && file[0]==0x73,"private file map");
     file[0]=0x42;
     check(androdos_art_runtime_madvise(file,4096,ANDRODOS_MADV_DONTNEED)==-1 && errno==ENOTSUP && file[0]==0x42,"reject unsupported file discard without data loss");
-    check(androdos_art_runtime_munmap(file,4096)==0 && _close(fd)==0 && DeleteFileW(path),"release file fixture");
+    check(androdos_art_runtime_munmap(file,4096)==0,"release private file map");
+    check(androdos_art_runtime_mmap(nullptr,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0)==MAP_FAILED && errno==ENOTSUP,"no shared map to write");
+    auto* shared=static_cast<unsigned char*>(androdos_art_runtime_mmap(nullptr,4096,PROT_READ,MAP_SHARED,fd,0));
+    check(shared!=MAP_FAILED && shared[4095]==0x73 && state(shared).Protect==PAGE_READONLY && state(shared).AllocationProtect==PAGE_READONLY,"shared file map to read");
+    check(androdos_art_runtime_mprotect(shared,4096,PROT_READ|PROT_WRITE)==-1 && errno==EACCES && androdos_art_runtime_munmap(shared,4096)==0,"never writable");
+    check(_close(fd)==0 && DeleteFileW(path),"release file fixture");
     AdrMemMapStats stats{};AndroDosMemMapReadStats(&stats);
     check(stats.live_regions==0 && stats.live_pages==0,"no owned storage leaked");
     std::printf("{\"passed\":true,\"checks\":%u,\"discard_zero_verified\":true,\"ownership_checked\":true,"

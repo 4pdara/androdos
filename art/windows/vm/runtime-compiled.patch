@@ -148,11 +148,41 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
 diff --git a/art/runtime/vdex_file.cc b/art/runtime/vdex_file.cc
 --- a/art/runtime/vdex_file.cc
 +++ b/art/runtime/vdex_file.cc
-@@ -116,6 +116,33 @@ std::unique_ptr<VdexFile> VdexFile::OpenAtAddress(uint8_t* mmap_addr,
+@@ -116,6 +116,63 @@ std::unique_ptr<VdexFile> VdexFile::OpenAtAddress(uint8_t* mmap_addr,
      return nullptr;
    }
    CHECK_IMPLIES(mmap_reuse, mmap_addr != nullptr);
 +#ifdef _WIN32
++  if (mmap_reuse && start == 0) {
++    // The file itself, read only, beside the range kept for it: all apps share its pages (the boot
++    // image's are 102 MB) and the range gives its memory back. Nothing refers to a vdex by its
++    // distance from the oat file: methods get their code items from the dex file when the image is
++    // added (ClassLinker::AddImageSpace). Without a view it is copied, below.
++    std::string view_error;
++    MemMap view = MemMap::MapFileAtAddress(/*expected_ptr=*/nullptr,
++                                           vdex_length,
++                                           PROT_READ,
++                                           MAP_SHARED,
++                                           file_fd,
++                                           /*start=*/0,
++                                           /*low_4gb=*/false,
++                                           vdex_filename.c_str(),
++                                           /*reuse=*/false,
++                                           /*reservation=*/nullptr,
++                                           &view_error);
++    if (view.IsValid()) {
++      std::unique_ptr<VdexFile> vdex(new VdexFile(std::move(view)));
++      if (!vdex->IsValid()) {
++        *error_msg = "Vdex file is not valid";
++        return nullptr;
++      }
++      if (androdos_art_on_demand(mmap_addr, RoundUp(vdex_length, MemMap::GetPageSize())) != 0) {
++        PLOG(WARNING) << "The range kept for " << vdex_filename << " keeps its memory";
++      }
++      return vdex;
++    }
++    LOG(WARNING) << "No view of " << vdex_filename << ", copied: " << view_error;
++  }
 +  if (mmap_reuse) {
 +    // A6 M-a: an OAT file's vdex goes into the range its ELF loader has already mapped
 +    // (the zero-filled dex segment). The Windows MemMap backend maps no files at fixed

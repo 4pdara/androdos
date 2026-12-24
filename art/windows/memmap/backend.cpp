@@ -29,7 +29,8 @@ struct Region {
     size_t bytes = 0;
     bool file = false, copy = false;
     std::vector<uint8_t> protection, fresh;
-    std::vector<uint8_t> backed;  // of a mapping on demand: the pages that have memory; empty: all have
+    // Where memory comes on demand, per page: 0 none, 1 always had it, 2 got it on demand. Empty: all are 1.
+    std::vector<uint8_t> backed;
 };
 std::mutex storage_lock;
 std::map<uintptr_t, Region> regions;
@@ -89,7 +90,7 @@ bool protect_backed(uintptr_t base, const Region& region, size_t first, size_t c
     if (region.backed.empty()) return VirtualProtect(reinterpret_cast<void*>(base + first * page_size), count * page_size, protection, &old) != FALSE;
     for (size_t at = first; at < first + count;) {
         size_t end = at + 1;
-        while (end < first + count && region.backed[end] == region.backed[at]) ++end;
+        while (end < first + count && (region.backed[end] != 0) == (region.backed[at] != 0)) ++end;
         if (region.backed[at] && !VirtualProtect(reinterpret_cast<void*>(base + at * page_size), (end - at) * page_size, protection, &old)) return false;
         at = end;
     }
@@ -102,6 +103,7 @@ int protect_locked(uintptr_t address, size_t bytes, int protection) {
     const auto first = (address - it->first) / page_size, count = bytes / page_size;
     if (!live_range(region, first, count)) return reject(EINVAL);
     if (region.file && (protection & PROT_EXEC)) return reject(ENOTSUP);
+    if (region.file && !region.copy && (protection & PROT_WRITE)) return reject(EACCES);  // as Linux: a shared view of a file read only
     DWORD old = 0;
     if (!region.backed.empty() && (protection & PROT_EXEC)) return reject(ENOTSUP);
     if (!protect_backed(it->first, region, first, count, native_protection(protection, region.file, region.copy))) return reject(EACCES);
@@ -144,7 +146,10 @@ static void* map_storage(void* start, size_t bytes, int protection, int flags, i
     if (!protection_valid(protection)) return failed(EACCES);
     constexpr int known = MAP_PRIVATE | MAP_SHARED | MAP_ANONYMOUS | MAP_FIXED | ANDRODOS_MAP_LOW4G;
     if (flags & ~known) return failed(ENOTSUP);
-    if ((flags & (MAP_PRIVATE | MAP_SHARED)) != MAP_PRIVATE) return failed(ENOTSUP);
+    // Shared only to read a file: every app that reads it has the same pages, and they count for none of them. A private
+    // view counts whole for the app at once, since each of its pages could be written.
+    const bool shared = (flags & (MAP_PRIVATE | MAP_SHARED)) == MAP_SHARED;
+    if (shared ? (flags & (MAP_ANONYMOUS | MAP_FIXED)) || protection != PROT_READ : !(flags & MAP_PRIVATE) || (flags & MAP_SHARED)) return failed(ENOTSUP);
     const bool low = (flags & ANDRODOS_MAP_LOW4G) != 0;
     if (low && (address >= UINT64_C(0x100000000) || bytes >= UINT64_C(0x100000000) - address)) return failed(EINVAL);
     std::lock_guard lock(storage_lock);
@@ -188,18 +193,19 @@ static void* map_storage(void* start, size_t bytes, int protection, int flags, i
         const auto map_offset = static_cast<uint64_t>(offset) - padding;
         const auto map_bytes = padding + static_cast<size_t>(std::min<uint64_t>(bytes, remaining));
         if (start && (address < padding || ((address - padding) & 65535))) return failed(EINVAL);
-        HANDLE mapping = CreateFileMappingW(file, nullptr, PAGE_WRITECOPY, 0, 0, nullptr);
+        HANDLE mapping = CreateFileMappingW(file, nullptr, shared ? PAGE_READONLY : PAGE_WRITECOPY, 0, 0, nullptr);
+        const DWORD access = shared ? FILE_MAP_READ : FILE_MAP_COPY;
         if (!mapping) return failed(EACCES);
         void* view = start
-            ? MapViewOfFileEx(mapping, FILE_MAP_COPY, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes, reinterpret_cast<void*>(address - padding))
-            : low ? low_allocate(map_bytes, 0, mapping, FILE_MAP_COPY, map_offset)
-                  : MapViewOfFile(mapping, FILE_MAP_COPY, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes);
+            ? MapViewOfFileEx(mapping, access, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes, reinterpret_cast<void*>(address - padding))
+            : low ? low_allocate(map_bytes, 0, mapping, access, map_offset)
+                  : MapViewOfFile(mapping, access, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes);
         CloseHandle(mapping);
         if (!view) return failed(ENOMEM);
         actual = static_cast<uint8_t*>(view) + padding;
-        region.allocation = view; region.file = region.copy = true;
+        region.allocation = view; region.file = true; region.copy = !shared;
         DWORD old = 0;
-        if (!VirtualProtect(actual, bytes, native_protection(protection, true, true), &old)) {
+        if (!VirtualProtect(actual, bytes, native_protection(protection, true, !shared), &old)) {
             UnmapViewOfFile(view); return failed(EACCES);
         }
     }
@@ -310,14 +316,15 @@ extern "C" int androdos_art_runtime_madvise(void* start, size_t bytes, int advic
     for (size_t i = first; i < first + count; ++i) {
         if (region.protection[i] & PROT_EXEC) return reject(EACCES);
     }
-    if (!region.backed.empty()) {
-        if (!VirtualFree(start, rounded, MEM_DECOMMIT)) return reject(EIO);
-        std::fill_n(region.backed.begin() + first, count, 0);
-        return 0;
-    }
     // Decommit/recommit preserves the reservation and returns genuinely zeroed
     // anonymous pages. Windows MEM_RESET alone would not guarantee zero data.
     if (!VirtualFree(start, rounded, MEM_DECOMMIT)) return reject(EIO);
+    if (!region.backed.empty()) {
+        // What came on demand is asked for again before it is used.
+        for (size_t i = first; i < first + count; ++i) if (region.backed[i] == 2) region.backed[i] = 0;
+        if (std::find(region.backed.begin() + first, region.backed.begin() + first + count, 1) == region.backed.begin() + first + count) return 0;
+        if (std::find(region.backed.begin() + first, region.backed.begin() + first + count, 0) != region.backed.begin() + first + count) std::terminate();  // nobody mixes the two in one call
+    }
     if (VirtualAlloc(start, rounded, MEM_COMMIT, PAGE_READWRITE) != start) {
         std::fill_n(region.protection.begin() + first, count, 0);
         std::fill_n(region.fresh.begin() + first, count, 0);
@@ -340,14 +347,20 @@ extern "C" int androdos_art_runtime_madvise(void* start, size_t bytes, int advic
     return 0;
 }
 extern "C" int androdos_art_on_demand(void* start, size_t bytes) {
+    const auto address = reinterpret_cast<uintptr_t>(start);
+    if (!bytes || (address & (page_size - 1)) || (bytes & (page_size - 1))) return reject(EINVAL);
     std::lock_guard lock(storage_lock);
-    const auto it = regions.find(reinterpret_cast<uintptr_t>(start));
-    if (it == regions.end() || it->second.bytes != bytes || it->second.file || !it->second.backed.empty() ||
-        !live_range(it->second, 0, bytes / page_size)) return reject(EINVAL);
-    std::vector<uint8_t> backed;
-    try { backed.assign(bytes / page_size, 0); } catch (const std::bad_alloc&) { return reject(ENOMEM); }
+    const auto it = containing(address, bytes);
+    if (it == regions.end() || it->second.file) return reject(EINVAL);
+    auto& region = it->second;
+    const auto first = (address - it->first) / page_size, count = bytes / page_size;
+    if (!live_range(region, first, count)) return reject(EINVAL);
+    if (region.backed.empty()) {
+        try { region.backed.assign(region.bytes / page_size, 1); } catch (const std::bad_alloc&) { return reject(ENOMEM); }
+    }
     if (!VirtualFree(start, bytes, MEM_DECOMMIT)) return reject(EIO);
-    it->second.backed = std::move(backed);
+    std::fill_n(region.backed.begin() + first, count, 0);
+    std::fill_n(region.fresh.begin() + first, count, 0);
     return 0;
 }
 extern "C" int androdos_art_backed(void* start, size_t bytes) {
@@ -362,11 +375,11 @@ extern "C" int androdos_art_backed(void* start, size_t bytes) {
     if (region.backed.empty()) return 0;
     for (size_t at = first; at < first + count;) {
         size_t end = at + 1;
-        while (end < first + count && region.backed[end] == region.backed[at] && region.protection[end] == region.protection[at]) ++end;
+        while (end < first + count && (region.backed[end] != 0) == (region.backed[at] != 0) && region.protection[end] == region.protection[at]) ++end;
         if (!region.backed[at]) {
             if (!VirtualAlloc(reinterpret_cast<void*>(it->first + at * page_size), (end - at) * page_size, MEM_COMMIT, native_protection(region.protection[at])))
                 return reject(ENOMEM);  // the PC has no more: the pages before stay, and count
-            std::fill(region.backed.begin() + at, region.backed.begin() + end, 1);
+            std::fill(region.backed.begin() + at, region.backed.begin() + end, 2);
         }
         at = end;
     }
