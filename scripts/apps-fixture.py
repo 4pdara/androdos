@@ -70,7 +70,7 @@ def ndk_library(run, ndk, source, work):
     """libndk.so (jni/ndk*.c, *.cpp): calls the NDK's system libraries, as real apps' native code does."""
     run([ndk / 'bin/clang', '--target=x86_64-linux-android35', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-shared', '-Wl,--no-undefined',
          '-Wl,-z,max-page-size=16384', '-o', work / 'libndk.so', *sorted((source / 'jni').glob('ndk*.c*')),
-         '-landroid', '-ljnigraphics', '-lmediandk', '-lnativewindow', '-llog', '-lsync', '-lnativehelper', '-ldl'], 'ndk-library')
+         '-landroid', '-lEGL', '-lGLESv2', '-ljnigraphics', '-lmediandk', '-lnativewindow', '-llog', '-lsync', '-lnativehelper', '-ldl'], 'ndk-library')
     return (work / 'libndk.so').read_bytes()
 
 

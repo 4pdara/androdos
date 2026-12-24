@@ -23,7 +23,7 @@
 #include "app_uid.h"
 #include "framework_gpu.h"
 #include "framework_parcel.h"
-#include "ndk_symbols.h"
+#include "framework_buffer.h"
 #include "frame_clock.h"
 #include "back_button.h"
 #include "full_screen_bar.h"
@@ -553,29 +553,20 @@ void set_geometry(JNIEnv* env,jclass,jlong t,jlong l,jobject source,jobject dest
 }
 // setBuffer: a hardware buffer is memory here (ndk_buffer.cpp), copied into the
 // frame. A null buffer, or one of a format with no colours, shows nothing.
-struct BufferDesc {uint32_t width,height,layers,format;uint64_t usage;uint32_t stride,rfu0;uint64_t rfu1;};
-std::shared_ptr<Frame> buffer_frame(JNIEnv* env,jobject buffer) {
-    auto type=env->GetObjectClass(buffer);auto field=env->GetFieldID(type,"mNativeObject","J");env->DeleteLocalRef(type);
-    auto* native=field?reinterpret_cast<void*>(static_cast<uintptr_t>(env->GetLongField(buffer,field))):nullptr;
-    using Describe=__attribute__((sysv_abi)) void (*)(const void*,BufferDesc*);
-    using Lock=__attribute__((sysv_abi)) int (*)(void*,uint64_t,int32_t,const void*,void**);
-    using Unlock=__attribute__((sysv_abi)) int (*)(void*,int32_t*);
-    static const auto describe=reinterpret_cast<Describe>(AndroDosNdkSymbol("AHardwareBuffer_describe"));
-    static const auto lock=reinterpret_cast<Lock>(AndroDosNdkSymbol("AHardwareBuffer_lock"));
-    static const auto unlock=reinterpret_cast<Unlock>(AndroDosNdkSymbol("AHardwareBuffer_unlock"));
-    BufferDesc d{};void* pixels=nullptr;
-    if(!native || !describe || !lock || !unlock)return nullptr;
-    describe(native,&d);
-    if((d.format!=1 && d.format!=2) || d.width>16384 || d.height>16384 || lock(native,0x3,-1,nullptr,&pixels) || !pixels)return nullptr;  // RGBA_8888, RGBX_8888; CPU_READ_OFTEN
-    auto frame=std::make_shared<Frame>();
-    try {
-        frame->pixels.resize(static_cast<size_t>(d.width)*d.height);
-        frame->width=static_cast<jint>(d.width);frame->height=static_cast<jint>(d.height);
-        const auto* from=static_cast<const uint32_t*>(pixels);auto* to=frame->pixels.data();const uint32_t opaque=d.format==2?0xFF000000u:0;
-        for(uint32_t y=0;y<d.height;++y,from+=d.stride)for(uint32_t x=0;x<d.width;++x)
-            *to++=(from[x]&0xFF00FF00u)|((from[x]&0xFF)<<16)|((from[x]>>16)&0xFF)|opaque;
+std::shared_ptr<Frame> buffer_frame(JNIEnv* env,jobject object) {
+    const auto* buffers=AndroDosBufferBridgeGet();auto* buffer=buffers->from_java(env,object);if(!buffer)return nullptr;
+    AndroDosBufferView v;buffers->view(buffer,&v);std::shared_ptr<Frame> frame;
+    if((v.format==1 || v.format==2) && v.layers==1 && v.width<=16384 && v.height<=16384)try {  // RGBA_8888, RGBX_8888
+        frame=std::make_shared<Frame>();
+        frame->pixels.resize(static_cast<size_t>(v.width)*v.height);
+        frame->width=static_cast<jint>(v.width);frame->height=static_cast<jint>(v.height);
+        const auto* row=v.plane[0].data;auto* to=frame->pixels.data();const uint32_t opaque=v.format==2?0xFF000000u:0;
+        for(uint32_t y=0;y<v.height;++y,row+=v.plane[0].row) {
+            const auto* from=reinterpret_cast<const uint32_t*>(row);
+            for(uint32_t x=0;x<v.width;++x)*to++=(from[x]&0xFF00FF00u)|((from[x]&0xFF)<<16)|((from[x]>>16)&0xFF)|opaque;
+        }
     } catch(const std::bad_alloc&){frame=nullptr;}
-    unlock(native,nullptr);return frame;
+    buffers->release(buffer);return frame;
 }
 void set_buffer(JNIEnv* env,jclass,jlong t,jlong l,jobject buffer,jlong,jobject released) {
     auto frame=buffer?buffer_frame(env,buffer):nullptr;if(env->ExceptionCheck())return;

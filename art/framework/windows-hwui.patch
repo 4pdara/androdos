@@ -23,3 +23,29 @@
  #include <cutils/compiler.h>
  #include <utils/StrongPointer.h>
  
+--- a/hwui/Bitmap.cpp
++++ b/hwui/Bitmap.cpp
+@@ -71,6 +71,8 @@
+ }
+ #endif
+ 
++sk_sp<android::Bitmap> AndroDosHardwareBitmap(sk_sp<android::Bitmap>);  // buffer_bitmap.cpp
++
+ namespace android {
+ 
+ #ifdef __ANDROID__
+@@ -208,7 +210,13 @@
+ #ifdef __ANDROID__  // Layoutlib does not support hardware acceleration
+     return uirenderer::HardwareBitmapUploader::allocateHardwareBitmap(bitmap);
+ #else
+-    return Bitmap::allocateHeapBitmap(bitmap.info());
++    // No GPU-memory bitmaps on this host: a copy that cannot change either, with a hardware buffer.
++    sk_sp<Bitmap> copy = Bitmap::allocateHeapBitmap(bitmap.info());
++    if (!copy || !bitmap.readPixels(bitmap.info(), copy->pixels(), copy->rowBytes(), 0, 0)) {
++        return nullptr;
++    }
++    copy->setImmutable();
++    return AndroDosHardwareBitmap(std::move(copy));
+ #endif
+ }
+ 

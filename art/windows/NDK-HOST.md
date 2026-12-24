@@ -1189,9 +1189,9 @@ both ways apps draw with OpenGL ES:
 
 Not given: the window
 functions not listed above (ANativeWindow_setBuffersTransform, _setFrameRate,
-AHardwareBuffer), EGL images of Android buffers (eglCreateImageKHR of an
-EGL_NATIVE_BUFFER_ANDROID: ANGLE's own answer), shared GPU frames for apps'
-surfaces (each frame is read back), Vulkan.
+AHardwareBuffer), shared GPU frames for apps' surfaces (each frame is read
+back), Vulkan. EGL images of Android buffers: `art/framework/GPU-HOST.md`,
+"Hardware buffers".
 
 ### libOpenSLES.so
 
@@ -1625,11 +1625,11 @@ YouTube itself was not run with this.
 | `AChoreographer_*` | `ndk_android.cpp` | 60 Hz ticks of `System.nanoTime`'s clock, on the asking thread's Looper; a frame timeline of one; the refresh rate callback once |
 | `AThermal_*`, `APerformanceHint_*`, `AStorageManager_*`, `ASharedMemory_*`, font, sync and helper functions | `ndk_android.cpp`, `ndk_log.cpp` | No thermal pressure, no hint session, no OBB mount; shared memory is a memory file |
 | `android_res_*`, `android_getaddrinfofornetwork`, `android_set*network` | `ndk_net.cpp` | DNS through Windows' resolver. The network `ConnectivityManager` reports (100) and "unspecified" are both the PC's; another is ENONET |
-| `AHardwareBuffer_*`, `HardwareBuffer` | `ndk_buffer.cpp` | Buffers for the processor in a memory file, sendable over a Unix socket. One for the GPU, the compositor, a sensor or the video encoder is not supported and `isSupported` says so |
+| `AHardwareBuffer_*`, `HardwareBuffer` | `ndk_buffer.cpp` | Buffers for the processor in a memory file, sendable over a Unix socket. Allocating one for the GPU, the compositor, a sensor or the video encoder is not supported and `isSupported` says so; the engine makes those of images and bitmaps, which the GPU samples (`art/framework/GPU-HOST.md`, "Hardware buffers") |
 | `AFont*`, `ASystemFontIterator_*`, `AFontMatcher_*`, `AImageDecoder_*`, `AndroidBitmap_*` | `art/framework/windows/ndk_graphics.cpp` | The process's own minikin fonts and Skia codecs |
 | `ASurfaceTexture_*`, `ANativeWindow_toSurface` | `surface_texture.cpp` | The queue of the Java `SurfaceTexture` |
 | `AMediaFormat_*`, `AMediaCodec_*`, `AMediaExtractor_*`, `AMediaMuxer_*`, `AMediaDataSource_*`, every `AMEDIAFORMAT_KEY_*` | `mediacodec/jni/ndk_media.cpp` | The original NDK sources over the stack `android.media` uses, so the codecs are the same. Descriptors are the app's native ones. A codec that does not exist is null |
-| `AImageReader_*`, `AImage_*` | `ndk_image_reader.cpp` | A compositor queue whose frames come to the app, as `android.media.ImageReader`; RGBA, RGBX, RGB 888 and 565, YUV 420, JPEG and PRIVATE. `AImage_getHardwareBuffer` is a copy for the processor |
+| `AImageReader_*`, `AImage_*` | `ndk_image_reader.cpp` | A compositor queue whose frames come to the app, as `android.media.ImageReader`; RGBA, RGBX, RGB 888 and 565, YUV 420, JPEG and PRIVATE. `AImage_getHardwareBuffer` is over the picture's own pixels, and the GPU samples it when the reader was made for that; a reader whose pictures the GPU draws into is not supported |
 | `ASurfaceControl_*`, `ASurfaceTransaction_*` | `ndk_surface_control.cpp` | See below |
 
 - **Surface controls.** The compositor has no layers under a window that an app

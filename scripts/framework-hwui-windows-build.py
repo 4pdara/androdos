@@ -20,8 +20,8 @@ def main():
         b=read(core/'report.json');r=read(resources/'report.json');n=read(native/'report.json')
         require(b['passed'] and b['compiled']==245 and r['compiled'] and r['core_build_report_sha256']==sha(core/'report.json') and r['native_source_report_sha256']==sha(resource_sources/'report.json') and n['linked'],'Checked compiler/resource/native profile required')
         root=sources/'source';hwui=out/'source';shutil.copytree(root/'frameworks/base/libs/hwui',hwui)
-        patch=ROOT/'art/framework/windows-hwui.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==['RecordingCanvas.h','FrameInfo.h','AnimatorManager.h'],'Unexpected HWUI patch members')
-        changes=[{'file':name,'original_sha256':sha(hwui/name)} for name in ['RecordingCanvas.h','FrameInfo.h','AnimatorManager.h']]
+        patch=ROOT/'art/framework/windows-hwui.patch';require(re.findall(r'^--- a/(.+)$',patch.read_text(),re.M)==['RecordingCanvas.h','FrameInfo.h','AnimatorManager.h','hwui/Bitmap.cpp'],'Unexpected HWUI patch members')
+        changes=[{'file':name,'original_sha256':sha(hwui/name)} for name in ['RecordingCanvas.h','FrameInfo.h','AnimatorManager.h','hwui/Bitmap.cpp']]
         for mode in [['--dry-run'],[]]:
             result=subprocess.run(['patch','--batch','--fuzz=0','-p1',*mode,'-i',str(patch)],cwd=hwui,capture_output=True,text=True,check=True);(out/('patch-check.log' if mode else 'patch.log')).write_text(result.stdout+result.stderr)
         for row in changes:row['compiled_sha256']=sha(hwui/row['file'])

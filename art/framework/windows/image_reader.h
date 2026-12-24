@@ -9,6 +9,7 @@
 #include <jni.h>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 struct AndroDosImageFormat {int width,height,hal_format,dataspace;uint64_t usage;};
@@ -40,3 +41,9 @@ struct AndroDosImagePlaneAt {size_t start,size,row;int pixel;};
 bool AndroDosImagePlane(int hal_format,int width,int height,size_t bytes,int index,AndroDosImagePlaneAt* out);
 // NV21 to Android's YV12: three planes, rows and chroma rows a multiple of 16 bytes.
 void AndroDosNv21ToYv12(const uint8_t* nv21,int width,int height,std::vector<uint8_t>& out);
+// A reader's picture as a hardware buffer with the usage (the caller's reference), null when none can
+// be made. A picture of one plane is used where it lies, and kept as long as the buffer is; the
+// planes of a YUV picture are copied. Each call makes another buffer, with an id of its own: an app
+// may keep what it made of a buffer (a texture) by the id.
+struct AHardwareBuffer;
+AHardwareBuffer* AndroDosImageBuffer(int hal_format,int width,int height,const std::shared_ptr<std::vector<uint8_t>>& bytes,uint64_t usage);

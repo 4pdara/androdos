@@ -62,7 +62,7 @@ maps the ring, copies out the newest picture and gives it to surfaces.
 to the reader instead of a window. YUV_420_888 planes are as most phones have them
 (V and U in turn, pixel stride 2), JPEG is one plane of exactly the file's bytes.
 A camera's picture is dropped when the app holds every image; other producers
-replace the oldest one waiting.
+replace the oldest one waiting. `getHardwareBuffer`: `GPU-HOST.md`, "Hardware buffers".
 
 ## What an app sees
 
