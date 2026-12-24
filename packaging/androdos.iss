@@ -118,6 +118,27 @@ end;
 #endif
 
 [Code]
+// The icon of Setup's window belongs to its class too. Windows asks the window itself for its icon, and when that does not
+// answer in time, as while Setup closes AndroDos or waits for the disk, the taskbar shows the class's, or without one the
+// icon Windows has for any program (a user saw it during an update, 24 December 2026).
+function SetClassLong(Wnd: HWND; Index: Integer; Value: Longint): Longint; external 'SetClassLongW@user32.dll stdcall';
+
+procedure KeepIcon(Wnd: HWND);
+begin
+  SetClassLong(Wnd, -14, SendMessage(Wnd, $7F, 1, 0));  // GCL_HICON, from WM_GETICON ICON_BIG
+  SetClassLong(Wnd, -34, SendMessage(Wnd, $7F, 2, 0));  // GCL_HICONSM, from ICON_SMALL2
+end;
+
+procedure InitializeWizard;
+begin
+  KeepIcon(WizardForm.Handle);
+end;
+
+procedure InitializeUninstallProgressForm;
+begin
+  KeepIcon(UninstallProgressForm.Handle);
+end;
+
 // An update started by the manager (/SILENT /RELAUNCH=1, AndroDos.Core UpdateClient.StartSetup):
 // AndroDos opens again when Setup is done.
 <event('CurStepChanged')>

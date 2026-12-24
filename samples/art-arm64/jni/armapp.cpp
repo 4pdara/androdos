@@ -566,7 +566,14 @@ ARM(jint, paint)(JNIEnv* env, jclass, jobject bitmap) {
     AndroidBitmapInfo info;
     void* pixels;
     if (AndroidBitmap_getInfo(env, bitmap, &info) || info.width != 16 || info.height != 8) return -100;
-    if (const int result = AndroidBitmap_lockPixels(env, bitmap, &pixels)) return result;
+    // As Chromium does: this thread's JNIEnv has a copy of its table, with a function of the app's own.
+    static JNINativeInterface copy;
+    const JNINativeInterface* own = env->functions;
+    copy = *own;
+    env->functions = &copy;
+    const int locked = AndroidBitmap_lockPixels(env, bitmap, &pixels);
+    env->functions = own;
+    if (locked) return locked;
     for (uint32_t y = 0; y < info.height; ++y)
         for (uint32_t x = 0; x < info.width; ++x) reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(pixels) + y * info.stride)[x] = 0xff20140a;
     return AndroidBitmap_unlockPixels(env, bitmap);

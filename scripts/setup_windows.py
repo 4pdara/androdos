@@ -1,11 +1,11 @@
-"""What the taskbar shows while Setup updates AndroDos (a user saw Windows' own program icon there instead of AndroDos's).
-Runs given Setups one after another as the manager starts them, and records every window of Setup: its class, its icons
-(WM_GETICON, the class's), its AppUserModelID, and pictures of the taskbar."""
-import argparse, ctypes, hashlib, json, os, subprocess, sys, time
+"""The windows of Setup and what the taskbar has for them (scripts/update-windows-tests.py). Windows asks a window for its
+icon (WM_GETICON); one that does not answer in time gets the icon of its class, and without one the icon of any program:
+a user saw that while Setup updated AndroDos."""
+import ctypes, hashlib, threading, time
 from ctypes import wintypes as wt
 from pathlib import Path
 
-from PIL import Image, ImageGrab
+from PIL import ImageGrab
 
 user, kernel, gdi = ctypes.WinDLL('user32'), ctypes.WinDLL('kernel32'), ctypes.WinDLL('gdi32')
 ENUM = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
@@ -93,49 +93,39 @@ def bar(path):
     return [r.left, r.top, r.right, r.bottom]
 
 
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument('--first')
-    p.add_argument('--then', nargs='+', required=True)
-    p.add_argument('--output', required=True)
-    a = p.parse_args()
-    out = Path(a.output)
-    out.mkdir(parents=True)
-    ctypes.windll.shcore.SetProcessDpiAwareness(2)
-    report = {'windows_own_icon': picture(user.LoadIconW(None, 32512)), 'runs': []}
-    exe = Path(os.environ['LOCALAPPDATA']) / 'Programs/AndroDos/AndroDos.exe'
-    if a.first:
-        print(subprocess.run([a.first, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=900).returncode)
-    if not user.FindWindowW('Shell_TrayWnd', None):
-        subprocess.Popen(['explorer.exe'])
-        time.sleep(15)
-    for number, setup in enumerate(a.then):
-        run = {'setup': Path(setup).name, 'looks': []}
-        report['runs'].append(run)
-        manager = a.first and subprocess.Popen([str(exe), '--root', str(out.resolve() / ('library%d' % number))])
-        time.sleep(12 if manager else 2)
-        run['bar_before'] = bar(out / ('%d-before.png' % number))
-        run['before'] = windows()
-        started = time.time()
-        proc = subprocess.Popen([setup, '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'], cwd=os.environ['TEMP'])
-        time.sleep(0.4)
-        if manager:
-            manager.terminate()
-        last = None
-        while proc.poll() is None and time.time() - started < 600:
-            seen = windows()
-            if seen != last:
-                last = seen
-                at = round(time.time() - started, 1)
-                run['looks'].append({'at': at, 'windows': seen})
-                bar(out / ('%d-%05.1f.png' % (number, at)))
-            elif int(time.time() - started) % (5 if a.first else 1) == 0:
-                bar(out / ('%d-t%03d.png' % (number, int(time.time() - started))))
-            time.sleep(0.3)
-        run['exit'], run['seconds'] = proc.poll(), round(time.time() - started, 1)
-        time.sleep(3)
-    (out / 'report.json').write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding='utf-8')
-    print(json.dumps(report, indent=1, ensure_ascii=False)[:20000])
+class Watch(threading.Thread):
+    """Looks at Setup's wizard until stopped: every state of it, and pictures of the taskbar beside them."""
 
+    def __init__(self, pictures):
+        super().__init__(daemon=True)
+        self.pictures, self.seen, self.done, self.error = Path(pictures), [], threading.Event(), None
 
-main()
+    def run(self):
+        try:
+            started, last, number = time.time(), None, 0
+            while not self.done.wait(0.3):
+                found = [w for w in windows() if w['class'] == 'TWizardForm']
+                if found and found != last:
+                    self.seen.append({'at': round(time.time() - started, 1), 'windows': found})
+                if found and (found != last or number < 12):
+                    time.sleep(0.5)  # the taskbar's button comes after the window
+                    bar(self.pictures / ('taskbar-%02d.png' % number))
+                    number += 1
+                last = found
+        except Exception as error:
+            self.error = '%s: %s' % (type(error).__name__, error)
+
+    def check(self):
+        """What is wrong with the icons, or None."""
+        self.done.set()
+        self.join(30)
+        general = picture(user.LoadIconW(None, 32512))
+        wizards = [w['icons'] for look in self.seen for w in look['windows']]
+        if self.error or not wizards:
+            return self.error or 'no window of Setup was seen'
+        for icons in wizards:
+            if icons['class_big'] in (None, general) or icons['class_small'] in (None, general):
+                return 'a window of Setup has no icon for Windows when it is busy: %r' % icons
+            if icons['big'] not in ('silent', icons['class_big']) or icons['small2'] not in ('silent', icons['class_small']):
+                return 'the icons of a window of Setup differ: %r' % icons
+        return None

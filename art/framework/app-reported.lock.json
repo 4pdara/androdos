@@ -313,6 +313,37 @@
           "name": "later",
           "key": 40,
           "wait": 20
+        },
+        {
+          "name": "account",
+          "click": [
+            28,
+            32
+          ],
+          "wait": 3
+        },
+        {
+          "name": "account-later",
+          "key": 16,
+          "wait": 10
+        },
+        {
+          "name": "account-closed",
+          "key": 27,
+          "wait": 6
+        },
+        {
+          "name": "song",
+          "click": [
+            900,
+            410
+          ],
+          "wait": 30
+        },
+        {
+          "name": "song-later",
+          "key": 16,
+          "wait": 30
         }
       ],
       "settle_seconds": 60,

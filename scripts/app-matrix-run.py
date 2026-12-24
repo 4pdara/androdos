@@ -360,6 +360,9 @@ def main():
     verified_report = json.loads(Path(a.verified).read_text())
     verified = {r['sha256'] for r in verified_report['apps'] if r.get('verified')}
     apps = [x for x in lock['apps'] if not a.regression or x['id'] in lock.get('regression', [])]
+    named = set(os.environ.get('ONLY_APPS', '').replace(',', ' ').split()) & {x['id'] for x in apps}  # a diagnosis of some apps
+    if named and not a.regression:
+        apps = [x for x in apps if x['id'] in named]
     if a.compare_arm64:
         apps = [x for x in apps if {'x86_64', 'arm64-v8a'} <= set(x['abis'])]
     apps = [x for i, x in enumerate(apps) if i % a.shards == a.shard]

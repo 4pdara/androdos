@@ -43,6 +43,9 @@ Marks "works" (2, 8, 9, 12, 13, 14, 18) need nothing. 1 was the relay's own test
 | Digits typed in Telegram mixed up between two fields | WINDOW-HOST.md, "Text typed over two fields" | cause corrected (`pad_run`); Forkgram, the same screens, is pinned to be run |
 | Wikipedia's lead picture; AntennaPod's covered player | WEBVIEW-HOST.md, "Views over the page" | cause corrected (web gate) |
 | AntennaPod: streaming, notes over the screen before | CODEX-HANDOFF, beta 13 | cause corrected |
+| The taskbar showed Windows' general icon while Setup updated AndroDos | this conversation, beta 14 to 15 | made again on both servers: the taskbar asks Setup's window for its icon, and a busy window that does not answer gets the general one. Setup's window class now has AndroDos's icon too (from beta 16's Setup on); checked with every update test |
+| Metrolist: the window behind the account button is dark and empty (so its settings cannot be reached) | this conversation | open; being made again on Windows |
+| Metrolist: from clip to song takes long | this conversation | open. It looks for the song's version on the net, loads it, and lets it run beside the clip until both are at the same place |
 | Clips in Metrolist: low quality, "cannot be played" | CODEX-HANDOFF | not ours: its own choice by speed and window size (its settings have 1080p), and YouTube's answer to it |
 | The picture stretched while a window changes size (Candy Crush) | WINDOW-HOST.md, "A window's new size" | seen (`resize`, `resize-gpu`) |
 | Bank Hapoalim installed twice; ended by `System.exit(1)` | CODEX-HANDOFF | the first: cause corrected; the second: open, it says no reason |
