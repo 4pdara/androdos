@@ -1102,6 +1102,21 @@ Test("an app's own name and icon: from its resource tables, its splits' included
     Assert(ApkPresentation.Read(NamedApk("base.apk"), [NamedApk("iw.apk")]).Label == "שם משלה");
     var adaptive = ApkPresentation.Read(NamedApk("adaptive.apk"));
     Assert(adaptive is { Icons.Count: 0, Adaptive: true, Drawn: [{ Color: 0xff336699 }, { Picture.Entry: "res/drawable-xhdpi-v4/front.png" }] }, string.Join(" | ", adaptive.Drawn));
+    // A shrinker took the ending of the pictures' names away, as in Chrome's own file: their first bytes say what they are.
+    var nameless = Path.Combine(temporary, "nameless.apk");
+    using (var from = ZipFile.OpenRead(NamedApk("adaptive.apk")))
+    using (var to = ZipFile.Open(nameless, ZipArchiveMode.Create))
+        foreach (var entry in from.Entries)
+        {
+            var copy = new MemoryStream();
+            using (var stream = entry.Open()) stream.CopyTo(copy);
+            var bytes = copy.ToArray();
+            if (entry.FullName == "resources.arsc")
+                for (int at; (at = bytes.AsSpan().IndexOf("front.png"u8)) >= 0;) bytes[at + 5] = (byte)'_';
+            using var written = to.CreateEntry(entry.FullName.Replace("front.png", "front_png")).Open();
+            written.Write(bytes);
+        }
+    Assert(ApkPresentation.Read(nameless) is { Adaptive: true, Drawn: [{ Color: 0xff336699 }, { Picture.Entry: "res/drawable-xhdpi-v4/front_png" }] }, "a picture without an ending");
     Assert(ApkPresentation.Read(Fixture(temporary)) is { Label: null, Icons.Count: 0 });
     // Every byte of the table damaged in turn: never an exception, whatever is found.
     byte[] table;

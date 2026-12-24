@@ -46,8 +46,8 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
             {
                 if (Find(id) is not { Type: 0x01 } icon) continue;
                 var files = table.Files(icon.Value).Where(Exists).ToList();
-                var pictures = files.Where(IsPicture).ToList();
-                var drawing = new IconDrawing(table.Files, table.Color, table.Text, x => IsPicture(x) && Exists(x), x => Exists(x) ? Bytes(Of(x), x.Entry, MaxXml) : null);
+                var pictures = files.Where(x => IsPicture(x, Of(x))).ToList();
+                var drawing = new IconDrawing(table.Files, table.Color, table.Text, x => Exists(x) && IsPicture(x, Of(x)), x => Exists(x) ? Bytes(Of(x), x.Entry, MaxXml) : null);
                 foreach (var xml in files.Where(x => x.Entry.EndsWith(".xml", StringComparison.Ordinal)))
                     if (drawing.Read(xml) is { Layers.Count: > 0 } drawn) return new(label, pictures, drawn.Layers, drawn.Adaptive);
                 if (pictures.Count > 0) return new(label, pictures, [], false);
@@ -82,8 +82,17 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
         return buffer;
     }
 
-    private static bool IsPicture(ApkPicture x) => !x.Entry.EndsWith(".9.png", StringComparison.OrdinalIgnoreCase)
-        && new[] { ".png", ".webp", ".jpg", ".jpeg" }.Any(end => x.Entry.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+    /// <summary>A picture by its name; where a shrinker took the ending away ("res/ima", as in Chrome), by its first bytes.</summary>
+    private static bool IsPicture(ApkPicture x, ZipArchive zip)
+    {
+        if (x.Entry.EndsWith(".9.png", StringComparison.OrdinalIgnoreCase)) return false;
+        if (new[] { ".png", ".webp", ".jpg", ".jpeg" }.Any(end => x.Entry.EndsWith(end, StringComparison.OrdinalIgnoreCase))) return true;
+        if (x.Entry[(x.Entry.LastIndexOf('/') + 1)..].Contains('.') || zip.GetEntry(x.Entry) is not { Length: >= 12 } entry) return false;
+        Span<byte> start = stackalloc byte[12];
+        using (var stream = entry.Open()) stream.ReadExactly(start);
+        return start.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4e, 0x47]) || start.StartsWith((ReadOnlySpan<byte>)[0xff, 0xd8, 0xff])
+            || start.StartsWith("RIFF"u8) && start[8..].SequenceEqual("WEBP"u8);
+    }
 
     /// <summary>The resource tables of an app's APKs: the values of a resource ID in each configuration that has it.</summary>
     private sealed class Table
