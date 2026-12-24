@@ -13,6 +13,9 @@
 - **Report #31** (24 December 2026, Hopon, beta 12): the crash (`Bad file descriptor` in `NativeSharedCounter.nativeTruncateFile`) is the DataStore fault of
   report #23, corrected for beta 14. The app itself will still not open: its copy protection (com.pairip) asks Google Play for a licence, finds none and
   shows its licence screen, as with MDY; that is not bypassed.
+- **Legal texts in the program** (owner, 24 December 2026, for beta 14): no word there of a lawyer's approval, the rights are named once, in the window's
+  footer, and the text is a laid-out document (`LegalDocument.cs`) and no longer a text box with a caret. The text can no longer be selected there.
+  The translations still say that the Hebrew text binds. Only the program changed, so the engine's gate stays valid; windows.yml proves it.
 - **Beta 13 does not go out by itself; everything of it is in beta 14.** Its gate 51470344631 (e42ddcb) failed on both hosts in two places; the reported,
   ARM and regression apps passed as far as they had run. A gate for each beta would cost the same hours twice. The two faults, corrected in 5a2ba85:
   - The framework's window on the GPU ran out of its 512 MB. The 8 MB of stack for an app's main thread (Waze) is the program's size, which Windows takes for

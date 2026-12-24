@@ -5,4 +5,5 @@
 • Correction d’un problème qui fermait parfois des applications comme Otzaria ou affichait une mauvaise image
 • L’icône de Chrome et d’applications semblables s’affiche
 • Correction d’un problème qui bloquait Moovit à l’ouverture, et d’un autre qui fermait Leumi. Si quelque chose ne fonctionne toujours pas, envoyez-nous un rapport
+• La politique de confidentialité, la déclaration d’accessibilité et les conditions d’utilisation s’affichent comme de vrais documents, avec des titres
 • Cette version contient aussi tous les changements de la bêta 13, qui n’est pas sortie seule : sons du système et alarmes, agendas, saisie dans les calculatrices et corrections pour de nombreuses applications

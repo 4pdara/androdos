@@ -4,7 +4,7 @@ namespace AndroDos.Desktop.Services;
 internal static class EnglishLegalTexts
 {
     public const string Banner =
-        "This is a translation. The binding text is the Hebrew one, approved by a lawyer on 23 December 2026. © 2026 AndroDos. All rights reserved.";
+        "This is a translation. The binding text is the Hebrew one.";
 
     public const string AccessibilityTitle = "Accessibility statement";
     public const string AccessibilityBody = """
@@ -33,7 +33,7 @@ internal static class EnglishLegalTexts
 
     public const string PrivacyTitle = "Privacy policy";
     public const string PrivacyBody = """
-        Last updated: 23 December 2026 (under the Israeli Privacy Protection Law, including Amendment 13)
+        Last updated: 24 December 2026 (under the Israeli Privacy Protection Law, including Amendment 13)
 
         1. The database owner and how to contact us
         • The database owner and operator: AndroDos. Enquiries: the contact form in the program (the “Report a problem” screen).
@@ -116,7 +116,7 @@ internal static class EnglishLegalTexts
 
     public const string TermsTitle = "Terms of use and open source licences";
     public const string TermsBody = """
-        Last updated: 23 December 2026. © 2026 AndroDos. All rights reserved.
+        Last updated: 23 December 2026
 
         1. What the service is, and the beta version
         • AndroDos is a desktop program that runs Android APK files in Windows windows, inside isolated AppContainer profiles.

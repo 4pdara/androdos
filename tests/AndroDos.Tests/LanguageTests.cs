@@ -190,6 +190,17 @@ static class LanguageTests
             var said = Languages.Select(x => In(x, body).Split('\n')).ToArray();
             Compare(name, said[0], said[1], "en", Screen(1));
             Compare(name, said[0], said[2], "fr", Screen(2));
+            // The window: a date under the title, headings, and the rights only in its footer. Nothing is lost on the way.
+            foreach (var text in Languages.Select(x => In(x, body)))
+            {
+                var read = AndroDos.Desktop.Services.LegalDocument.Read(text);
+                static string Letters(string x) => string.Concat(x.Where(char.IsLetterOrDigit));
+                if (!read.Updated.Contains("2026", StringComparison.Ordinal) || read.Updated.Length > 130 || text.Contains('©')) wrong.Add($"{name}: first line {read.Updated}");
+                if (read.Parts.Count(x => x.Kind == AndroDos.Desktop.Services.LegalPartKind.Heading) != name switch { "privacy" => 14, "accessibility" => 3, _ => 4 }) wrong.Add($"{name}: headings");
+                if (Letters(read.Updated + string.Concat(read.Parts.Select(x => x.Text))) != Letters(text)) wrong.Add($"{name}: the window leaves something out");
+                if (read.Parts.Any(x => Letters(x.Shown) != Letters(x.Text))) wrong.Add($"{name}: the marks change the text");
+                if (Regex.IsMatch(text, "עורך דין|lawyer|avocat")) wrong.Add($"{name}: says who approved it");
+            }
         }
         foreach (var name in new[] { "ACCESSIBILITY-STATEMENT", "PRIVACY-POLICY", "EULA" })
         {
@@ -201,7 +212,8 @@ static class LanguageTests
                 Compare(name, Read("he"), [.. read[..2], .. read[4..]], code, Screen(language));
             }
         }
-        var banner = Languages.Select(x => In(x, () => AndroDos.Desktop.Services.LegalTexts.DraftBannerText)).ToArray();
+        var banner = Languages.Select(x => In(x, () => AndroDos.Desktop.Services.LegalTexts.TranslationNotice)).ToArray();
+        if (banner[0].Length > 0) wrong.Add("the Hebrew text binds and is no translation");
         if (!banner[1].StartsWith("This is a translation. The binding text is the Hebrew one", StringComparison.Ordinal) || !banner[2].StartsWith("Ceci est une traduction. Seul le texte en hébreu", StringComparison.Ordinal))
             wrong.Add("the program does not say that the texts are translations");
         None(wrong);

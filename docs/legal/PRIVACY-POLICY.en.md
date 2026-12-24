@@ -4,7 +4,7 @@
 
 **The Hebrew text was approved by a lawyer on 21 December 2026 (according to the owner).** Prepared according to AGENTS.md (the Israeli Privacy Protection Law, including Amendment 13).
 
-Last updated: 23 December 2026. The additions of that day (copies of files, reading text aloud, the time an app was last opened, recording video and what the report contains) were approved by a lawyer, according to the owner. Sending marks automatically was added later that day, by the owner’s decision.
+Last updated: 24 December 2026. The additions of 23 December (copies of files, reading text aloud, the time an app was last opened, recording video and what the report contains) were approved by a lawyer, according to the owner. Sending marks automatically was added later that day, by the owner’s decision.
 
 ## Who we are
 AndroDos is a Windows program that runs Android apps in windows on your computer. The database owner and operator: AndroDos. Privacy enquiries: the contact form in the program (the "Report a problem" screen), which goes directly to the AndroDos team.

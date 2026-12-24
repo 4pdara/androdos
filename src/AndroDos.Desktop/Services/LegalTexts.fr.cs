@@ -4,7 +4,7 @@ namespace AndroDos.Desktop.Services;
 internal static class FrenchLegalTexts
 {
     public const string Banner =
-        "Ceci est une traduction. Seul le texte en hébreu, approuvé par un avocat le 23 décembre 2026, fait foi. © 2026 AndroDos. Tous droits réservés.";
+        "Ceci est une traduction. Seul le texte en hébreu fait foi.";
 
     public const string AccessibilityTitle = "Déclaration d’accessibilité";
     public const string AccessibilityBody = """
@@ -33,7 +33,7 @@ internal static class FrenchLegalTexts
 
     public const string PrivacyTitle = "Politique de confidentialité";
     public const string PrivacyBody = """
-        Dernière mise à jour : 23 décembre 2026 (selon la loi israélienne sur la protection de la vie privée, amendement 13 compris)
+        Dernière mise à jour : 24 décembre 2026 (selon la loi israélienne sur la protection de la vie privée, amendement 13 compris)
 
         1. Le propriétaire de la base de données et comment nous contacter
         • Propriétaire de la base de données et exploitant : AndroDos. Demandes : le formulaire de contact du logiciel (écran « Signaler un problème »).
@@ -116,7 +116,7 @@ internal static class FrenchLegalTexts
 
     public const string TermsTitle = "Conditions d’utilisation et licences open source";
     public const string TermsBody = """
-        Dernière mise à jour : 23 décembre 2026. © 2026 AndroDos. Tous droits réservés.
+        Dernière mise à jour : 23 décembre 2026
 
         1. Nature du service et version bêta
         • AndroDos est un logiciel de bureau qui exécute des fichiers APK Android dans des fenêtres Windows, à l’intérieur de profils AppContainer isolés.

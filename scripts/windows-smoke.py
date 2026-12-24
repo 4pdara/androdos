@@ -108,6 +108,8 @@ def screenshot_ui(name, language="he"):
     # The open source licences: the file beside the program, and the button on the terms (only there) that opens it.
     shown = metadata["Licences"]
     assert shown["ButtonOnTerms"] and not shown["ButtonOnPrivacy"] and shown["Components"] > 90, shown
+    # The legal texts are laid out as documents, with headings that a screen reader can go through.
+    assert shown["LegalHeadings"] == [14, 3, 4] and shown["LegalRendered"], shown
     assert shown["ListFocused"] and shown["FdkAac"] and shown["LongestShown"] and shown["LightRendered"] and shown["DarkRendered"], shown
     # The list of changes: its button in the settings, this version's after an update, and all of them.
     changes = metadata["ReleaseNotes"]

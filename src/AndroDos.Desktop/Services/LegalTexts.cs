@@ -8,9 +8,6 @@ namespace AndroDos.Desktop.Services;
 /// </summary>
 internal static class HebrewLegalTexts
 {
-    public const string DraftBannerText =
-        "אושר על ידי עורך דין, 23 בדצמבר 2026. © 2026 AndroDos. כל הזכויות שמורות.";
-
     public static readonly string AccessibilityTitle = "הצהרת נגישות";
     public static readonly string AccessibilityBody = """
         עדכון אחרון: 23 בדצמבר 2026
@@ -38,7 +35,7 @@ internal static class HebrewLegalTexts
 
     public static readonly string PrivacyTitle = "מדיניות פרטיות";
     public static readonly string PrivacyBody = """
-        עדכון אחרון: 23 בדצמבר 2026 (לפי חוק הגנת הפרטיות, כולל תיקון 13)
+        עדכון אחרון: 24 בדצמבר 2026 (לפי חוק הגנת הפרטיות, כולל תיקון 13)
 
         1. בעל המאגר ויצירת קשר
         • בעל המאגר והמפעיל: AndroDos. פניות: טופס הפנייה בתוכנה (מסך "דיווח תקלה").
@@ -121,7 +118,7 @@ internal static class HebrewLegalTexts
 
     public static readonly string TermsTitle = "תנאי שימוש ורישיונות קוד פתוח";
     public static readonly string TermsBody = """
-        עדכון אחרון: 23 בדצמבר 2026. © 2026 AndroDos. כל הזכויות שמורות.
+        עדכון אחרון: 23 בדצמבר 2026
 
         1. מהות השירות וגרסת הבטא
         • AndroDos היא תוכנת שולחן עבודה המריצה קובצי APK של Android בחלונות Windows בתוך פרופילי AppContainer מבודדים.

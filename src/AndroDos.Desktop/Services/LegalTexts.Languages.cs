@@ -3,10 +3,11 @@ using AndroDos.Core;
 namespace AndroDos.Desktop.Services;
 
 /// <summary>The legal documents in the language of AndroDos. The Hebrew ones bind; the others are translations and say so
-/// in the line above the text.</summary>
+/// under the title.</summary>
 public static class LegalTexts
 {
-    public static string DraftBannerText => UiLanguages.Pick(HebrewLegalTexts.DraftBannerText, EnglishLegalTexts.Banner, FrenchLegalTexts.Banner);
+    /// <summary>Empty in Hebrew.</summary>
+    public static string TranslationNotice => UiLanguages.Pick("", EnglishLegalTexts.Banner, FrenchLegalTexts.Banner);
     public static string AccessibilityTitle => UiLanguages.Pick(HebrewLegalTexts.AccessibilityTitle, EnglishLegalTexts.AccessibilityTitle, FrenchLegalTexts.AccessibilityTitle);
     public static string AccessibilityBody => UiLanguages.Pick(HebrewLegalTexts.AccessibilityBody, EnglishLegalTexts.AccessibilityBody, FrenchLegalTexts.AccessibilityBody);
     public static string PrivacyTitle => UiLanguages.Pick(HebrewLegalTexts.PrivacyTitle, EnglishLegalTexts.PrivacyTitle, FrenchLegalTexts.PrivacyTitle);

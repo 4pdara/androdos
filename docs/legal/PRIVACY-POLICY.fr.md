@@ -4,7 +4,7 @@
 
 **Le texte en hébreu a été approuvé par un avocat le 21 décembre 2026 (selon le propriétaire).** Préparé selon AGENTS.md (loi israélienne sur la protection de la vie privée, amendement 13 compris).
 
-Dernière mise à jour : 23 décembre 2026. Les ajouts de ce jour (copies de fichiers, lecture de texte à voix haute, date de la dernière ouverture, enregistrement vidéo et contenu du rapport) ont été approuvés par un avocat, selon le propriétaire. L’envoi automatique des avis a été ajouté plus tard le même jour, sur décision du propriétaire.
+Dernière mise à jour : 24 décembre 2026. Les ajouts du 23 décembre (copies de fichiers, lecture de texte à voix haute, date de la dernière ouverture, enregistrement vidéo et contenu du rapport) ont été approuvés par un avocat, selon le propriétaire. L’envoi automatique des avis a été ajouté plus tard le même jour, sur décision du propriétaire.
 
 ## Qui nous sommes
 AndroDos est un logiciel pour Windows qui exécute des applications Android dans des fenêtres sur votre ordinateur. Propriétaire de la base de données et exploitant : AndroDos. Demandes concernant la confidentialité : le formulaire de contact du logiciel (écran « Signaler un problème »), qui parvient directement à l’équipe d’AndroDos.
