@@ -908,7 +908,8 @@ final class HostPackageManager extends IPackageManager.Default {
         info.packageName = PLATFORM;
         info.processName = "system";
         info.uid = android.os.Process.SYSTEM_UID;
-        info.flags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_HAS_CODE | ApplicationInfo.FLAG_PERSISTENT | ApplicationInfo.FLAG_INSTALLED;
+        info.flags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_HAS_CODE | ApplicationInfo.FLAG_PERSISTENT | ApplicationInfo.FLAG_INSTALLED
+                | ApplicationInfo.FLAG_SUPPORTS_RTL;
         info.enabled = true;
         info.targetSdkVersion = Build.VERSION.SDK_INT;
         info.minSdkVersion = Build.VERSION.SDK_INT;
