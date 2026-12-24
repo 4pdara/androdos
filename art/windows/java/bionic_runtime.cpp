@@ -4173,12 +4173,14 @@ void ensure_thread() {
         // Attaching runs guest code, which comes back here through its entry.
         set_thread_pointer(&g_host);
         g_attach(low,high);  // ends in host_set_tp
+        self_target();
         return;
     }
     commit_thread_stack();
     const auto [low,high]=androdos_stack::current();
     g_attach(low,high);
     init_thread_tls_slot();
+    self_target();  // a thread that only computes makes no system call, and pthread_kill reaches it all the same
 }
 void* syscall_entry(){return reinterpret_cast<void*>(&adr_bionic_syscall_entry);}
 void register_code(uintptr_t start,uintptr_t end) {

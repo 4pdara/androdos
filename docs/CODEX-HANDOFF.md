@@ -10,6 +10,8 @@
   2. A group on the network: the check was wrong (Android's `new InetSocketAddress(port)` is `::`, which an IPv4 channel refuses there too), and beside it a real fault: a channel as `DatagramChannel.open()` makes it could not join an
      IPv4 group. Both corrected.
   3. Media keys on windows-2022 still do not reach the app. The check now tries the same command by other ways and prints `KEY_WAYS`: read that before changing anything.
+- **The ARM gate** failed on both servers in 51674712225: `java_threads`, `pthread_kill` answered 38 (ENOSYS). A thread was known to senders of signals from its first system call on, and on arm64 a Java thread that only computes makes none.
+  `ensure_thread` makes it known at once now (NDK-HOST.md "Java threads in libc").
 - `SPEED` came: an app downloads as fast as Windows' own curl, near and far (20 MB from Japan 5.7 s and 5.7 s, from Australia 2.5 s and 2.3 s, windows-2025). So AntennaPod's pictures are not held up by the network's speed in AndroDos.
 
 ## 25 December 2026, night: an app that ended without a word (24 December, 23:30 UTC)
