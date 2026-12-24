@@ -38,6 +38,7 @@ private:
     void remove_icon();
     void menu(int x, int y);
     void bring();
+    void link();
     void hide();
     void shown();
     void close(const char* by);
@@ -54,7 +55,7 @@ private:
     std::atomic<HWND> window_{nullptr};
     std::atomic<int> icon_size_{16};
     // Below: the window's thread only.
-    HANDLE open_event_ = nullptr, close_event_ = nullptr, hidden_event_ = nullptr, notice_event_ = nullptr;
+    HANDLE open_event_ = nullptr, close_event_ = nullptr, hidden_event_ = nullptr, notice_event_ = nullptr, link_event_ = nullptr;
     UINT taskbar_created_ = 0;
     HICON icon_ = nullptr, dotted_icon_ = nullptr, dot_icon_ = nullptr;  // the app's, the same with the dot, the dot alone
     std::wstring text_;

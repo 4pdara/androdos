@@ -243,8 +243,10 @@ public sealed class LibraryService(AppPaths paths,
         if (NavigationDirection(InterfaceLanguage()) is { } direction) started.Environment["ANDRODOS_NAVIGATION_DIRECTION"] = direction;
         var process = start(started) ?? throw new IOException("Could not start the AndroDos engine.");
         launches.Add(process);
+        var links = LinkProgram is not null && EngineOpensLinks(engine);
+        if (links) await Task.Run(() => SyncLinks(app), CancellationToken.None);
         var window = new AppWindow();
-        var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name), window);
+        var completion = MonitorLaunchAsync(process, Path.Combine(paths.Logs, name), window, links);
         Status?.Invoke(windowModes || app.WindowMode is AppWindowMode.Automatic or AppWindowMode.Regular
             ? Strings.LibraryLaunchAsked
             : Strings.LibraryLaunchOldEngine);
@@ -265,7 +267,17 @@ public sealed class LibraryService(AppPaths paths,
         await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromMinutes(3), token);
         return process.ExitCode == 0;
     }
-    private async Task<int> MonitorLaunchAsync(Process process, string log, AppWindow window)
+    /// <summary>AndroDos.exe, which Windows starts for an address that a browser gives back to a running app; null: Windows is
+    /// told nothing.</summary>
+    public string? LinkProgram { get; set; }
+    /// <summary>Whether the configured engine gives a running app such an address; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineOpensLinks { get; set; } = EngineCapabilities.OpensLinks;
+    /// <summary>What Windows knows of the running apps' addresses, after an app started or ended, also in another AndroDos.</summary>
+    public void SyncLinks(ManagedApp? started = null)
+    {
+        if (LinkProgram is { } program) AppLinks.Sync(paths, Apps.Where(x => x.Id == started?.Id || AppBackground.HasEngine(paths, x)).ToList(), program);
+    }
+    private async Task<int> MonitorLaunchAsync(Process process, string log, AppWindow window, bool links)
     {
         async Task Drain(StreamReader reader, string file, Action<string>? lines = null)
         {
@@ -292,7 +304,11 @@ public sealed class LibraryService(AppPaths paths,
             return process.ExitCode;
         }
         catch (Exception e) when (e is InvalidOperationException or ObjectDisposedException) { return -1; }
-        finally { window.Ended(); }
+        finally
+        {
+            window.Ended();
+            if (links) await Task.Run(() => SyncLinks());
+        }
     }
     /// <summary>Removes an app as a phone uninstalls it: its data (also what it saved in its own storage), its logs and
     /// its APK files, except those another app in the library uses. True when nothing was left behind.</summary>

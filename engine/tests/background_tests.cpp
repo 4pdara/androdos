@@ -29,6 +29,13 @@ int main() {
     expect(background_event(folder + u"0", u"open") != name && background_event(folder, u"close") != name, "another app, another event");
     expect(icon_number(folder) != 0 && icon_number(folder) == icon_number(folder) && icon_number(folder) != icon_number(folder + u"0"), "the icon's number");
 
+    for (const char* link : {"com.example.app:/oauth2redirect?code=4%2F0A&state=x", "msauth://com.example/2pmj9i4rSx0yEb%2FviWBYkE%2FZQrk%3D", "fb123456://authorize#token=a", "MyApp://x"})
+        expect(app_link(link), link);
+    for (const char* link : {"", ":", "a:x", "https://example.com/", "HTTP://example.com", "file:///C:/x", "javascript:alert(1)", "intent://x#Intent;end", "content://x/1",
+             "1app://x", "my app://x", "my_app://x", "myapp://a b", "myapp://\xD7\x90", "myapp://a\n", "myapp"})
+        expect(!app_link(link), link);
+    expect(!app_link("myapp://" + std::string(8000, 'a')) && !app_link(std::string(201, 'a') + ":x"), "a link that is too long");
+
     const auto pixel = [](const std::string& picture, int size, int x, int y) { return picture.substr(static_cast<size_t>(y * size + x) * 4, 4); };
     const std::string red("\xD9\x30\x25\xFF", 4), nothing(4, '\0');
     for (const int size : {16, 20, 24, 32, 64}) {

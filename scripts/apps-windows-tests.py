@@ -1467,6 +1467,39 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         lines = record['minimised'] = [l.strip()[:200] for l in output.get('stderr', '').splitlines() if 'ANDRODOS_BACKGROUND' in l or 'ANDRODOS_WINDOW_TASK' in l]
         need(sum('hidden icon=1' in l for l in lines) == 2 and sum(l.endswith('BACKGROUND shown') for l in lines) == 1, 'minimised, the log: %r' % lines)
 
+        # A sign-in that comes back from the user's browser (BACKGROUND-HOST.md, "A link that comes back"): the manager's
+        # part is played here. The waiting screen gets the address, and never sees itself come back without one.
+        with app('link', 'browser') as (proc, output):
+            need(wait(lambda: said('link_state') == 'waiting' or proc.poll() is not None, 60) and said('link_state') == 'waiting', 'the sign-in did not start: %r' % said('link_state'))
+            need(said('link_browser') == 'ok', 'an app that looks for a browser finds: %r' % said('link_browser'))
+            time.sleep(2)
+
+            def link(what, address, state, shown=True):
+                (home / 'link.txt').write_bytes(address.encode() + b'\n')  # as AppLinks.Give writes it
+                need(tray.event('link', 'set'), what + ': the app takes no links')
+                need(wait(lambda: said('link_state') == state or proc.poll() is not None, 30) and said('link_state') == state, '%s: %r' % (what, said('link_state')))
+                need(not (home / 'link.txt').exists(), what + ': the address is left on the disk')
+                need(not shown or wait(lambda: app_windows(dialogs) and not iconic() and not tray.event('hidden'), 15), what + ': the app did not come forward')
+                time.sleep(2)
+
+            link('a link with the window open', 'com.androdos.appsfixture://signed-in?code=MARK1', 'got MARK1')
+            dialogs.user.PostMessageW(ui.window(5), 0x0112, 0xF020, 0)
+            need(wait(iconic, 15), 'the app that signs in was not minimised')
+            time.sleep(3)
+            link('a link while minimised', 'com.androdos.appsfixture://signed-in?code=MARK2', 'got MARK2')
+            ui.close(ui.window(5))
+            need(wait(lambda: tray.event('hidden') and not app_windows(dialogs), 30), 'the app that signs in was not hidden')
+            time.sleep(3)
+            link('a link while hidden', 'com.androdos.appsfixture://signed-in?code=MARK3', 'got MARK3')
+            link('a web address', 'https://signed-in.example/?code=MARK4', 'got MARK3')
+            link('an address no screen takes', 'com.androdos.appsfixture://other?code=MARK5', 'got MARK3')
+            need(tray.event('close', 'set'), 'the app that signed in cannot be closed')
+        stderr = output.get('stderr', '')
+        lines = record['link'] = [l.strip()[:200] for l in stderr.splitlines() if 'ANDRODOS_BACKGROUND link=' in l or 'ANDRODOS_LINK' in l]
+        need(sum('link=taken' in l for l in lines) == 4 and sum('link=refused' in l for l in lines) == 1 and
+             [l for l in lines if 'ANDRODOS_LINK' in l] == ['ANDRODOS_LINK started=true'] * 3 + ['ANDRODOS_LINK started=false'], 'the links, the log: %r' % lines)
+        need('MARK' not in stderr, 'an address is in the log')
+
         with app('hangs', 'hang') as (proc, output):
             if hide(proc, 'the X of an app that hangs', 1):
                 need(wait(lambda: said('bg_hangs') == 'ok', 15), 'the app does not hang')

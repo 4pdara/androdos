@@ -240,6 +240,40 @@ hash as for any run, passes the same choices (graphics, language, window) and
 keeps the run's log, named `-woken-` where a run of the user's is `-launch-`:
 the "last used" order does not count it, a problem report brings it.
 
+## A link that comes back
+
+A sign-in that an app opens in the user's browser ends with an address of the
+app's own kind (`com.example.app:/signed-in?code=...`), by which a phone goes back
+to the app. So it does here:
+
+1. The app finds a browser as on a phone (`HostDesktop.resolveInfo` says that it
+   takes every web address; libraries such as AppAuth look for that), and its
+   link opens in the user's browser after the engine's question.
+2. While the app runs, Windows knows the kinds of address it takes
+   (`AppLinks.Sync`, from the manifest's VIEW and BROWSABLE filters, in the user's
+   own registry). A kind that a program of the computer has, and those of the web
+   and of Windows, are never touched. With the app's end they are forgotten; what
+   an app left that ended with the computer goes when AndroDos opens, when such an
+   address is opened, or with the uninstaller (`HKCU\Software\AndroDos\Links` lists
+   them).
+3. The browser asks its user and starts `AndroDos.exe --root ROOT --link ADDRESS`.
+   Only these four arguments, in this order, are obeyed. The address goes to the
+   running app that takes its kind and host (of several, the one that opened the
+   browser last), in `DATA_ROOT\APP_ID\link.txt`, and the event `link` tells the engine,
+   which reads the file, deletes it, checks the address again (`app_link`) and
+   sends the app `link <address>`.
+4. The app starts its screen for it (exported, BROWSABLE) **before** its window comes
+   forward. In the other order the screen that waits would resume without an
+   address, which AppAuth and others take for "the user cancelled".
+
+No address is ever logged.
+
+**Not possible this way:** an app whose sign-in ends with an address of the web
+(`https://...`, Android's App Links). Windows gives such an address to the browser and
+no program of ours can take it; an app that has both ways uses the first. An app
+that insists on Chrome itself, or on a browser it knows by signature, finds none.
+Windows' browsers hand over about 2,000 characters.
+
 ## Milestone 2, the rest: an app's own alarms (design, not built)
 
 Both choices are off by default and offered only for an app whose X already

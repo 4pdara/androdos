@@ -53,8 +53,35 @@ final class HostBackground {
                         bring();
                     } else if ("close".equals(event)) {
                         HostTask.closeAll();
+                    } else if (event.startsWith("link ")) {
+                        link(event.substring(5));
                     }
                 }
+            }
+        });
+    }
+
+    /**
+     * An address of the app's own kind that the user's browser gave back
+     * (a sign-in that ended, art/framework/BACKGROUND-HOST.md "A link that
+     * comes back"): the screen that takes it starts, and then the app comes
+     * forward.
+     */
+    private static void link(final String address) {
+        HostTask.asked();
+        HostActivityLauncher.post(new Runnable() {  // where the task takes its steps: nothing resumes before the new screen is known
+            @Override public void run() {
+                final boolean started = HostTask.link(android.net.Uri.parse(address));
+                System.err.println("ANDRODOS_LINK started=" + started);
+                thread(new Runnable() {
+                    @Override public void run() {
+                        HostChannel engine;
+                        synchronized (LOCK) {
+                            engine = channel;
+                        }
+                        engine.exchange(HostChannel.bytes("linked"));  // also without a screen for it: the user is sent to the app
+                    }
+                });
             }
         });
     }

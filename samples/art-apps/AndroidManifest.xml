@@ -44,6 +44,15 @@
     <activity-alias android:name="com.androdos.appsfixture.SecondName" android:targetActivity="com.androdos.appsfixture.SecondActivity" android:exported="false" />
     <activity android:name="com.androdos.appsfixture.ThroughActivity" android:taskAffinity="com.androdos.appsfixture.through" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     <activity android:name="com.androdos.appsfixture.Away$Over" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    <activity android:name="com.androdos.appsfixture.SignIn$Waits" android:exported="false" android:launchMode="singleTask" />
+    <activity android:name="com.androdos.appsfixture.SignIn$Back" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="com.androdos.appsfixture" android:host="signed-in" />
+      </intent-filter>
+    </activity>
     <receiver android:name="com.androdos.appsfixture.Calendars$Told" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.EVENT_REMINDER" />

@@ -25,6 +25,10 @@ void draw_notice_dot(std::string& rgba, int size, bool alone);
 // makes the same (AppBackground.EventName in AndroDos.Core).
 std::u16string background_event(const std::u16string& folder, const std::u16string& what);
 
+// Whether a link that came back from the user's browser may go to the app (BACKGROUND-HOST.md, "A link that comes back"):
+// an address of the app's own kind (its scheme), in printable ASCII. Web addresses, files and Windows' own kinds are not.
+bool app_link(const std::string& url);
+
 // A notification icon's number: Windows remembers by it where the user put the icon.
 uint32_t icon_number(const std::u16string& folder);
 

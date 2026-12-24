@@ -160,6 +160,9 @@ public static class EngineCapabilities
     /// <summary>The engine can start a closed app for a message, and keep the system apps that get it: SYSTEM-APPS.md.</summary>
     public static bool WakesApps(EngineBundle bundle) => Has(bundle, "\"wakes_apps\":true");
 
+    /// <summary>A running app gets an address that its user's browser gives back (<see cref="AppLinks"/>).</summary>
+    public static bool OpensLinks(EngineBundle bundle) => Has(bundle, "\"opens_links\":true");
+
     private static bool Has(EngineBundle bundle, string fact)
     {
         string key;

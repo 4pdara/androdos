@@ -73,6 +73,23 @@ std::u16string background_event(const std::u16string& folder, const std::u16stri
     return u"Local\\AndroDos.App." + digits + u"." + what;
 }
 
+bool app_link(const std::string& url) {
+    const size_t colon = url.find(':');
+    if (url.size() > 8000 || colon == std::string::npos || colon < 2 || colon > 200) return false;
+    std::string scheme;
+    for (size_t i = 0; i < colon; ++i) {
+        const char c = url[i] >= 'A' && url[i] <= 'Z' ? static_cast<char>(url[i] + 32) : url[i];
+        const bool letter = c >= 'a' && c <= 'z';
+        if (!letter && (i == 0 || !((c >= '0' && c <= '9') || c == '+' || c == '.' || c == '-'))) return false;
+        scheme += c;
+    }
+    for (const char* other : {"http", "https", "file", "content", "javascript", "data", "blob", "about", "intent", "android-app", "ws", "wss", "ftp"})
+        if (scheme == other) return false;
+    for (const char c : url)
+        if (c < 0x21 || c > 0x7e) return false;
+    return true;
+}
+
 uint32_t icon_number(const std::u16string& folder) {
     const uint64_t hash = folder_hash(folder);
     const uint32_t number = static_cast<uint32_t>(hash ^ (hash >> 32));

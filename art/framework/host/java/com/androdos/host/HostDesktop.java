@@ -99,10 +99,14 @@ final class HostDesktop {
         if (intent != null && (HostTextToSpeech.checks(intent) || HostTextToSpeech.settings(intent))) {
             return available();
         }
-        if (intent == null || intent.getPackage() != null || !available()) {
+        if (intent == null || !available()) {
             return false;
         }
         String action = intent.getAction();
+        if (intent.getPackage() != null) {
+            // An app that looked for a browser, found this one and names it (AppAuth).
+            return intent.getPackage().equals(HostActivityLauncher.packageName()) && Intent.ACTION_VIEW.equals(action) && web(intent.getData());
+        }
         return Intent.ACTION_VIEW.equals(action) && web(intent.getData()) || Intent.ACTION_CHOOSER.equals(action)
                 || Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action);
     }
@@ -116,6 +120,12 @@ final class HostDesktop {
     static ResolveInfo resolveInfo(ApplicationInfo app) {
         ResolveInfo resolved = HostPermissionRequest.resolveInfo(app);
         resolved.activityInfo.name = HostDesktop.class.getName();
+        // What a browser says of itself: sign-in libraries look for one that takes every web address.
+        resolved.filter = new android.content.IntentFilter(Intent.ACTION_VIEW);
+        resolved.filter.addCategory(Intent.CATEGORY_DEFAULT);
+        resolved.filter.addCategory(Intent.CATEGORY_BROWSABLE);
+        resolved.filter.addDataScheme("http");
+        resolved.filter.addDataScheme("https");
         return resolved;
     }
 

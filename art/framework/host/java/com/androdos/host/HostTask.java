@@ -325,6 +325,20 @@ final class HostTask {
         return names == null ? new String[0] : names;
     }
 
+    /** A link from the user's browser: only an activity that says it takes links from there, as on a phone. */
+    static boolean link(android.net.Uri address) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, address).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ResolveInfo resolved = HostActivityLauncher.packages().resolveIntent(intent, null, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY, 0);
+        ActivityInfo info = resolved == null ? null : resolved.activityInfo;
+        if (info == null || !info.exported || HostDesktop.is(info) || !HostActivityLauncher.packageName().equals(info.packageName)) {
+            HostLog.record("task.link without an activity");
+            return false;
+        }
+        int result = startActivity(intent, null, null, null, -1, null, 0);
+        HostLog.record("task.link " + info.name + " " + result);
+        return ActivityManager.isStartResultSuccessful(result);
+    }
+
     /** The activity of a PendingIntent of this process, for another that sends it: started as its creator. */
     static int startSender(HostBroadcasts.Sender sender, Intent fillIn, String resolvedType, IBinder caller, int client) {
         if (sender.canceled || sender.type != ActivityManager.INTENT_SENDER_ACTIVITY) {

@@ -7,7 +7,8 @@
 //   closing                                      -> background | close
 //   returning                                    -> ok | failed   (the user opened it: its window comes)
 //   ending                                       -> ok   (its last activity ended)
-// and gets events: open, close (by the user).
+//   linked                                       -> ok | failed   (the screen for a link starts: its window comes forward)
+// and gets events: open, close (by the user), link <address> (from the user's browser).
 // The app is not trusted with any of it: whether it may go on is read from the
 // user's file, the icon is made here from raw pixels, the name is the one the
 // manager wrote, it returns only after its user opened it or clicked one of its
@@ -38,7 +39,7 @@ namespace {
 constexpr wchar_t kClass[] = L"AndroDosBackground";
 constexpr int kLargestIcon = 64;
 constexpr UINT kIconMessage = WM_APP + 1, kClosingMessage = WM_APP + 2, kReturningMessage = WM_APP + 3, kEndingMessage = WM_APP + 4,
-    kIdentityMessage = WM_APP + 5, kStopMessage = WM_APP + 6, kNoticeMessage = WM_APP + 7;
+    kIdentityMessage = WM_APP + 5, kStopMessage = WM_APP + 6, kNoticeMessage = WM_APP + 7, kLinkedMessage = WM_APP + 8;
 constexpr UINT_PTR kForceTimer = 1, kIconTimer = 2, kSoonTimer = 3, kLaterTimer = 4, kReturnTimer = 5, kNoticeTimer = 6;
 constexpr UINT kForceMs = 10000, kIconMs = 2000, kSoonMs = 5000, kLaterMs = 60000, kReturnMs = 200, kNoticeMs = 500;
 constexpr ULONGLONG kUserMs = 10000, kNoWindowMs = 30000;  // after the user opened it; for its window to come
@@ -384,6 +385,7 @@ std::string BackgroundBroker::answer(const std::string& message) {
         SendMessageW(window, kEndingMessage, 0, 0);
         return "ok";
     }
+    if (head == "linked") return SendMessageW(window, kLinkedMessage, 0, 0) == 1 ? "ok" : "failed";
     return "failed";
 }
 
@@ -430,8 +432,9 @@ void BackgroundBroker::run() {
     close_event_ = CreateEventW(nullptr, FALSE, FALSE, event_name(home_, u"close").c_str());
     hidden_event_ = CreateEventW(nullptr, TRUE, FALSE, event_name(home_, u"hidden").c_str());
     notice_event_ = CreateEventW(nullptr, TRUE, FALSE, event_name(home_, u"notice").c_str());
-    if (window && open_event_ && close_event_ && hidden_event_ && notice_event_) {
-        for (HANDLE event : {open_event_, close_event_, hidden_event_, notice_event_}) ResetEvent(event);
+    link_event_ = CreateEventW(nullptr, FALSE, FALSE, event_name(home_, u"link").c_str());
+    if (window && open_event_ && close_event_ && hidden_event_ && notice_event_ && link_event_) {
+        for (HANDLE event : {open_event_, close_event_, hidden_event_, notice_event_, link_event_}) ResetEvent(event);
         taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
         ChangeWindowMessageFilterEx(window, taskbar_created_, MSGFLT_ALLOW, nullptr);  // Explorer's, when this process has higher rights
         const int size = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(window));
@@ -448,12 +451,13 @@ void BackgroundBroker::run() {
     }
     SetEvent(ready_);
     while (window_) {
-        HANDLE waits[3] = {stop_, open_event_, close_event_};
-        const DWORD count = open_event_ ? 3 : 1;  // the names are withdrawn while the app ends
+        HANDLE waits[4] = {stop_, open_event_, close_event_, link_event_};
+        const DWORD count = open_event_ ? 4 : 1;  // the names are withdrawn while the app ends
         const DWORD woke = MsgWaitForMultipleObjects(count, waits, FALSE, INFINITE, QS_ALLINPUT);
         if (woke == WAIT_OBJECT_0 || woke == WAIT_FAILED) break;
-        if (woke == WAIT_OBJECT_0 + 1 && count == 3) bring();
-        else if (woke == WAIT_OBJECT_0 + 2 && count == 3) close("manager");
+        if (woke == WAIT_OBJECT_0 + 1 && count == 4) bring();
+        else if (woke == WAIT_OBJECT_0 + 2 && count == 4) close("manager");
+        else if (woke == WAIT_OBJECT_0 + 3 && count == 4) link();
         MSG message{};
         while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&message);
@@ -505,6 +509,10 @@ LRESULT BackgroundBroker::handle(HWND window, UINT message, WPARAM wparam, LPARA
         hidden_app = false;  // the PC's devices, from the activity's onResume
         returning_ = GetTickCount64();
         SetTimer(window, kReturnTimer, kReturnMs, nullptr);
+        return 1;
+    case kLinkedMessage:
+        if (closing_ || GetTickCount64() - user_opened > kUserMs) return 0;
+        bring_app_forward(app_);
         return 1;
     case kEndingMessage:
         remove_icon();
@@ -676,6 +684,21 @@ void BackgroundBroker::bring() {
     if (hidden_) channel_.event("open");
 }
 
+// The user's browser gave an address back to the app (AppLinks in AndroDos.Core wrote it beside the app's other choices). The
+// app starts the screen for it first: its window would else come back to the screen that waits, which takes that for "cancelled".
+void BackgroundBroker::link() {
+    const std::filesystem::path file = home_ / L"link.txt";
+    std::string url;
+    std::getline(std::ifstream(file, std::ios::binary), url);
+    std::error_code ignored;
+    std::filesystem::remove(file, ignored);
+    const bool good = !closing_ && app_link(url);
+    std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND link=" << (good ? "taken" : "refused") << " hidden=" << hidden_ << "\n";  // never the address
+    if (!good) return;
+    user_asked_app(app_);
+    channel_.event("link " + url);
+}
+
 void BackgroundBroker::hide() {
     KillTimer(window_, kReturnTimer);
     hidden_app = true;
@@ -710,7 +733,7 @@ void BackgroundBroker::close(const char* by) {
 void BackgroundBroker::withdraw() {
     for (const HANDLE event : {hidden_event_, notice_event_})
         if (event) ResetEvent(event);  // the manager may hold it at this moment
-    for (HANDLE* event : {&open_event_, &close_event_, &hidden_event_, &notice_event_}) {
+    for (HANDLE* event : {&open_event_, &close_event_, &hidden_event_, &notice_event_, &link_event_}) {
         if (*event) CloseHandle(*event);
         *event = nullptr;
     }

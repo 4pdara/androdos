@@ -98,6 +98,36 @@ static class TestApk
         return result;
     }
 
+    /// <summary>A compiled manifest from elements, each with its depth and its text attributes (resource ID, text), in document order.</summary>
+    public static byte[] Xml(params (int Depth, string Name, (int Id, string Text)[] Attributes)[] elements)
+    {
+        var ids = elements.SelectMany(x => x.Attributes).Select(x => x.Id).Distinct().ToList();
+        var strings = ids.Select(x => "a" + x).ToList();
+        int Index(string text) { var at = strings.IndexOf(text, ids.Count); if (at >= 0) return at; strings.Add(text); return strings.Count - 1; }
+        var body = new List<byte>();
+        void U16(int v) => body.AddRange(BitConverter.GetBytes((ushort)v));
+        void U32(int v) => body.AddRange(BitConverter.GetBytes(v));
+        var open = new Stack<int>();
+        void End() { U16(0x0103); U16(16); U32(24); U32(1); U32(-1); U32(-1); U32(open.Pop()); }
+        foreach (var (depth, name, attributes) in elements)
+        {
+            while (open.Count >= depth) End();
+            open.Push(Index(name));
+            U16(0x0102); U16(16); U32(36 + 20 * attributes.Length); U32(1); U32(-1); U32(-1); U32(open.Peek()); U16(20); U16(20); U16(attributes.Length); U16(0); U16(0); U16(0);
+            foreach (var (id, text) in attributes) { U32(-1); U32(ids.IndexOf(id)); U32(Index(text)); U16(8); body.Add(0); body.Add(0x03); U32(Index(text)); }
+        }
+        while (open.Count > 0) End();
+        var after = body.ToArray(); body.Clear();
+        var data = new List<byte>(); var offsets = new List<int>();
+        foreach (var text in strings) { offsets.Add(data.Count); data.AddRange(BitConverter.GetBytes((ushort)text.Length)); data.AddRange(Encoding.Unicode.GetBytes(text)); data.AddRange(new byte[2]); }
+        while (data.Count % 4 != 0) data.Add(0);
+        U16(0x0003); U16(8); U32(8 + 28 + strings.Count * 4 + data.Count + 8 + ids.Count * 4 + after.Length);
+        U16(0x0001); U16(28); U32(28 + strings.Count * 4 + data.Count); U32(strings.Count); U32(0); U32(0); U32(28 + strings.Count * 4); U32(0);
+        offsets.ForEach(U32); body.AddRange(data);
+        U16(0x0180); U16(8); U32(8 + ids.Count * 4); ids.ForEach(U32);
+        return [.. body, .. after];
+    }
+
     public static byte[] Zip(byte[] manifest, params (string Name, byte[] Data)[] extra)
     {
         var stream = new MemoryStream();

@@ -40,8 +40,8 @@
    app runs it through the installed AndroDos without a window, until it is
    closed; when the user does not want that, nothing starts.
 8. Uninstalling AndroDos removes the manager, the engine program files and what
-   Setup told Windows about app files and about starting with it, and keeps the
-   app data.
+   Setup told Windows about app files and about starting with it, and the
+   addresses that apps took from a browser, and keeps the app data.
 Writes OUTPUT/combined-setup.json with passed.
 """
 import argparse, ctypes, ctypes.wintypes as wt, hashlib, importlib.util, json, os, re, subprocess, sys, threading, time, winreg, zipfile
@@ -523,6 +523,34 @@ def main():
         report['steps'].append(record)
         starts_with_windows(command)  # as the user has it, for the uninstaller
 
+        # Links that come back from a browser (AndroDos.Core AppLinks): an address of a running app's own kind, as a browser opens it.
+        shell32 = ctypes.WinDLL('shell32')
+        shell32.ShellExecuteW.argtypes = [wt.HWND, wt.LPCWSTR, wt.LPCWSTR, wt.LPCWSTR, wt.LPCWSTR, ctypes.c_int]
+        shell32.ShellExecuteW.restype = ctypes.c_void_p
+        kind = 'androdos.setup-test'
+        stale = [(r'Software\AndroDos\Links', kind, str(profile)), (r'Software\Classes' + '\\' + kind, 'AndroDos', str(profile)), (r'Software\Classes' + '\\' + kind, 'URL Protocol', ''),
+                 (r'Software\Classes' + '\\' + kind + r'\shell\open\command', '', '"%s" --root "%s" --link "%%1"' % (manager_exe, profile))]
+        def told(path):
+            try:
+                winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, path))
+                return True
+            except OSError:
+                return False
+        def tell():
+            """What an app leaves that ended with the computer."""
+            for path, name, value in stale:
+                with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path) as key:
+                    winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+        tell()
+        opened = shell32.ShellExecuteW(None, 'open', kind + ':/signed-in?code=1', None, None, 1)
+        require((opened or 0) > 32, 'Windows did not open the address: %r' % opened)
+        until = time.time() + 60
+        while told(stale[1][0]) and time.time() < until:
+            time.sleep(0.5)
+        require(not told(stale[1][0]) and not app_windows(), 'An address of an app that does not run: Windows still knows it, or something opened')
+        report['steps'].append({'step': 'an address of an app that ended is forgotten'})
+        tell()  # for the uninstaller
+
         uninstaller = manager_dir / 'unins000.exe'
         proc = subprocess.run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / 'uninstall.log')], timeout=600)
         require(proc.returncode == 0, 'Uninstall exit %d' % proc.returncode)
@@ -535,6 +563,7 @@ def main():
         left = {e: (opens_with(e), app_menu(e)) for e in APP_FILES}
         require(not any(m or (g and Path(g).resolve() == manager_exe.resolve()) for g, m in left.values()), 'Windows still knows AndroDos for app files: %r' % left)
         require(starts_with_windows() is None, 'Windows still starts AndroDos: %r' % starts_with_windows())
+        require(not told(stale[1][0]) and not told(r'Software\AndroDos\Links'), 'Windows still knows the addresses of AndroDos\'s apps')
         require((profile / 'settings.json').is_file(), 'Uninstall removed the user profile')
         report['steps'].append({'step': 'uninstall removed manager and engine, kept the data'})
         report['passed'] = True

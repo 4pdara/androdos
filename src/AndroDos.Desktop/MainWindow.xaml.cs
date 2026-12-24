@@ -36,7 +36,8 @@ public partial class MainWindow : Window
         library = new LibraryService(paths)
         {
             DrawsWithCpu = app => prefs?.DrawsWithCpu(app) == true,
-            InterfaceLanguage = () => prefs?.ChosenLanguage
+            InterfaceLanguage = () => prefs?.ChosenLanguage,
+            LinkProgram = smokeOutput is null && accessibilityOutput is null && siteCheck is null ? Environment.ProcessPath : null
         };
         // The engine installer's program folder is found without asking (docs/INSTALLER.md);
         // a folder the user chose in Settings is kept.
@@ -101,6 +102,7 @@ public partial class MainWindow : Window
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await FinishRemovalsAsync();
             Loaded += async (_, _) => await KeepSystemAsync();
+            _ = Task.Run(() => library.SyncLinks());  // of an app that ended when no AndroDos was open
             SendMarksSoon(TimeSpan.FromSeconds(20));
             Loaded += async (_, _) => await NameAppsAsync();
             Loaded += async (_, _) => { await TakeLastUseFromLogsAsync(); await Task.Run(() => LogPrivacy.DeleteOld(library.Paths, DateTimeOffset.UtcNow)); };

@@ -276,7 +276,10 @@ std::string DesktopRequests::link(const std::string& url) {
         L"\n\nL\u2019ouvrir\u00A0?");
     if (ui_message_box(text, app_title(app_process_), MB_YESNO | MB_ICONQUESTION) != IDYES)
         return "declined";
-    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", address.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32 ? "opened" : "failed";
+    if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", address.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32) return "failed";
+    // When, for a link that comes back and that several running apps would take (AppLinks in AndroDos.Core).
+    std::ofstream(home_ / L"browser.txt", std::ios::binary | std::ios::trunc) << "opened\n";
+    return "opened";
 }
 
 std::string DesktopRequests::save(const std::string& name) {

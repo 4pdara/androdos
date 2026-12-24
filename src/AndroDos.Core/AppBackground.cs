@@ -68,6 +68,9 @@ public static class AppBackground
     /// <summary>Ends the running app; its engine ends one that does not answer after ten seconds. False when it does not run.</summary>
     public static bool Close(AppPaths paths, ManagedApp app) => Use(paths, app, "close", x => x.Set());
 
+    /// <summary>The app's link.txt has an address for it (<see cref="AppLinks"/>). False when it does not run, or its engine is an older one.</summary>
+    public static bool TakeLink(AppPaths paths, ManagedApp app) => Use(paths, app, "link", x => x.Set());
+
     /// <summary>The app was started long ago, does nothing and has never shown a window (engine/src/background.cpp, RunWatch).</summary>
     public static bool IsStuck(AppPaths paths, ManagedApp app) => Use(paths, app, "stuck", x => x.WaitOne(0));
 

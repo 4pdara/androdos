@@ -59,6 +59,59 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
         finally { foreach (var (_, zip) in zips) zip.Dispose(); }
     }
 
+    /// <summary>The addresses that the app's screens take from a browser (VIEW and BROWSABLE), the web's too: one for each intent
+    /// filter and scheme. As Android, a filter's schemes and hosts go together in every way. Empty when the files cannot be read.</summary>
+    public static IReadOnlyList<AppLink> Links(string apk, IEnumerable<string>? splits = null)
+    {
+        const int nameId = 0x01010003, schemeId = 0x01010027, hostId = 0x01010028;
+        try
+        {
+            Table? table = null;
+            string? Named(uint id)  // most manifests have the text itself
+            {
+                if (table is null)
+                {
+                    table = new Table();
+                    foreach (var file in new[] { apk }.Concat(splits ?? []))
+                    {
+                        using var zip = ZipFile.OpenRead(file);
+                        if (zip.GetEntry("resources.arsc") is not null) table.Add(Bytes(zip, "resources.arsc", MaxTable), file);
+                    }
+                }
+                return table.Text(id);
+            }
+            var links = new List<AppLink>();
+            HashSet<string> says = [], schemes = [], hosts = [];
+            void End()
+            {
+                if (says.Contains("android.intent.action.VIEW") && says.Contains("android.intent.category.BROWSABLE"))
+                    links.AddRange(schemes.Select(x => new AppLink(x.ToLowerInvariant(), hosts.ToList())));
+                says = []; schemes = []; hosts = [];
+            }
+            var activity = false;
+            foreach (var (name, attributes, depth) in BinaryXml.Elements(ApkFiles.ManifestBytes(apk)))
+            {
+                string? Value(int id)
+                {
+                    foreach (var x in attributes)
+                        if (x.Id == id) return x.Text ?? (x.Type == 0x01 ? Named(x.Value) : null);
+                    return null;
+                }
+                if (depth <= 4) End();
+                if (depth == 3) activity = name is "activity" or "activity-alias";
+                if (depth != 5 || !activity) continue;
+                if (name is "action" or "category") says.Add(Value(nameId) ?? "");
+                if (name != "data") continue;
+                if (Value(schemeId) is { Length: > 0 } scheme) schemes.Add(scheme);
+                if (Value(hostId) is { Length: > 0 } host) hosts.Add(host);
+            }
+            End();
+            return links;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or OverflowException
+                                      or IndexOutOfRangeException or ArgumentException or KeyNotFoundException or NotSupportedException) { return []; }
+    }
+
     /// <summary>
     /// Whether a library name is only an installation file's name ("VLC-Android-3.7.0-x86_64"): one word
     /// that holds the app's package, its version or a processor's name. A name a person wrote is not one.

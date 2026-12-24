@@ -9,6 +9,8 @@
   `--background` (the value in the `Run` key) and `--end-background` (Setup, uninstaller). Checks: `push-closed-app` in the system apps gate (the engine's half, with a
   launcher of the test), step "notifications of closed apps" in `combined-setup-windows-test.py` (the program's half; its start of an app is checked only
   once the Setup carries an engine with `wakes_apps`, and the step's record says so).
+- **A sign-in in the Windows browser returns to the app** (BACKGROUND-HOST.md "A link that comes back"): engine event `link`, `HostTask.link`, `AppLinks.cs`.
+  Checks: run `link` in `apps-windows-tests.py`, the registry in the manager's unit tests on Windows, an address of an app that ended in the Setup's test.
 - **The dot** of a notification that waits, on the taskbar button, the icon beside the clock and in AndroDos (766f945; BACKGROUND-HOST.md "The dot").
 - **Fonts of the world's scripts** (5630942): the owner's report of "NO GLYPH" boxes in Bank Leumi's list of languages. The language was Amharic; most scripts
   had no font. 30 more fonts, 41.7 MB. What they cost at an app's start and in memory is **not measured**.

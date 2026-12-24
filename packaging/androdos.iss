@@ -153,6 +153,21 @@ begin
   Result := '';
 end;
 
+// The kinds of address that running apps take back from a browser (AndroDos.Core AppLinks); each goes with its app's end, but
+// an app may have ended with the computer.
+procedure ForgetLinks;
+var
+  Kinds: TArrayOfString;
+  I: Integer;
+begin
+  if RegGetValueNames(HKCU, 'Software\AndroDos\Links', Kinds) then
+    for I := 0 to GetArrayLength(Kinds) - 1 do
+      if (Kinds[I] <> '') and RegValueExists(HKCU, 'Software\Classes\' + Kinds[I], 'AndroDos') then
+        RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\' + Kinds[I]);
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\AndroDos\Links');
+  RegDeleteKeyIfEmpty(HKCU, 'Software\AndroDos');
+end;
+
 // The words for the file menus: the language the user chose in AndroDos (its settings file, also of an older version,
 // which has "he"), else the language of Setup.
 function InAndroDosLanguage(Name: String): String;
@@ -191,6 +206,7 @@ begin
   if CurUninstallStep <> usUninstall then Exit;
   EndBackground;
   RegDeleteValue(HKCU, RunKey, 'AndroDos');
+  ForgetLinks;
   Kinds := ['.apk', '.apks', '.apkm', '.xapk'];
   for I := 0 to GetArrayLength(Kinds) - 1 do
     if RegQueryStringValue(HKCU, 'Software\Classes\' + Kinds[I], '', Kind) and (Kind = 'AndroDos.App') then

@@ -381,6 +381,61 @@ Test("notifications of closed apps: what the engine and Windows start, a run wit
     LogPrivacy.DeleteOf(paths, app.Id);
     Assert(!Directory.EnumerateFiles(paths.Logs, "*" + app.Id + "*").Any(), "the logs of an app that was removed");
 });
+Test("a link that comes back from the browser: what an app takes, what Windows is told, what the program obeys", () =>
+{
+    const int name = 0x01010003, scheme = 0x01010027, host = 0x01010028;
+    (int, string, (int, string)[]) At(int depth, string element, params (int, string)[] attributes) => (depth, element, attributes);
+    var view = At(5, "action", (name, "android.intent.action.VIEW"));
+    var browsable = At(5, "category", (name, "android.intent.category.BROWSABLE"));
+    var file = Path.Combine(temporary, "links.apk");
+    File.WriteAllBytes(file, TestApk.Zip(TestApk.Xml(At(1, "manifest"), At(2, "application"),
+        At(3, "activity"), At(4, "intent-filter"), At(5, "action", (name, "android.intent.action.MAIN")),
+        At(4, "intent-filter"), view, browsable, At(5, "data", (scheme, "com.Example.app")),
+        At(4, "intent-filter"), view, At(5, "data", (scheme, "inside")),
+        At(3, "activity-alias"), At(4, "intent-filter"), view, browsable, At(5, "data", (scheme, "msauth"), (host, "com.example.app")), At(5, "data", (scheme, "https"), (host, "*.example.com")),
+        At(3, "service"), At(4, "intent-filter"), view, browsable, At(5, "data", (scheme, "service")))));
+    var links = ApkPresentation.Links(file);
+    Assert(links.Select(x => x.Scheme + ":" + string.Join(",", x.Hosts)).SequenceEqual(["com.example.app:", "msauth:com.example.app,*.example.com", "https:com.example.app,*.example.com"]),
+        string.Join(" ", links));
+    Assert(ApkPresentation.Links(Fixture(temporary)).Count == 0, "a file that cannot be read has no links");
+
+    Assert(AppLinks.Takes(links, "com.example.app:/signed-in?code=1") && AppLinks.Takes(links, "MSAUTH://com.example.app/hash%3D") && AppLinks.Takes(links, "msauth://x@a.example.com:1/"));
+    Assert(!AppLinks.Takes(links, "msauth://com.other/hash") && !AppLinks.Takes(links, "msauth://example.com.evil/") && !AppLinks.Takes(links, "other:/x") && !AppLinks.Takes(links, "nothing"));
+    foreach (var kind in new[] { "com.example.app", "fb123456", "msauth", "a+b", "msal0123-4567" }) Assert(AppLinks.Allowed(kind), kind);
+    foreach (var kind in new[] { "http", "https", "file", "javascript", "mailto", "ms-settings", "search-ms", "shell", "c", "", "1a", "a b", "a\\b", "A" }) Assert(!AppLinks.Allowed(kind), kind);
+
+    const string address = "com.example.app:/signed-in?code=1&state=a%22b";
+    Assert(AppLinks.Command("C:\\x\\AndroDos.exe", "C:\\a b") == "\"C:\\x\\AndroDos.exe\" --root \"C:\\a b\" --link \"%1\"");
+    Assert(AppLinks.Asked(["--root", "C:\\a b", "--link", address]) == ("C:\\a b", address));
+    foreach (var bad in new string[][] { ["--link", address], ["--root", "r", "--link", address, "--end-background"], ["--root", "r", "--link", "https://example.com/"],
+                 ["--root", "r", "--link", "file:///C:/x"], ["--root", "r", "--link", "app:/a b"], ["--root", "r", "--link", "app:" + new string('a', 8000)], ["--root", "r", "--wake", address] })
+        Assert(AppLinks.Asked(bad) is null, string.Join(" ", bad)[..Math.Min(60, string.Join(" ", bad).Length)]);
+    if (OperatingSystem.IsWindows())
+    {
+        // Told while the app runs, forgotten with its end; what another program has stays as it is.
+        using var classes = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Classes");
+        var paths = new AppPaths(Path.Combine(temporary, "links"));
+        var other = new AppPaths(Path.Combine(temporary, "links of another"));
+        File.Copy(file, paths.Apk(new string('b', 64)));
+        File.Copy(file, other.Apk(new string('b', 64)));
+        var app = new ManagedApp(new string('a', 32), Facts(), EngineKind.AndroDos, new string('b', 64), "Links", DateTimeOffset.UtcNow);
+        string? Opens(string kind) { using var key = classes.OpenSubKey(kind + @"\shell\open\command"); return key?.GetValue(null) as string; }
+        try
+        {
+            using (var theirs = classes.CreateSubKey("msauth")) theirs.SetValue("URL Protocol", "theirs");
+            AppLinks.Sync(paths, [app], "C:\\x\\AndroDos.exe");
+            Assert(Opens("com.example.app") == AppLinks.Command("C:\\x\\AndroDos.exe", paths.Root) && Opens("msauth") is null && Opens("https") is null, "told: " + Opens("com.example.app"));
+            AppLinks.Sync(other, [], "C:\\x\\AndroDos.exe");
+            Assert(Opens("com.example.app") is not null, "another data folder's");
+            AppLinks.Sync(paths, [], "C:\\x\\AndroDos.exe");
+            using var gone = classes.OpenSubKey("com.example.app");
+            using var left = classes.OpenSubKey("msauth");
+            Assert(gone is null && left?.GetValue("URL Protocol") as string == "theirs", "forgotten");
+        }
+        finally { classes.DeleteSubKeyTree("com.example.app", false); classes.DeleteSubKeyTree("msauth", false); }
+    }
+    return Task.CompletedTask;
+});
 Test("the list of changes has this version and is shown once after an update", () =>
 {
     var all = ReleaseHistory.All;
