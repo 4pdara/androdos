@@ -38,6 +38,8 @@ add_executable(androdos-notification-tests tests/notification_tests.cpp src/noti
 add_test(NAME notifications COMMAND androdos-notification-tests)
 add_executable(androdos-ad-names-tests tests/ad_names_tests.cpp)
 add_test(NAME ad-names COMMAND androdos-ad-names-tests)
+add_executable(androdos-site-lists-tests tests/site_lists_tests.cpp)
+add_test(NAME site-lists COMMAND androdos-site-lists-tests)
 add_executable(androdos-speech-tests tests/speech_tests.cpp src/speech_text.cpp)
 add_test(NAME speech COMMAND androdos-speech-tests)
 add_executable(androdos-wifi-tests tests/wifi_tests.cpp src/wifi_text.cpp)
