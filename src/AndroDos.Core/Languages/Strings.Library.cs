@@ -67,6 +67,10 @@ public static partial class Strings
         "AndroDos לא הצליח להפעיל את האפליקציה.",
         "AndroDos could not start the app.",
         "AndroDos n’a pas pu démarrer l’application.");
+    public static string FailureStillRunning => T(
+        "האפליקציה עוד פועלת מההפעלה הקודמת ולא הגיבה. אפשר להמתין דקה ולפתוח אותה שוב.",
+        "The app is still running from the last time it was opened and did not respond. Wait a minute, then open it again.",
+        "L’application est encore ouverte depuis la dernière fois et n’a pas répondu. Attendez une minute, puis ouvrez-la de nouveau.");
     public static string FailureUnknown => T(
         "הסיבה לא נרשמה ביומן.",
         "The reason was not written to the log.",

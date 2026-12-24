@@ -845,6 +845,14 @@ Test("problem report has app identity, crash exit and redacted logs but no APK",
     Assert(all.Contains("FATAL EXCEPTION") && all.Contains("<AndroDos>"));
     Assert(!all.Contains(paths.Root, StringComparison.OrdinalIgnoreCase) && !all.Contains(paths.Root.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
     Assert(!all.Contains(app.DisplayName));
+    // Opened again while it still ran and did not answer: the log of the run that was going on tells what it did.
+    File.WriteAllText(Path.Combine(paths.Logs, "20261205-111200-000-launch-" + app.Id + ".stderr.txt"), "the run that hung\n");
+    var again = Path.Combine(paths.Logs, "20261205-111230-000-launch-" + app.Id);
+    File.WriteAllText(again + ".stderr.txt", "ANDRODOS_APP_RUN=waiting for the previous run\nThe app is still running\n");
+    JsonFiles.Save(again + ".exit.json", new ProblemReport.LaunchExit(1, DateTimeOffset.UtcNow));
+    using var second = ZipFile.OpenRead(library.CreateProblemReport(app.Id, Path.Combine(temporary, "report-again.zip")));
+    using var hung = new StreamReader(second.GetEntry("logs/20261205-111200-000.stderr.txt")!.Open());
+    Assert(hung.ReadToEnd().Contains("the run that hung") && second.GetEntry("logs/20261205-111230-000.stderr.txt") is not null);
 });
 Test("launch records the engine's proof and run log, and the problem report includes them", async () =>
 {
@@ -1442,6 +1450,7 @@ Test("launch failure: every kind of failure is told apart, not only the engine's
     Is("ANDRODOS_ENGINE_CRASH pc=1 module=? library=libgame.so\nAppContainer child exit 3221225477: ", FailureKind.NativeCrash, "NATIVE-C0000005", "libgame.so");
     Is("AppContainer child exit 139: ", FailureKind.NativeCrash, "SIGNAL-11");
     Is("Cannot open the runtime", FailureKind.NotStarted, "START");
+    Is("ANDRODOS_APP_RUN=waiting for the previous run\nThe app is still running\n", FailureKind.StillRunning, "RUNNING");
     Is("ANDRODOS_FIRST_FRAME uptime_ms=1\nAppContainer child exit 9: ", FailureKind.Unknown, "EXIT-9");
     return Task.CompletedTask;
 });
