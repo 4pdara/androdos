@@ -207,7 +207,8 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
         typed = ui.capture(h, composed=True)
         (out / (name + '-google-typed.bmp')).write_bytes(typed)
         row = 4 * ((width * 3 + 3) // 4)
-        ink = lambda data: sum(max(data[at:at + 3]) < 110 for y in range(280, 306) for at in range(54 + (height - 1 - y) * row + 40 * 3, 54 + (height - 1 - y) * row + (width - 40) * 3, 3))
+        # The text's near-black in the page's field; its hint, which the name replaces, is a lighter grey.
+        ink = lambda data: sum(max(data[at:at + 3]) < 80 for y in range(280, 306) for at in range(54 + (height - 1 - y) * row + 40 * 3, 54 + (height - 1 - y) * row + (width - 40) * 3, 3))
         shown['ink_before'], shown['ink_typed'] = ink(after), ink(typed)
         titles = []
 
@@ -221,7 +222,7 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
         windows.user.EnumChildWindows(h, processes.ctypes.WINFUNCTYPE(processes.ctypes.c_bool, processes.ctypes.c_void_p, processes.ctypes.c_void_p)(each), 0)
         shown['children'] = titles
         need(shown['page_blue'] > 0.004 and shown['under_blue'] < 0.001, "Google's own page is not to be seen: %r %r" % (shown['page_blue'], shown['under_blue']))
-        need(shown['ink_typed'] > shown['ink_before'] + 60, "what was typed is not in Google's page: %r %r" % (shown['ink_before'], shown['ink_typed']))
+        need(shown['ink_before'] == 0 and shown['ink_typed'] > 30, "what was typed is not in Google's page: %r %r" % (shown['ink_before'], shown['ink_typed']))
 
     def tests_title(h):
         text = processes.ctypes.create_unicode_buffer(256)
