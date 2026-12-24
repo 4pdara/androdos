@@ -5,8 +5,6 @@ import ctypes, hashlib, threading, time
 from ctypes import wintypes as wt
 from pathlib import Path
 
-from PIL import ImageGrab
-
 user, kernel, gdi = ctypes.WinDLL('user32'), ctypes.WinDLL('kernel32'), ctypes.WinDLL('gdi32')
 ENUM = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 user.SendMessageTimeoutW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM, wt.UINT, wt.UINT, ctypes.POINTER(ctypes.c_size_t)]
@@ -19,6 +17,7 @@ user.GetWindow.argtypes = [wt.HWND, wt.UINT]
 user.FindWindowW.restype = wt.HWND
 user.DrawIconEx.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, wt.UINT, ctypes.c_void_p, wt.UINT]
 user.GetDC.restype = wt.HDC
+user.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
 user.LoadIconW.restype = ctypes.c_void_p
 user.LoadIconW.argtypes = [wt.HINSTANCE, ctypes.c_void_p]
 for f in (gdi.CreateCompatibleDC, gdi.CreateCompatibleBitmap, gdi.SelectObject):
@@ -84,6 +83,7 @@ def windows():
 
 
 def bar(path):
+    from PIL import ImageGrab
     window = user.FindWindowW('Shell_TrayWnd', None)
     if not window:
         return 'no taskbar'

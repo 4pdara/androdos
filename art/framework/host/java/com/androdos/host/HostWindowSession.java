@@ -594,7 +594,19 @@ final class HostWindowSession extends IWindowSession.Default {
             }
         }
         if (outAttachedFrame != null) {
-            outAttachedFrame.setEmpty();
+            Rect attached;
+            synchronized (layers) {
+                attached = attachedFrame(key);
+            }
+            if (attached != null) {
+                outAttachedFrame.set(attached);
+            } else {
+                // Invalid, as the window manager answers: not laid out in another
+                // window's frame. An empty one is a frame of no size, and the
+                // app's own layout of a window as wide as its parent (a Compose
+                // dialog) then gave it one pixel (Metrolist's account window).
+                outAttachedFrame.set(0, 0, -1, -1);
+            }
         }
         if (outSizeCompatScale != null && outSizeCompatScale.length > 0) {
             outSizeCompatScale[0] = 1f;
@@ -636,6 +648,16 @@ final class HostWindowSession extends IWindowSession.Default {
         }
         IBinder window = baseWindow(p.token, key);
         return window != null && layers.containsKey(window) ? window : null;
+    }
+
+    /** The frame of the window a sub-window is laid out in, as the window manager reports it; else null. Under the layers lock. */
+    private Rect attachedFrame(IBinder key) {
+        WindowManager.LayoutParams p = params.get(key);
+        if (p == null || p.type < WindowManager.LayoutParams.FIRST_SUB_WINDOW || p.type > WindowManager.LayoutParams.LAST_SUB_WINDOW
+                || p.type == WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG) {
+            return null;
+        }
+        return p.token == key ? null : frames.get(p.token);
     }
 
     /** The activity's own window (shown or not yet), other than {@code key}; null without one. Under the layers lock. */
@@ -793,6 +815,15 @@ final class HostWindowSession extends IWindowSession.Default {
         outRelayoutResult.frames.frame.set(frame);
         outRelayoutResult.frames.displayFrame.set(container);
         outRelayoutResult.frames.parentFrame.set(attached);
+        synchronized (layers) {
+            Rect laidOutIn = attachedFrame(key);
+            if (laidOutIn != null) {
+                if (outRelayoutResult.frames.attachedFrame == null) {
+                    outRelayoutResult.frames.attachedFrame = new Rect();
+                }
+                outRelayoutResult.frames.attachedFrame.set(laidOutIn);
+            }
+        }
         outRelayoutResult.frames.compatScale = 1f;
         Configuration config = HostActivityLauncher.windowConfiguration(container.width(), container.height());
         outRelayoutResult.mergedConfiguration.setConfiguration(config, new Configuration());
@@ -870,6 +901,25 @@ final class HostWindowSession extends IWindowSession.Default {
             applyIdentity(presentedLayer, p);
         }
         return result;
+    }
+
+    /**
+     * A shown window that keeps its place or its size: ViewRootImpl works the
+     * frame out itself and only tells the window manager. The window is laid
+     * out here as well, or a list that grows would stay in its old frame.
+     */
+    @Override
+    public void relayoutAsync(IWindow window, WindowManager.LayoutParams attrs, int requestedWidth, int requestedHeight,
+            int viewVisibility, int flags, int seq, int lastSyncSeqId) {
+        synchronized (layers) {
+            IBinder key = window.asBinder();
+            if (!layers.containsKey(key) || early.contains(key)) {
+                return;
+            }
+        }
+        WindowRelayoutResult result = new WindowRelayoutResult();
+        relayout(window, attrs, requestedWidth, requestedHeight, viewVisibility, flags, seq, lastSyncSeqId, result);
+        result.surfaceControl.release();
     }
 
     /** The app drew a frame into its layer; the first one completes the window's first draw. */
