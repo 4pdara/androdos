@@ -535,7 +535,7 @@ public class AppsActivity extends Activity {
         check("file_names", new Check() {
             /** Names Android allows and Windows does not: a file each, not a pattern, a stream or another file. */
             @Override public String run() throws Exception {
-                String[] names = {"me@x||.entitystore", "what?.txt", "a*b", "\"<q>\"", "10:30", "end.", "end ", "end", "aXb"};
+                String[] names = {"me@x||.entitystore", "what?.txt", "a*b", "\"<q>\"", "10:30", "end.", "end ", "end", "aXb", "\n\u0007Default\u0010\u0001\u001f"};
                 File folder = new File(getFilesDir(), "names?|. ");
                 if (!folder.isDirectory() && !folder.mkdir()) {
                     return "no folder";

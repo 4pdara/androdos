@@ -84,8 +84,8 @@ int main() {
     require(at(L"/apex/com.android.art/bin",top+L"\\apex\\com.android.art\\bin",false));
     for(auto name:{L"C:/Windows",L"C:\\Users",L"/C:/x",L"//server/share",L"\\\\?\\C:\\Windows",L"\\\\.\\PhysicalDrive0",L"c:x",L"/data/d:/x",L"/data/nul:x",L"/data/COM1:",L"/data/x\uF03Astream",L"/data/x:stream",
             L"/System/etc",L"/Data/user",L"/storage/Emulated/0",L"/NUL",L"/data/con.txt",L"COM1",L"/x/LPT9.log",L"/AUX",L"/prn ",
-            L"CONIN$",L"/conout$",L"/LPT\u00b9",L"/data/x\uF07Cy",L"/data/x\uF02E",
-            L"/system./fonts",L"/data /user",L"/data/nul.",L"/data/nul ",L"/data/con .txt",L"/data/aux:x",L"/data/a\nb",L"/data/com1.|"})
+            L"CONIN$",L"/conout$",L"/LPT\u00b9",L"/data/x\uF07Cy",L"/data/x\uF02E",L"/data/x\uF00A",
+            L"/system./fonts",L"/data /user",L"/data/nul.",L"/data/nul ",L"/data/con .txt",L"/data/aux:x",L"/data/com1.|"})
         require(guest(name).kind==Mapping::rejected);
     require(guest(L"").kind==Mapping::unmapped);
     // ':' inside a component is a regular name of the same directory, stored as U+F03A: never
@@ -99,7 +99,8 @@ int main() {
     require(adr_system_path::to_guest_named(std::wstring(data)+L"\\files\\ab\uF03Ab",data,L"/data")==L"/data/files/ab:b");
     // The others Windows has a use for: regular names too, each stored as its stand-in, and read back.
     const std::vector<std::pair<const wchar_t*,const wchar_t*>> stored={{L"me@x||.entitystore",L"me@x\uF07C\uF07C.entitystore"},{L"a*",L"a\uF02A"},{L"a?b",L"a\uF03Fb"},
-        {L"\"<q>\"",L"\uF022\uF03Cq\uF03E\uF022"},{L"end.",L"end\uF02E"},{L"end..",L"end.\uF02E"},{L"end ",L"end\uF020"},{L"...",L"..\uF02E"},{L".. ",L"..\uF020"},{L"a. b.c",L"a. b.c"},{L"nul|",L"nul\uF07C"}};
+        {L"\"<q>\"",L"\uF022\uF03Cq\uF03E\uF022"},{L"end.",L"end\uF02E"},{L"end..",L"end.\uF02E"},{L"end ",L"end\uF020"},{L"...",L"..\uF02E"},{L".. ",L"..\uF020"},{L"a. b.c",L"a. b.c"},{L"nul|",L"nul\uF07C"},
+        {L"\n\x07" L"Default\x10\x01\x1F",L"\uF00A\uF007Default\uF010\uF001\uF01F"}};
     for(const auto& [name,host]:stored) {
         require(at((std::wstring(L"/data/d/")+name).c_str(),std::wstring(data)+L"\\d\\"+host,true));
         require(at((std::wstring(L"/data/")+name+L"/f").c_str(),std::wstring(data)+L"\\"+host+L"\\f",true));
