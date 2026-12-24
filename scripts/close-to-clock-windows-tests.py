@@ -88,6 +88,35 @@ def icon(window):
     return [r.left, r.top, r.right, r.bottom] if shell.Shell_NotifyIconGetRect(ctypes.byref(which), ctypes.byref(r)) == 0 else None
 
 
+class IconData(ctypes.Structure):
+    _fields_ = [('size', wt.DWORD), ('window', wt.HWND), ('id', wt.UINT), ('flags', wt.UINT), ('message', wt.UINT), ('icon', wt.HANDLE),
+                ('tip', wt.WCHAR * 128), ('state', wt.DWORD), ('mask', wt.DWORD), ('info', wt.WCHAR * 256), ('version', wt.UINT),
+                ('title', wt.WCHAR * 64), ('info_flags', wt.DWORD), ('item', ctypes.c_byte * 16), ('balloon', wt.HANDLE)]
+
+
+def known(window):
+    """Whether Windows holds the icon at all: a change of nothing succeeds only on an icon that is there. An icon that Windows
+    keeps behind the arrow may have no place of its own (icon() is None) and is still there for its user."""
+    data = IconData(size=ctypes.sizeof(IconData), window=window, id=1)
+    return bool(shell.Shell_NotifyIconW(1, ctypes.byref(data)))
+
+
+def behind_the_arrow(path):
+    """A picture with the icons behind the arrow open, as a user opens them by the keyboard: Win+B, Enter."""
+    from PIL import ImageGrab
+    for keys in ((0x5B, 0x42), (0x0D,)):
+        for key in keys:
+            user.keybd_event(key, 0, 0, 0)
+        for key in reversed(keys):
+            user.keybd_event(key, 0, 2, 0)
+        time.sleep(1)
+    ImageGrab.grab(all_screens=True).save(path)
+    for _ in range(2):
+        user.keybd_event(0x1B, 0, 0, 0)
+        user.keybd_event(0x1B, 0, 2, 0)
+        time.sleep(0.3)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--desktop', required=True)
@@ -123,8 +152,10 @@ def main():
     def hide(process, window):
         user.PostMessageW(window, 0x112, 0xF060, 0)  # WM_SYSCOMMAND, SC_CLOSE: X
         require(wait(lambda: not user.IsWindowVisible(window)), 'X did not hide the window')
-        place = wait(lambda: icon(window), 10)
-        require(process.poll() is None and place, 'hidden: exit %r, icon %r' % (process.poll(), place))
+        there, place = wait(lambda: known(window), 10), wait(lambda: icon(window), 5)
+        if not place:
+            behind_the_arrow(out / ('behind-the-arrow-%d.png' % len(result['steps'])))
+        require(process.poll() is None and there, 'hidden: exit %r, icon known %r, at %r' % (process.poll(), there, place))
         return place
 
     def step(name, **values):
@@ -132,7 +163,7 @@ def main():
 
     try:
         manager, window = start()
-        require(icon(window) is None, 'an icon before anything was hidden')
+        require(not known(window), 'an icon before anything was hidden')
         user.PostMessageW(window, 0x112, 0xF060, 0)
         require(wait(lambda: manager.poll() is not None), 'X did not close AndroDos while the setting is off')
         step('off: X closes', exit=manager.returncode)
@@ -146,7 +177,7 @@ def main():
         step('on: X hides', icon=place)
 
         user.PostMessageW(window, CALLBACK, 0, 0x400 | 1 << 16)
-        require(wait(lambda: user.IsWindowVisible(window)) and wait(lambda: icon(window) is None), 'a click on the icon did not open the window, or the icon stayed')
+        require(wait(lambda: user.IsWindowVisible(window)) and wait(lambda: not known(window)), 'a click on the icon did not open the window, or the icon stayed')
         step('the click opens')
 
         hide(manager, window)
@@ -154,7 +185,7 @@ def main():
         require(second.returncode == 0 and wait(lambda: user.IsWindowVisible(window)) and manager.poll() is None, 'a second start did not open the window')
         step('a second start opens')
 
-        x = hide(manager, window)
+        x = hide(manager, window) or [user.GetSystemMetrics(0) - 200, user.GetSystemMetrics(1) - 40]
         user.PostMessageW(window, CALLBACK, (x[0] + 4) | (x[1] + 4) << 16, 0x7B | 1 << 16)
         menu = wait(lambda: user.FindWindowW('#32768', None), 10)
         require(menu and user.IsWindowVisible(wt.HWND(menu)), 'the icon has no menu')
@@ -166,7 +197,7 @@ def main():
             user.keybd_event(key, 0, 2, 0)
             time.sleep(0.2)
         require(wait(lambda: manager.poll() is not None), 'the menu did not close AndroDos')
-        require(icon(window) is None, 'the icon stayed after AndroDos closed')
+        require(not known(window), 'the icon stayed after AndroDos closed')
         step('the menu closes', exit=manager.returncode)
 
         manager, window = start()
