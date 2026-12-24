@@ -25,5 +25,5 @@ except OSError:
 with open(home / 'installs-seen.txt', 'a', encoding='utf-8') as out:
     out.write(json.dumps({'number': number, 'option': option, 'files': files, 'changed': changed}) + '\n')
 passing = folder / 'result.new'
-passing.write_text(ANSWERS.get(number, 'cancelled') + '\n', encoding='utf-8')
+passing.write_bytes((ANSWERS.get(number, 'cancelled') + '\n').encode())  # byte for byte as AppInstalls.cs writes it: no CR
 passing.rename(folder / 'result.txt')
