@@ -1,0 +1,37 @@
+name: Setup icon probe
+# For one question (scripts/setup-icon-windows-probe.py): which icon the taskbar shows while Setup updates AndroDos.
+on:
+  push:
+    branches: [claude/kind-galileo-0s7kix]
+    paths: ['.github/workflows/setup-icon-probe.yml', 'scripts/setup-icon-windows-probe.py']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: The published Setups
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory setups | Out-Null
+          foreach ($n in 12, 14, 15) {
+            Invoke-WebRequest "https://github.com/4pdara/androdos/releases/download/v0.2.0-beta.$n/AndroDos-Setup-0.2.0-beta.$n-x64.exe" -OutFile "setups/AndroDos-Setup-0.2.0-beta.$n-x64.exe"
+          }
+          python -m pip install --quiet pillow
+      - name: Update from one to the next and look
+        shell: pwsh
+        run: |
+          $s = (Resolve-Path setups).Path
+          python scripts/setup-icon-windows-probe.py --first "$s/AndroDos-Setup-0.2.0-beta.12-x64.exe" --then "$s/AndroDos-Setup-0.2.0-beta.14-x64.exe" "$s/AndroDos-Setup-0.2.0-beta.15-x64.exe" --output probe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: setup-icon-${{ matrix.os }}
+          path: probe
