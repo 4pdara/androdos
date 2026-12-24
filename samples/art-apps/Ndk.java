@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch"};
+        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals"};
 
     private Ndk() {
     }
@@ -31,6 +31,7 @@ final class Ndk {
     private static native String stopThreads();
 
     private static native String ownPages();
+    private static native String seals();
 
     private static native String reservedAddress();
 
@@ -94,6 +95,8 @@ final class Ndk {
                 File watched = new File(cache, "watched");
                 watched.mkdirs();
                 return watch(watched.getPath());
+            case "seals":
+                return seals();
             case "own_pages":
                 return ownPages();
             case "reserved_address":

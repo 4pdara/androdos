@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "../../native/own_pages.h"
+#include "../../native/seals.h"
 #include "../../native/reserved_address.h"
 #include "../../native/stop_threads.h"
 
@@ -582,7 +583,7 @@ ARM(void, check)(JNIEnv* env, jclass, jobject activity, jstring report, jstring 
         {"jni_calls", [&] { return jni_calls(env, activity); }}, {"jni_threads", [&] { return jni_threads(env, activity); }},
         {"cpp", cpp}, {"threads", threads}, {"atomics", atomics}, {"neon", neon}, {"files", [&] { return files(cache); }}, {"sockets", sockets},
         {"signals", signals},
-        {"stop_threads", [] { return right(stop_threads()); }}, {"own_pages", [] { return right(own_pages()); }}, {"reserved_address", [] { return right(reserved_address()); }}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
+        {"stop_threads", [] { return right(stop_threads()); }}, {"own_pages", [] { return right(own_pages()); }}, {"seals", [] { return right(seals()); }}, {"reserved_address", [] { return right(reserved_address()); }}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
     for (const auto& [name, run] : checks) say(name, "%s", run().c_str());
 }
 ARM(jstring, createPicture)(JNIEnv* env, jclass) {

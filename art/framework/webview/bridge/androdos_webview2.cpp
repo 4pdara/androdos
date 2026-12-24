@@ -110,6 +110,11 @@ void log_line(const std::string& line) {
     DWORD written = 0;
     WriteFile(GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
 }
+// How a page's loading goes, without its address (a problem report holds the log). The first lines only.
+void log_loading(int32_t view, const std::string& what) {
+    static int lines = 0;
+    if (lines < 80 && ++lines) log_line("page view=" + std::to_string(view) + " " + what);
+}
 std::string hex(HRESULT hr) {
     char buffer[16];
     std::snprintf(buffer, sizeof(buffer), "0x%08lx", static_cast<unsigned long>(hr));
@@ -786,6 +791,8 @@ void hook(View& view) {
             args->get_NavigationId(&navigation);
             const bool own = !redirected && v->take_own_navigation(uri, user != FALSE);
             v->started[navigation] = v->own_loads;
+            log_loading(id, "starting id=" + std::to_string(navigation) + " own=" + std::to_string(own) + " asked=" + std::to_string(v->ask_navigation && !own) +
+                " redirected=" + std::to_string(redirected != FALSE));
             if (v->ask_navigation && !own) {
                 // The app decides (shouldOverrideUrlLoading on its thread):
                 // this navigation stops here and the provider starts it again
@@ -838,6 +845,8 @@ void hook(View& view) {
             LPWSTR raw = nullptr;
             sender->get_Source(&raw);
             const std::wstring uri = take(raw);
+            log_loading(id, "finished id=" + std::to_string(navigation) + " ok=" + std::to_string(success != FALSE) + " error=" + std::to_string(static_cast<int>(status)) +
+                " http=" + std::to_string(http));
             emit(id, ADW_EVENT_LOADING, 0, nullptr, nullptr, nullptr, {100});
             emit(id, ADW_EVENT_PAGE_FINISHED, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {success ? 1 : 0, static_cast<int32_t>(status), http});
             return S_OK;
@@ -1191,7 +1200,7 @@ void cookie(const AdwMessage& m) {
         cookie_result(id, SUCCEEDED(hr), SUCCEEDED(hr) ? std::wstring() : L"error " + std::to_wstring(static_cast<long>(hr)));
         return;
     }
-    if (op == 3) { const HRESULT hr = manager->DeleteAllCookies(); cookie_result(id, SUCCEEDED(hr), L""); return; }
+    if (op == 3) { const HRESULT hr = manager->DeleteAllCookies(); log_loading(0, "cookies removed hr=" + hex(hr)); cookie_result(id, SUCCEEDED(hr), L""); return; }
     // get (2), remove session (4), has (5), remove expired (6): through the list.
     auto* handler = callback<ICoreWebView2GetCookiesCompletedHandler>(IID_ICoreWebView2GetCookiesCompletedHandler,
         [id, op](HRESULT error, ICoreWebView2CookieList* list) -> HRESULT {
@@ -1456,6 +1465,7 @@ void run(const AdwMessage& m) {
     switch (m.kind) {
     case ADW_OP_NAVIGATE: {
         view->expect_navigation(m.s1 ? m.s1 : L"about:blank");
+        log_loading(m.view, "asked for");
         const std::wstring method = m.s3 ? m.s3 : L"GET";
         if ((m.s2 && *m.s2) || m.byte_count || method != L"GET") {
             Com<ICoreWebView2_2> webview2;

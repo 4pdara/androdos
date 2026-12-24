@@ -210,9 +210,11 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_memory(JNIEnv* env,j
     if(ASharedMemory_create("none",0)!=-EINVAL)FAIL("size 0");
     int fd=ASharedMemory_create("ndk",100000);if(fd<0)FAIL("create %d",errno);
     if(ASharedMemory_getSize(fd)!=100000)FAIL("size %zu",ASharedMemory_getSize(fd));
+    if(fcntl(fd,1034)!=6)FAIL("seals %d",fcntl(fd,1034));  // F_GET_SEALS: the size is sealed
     char* writer=mmap(NULL,100000,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(writer==MAP_FAILED)FAIL("map %d",errno);
     memset(writer,0x5a,100000);
     if(ASharedMemory_setProt(fd,PROT_READ))FAIL("setProt %d",errno);
+    if(fcntl(fd,1034)!=22)FAIL("seals after setProt %d",fcntl(fd,1034));  // and F_SEAL_FUTURE_WRITE
     errno=0;if(mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0)!=MAP_FAILED || errno!=EPERM)FAIL("writable after setProt: %d",errno);
     errno=0;if(ASharedMemory_setProt(fd,PROT_READ|PROT_WRITE)!=-1 || errno!=EINVAL)FAIL("writing given back: %d",errno);
     const char* reader=mmap(NULL,100000,PROT_READ,MAP_SHARED,fd,0);
@@ -285,6 +287,12 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_ownPages(JNIEnv* env
 #include "../../native/reserved_address.h"
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_reservedAddress(JNIEnv* env,jclass c) {
     (void)c;const char* wrong=reserved_address();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
+// seals: a memory file that is sealed, as Chromium's shared memory is.
+#include "../../native/seals.h"
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_seals(JNIEnv* env,jclass c) {
+    (void)c;const char* wrong=seals();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
 }
 
 // java_file: the number of a file that Java opened is the same file here. The first four bytes after 100 are for Java.

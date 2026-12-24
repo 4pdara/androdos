@@ -457,9 +457,20 @@ struct File {
     // Record locks: the file's identity, and this open file description's OFD locks.
     std::string lock_id;std::unique_ptr<LockOwner> ofd;
     std::atomic<int> memory{-1};  // a memory file (memfd_create, ASharedMemory): the protections a mapping may have
+    std::atomic<int> seals{0};    // and what may no longer be done to it (F_ADD_SEALS)
     ~File();
 };
 struct Slot {std::shared_ptr<File> file;bool cloexec=false;int standard=-1;};
+// F_SEAL_*. ASharedMemory's files are memory files whose size is sealed, as Android's are.
+constexpr int kSealSeal=1,kSealShrink=2,kSealGrow=4,kSealWrite=8,kSealFutureWrite=16,kSealExec=32;
+int seals_of(const File& f){return f.seals|((f.memory&kPROT_WRITE) || (f.seals&kSealWrite)?0:kSealFutureWrite);}
+// Whether the seals of a memory file let its size become `size`.
+bool may_resize(const File& f,uint64_t size) {
+    if(f.memory<0 || !(f.seals&(kSealGrow|kSealShrink)))return true;
+    LARGE_INTEGER now{};if(!GetFileSizeEx(f.handle,&now))return true;
+    const uint64_t old=static_cast<uint64_t>(now.QuadPart);
+    return !((size>old && (f.seals&kSealGrow)) || (size<old && (f.seals&kSealShrink)));
+}
 // Process-wide state that other threads (Java daemon threads still in native code) may use while
 // the process exits: never destroyed, so no static destructor runs under them (an open socket or
 // channel in the table would otherwise be closed against already-destroyed state).
@@ -488,7 +499,7 @@ Slot java_slot(int64_t fd) {
         if(!handle)return {};
         auto file=std::make_shared<File>();file->handle=handle;
         file->status=((may&3)==3?kO_RDWR:(may&2)?kO_WRONLY:0)|((may&4)?kO_APPEND:0);
-        if(may&8)file->memory=(may&2)?7:5;
+        if(may&8){file->memory=(may&2)?7:5;file->seals=kSealShrink|kSealGrow;}
         it=g_java_files.emplace(fd,std::move(file)).first;
     }
     Slot s;s.file=it->second;s.cloexec=true;return s;
@@ -2805,6 +2816,12 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
         LARGE_INTEGER zero{};SetFilePointerEx(f.handle,zero,&saved,FILE_CURRENT);
         LARGE_INTEGER to;to.QuadPart=*offset;if(!SetFilePointerEx(f.handle,to,nullptr,FILE_BEGIN))return -kEINVAL;
     } else if(write && (f.status&kO_APPEND) && !f.pipe){LARGE_INTEGER zero{};SetFilePointerEx(f.handle,zero,nullptr,FILE_END);}
+    if(write && f.memory>=0) {
+        LARGE_INTEGER zero{},at{};
+        const bool sealed=(seals_of(f)&(kSealWrite|kSealFutureWrite)) || !SetFilePointerEx(f.handle,zero,&at,FILE_CURRENT) ||
+            ((f.seals&kSealGrow) && !may_resize(f,static_cast<uint64_t>(at.QuadPart)+count));
+        if(sealed){if(offset)SetFilePointerEx(f.handle,saved,nullptr,FILE_BEGIN);return -kEPERM;}
+    }
     DWORD done=0;
     const BOOL ok=write?WriteFile(f.handle,buffer,static_cast<DWORD>(count),&done,nullptr):ReadFile(f.handle,buffer,static_cast<DWORD>(count),&done,nullptr);
     const DWORD error=ok?0:GetLastError();
@@ -3090,7 +3107,7 @@ int64_t do_getdents(int64_t fd,uint8_t* buffer,size_t size) {
 }
 // A memory file: a temporary file that goes with its last handle, as Java's SharedMemory
 // (owned_files.cpp), or the file of `handle`, which it takes.
-int64_t memory_file(HANDLE handle,uint64_t size,int allowed,bool cloexec) {
+int64_t memory_file(HANDLE handle,uint64_t size,int allowed,bool cloexec,int seals=kSealShrink|kSealGrow) {
     if(handle==INVALID_HANDLE_VALUE) {
         wchar_t directory[MAX_PATH+1]{},path[MAX_PATH+1]{};const DWORD length=GetTempPathW(MAX_PATH+1,directory);
         if(!length || length>MAX_PATH || !GetTempFileNameW(directory,L"mfd",0,path))return -linux_error(GetLastError());
@@ -3100,7 +3117,7 @@ int64_t memory_file(HANDLE handle,uint64_t size,int allowed,bool cloexec) {
         FILE_END_OF_FILE_INFO end{};end.EndOfFile.QuadPart=static_cast<int64_t>(size);
         if(size && !SetFileInformationByHandle(handle,FileEndOfFileInfo,&end,sizeof end)){const DWORD error=GetLastError();CloseHandle(handle);return -linux_error(error);}
     }
-    auto f=std::make_shared<File>();f->handle=handle;f->status=kO_RDWR;f->guest="/memfd:";f->memory=allowed;
+    auto f=std::make_shared<File>();f->handle=handle;f->status=kO_RDWR;f->guest="/memfd:";f->memory=allowed;f->seals=seals;
     return install(std::move(f),cloexec);
 }
 // MAP_FIXED over pages of one mapping or of one loaded library: they become fresh zero pages, or a
@@ -3365,6 +3382,13 @@ int64_t do_fcntl(int64_t fd,int64_t cmd,int64_t arg) {
         if(s.file->channel->bytes[0]>size)return -kEBUSY;
         s.file->channel->capacity=size;return static_cast<int64_t>(size);
     }
+    case 1034:return s.file && s.file->memory>=0?seals_of(*s.file):-kEINVAL;  // F_GET_SEALS
+    case 1033:  // F_ADD_SEALS. (F_SEAL_WRITE does not look for writable mappings that are still there: EBUSY on Linux.)
+        if(!s.file || s.file->memory<0 || (arg&~int64_t{0x3f}))return -kEINVAL;
+        if((s.file->status&kO_ACCMODE)==0 || (s.file->seals&kSealSeal))return -kEPERM;
+        s.file->seals|=static_cast<int>(arg);
+        if(arg&(kSealWrite|kSealFutureWrite))s.file->memory&=~kPROT_WRITE;
+        return 0;
     default:{char what[32];std::snprintf(what,sizeof what,"cmd=%lld",cmd);return unimplemented(72,what);}
     }
 }
@@ -3551,15 +3575,16 @@ int64_t dispatch(SyscallFrame* f) {
         Slot s=slot_of(a1);if(!s.file || s.file->directory)return -kEBADF;
         if(a2<0)return -kEINVAL;
         std::lock_guard<std::mutex> guard(s.file->position);
+        if(!may_resize(*s.file,static_cast<uint64_t>(a2)))return -kEPERM;
         FILE_END_OF_FILE_INFO eof;eof.EndOfFile.QuadPart=a2;
         return SetFileInformationByHandle(s.file->handle,FileEndOfFileInfo,&eof,sizeof eof)?0:-linux_error(GetLastError());
     }
     case 319: {  // memfd_create(name, flags)
-        // MFD_CLOEXEC, MFD_NOEXEC_SEAL and MFD_EXEC; no seals (MFD_ALLOW_SEALING) and no huge
+        // MFD_CLOEXEC, MFD_ALLOW_SEALING, MFD_NOEXEC_SEAL (which allows sealing too) and MFD_EXEC; no huge
         // pages: EINVAL, as by a kernel without them.
         const auto* name=ptr<const char>(a1);if(!name)return -kEFAULT;
-        if(strnlen(name,250)>249 || (a2&~0x19LL))return -kEINVAL;
-        return memory_file(INVALID_HANDLE_VALUE,0,7,(a2&1)!=0);
+        if(strnlen(name,250)>249 || (a2&~0x1bLL) || (a2&0x18)==0x18)return -kEINVAL;
+        return memory_file(INVALID_HANDLE_VALUE,0,7,(a2&1)!=0,(a2&8)?kSealExec:(a2&2)?0:kSealSeal);
     }
     case 285: {  // fallocate(fd, mode, offset, len)
         // Mode 0 reserves the range and extends the size to its end;
@@ -3578,6 +3603,7 @@ int64_t dispatch(SyscallFrame* f) {
         if(!GetFileInformationByHandleEx(s.file->handle,FileStandardInfo,&now,sizeof now))return -linux_error(GetLastError());
         if(a2==0) {
             if(end<=now.EndOfFile.QuadPart)return 0;
+            if(!may_resize(*s.file,static_cast<uint64_t>(end)))return -kEPERM;
             FILE_END_OF_FILE_INFO eof;eof.EndOfFile.QuadPart=end;
             return SetFileInformationByHandle(s.file->handle,FileEndOfFileInfo,&eof,sizeof eof)?0:-linux_error(GetLastError());
         }
