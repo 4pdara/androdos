@@ -1,8 +1,8 @@
 # Blocking in AndroDos: research and plan
 
-24 December 2026, branch `claude/blocking-research`. **The owner approved it the same day**: all five recommendations below, and nine kinds in all, ads among
-them (last section). Two changes to what follows: **VPN apps and other ways around the block are not blocked**, so what sections E2 and F say of refusing them, and of the
-names of public resolvers, is not built; and the first kind is called "adults" ("מבוגרים", "adultes") everywhere, with no explicit word for its content in the program, its
+24 December 2026, branch `claude/blocking-research`. **The owner approved it the same day**: all five recommendations below, and nine kinds of sites, each with
+its own switch (last section); ads are a matter of their own. The owner first left VPN and other ways around open, and later that day added them: **VPN, proxy sites and secure DNS are a kind
+like the others**, so what sections E2 and F say of them is built, behind that kind's switch. One change to what follows: the first kind is called "adults" ("מבוגרים", "adultes") everywhere, with no explicit word for its content in the program, its
 messages or its documents. In Hebrew, one page: [BLOCKING-PLAN.he.md](BLOCKING-PLAN.he.md). State: stage 1 is written ([ADS.md](ADS.md)).
 
 **M** = measured for this plan. **R** = read in the named source. **C** = read in our own code. **G** = a guess, or known from
@@ -213,7 +213,7 @@ Beside it, a short list by the user of sites always allowed and always refused.
   [documented by Google](https://knowledge.workspace.google.com/admin/youtube/control-youtube-content-available-to-users) (R). For Google Search in pages only the name way is
   [documented](https://support.google.com/websearch/answer/186669?hl=en), which WebView2 does not offer: `safe=active` in the address is to be tried. YouTube restricted is a switch of its own: it also hides comments and harmless videos (G).
 - **Browsers with their own DNS over HTTPS:** answer Firefox's [`use-application-dns.net`](https://support.mozilla.org/en-US/kb/canary-domain-use-application-dnsnet) with "no such name", as CleanBrowsing does (M); it works only where the user did not turn it on himself.
-  Refuse the names of the known public resolvers. Chrome does not run in AndroDos yet, and Firefox was not tried, so this matters later. Stage 3's "no browsers" is the firm answer.
+  With the kind "ways around" on, refuse the names of the known public resolvers (AndroDos's own questions to Cloudflare do not go through this check). Chrome does not run in AndroDos yet, and Firefox was not tried, so this matters later. Stage 3's "no browsers" is the firm answer.
 - **When the service does not answer:** refuse, with a message that says so and offers to try again. The other way round, cutting one address off would switch the filter off.
 - **Privacy:** Cloudflare says it deletes its resolver's logs within 25 hours and does not keep the user's address, apart from samples of up to 0.05% of traffic ([policy](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/)) (R).
   That page speaks of the resolver; it does not repeat it for "Families".
@@ -230,7 +230,7 @@ Not a guarantee, and nothing for other programs on the PC. AndroDos should say s
      NewPipe and URLCheck. `ApkPresentation.Links` already reads this.
    - **VPN** = a service with `BIND_VPN_SERVICE`: 56 of 73; the other 17 are add-ons, Tor and proxies without it. No false one apart from DuckDuckGo, a browser that has one. VPN apps cannot work in AndroDos anyway (`HostVpnManager` refuses each).
    - **Adult app:** cannot be told from the file. F-Droid's index has no app marked as adult now (0 of 5,169). Only names the user adds. The site filter covers what such apps load.
-2. **What it does:** three switches (browsers, VPN apps, apps I choose), off. Refuse at installation from every source and at opening (also from a link, a notification and another app), with one sentence why. Installed apps are not deleted. A wrongly
+2. **What it does:** two switches (browsers, apps I choose), off; VPN apps go with the switch of the kind "ways around", off too. Refuse at installation from every source and at opening (also from a link, a notification and another app), with one sentence why. Installed apps are not deleted. A wrongly
    recognised app can be allowed. Better still for a child: "only apps that I allowed", the same check the other way round.
 3. **The lock. Recommendation: Windows' administrator approval, no password of ours.** AndroDos is installed for one user, in `%LOCALAPPDATA%`, and its settings are the user's own file (C, INSTALLER.md, `SettingsFile`).
    Whoever uses that account can change the file, install again or run an older version, whatever password we ask. A policy under `HKLM\SOFTWARE\Policies\AndroDos`, written after Windows' own approval window, cannot be changed by a standard account.
@@ -324,7 +324,7 @@ sites each list refuses, and what its licence allows in a product (UT1 Capitole 
 | Violence, gore | UT1 360; known gore sites are in the adult lists | weak | on, without a promise |
 | Drugs | BlockList Project 26,042; UT1 614 | medium | on |
 | Fraud, malware, phishing | HaGeZi TIF 871,556 and fake 9,680 | very good | on |
-| Ways around (VPN, proxy, DNS over HTTPS) | HaGeZi 15,447; UT1 132,322 | good | **not blocked** (the owner) |
+| Ways around (VPN, proxy, DNS over HTTPS) | HaGeZi 15,447; UT1 132,322 | good | on (the owner, added later that day) |
 | Sects | UT1 144 | weak | on (the owner) |
 | Piracy, torrents | HaGeZi 64,453 | medium | left open (the owner) |
 | Social networks, chat | HaGeZi 8,325; UT1 715 and 268 | good | left open (the owner) |
