@@ -174,8 +174,8 @@ public static class VerificationFacts
     public static void CheckUpdate(ApkIdentity previous, ApkIdentity next)
     {
         if (previous.Package != next.Package || previous.Signers != next.Signers)
-            throw new InvalidDataException("The update is signed by a different key. Key rotation is not supported yet.");
+            throw InstallRefusals.Create(InstallRefusal.SignerChanged, "The update is signed by a different key. Key rotation is not supported yet.");
         if (next.VersionCode < previous.VersionCode)
-            throw new InvalidDataException("Downgrading an installed application is blocked.");
+            throw InstallRefusals.Create(InstallRefusal.OlderVersion, "Downgrading an installed application is blocked.");
     }
 }

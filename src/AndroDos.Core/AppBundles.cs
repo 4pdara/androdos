@@ -9,7 +9,13 @@ namespace AndroDos.Core;
 public enum InstallRefusal
 {
     NotZip, Encrypted, Unsafe, NoApk, NoBase, TwoBases, DuplicateSplit, OtherPackage, OtherSigner, OtherVersion,
-    NoX86Code, ExpansionFiles, TooManyParts, Unverified, TooLarge
+    NoX86Code, ExpansionFiles, TooManyParts, Unverified, TooLarge,
+    /// <summary>The APK is a split of an app, not the app.</summary>
+    PartOnly,
+    /// <summary>The app's base APK says that it does not work without splits that are not there.</summary>
+    PartsMissing,
+    /// <summary>Another key than the installed app's; or an older version than it.</summary>
+    SignerChanged, OlderVersion
 }
 
 /// <summary>The app is in the library in this very version. SameFile: from this very file; otherwise another build with
@@ -29,6 +35,17 @@ public static class InstallRefusals
         var error = new InvalidDataException(message, inner);
         error.Data[Key] = reason;
         return error;
+    }
+    /// <summary>Refuses what is only a part of an app, as Android does (INSTALL_FAILED_MISSING_SPLIT): a split by itself, or a
+    /// base without the splits it asks for. A site that offers an app of many files lets one of them be downloaded alone.</summary>
+    /// <param name="parts">The manifests of the APKs that are to be installed together.</param>
+    public static void RequireWhole(IReadOnlyList<BinaryXml.ManifestFacts> parts)
+    {
+        if (parts.All(x => x.Split != "")) throw Create(InstallRefusal.PartOnly, "The file is the split " + parts[0].Split + " of " + parts[0].Package + ", not the app.");
+        static IEnumerable<string> Types(string list) => list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var missing = parts.SelectMany(x => Types(x.RequiredSplitTypes)).Except(parts.SelectMany(x => Types(x.SplitTypes))).Distinct().Order(StringComparer.Ordinal).ToList();
+        if (missing.Count > 0) throw Create(InstallRefusal.PartsMissing, "The app needs parts that are not in the file: " + string.Join(", ", missing) + ".");
+        if (parts.Count == 1 && parts[0].SplitRequired) throw Create(InstallRefusal.PartsMissing, "The app needs split APKs, and the file has none.");
     }
     public static InvalidDataException NoRunnableCode(IEnumerable<string> abis, bool arm64) => Create(InstallRefusal.NoX86Code,
         "The app's native code is only for " + string.Join(", ", abis.Distinct().Order(StringComparer.Ordinal)) + (arm64
@@ -327,6 +344,7 @@ public static class AppBundles
                         ", the base APK " + basePart.Identity.VersionCode + ".");
                 chosenParts.Add(part);
             }
+            InstallRefusals.RequireWhole([bases[0].Facts, .. splits.Where(x => chosen.Any(c => c.Split == x.Facts.Split)).Select(x => x.Facts)]);
             // Native code in the chosen set (base and splits) must include code this engine runs.
             InstallRefusals.RequireRunnableCode(string.Join(',', new[] { basePart }.Concat(chosenParts).Select(x => x.Identity.Abis)), options.Arm64);
             var keep = chosenParts.Select(x => x.File).Append(basePart.File).ToHashSet(StringComparer.Ordinal);

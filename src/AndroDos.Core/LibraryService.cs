@@ -115,6 +115,7 @@ public sealed class LibraryService(AppPaths paths,
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
                 Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(identity), ""));
+                InstallRefusals.RequireWhole([ApkFiles.ReadManifest(snapshot)]);
                 InstallRefusals.RequireRunnableCode(identity.Abis, arm64);
             }
             var catalog = Apps.ToList();

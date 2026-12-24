@@ -54,7 +54,7 @@ public partial class InstallApkView : UserControl
     {
         engineConfigured = configured;
         EngineMissingBanner.Visibility = configured ? Visibility.Collapsed : Visibility.Visible;
-        ConfirmInstallButton.IsEnabled = configured && verifiedIdentity is not null;
+        ConfirmInstallButton.IsEnabled = configured && verifiedIdentity is not null && origin != SignerOrigin.OtherThanInstalled;
     }
 
     public void Reset()
@@ -149,6 +149,7 @@ public partial class InstallApkView : UserControl
                 {
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
+                InstallRefusals.RequireWhole([ApkFiles.ReadManifest(filePath)]);
                 InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm64);
                 var stated = ApkPresentation.Read(filePath);
                 return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (Func<string?>)(() => null), await ApkFiles.HashAsync(filePath));
@@ -206,7 +207,7 @@ public partial class InstallApkView : UserControl
     {
         verifiedIdentity = identity;
         cameFrom = from;
-        origin = from is null ? SignerOrigin.Unknown : OriginOf(identity);
+        origin = OriginOf(identity);
         (parts, verifiedAbis) = (partsText, abis);
         var defaultDisplayName = ownName ?? Path.GetFileNameWithoutExtension(fileName);
         SelectedFileNameText.Text = fileName;
@@ -238,23 +239,26 @@ public partial class InstallApkView : UserControl
         SignerFingerprintText.Text = FormatHelper.FormatSha256(identity.Signers);
         ShowReviewTexts(identity);
 
-        ConfirmInstallButton.IsEnabled = engineConfigured;
+        ConfirmInstallButton.IsEnabled = engineConfigured && origin != SignerOrigin.OtherThanInstalled;  // refused by the import too
         VerifyingPanel.Visibility = Visibility.Collapsed;
         ReviewPanel.Visibility = Visibility.Visible;
         StatusMessage?.Invoke(partsText() is null
             ? Strings.ReviewApk(ConfirmInstallButton.Content)
             : Strings.ReviewBundle(ConfirmInstallButton.Content));
         // Said last, so that a screen reader does not lose it to the line above.
-        if (from is not null && SignerCheck.IsWarning(origin)) StatusMessage?.Invoke(Strings.Origin(origin));
+        if (SignerCheck.IsWarning(origin)) StatusMessage?.Invoke(Strings.Origin(origin));
     }
 
-    /// <summary>For a file from a site: where from, and what its signing key says. A valid signature alone says little.</summary>
+    /// <summary>What the signing key says: for a file from a site always, with where it is from; for any other file when it is a
+    /// warning. A valid signature alone says little.</summary>
     private void ShowOrigin()
     {
-        var warning = cameFrom is not null && SignerCheck.IsWarning(origin);
+        var warning = SignerCheck.IsWarning(origin);
+        var shown = warning || cameFrom is not null;
         OriginFromText.Text = cameFrom is { } from ? Strings.OriginFrom(from.Site, from.Address) : "";
-        OriginText.Text = OriginWarningText.Text = cameFrom is null ? "" : Strings.Origin(origin);
-        OriginPanel.Visibility = cameFrom is null ? Visibility.Collapsed : Visibility.Visible;
+        OriginFromText.Visibility = cameFrom is null ? Visibility.Collapsed : Visibility.Visible;
+        OriginText.Text = OriginWarningText.Text = shown ? Strings.Origin(origin) : "";
+        OriginPanel.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         OriginText.Visibility = warning ? Visibility.Collapsed : Visibility.Visible;
         OriginWarning.Visibility = warning ? Visibility.Visible : Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetHelpText(ConfirmInstallButton, warning ? Strings.Origin(origin) : "");

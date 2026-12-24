@@ -95,9 +95,9 @@ public static partial class Strings
         "The file was signed with another key than the copy of this app that AndroDos knows. That is usual when a repository signs apps itself, but it cannot confirm that the file comes from the app’s developer.",
         "Le fichier est signé avec une autre clé que la copie de cette application connue d’AndroDos. C’est courant quand un dépôt signe lui-même les applications, mais cela ne permet pas de confirmer que le fichier vient du développeur.");
     public static string OriginOtherInstalled => T(
-        "אזהרה: הקובץ נחתם במפתח אחר מזה של האפליקציה שמותקנת כאן. ייתכן שהוא לא מאותו מפתח. לא כדאי להתקין אותו אם אתה לא בטוח.",
-        "Warning: the file was signed with another key than the app that is installed here. It may not come from the same developer. Do not install it if you are not sure.",
-        "Attention : le fichier est signé avec une autre clé que l’application installée ici. Il ne vient peut-être pas du même développeur. Ne l’installez pas en cas de doute.");
+        "אזהרה: הקובץ נחתם במפתח אחר מזה של האפליקציה שמותקנת כאן. ייתכן שמישהו שינה אותו. אי אפשר להתקין אותו במקומה, והאפליקציה המותקנת נשארת כמו שהיא. אם אתה בטוח בקובץ, צריך קודם להסיר את המותקנת, ואז גם הנתונים שלה נמחקים.",
+        "Warning: the file was signed with another key than the app that is installed here. Someone may have changed it. It cannot be installed in its place, and the installed app stays as it is. If you are sure of the file, remove the installed app first; its data is deleted too.",
+        "Attention : le fichier est signé avec une autre clé que l’application installée ici. Quelqu’un l’a peut-être modifié. Il ne peut pas la remplacer, et l’application installée reste telle quelle. Si vous êtes sûr du fichier, supprimez d’abord l’application installée ; ses données sont aussi effacées.");
     public static string OriginOtherDeveloper => T(
         "אזהרה: הקובץ לא נחתם במפתח המוכר של מפתח האפליקציה. ייתכן שמישהו שינה אותו. לא כדאי להתקין אותו.",
         "Warning: the file was not signed with the known key of the app’s developer. Someone may have changed it. It is better not to install it.",

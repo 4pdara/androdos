@@ -39,17 +39,34 @@ static class TestApk
 
     /// <param name="split">The manifest's split attribute (a split APK), or null for a base APK.</param>
     public static byte[] Manifest(string package, int versionCode, string versionName, int minSdk, int targetSdk, string? split,
-        params (string Name, int? MaxSdk)[] permissions)
+        params (string Name, int? MaxSdk)[] permissions) => Manifest(package, versionCode, versionName, minSdk, targetSdk, split, false, null, null, permissions);
+
+    /// <param name="splitRequired">android:isSplitRequired="true".</param>
+    /// <param name="requiredTypes">android:requiredSplitTypes.</param>
+    /// <param name="types">android:splitTypes.</param>
+    public static byte[] Manifest(string package, int versionCode, string versionName, int minSdk, int targetSdk, string? split,
+        bool splitRequired, string? requiredTypes, string? types, params (string Name, int? MaxSdk)[] permissions)
     {
         // Resource-ID-mapped attribute names first, then plain strings.
         var strings = new List<string> { "versionCode", "versionName", "minSdkVersion", "targetSdkVersion", "name", "maxSdkVersion",
             "package", "manifest", "uses-sdk", "http://schemas.android.com/apk/res/android", package, versionName, "uses-permission" };
-        int[] ids = [0x0101021b, 0x0101021c, 0x0101020c, 0x01010270, 0x01010003, 0x01010271];
+        var ids = new List<int> { 0x0101021b, 0x0101021c, 0x0101020c, 0x01010270, 0x01010003, 0x01010271 };
         const int android = 9;
         var firstPermission = strings.Count;
         strings.AddRange(permissions.Select(x => x.Name));
         var splitAt = strings.Count;
         if (split is not null) strings.AddRange(["split", split]);
+        var parts = new List<(int Name, int Type, int Value)>();
+        void Part(string name, int id, string? value)
+        {
+            while (ids.Count < strings.Count) ids.Add(0);
+            strings.Add(name); ids.Add(id);
+            if (value is not null) strings.Add(value);
+            parts.Add(value is null ? (strings.Count - 1, 0x12, -1) : (strings.Count - 2, 0x03, strings.Count - 1));
+        }
+        if (splitRequired) Part("isSplitRequired", 0x01010591, null);
+        if (requiredTypes is not null) Part("requiredSplitTypes", 0x0101064e, requiredTypes);
+        if (types is not null) Part("splitTypes", 0x0101064f, types);
         var body = new MemoryStream();
         void U16(int v) { Span<byte> b = stackalloc byte[2]; BinaryPrimitives.WriteUInt16LittleEndian(b, (ushort)v); body.Write(b); }
         void U32(int v) { Span<byte> b = stackalloc byte[4]; BinaryPrimitives.WriteInt32LittleEndian(b, v); body.Write(b); }
@@ -68,15 +85,16 @@ static class TestApk
         U16(0x0001); U16(poolHeader); U32(poolSize); U32(strings.Count); U32(0); U32(0); U32(poolHeader + strings.Count * 4); U32(0);
         foreach (var o in offsets) U32(o);
         body.Write(data.ToArray());
-        U16(0x0180); U16(8); U32(8 + ids.Length * 4); foreach (var id in ids) U32(id);
+        U16(0x0180); U16(8); U32(8 + ids.Count * 4); foreach (var id in ids) U32(id);
         void Attribute(int ns, int name, int raw, int type, int value) { U32(ns); U32(name); U32(raw); U16(8); body.WriteByte(0); body.WriteByte((byte)type); U32(value); }
         void Start(int name, int count) { U16(0x0102); U16(16); U32(36 + 20 * count); U32(1); U32(-1); U32(-1); U32(name); U16(20); U16(20); U16(count); U16(0); U16(0); U16(0); }
         void End(int name) { U16(0x0103); U16(16); U32(24); U32(1); U32(-1); U32(-1); U32(name); }
-        Start(7, split is null ? 3 : 4);
+        Start(7, (split is null ? 3 : 4) + parts.Count);
         Attribute(-1, 6, 10, 0x03, 10);
         if (split is not null) Attribute(-1, splitAt, splitAt + 1, 0x03, splitAt + 1);
         Attribute(android, 0, -1, 0x10, versionCode);
         Attribute(android, 1, 11, 0x03, 11);
+        foreach (var part in parts) Attribute(android, part.Name, part.Type == 0x03 ? part.Value : -1, part.Type, part.Value);
         Start(8, 2);
         Attribute(android, 2, -1, 0x10, minSdk);
         Attribute(android, 3, -1, 0x10, targetSdk);

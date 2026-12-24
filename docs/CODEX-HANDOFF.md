@@ -21,6 +21,11 @@
 - **Ads, adult sites and sound ads** (tasks 15, 19): at the owner's word (24 December) all of it is on the branch `claude/blocking-research`, also the blocking
   by names that was written (3ce3d41, taken back here). The owner gets a plan first and decides; nothing of it comes to this branch before every check passed on
   Windows, with a check that the apps that worked still work.
+- **Item 5 of the goal, written after the gate's commit (5157be2):** an APK that is a split, or a base without the parts it asks for (`isSplitRequired`,
+  `requiredSplitTypes` against `splitTypes`, as Android does), is refused with words that say what to download; the warning about another signing key shows for
+  every file, not only for one from a site, and a file with another key than the installed app's cannot be confirmed. Unit tests on Linux; the
+  screen itself has not run on Windows. AndroDos knows the developer's own key only for IzzyOnDroid's apps: for WhatsApp and the like there is nothing
+  to compare with before the first installation.
 - **Setup's test failed** at 1851783 (51564194644, both hosts): the test looked for the engine in the wrong folder (`engine\` was missing), also in the check
   that the uninstaller removes it, which therefore checked nothing. Corrected; what comes after that step has not run yet.
 - **Telegram, digits typed quickly are mixed up** (the owner, 24 December): each typed character now goes to the field that has the focus at that moment

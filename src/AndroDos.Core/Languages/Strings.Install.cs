@@ -153,6 +153,22 @@ public static partial class Strings
         "חלקי החבילה שייכים לגרסאות שונות של האפליקציה.",
         "The bundle’s parts belong to different versions of the app.",
         "Les éléments du lot appartiennent à des versions différentes de l’application.");
+    public static string PartOnly => T("הקובץ הוא רק חלק מאפליקציה", "The file is only a part of an app", "Le fichier n’est qu’une partie d’une application");
+    public static string PartOnlyText => T(
+        "יש אפליקציות שמחולקות לכמה קבצים, והקובץ הזה הוא אחד מהם. לבדו הוא לא יכול לפעול. צריך להוריד את האפליקציה כקובץ אחד שלם: חבילה (XAPK, APKS או APKM), או APK שרשום לידו universal.",
+        "Some apps are divided into several files, and this file is one of them. It cannot work alone. Download the app as one whole file: a bundle (XAPK, APKS or APKM), or an APK marked “universal”.",
+        "Certaines applications sont divisées en plusieurs fichiers, et celui-ci est l’un d’eux. Seul, il ne peut pas fonctionner. Téléchargez l’application en un seul fichier complet : un lot (XAPK, APKS ou APKM), ou un APK marqué « universal ».");
+    public static string PartsMissing => T("חסרים חלקים של האפליקציה", "Parts of the app are missing", "Il manque des parties de l’application");
+    public static string PartsMissingText => T(
+        "זה הקובץ הראשי של האפליקציה, אבל היא צריכה קבצים נוספים שלא נמצאים כאן, ובלעדיהם היא לא תעבוד. צריך להוריד אותה כקובץ אחד שלם: חבילה (XAPK, APKS או APKM), או APK שרשום לידו universal.",
+        "This is the app’s main file, but the app needs more files that are not here, and it does not work without them. Download it as one whole file: a bundle (XAPK, APKS or APKM), or an APK marked “universal”.",
+        "C’est le fichier principal de l’application, mais elle a besoin d’autres fichiers absents ici, sans lesquels elle ne fonctionne pas. Téléchargez-la en un seul fichier complet : un lot (XAPK, APKS ou APKM), ou un APK marqué « universal ».");
+    public static string SignerChanged => T("הקובץ נחתם במפתח אחר", "The file was signed with another key", "Le fichier est signé avec une autre clé");
+    public static string OlderVersion => T("מותקנת גרסה חדשה יותר", "A newer version is installed", "Une version plus récente est installée");
+    public static string OlderVersionText => T(
+        "הגרסה שבקובץ ישנה מזו שמותקנת. כדי להתקין אותה צריך קודם להסיר את האפליקציה המותקנת, ואז גם הנתונים שלה נמחקים.",
+        "The version in the file is older than the installed one. To install it, remove the installed app first; its data is deleted too.",
+        "La version du fichier est plus ancienne que celle installée. Pour l’installer, supprimez d’abord l’application installée ; ses données sont aussi effacées.");
     public static string WrongProcessor => T(
         "האפליקציה לא מתאימה למחשב הזה",
         "The app does not fit this computer",

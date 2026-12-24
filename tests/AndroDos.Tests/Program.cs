@@ -51,8 +51,8 @@ string Fixture(string root, params string[] names)
     using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
     foreach (var name in names.Length == 0 ? ["AndroidManifest.xml", "classes.dex"] : names)
     {
-        using var writer = new StreamWriter(zip.CreateEntry(name).Open());
-        writer.Write("test-data-only-not-a-real-APK");
+        using var stream = zip.CreateEntry(name).Open();
+        stream.Write(name == "AndroidManifest.xml" ? TestApk.Manifest("lab.androdos.fixture", 1, "1.0", 24, 35) : "test-data-only-not-a-real-APK"u8);
     }
     return path;
 }
@@ -1184,6 +1184,31 @@ Test("bundle entries that differ only by case are accepted", async () =>
     var file = BundleFile(".apks", [.. TypicalBundle(rsa), ("res/aB.txt", [1]), ("res/Ab.txt", [2])]);
     using var intake = await AppBundles.OpenAsync(file, temporary, new(), ApkVerifier.VerifyAsync);
     Assert(intake.ChosenApks == 5);
+});
+Test("a part of an app is refused, by itself or without the parts its base asks for; another key and an older version by their names", async () =>
+{
+    var rsa = TestApk.Rsa();
+    var other = TestApk.Rsa("Another");
+    byte[] Part(string? split = null, bool required = false, string? needs = null, string? gives = null, int version = 5, string? abi = null, TestApk.Key? key = null) =>
+        TestApk.Sign(TestApk.Zip(TestApk.Manifest("lab.androdos.whole", version, "5.0-test", 24, 35, split, required, needs, gives),
+            abi is null ? [] : [("lib/" + abi + "/libpart.so", "elf-test-only"u8.ToArray())]), key ?? rsa);
+    string Single(byte[] data) { var file = Path.Combine(temporary, Guid.NewGuid().ToString("N") + ".apk"); File.WriteAllBytes(file, data); return file; }
+    var facts = ApkFiles.ReadManifest(Single(Part(required: true, needs: "base__abi,base__density")));
+    Assert(facts is { SplitRequired: true, RequiredSplitTypes: "base__abi,base__density", SplitTypes: "", Split: "", VersionCode: 5, MinSdk: 24, TargetSdk: 35 }, facts.ToString());
+    Assert(ApkFiles.ReadManifest(Single(Part("config.x86_64", gives: "base__abi"))) is { SplitRequired: false, RequiredSplitTypes: "", SplitTypes: "base__abi", Split: "config.x86_64" });
+    using var library = new LibraryService(new AppPaths(Path.Combine(temporary, "whole")), ApkVerifier.VerifyAsync) { EngineSupportsArm64 = _ => false };
+    library.SaveSettings(new Settings(Bundle(library.Paths.Root)));
+    async Task<InstallRefusal?> Import(string file) { try { await library.ImportAsync(file, EngineKind.AndroDos); return null; } catch (InvalidDataException e) { return InstallRefusals.Of(e); } }
+    Assert(await Import(Single(Part("config.x86_64", gives: "base__abi", abi: "x86_64"))) == InstallRefusal.PartOnly);
+    Assert(await Import(Single(Part(required: true))) == InstallRefusal.PartsMissing);
+    Assert(await Import(Single(Part(needs: "base__abi"))) == InstallRefusal.PartsMissing);
+    Assert(library.Apps.Count == 0);
+    Assert(await Import(BundleFile(".apks", ("base.apk", Part(required: true, needs: "base__abi,base__density")), ("a.apk", Part("config.x86_64", gives: "base__abi", abi: "x86_64")))) == InstallRefusal.PartsMissing);
+    Assert(await Import(BundleFile(".apks", ("base.apk", Part(required: true, needs: "base__abi,base__density")), ("a.apk", Part("config.x86_64", gives: "base__abi", abi: "x86_64")),
+        ("b.apk", Part("config.xhdpi", gives: "base__density")))) is null);
+    Assert(library.Apps.Single().Splits!.Length == 2);
+    Assert(await Import(Single(Part(version: 4))) == InstallRefusal.OlderVersion && await Import(Single(Part(version: 6, key: other))) == InstallRefusal.SignerChanged);
+    Assert(await Import(Single(Part(version: 6))) is null && library.Apps.Single().Identity.VersionCode == 6);
 });
 Test("bundle refusals: not a ZIP, encrypted, no base, two bases, duplicate split, mixed signers, other package or version, ARM only, OBB, unsafe names", async () =>
 {
