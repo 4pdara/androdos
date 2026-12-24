@@ -62,4 +62,6 @@ changes no app and no page, and refuses requests.
 - On Windows, `apps-windows-tests.py`: `ads` (Java) and `ndk_ads` (native): the servers do not exist, `localhost` and what is kept do.
 - On Windows, `webview-windows-tests.py`: in the first run a page's request, a frame and a worker's request are refused, by AndroDos's own log; in the
   second run, which does not block, none is.
-- **Missing: an app that shows ads.** None of the pinned test apps carries an ad library (BLOCKING-PLAN.md, G): stage 0's comparison is still to be made.
+- On Windows, `ads-windows-tests.py` (ads gate, `diagnose_only=ads`): an app with Google's ad library and Google's test ads (`samples/art-ads`, built by
+  `ads-fixture.py`, never published) runs twice. Without the blocking a banner and an ad over the whole window must come; with it none, every request is
+  answered with a failure, and the app goes on, starts as fast and ends well. **Written, not run yet.** Other ad libraries are not tried.
