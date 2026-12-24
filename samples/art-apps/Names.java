@@ -12,10 +12,13 @@ import android.view.Gravity;
 import android.widget.TextView;
 
 import java.io.FileDescriptor;
+import java.io.InputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URL;
+import java.net.URLConnection;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -26,7 +29,8 @@ import java.util.concurrent.TimeUnit;
  * OkHttp do): the main thread's MessageQueue watches descriptors
  * (art/windows/java/framework_queue.cpp), and the resolver answers
  * (art/framework/windows/connectivity/connectivity_host.cpp). Each step writes
- * a line of its own to the report: "ok", or what was wrong. Driven by
+ * a line of its own to the report: "ok", or what was wrong. After them, how
+ * fast an app downloads from the addresses in the flag file. Driven by
  * scripts/apps-windows-tests.py (names_run).
  */
 final class Names {
@@ -196,6 +200,23 @@ final class Names {
         return answer.error == null ? "ok" : answer.toString();
     }
 
+    /** How much came over HTTPS, and in how many milliseconds: at most the given bytes and 40 seconds. */
+    private static String speed(String address, int most) throws Exception {
+        final long start = System.nanoTime();
+        URLConnection connection = new URL(address).openConnection();
+        connection.setConnectTimeout(20000);
+        connection.setReadTimeout(20000);
+        connection.setRequestProperty("Accept-Encoding", "identity");
+        byte[] some = new byte[32768];
+        long bytes = 0;
+        try (InputStream in = connection.getInputStream()) {
+            for (int n; bytes < most && System.nanoTime() - start < 40000000000L && (n = in.read(some)) > 0;) {
+                bytes += n;
+            }
+        }
+        return bytes + " " + (System.nanoTime() - start) / 1000000;
+    }
+
     static void start(final Activity activity) {
         TextView view = new TextView(activity);
         view.setText(NAME);
@@ -215,6 +236,20 @@ final class Names {
                         said = String.valueOf(e);
                     }
                     AppsActivity.record(activity, "names" + step, said);
+                }
+                try {
+                    String[] addresses = new String(java.nio.file.Files.readAllBytes(new java.io.File(activity.getFilesDir(), "names").toPath()), "UTF-8").trim().split("\\s+");
+                    for (int i = 0; i < addresses.length && !addresses[i].isEmpty(); ++i) {
+                        String said;
+                        try {
+                            said = speed(addresses[i], 20000000);
+                        } catch (Exception e) {
+                            said = String.valueOf(e);
+                        }
+                        AppsActivity.record(activity, "speed" + i, said);
+                    }
+                } catch (Exception e) {
+                    AppsActivity.record(activity, "speed", String.valueOf(e));
                 }
                 AppsActivity.record(activity, "names", "done");
             }
