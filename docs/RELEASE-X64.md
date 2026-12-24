@@ -143,4 +143,4 @@ exist and that the check has **not** passed on Windows.
 | Installation from a store app (`art/framework/INSTALL-HOST.md`) | Passed on both hosts (51623497915) with a test app; AndroDos's own screen was not part of it |
 | A part of an app is refused with words; warning about another signing key | Unit tests and the screens of the manager run 51573070087 passed |
 | Smart devices through the list of Wi-Fi networks (`WIFI-HOST.md`), a picture as the camera | Passed on both hosts with test networks and a test picture ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991)). Windows' own Wi-Fi part can only be seen on a PC with Wi-Fi |
-| Chrome and browsers with processes of their own (`BROWSERS.md`) | Written |
+| Chrome and browsers with processes of their own (`BROWSERS.md`) | Does not work yet. Chromium reaches its first screen and ends, on both hosts ([51630952675](https://github.com/4pdara/androdos/actions/runs/51630952675)); the two causes are corrected, not run on Windows yet |

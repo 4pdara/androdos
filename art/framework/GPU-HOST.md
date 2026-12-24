@@ -333,8 +333,11 @@ The original `android_graphics_HardwareRenderer.cpp` (73 natives) and
 `MAKE_JNI_NATIVE_METHOD` (`windows-hardware-renderer-jni.patch`: the table, and
 `ANativeWindow_fromSurface` linked in instead of a shared-library lookup) and
 checked by the Canvas JNI audit against the pinned classes (785 natives with
-them). They are registered only by `AndroDosHwuiGpuInstall`, under
-`ANDRODOS_GPU`; default runs keep the host's renderer stubs.
+them). HardwareRenderer's are registered only by `AndroDosHwuiGpuInstall`, under
+`ANDRODOS_GPU`; default runs keep the host's renderer stubs. The observer's two
+are registered for every process (`canvas_check.cpp`): a frame metrics listener
+makes its observer in a window that draws in software too, and Chromium asks for
+one before its first screen.
 
 ### Windows platform (`art/framework/windows/hwui_*.cpp`)
 

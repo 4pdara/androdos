@@ -4,7 +4,7 @@ Chrome, Brave, Edge, Vivaldi and others share one design: the app's process show
 helpers run in processes of their own (`android:isolatedProcess` services, `org.chromium.content.app.*ProcessService*`). The
 engine has one process for an app.
 
-**What AndroDos does (24 December 2026, not run on Windows yet):** Chromium can do all of it as threads of one process, `--single-process`. It
+**What AndroDos does (24 December 2026):** Chromium can do all of it as threads of one process, `--single-process`. It
 reads its switches from `/data/local/chrome-command-line`, a file of the device's owner. `HostBrowserProcess.java` writes it for an
 app that has these services, before any of its code runs, and does not start them (they would run inside the browser, which they are not
 made for). An official build on Android honours the switch too (`content/browser/browser_main_loop.cc`).
@@ -25,6 +25,16 @@ made for). An official build on Android honours the switch too (`content/browser
 |---|---|
 | Its library loaded into reserved address space (report #28) | NDK-HOST.md, "A library in address space the app reserved" |
 | Shared memory whose seals can be read and set (report #35: `F_GET_SEALS` was missing, Chrome's own check then ended it) | `bionic_runtime.cpp`, check `ndk_seals` |
+
+**What the first run on Windows showed (24 December 2026, [51630952675](https://github.com/4pdara/androdos/actions/runs/51630952675), Chromium 162.0.8237.0 x86-64, both hosts alike):** Chromium loads
+its library, starts its browser side and reaches its first-run screen, and does not get further:
+
+| Windows drawn | What ended it | Correction (written, not run on Windows yet) |
+|---|---|---|
+| In software | `HardwareRendererObserver.nCreateObserver` had no native code there; Chromium asks for frame metrics before its first screen | The observer's natives are registered for every process (`canvas_check.cpp`) |
+| On the GPU | "GPU process isn't usable. Goodbye.", the window stayed empty. In one process Chromium draws with OpenGL ES only, but where its trial `SkipVulkanBlocklist` is on, its browser side has no OpenGL to fall back to (`gpu_data_manager_impl_private.cc`, `supports_gpu_mode_hardware_gl_`) | `--disable-features=Vulkan,SkipVulkanBlocklist --disable-skia-graphite` beside `--single-process`: the host has no Vulkan |
+
+That the trial was on is read from the source and from what the log shows, not seen directly.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.
