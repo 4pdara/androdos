@@ -7,6 +7,12 @@ manager, single Setup, update and store 51533638274 at d49c874. Identity in pict
 Setup and of AndroDos.exe, 0.2.0-beta.14 / 0.2.0.14, publisher AndroDos, (c) line, Start menu link, removal entries.
 Not checked: the apps of the reports themselves (Leumi, Moovit, Otzaria, Candy Crush); the owner tries them on their PC.
 
+## The video gate, read again from the logs (24 December 2026)
+
+Until 69d51e2 (23 December) the MediaPlayer step had `continue-on-error`, so its green mark proves nothing in older runs. The results it printed do: in
+all 16 full gates from 51251449856 to 51511075723, on both hosts, the CPU and the GPU pass have no failures. 51234057699 passed as well; between it and
+51251449856 came 51236357157, a build whose runtime did not start, so no video played there. Many of the 16 were red for other tests, 51268842965 too (the ARM matrix).
+
 ## Where it stands (24 December 2026, 09:40 Israel)
 
 - **Beta 14 is published** (publishing run 51536536330, tag on 301cce2) and offered inside the program (checked from outside). Its content is f22636a.
