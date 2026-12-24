@@ -28,7 +28,14 @@
 - **Reports read:** #32 Metrolist: the crash is of an older engine (the stack of 984 KB), the app shows its own crash screen once more at the next start. #37 Block Blast:
   `libnesec.so` (NetEase's protection) ends the process itself with 255; an app's own protection is not bypassed. #38 YouTube "EXTENDED" (a changed
   YouTube): wants Google services, `Failed to fetch kids onboarding status, finishing the App`; to be tried again with the shared microG. #39 AstroWings4 (arm64, Unity):
-  SIGABRT inside libil2cpp.so, cause not known. **Not read yet:** #33 Anker, #34 Otzaria, #35 Chrome, #36 Docs.
+  SIGABRT inside libil2cpp.so, cause not known. #33 Anker soundcore: the file is packed (`s.h.e.l.l.A`, `libexec.so`); its protection puts the real code
+  in place through the insides of a phone's ART, and here the empty constructor stays, which the verifier refuses: not bypassed. #34 Otzaria (Flutter): crash
+  at address 8 inside libflutter.so right after `inotify_init1` was refused as missing. **inotify is written now** (`bionic_inotify.inc`, check `ndk_watch`, the
+  check itself passes on Linux; not run on Windows yet); that it cures Otzaria is a guess until its file is run. #35 Chrome 159 (arm64): SIGTRAP, a check of
+  its own in libchrome.so fails in the browser process: with goal 7. #36 Docs: no crash; wants Google services (`SERVICE_INVALID`) and closes itself: with the
+  shared microG. Telegram: no report came.
+- **32-bit apps:** the owner asked for them on 24 December (Angry Birds: `x86` and `armeabi-v7a` only). Task 18; the way to examine first is in
+  ARM-TRANSLATION.md, "Next" 4. Nothing is written yet.
 - Next: the full gate at the branch's head, its pictures (`background-dot-*.bmp`, `processes-choose-*.bmp`, `shared-*.bmp`) and microG's memory, then beta 15.
 
 ## 24 December 2026, midday: shared microG for beta 15

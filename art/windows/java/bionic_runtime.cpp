@@ -437,10 +437,10 @@ bool fresh_pages(uintptr_t start,size_t size,int prot) {
 // stdout and stderr go to the process's standard error, as with the subset).
 // Besides files and directories, a descriptor can be (net_io section below): one end of an
 // in-process byte channel (pipe2, AF_UNIX socketpair and connections, the netd DNS proxy), a
-// Winsock socket (AF_INET/AF_INET6), an eventfd counter, an epoll instance or a device
+// Winsock socket (AF_INET/AF_INET6), an eventfd counter, an epoll or inotify instance or a device
 // (/dev/null, /dev/zero, /dev/urandom).
-struct Channel;struct Counter;struct Epoll;struct UnixListener;struct LockOwner;struct Timer;
-enum class Kind : uint8_t {file,channel,socket,unix_socket,counter,epoll,device,timer};
+struct Channel;struct Counter;struct Epoll;struct UnixListener;struct LockOwner;struct Timer;struct Notify;
+enum class Kind : uint8_t {file,channel,socket,unix_socket,counter,epoll,device,timer,notify};
 struct File {
     Kind kind=Kind::file;
     HANDLE handle=INVALID_HANDLE_VALUE;bool directory=false,pipe=false;int status=0;  // O_ACCMODE|O_APPEND|O_NONBLOCK
@@ -453,7 +453,7 @@ struct File {
     int64_t rcv_timeout_ns=0,snd_timeout_ns=0;int reuseaddr=0,reuseport=0;
     std::string unix_name,peer_name;std::shared_ptr<UnixListener> listener;  // listener: the bound name
     bool shut_rd=false,passcred=false;int linger[2]{};  // AF_UNIX: shutdown before a connection; SO_PASSCRED; SO_LINGER, recorded
-    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;uint64_t device_offset=0;std::string text;std::shared_ptr<Timer> timer;  // text: a /proc file's
+    std::shared_ptr<Counter> counter;std::shared_ptr<Epoll> epoll;int device=0;uint64_t device_offset=0;std::string text;std::shared_ptr<Timer> timer;std::shared_ptr<Notify> notify;  // text: a /proc file's
     // Record locks: the file's identity, and this open file description's OFD locks.
     std::string lock_id;std::unique_ptr<LockOwner> ofd;
     std::atomic<int> memory{-1};  // a memory file (memfd_create, ASharedMemory): the protections a mapping may have
@@ -1299,6 +1299,8 @@ File::~File() {
     if(handle!=INVALID_HANDLE_VALUE)CloseHandle(handle);
 }
 
+#include "bionic_inotify.inc"
+
 // ------------------------------------------------------------------ poll, select, epoll
 struct LinuxTimeval {int64_t sec,usec;};
 // One readiness engine for every descriptor kind: in-process objects are evaluated directly,
@@ -1318,6 +1320,7 @@ uint32_t file_bits(File& f) {
         return kPOLLOUT|kPOLLWRNORM;
     case Kind::counter:return counter_readiness(*f.counter);
     case Kind::timer:return timer_readiness(*f.timer);
+    case Kind::notify:return notify_readiness(*f.notify);
     case Kind::epoll:return epoll_ready_bits(*f.epoll);
     default:return kPOLLIN|kPOLLOUT|kPOLLRDNORM|kPOLLWRNORM;  // files, directories, devices: always ready (DEFAULT_POLLMASK)
     }
@@ -1480,6 +1483,7 @@ uint64_t arrivals_of(const File& f) {
     if(f.listener){std::lock_guard<std::mutex> guard(f.listener->lock);return f.listener->arrivals;}
     if(f.counter){std::lock_guard<std::mutex> guard(f.counter->lock);return f.counter->arrivals;}
     if(f.timer){std::lock_guard<std::mutex> guard(f.timer->lock);timer_update(*f.timer);return f.timer->arrivals;}
+    if(f.notify){std::lock_guard<std::mutex> guard(f.notify->queue->lock);return f.notify->queue->arrivals;}
     return 0;
 }  // bumped whenever a read or write of the app's descriptors ends with EAGAIN
 int64_t do_epoll_wait(int64_t epfd,LinuxEpollEvent* events,int64_t max,int64_t timeout_ns,const uint64_t* mask) {
@@ -2786,6 +2790,7 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
         }
         if(f.kind==Kind::counter)return counter_rw(f,static_cast<uint8_t*>(buffer),count,write);
         if(f.kind==Kind::timer)return write?-kEINVAL:timer_read(f,static_cast<uint8_t*>(buffer),count);
+        if(f.kind==Kind::notify)return write?-kEBADF:notify_read(f,static_cast<uint8_t*>(buffer),count);
         if(f.kind==Kind::device)return device_rw(f,buffer,count,write,offset);
         return -kEINVAL;  // epoll
     }
@@ -2852,6 +2857,7 @@ int64_t proc_link(const std::string& name,std::string& target) {
     case Kind::counter:target="anon_inode:[eventfd]";return 1;
     case Kind::epoll:target="anon_inode:[eventpoll]";return 1;
     case Kind::timer:target="anon_inode:[timerfd]";return 1;
+    case Kind::notify:target="anon_inode:inotify";return 1;
     case Kind::device:target=f.guest;return 1;
     case Kind::file:break;
     }
@@ -3597,6 +3603,7 @@ int64_t dispatch(SyscallFrame* f) {
             if(f.channel){std::lock_guard<std::mutex> g(f.channel->lock);v=static_cast<int>(std::min<size_t>(f.channel->datagram && !f.channel->queue[f.side].empty()?f.channel->queue[f.side].front().size():f.channel->bytes[f.side],INT32_MAX));}
             else if(f.kind==Kind::socket){u_long n=0;if(ioctlsocket(f.sock,FIONREAD,&n)!=0)return -wsa_errno(WSAGetLastError());v=static_cast<int>(n);}
             else if(f.kind==Kind::file && !f.directory){LARGE_INTEGER size{},at{},zero{};std::lock_guard<std::mutex> g(f.position);GetFileSizeEx(f.handle,&size);SetFilePointerEx(f.handle,zero,&at,FILE_CURRENT);v=static_cast<int>(std::max<int64_t>(0,std::min<int64_t>(size.QuadPart-at.QuadPart,INT32_MAX)));}
+            else if(f.notify){std::lock_guard<std::mutex> g(f.notify->queue->lock);v=static_cast<int>(std::min<size_t>(f.notify->queue->bytes,INT32_MAX));}
             else if(f.kind!=Kind::unix_socket)return -kENOTTY;
             if(!a3)return -kEFAULT;
             std::memcpy(ptr<int>(a3),&v,4);return 0;
@@ -3681,6 +3688,13 @@ int64_t dispatch(SyscallFrame* f) {
         if(a6){const auto* pair=ptr<const uint64_t>(a6);if(pair[0]){if(pair[1]!=8)return -kEINVAL;mask=reinterpret_cast<const uint64_t*>(pair[0]);}}
         return do_pselect(a1,ptr<uint64_t>(a2),ptr<uint64_t>(a3),ptr<uint64_t>(a4),ptr<const LinuxTimespec>(a5),mask);
     }
+    case 294:return notify_init(a1);  // inotify_init1
+    case 253:return notify_init(0);   // inotify_init
+    case 254: {  // inotify_add_watch
+        if(!a2)return -kEFAULT;
+        return notify_add(a1,ptr<const char>(a2),static_cast<uint32_t>(a3));
+    }
+    case 255:return notify_remove(a1,static_cast<int32_t>(a2));
     case 291:return do_epoll_create(a1);
     case 283: {  // timerfd_create(clockid, flags)
         if(a1!=0 && a1!=1 && a1!=7 && a1!=8 && a1!=9)return -kEINVAL;  // REALTIME, MONOTONIC, BOOTTIME (and their _ALARM forms)
