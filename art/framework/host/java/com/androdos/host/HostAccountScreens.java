@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.androdos.host;
 
+import android.accounts.Account;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -63,11 +65,18 @@ final class HostAccountScreens {
         return new Intent(intent).putExtra(text, android.content.res.Resources.getSystem().getString(info.labelRes));
     }
 
+    /** The chooser for these accounts of one type, or a new one of it, even when there is only one. */
+    static Intent choose(String type, List<Account> accounts) {
+        return new Intent().setComponent(new ComponentName("android", CHOOSE))
+                .putParcelableArrayListExtra(android.accounts.ChooseTypeAndAccountActivity.EXTRA_ALLOWABLE_ACCOUNTS_ARRAYLIST, new ArrayList<>(accounts))
+                .putExtra(android.accounts.ChooseTypeAndAccountActivity.EXTRA_ALLOWABLE_ACCOUNT_TYPES_STRING_ARRAY, new String[] {type});
+    }
+
     static List<ResolveInfo> resolve(ActivityInfo info) {
         ResolveInfo resolved = new ResolveInfo();
         resolved.activityInfo = info;
         resolved.resolvePackageName = info.packageName;
-        return new java.util.ArrayList<>(Arrays.asList(resolved));
+        return new ArrayList<>(Arrays.asList(resolved));
     }
 
     /** The package whose process holds the accounts asked for (of any type, when the app names none), or null. */

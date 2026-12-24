@@ -63,8 +63,11 @@ import java.util.concurrent.ThreadFactory;
  * a token only through the authenticator, which is told the caller's UID,
  * or, for one that does not decide itself (no customTokens), when it was given
  * access. An activity the authenticator answers with must be its own.
- * Not here: session bundles (startAddAccountSession), the platform's account
- * chooser and access dialogs.
+ * When an app asks for "the account" of a type and there are several, or one it
+ * does not see yet, the user chooses in Android's chooser
+ * ({@link HostAccountScreens}).
+ * Not here: session bundles (startAddAccountSession) and the platform's access
+ * dialog (for authenticators without customTokens).
  */
 final class HostAccounts extends IAccountManager.Stub {
     private static final File FILE = new File("/data/system/androdos-accounts.json");
@@ -345,6 +348,14 @@ final class HostAccounts extends IAccountManager.Stub {
     private static boolean visible(Stored s, String packageName) {
         int v = visibility(s, packageName);
         return v == AccountManager.VISIBILITY_VISIBLE || v == AccountManager.VISIBILITY_USER_MANAGED_VISIBLE;
+    }
+
+    private boolean sees(Account account, String packageName) {
+        Stored s;
+        synchronized (LOCK) {
+            s = find(account);
+        }
+        return s != null && visible(s, packageName);
     }
 
     private static boolean visible(Stored s, int uid) {
@@ -1054,19 +1065,77 @@ final class HostAccounts extends IAccountManager.Stub {
     public void getAccountsByFeatures(IAccountManagerResponse response, String type, String[] features, String opPackageName)
             throws RemoteException {
         int uid = Binder.getCallingUid();
-        features(response, own(type), list(type, uid, owns(uid, opPackageName) ? opPackageName : null), 0, features, new ArrayList<Account>(), false);
+        features(response, own(type), list(type, uid, owns(uid, opPackageName) ? opPackageName : null), 0, features, new ArrayList<Account>(), null);
     }
 
     @Override
     public void getAccountByTypeAndFeatures(IAccountManagerResponse response, String type, String[] features, String opPackageName)
             throws RemoteException {
         int uid = Binder.getCallingUid();
-        features(response, own(type), list(type, uid, owns(uid, opPackageName) ? opPackageName : null), 0, features, new ArrayList<Account>(), true);
+        String[] names = HostActivityLauncher.packages().getPackagesForUid(uid);
+        if (names == null) {
+            throw new SecurityException("uid " + uid + " has no package");
+        }
+        Asker asker = new Asker(uid, owns(uid, opPackageName) ? opPackageName : names[0], HostPeer.client(0));
+        List<Account> all = new ArrayList<>();
+        for (Stored s : copy()) {
+            // Also one the app may see once the user chose it.
+            if (s.account.type.equals(type) && (visible(s, asker.packageName)
+                    || visibility(s, asker.packageName) == AccountManager.VISIBILITY_USER_MANAGED_NOT_VISIBLE)) {
+                all.add(s.account);
+            }
+        }
+        features(response, own(type), all.toArray(new Account[0]), 0, features, new ArrayList<Account>(), asker);
     }
 
-    /** Asks the authenticator about one account after another. */
+    /** Who asked for one account, for the chooser that may have to open after the authenticator answered. */
+    private static final class Asker {
+        final int uid;
+        final String packageName;
+        final int client;
+
+        Asker(int uid, String packageName, int client) {
+            this.uid = uid;
+            this.packageName = packageName;
+            this.client = client;
+        }
+    }
+
+    /**
+     * The user chooses, in the chooser that newChooseAccountIntent opens (the
+     * platform's other one, ChooseAccountActivity, only lists): with "add
+     * account", and the app sees the chosen one from then on. The chooser is in
+     * the asking app's task, so it closes with the app.
+     */
+    private static void choose(final IAccountManagerResponse response, Asker asker, String type, String[] features, List<Account> having) {
+        Intent intent = HostAccountScreens.choose(type, having)
+                .putExtra(android.accounts.ChooseTypeAndAccountActivity.EXTRA_ADD_ACCOUNT_REQUIRED_FEATURES_STRING_ARRAY, features);
+        HostPeer.Result chosen = new HostPeer.Result() {
+            @Override void result(int code, Intent data) {
+                String name = code != android.app.Activity.RESULT_OK || data == null ? null : data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME);
+                try {
+                    if (name == null) {
+                        response.onError(AccountManager.ERROR_CODE_CANCELED, "canceled");
+                        return;
+                    }
+                    Bundle result = new Bundle();
+                    result.putString(AccountManager.KEY_ACCOUNT_NAME, name);
+                    result.putString(AccountManager.KEY_ACCOUNT_TYPE, data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE));
+                    response.onResult(result);
+                } catch (RemoteException e) {
+                    HostLog.record("accounts.chosen " + e);
+                }
+            }
+        };
+        HostLog.record("accounts.choose type=" + type + " of " + having.size() + " for " + asker.packageName);
+        if (HostTask.startFor(asker.uid, asker.packageName, intent, null, chosen, null, asker.client) < 0) {
+            chosen.once(android.app.Activity.RESULT_CANCELED, null);
+        }
+    }
+
+    /** Asks the authenticator about one account after another; with an {@code asker}, one of them is the answer. */
     private void features(final IAccountManagerResponse response, final Type type, final Account[] all, final int next, final String[] features,
-            final List<Account> having, final boolean one) throws RemoteException {
+            final List<Account> having, final Asker asker) throws RemoteException {
         if (!response.asBinder().isBinderAlive()) {
             return;  // who asked ended
         }
@@ -1079,11 +1148,11 @@ final class HostAccounts extends IAccountManager.Stub {
                     if (result.getBoolean(AccountManager.KEY_BOOLEAN_RESULT, false)) {
                         having.add(all[next]);
                     }
-                    features(response, type, all, next + 1, features, having, one);
+                    features(response, type, all, next + 1, features, having, asker);
                 }
 
                 @Override public void onError(int code, String message) throws RemoteException {
-                    features(response, type, all, next + 1, features, having, one);
+                    features(response, type, all, next + 1, features, having, asker);
                 }
             }, false) {
                 @Override void run(IAccountAuthenticator authenticator) throws RemoteException {
@@ -1093,14 +1162,14 @@ final class HostAccounts extends IAccountManager.Stub {
             return;
         }
         Bundle result = new Bundle();
-        if (!one) {
+        if (asker == null) {
             result.putParcelableArray(AccountManager.KEY_ACCOUNTS, having.toArray(new Account[0]));
+        } else if (having.size() > 1 || having.size() == 1 && !sees(having.get(0), asker.packageName)) {
+            choose(response, asker, type.description.type, features, having);
+            return;
         } else if (having.size() == 1) {
             result.putString(AccountManager.KEY_ACCOUNT_NAME, having.get(0).name);
             result.putString(AccountManager.KEY_ACCOUNT_TYPE, having.get(0).type);
-        } else if (having.size() > 1) {
-            response.onError(AccountManager.ERROR_CODE_UNSUPPORTED_OPERATION, "choosing an account is not available");
-            return;
         }
         response.onResult(result);
     }

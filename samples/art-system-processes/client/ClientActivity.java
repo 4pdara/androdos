@@ -325,8 +325,7 @@ public class ClientActivity extends Activity {
         if (request == 78) {
             record("account_chosen", result + " " + (data == null ? null : data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) + " "
                     + data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)));
-            // The service's process ends; the platform tells the app, and starts the service again.
-            send(END);
+            hiddenAccount();
             return;
         }
         record("resolution_result", request + " " + result + " " + (data == null ? null : data.getStringExtra("consent")));
@@ -339,6 +338,48 @@ public class ClientActivity extends Activity {
                 return "started";
             }
         });
+    }
+
+    /** "The account" with a feature: the only one that has it is not the app's to see until the user chooses it. */
+    private void hiddenAccount() {
+        final AccountManager manager = AccountManager.get(this);
+        Bundle hidden = new Bundle();
+        hidden.putBoolean("hidden", true);
+        manager.addAccount(TYPE, null, null, hidden, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                result("account_hidden", future);
+                record("accounts_hidden", manager.getAccountsByType(TYPE).length);
+                byFeature("hidden", new Runnable() {
+                    @Override
+                    public void run() {
+                        // Two accounts have this one: the user says which.
+                        byFeature("fixture", new Runnable() {
+                            @Override
+                            public void run() {
+                                // The service's process ends; the platform tells the app, and starts the service again.
+                                send(END);
+                            }
+                        });
+                    }
+                });
+            }
+        }, handler);
+    }
+
+    private void byFeature(final String feature, final Runnable next) {
+        final AccountManager manager = AccountManager.get(this);
+        record("choose_" + feature, "asked");
+        manager.getAuthTokenByFeatures(TYPE, "any", new String[] {feature}, this, null, null, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                Bundle result = result("chosen_" + feature, future);
+                String token = result == null ? null : result.getString(AccountManager.KEY_AUTHTOKEN);
+                record("chosen_" + feature + "_token", token != null && token.startsWith("native-token:" + result.getString(AccountManager.KEY_ACCOUNT_NAME) + ":"));
+                record("chosen_" + feature + "_visible", manager.getAccountsByType(TYPE).length);
+                next.run();
+            }
+        }, handler);
     }
 
     /** The sign-in screen fails, and the accounts' process with it: the app is told, and finds its account in the next one. */
