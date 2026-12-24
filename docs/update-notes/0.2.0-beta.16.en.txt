@@ -7,3 +7,5 @@
 • In the settings, on the "Closing the window" card, X can hide AndroDos next to the clock
 • Windows in apps that opened empty, such as the account and settings in Metrolist, are shown as they should be
 • During an update, AndroDos keeps its icon on the taskbar
+• Apps that closed suddenly without a message, while opening several internet connections together, should not do so any more
+• Apps that wait for an answer from the internet no longer keep the processor busy while they wait
