@@ -93,6 +93,7 @@
                 <CheckBox Grid.Column="1"
                           Style="{StaticResource ToggleSwitchStyle}"
                           VerticalAlignment="Center"
+                          Tag="Blocks"
                           IsChecked="{Binding Blocked}"
                           AutomationProperties.AutomationId="{Binding Package}"
                           AutomationProperties.Name="{Binding Says}" />

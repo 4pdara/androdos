@@ -24,6 +24,8 @@ public static partial class Strings
         "Choisissez les applications bloquées. Les navigateurs et les applications VPN sont cochés d’eux-mêmes quand leur type est bloqué.");
     public static string AppListsInstalled => T("אפליקציות מותקנות", "Installed apps", "Applications installées");
     public static string AppListsNone => T("עדיין אין אפליקציות מותקנות.", "No apps are installed yet.", "Aucune application n’est encore installée.");
+    public static string AppIsBlocked => T("חסומה", "Blocked", "Bloquée");
+    public static string AppIsAllowed => T("מותרת", "Allowed", "Autorisée");
     public static string AppBlockSwitch(string app) => T($"לחסום את {app}", $"Block {app}", $"Bloquer {app}");
     public static string AppIsBrowser => T("דפדפן", "Browser", "Navigateur");
     public static string AppIsVpn => T("אפליקציית VPN", "VPN app", "Application VPN");
@@ -67,7 +69,7 @@ public static partial class Strings
     public static string LockEnd => T("לפתוח את הנעילה", "Unlock", "Déverrouiller");
     public static string LockAskTitle => T("לנעול את החסימה?", "Lock the blocking?", "Verrouiller le blocage ?");
     public static string LockAskText => T(
-        "Windows תבקש עכשיו אישור של מנהל המחשב. בחלון שלה יופיע הכלי \"Registry Console Tool\" של Microsoft, שכותב את הנעילה.\n\nאחר כך, כדי לשנות את החסימה, יהיה צריך אישור כזה שוב. לפני הסרה סופית של AndroDos כדאי לפתוח את הנעילה.",
+        "Windows תבקש עכשיו אישור של מנהל המחשב. בחלון שלה יופיע Registry Console Tool, הכלי של Microsoft שכותב את הנעילה.\n\nאחר כך, כדי לשנות את החסימה, יהיה צריך אישור כזה שוב. לפני הסרה סופית של AndroDos כדאי לפתוח את הנעילה.",
         "Windows now asks for the approval of the computer’s administrator. Its window names Microsoft’s “Registry Console Tool”, which writes the lock.\n\nAfter that, changing the blocking needs such an approval again. Before you remove AndroDos for good, unlock it first.",
         "Windows va maintenant demander l’accord de l’administrateur de l’ordinateur. Sa fenêtre nomme l’outil « Registry Console Tool » de Microsoft, qui inscrit le verrouillage.\n\nEnsuite, toute modification du blocage demandera de nouveau cet accord. Avant de supprimer définitivement AndroDos, déverrouillez-le.");
     public static string LockDone => T("החסימה נעולה.", "The blocking is locked.", "Le blocage est verrouillé.");

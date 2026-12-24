@@ -348,12 +348,16 @@ public partial class MainWindow
             () => new AppListsDialog(new(true, false, ["com.example.allowed"], ["com.example.game"]), [(Strings.SampleApp, "com.example.app", AppKind.None), ("Browser", "com.example.browser", AppKind.Browser), ("Game", "com.example.game", AppKind.None)]) { Owner = this }.ShowDialog(),
             async dialog => { ((AppListsDialog)dialog).ShowWrong("example"); await SettleAsync(); }, starts: x => x is CheckBox);
         await AuditDialogAsync("locking the blocking", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AgreeToLock(), starts: x => x is Button { IsCancel: true });
-        SettingsPage.BindBlocking(library.Settings with { SiteKinds = "gambling", BlockBrowsers = true }, locked: true);
+        // Told as the registry would: every change of the theme reads the settings again.
+        var real = library.LockedBlocking;
+        library.LockedBlocking = () => BlockingLock.Text(new Settings(SiteKinds: "gambling", BlockBrowsers: true, SitesRefused: "example.org"));
+        RefreshAll();
         Named<Button>(SettingsPage, "LockButton").BringIntoView();
         await SettleAsync();
         await AuditAsync("settings, the blocking is locked", this, SettingsPage);
         await ShowBlockingAsync(".locked");
-        SettingsPage.BindBlocking(library.Settings, locked: false);
+        library.LockedBlocking = real;
+        RefreshAll();
         await ShowBlockingAsync("");
         await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
             () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });

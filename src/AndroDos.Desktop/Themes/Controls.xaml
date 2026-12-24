@@ -1133,6 +1133,17 @@
               <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource TextDisabledBrush}" />
               <Setter Property="Cursor" Value="Arrow" />
             </Trigger>
+            <!-- A switch that blocks says so: "on" by itself could be read as "allowed". -->
+            <Trigger Property="Tag" Value="Blocks">
+              <Setter TargetName="StateLabel" Property="Text" Value="{l:Text AppIsAllowed}" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="Tag" Value="Blocks" />
+                <Condition Property="IsChecked" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="StateLabel" Property="Text" Value="{l:Text AppIsBlocked}" />
+            </MultiTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
