@@ -3,7 +3,8 @@
 ## 24 December 2026, night: where things stand (17:45 UTC). Read this first
 
 - **Beta 15: commit 5292d8c, full gate [51625691797](https://github.com/4pdara/androdos/actions/runs/51625691797)**, **passed whole on both hosts** (18:50 UTC). Merged into main as 21d4c46; the installer with 40 minutes of stability runs in
-  [51643540339](https://github.com/4pdara/androdos/actions/runs/51643540339). Next: RELEASE-STEPS.md from step 7. **In the pin commit also correct
+  [51643540339](https://github.com/4pdara/androdos/actions/runs/51643540339). It passed on both hosts (19:14 UTC).
+  Pinned and its texts corrected in main 85deea5; the Setup people download is built in [51651012239](https://github.com/4pdara/androdos/actions/runs/51651012239). Next: RELEASE-STEPS.md from step 9. **In the pin commit also correct
   its texts**: RELEASE-NOTES says that browsers run in one process as an experiment (Chromium does not open: BROWSERS.md) and promises less disk (not measured); and Metrolist's pictures,
   seen on Windows, belong in the last line of the three `docs/update-notes/0.2.0-beta.15.*.txt`.
 - **Beta 16 = the blocking, branch `claude/blocking-research` (e21210c)**: numbered already (engine 0.2.0.15), notes in three languages, this branch merged in. Each of its gates passed on both hosts
