@@ -3,7 +3,7 @@
 The owner's request of 24 December 2026: block ads in every app that shows them, with one switch for all apps and one for each app. This is
 stage 1 of [BLOCKING-PLAN.md](BLOCKING-PLAN.md), which the owner approved the same day. **The ads gate passed on Windows Server 2022 and 2025**
 ([51620463918](https://github.com/4pdara/androdos/actions/runs/51620463918)): four kinds of Google's test ads come without the blocking and none with it, and the app
-goes on. The WebView gate and a full gate have not passed yet; real apps with ads have not been tried.
+goes on. The WebView gate passed too (51622546133). A full gate has not passed yet; real apps with ads have not been tried.
 
 ## How
 
@@ -66,4 +66,4 @@ changes no app and no page, and refuses requests.
   second run, which does not block, none is.
 - On Windows, `ads-windows-tests.py` (ads gate, `diagnose_only=ads`): an app with Google's ad library and Google's test ads (`samples/art-ads`, built by
   `ads-fixture.py`, never published) runs twice. Without the blocking a banner and an ad over the whole window must come; with it none, every request is
-  answered with a failure, and the app goes on, starts as fast and ends well. **Written, not run yet.** Other ad libraries are not tried.
+  answered with a failure, and the app goes on, starts as fast and ends well. Passed on both (51620463918). Other ad libraries are not tried.

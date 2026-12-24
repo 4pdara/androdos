@@ -1,7 +1,8 @@
 # Blocked sites by kind (stage 2)
 
-The plan: [BLOCKING-PLAN.md](BLOCKING-PLAN.md), section E. What was measured of the lists: [SITE-LISTS.md](SITE-LISTS.md). **State, 24 December 2026: written
-end to end, tried on Linux in parts and with Cloudflare's service itself; the Windows gate (`scripts/sites-windows-tests.py`) has not passed yet.**
+The plan: [BLOCKING-PLAN.md](BLOCKING-PLAN.md), section E. What was measured of the lists: [SITE-LISTS.md](SITE-LISTS.md). **State, 24 December 2026: the sites gate passed on
+Windows Server 2022 and 2025** ([51629307761](https://github.com/4pdara/androdos/actions/runs/51629307761)): by the lists, by Cloudflare's service and with it cut off, for Java, native code,
+pages and the requests of pages; safe search and YouTube's restricted mode by name. Real browsers and a full gate have not been tried yet.
 
 ## How it works
 
