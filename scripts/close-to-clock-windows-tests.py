@@ -82,6 +82,19 @@ def main_window(process):
     return found[0] if found else None
 
 
+def every_window(process):
+    found = []
+
+    def each(window, _):
+        owner = wt.DWORD()
+        user.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if owner.value == process.pid:
+            found.append(window)
+        return True
+    user.EnumWindows(setup_windows.ENUM(each), 0)
+    return found
+
+
 def icon(window):
     """The place Windows has for the icon; None: there is no icon."""
     r, which = wt.RECT(), IconId(ctypes.sizeof(IconId), window, 1)
@@ -202,10 +215,14 @@ def main():
 
         manager, window = start()
         hide(manager, window)
-        answer = ctypes.c_size_t()
-        user.SendMessageTimeoutW(window, 0x11, 0, 1, 2, 10000, ctypes.byref(answer))
-        if manager.poll() is None:
-            user.SendMessageTimeoutW(window, 0x16, 1, 1, 2, 10000, ctypes.byref(answer))
+        # Every top-level window is asked, as Windows and the Restart Manager do; each has to agree, and then hears that it ends.
+        windows, answers, answer = every_window(manager), [], ctypes.c_size_t()
+        for each in windows:
+            if user.SendMessageTimeoutW(each, 0x11, 0, 1, 2, 10000, ctypes.byref(answer)):
+                answers.append(answer.value)
+        require(answers and all(answers), 'AndroDos refused to end with Windows: %r' % answers)
+        for each in windows:
+            user.SendMessageTimeoutW(each, 0x16, 1, 1, 2, 10000, ctypes.byref(answer))
         require(wait(lambda: manager.poll() is not None), 'AndroDos stayed when it was asked to end')
         step('ends with Windows')
         result['passed'] = True
