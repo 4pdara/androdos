@@ -21,7 +21,7 @@ The states, and nothing more than they say:
 | Etar | 19 (partly) | no calendar provider (CALENDAR-HOST.md) | cause corrected; the user first adds an offline calendar in Etar |
 | Clock (DeskClock) | 3 (partly) | the mark names no fault that can be placed (`MISSING-NullPointerException`, beta 11) | open: it starts on both servers and shows its first screen in Hebrew (51656171690); its clock and alarms are behind that screen and were not reached yet |
 | Metrolist | 24, 32 | the main thread's stack; `statusbar`; pictures did not come | seen: it plays its screens with pictures. Clips: below |
-| Waze | 22, 40 | the main thread's stack; a thread that ended without `DetachCurrentThread`; 5.9 GB of memory | first two: cause corrected (`main_stack`, `thread_ends`). Memory: open, the next report names it (`ANDRODOS_APP_MEMORY_LOOK`) |
+| Waze | 22, 40, the report of 24 December 20:21 UTC | the main thread's stack; a thread that ended without `DetachCurrentThread`; 5.9 GB of memory | first two: cause corrected (`main_stack`, `thread_ends`). Memory: open, the next report names it (`ANDRODOS_APP_MEMORY_LOOK`). **A recent search makes no route, and it says "offline maps"**: open. Waze asks for names through Android's `DnsResolver`, which AndroDos answered with an error; written since (`names_run`), not run yet, and not proven to be the cause: Waze is only in Google Play, so only a user can try it |
 | WhatsApp | 21 | an activity-alias in a start | cause corrected. Registering a number: not ours, WhatsApp refuses after Play Integrity could not be asked |
 | Leumi | 25 | RenderScript was missing (RENDERSCRIPT-HOST.md); boxes instead of letters (30 fonts) | cause corrected |
 | Moovit | 26 | providers waited for each other; English | cause corrected; English: the installed file has no Hebrew part, and the install screen says so (BUNDLES.md) |
@@ -31,7 +31,7 @@ The states, and nothing more than they say:
 | YouTube | 15, 38 | `@CriticalNative`; Google's services missing | first: cause corrected; second: as Docs |
 | Anker soundcore | 20, 33 | `mmap` over a library's pages; then its packer | first: cause corrected; packer: not ours, it works through the insides of a phone's ART and is not bypassed |
 | AstroWings4 | 17, 39 | signals between threads; SIGABRT inside `libil2cpp.so` | first: cause corrected; second: open, cause not known |
-| Block Blast! | 11, 37 | `libnesec.so` ends the process itself (255) | not ours: the app's own protection |
+| Block Blast! | 11, 37, the report of 24 December 20:28 UTC | `libnesec.so` ends the process itself (255) | not ours: the app's own protection |
 | Chrome | 28, 35 | reserved address space; `F_GET_SEALS`; processes of its own | open: BROWSERS.md (item 7) |
 
 Marks "works" (2, 8, 9, 12, 13, 14, 18) need nothing. 1 was the relay's own test.
@@ -46,6 +46,7 @@ Marks "works" (2, 8, 9, 12, 13, 14, 18) need nothing. 1 was the relay's own test
 | The taskbar showed Windows' general icon while Setup updated AndroDos | this conversation, beta 14 to 15 | made again on both servers: the taskbar asks Setup's window for its icon, and a busy window that does not answer gets the general one. Setup's window class now has AndroDos's icon too (from beta 16's Setup on); checked with every update test |
 | Metrolist: the window behind the account button is dark and empty (so its settings cannot be reached) | this conversation | cause found and corrected, not run yet. Made again on both servers with the graphics card's drawing (51657840038): the window was told that it is attached to a frame of no size, and its second layout gave it one pixel of width. Any app's dialog as wide as the screen could do the same (`HostWindowSession`; check: `pad_run` with the key D) |
 | A press on Bluetooth earbuds does not stop the song | this conversation | written, not run yet: AndroDos had no part in Windows' media controls (MEDIA-HOST.md, "The buttons of headphones and keyboards"; check: `media_run`) |
+| AntennaPod: the pictures of episodes stay empty or come late | the report of 24 December 20:31 UTC | open. The downloads (HTTP/2, large pictures of one server) stop in the middle until they time out, and what was cut does not decode; from elsewhere the same pictures come in half a second. AntennaPod is pinned with that podcast (`diagnose_only=reported de.danoeh.antennapod`), first run 51662994160 |
 | Metrolist: from clip to song takes long | this conversation | open. It looks for the song's version on the net, loads it, and lets it run beside the clip until both are at the same place |
 | Clips in Metrolist: low quality, "cannot be played" | CODEX-HANDOFF | not ours: its own choice by speed and window size (its settings have 1080p), and YouTube's answer to it |
 | The picture stretched while a window changes size (Candy Crush) | WINDOW-HOST.md, "A window's new size" | seen (`resize`, `resize-gpu`) |
