@@ -486,6 +486,11 @@ public class AppsActivity extends Activity {
                 return Natives.metadata(AppsActivity.this);
             }
         });
+        check("renderscript", new Check() {
+            @Override public String run() throws Exception {
+                return Scripts.run(AppsActivity.this);
+            }
+        });
         check("region_decoder", new Check() {
             @Override public String run() throws Exception {
                 Bitmap whole = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);

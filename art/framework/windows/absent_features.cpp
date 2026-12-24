@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
 // Public Android classes over a device feature or service that is not here
-// (DRM plug-ins, RenderScript drivers, USB host, tuners ...). Without natives
+// (DRM plug-ins, USB host, tuners ...). Without natives
 // an app that only asks whether the feature exists ends with
 // UnsatisfiedLinkError, which no SDK catches; with these it gets the answer of
 // a device without the feature. Natives that only an object this file never
@@ -75,17 +75,6 @@ const JNINativeMethod drm_manager[] = {
     ADR_ANSWER("_convertData", "(II[B)Landroid/drm/DrmConvertedStatus;", 0),
     ADR_ANSWER("_closeConvertSession", "(II)Landroid/drm/DrmConvertedStatus;", 0),
     MAKE_JNI_NATIVE_METHOD("_getAllSupportInfo", "(I)[Landroid/drm/DrmSupportInfo;", drm_support),
-};
-
-// ---- android.renderscript: no driver. RenderScript.create throws
-// RSDriverException, an RSRuntimeException, which image libraries catch to use
-// their own code; without _nInit the class itself could not be initialized.
-const JNINativeMethod render_script[] = {
-    ADR_ANSWER("_nInit", "()V", 0),
-    ADR_ANSWER("rsnSystemGetPointerSize", "()I", 8),
-    ADR_ANSWER("nDeviceCreate", "()J", 0),
-    ADR_ANSWER("rsnContextCreate", "(JIII)J", 0),
-    ADR_ANSWER("rsnContextCreateGL", "(JIIIIIIIIIIIIFI)J", 0),
 };
 
 // ---- android.media: no JET (SONiVOX) player; every call answers false, as after a failed setup.
@@ -204,7 +193,7 @@ template <size_t N> bool bind(JNIEnv* env, const char* name, const JNINativeMeth
 
 bool AndroDosRegisterAbsentFeatures(JNIEnv* env) {
     return bind(env, "android/media/MediaDrm", drm) && bind(env, "android/media/MediaCrypto", crypto) && bind(env, "android/media/MediaDescrambler", descrambler) &&
-        bind(env, "android/drm/DrmManagerClient", drm_manager) && bind(env, "android/renderscript/RenderScript", render_script) &&
+        bind(env, "android/drm/DrmManagerClient", drm_manager) &&
         bind(env, "android/media/JetPlayer", jet_player) && bind(env, "android/media/MediaSync", media_sync) && bind(env, "android/media/ImageWriter", image_writer) &&
         bind(env, "android/media/MediaParser", media_parser) && bind(env, "android/view/MotionPredictor", motion_predictor) &&
         bind(env, "android/hardware/camera2/DngCreator", dng_creator) && bind(env, "android/hardware/usb/UsbDevice", usb_device) &&

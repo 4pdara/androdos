@@ -682,8 +682,9 @@ Version:   android-16.0.0_r1
 Licence:   Apache-2.0 (SPDX)
 Part of:   AndroDos Engine
 Where:     libcutils, libutils, liblog and libziparchive in the native libraries; minikin in
-           runtime/AndroDosFrameworkResources.dll; the connectivity library; small helper classes
-           of the boot class path
+           runtime/AndroDosFrameworkResources.dll; RenderScript's rules and arithmetic
+           (frameworks/rs), written again, in the same library; the connectivity library; small
+           helper classes of the boot class path
 Source:    https://android.googlesource.com/platform/system/core/+/68be0c2c0006a0740d0b1809abe4717308f90d15
            https://android.googlesource.com/platform/system/logging/+/d78b713380007d3c0dde14712cbcbec27f491ad9
            https://android.googlesource.com/platform/system/libziparchive/+/8c51527debf9394dfa515f7e6c7941d2720c6d01
@@ -693,6 +694,7 @@ Source:    https://android.googlesource.com/platform/system/core/+/68be0c2c0006a
            https://android.googlesource.com/platform/frameworks/minikin/+/1e1d5d137d487df875d7db69b5ff24e7d0291612
            https://android.googlesource.com/platform/packages/modules/Connectivity/+/627eb3c63e7c7cb3cb9f8ea319e4bb1676079c3a
            https://android.googlesource.com/platform/frameworks/libs/modules-utils/+/7f0ae25f0e410849caf643da36c9a1ba161caca7
+           https://android.googlesource.com/platform/frameworks/rs/+/0b7a6a27c1a995a9b5969582599248888799b167
            https://android.googlesource.com/tools/platform-compat/+/db0de6104d8527114a7ae441b0a9c35f885d2876
            https://android.googlesource.com/platform/system/tools/sysprop/+/5612a6cb5b56b654f6cd4f1c955606b732a62710
 

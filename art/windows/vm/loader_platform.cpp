@@ -80,7 +80,9 @@ std::wstring module_path(HMODULE module) {
 // libwebviewchromium_loader.so: WebViewLibraryLoader's natives
 // (art/windows/java/framework_webview.cpp), loaded by the zygote's
 // WebViewFactory.prepareWebViewInZygote.
-constexpr const wchar_t* kEngineLibraries[]={L"libstats_jni.so",L"libframework-connectivity-tiramisu-jni.so",L"libwebviewchromium_loader.so"};
+// librs_jni.so: android.renderscript.RenderScript's natives, loaded by the
+// class itself (art/framework/windows/renderscript.cpp).
+constexpr const wchar_t* kEngineLibraries[]={L"libstats_jni.so",L"libframework-connectivity-tiramisu-jni.so",L"libwebviewchromium_loader.so",L"librs_jni.so"};
 bool engine_library(const std::wstring& name) {
     for(const auto* library:kEngineLibraries)if(name==library)return true;
     return false;
