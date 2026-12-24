@@ -104,6 +104,7 @@ public final class HostActivityLauncher {
     // Product mode: the user runs the app; no checks, no time limit, the
     // desktop's close ends it.
     private static boolean interactive;
+    private static boolean startHidden;
     // A3: the second run of the same app checks the state the first saved.
     private static boolean restoreCheck;
     private static boolean restoredOk;
@@ -220,7 +221,7 @@ public final class HostActivityLauncher {
                         return;
                     }
                     synchronized (LOCK) {
-                        if (drawn || finished) {
+                        if (drawn || finished || startHidden) {
                             return;
                         }
                     }
@@ -666,8 +667,20 @@ public final class HostActivityLauncher {
         }
         Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(activity.packageName, activity.name));
+        boolean woken;
+        synchronized (LOCK) {
+            woken = interactive && startHidden;
+        }
+        if (woken) {
+            HostTask.startHidden(activity);  // before the engine can say that the user opened it
+        }
         HostBackground.start();
         HostCalendar.started();
+        if (woken) {
+            HostPublicFiles.start();
+            HostBackground.woken();
+            return;
+        }
         if (interactive()) {
             // Product run: the app's task (back stack, results, close) drives it.
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -915,6 +928,13 @@ public final class HostActivityLauncher {
     }
 
     /** True when the app ran and was closed (product mode). */
+    /** Product run: something was sent to the app, which did not run (HostBackground "woken"): no activity starts. */
+    public static void setStartHidden() {
+        synchronized (LOCK) {
+            startHidden = true;
+        }
+    }
+
     public static boolean ranAndClosed() {
         synchronized (LOCK) {
             return interactive && finished && failure == null && "destroyed".equals(state);

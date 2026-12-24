@@ -17,6 +17,7 @@
 #include <set>
 #include <exception>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <cwctype>
 #include <filesystem>
@@ -615,6 +616,8 @@ static std::wstring app_id_mode;
 // (ANDRODOS_WINDOW=MODE[,X,Y,WIDTH,HEIGHT,DPI]; built by run_app from
 // checked integers only).
 static std::wstring window_mode_value;
+// run-app --start-hidden: the app starts without a window (ANDRODOS_START_HIDDEN).
+static bool start_hidden_mode = false;
 // The last window placement the app process reported this run
 // (ANDRODOS_WINDOW_PLACEMENT on its standard error, read by StreamDrain):
 // x, y, width, height, dpi.
@@ -680,6 +683,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (app && boot_image_mode) entries.push_back(L"ANDRODOS_BOOT_IMAGE=1");
         if (app && !app_id_mode.empty()) entries.push_back(L"ANDRODOS_APP_ID=" + app_id_mode);
         if (app && !window_mode_value.empty()) entries.push_back(L"ANDRODOS_WINDOW=" + window_mode_value);
+        if (app && start_hidden_mode) entries.push_back(L"ANDRODOS_START_HIDDEN=1");
         // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
         // controller, or the runner's explicit 2 or 3, are forwarded, and only
         // together with the resource JNI. 1 runs the lifecycle gate; 2 also
@@ -915,6 +919,7 @@ static std::future<WebViewRuntime> webview_runtime;
 // closed an app that did not answer, and the app was running already and shows its window.
 struct ClosedUnanswered {};
 struct OpenedRunningApp {};
+struct AlreadyRuns {};  // --start-hidden: an app that runs is left as it is
 static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, const fs::path& own,
                              const fs::path& host, const fs::path& peer, const Profile* profile, HANDLE unlisted,
                              bool native_activity = false, bool java = false, bool app = false, const SharedRun* shared = nullptr) {
@@ -1071,7 +1076,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         if (desktop) desktop->start(process.get());
         std::unique_ptr<RunWatch> watch;  // ends before app_job
         if (const auto home = own.parent_path().parent_path(); app && profile && home.parent_path().filename() != system_folder(home).filename())
-            watch = std::make_unique<RunWatch>(home, process.get(), info.dwProcessId);
+            watch = std::make_unique<RunWatch>(home, process.get(), info.dwProcessId, start_hidden_mode);
         if (camera) camera->start(process.get());
         if (microphone) microphone->start();
         if (location) location->start();
@@ -1634,6 +1639,7 @@ struct SystemManifest {
     std::vector<Package> packages;  // version 2 only
     std::vector<User> users;        // in the order of the packages; numbered from 1
     std::vector<Entry> entries;
+    bool stays = false;  // they run without an app, and may start one ("stays" at a package)
 };
 static std::string lower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
@@ -1686,7 +1692,7 @@ static SystemManifest read_system_manifest(const fs::path& folder, const std::st
         if (processes && line.compare(0, 8, "package ") == 0) {
             const auto words = split_text(line, ' ');
             const auto parts = words.size() > 2 ? split_text(words[2], '/') : std::vector<std::string>{};
-            if (!manifest.entries.empty() || (words.size() != 4 && !(words.size() == 5 && words[4] == "persistent")) ||
+            if (!manifest.entries.empty() || (words.size() != 4 && !(words.size() == 5 && (words[4] == "persistent" || words[4] == "stays"))) ||
                 !package_name(words[1], 120) || !package_name(words[3], 48) || parts.size() != 2 ||
                 (parts[0] != "priv-app" && parts[0] != "app") || !plain(parts[1], ""))
                 throw ElfError("Unexpected system apps manifest line " + std::to_string(i));
@@ -1700,6 +1706,7 @@ static SystemManifest read_system_manifest(const fs::path& folder, const std::st
             if (user == manifest.users.size()) manifest.users.push_back({words[3], words[1]});
             if (manifest.users.size() > 90) throw ElfError("Too many system users");
             manifest.users[user].persistent |= words.size() == 5;
+            manifest.stays |= words.size() == 5 && words[4] == "stays";
             manifest.packages.push_back({words[1], words[2], user + 1});
             continue;
         }
@@ -2092,7 +2099,8 @@ static void write_placement(const fs::path& file, const std::wstring& mode, cons
 class AppRun {
 public:
     // An app that is running shows its window instead: OpenedRunningApp.
-    explicit AppRun(const fs::path& root, bool open_running) {
+    // `hidden`: nobody asked for its window, and one that is ending is waited for.
+    explicit AppRun(const fs::path& root, bool open_running, bool hidden = false) {
         std::wstring key = root.wstring();
         for (auto& c : key) c = static_cast<wchar_t>(towlower(c));
         uint64_t hash = 14695981039346656037ull;
@@ -2100,24 +2108,37 @@ public:
         mutex_ = CreateMutexW(nullptr, FALSE, (L"Local\\AndroDos.AppRun." + std::to_wstring(hash)).c_str());
         if (!mutex_) throw std::runtime_error("Create the app's run lock");
         DWORD first = WaitForSingleObject(mutex_, 0);
-        if (first == WAIT_TIMEOUT && open_running && end_stuck_app(root)) {
+        if (first == WAIT_TIMEOUT && open_running && !hidden && end_stuck_app(root)) {
             // It never came to a window, and its user opens it again: from the start.
             std::cerr << "ANDRODOS_APP_RUN=ended the previous run, which was stuck\n";
-        } else if (first == WAIT_TIMEOUT && open_running && open_running_app(root)) {
-            // One that was just ending did not hear it: within these two seconds it gives up
-            // its events or ends, and this run goes on.
-            bool runs = true;
-            for (int i = 0; i < 20 && runs && first == WAIT_TIMEOUT; ++i) {
-                first = WaitForSingleObject(mutex_, 100);
-                runs = running_app(root);
-            }
-            if (first == WAIT_TIMEOUT && runs) {
-                CloseHandle(mutex_);
-                std::cerr << "ANDRODOS_APP_RUN=opened the running app\n";
-                throw OpenedRunningApp{};
-            }
         }
-        const DWORD wait = first == WAIT_TIMEOUT ? (std::cerr << "ANDRODOS_APP_RUN=waiting for the previous run\n", WaitForSingleObject(mutex_, 30000)) : first;
+        DWORD wait = first;
+        bool told = false;
+        // An app that is starting can be opened once its code runs; one that is ending gives up its events.
+        for (const auto until = GetTickCount64() + 30000; wait == WAIT_TIMEOUT && GetTickCount64() < until;) {
+            if (open_running && running_app(root)) {
+                if (hidden) {
+                    CloseHandle(mutex_);
+                    throw AlreadyRuns{};
+                }
+                // One that was just ending did not hear it: within these two seconds it gives up
+                // its events or ends, and this run goes on.
+                bool runs = open_running_app(root);
+                for (int i = 0; i < 20 && runs && wait == WAIT_TIMEOUT; ++i) {
+                    wait = WaitForSingleObject(mutex_, 100);
+                    runs = running_app(root);
+                }
+                if (wait == WAIT_TIMEOUT && runs) {
+                    CloseHandle(mutex_);
+                    std::cerr << "ANDRODOS_APP_RUN=opened the running app\n";
+                    throw OpenedRunningApp{};
+                }
+                if (wait != WAIT_TIMEOUT) break;
+            }
+            if (!told) std::cerr << "ANDRODOS_APP_RUN=waiting for the previous run\n";
+            told = true;
+            wait = WaitForSingleObject(mutex_, 200);
+        }
         if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
             CloseHandle(mutex_);
             throw std::runtime_error("The app is still running");
@@ -2334,6 +2355,76 @@ private:
     const fs::path file_;
     std::map<std::string, uint32_t> uids_;
 };
+// Starts an app that does not run, without a window, because a message was
+// pushed to it (SYSTEM-APPS.md "Apps that wake others"). How: the manager's
+// command in DATA_ROOT\.system\launcher.txt, which no app can write: the line
+// "androdos-launcher 1", the program, then its arguments, one in a line; the
+// app's id is added as the last. One app at a time, and an app that twice in a
+// row did not come is left alone until its user opens it.
+class AppWaker {
+public:
+    explicit AppWaker(fs::path folder) : folder_(std::move(folder)) {}
+    // The app's process connected.
+    void runs(const std::string& id) {
+        std::lock_guard<std::mutex> hold(lock_);
+        failures_.erase(id);
+        ++came_[id];
+        changed_.notify_all();
+    }
+    // "started" once it runs, or why not. Waits for it.
+    std::string wake(const std::string& id, const fs::path& home) {
+        std::lock_guard<std::mutex> one(turn_);
+        if (running_app(home)) return "runs";
+        unsigned before;
+        {
+            std::lock_guard<std::mutex> hold(lock_);
+            const auto failed = failures_.find(id);
+            if (failed != failures_.end() && failed->second >= kFailures) return "given up";
+            before = came_[id];
+        }
+        Handle process;
+        std::string why = "failed";
+        try { process = launch(id); } catch (const std::exception& error) { why = std::string("failed ") + error.what(); }
+        if (process) {
+            const auto until = GetTickCount64() + kWakeMs;
+            std::unique_lock<std::mutex> hold(lock_);
+            while (came_[id] == before && GetTickCount64() < until && WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT)
+                changed_.wait_for(hold, std::chrono::milliseconds(200));
+            if (came_[id] != before) return "started";
+        }
+        std::lock_guard<std::mutex> hold(lock_);
+        ++failures_[id];
+        return why;
+    }
+
+private:
+    static constexpr unsigned kFailures = 2;
+    static constexpr ULONGLONG kWakeMs = 90000;
+    Handle launch(const std::string& id) const {
+        std::ifstream in(folder_ / L"launcher.txt", std::ios::binary);
+        std::vector<std::string> lines;
+        for (std::string line; lines.size() < 32 && std::getline(in, line);) lines.push_back(line);
+        if (lines.size() < 2 || lines[0] != "androdos-launcher 1") throw std::runtime_error("no launcher");
+        const fs::path program(widen(lines[1]));
+        if (!program.is_absolute() || !fs::is_regular_file(program)) throw std::runtime_error("the launcher is gone");
+        std::wstring command = quote(program);
+        for (size_t i = 2; i < lines.size(); ++i) command += L" " + quote(widen(lines[i]));
+        command += L" " + quote(widen(id));
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION info{};
+        // No handle of the hub's goes to it.
+        BOOL created = CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB, nullptr, nullptr, &startup, &info);
+        if (!created) created = CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info);
+        if (!created) throw std::runtime_error("start error " + std::to_string(GetLastError()));
+        CloseHandle(info.hThread);
+        return Handle(info.hProcess);
+    }
+    const fs::path folder_;
+    std::mutex turn_, lock_;
+    std::condition_variable changed_;
+    std::map<std::string, unsigned> failures_, came_;
+};
 #endif
 
 int system_host(const std::wstring& runtime, const std::wstring& framework, const std::string& framework_sha256,
@@ -2384,7 +2475,14 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
             return raw;
         } catch (const std::exception& error) { std::cerr << "ANDRODOS_HUB start failed " << error.what() << std::endl; return nullptr; }
     };
+    host.stays = manifest.stays;
+    // The manager ends a hub that stays, once no app runs: before an update, and when the user turns it off.
+    static Handle stop(CreateEventW(nullptr, TRUE, FALSE, app_event_name(folder, u"close").c_str()));
+    if (stop) ResetEvent(stop.get());
+    host.stop = stop.get();
+    static AppWaker waker(folder);
     host.install = [=](const std::string& id) -> SystemHost::Package {
+        waker.runs(id);
         std::lock_guard<std::mutex> hold(uids_lock);
         if (!package_name(id, 50)) return {};
         try {
@@ -2395,8 +2493,20 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
         } catch (const std::exception& error) { std::cerr << "ANDRODOS_HUB install failed " << error.what() << std::endl; return {}; }
     };
     host.answer = [=](const std::string& question) -> std::string {
-        // "device <uid> <device>": what the Windows user decided for an app.
         const auto parts = split_text(question, ' ');
+        // "wake <uid>": a message was pushed to an app that does not run.
+        if (parts.size() == 2 && parts[0] == "wake") {
+            std::string app;
+            {
+                std::lock_guard<std::mutex> hold(uids_lock);
+                for (const auto& [id, uid] : uids.all()) if (std::to_string(uid) == parts[1]) app = id;
+            }
+            if (!manifest.stays || app.empty() || !fs::is_directory(data_root / widen(app))) return "no";
+            const auto answer = waker.wake(app, data_root / widen(app));
+            std::cerr << "ANDRODOS_HUB wake uid=" << parts[1] << " " << answer << std::endl;
+            return answer;
+        }
+        // "device <uid> <device>": what the Windows user decided for an app.
         Device device{};
         if (parts.size() != 3 || parts[0] != "device" || !device_from_name(parts[2], device)) return "";
         std::lock_guard<std::mutex> hold(uids_lock);
@@ -2418,6 +2528,33 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
     std::cerr.flush(); std::cout.flush();
     TerminateProcess(GetCurrentProcess(), served ? 0 : 3);
     return 3;
+#endif
+}
+
+#if !defined(ANDRODOS_ARM64)
+// Starts the hub of this Windows user's system apps; it ends by itself when another one has the pipe.
+static void launch_hub(const fs::path& runtime, const std::wstring& framework, const std::string& framework_sha256, const fs::path& data_root,
+                       const std::wstring& system_apps, const std::string& system_apps_sha256) {
+    fs::create_directories(system_folder(data_root));
+    const auto log = system_folder(data_root) / L"hub.log";
+    std::error_code ignored;
+    fs::rename(log, fs::path(log.wstring() + L".old"), ignored);
+    if (ignored && fs::exists(log)) return;  // another app's start is on its way, or the hub runs
+    (void)start_engine({L"system-host", runtime.wstring(), fs::absolute(framework).wstring(), widen(framework_sha256), data_root.wstring(),
+        fs::absolute(system_apps).wstring(), widen(system_apps_sha256)}, log, nullptr);
+}
+#endif
+
+// system-start: the manager starts the system apps that stay (SYSTEM-APPS.md "Apps that wake others") without an app.
+int system_start(const std::wstring& runtime, const std::wstring& framework, const std::string& framework_sha256,
+                 const std::wstring& data_root, const std::wstring& system_apps, const std::string& system_apps_sha256) {
+#if defined(ANDRODOS_ARM64)
+    (void)runtime; (void)framework; (void)framework_sha256; (void)data_root; (void)system_apps; (void)system_apps_sha256;
+    throw ElfError("The product run requires Windows x64");
+#else
+    if (!read_system_manifest(fs::absolute(system_apps), system_apps_sha256).stays) throw ElfError("None of these system apps stays");
+    launch_hub(fs::absolute(runtime), framework, framework_sha256, fs::absolute(data_root), system_apps, system_apps_sha256);
+    return 0;
 #endif
 }
 
@@ -2464,7 +2601,7 @@ static SharedChoice choose_shared_runtime(const fs::path& source, const std::wst
 static int run_profiled(const std::wstring& runtime_input, const std::wstring& apk_input, const std::wstring& framework_input,
                         const std::string& framework_sha256, const std::wstring& data_root_input, const std::wstring& app_id_input, bool internet,
                         const std::vector<std::wstring>& splits, const std::wstring& system_apps, const std::string& system_apps_sha256,
-                        const std::wstring& window_mode, uint32_t system_user, uint32_t system_process) {
+                        const std::wstring& window_mode, uint32_t system_user, uint32_t system_process, bool start_hidden = false) {
     start_times = std::make_unique<StartTimes>();
     struct EndTimes { ~EndTimes() { start_times.reset(); } } end_times;
     const auto manifest = system_apps.empty() ? SystemManifest{} : [&] {
@@ -2490,7 +2627,8 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     const auto apks = system_user ? std::vector<std::pair<fs::path, std::wstring>>{} : app_apks(apk_input, splits);
     fs::create_directories(data_root);
     const auto root = (system_user ? system_folder(data_root) : data_root) / app_id;
-    const AppRun only(root, system_user == 0);
+    const AppRun only(root, system_user == 0, start_hidden);
+    struct StartHidden { explicit StartHidden(bool on) { start_hidden_mode = on; start_in_background(on); } ~StartHidden() { start_hidden_mode = false; } } mode(start_hidden);
     Profile profile(Profile::Persistent{}, app_id, system_user != 0);
     profile.internet = internet;
     const auto user = user_sid(), sid = sid_text(profile.sid);
@@ -2601,15 +2739,7 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     const auto connect_hub = [&] {
         if (manifest.users.empty()) return;
         const auto begin = start_times->now();
-        const auto start_hub = [&] {
-            fs::create_directories(system_folder(data_root));
-            const auto log = system_folder(data_root) / L"hub.log";
-            std::error_code ignored;
-            fs::rename(log, fs::path(log.wstring() + L".old"), ignored);
-            if (ignored && fs::exists(log)) return;  // another app's start is on its way
-            (void)start_engine({L"system-host", source.wstring(), fs::absolute(framework_input).wstring(), widen(framework_sha256), data_root.wstring(),
-                fs::absolute(system_apps).wstring(), widen(system_apps_sha256)}, log, nullptr);
-        };
+        const auto start_hub = [&] { launch_hub(source, framework_input, framework_sha256, data_root, system_apps, system_apps_sha256); };
         try {
             hub_link = std::make_unique<HubLink>(hub_name(data_root), system_apps_sha256,
                 system_user ? "system " + std::to_string(system_process) : "app " + narrow(app_id), system_user ? std::function<void()>() : start_hub,
@@ -2699,14 +2829,16 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
 
 int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework, const std::string& framework_sha256,
             const std::wstring& data_root, const std::wstring& app_id, bool internet, const std::vector<std::wstring>& splits,
-            const std::wstring& system_apps, const std::string& system_apps_sha256, const std::wstring& window_mode) {
+            const std::wstring& system_apps, const std::string& system_apps_sha256, const std::wstring& window_mode, bool start_hidden) {
 #if defined(ANDRODOS_ARM64)
     (void)runtime; (void)apk; (void)framework; (void)framework_sha256; (void)data_root; (void)app_id; (void)internet;
-    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode;
+    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode; (void)start_hidden;
     throw ElfError("The product run requires Windows x64");
 #else
     try {
-        return run_profiled(runtime, apk, framework, framework_sha256, data_root, app_id, internet, splits, system_apps, system_apps_sha256, window_mode, 0, 0);
+        return run_profiled(runtime, apk, framework, framework_sha256, data_root, app_id, internet, splits, system_apps, system_apps_sha256, window_mode, 0, 0, start_hidden);
+    } catch (const AlreadyRuns&) {
+        std::cout << "{\"product_run\":true,\"app_id\":\"" << narrow(app_id) << "\",\"already_runs\":true}\n" << std::flush;
     } catch (const OpenedRunningApp&) {
         std::cout << "{\"product_run\":true,\"app_id\":\"" << narrow(app_id) << "\",\"opened_running_app\":true}\n" << std::flush;
     } catch (const ClosedUnanswered&) {

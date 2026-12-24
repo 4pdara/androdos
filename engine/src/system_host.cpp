@@ -202,7 +202,8 @@ bool SystemHost::run(const std::wstring& name, SECURITY_ATTRIBUTES* security) {
             size_t apps;
             { std::lock_guard<std::mutex> turn(turn_); apps = hub_.apps(); }
             if (apps || joining_ || there) used = GetTickCount64();
-            else if (GetTickCount64() - used >= host_.idle_ms) stopping_ = true;
+            else if (host_.stop && WaitForSingleObject(host_.stop, 0) == WAIT_OBJECT_0) stopping_ = true;
+            else if (!host_.stays && GetTickCount64() - used >= host_.idle_ms) stopping_ = true;
         }
         DWORD ignored = 0;
         if (pending && !there) { CancelIoEx(pipe, &state); GetOverlappedResult(pipe, &state, &ignored, TRUE); break; }

@@ -43,10 +43,11 @@ constexpr DWORD kSessionMs = 3000;
 // An app without a window: stuck when it also does nothing (less than kIdleMs of processor time in kWatchMs), or after
 // kStuckMs whatever it does: a first start may be long, and then it is busy.
 constexpr DWORD kWatchMs = 10000, kQuietMs = 60000, kStuckMs = 240000;
+constexpr ULONGLONG kWokenMs = 120000;  // for a woken app's code to run: nobody waits for it, and nobody would end it
 constexpr ULONGLONG kIdleMs = 500;
 constexpr UINT kOpen = 1, kClose = 2;
 
-std::atomic<bool> hidden_app{false}, unanswered{false};
+std::atomic<bool> hidden_app{false}, unanswered{false}, starts_hidden{false}, broker_runs{false};
 std::atomic<DWORD> app_process{0};
 std::atomic<ULONGLONG> user_opened{0};  // when the user last opened the app or clicked a notification of it
 std::mutex job_lock;
@@ -177,6 +178,12 @@ void background_job(HANDLE job) {
     app_job = job;
     if (job) unanswered = false;
 }
+void start_in_background(bool on) {
+    starts_hidden = on;
+    hidden_app = on;
+    broker_runs = false;
+}
+std::wstring app_event_name(const std::filesystem::path& home, const char16_t* what) { return event_name(home, what); }
 bool in_background() { return hidden_app || minimized_app(); }
 bool ended_unanswered() { return unanswered; }
 
@@ -213,14 +220,14 @@ ULONGLONG processor_ms(HANDLE process) {
 }
 }  // namespace
 
-RunWatch::RunWatch(const std::filesystem::path& home, HANDLE process, DWORD app) {
+RunWatch::RunWatch(const std::filesystem::path& home, HANDLE process, DWORD app, bool woken) {
     end_ = CreateEventW(nullptr, FALSE, FALSE, event_name(home, u"end").c_str());
     stuck_ = CreateEventW(nullptr, TRUE, FALSE, event_name(home, u"stuck").c_str());
     stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!end_ || !stuck_ || !stop_) return;
     ResetEvent(end_);
     ResetEvent(stuck_);
-    thread_ = std::thread([this, process, app] { run(process, app); });
+    thread_ = std::thread([this, process, app, woken] { run(process, app, woken); });
 }
 
 RunWatch::~RunWatch() {
@@ -231,7 +238,7 @@ RunWatch::~RunWatch() {
         if (handle) CloseHandle(handle);
 }
 
-void RunWatch::run(HANDLE process, DWORD app) {
+void RunWatch::run(HANDLE process, DWORD app, bool woken) {
     const ULONGLONG start = GetTickCount64();
     ULONGLONG before = processor_ms(process);
     bool opened = false, stuck = false;
@@ -244,8 +251,10 @@ void RunWatch::run(HANDLE process, DWORD app) {
         }
         if (woke != WAIT_TIMEOUT) return;
         const ULONGLONG used = processor_ms(process), passed = GetTickCount64() - start;
-        opened = shown_window(app) != nullptr;
-        if (opened) {
+        opened = shown_window(app) != nullptr || (woken && broker_runs);
+        if (woken && !opened) {
+            if (passed >= kWokenMs) end_job("it was woken and did not start");
+        } else if (opened) {
             if (stuck) ResetEvent(stuck_);
         } else if (!stuck && ((passed >= kQuietMs && used - before < kIdleMs) || passed >= kStuckMs)) {
             stuck = true;
@@ -373,7 +382,14 @@ void BackgroundBroker::run() {
         ChangeWindowMessageFilterEx(window, taskbar_created_, MSGFLT_ALLOW, nullptr);  // Explorer's, when this process has higher rights
         const int size = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(window));
         icon_size_ = size > 0 && size <= kLargestIcon ? size : 16;
+        if (starts_hidden) {  // its icon comes with its picture (kIdentityMessage)
+            hidden_ = true;
+            SetEvent(hidden_event_);
+            SetTimer(window, kIconTimer, kIconMs, nullptr);
+            std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND woken\n";
+        }
         window_ = window;
+        broker_runs = true;
     }
     SetEvent(ready_);
     while (window_) {
@@ -437,7 +453,7 @@ LRESULT BackgroundBroker::handle(HWND window, UINT message, WPARAM wparam, LPARA
         if (icon_) DestroyIcon(icon_);
         icon_ = made->icon;
         text_ = made->text;
-        if (added_) add_icon();
+        if (added_ || hidden_) add_icon();
         return 1;
     }
     case kStopMessage:

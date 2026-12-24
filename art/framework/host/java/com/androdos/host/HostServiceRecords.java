@@ -589,6 +589,18 @@ final class HostServiceRecords {
         }
     }
 
+    /** Whether a service of the app is in the foreground. */
+    static boolean inForeground() {
+        synchronized (LOCK) {
+            for (Record r : records) {
+                if (r.created && r.foreground) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static List<String> running() {
         List<String> names = new ArrayList<>();
         synchronized (LOCK) {

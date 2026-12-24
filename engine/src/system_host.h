@@ -60,9 +60,11 @@ public:
         std::function<std::string(const std::string& question)> answer;
         std::function<Package(const std::string& app_id)> install;  // the app's APKs for the system processes; UID 0: refused
         DWORD idle_ms = 30000;                                     // without an app
+        bool stays = false;                                        // also without an app, until `stop` is set
+        HANDLE stop = nullptr;                                     // ends the hub once no app runs
     };
     explicit SystemHost(Host host);
-    // Serves until no app runs for idle_ms. False: another hub has the pipe.
+    // Serves until no app runs for idle_ms (see stays). False: another hub has the pipe.
     // Threads may still run afterwards: the object lives as long as the process.
     bool run(const std::wstring& pipe, SECURITY_ATTRIBUTES* security);
 

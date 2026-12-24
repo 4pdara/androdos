@@ -555,6 +555,7 @@ final class HostRemote {
                 synchronized (LOCK) {
                     peers.put(peer.process, peer);
                 }
+                HostPeer.arrived(peer);
                 break;
             }
             case PACKAGE: {

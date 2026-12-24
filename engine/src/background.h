@@ -71,19 +71,25 @@ void background_job(HANDLE job);
 // Whether the app is not on the screen: hidden behind its icon, or minimised (WINDOW-HOST.md). What it may then use of the PC's
 // devices is decided by who asks (DEVICE-ACCESS.md, "Off the screen").
 bool in_background();
+// The next run starts without a window, behind its icon: something was sent to the app, and nobody opened it
+// (BACKGROUND-HOST.md, "Woken"). False: as always.
+void start_in_background(bool on);
+// The name of an app's event, or of the system apps' (home: DATA_ROOT\.system).
+std::wstring app_event_name(const std::filesystem::path& home, const char16_t* what);
 
 // An app from its first moment, also while it cannot answer yet (BACKGROUND-HOST.md, "An app that never opens"): the
 // user's event "end" ends it, and "stuck" is set when it has shown no window for too long. BackgroundBroker knows the
 // app only once its code runs. Not for system apps' processes, which have no window.
 class RunWatch {
 public:
-    RunWatch(const std::filesystem::path& home, HANDLE process, DWORD app);
+    // woken: it starts without a window (start_in_background).
+    RunWatch(const std::filesystem::path& home, HANDLE process, DWORD app, bool woken);
     ~RunWatch();
     RunWatch(const RunWatch&) = delete;
     RunWatch& operator=(const RunWatch&) = delete;
 
 private:
-    void run(HANDLE process, DWORD app);
+    void run(HANDLE process, DWORD app, bool woken);
     HANDLE end_ = nullptr, stuck_ = nullptr, stop_ = nullptr;
     std::thread thread_;
 };

@@ -208,6 +208,16 @@ final class HostTask {
         post();
     }
 
+    /** The app runs because something was sent to it: no activity, until the user opens it ({@link #show}). */
+    static void startHidden(ActivityInfo launcher) {
+        HostCompositor.background(true);
+        synchronized (LOCK) {
+            first = launcher;
+            left(Place.HIDDEN, true);
+            HostLog.record("task.startHidden");
+        }
+    }
+
     private static Record find(IBinder token) {
         for (Record r : stack) {
             if (r.token == token) {

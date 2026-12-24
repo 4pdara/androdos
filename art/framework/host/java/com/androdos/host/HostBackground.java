@@ -6,6 +6,7 @@ import android.app.IApplicationThread;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.os.RemoteException;
+import android.os.SystemClock;
 
 /**
  * The app after its user closed its window and chose that it goes on
@@ -18,6 +19,8 @@ import android.os.RemoteException;
  */
 final class HostBackground {
     private static final long TRIM_MILLIS = 5_000;
+    /** How long a woken app stays with nothing to do, and how often that is looked at. */
+    private static final long QUIET_MILLIS = 60_000, LOOK_MILLIS = 5_000;
     private static final Object LOCK = new Object();
     private static HostChannel channel;
     private static boolean asking;
@@ -51,6 +54,51 @@ final class HostBackground {
                     } else if ("close".equals(event)) {
                         HostTask.closeAll();
                     }
+                }
+            }
+        });
+    }
+
+    private static volatile long received = SystemClock.uptimeMillis();
+
+    /** Something was sent to the app from another process: a woken one has work. */
+    static void received() {
+        received = SystemClock.uptimeMillis();
+    }
+
+    /**
+     * The app runs without a window because a message was pushed to it. It
+     * stays while the user can answer a notification of it (a click needs the
+     * app), a job runs or a service is in the foreground, and ends after a
+     * minute with none of them, unless its user chose that its X keeps it
+     * running, or opened it meanwhile.
+     */
+    static void woken() {
+        thread(new Runnable() {
+            @Override public void run() {
+                long busy = SystemClock.uptimeMillis();
+                while (true) {
+                    SystemClock.sleep(LOOK_MILLIS);
+                    if (!HostTask.hidden() || HostTask.closedOrEnded()) {
+                        return;
+                    }
+                    long now = SystemClock.uptimeMillis();
+                    if (!HostNotifications.active().isEmpty() || HostJobScheduler.working() || HostServiceRecords.inForeground()) {
+                        busy = now;
+                    }
+                    if (now - Math.max(busy, received) >= QUIET_MILLIS) {
+                        break;
+                    }
+                }
+                HostChannel engine;
+                synchronized (LOCK) {
+                    engine = channel;
+                }
+                boolean stays = engine != null && "background".equals(engine.exchange(HostChannel.bytes("closing")));
+                HostLog.record("background.woken stays=" + stays);
+                System.err.println("ANDRODOS_WOKEN stays=" + stays);
+                if (!stays) {
+                    HostTask.closeAll();
                 }
             }
         });
