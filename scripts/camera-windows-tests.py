@@ -22,7 +22,7 @@ Runs, each of the same installed app:
 Every run must end with a clean close (the proof passed, AppContainer), and the
 engine's log may hold counts and states only.
 """
-import argparse, importlib.util, json, os, platform, shutil, subprocess, tempfile, threading, time
+import argparse, importlib.util, json, os, platform, shutil, struct, subprocess, tempfile, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +45,7 @@ MODERN = {'camera2_' + name: 'ok' for name in ('analysis', 'photo', 'photo_turne
 GREEN, RED, WHITE, BLUE = (0, 255, 0), (255, 0, 0), (255, 255, 255), (0, 0, 255)
 BACK, FRONT = (RED, GREEN, BLUE, WHITE), (GREEN, RED, WHITE, BLUE)  # from the top left; a front camera's preview is mirrored
 ALLOWED, DENIED = 'camera=allowed\n', 'camera=denied\n'  # device-access.txt as the manager writes it
+STILL = (BLUE, WHITE, RED, GREEN)  # a picture of the user's in the webcam's place, put there while the preview 'texture' is on
 # What the app waits for, in its order: a preview to look at, or a decision to write.
 STEPS = [('take1', DENIED), ('give1', ALLOWED), ('texture', BACK), ('take2', DENIED), ('give2', ALLOWED), ('texture2', FRONT), ('surface2', BACK), ('surface', FRONT)]
 RUNS = {
@@ -58,6 +59,14 @@ def preview(ui, h):
     image = ui.capture(h, True)  # as the desktop composed it: the frames are a GPU swap chain's
     width, height = ui.size(h)
     return image, [split.bmp_pixel(image, width * x // 4, height * y // 4) for y in (1, 3) for x in (1, 3)]
+
+
+def put_still(home):
+    """camera-picture.bin as the manager writes it (CameraPicture in Core): 640 x 360 in quarters."""
+    half = lambda left, right: b''.join(bytes((c[2], c[1], c[0], 255)) * 320 for c in (left, right)) * 180
+    new = home / 'camera-picture.new'
+    new.write_bytes(b'ADCP' + struct.pack('<II', 640, 360) + half(*STILL[:2]) + half(*STILL[2:]))
+    os.replace(new, home / 'camera-picture.bin')
 
 
 def decide(home, text):
@@ -116,6 +125,16 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
             need(wait(right, 30), 'the preview %s shows %r' % (what, seen.get('colours')))
             record['preview_' + what] = seen.get('colours')
             (out / (name + '-' + what + '.bmp')).write_bytes(seen['image'])
+            if what == 'texture':  # the user's own picture instead of the webcam, and back, in the same preview
+                webcam = step
+                put_still(home)
+                step = STILL
+                need(wait(right, 30), 'with a picture in the webcam\'s place the preview shows %r' % seen.get('colours'))
+                record['preview_still'] = seen.get('colours')
+                (out / (name + '-still.bmp')).write_bytes(seen['image'])
+                (home / 'camera-picture.bin').unlink()
+                step = webcam
+                need(wait(right, 30), 'without the picture the preview shows %r' % seen.get('colours'))
             (files / ('seen-' + what)).write_text('')
         need(wait(lambda: said('end') == '1' or proc.poll() is not None, 240) and said('end') == '1', 'the app did not finish its list')
         record['seconds'] = round(time.time() - started, 1)
@@ -155,6 +174,7 @@ def run(name, engine, runtime, apk, framework, out, ui, dialogs, root, failures)
     closed = [int(l.rsplit('=', 1)[1]) for l in lines if ' closed pictures=' in l]
     need(not any('unavailable' in l or 'late' in l for l in lines), 'camera lines: %r' % lines)
     withdrawn = sum(l.endswith(' allowed=withdrawn') for l in lines)
+    need(sum(l.endswith(' picture=1') for l in lines) == sum(what == 'texture' for what, _ in plan['steps']), 'a picture in the webcam\'s place: %r' % lines)
     need(withdrawn == sum(step == DENIED for _, step in plan['steps']), 'the decision was taken back in %d opened cameras: %r' % (withdrawn, lines))
     if plan['decision'] is None:
         need(opened == 0, 'the engine opened the camera without a decision: %r' % lines)

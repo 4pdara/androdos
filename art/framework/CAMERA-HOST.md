@@ -55,6 +55,13 @@ apps froze on the last picture and stayed so.) An app that had the camera in thi
 may start a preview anew while it is blocked, also black; opening a camera anew is
 refused by the camera service.
 
+**A picture of the user's in the webcam's place.** The manager can put a picture file there for one app (App details, Camera): it decodes the
+file, turns it as the photo was held, makes it at most 1920 pixels a side and writes `camera-picture.bin` next to the decisions
+(`src/AndroDos.Core/CameraPicture.cs`), where the app can neither read nor write. While it is there the engine opens no webcam and gives the
+whole picture, never cut, at the app's size and rate; what is left on two sides has the average colour of the picture's edge, so a QR code keeps its
+light margin. The decision about the camera counts all the same. An open camera takes a change within about a second. A PC without a webcam has a
+camera while a picture is set; an app that was already running must be started again to see one.
+
 **The app's process** (`art/framework/windows/camera_host.cpp`, `HostCamera.java`)
 maps the ring, copies out the newest picture and gives it to surfaces.
 

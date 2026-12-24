@@ -21,6 +21,9 @@
 - **Ads, adult sites and sound ads** (tasks 15, 19): at the owner's word (24 December) all of it is on the branch `claude/blocking-research`, also the blocking
   by names that was written (3ce3d41, taken back here). The owner gets a plan first and decides; nothing of it comes to this branch before every check passed on
   Windows, with a check that the apps that worked still work.
+- **Item 6 of the goal, first half, written after the gate's commit (5157be2):** a picture file in the webcam's place, for one app (`CAMERA-HOST.md`; App details,
+  Camera, "Choose a picture"). Unit tests on Linux; the camera gate puts a picture in and takes it away while a preview is on, and the smoke run decodes a
+  sideways photo, a see-through picture and a large one: neither has run on Windows yet. The other half (Wi-Fi list, joining a device's network) is not written.
 - **Item 5 of the goal, written after the gate's commit (5157be2):** an APK that is a split, or a base without the parts it asks for (`isSplitRequired`,
   `requiredSplitTypes` against `splitTypes`, as Android does), is refused with words that say what to download; the warning about another signing key shows for
   every file, not only for one from a site, and a file with another key than the installed app's cannot be confirmed. Unit tests on Linux; the

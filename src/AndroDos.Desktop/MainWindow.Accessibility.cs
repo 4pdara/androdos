@@ -37,6 +37,15 @@ public partial class MainWindow
     private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version"];
     private string pictureBase = "";
 
+    /// <summary>A made-up picture in the webcam's place, for the screens' checks: nothing is saved.</summary>
+    private static (int, int, byte[]) SampleCameraPicture()
+    {
+        const int width = 160, height = 90;
+        var pixels = new byte[width * height * 4];
+        for (var i = 0; i < width * height; i++) pixels.AsSpan(i * 4, 4).Fill((i % width / 10 + i / width / 10) % 2 == 0 ? (byte)60 : (byte)235);
+        return (width, height, pixels);
+    }
+
     private async Task RunAccessibilityAsync(string output)
     {
         pictureBase = output;
@@ -206,6 +215,7 @@ public partial class MainWindow
         DetailsPage.BindKeepRunning(true, able: true);
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
         DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
+        DetailsPage.BindCameraPicture(true, SampleCameraPicture());
         await AuditAsync("app details", this, DetailsPage);
         await AuditDialogAsync("remove an app", Named<Button>(DetailsPage, "RemoveButton"), () => AppMessageDialog.ConfirmDestructive(this, Strings.SampleRemoveTitle, Strings.SampleRemoveText, Strings.ConfirmRemoveAndDelete),
             starts: x => x is Button { IsCancel: true });

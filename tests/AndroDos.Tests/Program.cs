@@ -1814,6 +1814,26 @@ Test("engine version for reports: installer version, bundle, or not configured",
     Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
     return Task.CompletedTask;
 });
+Test("a picture in the webcam's place: written as the engine reads it, replaced whole, taken away", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "camera-picture"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    Assert(!CameraPicture.IsSet(paths, app) && CameraPicture.Read(paths, app) is null);
+    byte[] pixels = [1, 2, 3, 255, 4, 5, 6, 255];
+    CameraPicture.Set(paths, app, 1, 2, pixels);
+    Assert(Convert.ToHexString(File.ReadAllBytes(paths.CameraPicture(app))) == "41444350" + "01000000" + "02000000" + "010203FF040506FF");
+    Assert(CameraPicture.Read(paths, app) is (1, 2, var kept) && kept.SequenceEqual(pixels));
+    CameraPicture.Set(paths, app, 2, 1, pixels);
+    Assert(CameraPicture.Read(paths, app) is (2, 1, _) && Directory.GetFiles(paths.Data(app), "camera-*").Length == 1);
+    foreach (var (width, height) in new[] { (0, 1), (1921, 1), (1, 1), (-2, -1) })
+        try { CameraPicture.Set(paths, app, width, height, pixels); throw new Exception(width + " x " + height + " accepted"); } catch (ArgumentException) { }
+    File.WriteAllBytes(paths.CameraPicture(app), [65, 68, 67, 80, 1, 0, 0, 0, 9, 0, 0, 0, 1, 1, 1, 1]);
+    Assert(CameraPicture.IsSet(paths, app) && CameraPicture.Read(paths, app) is null, "a file that is not as written");
+    CameraPicture.Clear(paths, app);
+    CameraPicture.Clear(paths, app);
+    Assert(!CameraPicture.IsSet(paths, app));
+});
 Test("microphone, location, camera, Bluetooth: asked by default, kept in the engine's file, only the devices the manifest requests", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "devices"));
