@@ -95,7 +95,7 @@ tests = pick.tests
 require, sha, wait = tests.require, tests.sha, pick.wait
 
 APP_ID = 'com.androdos.appsfixture'
-CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
+CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'class_loaders', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
           'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
           'native_text', 'native_drawing', 'picture_files', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'renderscript', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
           'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'ndk_watch', 'ndk_seals', 'ndk_thread_ends', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',

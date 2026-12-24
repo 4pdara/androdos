@@ -9,7 +9,12 @@
   51609443033). Written since, not run on Windows: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`; an app with Google's test
   ads, without and with the blocking), and the first part of stage 2 (`art/windows/sites/site_lists.hpp`, used by nothing yet). Next: `ads` with `diagnose_build=51608429025` once its build
   job ends; the lists of each kind (KINDS.md, being measured); stages 2 to 4, one beta each. The microG gate failed too in 51593429583.
-- **Read this first (14:40 UTC): what the gate 51593429583 (f12da79) said.** The memory work holds: the reported and the ARM apps passed on both hosts. The gate is red for four
+- **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
+  faults are explained and corrected, not run: (a) **maps of microG in an app** (`unwrapTyped` missing): run-app gave the runtime the app's APK as `java.class.path`, so the runtime's own
+  class loader knew the app's classes, and microG's module loader (`FilteredClassLoader`) got the app's `ObjectWrapper` in place of its own. The path is `.` now, as in a phone's
+  process (`framework_probe.cpp`; check `as_android_class_loaders`). The rest of the microG gate passed. (b) The filtered gate: all the app's checks were right; the proxy counted
+  connections, and an open one carries several requests; it counts requests now. Beta 15 needs a new full gate, started after this was written.
+- **Earlier (14:40 UTC): what the gate 51593429583 (f12da79) said.** The memory work holds: the reported and the ARM apps passed on both hosts. The gate is red for four
   things, so beta 15 needs another full gate, which then also carries the pictures. Corrected, not run: (1) WebView gate: the site of the redirect check
   (`www.iana.org/domains/example`) now goes over http and back to https; the engine told the app rightly, the check knew one address only; it now asks the site itself.
   (2) App patterns on Server 2022: the dot was not on the taskbar button; both window icons change now (BACKGROUND-HOST.md). (3) Location gate: a store app was refused
