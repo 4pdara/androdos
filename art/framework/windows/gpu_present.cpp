@@ -12,7 +12,9 @@
 // queued. Destruction waits for the presenter to release the surface before
 // the HWND goes, and while it waits it handles messages sent to the window
 // thread (DXGI may send its window messages), so neither thread can block the
-// other. The presenter never sends a message to a window.
+// other. The presenter never sends a message to a window. A window that changed
+// its size waits the same way for its first present, for a moment at most
+// (AndroDosGpuWindowWait).
 //
 // A6 shared frames (gpu_frame.h): HWUI's frames arrive as textures shared
 // with this display's device; a window's present is a list of layers (its
@@ -33,6 +35,7 @@
 #include "gpu_frame.h"
 #include "frame_clock.h"
 #include "framework_gpu.h"
+#include "picture_fit.h"
 #include "shader_cache.h"
 #include <algorithm>
 #include <atomic>
@@ -83,6 +86,7 @@ struct AndroDosGpuWindow {
     bool failed=false;
     std::vector<Layer> layers;int canvas_width=0,canvas_height=0;  // the last present (presenter thread only)
     std::atomic<uint64_t> presented{0};int presented_width=0,presented_height=0;  // presenter thread only
+    androdos_fit::Size fitted,fitted_in;  // the last fit logged (presenter thread only)
     // A6: readWindow asks for the swap chain's pixels (tests); none otherwise.
     std::atomic<int> want_readback{0};
     // What the GPU drew into the window surface's back buffer for the last
@@ -91,7 +95,7 @@ struct AndroDosGpuWindow {
 };
 namespace {
 struct Task {
-    enum Kind{Create,Present,Repaint,Destroy,Lose,Lost,Read} kind;
+    enum Kind{Create,Present,Repaint,Destroy,Lose,Lost,Read,Wait} kind;
     AndroDosGpuWindow* window=nullptr;
     std::vector<Layer> layers;int width=0,height=0;  // Present: the layers and the canvas size
     HANDLE done=nullptr;
@@ -100,6 +104,8 @@ struct Task {
     int64_t queued_ns=0,frame_start_ns=0;
     // Read: a shared frame's pixels into out (top-down BGRA); *result 1 if read.
     AndroDosGpuFrame* frame=nullptr;uint32_t* out=nullptr;int* result=nullptr;
+    // Wait: set when its turn comes; whoever waited may have gone (the last one closes it).
+    std::shared_ptr<void> reached;
 };
 std::atomic<AndroDosStageSink> stage_sink{nullptr};
 void stage(int which,int64_t ns){if(auto sink=stage_sink.load())sink(which,ns);}
@@ -283,6 +289,9 @@ bool read_frame(Presenter& p,const AndroDosGpuFrame& frame,uint32_t* out) {
 }
 // Composites the window's layers into the default framebuffer of its window
 // surface (top-left aligned on a white canvas, as in the GDI path) and swaps.
+// A canvas of another size than the client area (the app has not drawn for a
+// new size yet, or Windows changed it while this was drawn) is fitted into it:
+// the swap chain's own scaling, and the desktop's, stretch it.
 // A6 frame stages: timed (the frame's first present) records the presenter's
 // stages for it.
 bool present(Presenter& p,AndroDosGpuWindow& w,const Task* timed=nullptr) {
@@ -290,74 +299,95 @@ bool present(Presenter& p,AndroDosGpuWindow& w,const Task* timed=nullptr) {
     if(p.lost.load() || w.failed || w.surface==EGL_NO_SURFACE || w.layers.empty())return false;
     if(!make_current(p,w.surface)){if(!check_lost(p))w.failed=true;return false;}
     if(check_lost(p))return false;
-    EGLint width=0,height=0;p.egl.querySurface(p.display,w.surface,EGL_WIDTH,&width);p.egl.querySurface(p.display,w.surface,EGL_HEIGHT,&height);
-    // The swap chain keeps the client size it was made with until a swap
-    // notices the change (and that swap is stretched): a window whose client
-    // area changed gets a new surface first. GetClientRect sends no message.
-    RECT client{};
-    if(GetClientRect(w.window,&client) && client.right>0 && client.bottom>0 && (client.right!=width || client.bottom!=height)) {
-        make_current(p,p.idle);
-        p.egl.destroySurface(p.display,w.surface);w.interval_set=false;
-        const EGLint attributes[]={EGL_NONE};
-        w.surface=p.egl.createWindowSurface(p.display,p.config,reinterpret_cast<EGLNativeWindowType>(w.window),attributes);
-        if(w.surface==EGL_NO_SURFACE || !make_current(p,w.surface)){if(!check_lost(p))w.failed=true;return false;}
+    EGLint width=0,height=0;
+    for(int attempt=0;;++attempt) {
         p.egl.querySurface(p.display,w.surface,EGL_WIDTH,&width);p.egl.querySurface(p.display,w.surface,EGL_HEIGHT,&height);
+        // The swap chain keeps the client size it was made with until a swap
+        // notices the change (and that swap is stretched): a window whose client
+        // area changed gets a new surface first. GetClientRect sends no message.
+        RECT client{};
+        if(GetClientRect(w.window,&client) && client.right>0 && client.bottom>0 && (client.right!=width || client.bottom!=height)) {
+            make_current(p,p.idle);
+            p.egl.destroySurface(p.display,w.surface);w.interval_set=false;
+            const EGLint attributes[]={EGL_NONE};
+            w.surface=p.egl.createWindowSurface(p.display,p.config,reinterpret_cast<EGLNativeWindowType>(w.window),attributes);
+            if(w.surface==EGL_NO_SURFACE || !make_current(p,w.surface)){if(!check_lost(p))w.failed=true;return false;}
+            p.egl.querySurface(p.display,w.surface,EGL_WIDTH,&width);p.egl.querySurface(p.display,w.surface,EGL_HEIGHT,&height);
+        }
+        if(width<=0 || height<=0)return false;
+        // A6: the swap returns without waiting for the vertical blank; the desktop
+        // composes the last frame presented.
+        if(!w.interval_set){p.egl.swapInterval(p.display,0);w.interval_set=true;}
+        // Shared frames opened (and bound to GL textures) before Skia's state is reset.
+        std::vector<Opened*> textures(w.layers.size(),nullptr);
+        for(size_t i=0;i<w.layers.size();++i)if(w.layers[i].frame)textures[i]=open(p,*w.layers[i].frame,true);
+        p.gr->resetContext();
+        const GrGLFramebufferInfo framebuffer{0,0x8058 /*GL_RGBA8*/};
+        auto target=GrBackendRenderTargets::MakeGL(width,height,0,8,framebuffer);
+        auto surface=SkSurfaces::WrapBackendRenderTarget(p.gr.get(),target,kBottomLeft_GrSurfaceOrigin,kRGBA_8888_SkColorType,nullptr,nullptr);
+        if(!surface){if(!check_lost(p))w.failed=true;return false;}
+        auto* canvas=surface->getCanvas();
+        const androdos_fit::Size area{width,height},picture=w.canvas_width>0 && w.canvas_height>0?androdos_fit::Size{w.canvas_width,w.canvas_height}:area;
+        const bool fitted=picture!=area;
+        const SkRect whole=SkRect::MakeWH(static_cast<float>(picture.width),static_cast<float>(picture.height));
+        const SkSamplingOptions sampling=fitted?SkSamplingOptions(SkFilterMode::kLinear):SkSamplingOptions();
+        if(fitted) {
+            const auto place=androdos_fit::fit(picture,area);
+            canvas->clear(SK_ColorBLACK);canvas->translate(static_cast<float>(place.left),static_cast<float>(place.top));
+            canvas->scale(static_cast<float>(place.scale),static_cast<float>(place.scale));canvas->clipRect(whole,false);
+            SkPaint white;white.setColor(SK_ColorWHITE);canvas->drawRect(whole,white);
+            if(picture!=w.fitted || area!=w.fitted_in) {
+                const auto box=androdos_fit::box(picture,area);
+                emit("ANDRODOS_WINDOW_FIT=%dx%d in %dx%d at=%d,%d size=%dx%d by=gpu",picture.width,picture.height,width,height,box.left,box.top,box.width,box.height);
+            }
+            w.fitted=picture;w.fitted_in=area;
+        } else {canvas->clear(SK_ColorWHITE);w.fitted={};}
+        std::vector<IDXGIKeyedMutex*> held;
+        for(size_t i=0;i<w.layers.size();++i) {
+            const auto& layer=w.layers[i];
+            if(layer.dim) {
+                SkPaint dim;dim.setColor(SkColorSetARGB(static_cast<U8CPU>(std::clamp(layer.amount,0.0f,1.0f)*255.0f+0.5f),0,0,0));
+                canvas->drawRect(whole,dim);
+            }
+            sk_sp<SkImage> image;
+            if(layer.frame) {
+                Opened* o=textures[i];
+                if(!o || !o->gl_texture || o->mutex->AcquireSync(0,1000)!=S_OK)continue;
+                held.push_back(o->mutex);
+                GrGLTextureInfo info{0x0DE1 /*GL_TEXTURE_2D*/,o->gl_texture,0x8058 /*GL_RGBA8*/};
+                auto backend=GrBackendTextures::MakeGL(layer.width,layer.height,skgpu::Mipmapped::kNo,info);
+                image=SkImages::BorrowTextureFrom(p.gr.get(),backend,layer.frame->bottom_up?kBottomLeft_GrSurfaceOrigin:kTopLeft_GrSurfaceOrigin,
+                    kRGBA_8888_SkColorType,kPremul_SkAlphaType,nullptr);
+            } else if(!layer.pixels.empty()) {
+                // The compositor's buffers are 32-bit BGRA, premultiplied (window_canvas.cpp).
+                const SkPixmap pixels(SkImageInfo::Make(layer.width,layer.height,kBGRA_8888_SkColorType,kPremul_SkAlphaType),layer.pixels.data(),static_cast<size_t>(layer.width)*4);
+                image=SkImages::RasterFromPixmap(pixels,nullptr,nullptr);
+            }
+            if(!image && !layer.has_color)continue;
+            // The first layer (the window's own frame, or the black below a
+            // window's own layers) replaces the canvas; the rest blend over it.
+            SkPaint paint;if(i==0)paint.setBlendMode(SkBlendMode::kSrc);
+            canvas->save();
+            if(layer.clip)canvas->clipRect(SkRect::MakeLTRB(layer.clip_left,layer.clip_top,layer.clip_right,layer.clip_bottom),false);
+            if(layer.has_color) {
+                paint.setColor(SkColorSetA(static_cast<SkColor>(layer.color),0xFF));paint.setAlphaf(layer.alpha);
+                canvas->drawRect(whole,paint);
+            } else {
+                if(layer.alpha<1.0f)paint.setAlphaf(layer.alpha);
+                if(layer.dst_width>0 && layer.dst_height>0)
+                    canvas->drawImageRect(image,SkRect::MakeXYWH(layer.dst_left,layer.dst_top,layer.dst_width,layer.dst_height),sampling,&paint);
+                else canvas->drawImage(image,static_cast<float>(layer.x),static_cast<float>(layer.y),sampling,&paint);
+            }
+            canvas->restore();
+        }
+        // Submitted, not waited for: the swap orders the GPU work.
+        p.gr->flushAndSubmit(surface.get(),GrSyncCpu::kNo);surface.reset();
+        for(auto* mutex:held)mutex->ReleaseSync(0);
+        if(check_lost(p))return false;
+        // Resized while it was drawn (another thread's window): once more, a few times.
+        RECT now{};
+        if(attempt>=2 || !GetClientRect(w.window,&now) || now.right<=0 || now.bottom<=0 || (now.right==width && now.bottom==height))break;
     }
-    if(width<=0 || height<=0)return false;
-    // A6: the swap returns without waiting for the vertical blank; the desktop
-    // composes the last frame presented.
-    if(!w.interval_set){p.egl.swapInterval(p.display,0);w.interval_set=true;}
-    // Shared frames opened (and bound to GL textures) before Skia's state is reset.
-    std::vector<Opened*> textures(w.layers.size(),nullptr);
-    for(size_t i=0;i<w.layers.size();++i)if(w.layers[i].frame)textures[i]=open(p,*w.layers[i].frame,true);
-    p.gr->resetContext();
-    const GrGLFramebufferInfo framebuffer{0,0x8058 /*GL_RGBA8*/};
-    auto target=GrBackendRenderTargets::MakeGL(width,height,0,8,framebuffer);
-    auto surface=SkSurfaces::WrapBackendRenderTarget(p.gr.get(),target,kBottomLeft_GrSurfaceOrigin,kRGBA_8888_SkColorType,nullptr,nullptr);
-    if(!surface){if(!check_lost(p))w.failed=true;return false;}
-    auto* canvas=surface->getCanvas();canvas->clear(SK_ColorWHITE);
-    std::vector<IDXGIKeyedMutex*> held;
-    for(size_t i=0;i<w.layers.size();++i) {
-        const auto& layer=w.layers[i];
-        if(layer.dim) {
-            SkPaint dim;dim.setColor(SkColorSetARGB(static_cast<U8CPU>(std::clamp(layer.amount,0.0f,1.0f)*255.0f+0.5f),0,0,0));
-            canvas->drawRect(SkRect::MakeWH(static_cast<float>(width),static_cast<float>(height)),dim);
-        }
-        sk_sp<SkImage> image;
-        if(layer.frame) {
-            Opened* o=textures[i];
-            if(!o || !o->gl_texture || o->mutex->AcquireSync(0,1000)!=S_OK)continue;
-            held.push_back(o->mutex);
-            GrGLTextureInfo info{0x0DE1 /*GL_TEXTURE_2D*/,o->gl_texture,0x8058 /*GL_RGBA8*/};
-            auto backend=GrBackendTextures::MakeGL(layer.width,layer.height,skgpu::Mipmapped::kNo,info);
-            image=SkImages::BorrowTextureFrom(p.gr.get(),backend,layer.frame->bottom_up?kBottomLeft_GrSurfaceOrigin:kTopLeft_GrSurfaceOrigin,
-                kRGBA_8888_SkColorType,kPremul_SkAlphaType,nullptr);
-        } else if(!layer.pixels.empty()) {
-            // The compositor's buffers are 32-bit BGRA, premultiplied (window_canvas.cpp).
-            const SkPixmap pixels(SkImageInfo::Make(layer.width,layer.height,kBGRA_8888_SkColorType,kPremul_SkAlphaType),layer.pixels.data(),static_cast<size_t>(layer.width)*4);
-            image=SkImages::RasterFromPixmap(pixels,nullptr,nullptr);
-        }
-        if(!image && !layer.has_color)continue;
-        // The first layer (the window's own frame, or the black below a
-        // window's own layers) replaces the canvas; the rest blend over it.
-        SkPaint paint;if(i==0)paint.setBlendMode(SkBlendMode::kSrc);
-        canvas->save();
-        if(layer.clip)canvas->clipRect(SkRect::MakeLTRB(layer.clip_left,layer.clip_top,layer.clip_right,layer.clip_bottom),false);
-        if(layer.has_color) {
-            paint.setColor(SkColorSetA(static_cast<SkColor>(layer.color),0xFF));paint.setAlphaf(layer.alpha);
-            canvas->drawRect(SkRect::MakeWH(static_cast<float>(width),static_cast<float>(height)),paint);
-        } else {
-            if(layer.alpha<1.0f)paint.setAlphaf(layer.alpha);
-            if(layer.dst_width>0 && layer.dst_height>0)
-                canvas->drawImageRect(image,SkRect::MakeXYWH(layer.dst_left,layer.dst_top,layer.dst_width,layer.dst_height),SkSamplingOptions(),&paint);
-            else canvas->drawImage(image,static_cast<float>(layer.x),static_cast<float>(layer.y),SkSamplingOptions(),&paint);
-        }
-        canvas->restore();
-    }
-    // Submitted, not waited for: the swap orders the GPU work.
-    p.gr->flushAndSubmit(surface.get(),GrSyncCpu::kNo);surface.reset();
-    for(auto* mutex:held)mutex->ReleaseSync(0);
-    if(check_lost(p))return false;
     if(w.want_readback.load()>0) {
         // Only while readWindow asks: glReadPixels of the default framebuffer
         // (rows bottom-up, RGBA).
@@ -432,6 +462,9 @@ DWORD WINAPI presenter_main(void*) {
         case Task::Read:
             *task.result=p.usable && read_frame(p,*task.frame,task.out)?1:0;
             SetEvent(task.done);
+            break;
+        case Task::Wait:
+            SetEvent(task.reached.get());
             break;
         case Task::Lose:
             // Test only (ANDRODOS_GPU_TEST=device-lost): this context is lost as
@@ -577,6 +610,22 @@ extern "C" __declspec(dllexport) void AndroDosGpuFrameRelease(AndroDosGpuFrame* 
 extern "C" __declspec(dllexport) void AndroDosGpuWindowWantReadback(AndroDosGpuWindow* w,int on) {
     if(!w)return;
     if(on)w->want_readback.fetch_add(1);else if(w->want_readback.fetch_sub(1)<=0)w->want_readback.store(0);
+}
+// Window thread: the presenter reached what is queued now. At most the given
+// time (a slow device must not hold the window), handling sent messages.
+extern "C" __declspec(dllexport) int AndroDosGpuWindowWait(AndroDosGpuWindow* w,int milliseconds) {
+    if(!w || milliseconds<=0 || presenter().lost.load())return 0;
+    HANDLE event=CreateEventW(nullptr,TRUE,FALSE,nullptr);if(!event)return 0;
+    const std::shared_ptr<void> reached(event,[](void* e){CloseHandle(e);});
+    Task task;task.kind=Task::Wait;task.reached=reached;queue(std::move(task));
+    const ULONGLONG until=GetTickCount64()+static_cast<ULONGLONG>(milliseconds);
+    for(;;) {
+        const ULONGLONG now=GetTickCount64();
+        const DWORD result=MsgWaitForMultipleObjects(1,&event,FALSE,now<until?static_cast<DWORD>(until-now):0,QS_SENDMESSAGE);
+        if(result==WAIT_OBJECT_0)return 1;
+        if(result!=WAIT_OBJECT_0+1 || now>=until)return 0;
+        MSG message;PeekMessageW(&message,nullptr,0,0,PM_NOREMOVE|PM_QS_SENDMESSAGE);  // dispatches sent messages only
+    }
 }
 // Window thread: present the last frame again (WM_PAINT).
 extern "C" __declspec(dllexport) void AndroDosGpuWindowRepaint(AndroDosGpuWindow* w) {

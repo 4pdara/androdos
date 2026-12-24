@@ -1166,7 +1166,10 @@ both ways apps draw with OpenGL ES:
   ANativeWindow_setBuffersGeometry (RGBA_8888, RGBX_8888, RGB_565),
   ANativeWindow_lock (a buffer that keeps its contents, refused while EGL is
   connected, as Surface::lock refuses) and ANativeWindow_unlockAndPost;
-  getWidth, getHeight, getFormat, acquire and release.
+  getWidth, getHeight, getFormat, acquire and release. One Surface has one
+  such window while anyone holds it, so that a pointer says whether a resized
+  surface is still the same; the geometry goes with its last EGL surface, as
+  Surface::disconnect drops it.
 - **Window surfaces.** eglCreateWindowSurface (and the platform variants) of
   such a window is an ANGLE pbuffer of the window's buffer size;
   eglSwapBuffers reads the frame back from the current context's default

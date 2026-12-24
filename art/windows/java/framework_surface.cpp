@@ -27,6 +27,7 @@
 #include "frame_clock.h"
 #include "back_button.h"
 #include "full_screen_bar.h"
+#include "picture_fit.h"
 #include <nativehelper/jni_macros.h>
 #include <algorithm>
 #include <atomic>
@@ -177,7 +178,14 @@ struct LayerState{jint id=0;std::string name;jint width=0,height=0,format=0,flag
     // colour, a buffer crop and the destination frame its buffer is scaled to.
     float x=0,y=0,alpha=1,matrix[4]={1,0,0,1},color[3]={0,0,0},buffer_crop[4]={0,0,0,0},corner_radius=0;jint z=0;
     std::weak_ptr<LayerState> relative;bool relative_set=false,color_set=false,destination_set=false,buffer_crop_set=false;
-    jint destination[4]={0,0,0,0},buffer_transform=0,dataspace=0;};
+    jint destination[4]={0,0,0,0},buffer_transform=0,dataspace=0;
+    // The size its queue asks its producer for (queue_update), and how its
+    // frames follow it (guarded by compositor).
+    std::atomic<uint64_t> wanted{0};androdos_fit::Follower follower;};
+androdos_fit::Size wanted_size(const LayerState& layer) {
+    const uint64_t size=layer.wanted.load();return {static_cast<int>(size>>32),static_cast<int>(size&0xFFFFFFFFu)};
+}
+int64_t milliseconds(){return androdos_frame::now_ns()/1000000;}
 struct Layer{uint32_t magic=kLayer;std::shared_ptr<LayerState> state;};
 // The pending change to one layer in a transaction (layer_state_t's what mask).
 enum : uint32_t {kFlags=1u<<0,kCrop=1u<<1,kParent=1u<<2,kBuffer=1u<<3,kFrameRate=1u<<4,kFrameRateCategory=1u<<5,
@@ -309,7 +317,9 @@ void commit(JNIEnv* env,Transaction& transaction) {
             if(change.what&kFlags){layer.state_flags=(layer.state_flags&~change.mask)|(change.flags&change.mask);if(HWND w=layer.window.load())repaint.push_back(w);if(HWND h=layer.host.load())repaint.push_back(h);}
             if(change.what&kCrop)layer.crop=change.crop;
             if(change.what&kParent)layer.parent=change.parent;
-            if(change.what&kBuffer){layer.buffer=change.buffer;++layer.frames;if(HWND w=layer.window.load())repaint.push_back(w);if(HWND h=layer.host.load())repaint.push_back(h);}
+            if(change.what&kBuffer){layer.buffer=change.buffer;++layer.frames;
+                if(layer.buffer)layer.follower.frame({layer.buffer->width,layer.buffer->height},wanted_size(layer),milliseconds());
+                if(HWND w=layer.window.load())repaint.push_back(w);if(HWND h=layer.host.load())repaint.push_back(h);}
             if(change.what&kFrameRate){layer.frame_rate=change.frame_rate;layer.frame_rate_compatibility=change.compatibility;layer.frame_rate_strategy=change.strategy;}
             if(change.what&kFrameRateCategory)layer.frame_rate_category=change.category;
             if(change.what&kFrameRateSelection)layer.frame_rate_selection_strategy=change.selection;
@@ -783,7 +793,8 @@ struct Queue {
     ~Queue(){for(auto& p:pending)delete p.second;delete_global(sync);delete_global(hang);delete_global(wait);delete_global(apply_token);}
 };
 struct QueueHandle{uint32_t magic=kQueue;std::shared_ptr<Queue> queue;};
-struct SurfaceHandle{uint32_t magic=kSurface;std::shared_ptr<Queue> queue;};
+std::atomic<uint64_t> next_surface_id{1};
+struct SurfaceHandle{uint32_t magic=kSurface;std::shared_ptr<Queue> queue;const uint64_t id=next_surface_id.fetch_add(1);};
 jclass transaction_class=nullptr;jmethodID transaction_ctor=nullptr;
 jclass surface_class=nullptr;jmethodID surface_ctor=nullptr;
 jfieldID surface_control_native=nullptr;
@@ -841,6 +852,7 @@ void queue_update(JNIEnv* env,jclass,jlong value,jlong surface_control,jlong wid
     if(width<0 || height<0 || width>16384 || height>16384){throw_new(env,"java/lang/IllegalArgumentException","Buffer size");return;}
     std::lock_guard<std::mutex> hold(queue->queue->lock);
     queue->queue->layer=layer->state;queue->queue->width=static_cast<jint>(width);queue->queue->height=static_cast<jint>(height);queue->queue->format=format;
+    layer->state->wanted=(static_cast<uint64_t>(width)<<32)|static_cast<uint64_t>(height);
 }
 void queue_merge_next(JNIEnv* env,jclass,jlong value,jlong transaction_value,jlong frame) {
     auto* queue=queue_or_throw(env,value);if(!queue)return;
@@ -1115,7 +1127,7 @@ void surface_destroy(JNIEnv*,jclass,jlong value) {
 }
 // Surface(SurfaceTexture): the producer end of its queue (nativeInit keeps a
 // NativeWindowRef in mProducer).
-struct NativeWindowRef{std::shared_ptr<Queue> queue;};
+struct NativeWindowRef{std::shared_ptr<Queue> queue;uint64_t surface=0;};
 std::shared_ptr<Queue> texture_queue(JNIEnv* env,jobject surface_texture) {
     auto* ref=surface_texture && texture_producer?reinterpret_cast<NativeWindowRef*>(env->GetLongField(surface_texture,texture_producer)):nullptr;
     return ref?ref->queue:nullptr;
@@ -1192,7 +1204,7 @@ void* native_window_acquire(JNIEnv* env,jobject surface) {
     jobject lock=env->GetObjectField(surface,surface_lock_object);
     if(lock && env->MonitorEnter(lock)!=JNI_OK){env->DeleteLocalRef(lock);return nullptr;}
     auto* handle=surface_or_null(env->GetLongField(surface,surface_native_object));
-    NativeWindowRef* ref=handle?new(std::nothrow) NativeWindowRef{handle->queue}:nullptr;
+    NativeWindowRef* ref=handle?new(std::nothrow) NativeWindowRef{handle->queue,handle->id}:nullptr;
     if(lock){env->MonitorExit(lock);env->DeleteLocalRef(lock);}
     return ref;
 }
@@ -1339,10 +1351,11 @@ int window_facts(void* value,int* format,int* kind,uint64_t* id) {
     *format=ref->queue->format;*kind=ref->queue->image?2:ref->queue->texture?1:0;*id=ref->queue->id;
     return ref->queue->abandoned?0:1;
 }
+uint64_t window_surface_id(void* value){auto* ref=static_cast<NativeWindowRef*>(value);return ref?ref->surface:0;}
 const AndroDosNativeWindowBridge native_window_bridge{native_window_acquire,native_window_release,native_window_size,
     native_window_next_frame,native_window_post,native_window_post_frame,record_stage,native_window_post_gpu,
     native_window_retain,texture_create,texture_size,texture_abandon,texture_abandoned,texture_frame,texture_frame_release,
-    native_window_same,image_create,window_surface,image_context,window_facts};
+    native_window_same,image_create,window_surface,image_context,window_facts,window_surface_id};
 // Window-gate evidence (ANDRODOS_ACTIVITY_HOST=2): the first two captured
 // frames in full (32-bit BGRA, zlib, base64), to compare a GPU run's frames
 // with the CPU run's pixel by pixel.
@@ -1455,6 +1468,7 @@ const wchar_t kWindowClass[]=L"AndroDosWindow";
 struct CreateRequest{std::shared_ptr<LayerState> layer;std::wstring title,app_id;AndroDosInputTarget* input=nullptr;HWND window=nullptr;HANDLE done=nullptr;};
 // HostCompositor.setIdentity: the window's title and launcher icon (ARGB rows, not premultiplied).
 struct IdentityRequest{std::wstring title;std::vector<jint> big,small;int big_size=0,small_size=0;};
+struct Scene;  // what one paint of a window shows (window_scene)
 // Window thread state: the layer each window presents (kept alive by the
 // window) and the server end of its input channel.
 struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTarget* input;int64_t down_time=0;bool pressed=false,secondary=false;wchar_t high_surrogate=0;bool swallow_char=false;
@@ -1475,6 +1489,14 @@ struct WindowEntry{HWND window;std::shared_ptr<LayerState> layer;AndroDosInputTa
     // kBackButtonMessage is on its way.
     HWND back_button=nullptr;bool back_pending=false,back_restyle=false,painted=false;
     HWND full_screen_bar=nullptr;  // full_screen_bar.h
+    // A new size the app has not drawn for (WINDOW-HOST.md "A window's new size"):
+    // the change under way; the last whole picture, kept while the window has
+    // surfaces of its own; the client area the app's frame last filled; the
+    // canvas on the screen; whether the kept picture is shown, and for which
+    // client area; the user drags the window's edge or title; its content keeps
+    // its place at the top left meanwhile; and the last fit logged.
+    androdos_fit::Change change;std::shared_ptr<const Scene> kept;androdos_fit::Size filled,picture,held_in,fitted,fitted_in,changed_from;
+    bool holding=false,held_once=false,dragging=false,in_place=false;
     // Whole paints asked for since a first one that Windows cut at the screen's edge (repaint_whole).
     int whole_paints=0;};
 // Typed text goes to the host input method (HostInputMethodManager.typed),
@@ -1945,6 +1967,14 @@ void dpi_changed(HWND window,UINT dpi,const RECT* suggested) {
     OwnPositioning own;
     SetWindowPos(window,nullptr,target.left,target.top,target.right-target.left,target.bottom-target.top,SWP_NOZORDER|SWP_NOACTIVATE);
 }
+// A client point in the pixels of the picture on the screen, which is fitted
+// into the window while the app has not drawn for its new size (window_scene).
+// False beside it, and while the last whole picture is held: the app may have
+// moved what it shows, so nothing new begins then. What had begun goes on.
+bool on_picture(const WindowEntry* entry,float& x,float& y) {
+    double px=x,py=y;const bool inside=androdos_fit::to_picture(entry->picture,{entry->client_width,entry->client_height},px,py);
+    x=static_cast<float>(px);y=static_cast<float>(py);return inside && !entry->holding;
+}
 // The mouse without the left button is a mouse pointer: hover enter, move
 // and exit (TrackMouseEvent reports leaving), and wheel scrolls.
 void send_hover(HWND window,int32_t action,float x,float y) {
@@ -1955,7 +1985,8 @@ void send_hover(HWND window,int32_t action,float x,float y) {
 }
 void hover_move(HWND window,LPARAM position) {
     auto* entry=entry_of(window);if(!entry || entry->pressed || entry->secondary)return;
-    const float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    if(!on_picture(entry,x,y))return;
     if(!entry->hovering) {
         TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,window,0};TrackMouseEvent(&track);
         entry->hovering=true;send_hover(window,9,x,y);  // ACTION_HOVER_ENTER
@@ -1966,7 +1997,8 @@ void hover_exit(HWND window) {
     auto* entry=entry_of(window);if(!entry || !entry->hovering)return;
     entry->hovering=false;
     POINT p{};GetCursorPos(&p);ScreenToClient(window,&p);
-    send_hover(window,10,static_cast<float>(p.x),static_cast<float>(p.y));  // ACTION_HOVER_EXIT
+    float x=static_cast<float>(p.x),y=static_cast<float>(p.y);on_picture(entry,x,y);
+    send_hover(window,10,x,y);  // ACTION_HOVER_EXIT
 }
 // Two fingers across the touchpad: Back and Forward, as in Windows browsers.
 // The fingers move the screen they are on away and the last one in, so Back is
@@ -2002,6 +2034,8 @@ void swipe(HWND window,WindowEntry* entry,int delta,bool horizontal,int x,int y)
 void wheel(HWND window,WPARAM wparam,LPARAM lparam,bool horizontal) {
     auto* entry=entry_of(window);if(!entry || !entry->input)return;
     POINT p{static_cast<short>(LOWORD(lparam)),static_cast<short>(HIWORD(lparam))};ScreenToClient(window,&p);
+    float px=static_cast<float>(p.x),py=static_cast<float>(p.y);if(!on_picture(entry,px,py))return;
+    p.x=static_cast<LONG>(px);p.y=static_cast<LONG>(py);
     const float detents=static_cast<float>(GET_WHEEL_DELTA_WPARAM(wparam))/WHEEL_DELTA;
     const int64_t now=AndroDosUptimeNanos();int dx=0,dy=0;
     auto* target=pointer_target(entry,p.x,p.y,dx,dy);
@@ -2035,7 +2069,8 @@ std::shared_ptr<LayerState> layer_of(HWND window){auto* entry=entry_of(window);r
 constexpr uint32_t kSourceTouchscreen=0x1002;constexpr int32_t kToolFinger=1;
 void send_touch(HWND window,int32_t action,LPARAM position) {
     auto* entry=entry_of(window);if(!entry || !entry->input)return;
-    const float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    if(!on_picture(entry,x,y) && action==0)return;
     const int64_t now=AndroDosUptimeNanos();
     // A gesture stays with the window its down went to.
     if(action==0){entry->down_time=now;entry->pressed=true;entry->touch_target=pointer_target(entry,static_cast<int>(x),static_cast<int>(y),entry->touch_dx,entry->touch_dy);}
@@ -2050,9 +2085,10 @@ void send_touch(HWND window,int32_t action,LPARAM position) {
 void send_secondary(HWND window,int32_t action,LPARAM position) {
     auto* entry=entry_of(window);if(!entry || !entry->input)return;
     constexpr uint32_t kSourceMouse=0x2002;constexpr int32_t kToolMouse=3,kSecondary=2;
+    float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
+    if(!on_picture(entry,x,y) && action==0)return;
     if(action==0){entry->down_time=AndroDosUptimeNanos();entry->secondary=true;}
     else if(!entry->secondary)return;
-    const float x=static_cast<float>(static_cast<short>(LOWORD(position))),y=static_cast<float>(static_cast<short>(HIWORD(position)));
     if(action==0)entry->touch_target=pointer_target(entry,static_cast<int>(x),static_cast<int>(y),entry->touch_dx,entry->touch_dy);
     const auto send=[&](int32_t what,int32_t button,int32_t state){AndroDosInputSendPointer(entry->touch_target?entry->touch_target:entry->input,kSourceMouse,
         what,button,state,kToolMouse,entry->down_time,AndroDosUptimeNanos(),x-entry->touch_dx,y-entry->touch_dy);};
@@ -2074,7 +2110,8 @@ std::mutex painted_lock;std::vector<Painted> painted;
 // video shows through; a colour layer (setColorLayer) fills its crop. Each
 // layer's rectangle in the window comes from the positions, 2x2 matrices'
 // scale and window crops of the layers from the window's layer down to it,
-// and its destination frame (else its buffer's size); alpha multiplies down
+// and its destination frame (else its buffer's size; a frame drawn before its
+// view's last change of size is fitted into it, never stretched); alpha multiplies down
 // the chain; z-order is the first relative z-order to the window's layer on
 // the way down, else the window's child's own.
 struct Composed{std::shared_ptr<const Frame> frame;uint32_t color=0;float alpha=1;double left=0,top=0,width=0,height=0;bool wallpaper=false;
@@ -2083,13 +2120,14 @@ struct Composed{std::shared_ptr<const Frame> frame;uint32_t color=0;float alpha=
     // ordered by their own z under their parent, as SurfaceFlinger does (a
     // SurfaceView's black background layer, Integer.MIN_VALUE under the
     // SurfaceView's layer, stays below its BLAST layer).
-    std::vector<jint> z_path;};
+    std::vector<jint> z_path;
+    bool settled=true;};  // its producer drew for the size asked for (androdos_fit::Follower)
 // The wallpaper (HostCompositor.setWallpaper; guarded by compositor): the
 // host's default wallpaper image, as the wallpaper window shows it on a device.
 std::shared_ptr<const Frame> wallpaper_frame;
 // The composed layers of a window's layer (compositor held), lowest first.
 std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
-    std::vector<Composed> out;
+    std::vector<Composed> out;const int64_t now=milliseconds();
     if(!root)return out;
     if(root->shows_wallpaper.load() && wallpaper_frame && root->buffer && root->buffer->width>0 && root->buffer->height>0) {
         // A window with FLAG_SHOW_WALLPAPER: WindowManager places the
@@ -2137,6 +2175,11 @@ std::vector<Composed> composed_layers(const std::shared_ptr<LayerState>& root) {
             double w=c.frame->width,h=c.frame->height,dx=0,dy=0;
             if(layer->destination_set){dx=layer->destination[0];dy=layer->destination[1];w=layer->destination[2]-layer->destination[0];h=layer->destination[3]-layer->destination[1];}
             c.left=ox+dx*sx;c.top=oy+dy*sy;c.width=w*sx;c.height=h*sy;
+            const auto wanted=wanted_size(*layer);c.settled=layer->follower.settled(wanted,now);
+            if(layer->follower.stale(wanted) && c.width>0 && c.height>0) {
+                const auto place=androdos_fit::fit(c.frame->width,c.frame->height,c.width,c.height);
+                c.left+=place.left;c.top+=place.top;c.width=c.frame->width*place.scale;c.height=c.frame->height*place.scale;
+            }
         } else {
             if(c.clip_right>=1e9 || c.clip_bottom>=1e9)continue;   // a colour layer without bounds
             c.left=c.clip_left;c.top=c.clip_top;c.width=c.clip_right-c.clip_left;c.height=c.clip_bottom-c.clip_top;
@@ -2217,9 +2260,79 @@ void log_composed_layer(const Composed& c) {
         const int row=std::clamp(static_cast<int>((y+0.5-c.top)*f.height/c.height),0,f.height-1);
         return f.pixels[static_cast<size_t>(row)*f.width+col];});
 }
-void paint_layer(HWND window,HDC dc,bool printing=false) {
-    auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
-    if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
+// One paint of a window: its frame, its own surfaces, its child windows
+// (dialogs, popups) and where, and the canvas they are drawn on.
+struct ShownChild{std::shared_ptr<const Frame> frame;int x,y;jint flags;float dim;};
+struct Scene{std::shared_ptr<const Frame> frame;std::vector<Composed> surfaces;std::vector<ShownChild> shown;androdos_fit::Size canvas;};
+// Whether two scenes have the same shapes: only what is in the pictures differs.
+bool same_shapes(const Scene& a,const Scene& b) {
+    if(!a.frame || !b.frame || a.frame->width!=b.frame->width || a.frame->height!=b.frame->height || a.surfaces.size()!=b.surfaces.size())return false;
+    for(size_t i=0;i<a.surfaces.size();++i) {
+        const Composed& p=a.surfaces[i];const Composed& q=b.surfaces[i];
+        if(p.id!=q.id || p.left!=q.left || p.top!=q.top || p.width!=q.width || p.height!=q.height || !p.frame!=!q.frame ||
+            (p.frame && (p.frame->width!=q.frame->width || p.frame->height!=q.frame->height)))return false;
+    }
+    return true;
+}
+constexpr UINT_PTR kChangeTimer=2;  // looks again while a change of size is under way
+// What a paint of the window shows (WINDOW-HOST.md "A window's new size"):
+// what the app has drawn, or, after a change of size and never longer than
+// androdos_fit::Change says, the last whole picture, until the window's frame
+// and its surfaces are all for the new size.
+std::shared_ptr<const Scene> window_scene(HWND window) {
+    auto live=std::make_shared<Scene>();auto* entry=entry_of(window);if(!entry)return live;
+    RECT rect{};GetClientRect(window,&rect);const androdos_fit::Size client{static_cast<int>(rect.right),static_cast<int>(rect.bottom)};
+    {
+        std::lock_guard<std::mutex> hold(compositor);
+        live->frame=entry->layer->buffer;live->surfaces=composed_layers(entry->layer);
+        for(const auto& child:entry->children)
+            if(child.layer->buffer && !(child.layer->state_flags&kHidden))live->shown.push_back({child.layer->buffer,child.x-child.inset_left,child.y-child.inset_top,child.flags,child.dim});
+    }
+    entry->holding=false;live->canvas=client;
+    if(!live->frame)return live;
+    const androdos_fit::Size frame{live->frame->width,live->frame->height};
+    const bool changing=entry->change.active();
+    bool drawn=frame==client;for(const auto& s:live->surfaces)drawn=drawn && s.settled;
+    const auto show=entry->change.paint(drawn,entry->kept && same_shapes(*entry->kept,*live),entry->kept!=nullptr,milliseconds());
+    if(show==androdos_fit::Change::kHeld){entry->holding=entry->held_once=true;entry->picture=entry->kept->canvas;return entry->kept;}
+    if(changing && !entry->change.active()) {
+        KillTimer(window,kChangeTimer);
+        // An app that answered with a frame of another size than its window made itself smaller.
+        if(entry->change.late() && frame!=client && frame!=entry->filled)entry->filled={};
+        std::fprintf(stderr,"ANDRODOS_WINDOW_RESIZED=%dx%d from=%dx%d frame=%dx%d ms=%lld held=%d by=%s\n",client.width,client.height,entry->changed_from.width,entry->changed_from.height,
+            frame.width,frame.height,static_cast<long long>(milliseconds()-entry->change.since()),entry->held_once?1:0,entry->change.late()?"limit":"drawn");std::fflush(stderr);
+    }
+    if(!entry->in_place)live->canvas=androdos_fit::canvas(frame,client,entry->filled,entry->change.active());
+    if(frame==client)entry->filled=client;
+    entry->picture=live->canvas;
+    if(live->surfaces.empty())entry->kept.reset();else entry->kept=live;
+    return live;
+}
+// Top-down 32-bit rows into the window with GDI: in place, or, if the canvas
+// has another size than the client area, fitted into it, black beside it.
+void put_picture(HWND window,HDC dc,const RECT& client,const uint32_t* pixels,int width,int height) {
+    BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=width;
+    info.bmiHeader.biHeight=-height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+    const androdos_fit::Size picture{width,height},area{static_cast<int>(client.right),static_cast<int>(client.bottom)};
+    auto* entry=entry_of(window);
+    if(picture==area || area.empty()) {
+        if(entry)entry->fitted={};
+        SetDIBitsToDevice(dc,0,0,width,height,0,0,0,height,pixels,&info,DIB_RGB_COLORS);return;
+    }
+    const auto box=androdos_fit::box(picture,area);const RECT inside{box.left,box.top,box.left+box.width,box.top+box.height};
+    const HBRUSH black=static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+    for(const RECT& side:{RECT{0,0,client.right,inside.top},RECT{0,inside.bottom,client.right,client.bottom},
+            RECT{0,inside.top,inside.left,inside.bottom},RECT{inside.right,inside.top,client.right,inside.bottom}})
+        if(side.right>side.left && side.bottom>side.top)FillRect(dc,&side,black);
+    const int mode=SetStretchBltMode(dc,HALFTONE);SetBrushOrgEx(dc,0,0,nullptr);
+    StretchDIBits(dc,box.left,box.top,box.width,box.height,0,0,width,height,pixels,&info,DIB_RGB_COLORS,SRCCOPY);
+    if(mode)SetStretchBltMode(dc,mode);
+    if(!entry || (entry->fitted==picture && entry->fitted_in==area))return;
+    entry->fitted=picture;entry->fitted_in=area;
+    std::fprintf(stderr,"ANDRODOS_WINDOW_FIT=%dx%d in %dx%d at=%d,%d size=%dx%d by=gdi\n",width,height,area.width,area.height,box.left,box.top,box.width,box.height);std::fflush(stderr);
+}
+void paint_layer(HWND window,HDC dc,const Scene& scene,bool printing=false) {
+    const auto& frame=scene.frame;const auto& surfaces=scene.surfaces;const auto& shown=scene.shown;
     // A GPU window's pixels are only those its swap chain presents: GDI
     // neither paints nor prints them.
     // After the presenter lost its device (A5 milestone 3) every window is
@@ -2236,18 +2349,11 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
     }
     RECT client{};GetClientRect(window,&client);
     if(!frame || frame->pixels.empty()){if(!gpu_window)FillRect(dc,&client,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));return;}
+    const int width=scene.canvas.width,height=scene.canvas.height;if(width<=0 || height<=0)return;
     // Child windows (dialogs, popups) are composited over the activity's
-    // frame, in order: dim behind, then their premultiplied pixels.
-    struct Shown{std::shared_ptr<const Frame> frame;int x,y;jint flags;float dim;};std::vector<Shown> shown;
-    std::vector<Composed> surfaces;
-    if(auto* entry=entry_of(window)) {
-        std::lock_guard<std::mutex> hold(compositor);
-        for(const auto& child:entry->children)
-            if(child.layer->buffer && !(child.layer->state_flags&kHidden))shown.push_back({child.layer->buffer,child.x-child.inset_left,child.y-child.inset_top,child.flags,child.dim});
-        surfaces=composed_layers(layer);
-    }
-    if(!shown.empty() || !surfaces.empty()) {
-        const int width=std::max<int>(frame->width,client.right),height=std::max<int>(frame->height,client.bottom);
+    // frame, in order: dim behind, then their premultiplied pixels. Until the
+    // app draws at a new size, an uncovered part is the background.
+    if(!shown.empty() || !surfaces.empty() || width!=frame->width || height!=frame->height) {
         // Layers below the window (a SurfaceView's) start from black, as
         // SurfaceFlinger's empty display; otherwise the window's background.
         const bool below=!surfaces.empty() && surfaces.front().z<0;
@@ -2259,8 +2365,8 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
             Composed window_frame;window_frame.frame=frame;window_frame.width=frame->width;window_frame.height=frame->height;
             draw_composed(canvas,width,height,window_frame);
         } else {
-            for(int row=0;row<frame->height;++row)
-                std::copy_n(frame->pixels.data()+static_cast<size_t>(row)*frame->width,frame->width,canvas.data()+static_cast<size_t>(row)*width);
+            for(int row=0;row<std::min<int>(frame->height,height);++row)
+                std::copy_n(frame->pixels.data()+static_cast<size_t>(row)*frame->width,std::min<int>(frame->width,width),canvas.data()+static_cast<size_t>(row)*width);
         }
         for(const auto& s:surfaces)if(s.z>=0)draw_composed(canvas,width,height,s);
         for(const auto& s:surfaces)log_composed(canvas,width,height,s);
@@ -2284,19 +2390,12 @@ void paint_layer(HWND window,HDC dc,bool printing=false) {
                 }
             }
         }
-        BITMAPINFO composite{};composite.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);composite.bmiHeader.biWidth=width;
-        composite.bmiHeader.biHeight=-height;composite.bmiHeader.biPlanes=1;composite.bmiHeader.biBitCount=32;composite.bmiHeader.biCompression=BI_RGB;
-        if(gpu_window){gpu->present(gpu_window,canvas.data(),width,height,width*4);return;}
-        SetDIBitsToDevice(dc,0,0,width,height,0,0,0,height,canvas.data(),&composite,DIB_RGB_COLORS);
+        if(gpu_window)gpu->present(gpu_window,canvas.data(),width,height,width*4);
+        else put_picture(window,dc,client,canvas.data(),width,height);
         return;
     }
-    if(gpu_window){gpu->present(gpu_window,frame->pixels.data(),frame->width,frame->height,frame->width*4);return;}
-    BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=frame->width;
-    info.bmiHeader.biHeight=-frame->height;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
-    SetDIBitsToDevice(dc,0,0,frame->width,frame->height,0,0,0,frame->height,frame->pixels.data(),&info,DIB_RGB_COLORS);
-    // Until the app draws at a new size, the uncovered part is the background.
-    if(client.right>frame->width){RECT r{frame->width,0,client.right,client.bottom};FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));}
-    if(client.bottom>frame->height){RECT r{0,frame->height,std::min<LONG>(client.right,frame->width),client.bottom};FillRect(dc,&r,static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));}
+    if(gpu_window)gpu->present(gpu_window,frame->pixels.data(),width,height,width*4);
+    else put_picture(window,dc,client,frame->pixels.data(),width,height);
 }
 // A6 frame stages: a paint of a frame not presented before is its
 // presentation. GPU windows: compose is this paint (children composited, the
@@ -2307,37 +2406,21 @@ thread_local int64_t painting_start_ns=0;
 int present_painted(AndroDosGpuWindow* w,const uint32_t* pixels,int width,int height,int stride) {
     return gpu_module->present_frame(w,pixels,width,height,stride,painting_start_ns);
 }
-// The child windows shown over a window (dialogs, popups) and where, as
-// paint_layer composites them.
-struct ShownChild{std::shared_ptr<const Frame> frame;int x,y;jint flags;float dim;};
-std::vector<ShownChild> shown_children(WindowEntry* entry) {
-    std::vector<ShownChild> shown;if(!entry)return shown;
-    std::lock_guard<std::mutex> hold(compositor);
-    for(const auto& child:entry->children)
-        if(child.layer->buffer && !(child.layer->state_flags&kHidden))shown.push_back({child.layer->buffer,child.x-child.inset_left,child.y-child.inset_top,child.flags,child.dim});
-    return shown;
-}
 // A6 shared frames: a GPU window whose frame (or a child's) is a shared
 // texture is composited by the presenter, as paint_layer composites on the
-// CPU (white canvas of the client size, the frame, then each child after
+// CPU (white canvas of the scene's size, the frame, then each child after
 // dimming what is below it), with no pixels read back. False: paint_layer
 // paints it. A window with layers of its own (a SurfaceView's: an app's GL
 // frames, a codec's pictures) is composed here too, as paint_layer composes
 // it (draw_composed): the layers below the window over black, the window's
 // frame over them, then the layers above it, each scaled, clipped and with
 // its alpha by the presenter, so its shared frames are never read back.
-bool present_shared(HWND window,WindowEntry* entry,const AndroDosGpuBridge& gpu,const std::shared_ptr<const Frame>& frame,int64_t start) {
+bool present_shared(HWND window,WindowEntry* entry,const AndroDosGpuBridge& gpu,const Scene& scene,int64_t start) {
+    const auto& frame=scene.frame;const auto& surfaces=scene.surfaces;const auto& shown=scene.shown;
     if(!frame || !gpu.present_layers || !entry || !entry->gpu)return false;
-    std::vector<Composed> surfaces;
-    if(auto layer=layer_of(window)) {
-        std::lock_guard<std::mutex> hold(compositor);
-        surfaces=composed_layers(layer);
-    }
-    const auto shown=shown_children(entry);
     bool shared=frame->gpu!=nullptr;for(const auto& child:shown)shared=shared || child.frame->gpu!=nullptr;
     if(!shared || (!frame->gpu && frame->pixels.empty()))return false;
-    RECT client{};GetClientRect(window,&client);
-    const int width=std::max<int>(frame->width,client.right),height=std::max<int>(frame->height,client.bottom);
+    const int width=scene.canvas.width,height=scene.canvas.height;
     std::vector<AndroDosGpuLayer> layers;
     auto add=[&](const Frame& f,int x,int y,bool dim,float amount){layers.push_back({f.gpu,f.gpu?nullptr:f.pixels.data(),f.width,f.height,x,y,dim?1:0,amount});};
     auto add_surface=[&](const Composed& c) {
@@ -2380,21 +2463,24 @@ bool present_shared(HWND window,WindowEntry* entry,const AndroDosGpuBridge& gpu,
 // Before paint_layer: the pixels of shared frames it composites or paints
 // with GDI (a window painted with GDI after a device loss, or composited on
 // the CPU).
-void cpu_paint(HWND window) {
-    auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
-    if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
-    if(frame)cpu_pixels(*frame,AndroDosReadCompose);
-    for(const auto& child:shown_children(entry_of(window)))cpu_pixels(*child.frame,AndroDosReadCompose);
+void read_scene(const Scene& scene) {
+    if(scene.frame)cpu_pixels(*scene.frame,AndroDosReadCompose);
+    for(const auto& child:scene.shown)cpu_pixels(*child.frame,AndroDosReadCompose);
 }
 void timed_paint(HWND window,HDC dc) {
-    auto layer=layer_of(window);std::shared_ptr<const Frame> frame;
-    if(layer){std::lock_guard<std::mutex> hold(compositor);frame=layer->buffer;}
+    const auto scene=window_scene(window);const auto& frame=scene->frame;
     const bool first=frame && !frame->presented && frame->start_ns>0;
     auto* entry=entry_of(window);const auto* gpu=gpu_bridge.load();
     const bool on_gpu=gpu && entry && entry->gpu && !gpu->lost();
+    if(on_gpu && entry->holding) {
+        // The held picture is on the screen already, for this client area.
+        const androdos_fit::Size client{entry->client_width,entry->client_height};
+        if(entry->held_in==client)return;
+        entry->held_in=client;
+    } else if(entry)entry->held_in={};
     painting_start_ns=first?frame->start_ns:0;
     const int64_t begin=androdos_frame::now_ns();
-    if(!(on_gpu && present_shared(window,entry,*gpu,frame,painting_start_ns))){cpu_paint(window);paint_layer(window,dc);}
+    if(!(on_gpu && present_shared(window,entry,*gpu,*scene,painting_start_ns))){read_scene(*scene);paint_layer(window,dc,*scene);}
     const int64_t end=androdos_frame::now_ns();painting_start_ns=0;
     if(!first)return;
     frame->presented=true;
@@ -2403,6 +2489,28 @@ void timed_paint(HWND window,HDC dc) {
     if(const int64_t vblank=androdos_frame::next_vblank_ns(end)) {
         record_stage(AndroDosStageDisplay,vblank-end);record_stage(AndroDosStageToScreen,vblank-frame->start_ns);
     }
+}
+// WM_SIZE. The window's picture for the new client area is on the screen before
+// Windows goes on: until then the desktop stretches the one before it (and when
+// a window only gets smaller, nothing else asks for a paint).
+constexpr int kPresentWaitMs=100;
+void window_sized(HWND window,int width,int height) {
+    auto* entry=entry_of(window);if(!entry || width<=0 || height<=0)return;
+    const androdos_fit::Size before{entry->client_width,entry->client_height},now{width,height};
+    if(before==now)return;
+    const bool seen=entry->painted && IsWindowVisible(window);
+    // While the user drags an edge, content without surfaces of its own stays
+    // where it is, and the edge uncovers or covers it.
+    entry->in_place=entry->dragging && !entry->kept && !own_positioning && !IsZoomed(window);
+    if(seen && !entry->filled.empty() && !entry->change.active()) {
+        entry->change.begin(milliseconds());entry->changed_from=before;entry->held_once=false;
+        SetTimer(window,kChangeTimer,50,nullptr);
+    }
+    client_resized(window,width,height);
+    if(!seen)return;
+    RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW|RDW_NOCHILDREN);
+    const auto* gpu=gpu_bridge.load();entry=entry_of(window);
+    if(gpu && entry && entry->gpu && !gpu->lost())gpu->wait_presented(entry->gpu,kPresentWaitMs);
 }
 // The pages of the window's WebViews live in child windows (art/framework/webview/bridge), on this
 // thread. An activity that another one covers is stopped and its window destroyed, but its WebView
@@ -2552,8 +2660,15 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
         repaint_whole(window,paint.rcPaint);
         if(auto* entry=entry_of(window);entry && !entry->painted){entry->painted=true;back_button_later(window,true);full_screen_painted(window);}
         return 0;}
-    case WM_PRINTCLIENT:cpu_paint(window);paint_layer(window,reinterpret_cast<HDC>(wparam),true);return 0;
-    case WM_TIMER:if(wparam!=kWholePaintTimer)break;KillTimer(window,kWholePaintTimer);InvalidateRect(window,nullptr,FALSE);return 0;
+    case WM_PRINTCLIENT:{const auto scene=window_scene(window);read_scene(*scene);paint_layer(window,reinterpret_cast<HDC>(wparam),*scene,true);return 0;}
+    case WM_TIMER:
+        if(wparam==kChangeTimer) {
+            auto* entry=entry_of(window);
+            if(!entry || !entry->change.active() || milliseconds()-entry->change.since()>2*androdos_fit::Change::kLimitMs)KillTimer(window,kChangeTimer);
+            InvalidateRect(window,nullptr,FALSE);return 0;
+        }
+        if(wparam!=kWholePaintTimer)break;
+        KillTimer(window,kWholePaintTimer);InvalidateRect(window,nullptr,FALSE);return 0;
     case WM_ERASEBKGND:return 1;
     // Alt or F10 alone, or with a letter, opens the menu of a title bar; there is none in full screen, and
     // a game's keys must not stop it. Alt+Space does.
@@ -2562,7 +2677,7 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case WM_CLOSE:request_close();return 0;  // the window goes when the activity is destroyed
     case WM_MOUSELEAVE:hover_exit(window);return 0;
     case WM_SIZE:
-        if(wparam!=SIZE_MINIMIZED)client_resized(window,LOWORD(lparam),HIWORD(lparam));
+        if(wparam!=SIZE_MINIMIZED)window_sized(window,LOWORD(lparam),HIWORD(lparam));
         task_sized(window,wparam==SIZE_MINIMIZED);return 0;
     case kTaskMessage:follow_task(window,wparam!=0);return 0;
     // A move or size the window thread did not make itself (the user's, or
@@ -2585,7 +2700,9 @@ LRESULT CALLBACK window_procedure(HWND window,UINT message,WPARAM wparam,LPARAM 
     case kBackButtonMessage:if(auto* entry=entry_of(window)) {
             const bool restyle=entry->back_restyle;entry->back_pending=entry->back_restyle=false;back_button_changed(window,restyle);}
         return 0;
-    case WM_EXITSIZEMOVE:report_placement(window,"moved");return 0;
+    case WM_ENTERSIZEMOVE:if(auto* entry=entry_of(window))entry->dragging=true;return 0;
+    case WM_EXITSIZEMOVE:if(auto* entry=entry_of(window))entry->dragging=false;
+        report_placement(window,"moved");return 0;
     case WM_MOUSEWHEEL:wheel(window,wparam,lparam,false);return 0;
     case WM_MOUSEHWHEEL:wheel(window,wparam,lparam,true);return 0;
     case kNavigateMessage:send_navigation(window,wparam!=0);return 0;

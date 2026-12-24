@@ -154,7 +154,8 @@ screen.
 - `finishDrawing`: completes the first frame (window shown).
 - `remove`: destroys the window, layer and channel.
 Window size changes from the user (resize, maximize) come back as
-`IWindow.resized` with new frames, as on a device.
+`IWindow.resized` with new frames, as on a device (what shows until the app has
+drawn them: "A window's new size").
 
 The X (`WM_CLOSE`) ends the app, or hides its windows and leaves it running
 behind an icon in the notification area when its user chose that:
@@ -550,3 +551,67 @@ manager's choice in the app's details (Core `AppWindowMode`,
   Later activities of a run open where the user last left a window, at the
   display's size. A portrait-locked app in tablet mode is shown landscape
   (no rotation or letterboxing).
+
+## A window's new size (December 2026)
+
+An app draws for a new size some time after its window has it, and a surface
+of its own (a SurfaceView: games, maps) later than its views. What showed in
+between was stretched: the presenter's swap chain (ANGLE makes one that copies
+its picture, with `DXGI_SCALING_STRETCH`) is scaled by the desktop onto
+whatever client area the window has, with one factor for the width and another
+for the height, until the next present. A window made smaller got no paint at
+all, so it stayed so until the app's next frame. A surface's old frame was also
+scaled to its view's new rectangle. Android's window manager holds a change of
+size back until the app has drawn, for a limited time; here the desktop has
+changed the window already, so the picture in it is held instead.
+
+- **Rule.** A picture made for another size is shown with one factor for both
+  directions, centred, black beside it (`art/windows/java/picture_fit.h`; host
+  test `engine/tests/picture_fit_tests.cpp`). It is changed for the new one in
+  one step.
+- **At once.** `WM_SIZE` (`window_sized`, `framework_surface.cpp`) tells the
+  app, paints, and waits until the presenter has presented, 100 ms at most
+  (`AndroDosGpuWindowWait`, handling sent messages). The presenter fits a
+  canvas of another size than the client area and, if Windows resized the
+  window while it drew, draws again before it swaps. The GDI path fits with
+  `StretchDIBits`.
+- **Until the app has drawn** (`window_scene`): as long as everything the app
+  shows still has its old shapes, that is shown, so what moves goes on moving.
+  From the first frame of a new size on, the last whole picture is held until
+  the window's frame and each of its surfaces are for the new size. Not longer
+  than 1 second after the change: then what there is is shown, each part in
+  proportion. An app that never draws again shows its old picture, fitted.
+- **A surface** follows the size its queue asks for (`Follower`). Its first new
+  buffers can still have the old picture in them, in a corner (a game that
+  learns of the size after its buffers did). That cannot be seen from outside,
+  so a surface counts as drawn from its third new frame, or after 150 ms with
+  fewer; a game that takes longer is still seen drawing in a corner, in
+  proportion. A producer that keeps a size of its own (a video, a game that set
+  its buffers' size) is not waited for and is scaled to its view, as on Android.
+- **One Surface, one window.** `ANativeWindow_fromSurface` gave a new pointer
+  each time for the same Surface. Engines compare it when the surface has
+  changed, took the window for a lost one, and made their EGL surface again at
+  every resize. It is now the same pointer while anyone holds it, as on Android
+  (apps for SDK 25 and older get a new Surface on a resize there as here).
+- **Dragging an edge** of a window without surfaces of its own: its content
+  stays where it is at its own size, white beside it, as before.
+- **Input.** A point is mapped back through the fit; beside the picture nothing
+  begins, and while a picture is held no press, hover or wheel begins. A press
+  under way goes on to its end.
+- **Log.** `ANDRODOS_WINDOW_FIT=WxH in WxH at=X,Y size=WxH by=gpu|gdi` for each
+  new fit; `ANDRODOS_WINDOW_RESIZED=WxH from=WxH frame=WxH ms=N held=0|1
+  by=drawn|limit` when a change is over.
+- **Proof** (`resize` and `resize-gpu` in `scripts/window-mode-windows-tests.py`,
+  `samples/art-window/SurfaceActivity.java`): an app that is late on purpose is
+  maximised and restored; a square in its surface and one in its view must be
+  square in every picture of the window, and exact at the new size.
+- **Open.** Between the moment Windows changes the client area and the present
+  `WM_SIZE` waits for, the desktop can compose the old picture stretched
+  (expected for a refresh or two; not measured). Only another kind of swap chain (a flip model or
+  DirectComposition one, which ANGLE does not make for these windows) would
+  end that. A TextureView's last picture is scaled to its new size by HWUI, as
+  on a device. A web page's own window keeps its old place until the app lays
+  it out again. An app's answer to `surfaceRedrawNeeded` ("drawn for the new
+  size", which Android's own wait uses) stays in the app's process and does not
+  end the hold; it could replace the count of frames above.
+  Vulkan has no driver here, so there is nothing to fit.

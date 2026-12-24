@@ -224,8 +224,9 @@ HWND). Threads and handoff:
   surface) and Skia's `GrDirectContext`, as HWUI's RenderThread owns its
   `EglManager` and context. The window thread owns the HWNDs and their
   messages.
-- The window thread never waits for the presenter except when a window is
-  destroyed: surface creation and presents are queued (frames are copied when
+- The window thread waits for the presenter only when a window is destroyed
+  and, 100 ms at most, for the first present after a change of size
+  (WINDOW-HOST.md, "A window's new size"): surface creation and presents are queued (frames are copied when
   queued). `WM_DESTROY` queues the surface's destruction and waits until the
   presenter has released it, before the HWND goes; while it waits it handles
   messages sent to the window thread (`MsgWaitForMultipleObjects` with
@@ -243,6 +244,8 @@ HWND). Threads and handoff:
   surface if they differ: ANGLE's swap chain otherwise keeps the size the
   window had when the surface was made (1028x749 on the hosted desktop before
   the window takes the display size) and stretches until a swap notices.
+  It looks again before the swap, and a canvas of another size than the client
+  area is fitted into it with one factor, black beside it.
 - `readWindow` for a GPU window reads only after the presenter has swapped
   every present queued for the window (the last of them is of the window's
   current frame) and the desktop had about 50 ms to compose it, and keeps the
@@ -745,7 +748,7 @@ interval 1. The fixture's GPU window gate on windows-2025: `swap` p50
 - The presenter opens a slot once (`OpenSharedResource`, a pbuffer over it
   bound to a GL texture with `eglBindTexImage`) and composites a window's
   layers with Skia, as the compositor composited them on the CPU: a white
-  canvas of the client size, the window's frame, then each child window
+  canvas of the client size (an old frame's own size after a resize), the window's frame, then each child window
   after dimming what is below it. Shared frames and pixels (a software
   child) mix. It submits without waiting (`GrSyncCpu::kNo`), swaps with
   interval 0 (the desktop composes the last frame presented at its next
@@ -773,7 +776,7 @@ interval 1. The fixture's GPU window gate on windows-2025: `swap` p50
   windows on the GPU; a window with layers of its own below or above it
   (a SurfaceView's, with a codec's pictures) takes `paint_layer`'s CPU
   path (`present_shared` returns false when `composed_layers` is not
-  empty; `cpu_paint` reads the shared window frame back) until the
+  empty; `read_scene` reads the shared window frame back) until the
   presenter composes those layers too.
 
 After (windows-2025, the fixture's GPU window gate): `swap` 0.39 ms,

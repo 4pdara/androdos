@@ -34,7 +34,14 @@ closed) and no engine fault:
 - regular (unlocked app, --window regular): 1280x800 dp at full size as
   before modes, landscape;
 - fullscreen (unlocked app, --window fullscreen): a borderless window over
-  the whole monitor; the app sees the monitor's size.
+  the whole monitor; the app sees the monitor's size;
+- resize and resize-gpu (the fixture with a surface of its own, --window
+  phone; GDI, then ANDRODOS_GPU=warp): the window is maximised and restored
+  while the app is late with its pictures for the new size. Every picture of
+  the window in that time has its square square (one factor for width and
+  height), and after it the square has the new size's exact one. Pictures count
+  from 100 ms after the change: before the window's first present at a new size
+  the desktop itself may stretch the last one (WINDOW-HOST.md).
 """
 import argparse, ctypes, importlib.util, json, os, platform, re, shutil, struct, subprocess, tempfile, threading, time
 from ctypes import wintypes
@@ -65,6 +72,7 @@ user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
 user.AdjustWindowRectExForDpi.argtypes = [ctypes.POINTER(wintypes.RECT), wintypes.DWORD, wintypes.BOOL, wintypes.DWORD, wintypes.UINT]
 user.IsWindow.argtypes = [wintypes.HWND]
+user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 
 
 class MONITORINFO(ctypes.Structure):
@@ -148,10 +156,12 @@ def wait_report(path, client, density, timeout):
 
 class Engine:
     """One run-app process with a window mode, its stderr read as it comes."""
-    def __init__(self, engine, runtime, apk, framework, root, app_id, mode):
+    def __init__(self, engine, runtime, apk, framework, root, app_id, mode, gpu=None):
         env = dict(os.environ)
         for variable in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST'):
             env.pop(variable, None)
+        if gpu:
+            env['ANDRODOS_GPU'] = gpu
         self.lines, self.stdout = [], ''
         self.proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app_id,
                                       '--window', mode], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
@@ -176,8 +186,103 @@ class Engine:
         return '\n'.join(self.lines)
 
 
+SQUARE = re.compile(r'ANDRODOS_WINDOW_FIT=(\d+)x(\d+) in (\d+)x(\d+) at=(\d+),(\d+) size=(\d+)x(\d+) by=(gpu|gdi)')
+RESIZED = re.compile(r'ANDRODOS_WINDOW_RESIZED=(\d+)x(\d+) from=(\d+)x(\d+) frame=(\d+)x(\d+) ms=(\d+) held=([01]) by=(\w+)')
+
+
+def square(bmp):
+    """The resize fixture's square (blue, with a green one in it) in a capture: its
+    width and height through the middle of the window, and the window's size."""
+    width, height = struct.unpack_from('<ii', bmp, 18)
+    stride = (width * 3 + 3) & ~3
+
+    def inside(x, y):
+        b, g, r = bmp[54 + y * stride + x * 3:54 + y * stride + x * 3 + 3]
+        return max(b, g) > 127 and r < 128
+    x, y = width // 2, height // 2
+    if not inside(x, y):
+        return [0, 0, width, height]
+    left, right, low, high = x, x, y, y
+    while left > 0 and inside(left - 1, y):
+        left -= 1
+    while right < width - 1 and inside(right + 1, y):
+        right += 1
+    while low > 0 and inside(x, low - 1):
+        low -= 1
+    while high < height - 1 and inside(x, high + 1):
+        high += 1
+    return [right - left + 1, high - low + 1, width, height]
+
+
+def exact(seen):
+    side = min(seen[2], seen[3]) // 2
+    return abs(seen[0] - side) <= 1 and abs(seen[1] - side) <= 1
+
+
+def even(seen):
+    """One factor for both directions, to a pixel at each edge."""
+    return seen[0] > 0 and abs(seen[0] - seen[1]) <= max(3, max(seen[:2]) // 50)
+
+
+def resize(c):
+    """Maximised and restored while the app is late."""
+    h, need, ui, gpu = c['h'], c['need'], c['ui'], c['gpu']
+
+    def look():
+        return square(ui.capture(h, composed=gpu))
+
+    def settle(seconds):
+        end = time.time() + seconds
+        seen = look()
+        while not exact(seen) and time.time() < end:
+            time.sleep(0.2)
+            seen = look()
+        return seen
+    c['record']['steps'] = steps = []
+    first = settle(60)
+    if not need(exact(first), 'the first picture: %r' % first):
+        return
+    before, caught = first, 0
+    for what, command in (('maximised', 3), ('restored', 9)):
+        asked = time.time()
+        user.ShowWindow(h, command)
+        returned, pictures = time.time(), []
+        while time.time() - returned < 2:
+            time.sleep(0.1 if not pictures else 0.02)
+            at = round(time.time() - returned, 3)
+            pictures.append([at] + look())
+            if len(pictures) > 5 and exact(pictures[-1][1:]) and at > 1:
+                break
+        last = settle(20)
+        steps.append({'step': what, 'call_seconds': round(returned - asked, 3), 'pictures': pictures, 'last': last})
+        need(last[2:] != before[2:], '%s: the window kept its size %r' % (what, last[2:]))
+        stretched = [p for p in pictures if not even(p[1:])]
+        need(not stretched, '%s: a stretched picture (seconds, square, window): %r' % (what, stretched[:4]))
+        need(exact(last), '%s: the picture for the new size: %r' % (what, last))
+        caught += sum(1 for p in pictures if not exact(p[1:]))
+        before = last
+    need(before[2:] == first[2:], 'restored to %r, it was %r' % (before[2:], first[2:]))
+    c['record']['old_pictures_seen'] = caught
+    need(caught > 0, 'no picture was caught between the sizes: %r' % steps)
+
+
+def check_resize(record, stderr, failures):
+    """What the engine says it did (its log, after the run)."""
+    fits = [list(map(int, m.groups()[:8])) + [m.group(9)] for m in SQUARE.finditer(stderr)]
+    changes = [m.groups() for m in RESIZED.finditer(stderr)]
+    record.update({'fits': fits, 'changes': changes})
+    by = 'gpu' if record['run'].endswith('gpu') else 'gdi'
+    if not any(f[8] == by for f in fits):
+        failures.append('%s: no picture was fitted by %s: %r' % (record['run'], by, fits))
+    if any(abs(f[6] * f[1] - f[7] * f[0]) > max(f[0], f[1]) for f in fits):
+        failures.append('%s: a fit with two factors: %r' % (record['run'], fits))
+    if len(changes) < 2 or any(int(c[6]) > 2500 for c in changes):
+        failures.append('%s: the changes of size %r' % (record['run'], changes))
+
+
 def run(name, engine, runtime, fixture, framework, out, ui, failures, app, mode, root, fresh, check):
     """One run of `app` (portrait, landscape or free) in `mode` over the data in `root`; `check(context)` adds the run's checks."""
+    gpu = 'warp' if name.endswith('-gpu') else None
     row = fixture['apps'][app]
     app_id = row['package']
     profile = 'AndroDos.App.' + app_id
@@ -192,7 +297,7 @@ def run(name, engine, runtime, fixture, framework, out, ui, failures, app, mode,
         if not ok:
             failures.append('%s: %s' % (name, what))
         return ok
-    process = Engine(engine, runtime, Path(fixture['dir']) / row['file'], framework, root, app_id, mode)
+    process = Engine(engine, runtime, Path(fixture['dir']) / row['file'], framework, root, app_id, mode, gpu)
     try:
         h = ui.window(420)
         require(h, name + ': no app window')
@@ -200,11 +305,11 @@ def run(name, engine, runtime, fixture, framework, out, ui, failures, app, mode,
         dpi = tests.window_monitor_dpi(h)
         density = tests.android_density(dpi)
         context = {'h': h, 'dpi': dpi, 'density': density, 'monitor': monitor(h), 'files': files, 'root': root, 'app_id': app_id,
-                   'process': process, 'need': need, 'record': record, 'ui': ui}
+                   'process': process, 'need': need, 'record': record, 'ui': ui, 'gpu': bool(gpu)}
         record.update({'monitor_dpi': dpi, 'density': density, 'monitor': context['monitor']})
         check(context)
         try:
-            (out / (name + '.bmp')).write_bytes(ui.capture(ui.window(5) or h))
+            (out / (name + '.bmp')).write_bytes(ui.capture(ui.window(5) or h, composed=bool(gpu)))
         except Exception as error:
             record['capture'] = str(error)
         if process.proc.poll() is None:
@@ -232,6 +337,8 @@ def run(name, engine, runtime, fixture, framework, out, ui, failures, app, mode,
     record['mode_line'] = modes[0] if modes else None
     need(len(modes) == 1, 'expected one ANDRODOS_WINDOW_MODE line, got %r' % modes)
     record['placement_lines'] = [l[l.index('ANDRODOS_WINDOW_PLACEMENT'):] for l in stderr.splitlines() if 'ANDRODOS_WINDOW_PLACEMENT' in l]
+    if name.startswith('resize'):
+        check_resize(record, stderr, failures)
     placement = root / app_id / 'window-placement.txt'
     record['placement_file'] = placement.read_text(encoding='utf-8') if placement.is_file() else None
     return record
@@ -408,7 +515,9 @@ def main():
                 ('auto-free', 'free', 'auto', base / 'free-auto', True, auto_free),
                 ('auto-landscape', 'landscape', 'auto', base / 'landscape', True, auto_landscape),
                 ('regular', 'free', 'regular', base / 'free-regular', True, regular),
-                ('fullscreen', 'free', 'fullscreen', base / 'free-fullscreen', True, fullscreen)]
+                ('fullscreen', 'free', 'fullscreen', base / 'free-fullscreen', True, fullscreen),
+                ('resize', 'surface', 'phone', base / 'surface', True, resize),
+                ('resize-gpu', 'surface', 'phone', base / 'surface', False, resize)]
         for name, app, mode, root, fresh, check in plan:
             record = run(name, engine, native / 'runtime', fixture, framework, out, ui, failures, app, mode, root, fresh, check)
             check_mode_line(record, failures)
@@ -429,6 +538,8 @@ def main():
                     failures.append('%s: the kept placement changed: %r' % (name, record.get('placement_file')))
                 if proof.get('window_placement_offered') is not (name == 'restore') or proof.get('window_placement_saved') is not False:
                     failures.append('%s: proof placement offered %r saved %r' % (name, proof.get('window_placement_offered'), proof.get('window_placement_saved')))
+            elif name.startswith('resize'):
+                pass  # maximised and restored from outside: that is the user's placement
             elif record.get('placement_file') is not None or record.get('placement_lines'):
                 failures.append('%s: a placement was kept for a window nobody moved: %r' % (name, record.get('placement_lines')))
             result['runs'].append(record)

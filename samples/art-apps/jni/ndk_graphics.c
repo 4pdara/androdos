@@ -115,6 +115,9 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_texture(JNIEnv* env,
     const jclass type=(*env)->GetObjectClass(env,surface);
     if(!(*env)->CallBooleanMethod(env,surface,(*env)->GetMethodID(env,type,"isValid","()Z")))FAIL("Java's surface is not valid");
     ANativeWindow* again=ANativeWindow_fromSurface(env,surface);if(!again || ANativeWindow_getWidth(again)!=8 || ANativeWindow_getHeight(again)!=6 || ANativeWindow_getWidth(window)!=4)FAIL("the surface's window");
+    // Engines compare the pointer to see whether a resized surface is still theirs.
+    ANativeWindow* same=ANativeWindow_fromSurface(env,surface);if(same!=again)FAIL("one surface, two windows");
+    ANativeWindow_release(same);
     ANativeWindow_release(again);(*env)->CallVoidMethod(env,surface,(*env)->GetMethodID(env,type,"release","()V"));
     ANativeWindow_release(window);ASurfaceTexture_release(st);return NULL;
 }

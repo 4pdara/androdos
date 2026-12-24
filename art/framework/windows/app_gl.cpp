@@ -305,7 +305,7 @@ std::atomic<int> next_window{1};
 // connected (then the CPU cannot lock it, as Surface::lock refuses).
 class AppWindow : public android::ANativeObjectBase<ANativeWindow,AppWindow,android::RefBase> {
 public:
-    AppWindow(const AndroDosNativeWindowBridge* bridge,void* queue):mBridge(bridge),mQueue(queue),mId(next_window.fetch_add(1)) {
+    AppWindow(const AndroDosNativeWindowBridge* bridge,void* queue,uint64_t surface=0):mBridge(bridge),mQueue(queue),mSurface(surface),mId(next_window.fetch_add(1)) {
         ANativeWindow::setSwapInterval=hook_setSwapInterval;ANativeWindow::query=hook_query;ANativeWindow::perform=hook_perform;
         ANativeWindow::dequeueBuffer=hook_dequeueBuffer;ANativeWindow::queueBuffer=hook_queueBuffer;ANativeWindow::cancelBuffer=hook_cancelBuffer;
         ANativeWindow::dequeueBuffer_DEPRECATED=nullptr;ANativeWindow::lockBuffer_DEPRECATED=nullptr;
@@ -313,6 +313,7 @@ public:
         std::lock_guard<std::mutex> hold(windows_lock);windows.insert(static_cast<ANativeWindow*>(this));
     }
     void* queue() const {return mQueue;}
+    uint64_t surface() const {return mSurface;}
     int id() const {return mId;}
     // The queue's size (the view's), 0x0 when abandoned.
     bool queue_size(int* width,int* height) const {*width=0;*height=0;return mBridge->size(mQueue,width,height)!=0;}
@@ -328,7 +329,9 @@ public:
         if(format && format!=WINDOW_FORMAT_RGBA_8888 && format!=WINDOW_FORMAT_RGBX_8888 && format!=WINDOW_FORMAT_RGB_565)return -EINVAL;
         std::lock_guard<std::mutex> hold(mLock);mWidth=width;mHeight=height;mFormat=format;return 0;
     }
-    void set_egl(bool connected){std::lock_guard<std::mutex> hold(mLock);mEgl=connected;}
+    // Each EGL surface over it. With the last one goes the geometry its
+    // producer set, as Surface::disconnect drops it.
+    void set_egl(bool connected){std::lock_guard<std::mutex> hold(mLock);mEgl+=connected?1:-1;if(!mEgl)mWidth=mHeight=mFormat=0;}
     int32_t lock(ANativeWindow_Buffer* out,ARect* dirty) {
         int width=0,height=0;
         if(!out || !buffer_size(&width,&height) || width<=0 || height<=0 || width>16384 || height>16384)return -EINVAL;
@@ -419,8 +422,8 @@ private:
     static int hook_dequeueBuffer(ANativeWindow*,ANativeWindowBuffer**,int*){return android::INVALID_OPERATION;}
     static int hook_queueBuffer(ANativeWindow*,ANativeWindowBuffer*,int){return android::INVALID_OPERATION;}
     static int hook_cancelBuffer(ANativeWindow*,ANativeWindowBuffer*,int){return android::INVALID_OPERATION;}
-    const AndroDosNativeWindowBridge* mBridge;void* mQueue;int mId;
-    std::mutex mLock;int32_t mWidth=0,mHeight=0,mFormat=0;bool mEgl=false,mLocked=false;
+    const AndroDosNativeWindowBridge* mBridge;void* mQueue;const uint64_t mSurface;int mId;
+    std::mutex mLock;int32_t mWidth=0,mHeight=0,mFormat=0;int mEgl=0;bool mLocked=false;
     std::vector<uint8_t> mBuffer;int32_t mBufferWidth=0,mBufferHeight=0,mBufferFormat=0;std::atomic<uint64_t> mPosted{0};
 };
 // The windows of the JNI's Surface stand-ins (eglCreateWindowSurface of a SurfaceTexture).
@@ -432,11 +435,24 @@ AppWindow* app_window(const ANativeWindow* window) {
     const auto found=texture_surfaces.find(window);return found==texture_surfaces.end()?nullptr:found->second;
 }
 // An acquired window (the caller's reference), or null when the Surface has no queue.
+// One Surface has one window while anyone holds it, as on Android, where it is
+// the Surface's native object: a game told of a new size for the window it has
+// keeps its EGL surface, and takes another window for a lost one.
 AppWindow* window_from_surface(JNIEnv* env,jobject surface) {
     const auto* bridge=window_bridge();
     void* queue=bridge && env && surface?bridge->acquire(env,surface):nullptr;
     if(!queue)return nullptr;
-    auto* window=new AppWindow(bridge,queue);window->incStrong(nullptr);
+    const uint64_t id=bridge->surface_id(queue);
+    static std::mutex making;std::lock_guard<std::mutex> one(making);
+    if(id) {
+        std::lock_guard<std::mutex> hold(windows_lock);
+        for(const auto* native:windows) {
+            auto* window=static_cast<AppWindow*>(const_cast<ANativeWindow*>(native));
+            // A window whose last reference just went is not brought back.
+            if(window->surface()==id && window->getWeakRefs()->attemptIncStrong(nullptr)){bridge->release(queue);return window;}
+        }
+    }
+    auto* window=new AppWindow(bridge,queue,id);window->incStrong(nullptr);
     line("ANDRODOS_APP_GL_WINDOW=%d from-surface",window->id());
     return window;
 }
