@@ -3,6 +3,9 @@
 The owner's request of 24 December 2026: block ads in every app that shows them, with one switch for all
 apps and one for each app. On by default. Nothing of this has passed on Windows yet.
 
+**Nothing more is built before the owner decides on [BLOCKING-PLAN.md](BLOCKING-PLAN.md)** (24 December 2026), which also corrects this file: the list, the
+answer in pages, and what is on by default.
+
 ## How
 
 No VPN, no change to the app's files, no code put into the app: an app asks AndroDos for the address of a
