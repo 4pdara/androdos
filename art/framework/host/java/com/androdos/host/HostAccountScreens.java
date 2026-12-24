@@ -46,10 +46,21 @@ final class HostAccountScreens {
         info.exported = CHOOSE.equals(info.name);
         // A page, not the manifest's dialog: it has a desktop window of its own
         // and no screen of the app under it to be a dialog over.
-        info.theme = android.R.style.Theme_DeviceDefault_Light;
+        // Without a title bar, which would lie over the first account
+        // (edge-to-edge): the page says what it is itself (titled).
+        info.theme = android.R.style.Theme_DeviceDefault_Light_NoActionBar;
         info.labelRes = android.content.res.Resources.getSystem().getIdentifier("choose_account_label", "string", "android");  // not in the internal R
         info.flags = ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS;
         return info;
+    }
+
+    /** The intent as the chooser gets it: with its title as the text above the accounts, unless the app gave one. */
+    static Intent titled(Intent intent, ActivityInfo info) {
+        String text = android.accounts.ChooseTypeAndAccountActivity.EXTRA_DESCRIPTION_TEXT_OVERRIDE;
+        if (!CHOOSE.equals(info.name) || !android.text.TextUtils.isEmpty(intent.getStringExtra(text)) || info.labelRes == 0) {
+            return intent;
+        }
+        return new Intent(intent).putExtra(text, android.content.res.Resources.getSystem().getString(info.labelRes));
     }
 
     static List<ResolveInfo> resolve(ActivityInfo info) {

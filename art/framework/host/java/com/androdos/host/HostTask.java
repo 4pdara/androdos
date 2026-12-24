@@ -460,6 +460,7 @@ final class HostTask {
             if (there != null) {
                 return elsewhere(there, info, new Intent(intent), resolvedType, resultTo, resultWho, requestCode, origin, client);
             }
+            intent = HostAccountScreens.titled(intent, info);
         }
         if (HostPackageManager.isHome(info)) {
             // The Home screen: an app goes to the background with it. Here it stays in its window.

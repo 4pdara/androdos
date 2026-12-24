@@ -3,13 +3,15 @@
 ## Where it stands (24 December 2026, 04:00 Israel)
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
-- **Beta 14 is the branch's head from here** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its gate 51488938201
-  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, being checked in 51504476884 (93b66d5; its window modes will
-  fail for want of ANGLE in that check, corrected in 8247beb). The gate for the release is the one started after it at the branch's head; when it passes: main, the Setup
-  with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md):
+- **Beta 14's content is commit f22636a** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its gate: **51511075723**
+  (running). When it passes: f22636a to main (not the branch's head), the Setup with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish
+  (docs/RELEASE-STEPS.md). What follows on the branch is for the next beta. The gate before, 51488938201 (f2889d2), had failed in the `windows` jobs; these
+  corrections passed on both hosts in 51504476884 (93b66d5: everything in it passed but the window modes, whose check lacked ANGLE, corrected in 8247beb):
   - `HostSoundPicker` crashed as it opened: `RingtoneManager.getCursor()` asks again at every call and starts before the first row. One cursor now.
   - Android's account chooser (new in beta 14, first run on Windows) was a dialog without a screen under it: drawn 48 pixels off, over the window's edge, and
-    clicks missed it. It is a page now (`HostAccountScreens`). The same fault remains for any app whose first screen has a dialog theme with a shadow
+    clicks missed it. It is a page now (`HostAccountScreens`). In its picture there the first account lies under the title bar;
+    corrected after f22636a (no title bar, the title above the accounts), **not run yet: look at `processes-choose-account.bmp` in the next gate**. No user of
+    beta 14 gets to this screen: nothing keeps accounts before the shared microG. The same fault remains for any app whose first screen has a dialog theme with a shadow
     (`HostWindowSession.relayout`, `parent == null`: the frame is the whole window, but the surface starts `surfaceInsets` before it). **To do**: such a
     screen needs a desktop window with an empty surface under it, as a child of which it is placed.
   - A sign-in screen that the user closed by its window never answered the app that asked for an account. `HostTask` answers now with "cancelled".
