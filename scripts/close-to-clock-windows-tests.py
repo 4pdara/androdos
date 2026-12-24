@@ -16,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import setup_windows  # noqa: E402
 
 user, shell = ctypes.WinDLL('user32'), ctypes.WinDLL('shell32')
-user.SendMessageTimeoutW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM, wt.UINT, wt.UINT, ctypes.POINTER(ctypes.c_size_t)]
 user.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 user.FindWindowW.restype = wt.HWND
 CALLBACK = 0x8000 + 0x0A1  # ClockIcon.cs
@@ -82,17 +81,26 @@ def main_window(process):
     return found[0] if found else None
 
 
-def every_window(process):
-    found = []
+class UniqueProcess(ctypes.Structure):
+    _fields_ = [('process', wt.DWORD), ('started', wt.FILETIME)]
 
-    def each(window, _):
-        owner = wt.DWORD()
-        user.GetWindowThreadProcessId(window, ctypes.byref(owner))
-        if owner.value == process.pid:
-            found.append(window)
-        return True
-    user.EnumWindows(setup_windows.ENUM(each), 0)
-    return found
+
+def end_as_windows(process):
+    """Windows' own Restart Manager asks the program to end, as at the end of a session and before an update (WM_QUERYENDSESSION
+    and WM_ENDSESSION to its windows), without force. 0: it ended; 351: it refused, or did not answer."""
+    manager, kernel = ctypes.WinDLL('rstrtmgr'), ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(wt.FILETIME)] * 4
+    one, unused = UniqueProcess(process=process.pid), [wt.FILETIME() for _ in range(3)]
+    require(kernel.GetProcessTimes(int(process._handle), ctypes.byref(one.started), *map(ctypes.byref, unused)), 'when AndroDos started is not known')
+    session, key = wt.DWORD(), ctypes.create_unicode_buffer(33)
+    error = manager.RmStartSession(ctypes.byref(session), 0, key)
+    require(error == 0, 'the Restart Manager did not start: %d' % error)
+    try:
+        error = manager.RmRegisterResources(session, 0, None, 1, ctypes.byref(one), 0, None)
+        require(error == 0, 'the Restart Manager did not take AndroDos: %d' % error)
+        return manager.RmShutdown(session, 0, None)
+    finally:
+        manager.RmEndSession(session)
 
 
 def icon(window):
@@ -215,14 +223,8 @@ def main():
 
         manager, window = start()
         hide(manager, window)
-        # Every top-level window is asked, as Windows and the Restart Manager do; each has to agree, and then hears that it ends.
-        windows, answers, answer = every_window(manager), [], ctypes.c_size_t()
-        for each in windows:
-            if user.SendMessageTimeoutW(each, 0x11, 0, 1, 2, 10000, ctypes.byref(answer)):
-                answers.append(answer.value)
-        require(answers and all(answers), 'AndroDos refused to end with Windows: %r' % answers)
-        for each in windows:
-            user.SendMessageTimeoutW(each, 0x16, 1, 1, 2, 10000, ctypes.byref(answer))
+        ended = end_as_windows(manager)
+        require(ended == 0, 'AndroDos refused to end with Windows: the Restart Manager says %d' % ended)
         require(wait(lambda: manager.poll() is not None), 'AndroDos stayed when it was asked to end')
         step('ends with Windows')
         result['passed'] = True
