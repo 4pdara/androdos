@@ -33,8 +33,11 @@ struct Choice {
         allowed=setting(L"ANDRODOS_SITES_ALLOWED");refused=setting(L"ANDRODOS_SITES_REFUSED");
         if(!(kinds&~kAsked))return;
         // Mapped for the life of the process: some hundred kilobytes, shared by every app.
-        wchar_t path[MAX_PATH*4]{};const DWORD n=GetEnvironmentVariableW(L"ANDRODOS_SITES_FILE",path,MAX_PATH*4);
-        HANDLE file=n && n<MAX_PATH*4?CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr):INVALID_HANDLE_VALUE;
+        // It lies beside this module (engine/src/sandbox.cpp, stage_art_runtime).
+        std::wstring path(32768,L'\0');HMODULE self=nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(&own_network),&self);
+        path.resize(GetModuleFileNameW(self,path.data(),static_cast<DWORD>(path.size())));path.resize(path.find_last_of(L"\\/")+1);
+        HANDLE file=CreateFileW((path+L"sites.bin").c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
         LARGE_INTEGER size{};
         if(file!=INVALID_HANDLE_VALUE && GetFileSizeEx(file,&size)) {
             if(HANDLE section=CreateFileMappingW(file,nullptr,PAGE_READONLY,0,0,nullptr)) {

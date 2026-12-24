@@ -10,7 +10,7 @@ int wmain(int argc, wchar_t** argv) {
         if (argc == 2 && std::wstring(argv[1]) == L"doctor") {
             std::cout << "{\"product\":\"AndroDos.Engine\",\"version\":\"0.8.0-dev\",\"milestone\":\"native-activity-apk\","
                 "\"art_palette_bridge\":true,\"aosp_thread_keys\":true,\"pthread_default_joinable_port\":true,\"aosp_mutex_cond_components\":true,\"aosp_once_components\":true,\"guest_resource_abi\":true,\"linux_syscalls\":false,\"bionic\":false,\"native_activity_entry\":true,\"native_only_apk_development_fixtures\":true,\"jni\":false,\"native_elf_dynamic_tls\":true,\"dependency_linker\":true,\"elf64_parser\":true,\"experimental_probe_loader\":true,\"art\":false,\"android_apk\":false,"
-                "\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true,\"window_modes\":true,\"microg\":true,\"microg_settings\":true,\"system_app_processes\":true,\"arm64_apps\":true,\"background_apps\":true,\"wakes_apps\":true,\"opens_links\":true,\"blocks_ads\":true}\n";
+                "\"uses_external_compatibility_engine\":false,\"sandbox_self_test_required\":true,\"window_modes\":true,\"microg\":true,\"microg_settings\":true,\"system_app_processes\":true,\"arm64_apps\":true,\"background_apps\":true,\"wakes_apps\":true,\"opens_links\":true,\"blocks_ads\":true,\"blocks_sites\":true}\n";
             return 0;
         }
         if (argc == 3 && std::wstring(argv[1]) == L"inspect-elf") {
@@ -43,6 +43,7 @@ int wmain(int argc, wchar_t** argv) {
             bool internet = false, valid = true, start_hidden = false, block_ads = false;
             std::vector<std::wstring> splits;
             std::wstring system_apps, window_mode, kept_ads;
+            androdos::BlockedSites sites;
             std::string system_apps_sha256;
             for (int i = 8; i < argc && valid; ++i) {
                 const std::wstring option(argv[i]);
@@ -53,6 +54,11 @@ int wmain(int argc, wchar_t** argv) {
                 // A domain of the list that this app may reach all the same.
                 else if (option == L"--keep-ads-of" && i + 1 < argc && androdos::plain_domain(argv[i + 1]) && kept_ads.size() < 200)
                     kept_ads += (kept_ads.empty() ? L"" : L",") + std::wstring(argv[++i]);
+                // Kinds of sites that the app does not find, the user's own lists, and YouTube's restricted mode (docs/SITES.md).
+                else if (option == L"--block-sites" && sites.kinds.empty() && i + 1 < argc && androdos::site_kinds(argv[i + 1])) sites.kinds = argv[++i];
+                else if (option == L"--sites-allowed" && sites.allowed.empty() && i + 1 < argc && androdos::plain_domains(argv[i + 1])) sites.allowed = argv[++i];
+                else if (option == L"--sites-refused" && sites.refused.empty() && i + 1 < argc && androdos::plain_domains(argv[i + 1])) sites.refused = argv[++i];
+                else if (option == L"--safe-youtube" && !sites.safe_youtube) sites.safe_youtube = true;
                 else if (option == L"--split" && i + 1 < argc) splits.push_back(argv[++i]);
                 else if (option == L"--system-apps" && system_apps.empty() && i + 2 < argc) {
                     system_apps = argv[++i];
@@ -64,7 +70,7 @@ int wmain(int argc, wchar_t** argv) {
                 } else valid = false;
             }
             if (valid) return androdos::run_app(argv[2], argv[3], argv[4], androdos::narrow(argv[5]), argv[6], argv[7], internet, splits,
-                                                system_apps, system_apps_sha256, window_mode, start_hidden, block_ads, kept_ads);
+                                                system_apps, system_apps_sha256, window_mode, start_hidden, block_ads, kept_ads, sites);
         }
         // Started by run-app, never by hand (art/framework/SYSTEM-APPS.md "Processes of their own").
         if (argc == 8 && std::wstring(argv[1]) == L"system-host")

@@ -641,6 +641,8 @@ jobs:
             mkdir -p artifacts/windows-java-native/runtime/etc/security/cacerts
             cp artifacts/windows-framework-cacerts/source/system/ca-certificates/files/* artifacts/windows-java-native/runtime/etc/security/cacerts/
           fi
+          mkdir -p artifacts/windows-java-native/runtime/etc/sites
+          cp art/windows/sites/sites.bin art/windows/sites/NOTICE.site-lists.txt artifacts/windows-java-native/runtime/etc/sites/
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -828,6 +830,7 @@ jobs:
             artifacts/windows-java-native/runtime/boot/*.jar
             artifacts/windows-java-native/runtime/icu/*.dat
             artifacts/windows-java-native/runtime/etc/security/cacerts/*
+            artifacts/windows-java-native/runtime/etc/sites/*
             artifacts/windows-java-native/runtime/etc/tz/*
             artifacts/windows-java-native/runtime/media/audio/**
             artifacts/windows-vm-java/java-build-report.json

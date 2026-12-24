@@ -302,6 +302,8 @@ constexpr UINT kTestDone = WM_APP + 40;
 constexpr UINT kParkMessage = WM_APP + 41;
 // To a view's own host window: the navigation that was stopped has ended, the loads that waited for it go on.
 constexpr UINT kHeldMessage = WM_APP + 42;
+// To the message window: a service has answered about a site (docs/SITES.md).
+constexpr UINT kSiteDone = WM_APP + 43;
 constexpr UINT_PTR kHeldTimer = 1, kAskedTimer = 2;
 
 struct PendingRequest {
@@ -428,12 +430,14 @@ LRESULT CALLBACK host_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     return DefWindowProcW(window, message, w, l);
 }
 void report_test(std::wstring text);
+void site_answered(int64_t id, int answer);
 LRESULT CALLBACK message_procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
     if (message == kTestDone) {
         std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(l));
         if (text) report_test(*text);
         return 0;
     }
+    if (message == kSiteDone) { site_answered(static_cast<int64_t>(l), static_cast<int>(w)); return 0; }
     return DefWindowProcW(window, message, w, l);
 }
 bool register_classes() {
@@ -502,46 +506,131 @@ bool interface_call(const std::wstring& uri) {
     return path != std::wstring::npos && starts_with(uri.substr(path), L"/__androdos_bridge__/");
 }
 
-// A page asks an ad server and ads are blocked in this app (docs/ADS.md): the
-// names are those of the app's own lookups (ad_names.cpp, in the VM's module).
-bool blocks_ads() {
-    static const bool on = [] { wchar_t v[3]{}; return GetEnvironmentVariableW(L"ANDRODOS_BLOCK_ADS", v, 3) == 1 && v[0] == L'1'; }();
-    return on;
+// What the app may not reach (docs/ADS.md, docs/SITES.md): the names are those of the app's own lookups, in the VM's module.
+bool setting_on(const wchar_t* name) {
+    wchar_t v[2]{};
+    return GetEnvironmentVariableW(name, v, 2) != 0;  // longer ones too: the length they need
 }
-bool ad_request(const std::wstring& uri) {
-    if (!blocks_ads()) return false;
-    using Ask = int (*)(const wchar_t*, size_t) noexcept;
-    static const Ask ask = []() -> Ask {
-        HMODULE vm = GetModuleHandleW(L"AndroDosArtVm.dll");
-        return vm ? reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(vm, "AndroDosArtVmAdName"))) : nullptr;
-    }();
+bool blocks_ads() { static const bool on = setting_on(L"ANDRODOS_BLOCK_ADS"); return on; }
+bool blocks_sites() { static const bool on = setting_on(L"ANDRODOS_BLOCK_SITES") || setting_on(L"ANDRODOS_SITES_REFUSED"); return on; }
+bool safe_pages() { static const bool on = blocks_sites() || setting_on(L"ANDRODOS_SAFE_YOUTUBE"); return on; }
+bool hears_all() { return blocks_ads() || safe_pages(); }
+template <class F> F* of_vm(const char* name) {
+    HMODULE vm = GetModuleHandleW(L"AndroDosArtVm.dll");
+    return vm ? reinterpret_cast<F*>(reinterpret_cast<void*>(GetProcAddress(vm, name))) : nullptr;
+}
+std::wstring name_of(const std::wstring& uri) {
     const size_t scheme = uri.find(L"://");
-    if (!ask || scheme == std::wstring::npos) return false;
+    if (scheme == std::wstring::npos) return {};
     const size_t start = scheme + 3;
     std::wstring host = uri.substr(start, std::min(uri.find_first_of(L"/?#", start), uri.size()) - start);
     const size_t user = host.rfind(L'@');
     if (user != std::wstring::npos) host.erase(0, user + 1);
     const size_t port = host.find(L':');
     if (port != std::wstring::npos) host.resize(port);
-    return ask(host.c_str(), host.size()) != 0;
+    return host;
+}
+bool ad_request(const std::wstring& uri) {
+    if (!blocks_ads()) return false;
+    static const auto ask = of_vm<int(const wchar_t*, size_t) noexcept>("AndroDosArtVmAdName");
+    const std::wstring host = name_of(uri);
+    return ask && !host.empty() && ask(host.c_str(), host.size()) != 0;
+}
+// As site_names.hpp has them.
+enum { kSiteOpen = 0, kSiteRefused = 1, kSiteNoAnswer = 2, kSiteAsk = 3 };
+int site_answer(const std::wstring& uri, bool wait) {
+    if (!blocks_sites()) return kSiteOpen;
+    static const auto ask = of_vm<int(const wchar_t*, size_t, int) noexcept>("AndroDosArtVmSiteName");
+    if (!ask) return kSiteNoAnswer;
+    const std::wstring host = name_of(uri);
+    return host.empty() ? static_cast<int>(kSiteOpen) : ask(host.c_str(), host.size(), wait ? 1 : 0);
+}
+// Search engines and YouTube leave out what is not for children when a request says so, as each of them offers: the browser
+// looks names up itself, so what the app's own lookups do by name (safe_search.hpp) is done here by the request.
+void make_safe(const std::wstring& uri, ICoreWebView2WebResourceRequest* request, ICoreWebView2HttpRequestHeaders* headers) {
+    if (!safe_pages()) return;
+    static const auto ask = of_vm<const wchar_t*(const wchar_t*, size_t) noexcept>("AndroDosArtVmSafeName");
+    const std::wstring host = name_of(uri);
+    const wchar_t* safe = ask && !host.empty() ? ask(host.c_str(), host.size()) : nullptr;
+    if (!safe) return;
+    const std::wstring_view name(safe);
+    if (name == L"restrictmoderate.youtube.com") {
+        if (headers) headers->SetHeader(L"YouTube-Restrict", L"Moderate");
+        return;
+    }
+    const wchar_t* wanted = name == L"strict.bing.com" ? L"adlt=strict" : name == L"safe.duckduckgo.com" ? L"kp=1" : L"safe=active";
+    const size_t fragment = std::min(uri.find(L'#'), uri.size()), query = uri.find(L'?');
+    if (query == std::wstring::npos || query > fragment) return;  // nothing is searched for
+    // Searches alone: the same host has other things too, whose addresses are not to be touched.
+    const size_t path = std::min(uri.find(L'/', uri.find(L"://") + 3), uri.size());
+    const bool everywhere = name == L"safe.duckduckgo.com";
+    if (!everywhere && uri.compare(path, 7, L"/search") != 0 && uri.compare(path, 7, L"/images") != 0 && uri.compare(path, 7, L"/videos") != 0) return;
+    // The page's own word for it goes out, wherever it stands.
+    const std::wstring word(wanted, std::wcschr(wanted, L'=') + 1);
+    std::wstring rest;
+    for (size_t at = query + 1; at < fragment;) {
+        const size_t end = std::min(uri.find(L'&', at), fragment);
+        if (uri.compare(at, word.size(), word) != 0) rest += uri.substr(at, end - at) + L"&";
+        at = end + 1;
+    }
+    const std::wstring changed = uri.substr(0, query + 1) + rest + wanted + uri.substr(fragment);
+    if (changed != uri) request->put_Uri(changed.c_str());
 }
 
 // A script or a picture fails, and a request of the page's program is refused, as when the name is not found: a server that
-// answers 204 would let the page think that its ad library is there. A page of its own, which is a frame nearly always, is
-// empty; opened by a tap on an ad it says why.
-void refuse_ad(ICoreWebView2WebResourceRequestedEventArgs* args, bool document) {
-    static constexpr char kPage[] =
-        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title></title><body><script>if(self===top){"
-        "var l=(navigator.language||'').slice(0,2),h=l==='he'||l==='iw',p=document.createElement('p');document.documentElement.lang=h?'he':l==='fr'?'fr':'en';"
-        "document.documentElement.dir=h?'rtl':'ltr';p.style.cssText='font:16px/1.5 sans-serif;margin:2em';"
-        "p.textContent=h?'\\u05d6\\u05d5 \\u05db\\u05ea\\u05d5\\u05d1\\u05ea \\u05e9\\u05dc \\u05e4\\u05e8\\u05e1\\u05d5\\u05de\\u05ea, \\u05d5-AndroDos \\u05d7\\u05d5\\u05e1\\u05de\\u05ea \\u05e4\\u05e8\\u05e1\\u05d5\\u05de\\u05d5\\u05ea \\u05d1\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05d4\\u05d6\\u05d5. \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05e0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d6\\u05d4 \\u05d1\\u05d3\\u05e3 \\u05e9\\u05dc \\u05d4\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05d1-AndroDos.':"
-        "l==='fr'?'Cette adresse est celle d\\u2019une publicit\\u00e9, et AndroDos bloque les publicit\\u00e9s dans cette application. Vous pouvez changer cela sur la page de l\\u2019application dans AndroDos.':"
-        "'This is the address of an ad, and AndroDos blocks ads in this app. You can change that on the app\\u2019s page in AndroDos.';document.body.append(p)}</script>";
-    IStream* page = document ? SHCreateMemStream(reinterpret_cast<const BYTE*>(kPage), sizeof(kPage) - 1) : nullptr;
+// answers 204 would let the page think that its ad library is there. A page of its own, which is a frame nearly always for an
+// ad, is empty; one that fills the view says why, in the language of the app.
+enum class Refused { Ad, Site, NoAnswer };
+void refuse(ICoreWebView2WebResourceRequestedEventArgs* args, bool document, Refused why) {
+    static constexpr char kHead[] =
+        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'>"
+        "<style>body{font:16px/1.6 system-ui,sans-serif;margin:3em auto;max-width:34em;padding:0 1.5em}h1{font-size:1.35em}"
+        "button{font:inherit;padding:.55em 1.3em}</style><title></title><body><script>if(self===top){var t=";
+    static constexpr char kAd[] =
+        "{he:['\\u05db\\u05ea\\u05d5\\u05d1\\u05ea \\u05e9\\u05dc \\u05e4\\u05e8\\u05e1\\u05d5\\u05de\\u05ea','\\u05d6\\u05d5 \\u05db\\u05ea\\u05d5\\u05d1\\u05ea \\u05e9\\u05dc \\u05e4\\u05e8\\u05e1\\u05d5\\u05de\\u05ea, \\u05d5-AndroDos \\u05d7\\u05d5\\u05e1\\u05de\\u05ea \\u05e4\\u05e8\\u05e1\\u05d5\\u05de\\u05d5\\u05ea \\u05d1\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05d4\\u05d6\\u05d5. \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05e0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d6\\u05d4 \\u05d1\\u05d3\\u05e3 \\u05e9\\u05dc \\u05d4\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d4 \\u05d1-AndroDos.'],"
+        "fr:['Adresse d\\u2019une publicit\\u00e9','Cette adresse est celle d\\u2019une publicit\\u00e9, et AndroDos bloque les publicit\\u00e9s dans cette application. Vous pouvez changer cela sur la page de l\\u2019application dans AndroDos.'],"
+        "en:['The address of an ad','This is the address of an ad, and AndroDos blocks ads in this app. You can change that on the app\\u2019s page in AndroDos.']}";
+    static constexpr char kSite[] =
+        "{he:['\\u05d4\\u05d0\\u05ea\\u05e8 \\u05d4\\u05d6\\u05d4 \\u05d7\\u05e1\\u05d5\\u05dd','AndroDos \\u05dc\\u05d0 \\u05e4\\u05d5\\u05ea\\u05d7\\u05ea \\u05d0\\u05ea \\u05d4\\u05d0\\u05ea\\u05e8 \\u05d4\\u05d6\\u05d4, \\u05dc\\u05e4\\u05d9 \\u05e1\\u05d5\\u05d2\\u05d9 \\u05d4\\u05d0\\u05ea\\u05e8\\u05d9\\u05dd \\u05e9\\u05e0\\u05d1\\u05d7\\u05e8\\u05d5 \\u05dc\\u05d7\\u05e1\\u05d9\\u05de\\u05d4 \\u05d1\\u05de\\u05d7\\u05e9\\u05d1 \\u05d4\\u05d6\\u05d4. \\u05d0\\u05e4\\u05e9\\u05e8 \\u05dc\\u05e9\\u05e0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05d1\\u05d7\\u05d9\\u05e8\\u05d4, \\u05d0\\u05d5 \\u05dc\\u05d0\\u05e4\\u05e9\\u05e8 \\u05d0\\u05ea \\u05d4\\u05d0\\u05ea\\u05e8 \\u05d4\\u05d6\\u05d4 \\u05d1\\u05dc\\u05d1\\u05d3, \\u05d1\\u05d4\\u05d2\\u05d3\\u05e8\\u05d5\\u05ea \\u05e9\\u05dc AndroDos.'],"
+        "fr:['Ce site est bloqu\\u00e9','AndroDos n\\u2019ouvre pas ce site, selon les types de sites choisis sur cet ordinateur. Vous pouvez changer ce choix, ou autoriser ce site seul, dans les param\\u00e8tres d\\u2019AndroDos.'],"
+        "en:['This site is blocked','AndroDos does not open this site, by the kinds of sites chosen on this PC. You can change that choice, or allow this site alone, in the settings of AndroDos.']}";
+    static constexpr char kNoAnswer[] =
+        "{he:['\\u05dc\\u05d0 \\u05d4\\u05e6\\u05dc\\u05d7\\u05e0\\u05d5 \\u05dc\\u05d1\\u05d3\\u05d5\\u05e7 \\u05d0\\u05ea \\u05d4\\u05d0\\u05ea\\u05e8','AndroDos \\u05d1\\u05d5\\u05d3\\u05e7\\u05ea \\u05db\\u05dc \\u05d0\\u05ea\\u05e8 \\u05dc\\u05e4\\u05e0\\u05d9 \\u05e9\\u05d4\\u05d5\\u05d0 \\u05e0\\u05e4\\u05ea\\u05d7, \\u05d5\\u05d4\\u05d1\\u05d3\\u05d9\\u05e7\\u05d4 \\u05dc\\u05d0 \\u05e2\\u05e0\\u05ea\\u05d4. \\u05dc\\u05db\\u05df \\u05d4\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d0 \\u05e0\\u05e4\\u05ea\\u05d7. \\u05d1\\u05d3\\u05e7\\u05d5 \\u05d0\\u05ea \\u05d4\\u05d7\\u05d9\\u05d1\\u05d5\\u05e8 \\u05dc\\u05d0\\u05d9\\u05e0\\u05d8\\u05e8\\u05e0\\u05d8 \\u05d5\\u05e0\\u05e1\\u05d5 \\u05e9\\u05d5\\u05d1.','\\u05dc\\u05e0\\u05e1\\u05d5\\u05ea \\u05e9\\u05d5\\u05d1'],"
+        "fr:['Le site n\\u2019a pas pu \\u00eatre v\\u00e9rifi\\u00e9','AndroDos v\\u00e9rifie chaque site avant de l\\u2019ouvrir, et la v\\u00e9rification n\\u2019a pas r\\u00e9pondu. Le site n\\u2019a donc pas \\u00e9t\\u00e9 ouvert. V\\u00e9rifiez la connexion \\u00e0 Internet et r\\u00e9essayez.','R\\u00e9essayer'],"
+        "en:['The site could not be checked','AndroDos checks every site before it opens, and the check did not answer, so the site was not opened. Check the Internet connection and try again.','Try again']}";
+    static constexpr char kTail[] =
+        ",l=(navigator.language||'').slice(0,2),h=l==='he'||l==='iw',w=h?t.he:l==='fr'?t.fr:t.en,d=document,r=d.documentElement,"
+        "m=d.createElement('main'),a=function(n,s){var e=d.createElement(n);e.textContent=s;m.append(e);return e};"
+        "r.lang=h?'he':l==='fr'?'fr':'en';r.dir=h?'rtl':'ltr';d.title=w[0];a('h1',w[0]);a('p',w[1]);"
+        "if(w[2])a('button',w[2]).onclick=function(){location.reload()};d.body.append(m)}</script>";
+    IStream* page = nullptr;
+    if (document) {
+        const std::string text = std::string(kHead) + (why == Refused::Ad ? kAd : why == Refused::Site ? kSite : kNoAnswer) + kTail;
+        page = SHCreateMemStream(reinterpret_cast<const BYTE*>(text.data()), static_cast<UINT>(text.size()));
+    }
     Com<ICoreWebView2WebResourceResponse> response;
-    if (SUCCEEDED(g_environment->CreateWebResourceResponse(page, 403, L"Forbidden", document ? L"Content-Type: text/html; charset=utf-8" : L"", response.out())))
+    if (SUCCEEDED(g_environment->CreateWebResourceResponse(page, 403, L"Forbidden",
+            document ? L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store" : L"", response.out())))
         args->put_Response(response.get());
     if (page) page->Release();
+}
+// A page of a site that only the service can tell about waits for its answer; everything else goes on meanwhile.
+struct AskedSite {
+    int32_t view = 0;
+    int answer = kSiteOpen;
+    std::wstring uri;
+    Com<ICoreWebView2WebResourceRequestedEventArgs> args;  // none: a navigation that a server sent elsewhere
+    Com<ICoreWebView2Deferral> deferral;
+};
+std::map<int64_t, AskedSite> g_asked_sites;
+void ask_site(AskedSite asked) {
+    const int64_t id = g_next_request++;
+    const std::wstring uri = asked.uri;
+    g_asked_sites[id] = std::move(asked);
+    std::thread([id, uri, target = g_message_window] {
+        const int answer = site_answer(uri, true);
+        PostMessageW(target, kSiteDone, static_cast<WPARAM>(answer), static_cast<LPARAM>(id));
+    }).detach();
 }
 // Not a request of a shared or a service worker.
 bool from_document(ICoreWebView2WebResourceRequestedEventArgs* args) {
@@ -551,7 +640,8 @@ bool from_document(ICoreWebView2WebResourceRequestedEventArgs* args) {
     return kind != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SHARED_WORKER && kind != COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_SERVICE_WORKER;
 }
 
-HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args) {
+// `waited`: this request has waited for the service, which has nothing against its site.
+HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args, const Com<ICoreWebView2Deferral>& waited = {}) {
     Com<ICoreWebView2WebResourceRequest> request;
     if (FAILED(args->get_Request(request.out()))) return S_OK;
     LPWSTR raw = nullptr;
@@ -564,10 +654,25 @@ HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args)
     Com<ICoreWebView2HttpRequestHeaders> headers;
     request->get_Headers(headers.out());
     if (!ours && g_environment && ad_request(uri)) {
-        refuse_ad(args, document);
+        refuse(args, document, Refused::Ad);
         return S_OK;
     }
-    if (!ours && blocks_ads() && !from_document(args)) return S_OK;  // heard only because ads are blocked: the app's client gets no such request on Android
+    if (!ours && !waited && g_environment && blocks_sites() && (starts_with(uri, L"http:") || starts_with(uri, L"https:"))) {
+        const int answer = site_answer(uri, false);
+        if (answer == kSiteRefused || answer == kSiteNoAnswer) {
+            refuse(args, document, answer == kSiteRefused ? Refused::Site : Refused::NoAnswer);
+            return S_OK;
+        }
+        if (answer == kSiteAsk && document) {
+            AskedSite asked;
+            asked.view = view.id;
+            asked.uri = uri;
+            asked.args.attach(args);
+            if (SUCCEEDED(args->GetDeferral(asked.deferral.out()))) { ask_site(std::move(asked)); return S_OK; }
+        }
+    }
+    if (!ours) make_safe(uri, request.get(), headers.get());
+    if (!ours && hears_all() && !from_document(args)) return S_OK;  // heard only because something is blocked: the app's client gets no such request on Android
     if (!ours && !view.intercept_all) {
         // The app's package name on its main documents, as Android's WebView
         // has sent it (X-Requested-With).
@@ -578,7 +683,8 @@ HRESULT on_request(View& view, ICoreWebView2WebResourceRequestedEventArgs* args)
     PendingRequest pending;
     pending.view = view.id;
     pending.args.attach(args);
-    if (FAILED(args->GetDeferral(pending.deferral.out()))) return S_OK;
+    if (waited) pending.deferral = waited;
+    else if (FAILED(args->GetDeferral(pending.deferral.out()))) return S_OK;
     LPWSTR method_raw = nullptr;
     request->get_Method(&method_raw);
     const std::wstring method = take(method_raw);
@@ -616,6 +722,30 @@ void respond(const AdwMessage& m) {
         else log_line("response failed " + hex(made));
     }
     if (pending.deferral) pending.deferral->Complete();
+}
+
+// The service's answer about a page that waits for it, or about where a server sent a navigation.
+void site_answered(int64_t id, int answer) {
+    const auto at = g_asked_sites.find(id);
+    if (at == g_asked_sites.end()) return;  // its view has closed
+    const AskedSite asked = at->second;
+    g_asked_sites.erase(at);
+    View* view = view_of(asked.view);
+    if (!asked.args) {
+        // The site is on its way to the view, or there: its own address again brings the page that says why not.
+        if (view && view->webview && answer != kSiteOpen) {
+            view->expect_navigation(asked.uri.c_str());
+            view->webview->Navigate(asked.uri.c_str());
+        }
+        return;
+    }
+    if (answer != kSiteOpen) refuse(asked.args.get(), true, answer == kSiteRefused ? Refused::Site : Refused::NoAnswer);
+    else if (view) {
+        const size_t before = g_requests.size();
+        on_request(*view, asked.args.get(), asked.deferral);
+        if (g_requests.size() != before) return;  // now it waits for the app
+    }
+    asked.deferral->Complete();
 }
 
 // alert, confirm, prompt and beforeunload: the app decides, the page waits.
@@ -951,6 +1081,21 @@ void hook(View& view) {
                 emit(id, ADW_EVENT_NAVIGATION_ASK, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {redirected ? 1 : 0, user ? 1 : 0});
                 return S_OK;
             }
+            // A server sent it on: such a request may not be heard above, so its site is asked about here.
+            if (redirected && blocks_sites() && (starts_with(uri, L"http:") || starts_with(uri, L"https:"))) {
+                const int answer = site_answer(uri, false);
+                if (answer != kSiteOpen) {
+                    AskedSite asked;
+                    asked.view = id;
+                    asked.uri = uri;
+                    if (answer == kSiteAsk) ask_site(std::move(asked));
+                    else {
+                        const int64_t number = g_next_request++;
+                        g_asked_sites[number] = std::move(asked);
+                        PostMessageW(g_message_window, kSiteDone, static_cast<WPARAM>(answer), static_cast<LPARAM>(number));
+                    }
+                }
+            }
             emit(id, ADW_EVENT_NAVIGATION_STARTING, static_cast<int64_t>(navigation), &uri, nullptr, nullptr, {redirected ? 1 : 0, user ? 1 : 0});
             emit(id, ADW_EVENT_LOADING, 0, nullptr, nullptr, nullptr, {10});
             return S_OK;
@@ -1100,7 +1245,7 @@ void hook(View& view) {
     // when the app's client intercepts, every other request too.
     // Requests of frames of other sites and of workers, where most ads of pages are, pass only by the second way.
     Com<ICoreWebView2_22> webview22;
-    if (!blocks_ads() || FAILED(view.webview->QueryInterface(IID_ICoreWebView2_22, webview22.out_void())) ||
+    if (!hears_all() || FAILED(view.webview->QueryInterface(IID_ICoreWebView2_22, webview22.out_void())) ||
         FAILED(webview22->AddWebResourceRequestedFilterWithRequestSourceKinds(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)))
         view.webview->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     view.webview->AddWebResourceRequestedFilter(L"content://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
@@ -1242,6 +1387,10 @@ void close_view(View& view) {
     view.host = nullptr;
     for (auto it = g_requests.begin(); it != g_requests.end();) {
         if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_requests.erase(it); }
+        else ++it;
+    }
+    for (auto it = g_asked_sites.begin(); it != g_asked_sites.end();) {
+        if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_asked_sites.erase(it); }
         else ++it;
     }
     for (auto it = g_dialogs.begin(); it != g_dialogs.end();) {
@@ -1431,6 +1580,7 @@ void shutdown(const AdwMessage& m) {
     for (auto& [id, view] : g_views) close_view(*view);
     g_views.clear();
     g_requests.clear();
+    g_asked_sites.clear();
     g_dialogs.clear();
     g_certificates.clear();
     g_cookie_manager.reset();
