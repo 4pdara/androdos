@@ -1,6 +1,14 @@
 # AndroDos — handoff to Codex
 
-## 23 December 2026, evening: beta 12 (engine 0.2.0.11), being tested on Windows
+## 24 December 2026: beta 12 as it ships
+
+Full gate 51431738767 green on both hosts; engine Setup 0.2.0.11 with 40 minutes 51460534238 (docs/STABILITY.md);
+manager, single Setup, update and store 51470478361 at 5c7de2e. Identity in pictures and in the files on both hosts:
+the icon of the Setup and of AndroDos.exe, 0.2.0-beta.12 / 0.2.0.12, publisher AndroDos, (c) line, Start menu link,
+removal entries. This is the first release whose in-app update is signed by release-alpha.yml's second job.
+Not measured: the memory of a real app that goes on behind its icon (only the small fixture, 233 to 238 MB).
+
+## 23 December 2026, evening: beta 12 (engine 0.2.0.11), how it was made
 
 Asked for by the owner on 23 December, written by three agents, joined on the branch; checked on Linux and partly under
 Wine first. **First full gate 51414713592** (cdd441e): on both hosts Low Energy, the background, minimising and the sound
