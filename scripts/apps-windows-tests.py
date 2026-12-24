@@ -949,6 +949,24 @@ def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need,
         key('Q, which no button has', ord('Q'), 'pad', pressed)
         need(said('pad') == pressed, '%s: the app took the 9 and its button was pressed too: %r' % (name, said('pad')))
         (out / (name + '.bmp')).write_bytes(ui.capture(window, bool(gpu)))
+        # A dialog as wide as its parent whose content fades in, changes and grows (Metrolist's account window stayed empty).
+        ui.key(window, ord('D'))
+        wait(lambda: said('grown') or not alive(), 20, 0.1)
+        time.sleep(0.5)
+        picture = ui.capture(window, True)
+        (out / (name + '-dialog.bmp')).write_bytes(picture)
+        width, height = ui.size(window)
+        stride, own = (width * 3 + 3) & ~3, bytes((255, 0, 255))
+        rows = [picture[54 + y * stride:54 + y * stride + width * 3] for y in range(height)]
+        filled = sum(row[i:i + 3] == own for row in rows for i in range(0, width * 3, 3))
+        inside = re.fullmatch(r'(\d+)x400 of (\d+)', said('grown') or '')
+        record['dialog'] = {'wide': said('wide'), 'grown': said('grown'), 'filled': filled}
+        # A dialog's own frame has a margin; the content fills the rest of the width.
+        need(inside and int(inside[1]) >= int(inside[2]) * 0.8 and said('wide') == said('grown').replace('x400', 'x200')
+             and abs(filled - int(inside[1]) * 400) <= int(inside[1]) * 400 // 50, '%s: the wide dialog: %r' % (name, record['dialog']))
+        ui.click(window, width // 2, 340)
+        need(wait(lambda: said('touched') or not alive(), 10, 0.1) and said('touched') == 'true', '%s: a click where the dialog grew: %r' % (name, said('touched')))
+        time.sleep(1)
         # With a text field, what is typed is text and no button.
         key('E opens a text field', ord('E'), 'field', 'true')
         key('4 in the field', ord('4'), 'text', '4')

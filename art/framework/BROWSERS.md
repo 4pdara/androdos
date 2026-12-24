@@ -54,7 +54,12 @@ again (seen in the code only, not known to have happened). The process used one 
 
 **The fifth run ([51647840214](https://github.com/4pdara/androdos/actions/runs/51647840214), the build of 724e70b):** the browser's window starts now, on both hosts, and the app ended while it was made: it names a folder by the
 raw bytes of its profile's key, control characters among them, and the host refused such a name ("Ambiguous guest system path"). Linux allows every character but `/` and NUL. They are stored as stand-ins now, as `:` and `?` were
-(NDK-HOST.md; checks `file_names` and `guest_system_path_test.cpp`). Not run on Windows yet.
+(NDK-HOST.md; checks `file_names` and `guest_system_path_test.cpp`).
+
+**The sixth run ([51655220351](https://github.com/4pdara/androdos/actions/runs/51655220351), the build of 972ca070):** the folder is made and the browser's window goes on to its new tab page. All four
+runs ended when Chromium locked the pixels of a bitmap (`AndroidBitmap_lockPixels`): the JNI environment that it passed was not known as the loader's own, and Android's original code called through it
+with the calling convention of Windows. The loader knew its environments by the address of their function table; the likely reason (from the registers; not seen in Chromium's source) is that
+Chromium puts a table of its own, a copy, in its place. An environment is known by a mark of its own now (`ShadowEnv` in `app_native.cpp`; the ARM sample's `paint` passes such a copy). Not run on Windows yet.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.
