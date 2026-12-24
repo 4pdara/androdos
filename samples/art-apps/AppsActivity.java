@@ -840,8 +840,8 @@ public class AppsActivity extends Activity {
                         return "a disabled alias is listed";
                     }
                 }
-                // Four screens and the two aliases that are enabled (AndroidManifest.xml).
-                return activities == 6 && info.requestedPermissions != null ? null : activities + " activities";
+                // Six screens and the two aliases that are enabled (AndroidManifest.xml).
+                return activities == 8 && info.requestedPermissions != null ? null : activities + " activities";
             }
         });
         check("change_icon", new Check() {

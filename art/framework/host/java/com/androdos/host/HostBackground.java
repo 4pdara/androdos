@@ -48,7 +48,7 @@ final class HostBackground {
                     channel = opened;
                 }
                 for (String event = opened.event(); event != null; event = opened.event()) {
-                    HostLog.record("background." + event);
+                    HostLog.record("background." + (event.startsWith("link ") ? "link" : event));  // the address stays out of the log
                     if ("open".equals(event)) {
                         bring();
                     } else if ("close".equals(event)) {

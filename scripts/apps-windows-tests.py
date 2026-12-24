@@ -1274,7 +1274,8 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         """A run of the app with the choice on, to the first look at its screen."""
         choice.write_bytes(b'close=background\n')  # as AppBackground.Set writes it
         (files / 'background').write_text(how)
-        (files / 'apps.txt').unlink(missing_ok=True)
+        for flag in ('apps.txt', 'no-screen'):
+            (files / flag).unlink(missing_ok=True)
         proc, output, readers = start(engine, runtime, apk, framework, root, extra={'ANDRODOS_NOTIFICATIONS_TEST': str(given), 'ANDRODOS_UI_LANGUAGE': 'he'}, window=mode)
         process = None
         try:
@@ -1373,7 +1374,9 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
             bar = (tray.windows(None, 'Shell_TrayWnd') or [None])[0]
             area = area_of(bar)
             if area:
-                (out / ('background-dot-%s.bmp' % ('taskbar' if taskbar else 'icon'))).write_bytes(screen(ui, area))
+                where, picture = 'taskbar' if taskbar else 'icon', screen(ui, area)
+                (out / ('background-dot-%s.bmp' % where)).write_bytes(picture)
+                record.setdefault('dot_red', {})[where] = reds(picture)
 
     dialogs.user.GetWindowRect.argtypes = [tray.w.HWND, ctypes.POINTER(tray.w.RECT)]
     dialogs.user.IsIconic.argtypes = [tray.w.HWND]
@@ -1414,7 +1417,9 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 record['second_launch'] = {'exit': second.returncode, 'stdout': second_output.get('stdout', '')[-300:]}
                 need(second.returncode == 0 and '"opened_running_app":true' in second_output.get('stdout', ''), 'the second launch: %r' % record['second_launch'])
                 back(proc, 'a second launch', 4)
-            # Minimised to the taskbar: the dot is on its button there. Dismissed, it goes.
+            # Minimised to the taskbar: the dot is on its button there. Dismissed, it goes. (A screen that a minimised app
+            # starts waits for its user, WINDOW-HOST.md; here the first one is looked for.)
+            (files / 'no-screen').write_text('')
             minimise(proc, 'minimised with a notification', 4)
             if wait(lambda: reminder() or proc.poll() is not None, 60) and reminder():
                 dot(proc, 'a notification while minimised', True, taskbar=True)
@@ -1432,6 +1437,8 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
         marks = [dict(part.split('=') for part in l.split('ANDRODOS_BACKGROUND ')[1].split()) for l in lines if 'ANDRODOS_BACKGROUND notice=' in l]
         need(any(m == {'notice': '1', 'icon': '1', 'taskbar_buttons': '0'} for m in marks) and any(m['notice'] == '1' and int(m['taskbar_buttons']) > 0 for m in marks),
              'the dot on the icon and on the taskbar button: %r' % marks)
+        # And in the picture of the taskbar: its red, which was not there while the window was away.
+        need(record['dot_red'].get('taskbar', 0) >= record['dot_red'].get('icon', 0) + 12, 'the dot is not to be seen on the taskbar: %r' % record['dot_red'])
         need('MARK' not in output.get('stderr', '') and SHOWN_NAME not in output.get('stderr', ''), 'a text or the app\'s name is in the engine\'s log')
 
         # The manager's part, the memory after a minute, and the choice taken back while the app runs.
@@ -1564,6 +1571,14 @@ def stuck_run(engine, runtime, apk, framework, root, files, dialogs, tray, ui, o
     if len(runs) == 2:
         need('ANDRODOS_APP_STUCK no window' in runs[0][1].get('stderr', '') and 'ended the previous run, which was stuck' in runs[1][1].get('stderr', ''), 'stuck: the logs do not say so')
         need('ended=the user ended it' in runs[1][1].get('stderr', '') and 'ANDRODOS_APP_STUCK' not in runs[1][1].get('stderr', ''), 'the second run: its log')
+
+
+def reds(picture):
+    """How many pixels of a 24-bit BMP have the red of the notification dot (background_text.cpp, kDot)."""
+    width, height = (int.from_bytes(picture[at:at + 4], 'little') for at in (18, 22))
+    stride = (width * 3 + 3) & ~3
+    return sum(all(abs(a - b) < 12 for a, b in zip(picture[at:at + 3], (37, 48, 217)))
+               for y in range(height) for at in range(54 + y * stride, 54 + y * stride + width * 3, 3))
 
 
 def screen(ui, area):

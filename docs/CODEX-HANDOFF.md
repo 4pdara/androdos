@@ -53,6 +53,10 @@
   Hebrew, loads to its end (51581154822: `stopped error=14 waiting=1`, then `finished http=200`), and the web gate with its new check `redirect` passed
   (51581169390). The microG gate itself still failed there on a wrong measure of the test's (the page against what is under it: both white); it now looks for
   Google's own blue, for the end of the loading, and types a name into the page. Nobody has signed in: that needs an account, the owner's.
+- **The app patterns gate's first run with the new parts** (51568594879, both hosts): links that come back, inotify, the typing order, the dot on the icon and
+  Windows 11's taskbar passed. It failed on: the dot on Windows 10's taskbar (Server 2022; the call is refused there, now drawn into the window's icon,
+  BACKGROUND-HOST.md); **the address of a link in the host's record**, so in a run's log and a report (HostLog keeps no more of a link than scheme and host
+  now); and two faults of the test's (8 activities, a screen that waited for its user). Corrected, not yet seen on Windows.
 - **Reports read:** #32 Metrolist: the crash is of an older engine (the stack of 984 KB), the app shows its own crash screen once more at the next start. #37 Block Blast:
   `libnesec.so` (NetEase's protection) ends the process itself with 255; an app's own protection is not bypassed. #38 YouTube "EXTENDED" (a changed
   YouTube): wants Google services, `Failed to fetch kids onboarding status, finishing the App`; to be tried again with the shared microG. #39 AstroWings4 (arm64, Unity):

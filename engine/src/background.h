@@ -48,6 +48,8 @@ private:
     void measure(unsigned after) const;
     void look_at_notices();
     void mark_windows();
+    void mark_icon(HWND window);
+    void unmark_icon(HWND window);
     const std::filesystem::path home_;
     const DWORD app_;
     std::thread thread_;
@@ -62,6 +64,9 @@ private:
     bool dot_ = false;
     ITaskbarList3* taskbar_ = nullptr;
     std::map<HWND, int> marked_;  // the app's windows whose taskbar buttons have the dot, and how often it was put there
+    struct WindowIcon { HICON before, dotted; };
+    std::map<HWND, WindowIcon> window_icons_;  // where the taskbar takes no mark from this process: the window's own icon has it
+    HRESULT mark_error_ = S_OK;  // the last one said in the log
     bool hidden_ = false, added_ = false, closing_ = false;
     ULONGLONG returning_ = 0;  // since when its window is awaited
     AppChannel channel_;
