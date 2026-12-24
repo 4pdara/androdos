@@ -180,6 +180,7 @@ public partial class MainWindow : Window
 
         // Install page events
         InstallPage.InstallConfirmed += async (file, displayName) => await CommitInstallAsync(file, displayName);
+        InstallPage.Blocked = () => AppBlocking.Of(library.Settings);
         InstallPage.EngineRunsArm64 = () => library.EngineConfigured() && library.EngineSupportsArm64(EngineBundle.Open(library.Settings.EngineBundle));
         InstallPage.Cancelled += ShowAppsPage;
         InstallPage.ConfigureEngineRequested += ShowSettingsPage;
@@ -218,6 +219,9 @@ public partial class MainWindow : Window
         SettingsPage.BlockAdsChanged += SetBlockAds;
         SettingsPage.SiteKindChanged += SetSiteKind;
         SettingsPage.SiteListsRequested += OpenSiteLists;
+        SettingsPage.BlockBrowsersChanged += SetBlockBrowsers;
+        SettingsPage.AppListsRequested += OpenAppLists;
+        SettingsPage.LockRequested += ChangeLockAsync;
         DetailsPage.BlockAdsRequested += async (app, blocks) => await SetBlockAdsAsync(app, blocks);
         SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);

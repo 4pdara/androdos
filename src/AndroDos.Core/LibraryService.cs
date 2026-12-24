@@ -18,12 +18,17 @@ public sealed class LibraryService(AppPaths paths,
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<Process> launches = [];
     public AppPaths Paths => paths;
-    public Settings Settings => JsonFiles.Load(paths.SettingsFile, new Settings());
+    /// <summary>What the user chose, and over it what an administrator locked (<see cref="BlockingLock"/>).</summary>
+    public Settings Settings => BlockingLock.Over(JsonFiles.Load(paths.SettingsFile, new Settings()), LockedBlocking());
+    /// <summary>The locked blocking of this Windows account, or null; replaceable in tests.</summary>
+    public Func<string?> LockedBlocking { get; set; } = OperatingSystem.IsWindows() ? BlockingLock.Read : () => null;
     public IReadOnlyList<ManagedApp> Apps => JsonFiles.Load(paths.CatalogFile, new List<ManagedApp>());
     public void SaveSettings(Settings settings)
     {
         // Both are com.google.android.gms: a device has one.
         if (settings is { MicroG: true, Google: true }) throw new InvalidOperationException("microG and Google's packages exclude one another.");
+        if (LockedBlocking() is { } locked && BlockingLock.Text(settings) != BlockingLock.Text(BlockingLock.Over(settings, locked)))
+            throw new InvalidOperationException(Strings.BlockingIsLocked);
         JsonFiles.Save(paths.SettingsFile, settings);
     }
     public event Action<string>? Status;
@@ -124,6 +129,7 @@ public sealed class LibraryService(AppPaths paths,
                 InstallRefusals.RequireWhole([ApkFiles.ReadManifest(snapshot)]);
                 InstallRefusals.RequireRunnableCode(identity.Abis, arm64);
             }
+            AppBlocking.Require(AppBlocking.Of(Settings), identity.Package, snapshot);
             var catalog = Apps.ToList();
             var existing = catalog.FirstOrDefault(x => x.Identity.Package == identity.Package && x.Engine == engine);
             if (existing is not null) VerificationFacts.CheckUpdate(existing.Identity, identity);
@@ -243,6 +249,7 @@ public sealed class LibraryService(AppPaths paths,
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
+        AppBlocking.Require(AppBlocking.Of(settings), app.Identity.Package, apk);
         Directory.CreateDirectory(paths.Data(app));
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }

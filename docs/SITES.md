@@ -43,3 +43,29 @@ end to end, tried on Linux in parts and with Cloudflare's service itself; the Wi
 - A refusal is `EDE 17` for adults, `EDE 16` for phishing and malware. Both count.
 - AndroDos's own questions to Cloudflare do not pass the `around` list; an app that asks for the same names is refused.
 - **Limits:** WebSockets of a page do not pass `on_request`. An app with a proxy that is no WebView gets no safe search by name. An app with a resolver's address in it (1.1.1.1) asks no name. Dynamic DNS is left out: homes' own servers and cameras live there.
+
+## Apps (stage 3)
+
+`AppBlocking.cs`. AndroDos refuses to add and to open a browser (a switch, off), a VPN app (with the kind `around`), and any app that the user chose. The check is in
+`LibraryService.ImportAsync` and `LaunchAsync`, which every way goes through: a file, the store, an app that installs another, a link, a message for a closed app, the command line
+(`AndroDos.Cli block`). Files of a blocked app are not deleted, and an app that runs already goes on until it closes.
+
+- **A browser** takes every address of the web: a filter with VIEW, BROWSABLE and http(s) and nothing narrower than the scheme (no host but `*`, no path, no type), or the category
+  APP_BROWSER. **A VPN app** has a service with BIND_VPN_SERVICE. Tried on 24 December 2026 on 17 real apps: Fennec, DuckDuckGo (both kinds), Privacy Browser, FOSS Browser and Chromium
+  are browsers; OpenVPN and Mullvad are VPN apps; VLC, mpv, Nextcloud, NewPipe, LibreTube, Wikipedia, AntennaPod, Metrolist and others are neither. URLCheck counts as a browser: it does open every address.
+- The user's own word goes first ("My apps": installed ones by a switch, others by package or by the address of their page in a store).
+- Not known from the file: apps for adults. The user chooses those.
+
+## The lock (stage 3)
+
+`BlockingLock.cs`. The blocking of sites and apps (not of ads) is written, as one line, to `HKLM\SOFTWARE\Policies\AndroDos\Users\SID`, where only an administrator writes, and goes over
+the settings of the user whenever they are read. A change of the blocked kinds or lists is then refused; everything else in the settings changes as before.
+
+- **Windows asks, not AndroDos.** What runs with the administrator's rights is Windows' own `reg.exe`, with all that it writes on its command line. A program of ours lies in the
+  user's folder, where a child could put another in its place before a parent approves it.
+- **For one Windows account**: a parent who locks the child's account is not locked in their own.
+- It stays after AndroDos is removed and installed again; otherwise removing would unlock. To leave nothing behind: unlock, then remove.
+- **Up to 1,800 characters** (some 100 sites); a longer choice is not locked, and the program says so.
+- The line, with the user's own lists of sites, can be read by the other accounts of this PC.
+- **What it does not hold:** an account that is an administrator (one click on "Yes"), other programs, and an older AndroDos, which knows no lock. The card in the settings says the first two.
+- Taking the lock away keeps the blocking as it was, as the user's own choice.

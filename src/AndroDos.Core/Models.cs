@@ -19,13 +19,18 @@ public enum EngineKind { AndroDos = 2 }
 /// <param name="SitesAllowed">The user's own domains that are never refused, likewise.</param>
 /// <param name="SitesRefused">Those that always are.</param>
 /// <param name="SafeYouTube">YouTube's restricted mode in the apps.</param>
+/// <param name="BlockBrowsers">Browsers are not added and not opened (<see cref="AppBlocking"/>).</param>
+/// <param name="AppsAllowed">Packages that are never refused, with commas between them.</param>
+/// <param name="AppsRefused">Those that always are.</param>
 public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false, bool MicroGAccount = false,
     bool MicroGPush = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? BlockAds = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SiteKinds = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SitesAllowed = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SitesRefused = null,
-    bool SafeYouTube = false)
+    bool SafeYouTube = false, bool BlockBrowsers = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AppsAllowed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AppsRefused = null)
 {
     /// <summary>All three: microG, the account, and messages for closed apps.</summary>
     public bool WakesApps => MicroG && MicroGAccount && MicroGPush;

@@ -531,6 +531,74 @@
         </StackPanel>
       </Border>
 
+      <!-- Blocked apps, and the lock of all this (docs/SITES.md) -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{l:Text AppsBlockTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <TextBlock Text="{l:Text AppsBlockText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+          <Grid Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="{l:Text BlockBrowsers}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{l:Text BlockBrowsersText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="BlockBrowsersSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Click="BlockBrowsersSwitch_Click"
+                      AutomationProperties.AutomationId="SettingsBlockBrowsers"
+                      AutomationProperties.Name="{l:Text BlockBrowsers}" />
+          </Grid>
+          <Grid Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="{l:Text AppListsCard}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock x:Name="AppListsText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button x:Name="AppListsButton"
+                    Grid.Column="1"
+                    Content="{l:Text AppListsOpen}"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    VerticalAlignment="Center"
+                    Click="AppLists_Click"
+                    AutomationProperties.AutomationId="SettingsAppLists" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{l:Text LockTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <TextBlock Text="{l:Text LockText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+          <TextBlock Text="{l:Text LockLimits}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0" />
+          <Grid Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="LockStatusText"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center"
+                       Margin="0,0,12,0"
+                       controls:Announcer.Live="Polite" />
+            <Button x:Name="LockButton"
+                    Grid.Column="1"
+                    Style="{StaticResource SecondarySmallButtonStyle}"
+                    VerticalAlignment="Center"
+                    Click="Lock_Click"
+                    AutomationProperties.AutomationId="SettingsBlockingLock" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- microG, off by default (AndroDos.Core MicroG.cs) -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>

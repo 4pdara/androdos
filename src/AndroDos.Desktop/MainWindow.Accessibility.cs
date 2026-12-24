@@ -333,6 +333,15 @@ public partial class MainWindow
         await AuditDialogAsync("agreeing to a check of sites", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AgreeToCheckSites(), starts: x => x is Button { IsCancel: true });
         await AuditDialogAsync("my sites", Named<Button>(SettingsPage, "SiteListsButton"), () => new SiteListsDialog(new([], ["example.com"], ["example.org"], false)) { Owner = this }.ShowDialog(),
             async dialog => { ((SiteListsDialog)dialog).ShowWrong("example"); await SettleAsync(); }, starts: x => x is TextBox);
+        await AuditDialogAsync("my apps", Named<Button>(SettingsPage, "AppListsButton"),
+            () => new AppListsDialog(new(true, false, ["com.example.allowed"], ["com.example.game"]), [(Strings.SampleApp, "com.example.app", AppKind.None), ("Browser", "com.example.browser", AppKind.Browser), ("Game", "com.example.game", AppKind.None)]) { Owner = this }.ShowDialog(),
+            async dialog => { ((AppListsDialog)dialog).ShowWrong("example"); await SettleAsync(); }, starts: x => x is CheckBox);
+        await AuditDialogAsync("locking the blocking", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AgreeToLock(), starts: x => x is Button { IsCancel: true });
+        SettingsPage.BindBlocking(library.Settings with { SiteKinds = "gambling", BlockBrowsers = true }, locked: true);
+        Named<Button>(SettingsPage, "LockButton").BringIntoView();
+        await SettleAsync();
+        await AuditAsync("settings, the blocking is locked", this, SettingsPage);
+        SettingsPage.BindBlocking(library.Settings, locked: false);
         await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
             () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         await AuditDialogAsync("notifications of closed apps", Named<Button>(SettingsPage, "CheckUpdatesButton"),

@@ -118,6 +118,33 @@ try
             }
             Print(SiteBlocking.Of(library.Settings));
             break;
+        case "block":
+            // docs/SITES.md, "Apps" and "The lock": block | block browsers on|off | block allow|refuse|forget PACKAGE | block lock|unlock
+            if (arguments.Count > 1)
+            {
+                var (word, now) = (Arg(1).ToLowerInvariant(), library.Settings);
+                if (word is "lock" or "unlock")
+                {
+                    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The lock is Windows' own.");
+                    if (word == "unlock") library.SaveSettings(now);  // what was locked stays as the user's own choice
+                    if (!await BlockingLock.SetAsync(word == "lock" ? BlockingLock.Text(now) : null)) throw new InvalidOperationException(Strings.LockNotChanged);
+                }
+                else
+                {
+                    var blocked = AppBlocking.Of(now);
+                    if (word == "browsers") now = now with { BlockBrowsers = Arg(2).ToLowerInvariant() switch { "on" => true, "off" => false, _ => throw new ArgumentException("block browsers takes on or off.") } };
+                    else if (word is "allow" or "refuse" or "forget")
+                    {
+                        var package = AppBlocking.Package(Arg(2)) ?? throw new ArgumentException("That is not the package of an app.");
+                        IEnumerable<string> With(IReadOnlyList<string> list, bool mine) => mine ? list.Append(package).Distinct() : list.Where(x => x != package);
+                        now = now with { AppsAllowed = SiteBlocking.Join(With(blocked.Allowed, word == "allow")), AppsRefused = SiteBlocking.Join(With(blocked.Refused, word == "refuse")) };
+                    }
+                    else throw new ArgumentException("block takes browsers, allow, refuse, forget, lock or unlock.");
+                    library.SaveSettings(now);
+                }
+            }
+            Print(new { Apps = AppBlocking.Of(library.Settings), Locked = library.LockedBlocking() is not null });
+            break;
         case "device":
             // The user's decisions about the PC's microphone, location, camera and Bluetooth for an app (docs: DEVICE-ACCESS.md).
             var owner = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");
