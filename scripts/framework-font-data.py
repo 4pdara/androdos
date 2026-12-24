@@ -1,5 +1,5 @@
 """Fetch unmodified, hash-pinned OFL font data and its bundled license notices."""
-import argparse,hashlib,json,urllib.request
+import argparse,hashlib,json,time,urllib.error,urllib.request
 from pathlib import Path,PurePosixPath
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -11,7 +11,13 @@ def safe_asset(name):
 def fetch(row,prefix,limit):
     """Downloads a pinned file; its URL, size and SHA-256 must be the lock's."""
     require(row['url'].startswith(prefix) and 0<row['bytes']<limit,'Unpinned font origin or size: '+row['url'])
-    with urllib.request.urlopen(row['url'],timeout=120) as response:data=response.read(row['bytes']+1)
+    for wait in (15,30,60,120,None):  # GitHub may ask to come later (429); the pins say whether it is the file
+        try:
+            with urllib.request.urlopen(row['url'],timeout=120) as response:data=response.read(row['bytes']+1)
+            break
+        except urllib.error.HTTPError as error:
+            if wait is None or error.code not in (429,500,502,503,504):raise
+            after=error.headers.get('Retry-After') or '';time.sleep(min(int(after),300) if after.isdigit() else wait)
     require(len(data)==row['bytes'] and hashlib.sha256(data).hexdigest()==row['sha256'],'Changed pinned file: '+row['url'])
     return data
 def font_assets(lock):
