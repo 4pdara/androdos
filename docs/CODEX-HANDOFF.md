@@ -6,9 +6,18 @@
   sects, crypto, and **ways around (VPN, proxy sites, secure DNS), which the owner first left open and added later that day**; no explicit word names the first kind, which is "adults" everywhere. Work stays on
   `claude/blocking-research`. Stage 1 (ads) is written there at 66fcb03, with beta 15's corrections merged in; its first Windows runs are 51608429025 (gate without the
   reported apps) and 51608433031 (the program). The program's run failed on 2022 for one thing: the check's list of screens lacked the question about ads (corrected, 132e0bf, run
-  51609443033). Written since, not run on Windows: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`; an app with Google's test
-  ads, without and with the blocking), and the first part of stage 2 (`art/windows/sites/site_lists.hpp`, used by nothing yet). Next: `ads` with `diagnose_build=51608429025` once its build
-  job ends; the lists of each kind (KINDS.md, being measured); stages 2 to 4, one beta each. The microG gate failed too in 51593429583.
+  51609443033). Written since: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`),
+  and **stage 2, whole** (362b350): kinds of sites, my sites, Cloudflare only after agreement, the pages that say why, safe search, the privacy text, the sites gate
+  (`scripts/sites-windows-tests.py`, `diagnose_only=sites`); how it works is in that branch's `docs/SITES.md`. Running: the full gate of both stages (51614877224 stopped at the ads fixture: the checksum of an empty library was that of another repository; corrected and started again) and 51614873399 (the
+  program). "Sects" has no switch: no list can be answered for, the owner decides. **Stage 3 is written too** (ff2a524, 2f34ceb): browsers, VPN apps and chosen apps are not added and not opened, and the lock is written by reg.exe under HKLM after Windows' approval; the program with pictures runs in 51617765895. The settings of stage 2 passed on both hosts (51614873399). The real lock passed its test on both hosts there. The ads check first stopped before it ran an app (51617154790: the fixture's line ends on Windows; corrected in 0c309ce): **51618856391: passed on 2022** (four kinds of Google's test ads come without the blocking, none with it, the app goes on; pictures looked at); on 2025 Google sent
+  an ad with a video, which asks for OpenGL, and the check had not staged ANGLE as the product has it: the app ended (exit 134). Corrected in 1a599c9. **51608429025 fails its WebView gate on both hosts**, where
+  beta 15's own gate passes it: something of the branch's ad checks in the page; 51620463918 (`ads,webview`) told: **the ads gate passed on 2025 too**, with OpenGL;
+  in the WebView gate the ads were refused, but the check had filtered the lines that say so out of the log. Corrected in 740d74e; 51622546133 passed on both hosts. **Beta 15's gate 51612424991: the location gate
+  failed on both hosts** in its store run only: `install-answer.py` wrote its answer with a CR, which the manager (`AppInstalls.cs`) does not, so "cancelled" was read as something else. The location, Wi-Fi and Hello
+  runs were right. Corrected in 292a835 (a check's file only), run alone in 51623497915: passed on both. **Its microG gate failed on both hosts at the map only** (51624354489): the class path fix works, microG's map library loads now, but the check had
+  not staged ANGLE as the product has it (`eglGetDisplay failed`). Corrected in 5292d8c, run alone in 51625664250; **beta 15's full gate is now 51625691797**. The system apps gate (accounts, push, refusals) passed on 2025. 51608429025 (stage 1 alone) was cancelled, a later gate replaces it. The manager of the blocking
+  branch passed again on both hosts in 51620750211, and the pictures of the locked settings were looked at. The full gate of all three stages, 51618882976, has neither correction and is used for
+  its build. The program with the lock: 51617765895 passed on both hosts; 51620750211 has clearer words in "My apps". Next: read these runs; stage 4 (silence in sound ads) is only to be looked at. The microG gate failed too in 51593429583.
 - **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
   faults are explained and corrected, not run: (a) **maps of microG in an app** (`unwrapTyped` missing): run-app gave the runtime the app's APK as `java.class.path`, so the runtime's own
   class loader knew the app's classes, and microG's module loader (`FilteredClassLoader`) got the app's `ObjectWrapper` in place of its own. The path is `.` now, as in a phone's
@@ -74,6 +83,8 @@
 - **Metrolist on the owner's PC** (24 December): no picture from the web is shown (artists, albums, player) while music plays; the owner has **no** internet filter.
   Clips look like 360p; its "automatic" quality is at most 720p and follows the speed it measures (from 2 Mbit/s 720p, below that 480p); "לא ניתן לנגן את הקליפ" is its
   own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
+  **Quality, found in its source (24 December, evening):** automatic is also bound by the size of the app's window (`getDeviceDisplayMaxVideoHeight`: below 1280 pixels on the long side
+  480p), as in a small window on a tablet; AndroDos tells the window's true size. The user can set "Music video quality" in its settings to 1080p. Not tried on Windows.
 - **Item 3's first Windows run found a fault** (51573066661, Framework gate, both hosts): where Windows has added certificates the app could not read the folder with
   them (no ACL for it), and then trusted nobody: every HTTPS address failed. Fixed after 33d854b; gates 51573066661, 51577159241 and 51579967636 fail there.
 - **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
