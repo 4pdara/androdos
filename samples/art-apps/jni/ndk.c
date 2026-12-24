@@ -295,6 +295,14 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_seals(JNIEnv* env,jc
     (void)c;const char* wrong=seals();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
 }
 
+// java_threads: threads that Java started, stopped as above, and what runs at their end.
+#include "../../native/java_threads.h"
+#define TEXT_OR_NULL(what) const char* wrong=(what);return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_prepareJavaThreads(JNIEnv* env,jclass c){(void)c;TEXT_OR_NULL(jt_prepare());}
+JNIEXPORT void JNICALL Java_com_androdos_appsfixture_Ndk_javaThread(JNIEnv* env,jclass c,jint i){(void)env;(void)c;jt_thread(i);}
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_stopJavaThreads(JNIEnv* env,jclass c){(void)c;TEXT_OR_NULL(jt_stop());}
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_javaThreadsEnded(JNIEnv* env,jclass c){(void)c;TEXT_OR_NULL(jt_ended());}
+
 // thread_ends: threads of the app's own that Java knows, however they leave it.
 #include "../../native/thread_ends.h"
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_threadEnds(JNIEnv* env,jclass c) {

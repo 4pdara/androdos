@@ -30,7 +30,7 @@ The states, and nothing more than they say:
 | Docs, Gmail | 4, 5, 10, 30, 36 | no crash: they ask for Google's services or an account and close | shared microG is the way (item 1); with an account: not tried |
 | YouTube | 15, 38, 44 | `@CriticalNative`; Google's services missing; the file is a changed YouTube ("EXTENDED", not signed by Google) | first: cause corrected; second: as Docs. Its log also showed that every `java.net` socket for packets failed to open: the row below |
 | Anker soundcore | 20, 33 | `mmap` over a library's pages; then its packer | first: cause corrected; packer: not ours, it works through the insides of a phone's ART and is not bypassed |
-| AstroWings4 | 17, 39 | signals between threads; SIGABRT inside `libil2cpp.so` | first: cause corrected; second: open, cause not known |
+| AstroWings4 | 17, 39 | signals between threads; SIGABRT inside `libil2cpp.so` | first: cause corrected; second: **cause found (the owner's file and log), correction written** (`java_threads`), not run on Windows yet. The game's garbage collector stops every thread it knows with `pthread_kill`; Unity's main thread was started by Java, libc did not know such threads, and ends the process for a thread it does not know (`invalid pthread_t … passed to pthread_kill`). NDK-HOST.md, "Java threads in libc" |
 | Block Blast! | 11, 37, the report of 24 December 20:28 UTC | `libnesec.so` ends the process itself (255) | not ours: the app's own protection |
 | Chrome | 28, 35 | reserved address space; `F_GET_SEALS`; processes of its own | open: BROWSERS.md (item 7) |
 

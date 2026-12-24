@@ -718,8 +718,8 @@ decide. (Done with the native gaps: "Default C library" below.)
   `statfs`, `flock` and `fallocate`: "NDK apps" below).
 - System properties (`/dev/__properties__`) are read-only and only the
   ones of `system_properties.hpp` ("M3 round 5" below); `dladdr` names are sonames; libraries never
-  unload; thread exit of Java threads that used libc leaks their bionic TLS
-  block and does not run pthread key destructors.
+  unload. (Java threads: libc knows them, and ends them, since 25 December 2026:
+  "Java threads in libc" below.)
 - Linker namespaces (`android_create_namespace` and friends stop the process
   naming the call), CFI (`__loader_cfi_fail`).
 - ASan (above), and the loader itself is not yet fuzzed.
@@ -1705,3 +1705,44 @@ What the owner's PC showed with beta 9, each fixed for every app and checked by 
   Israel Standard Time.
 - **`/proc/self/maps`** names the runtime's module `/apex/com.android.art/lib64/libart.so` and the
   loader's `/apex/com.android.runtime/bin/linker64`: apps look for both by these endings.
+
+## Java threads in libc (25 December 2026)
+
+Not run on Windows yet.
+
+A thread that Java started runs ELF code as soon as it calls a native method.
+On Android such a thread is one of libc's own (ART starts it with
+`pthread_create`); here ART starts a Windows thread, and `ensure_thread` gives
+it bionic's thread structures at its first native call. Two things were missing,
+and Unity's garbage collector (IL2CPP; AstroWings4, report 39) needs both:
+
+- **libc did not know the thread.** `pthread_kill`, `pthread_getattr_np`,
+  `pthread_getcpuclockid` and others look their argument up in libc's list
+  and end the process when it is not there (from target SDK 26 on). The
+  collector stops every thread that it knows with `pthread_kill`, and Unity's
+  main thread is one that Java started. The glue now puts the thread in the
+  list (`androdos_bionic_attach_thread`), with libc's own function.
+- **Nothing ran at its end:** no `thread_local` destructors, no destructors of
+  `pthread_key_create`, and its block was never freed. The collector forgets a
+  thread in such a destructor. ART now calls a hook when a Java thread is over
+  (`windows::RunThreadEndHook` at the end of `Thread::CreateCallback`), and
+  `androdos_bionic_end_thread` does what `pthread_exit` does for a detached
+  thread, in the same order.
+
+libc keeps these functions to itself. Its symbol table names them (Android
+ships `libc.so` with it, and so do we), and the loader reads them there
+(`kThreadFunctions` in `app_native.cpp`); a `libc.so` without one of them is
+refused with its name. libc itself is not changed.
+
+Also corrected: a thread's entry for signals from others was found through a
+`thread_local`, whose storage may be gone when the thread ends; it is found
+through its FLS slot.
+
+Checks: `ndk_java_threads` (x86_64) and `java_threads` (arm64), both
+`samples/native/java_threads.h`: six Java threads stopped 60 times as the
+collector does it, then ended, with every destructor counted.
+
+What remains: a Java thread that waits in Java code takes a signal only when it
+comes back to native code ("Signals to another thread"); a thread that neither
+Java nor libc started (one of the engine's) stays in the list after its end, and
+`pthread_kill` then answers ESRCH, as for Android's main thread.

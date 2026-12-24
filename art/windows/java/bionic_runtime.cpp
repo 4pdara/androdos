@@ -253,6 +253,7 @@ std::atomic<bool> g_initialized{false};
 uint64_t g_tls_image=0;bool g_has_tls=false;
 using GlueAttach=void* (SYSV*)(uintptr_t,uintptr_t);
 GlueAttach g_attach=nullptr;
+std::atomic<uint64_t> g_end_attached{0};
 LoaderHooks g_hooks{};
 std::atomic<uint64_t> g_restores{0};
 // Executable ranges of rewritten ELF code, append-only and read without a lock (the safety net
@@ -4057,6 +4058,15 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     return true;
 }
 bool glue_started(){return g_attach!=nullptr;}
+void set_thread_end_glue(uint64_t end){g_end_attached.store(end,std::memory_order_release);}
+void java_thread_ends() {
+    const uint64_t end=g_end_attached.load(std::memory_order_acquire);
+    void* const tp=thread_pointer();
+    if(!end || !tp || t_record)return;  // t_record: made by libc, which ends it itself
+    void* const block=adr_arm64::active()?reinterpret_cast<void*>(adr_arm64::call(end,tp)):reinterpret_cast<void* (SYSV*)(void*)>(end)(tp);
+    host_set_tp(nullptr);
+    if(block)VirtualFree(block,0,MEM_RELEASE);
+}
 // Code built for Linux never probes its stack page by page (no __chkstk): a frame larger than a
 // page moves rsp past a Windows thread's guard page into reserved memory, where not even the
 // exception dispatcher can run (the process ends). A thread that runs ELF code therefore gets its

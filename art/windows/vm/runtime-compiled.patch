@@ -67,7 +67,17 @@ diff --git a/art/runtime/runtime.cc b/art/runtime/runtime.cc
 diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
 --- a/art/runtime/thread.cc
 +++ b/art/runtime/thread.cc
-@@ -776,7 +776,20 @@ template <StackType stack_type>
+@@ -694,6 +694,9 @@ void* Thread::CreateCallback(void* arg) {
+   }
+   // Detach and delete self.
+   Runtime::Current()->GetThreadList()->Unregister(self, /* should_run_callbacks= */ true);
++#ifdef _WIN32
++  windows::RunThreadEndHook();
++#endif
+ 
+   return nullptr;
+ }
+@@ -776,7 +779,20 @@ template <StackType stack_type>
  ATTRIBUTE_NO_SANITIZE_ADDRESS
  void Thread::InstallImplicitProtection() {
  #ifdef _WIN32
@@ -89,7 +99,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
  #else
    uint8_t* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
    // Page containing current top of stack.
-@@ -1455,13 +1468,6 @@ bool Thread::InitStack(uint8_t* read_stack_base, size_t read_stack_size, size_t
+@@ -1455,13 +1471,6 @@ bool Thread::InitStack(uint8_t* read_stack_base, size_t read_stack_size, size_t
  
    ResetDefaultStackEnd<stack_type>();
  
@@ -103,7 +113,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
    // Install the protected region if we are doing implicit overflow checks.
    if (implicit_stack_check) {
      // The thread might have protected region at the bottom.  We need
-@@ -4823,9 +4829,16 @@ std::ostream& operator<<(std::ostream& os, const Thread& thread) {
+@@ -4823,9 +4832,16 @@ std::ostream& operator<<(std::ostream& os, const Thread& thread) {
  template <StackType stack_type>
  bool Thread::ProtectStack(bool fatal_on_error) {
  #ifdef _WIN32
@@ -123,7 +133,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
  #else
    void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
    VLOG(threads) << "Protecting stack at " << pregion;
-@@ -4846,8 +4859,9 @@ bool Thread::ProtectStack(bool fatal_on_error) {
+@@ -4846,8 +4862,9 @@ bool Thread::ProtectStack(bool fatal_on_error) {
  template <StackType stack_type>
  bool Thread::UnprotectStack() {
  #ifdef _WIN32
@@ -135,7 +145,7 @@ diff --git a/art/runtime/thread.cc b/art/runtime/thread.cc
  #else
    void* pregion = GetStackBegin<stack_type>() - GetStackOverflowProtectedSize();
    VLOG(threads) << "Unprotecting stack at " << pregion;
-@@ -4856,8 +4870,7 @@ bool Thread::UnprotectStack() {
+@@ -4856,8 +4873,7 @@ bool Thread::UnprotectStack() {
  }
  
  #ifdef _WIN32
