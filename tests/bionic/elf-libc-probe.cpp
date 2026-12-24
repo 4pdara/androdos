@@ -11,7 +11,8 @@
 // Usage: elf-libc-probe LIBRARY GUEST_DIRECTORY [SYMBOL] (default fixture_libc_text;
 // fixture_sys_text runs the native-gaps suite of libfixturesys.so);
 // elf-libc-probe unix-sockets GUEST_DIRECTORY checks the AF_UNIX sockets libcore's table uses
-// (unix_sockets.h), without any ELF library.
+// (unix_sockets.h), without any ELF library; elf-libc-probe java-threads LIBRARY (libfixturethreads.so)
+// has libc.so stop and forget threads that it did not start, as those of Java.
 #include <windows.h>
 #include <atomic>
 #include <cstddef>
@@ -22,6 +23,8 @@
 #include <thread>
 #include <vector>
 #include <jni.h>
+#include "device_time_zone.hpp"
+#include "ndk_symbols.h"
 #include "unix_sockets.h"
 
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept;
@@ -36,7 +39,44 @@ jlong AndroDosQueueForCurrentThread(){return 0;}
 void AndroDosPrintFrameStatsAtExit(){}
 void* AndroDosNativeActivitySymbol(const char*){return nullptr;}
 void AndroDosAppProcessExit(int){}
-namespace art::windows {void SetThreadEndHook(void (*)()) noexcept {}}
+// ART calls the hook as a Java thread ends; here a thread that plays one calls it itself.
+static void (*thread_end)()=nullptr;
+namespace art::windows {void SetThreadEndHook(void (*hook)()) noexcept {thread_end=hook;}}
+namespace androdos {const char* device_time_zone(){return "UTC";}}
+// The NDK's other libraries: none, but for the log.
+void* AndroDosNdkSymbol(const char*) noexcept {return nullptr;}
+void* AndroDosNdkLogSymbol(const char*) noexcept {return nullptr;}
+int AndroDosNdkLog(int,int,const char* tag,const char* text){return std::fprintf(stderr,"%s: %s\n",tag?tag:"",text?text:"");}
+void AndroDosNdkLogAbort(const char* tag,const char* text){std::fprintf(stderr,"%s: %s\n",tag?tag:"",text?text:"");std::fflush(stderr);std::abort();}
+const void* AndroDosNdkLibrary(const char*) noexcept {return nullptr;}
+bool AndroDosNdkIsLibrary(const void*) noexcept {return false;}
+void* AndroDosNdkLibrarySymbol(const void*,const char*) noexcept {return nullptr;}
+bool AndroDosNdkImportOnly(const char*) noexcept {return false;}
+extern "C" JNIIMPORT jint JNICALL JNI_GetCreatedJavaVMs(JavaVM**,jsize,jsize* count){*count=0;return JNI_OK;}
+
+// Threads that Windows started and libc.so must know: stopped by pthread_kill sixty times, then ended.
+static int java_threads_check(const wchar_t* path) {
+    char error[1024]="";
+    void* library=AndroDosAppElfOpen(path,error,sizeof error);
+    if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}
+    using Text=const char* (__attribute__((sysv_abi))*)();using Run=void (__attribute__((sysv_abi))*)(int);
+    const auto text=[&](const char* name){return reinterpret_cast<Text>(AndroDosAppElfSymbol(library,name));};
+    static const auto run=reinterpret_cast<Run>(AndroDosAppElfSymbol(library,"threads_run"));
+    const auto prepare=text("threads_prepare"),stop=text("threads_stop"),ended=text("threads_ended"),native=text("threads_native");
+    if(!run || !prepare || !stop || !ended || !native || !thread_end){std::fprintf(stderr,"PROBE java-threads: functions or the hook\n");return 1;}
+    const std::string own=native();  // threads that it did start
+    if(!own.empty()){std::fprintf(stderr,"PROBE java-threads, native ones: %s\n",own.c_str());return 1;}
+    for(int round=0;round<5;++round) {
+        std::string wrong=prepare();std::vector<HANDLE> threads;
+        for(intptr_t i=0;i<6;++i)threads.push_back(CreateThread(nullptr,0,[](void* index)->DWORD{
+            AndroDosAppElfEnterThread();run(static_cast<int>(reinterpret_cast<intptr_t>(index)));thread_end();return 0;},reinterpret_cast<void*>(i),0,nullptr));
+        if(wrong.empty())wrong=stop();
+        for(HANDLE t:threads){if(WaitForSingleObject(t,30000)!=WAIT_OBJECT_0)wrong+=" a thread did not end";CloseHandle(t);}
+        if(wrong.empty())wrong=ended();
+        if(!wrong.empty()){std::fprintf(stderr,"PROBE java-threads round %d: %s\n",round,wrong.c_str());return 1;}
+    }
+    std::fprintf(stderr,"PROBE java-threads passed\n");return 0;
+}
 
 // Java's view of the process's AF_UNIX sockets: names, blocking calls that a close ends, and
 // descriptor numbers that travel with data and are closed when nobody takes them.
@@ -112,6 +152,7 @@ int wmain(int argc,wchar_t** argv) {
         char directory[1024];
         return WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr)?unix_sockets_check(directory):1;
     }
+    if(!std::wcscmp(argv[1],L"java-threads"))return java_threads_check(argv[2]);
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);
     if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}

@@ -117,7 +117,13 @@ int android_setsocknetwork(net_handle_t network, int fd) {
 int android_setprocnetwork(net_handle_t network) { return bind_network(process_network, network); }
 int android_getprocnetwork(net_handle_t* network) { return get_network(process_network, network); }
 int android_setprocdns(net_handle_t network) { return bind_network(process_dns, network); }
-int android_getprocdns(net_handle_t* network) { return get_network(process_dns, network); }
+// netd's "getdnsnetid": the network that a question with no network named goes to, never "none".
+int android_getprocdns(net_handle_t* network) {
+    if (const int result = get_network(process_dns, network)) return result;
+    if (*network == NETWORK_UNSPECIFIED) *network = process_network.load();
+    if (*network == NETWORK_UNSPECIFIED) *network = net_handle_t{kNetId} << 32 | kHandleMagic;
+    return 0;
+}
 // The android_res_* functions return a negative errno, as in net.c.
 int android_res_nquery(net_handle_t network, const char* dname, int ns_class, int ns_type, uint32_t flags) {
     return send_query(network, nullptr, 0, dname, ns_class, ns_type, flags);

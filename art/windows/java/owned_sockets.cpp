@@ -382,6 +382,20 @@ bool local_refused(JNIEnv* env,Socket& s,const char* operation,int code) {
 }
 
 // libcore.io.Linux
+bool is_datagram(SOCKET handle) {int type=0,size=sizeof type;return getsockopt(handle,SOL_SOCKET,SO_TYPE,reinterpret_cast<char*>(&type),&size)==0 && type==SOCK_DGRAM;}
+// Whether a packet that reached a closed port is told to the socket it came from (WSAECONNRESET, and WSAENETRESET for one
+// that ran out of hops): Linux tells a connected socket only. Windows tells every one, in place of the next packet: poll
+// then says that there is one, and the read after it waits for ever.
+void tell_unreachable(SOCKET handle,bool told) {
+    BOOL on=told;DWORD size=0;
+    for(const DWORD code:{12u,15u})WSAIoctl(handle,_WSAIOW(IOC_VENDOR,code),&on,sizeof on,nullptr,0,&size,nullptr,nullptr);  // SIO_UDP_CONNRESET, SIO_UDP_NETRESET
+}
+// DatagramSocket.disconnect(): a socket for packets forgets its peer (Linux: a connect to AF_UNSPEC; Winsock: to the zero address).
+bool forget_peer(SOCKET handle,int family) {
+    sockaddr_storage none{};none.ss_family=static_cast<ADDRESS_FAMILY>(family);
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&none),family==AF_INET6?sizeof(sockaddr_in6):sizeof(sockaddr_in))!=0)return false;
+    tell_unreachable(handle,false);return true;
+}
 jobject Linux_socket(JNIEnv* env,jobject,jint domain,jint type,jint protocol) {
     int family;
     if(domain==kAF_UNIX && unix_sockets()) {
@@ -402,6 +416,7 @@ jobject Linux_socket(JNIEnv* env,jobject,jint domain,jint type,jint protocol) {
     if(handle==INVALID_SOCKET){wsa_exception(env,"socket");return nullptr;}
     auto s=std::make_shared<Socket>();s->handle=handle;s->family=family;
     if(family==AF_INET6){DWORD off=0;setsockopt(handle,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof(off));}
+    if(windows_type==SOCK_DGRAM)tell_unreachable(handle,false);
     if(nonblocking){u_long on=1;ioctlsocket(handle,FIONBIO,&on);s->nonblocking=true;}
     return new_descriptor(env,std::move(s));
 }
@@ -409,19 +424,27 @@ void connect_to(JNIEnv* env,jobject fd,sockaddr_storage ss,int length,SOCKET han
     // Linux connects a datagram socket to port 0, which sends nothing: DnsResolver asks so which address a packet to a
     // place would leave from, and whether there is IPv4 or IPv6 at all. Windows refuses port 0: the discard port says the same.
     auto& port=reinterpret_cast<sockaddr_in*>(&ss)->sin_port;  // the same place in sockaddr_in6
-    if(!port) {
-        int type=0,size=sizeof(type);
-        if(getsockopt(handle,SOL_SOCKET,SO_TYPE,reinterpret_cast<char*>(&type),&size)==0 && type==SOCK_DGRAM)port=htons(9);
-    }
-    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0)return;
+    const bool datagram=is_datagram(handle);
+    if(!port && datagram)port=htons(9);
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0){if(datagram)tell_unreachable(handle,true);return;}
     const int error=WSAGetLastError(),code=failure(*s);
     // A non-blocking connect is in progress, as Linux reports it.
     if(error==WSAEWOULDBLOCK && s->nonblocking){adr_java::errno_exception(env,"connect",kEINPROGRESS);return;}
     adr_java::errno_exception(env,"connect",code);(void)fd;
 }
+// An InetAddress of no family (AF_UNSPEC), which PlainDatagramSocketImpl.disconnect0 connects to.
+bool no_address(JNIEnv* env,jobject address) {
+    auto type=env->FindClass("java/net/InetAddress");auto get=type?env->GetMethodID(type,"getAddress","()[B"):nullptr;env->DeleteLocalRef(type);
+    auto bytes=get?env->CallObjectMethod(address,get):nullptr;const bool none=get && !bytes && !env->ExceptionCheck();env->DeleteLocalRef(bytes);
+    return none;
+}
 void Linux_connect(JNIEnv* env,jobject,jobject fd,jobject address,jint port) {
     SOCKET handle;auto s=lookup(env,fd,"connect",handle);if(!s)return;
     if(s->in_process()){adr_java::errno_exception(env,"connect",kEAFNOSUPPORT);return;}
+    if(address && no_address(env,address)) {
+        if(!is_datagram(handle) || !forget_peer(handle,s->family))adr_java::errno_exception(env,"connect",kEAFNOSUPPORT);
+        return;
+    }
     sockaddr_storage ss;int length=0;if(!to_sockaddr(env,address,port,s->family,ss,length))return;
     connect_to(env,fd,ss,length,handle,s);
 }
@@ -524,7 +547,6 @@ jint Linux_sendtoBytesSocketAddress(JNIEnv* env,jobject,jobject fd,jobject buffe
     sockaddr_storage ss;int length=0;if(!socket_address(env,address,s->family,ss,length))return -1;
     return send_bytes(env,fd,buffer,offset,count,flags,&ss,length);
 }
-bool is_datagram(SOCKET handle) {int type=0,size=sizeof type;return getsockopt(handle,SOL_SOCKET,SO_TYPE,reinterpret_cast<char*>(&type),&size)==0 && type==SOCK_DGRAM;}
 bool is_connected(SOCKET handle) {sockaddr_storage peer;int size=sizeof peer;return getpeername(handle,reinterpret_cast<sockaddr*>(&peer),&size)==0;}
 jint Linux_recvfromBytes(JNIEnv* env,jobject,jobject fd,jobject buffer,jint offset,jint count,jint flags,jobject source) {
     SOCKET handle;auto s=lookup(env,fd,"recvfrom",handle);if(!s)return -1;
@@ -1212,6 +1234,7 @@ jint Net_socket0(JNIEnv* env,jclass,jboolean prefer_ipv6,jboolean stream,jboolea
         handle=WSASocketW(family=AF_INET,stream?SOCK_STREAM:SOCK_DGRAM,0,nullptr,0,WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT);
     if(handle==INVALID_SOCKET){io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));return -1;}
     if(family==AF_INET6){DWORD off=0;setsockopt(handle,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof(off));}
+    if(!stream)tell_unreachable(handle,false);
     auto s=std::make_shared<Socket>();s->handle=handle;s->family=family;
     std::lock_guard<std::mutex> guard(table_lock);
     if(table.size()>=kMaxSockets){closesocket(s->handle.exchange(INVALID_SOCKET));io_exception(env,"java/net/SocketException",kEMFILE);return -1;}
@@ -1231,7 +1254,7 @@ jint Net_connect0(JNIEnv* env,jclass,jboolean,jobject fd,jobject address,jint po
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
     sockaddr_storage ss;int length=0;
     if(!to_sockaddr(env,address,port,s->family,ss,length)){if(!env->ExceptionCheck())socket_error(env,kEAFNOSUPPORT);return kIosThrown;}
-    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0)return 1;
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0){if(is_datagram(handle))tell_unreachable(handle,true);return 1;}
     const int error=WSAGetLastError();
     if(error==WSAEWOULDBLOCK || error==WSAEINPROGRESS)return kIosUnavailable;
     if(error==WSAEINTR)return kIosInterrupted;
@@ -1397,11 +1420,7 @@ void DatagramChannelImpl_initIDs(JNIEnv*,jclass){}
 void DatagramChannelImpl_disconnect0(JNIEnv* env,jclass,jobject fd,jboolean) {
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
     if(s->in_process()){io_exception(env,"java/io/IOException",kEOPNOTSUPP);return;}
-    // Winsock dissolves a datagram socket's association with a connect to the zero address
-    // (Linux: AF_UNSPEC).
-    sockaddr_storage none{};none.ss_family=static_cast<ADDRESS_FAMILY>(s->family);
-    if(connect(handle,reinterpret_cast<const sockaddr*>(&none),s->family==AF_INET6?sizeof(sockaddr_in6):sizeof(sockaddr_in))!=0)
-        socket_error(env,linux_errno(WSAGetLastError()));
+    if(!forget_peer(handle,s->family))socket_error(env,linux_errno(WSAGetLastError()));
 }
 jint DatagramChannelImpl_receive0(JNIEnv* env,jobject channel,jobject fd,jlong address,jint length,jboolean connected) {
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;

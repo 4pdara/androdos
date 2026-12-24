@@ -69,7 +69,13 @@ int bound_to(const std::atomic<NetHandle>& binding,NetHandle* network){if(!netwo
 SYSV int net_set_process(NetHandle network){return bind_to(process_network,network);}
 SYSV int net_get_process(NetHandle* network){return bound_to(process_network,network);}
 SYSV int net_set_dns(NetHandle network){return bind_to(process_dns,network);}
-SYSV int net_get_dns(NetHandle* network){return bound_to(process_dns,network);}
+// netd's "getdnsnetid": the network that a question with no network named goes to, never "none".
+SYSV int net_get_dns(NetHandle* network) {
+    if(const int failed=bound_to(process_dns,network))return failed;
+    if(!*network)*network=process_network.load();
+    if(!*network)*network=NetHandle{kNetId}<<32|kHandleMagic;
+    return 0;
+}
 SYSV int net_getaddrinfo(NetHandle network,const char* node,const char* service,const void* hints,void** result) {
     constexpr int kEaiSystem=11;
     uint32_t netid=0;if(!netid_of(network,netid)){fail(kEINVAL);return kEaiSystem;}

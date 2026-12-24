@@ -1,14 +1,32 @@
 # AndroDos — handoff to Codex
 
-## 25 December 2026, night: on this branch, after beta 16 (24 December, 22:20 UTC). Read this first
+## 25 December 2026, night: four corrections before beta 16's gate (24 December, 22:50 UTC). Read this first
 
-- **Beta 16's gate is 51669065921** (f4b4d176, `claude/blocking-research`); it goes on unchanged. What follows here is on `claude/kind-galileo-0s7kix` only, for the build after it, and **has not run on Windows**.
+- **51673540255** (test app, both servers) found three faults, and the C library's quick check 51675525103 a fourth. All are corrected here; none of the corrections has run on Windows yet:
+  1. **`DnsResolver` with no network named** ended in "refusing to instantiate NETID_UNSET": `android_getprocdns` answered "none", where netd answers with the active network (`connectivity_host.cpp`, `ndk_net.cpp`). All other
+     lookups passed on both servers (records, no such name, taken back, on the active network as Waze asks).
+  2. **A `java.net` socket for packets waited for ever** after one of its packets reached a closed port: Windows tells that in place of a packet, `poll` said "there is one", and the read after it waited. Linux tells a connected
+     socket only, and so does AndroDos now (`tell_unreachable` in `owned_sockets.cpp`); `DatagramSocket.disconnect()` did nothing and works now. `packets()` in Names.java checks before, while and after connecting.
+  3. **Media keys on Windows 10** (windows-2022): the app's window kept them (MEDIA-HOST.md). On windows-2025 every button works.
+  4. **A native thread that ends** worked on its Windows stack before the stack's bounds were put back, so a deeper call there ended the process (seen under full page heap only, on both servers; `finish_child` in `bionic_runtime.cpp`).
+- **AstroWings4's correction, the C library's half, is seen on both servers:** `java-threads` passed in 51675525103 (stopped by `pthread_kill` thousands of times and ended). The app itself can only be tried by the owner.
+- 51674712225 (4e02e07e) cannot pass for the first two. It goes on until its build is ready, for Chromium's ninth run.
+
+## 25 December 2026, night: beta 16 takes everything (24 December, 22:15 UTC)
+
+- **Beta 16's full gate is 51674712225** (`claude/blocking-research` at 4e02e07e: that branch with all of this one up to 0e00102f). The gate before it, 51669065921 (f4b4d176), cannot pass: `media_run` of the test app stopped with
+  a TypeError of its own (`wait()` answers True, not what it waited for), after Windows had shown the song and that it plays, on both servers (seen in 51660641417). As a new gate was needed anyway, the two corrections below went in.
+  If they break something, 690c3b11 is beta 16 without them.
+- **51673540255** runs the test app of 51669065921's build with that check corrected: the buttons, Waze's way of looking up names, java.net's packets, `SPEED` (AntennaPod).
 - **AstroWings4** (the owner's file, 2.2.11): cause found. Unity's collector stops each thread with `pthread_kill`; threads that Java started were not in libc's list, and libc ends the process for an unknown one. They are in the
-  list now and end as `pthread_exit` ends a thread (5816a8f2; NDK-HOST.md "Java threads in libc"; checks `ndk_java_threads`, `java_threads`). The quick C library run 51672105216 stopped at the recorded hashes of
-  `ld-android.so`, which that commit changes on purpose: recorded now for both processors (built twice with the same result for x86_64; the arm64 one built once, here).
-- **Chromium, the eighth run** (51669791500): first screen in Hebrew on both hosts, then an empty `eglCreateSyncKHR`. EGL fences are made now (BROWSERS.md, `egl_fences.h`, check `ndk_fences`).
-- **App files for checks** never go to GitHub: the owner's rule. They stay in the cloud session.
-- **Next:** read the quick C library run of this commit; then a full build of this branch, `ndk_java_threads`, `java_threads`, `ndk_fences`, and `diagnose_only=browsers` on it.
+  list now and end as `pthread_exit` ends a thread (5816a8f2; NDK-HOST.md "Java threads in libc"; checks `ndk_java_threads`, `java_threads`). `ld-android.so` changed on purpose: its hashes are recorded for both processors
+  (built twice with the same result for x86_64; the arm64 one built once, in the session). **Not run on Windows yet.**
+- **The C library's quick check** (`bionic-libc-windows.yml`) had not run since 14 December and did not build any more. It does now, and stops and ends threads that libc did not start (`java-threads`).
+- **Chromium, the eighth run** (51669791500): first screen in Hebrew on both hosts, then an empty `eglCreateSyncKHR`. EGL fences are made now (BROWSERS.md, `egl_fences.h`, check `ndk_fences`). **Not run on Windows yet**; the
+  ninth run is `diagnose_only=browsers` on the build of 51674712225.
+- **Metrolist's account window** is whole on both servers (51660641417, all four runs; REPORTS.md).
+- **App files for checks** never go to GitHub: the owner's rule. They stay in the cloud session. Aptoide's public service answers without a key, but has old versions, and its YouTube is not signed by Google: compare the signer first.
+- **Next:** read 51673540255 and the quick check; when the build of 51674712225 is ready, Chromium beside it; then RELEASE-STEPS for beta 16.
 
 ## 24 December 2026, night: where things stand (21:10 UTC)
 
