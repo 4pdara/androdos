@@ -3,7 +3,7 @@
 ## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
 - **Blocking: approved by the owner on 24 December** (tasks 15, 19): the plan's five recommendations; kinds adults, gambling, dating, violence, drugs, fraud and malware,
-  sects, crypto; **VPN apps and other ways around are not blocked**, and no explicit word names the first kind, which is "adults" everywhere. Work stays on
+  sects, crypto, and **ways around (VPN, proxy sites, secure DNS), which the owner first left open and added later that day**; no explicit word names the first kind, which is "adults" everywhere. Work stays on
   `claude/blocking-research`. Stage 1 (ads) is written there at 66fcb03, with beta 15's corrections merged in; its first Windows runs are 51608429025 (gate without the
   reported apps) and 51608433031 (the program). Still to do there: an app with ads as a test, stages 2 to 4, one beta each. The microG gate failed too in 51593429583.
 - **Read this first (14:40 UTC): what the gate 51593429583 (f12da79) said.** The memory work holds: the reported and the ARM apps passed on both hosts. The gate is red for four
