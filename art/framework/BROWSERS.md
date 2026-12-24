@@ -51,7 +51,10 @@ browser window ends itself while the first screens show, and they ask for it aga
 task to the front; Android starts an activity of launch mode `singleTask` (and its relatives) when the task has none running. `HostTask.startsAlone` does so now. Two more things from its log, corrected with it: `AudioManager` asked for
 the sound devices every 100 ms for as long as the app ran, because the empty list was given as a failure; and a timer descriptor's waker that Windows calls a little early is armed
 again (seen in the code only, not known to have happened). The process used one processor's whole time from its start, and it is not known yet which thread does: the end of a run names them now (`ANDRODOS_APP_THREADS_CPU_MS`).
-None of this ran on Windows yet.
+
+**The fifth run ([51647840214](https://github.com/4pdara/androdos/actions/runs/51647840214), the build of 724e70b):** the browser's window starts now, on both hosts, and the app ended while it was made: it names a folder by the
+raw bytes of its profile's key, control characters among them, and the host refused such a name ("Ambiguous guest system path"). Linux allows every character but `/` and NUL. They are stored as stand-ins now, as `:` and `?` were
+(NDK-HOST.md; checks `file_names` and `guest_system_path_test.cpp`). Not run on Windows yet.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.

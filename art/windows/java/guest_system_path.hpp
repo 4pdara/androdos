@@ -46,7 +46,7 @@ inline bool device_component(std::wstring_view part) {
     }
     return false;
 }
-// No name of a guest file at all: control characters and DOS devices.
+// No name of a file of the read-only /system: control characters and DOS devices.
 inline bool refused_component(std::wstring_view part) {
     for(auto c:part)if(c<0x20)return true;
     return device_component(part);
@@ -58,17 +58,18 @@ inline bool ambiguous_component(std::wstring_view part) {
 }
 // Characters Linux allows in a file name and Windows does not. ':' names a drive or an alternate
 // data stream there, '*', '?', '"', '<' and '>' are wildcards, '|' is refused, and a '.' or ' ' at the
-// end is dropped (YouTube names a database "<account>||.entitystore"). Each is stored as its
+// end is dropped (YouTube names a database "<account>||.entitystore"); control characters it refuses
+// (Chromium names a folder by the bytes of its profile's key). Each is stored as its
 // private-use stand-in, U+F000 plus the character, as WSL and Cygwin store it, so none
 // of them ever reaches a Windows path: the name stays one regular
 // file of the guest directory (never a stream, a drive, a device, a pattern or another name). The
 // mapping is one-to-one: a guest name that contains a stand-in itself is
 // refused, and names read back from the host (listings, canonical paths)
 // show the characters again. A component that starts like a drive ("C:", "c:x"), a
-// device name, also one followed by ':' or '.', and control characters are refused, as before.
+// device name, also one followed by ':' or '.', and NUL are refused, as before.
 constexpr std::wstring_view kStoredElsewhere=L":*?\"<>|. ";
 constexpr wchar_t kStandIns=0xF000;
-inline bool stand_in(wchar_t c) {return c>kStandIns && c<=kStandIns+0x7F && kStoredElsewhere.find(static_cast<wchar_t>(c-kStandIns))!=kStoredElsewhere.npos;}
+inline bool stand_in(wchar_t c) {return c>kStandIns && (c<kStandIns+0x20 || (c<=kStandIns+0x7F && kStoredElsewhere.find(static_cast<wchar_t>(c-kStandIns))!=kStoredElsewhere.npos));}
 inline bool drive_like_component(std::wstring_view part) {
     return part.size()>=2 && part[1]==L':' && ((part[0]>=L'A' && part[0]<=L'Z') || (part[0]>=L'a' && part[0]<=L'z'));
 }
@@ -76,7 +77,7 @@ inline std::wstring host_component(std::wstring_view part) {
     std::wstring result(part);
     // Only the last '.' or ' ' of a name is dropped by Windows; every other one stays as it is.
     for(size_t i=0;i<result.size();++i)
-        if(kStoredElsewhere.find(result[i])!=kStoredElsewhere.npos && ((result[i]!=L'.' && result[i]!=L' ') || i+1==result.size()))
+        if(result[i]<0x20 || (kStoredElsewhere.find(result[i])!=kStoredElsewhere.npos && ((result[i]!=L'.' && result[i]!=L' ') || i+1==result.size())))
             result[i]=static_cast<wchar_t>(kStandIns+result[i]);
     return result;
 }
@@ -128,7 +129,7 @@ struct Mount {std::wstring name;std::wstring directory;};
 // "/". The mount with the longest matching name maps it; every other name
 // maps below `root`, the directory that is the guest's "/". No guest name
 // reaches the host's drive, a device, a stream or another volume: the characters
-// Windows has another use for are stored as their stand-ins (kStoredElsewhere above),
+// Windows has another use for or refuses are stored as their stand-ins (kStoredElsewhere above),
 // drive-like components, UNC and device prefixes, aliases of a mount's name
 // (case variants, trailing dots or spaces) and DOS device names are
 // refused. An 8.3 short name is only ever looked up
@@ -141,7 +142,7 @@ inline Translation translate_guest(std::wstring_view path,const std::vector<Moun
     for(size_t start=0;start<path.size();) {
         size_t end=start;while(end<path.size() && !separator(path[end]))++end;
         const auto part=path.substr(start,end-start);
-        if(!part.empty() && (refused_component(part) || drive_like_component(part)))ambiguous=true;
+        if(!part.empty() && (device_component(part) || drive_like_component(part)))ambiguous=true;
         if(part==L"..") {if(!pieces.empty())pieces.pop_back();}
         else if(!part.empty() && part!=L".")pieces.push_back(part);
         start=end+1;

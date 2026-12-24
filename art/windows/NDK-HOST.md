@@ -1458,9 +1458,10 @@ file of the same guest directory, never an alternate data stream, a drive, a dev
 or another file's name. Listings, canonical paths and /proc/self/fd links give the characters back.
 Refused: a guest name containing a stand-in itself (the mapping stays
 one-to-one), a component that starts like a drive ("C:", "c:x"), a device
-name, also one followed by '.' or ':' ("nul.txt", "COM1:x"), control characters, UNC and device
+name, also one followed by '.' or ':' ("nul.txt", "COM1:x"), a NUL, UNC and device
 prefixes, and other spellings of a mount's name ("/System", "/data."). Until beta 13 only ':' was stored and the
-others were refused: an app that names its files so (`<account>||.entitystore`) could not open them.
+others were refused: an app that names its files so (`<account>||.entitystore`) could not open them. Until beta 15
+control characters were refused too; Chromium names a folder by the raw bytes of its profile's key (`actor_tabs_\n\x07Default…`) and ended there.
 tests/guest_system_path_test.cpp checks the rule; the apps fixture (`file_names`) writes, lists, renames and reads such files.
 
 ### Also in this round

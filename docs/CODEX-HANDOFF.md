@@ -10,7 +10,7 @@
   alone (ads 51620463918, WebView 51622546133, sites 51629307761, the program with the lock 51620750211). Its older full gate 51618882976 (0c309ce): the regression, reported and ARM
   apps passed on both hosts with the blocking's code; on 2025 only the four checks corrected since failed (WebView, sites, location, microG); 2022 had not ended at 17:34 UTC. Left: after beta 15's release merge main into it, one full gate, release.
 - **Browsers (18:30 UTC):** three causes corrected (7c81b1c, f09352d); Chromium opens and stays open on both hosts (51639964855), at its first screen. The run that pressed "continue" (51642308685)
-  showed why no browser window came; corrected (BROWSERS.md, "The fourth run"), a new build and the same check run next. f09352d is merged into the blocking branch.
+  showed why no browser window came; corrected; 51647840214 then ended at a folder name with control characters, corrected as well (BROWSERS.md, "The fifth run"). A new build and the same check run next. f09352d is merged into the blocking branch.
   Not in beta 15. The build's own Windows jobs are to be cancelled, they repeat beta 15's gate.
 - **Disk of each app:** the matrices write it from 5ace0f1 on (`disk` in report.json: with one APK as installed, and with two as before beta 13). Read it in the next full gate.
 - **Open with the owner:** whether "sects" gets a switch without a list to rely on (asked twice; not to be asked again unprompted).
