@@ -30,6 +30,7 @@ import java.net.URLConnection;
 import java.nio.ByteBuffer;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.MembershipKey;
+import java.nio.channels.UnsupportedAddressTypeException;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -227,7 +228,8 @@ final class Names {
         InetAddress group = InetAddress.getByName("239.255.77.7");
         String result;
         try (MulticastSocket socket = new MulticastSocket(0);
-                DatagramChannel channel = DatagramChannel.open(StandardProtocolFamily.INET)) {
+                DatagramChannel channel = DatagramChannel.open(StandardProtocolFamily.INET);
+                DatagramChannel dual = DatagramChannel.open()) {  // an IPv6 socket, as most apps open it
             socket.setNetworkInterface(network);
             socket.setTimeToLive(1);
             socket.setLoopbackMode(false);
@@ -236,19 +238,31 @@ final class Names {
             InetSocketAddress place = new InetSocketAddress(group, socket.getLocalPort());
             socket.joinGroup(place, network);
             channel.setOption(StandardSocketOptions.SO_REUSEADDR, true);
-            channel.bind(new InetSocketAddress(socket.getLocalPort()));
+            try {
+                channel.bind(new InetSocketAddress(socket.getLocalPort()));
+                return result + ",an IPv4 socket took Android's IPv6 address for any";
+            } catch (UnsupportedAddressTypeException e) {
+                // as on a device, where that address is ::
+            }
+            channel.bind(new InetSocketAddress("0.0.0.0", socket.getLocalPort()));
             MembershipKey key = channel.join(group, network);
+            dual.setOption(StandardSocketOptions.SO_REUSEADDR, true);
+            dual.bind(new InetSocketAddress(socket.getLocalPort()));
+            MembershipKey second = dual.join(group, network);
             socket.send(new DatagramPacket(new byte[] {9}, 1, place));
             DatagramPacket heard = new DatagramPacket(new byte[4], 4);
             socket.receive(heard);
             result += "," + same("1/9", heard.getLength() + "/" + heard.getData()[0]);
-            channel.configureBlocking(false);
-            ByteBuffer bytes = ByteBuffer.allocate(4);
-            for (int i = 0; i < 50 && channel.receive(bytes) == null; ++i) {
-                Thread.sleep(100);
+            for (DatagramChannel each : new DatagramChannel[] {channel, dual}) {
+                each.configureBlocking(false);
+                ByteBuffer bytes = ByteBuffer.allocate(4);
+                for (int i = 0; i < 50 && each.receive(bytes) == null; ++i) {
+                    Thread.sleep(100);
+                }
+                result += "," + same("1/9", bytes.position() + "/" + bytes.get(0));
             }
-            result += "," + same("1/9", bytes.position() + "/" + bytes.get(0));
             key.drop();
+            second.drop();
             socket.leaveGroup(place, network);
             socket.setSoTimeout(1000);
             socket.send(new DatagramPacket(new byte[] {8}, 1, place));

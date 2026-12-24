@@ -1204,7 +1204,7 @@ void PollArrayWrapper_interrupt(JNIEnv* env,jclass,jint fd) {
 // Net
 jboolean Net_isIPv6Available0(JNIEnv*,jclass){return JNI_TRUE;}  // dual-stack Winsock sockets
 jint Net_isExclusiveBindAvailable(JNIEnv*,jclass){return -1;}     // as on Linux: no exclusive bind option
-jboolean Net_canIPv6SocketJoinIPv4Group0(JNIEnv*,jclass){return JNI_FALSE;}  // no multicast groups in this profile
+jboolean Net_canIPv6SocketJoinIPv4Group0(JNIEnv*,jclass){return JNI_TRUE;}  // with IP_ADD_MEMBERSHIP, as on Linux: DatagramChannel.open() makes an IPv6 socket
 jboolean Net_canJoin6WithIPv4Group0(JNIEnv*,jclass){return JNI_FALSE;}
 jint Net_socket0(JNIEnv* env,jclass,jboolean prefer_ipv6,jboolean stream,jboolean,jboolean) {
     // SO_REUSEADDR (reuse) is not set: Winsock's SO_REUSEADDR would let another socket take a

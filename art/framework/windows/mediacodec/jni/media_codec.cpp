@@ -76,6 +76,10 @@ namespace android {
 
 namespace {
 constexpr size_t kInputSlots = 4;
+// Pictures a decoder may have out (waiting for the client, or with it) before its input buffers stay here: with those in
+// the component about as many as CCodec's output slots for a software decoder. Without it a player that shows a picture
+// at its time, and has more to decode, gets every picture it has the data of: 3 MB each at 1080p.
+constexpr size_t kMostPictures = 12;
 constexpr size_t kDefaultInputSize = 8192;
 constexpr int32_t kActionFatal = 0;   // CodecException: neither transient nor recoverable
 
@@ -97,7 +101,8 @@ int64_t elapsed(std::chrono::steady_clock::time_point since) {
 // and ALooper::GetNowUs read it; SurfaceFlinger presents a buffer no earlier
 // than its desired present time), converts it to the queue's BGRA at the
 // queue's size (libyuv: the stream's colour matrix and range, scaled to fit,
-// as SurfaceFlinger scales a buffer to its layer) and queues it to the
+// as SurfaceFlinger scales a buffer to its layer; an ImageReader gets the
+// picture's own size, whatever it was made with) and queues it to the
 // compositor. It is attached to the VM, as the compositor's commit calls Java.
 class SurfaceRenderer {
 public:
@@ -299,6 +304,7 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
     std::vector<sp<MediaCodecBuffer>> inputs;
     std::vector<bool> inputWithClient;
     std::deque<size_t> freeInputs;
+    std::deque<size_t> keptInputs;   // free, but the client has pictures enough (kMostPictures)
     std::map<uint64_t, ssize_t> inFlight;   // frame index -> input slot (-1: none)
     std::vector<Output> outputs;
     // The output array last given by getOutputBuffers (the deprecated array
@@ -433,8 +439,15 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
         return message;
     }
 
+    bool picturesEnough() const {
+        return video && !encoder && static_cast<size_t>(std::count_if(outputs.begin(), outputs.end(), [](const Output& o) { return o.used; })) >= kMostPictures;
+    }
     void releaseInput(size_t slot, std::vector<sp<AMessage>>* notifications) {
         if (state != STARTED) return;
+        if (picturesEnough()) {
+            keptInputs.push_back(slot);
+            return;
+        }
         if (callback) {
             inputWithClient[slot] = true;
             inputs[slot]->setRange(0, inputs[slot]->capacity());
@@ -974,6 +987,7 @@ status_t MediaCodec::start() {
         host.ready.clear();
         for (auto& output : host.outputs) output = Host::Output();
         host.freeInputs.clear();
+        host.keptInputs.clear();
         // The codec-specific data of the format, ahead of any client input.
         for (const sp<ABuffer>& buffer : host.csd) {
             status_t err = host.queueWork(-1, buffer->data(), buffer->size(), 0, BUFFER_FLAG_CODECCONFIG);
@@ -1002,6 +1016,7 @@ status_t MediaCodec::stop() {
     host.queuedAt.clear();
     host.ready.clear();
     host.freeInputs.clear();
+    host.keptInputs.clear();
     host.changed.notify_all();
     return OK;
 }
@@ -1066,6 +1081,7 @@ status_t MediaCodec::flush() {
     host.ready.clear();
     for (auto& output : host.outputs) output = Host::Output();
     host.freeInputs.clear();
+    host.keptInputs.clear();
     host.inputEnded = false;
     host.formatAnnounced = true;   // the format stays; MediaCodec does not announce it again after a flush
     std::fill(host.inputWithClient.begin(), host.inputWithClient.end(), false);
@@ -1277,7 +1293,8 @@ status_t MediaCodec::renderOutputBufferAndRelease(size_t index) { return renderO
 status_t MediaCodec::releaseOutputBuffer(size_t index) {
     if (!mHost) return NO_INIT;
     Host& host = *mHost;
-    std::lock_guard<std::mutex> guard(host.lock);
+    std::vector<sp<AMessage>> notifications;
+    std::unique_lock<std::mutex> guard(host.lock);
     if (host.state != Host::STARTED) return INVALID_OPERATION;
     if (index >= host.outputs.size() || !host.outputs[index].used || !host.outputs[index].client) return BAD_INDEX;
     // A picture given back without rendering it (dropped).
@@ -1290,6 +1307,14 @@ status_t MediaCodec::releaseOutputBuffer(size_t index) {
     host.outputs[index].picture.reset();   // the decoded picture returns to its pool
     host.outputs[index].graphic.reset();
     host.outputs[index].client = false;
+    if (!host.keptInputs.empty() && !host.picturesEnough()) {
+        std::deque<size_t> kept;
+        kept.swap(host.keptInputs);
+        for (size_t slot : kept) host.releaseInput(slot, &notifications);
+        host.changed.notify_all();
+    }
+    guard.unlock();
+    for (auto& message : notifications) message->post();
     return OK;
 }
 
