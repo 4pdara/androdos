@@ -135,6 +135,7 @@ public class ClientActivity extends Activity {
     private void begin() {
         settings();
         files();
+        addresses();
         otherCode();
         hostile();
         attempt("bind", new Attempt() {
@@ -186,6 +187,33 @@ public class ClientActivity extends Activity {
             out.write(part, 0, n);
         }
         return out.toByteArray();
+    }
+
+    /** Addresses of this app's provider for the other package: given, for reading only, and taken back. */
+    private void addresses() {
+        final Uri theirs = Uri.parse("content://com.androdos.settingsfixture"), mine = Uri.parse("content://" + getPackageName() + ".given/two");
+        attempt("address", new Attempt() {
+            private String ask(String method, Uri uri) {
+                return getContentResolver().call(theirs, method, uri.toString(), null).getString("value");
+            }
+
+            @Override
+            public Object run() {
+                String text = ask("open", mine);
+                grantUriPermission("com.androdos.settingsfixture", mine, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                text += "|" + ask("open", mine) + "|" + ask("change", mine) + "|" + ask("open", Uri.parse(mine.toString() + "/other"));
+                revokeUriPermission(mine, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                return text + "|" + ask("open", mine);
+            }
+        });
+        attempt("address_theirs", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                try (InputStream in = getContentResolver().openInputStream(Uri.parse("content://com.androdos.settingsfixture.given/one"))) {
+                    return new String(all(in), StandardCharsets.UTF_8);
+                }
+            }
+        });
     }
 
     /** Code of the accounts' package, with its native library, in this process: how apps run Google's modules (maps). */
@@ -487,6 +515,15 @@ public class ClientActivity extends Activity {
             return;
         }
         record("resolution_result", request + " " + result + " " + (data == null ? null : data.getStringExtra("consent")));
+        final Uri address = data == null ? null : data.getData();
+        attempt("address_result", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                try (InputStream in = getContentResolver().openInputStream(address)) {
+                    return new String(all(in), StandardCharsets.UTF_8);
+                }
+            }
+        });
         // Android's account chooser, with the account marked; the driver confirms it.
         attempt("choose_account", new Attempt() {
             @Override

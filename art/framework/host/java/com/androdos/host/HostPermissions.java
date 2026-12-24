@@ -225,7 +225,10 @@ final class HostPermissions {
         return check(permission, system != null ? system.uid : owner);
     }
 
-    static int checkUri(Uri uri, int callerUid) {
+    static int checkUri(Uri uri, int callerUid, int mode) {
+        if (HostUriGrants.gave(uri, callerUid, mode)) {
+            return PackageManager.PERMISSION_GRANTED;
+        }
         synchronized (LOCK) {
             return uri != null && callerUid == uid && (authorities.contains(uri.getAuthority()) || HostUriGrants.holds(uri))
                     ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;

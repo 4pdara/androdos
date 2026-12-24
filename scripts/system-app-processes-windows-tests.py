@@ -91,6 +91,11 @@ def check_client(s, signer, need):
     equal('fd_pipe_closed', 'IOException')
     equal('fd_given', '456789|refused|answer to hello|100000 5 6|77|9 refused|true|by the provider')
     equal('fd_network', 'null')
+    # Addresses given between packages: nothing before, the one address for reading only, nothing after it was taken back;
+    # and one of theirs, which comes with their screen's result.
+    equal('address', 'SecurityException|mine two|SecurityException|SecurityException|SecurityException')
+    starts('address_theirs', 'SecurityException Permission Denial: opening provider com.androdos.settingsfixture.GivenProvider')
+    equal('address_result', 'theirs one')
     # The accounts' package's code and native library in the app's process, as the app's user.
     equal('package_code', 'native-token:here:7:%s' % uid)
     # What an app must not reach.

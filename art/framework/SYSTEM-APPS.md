@@ -291,7 +291,9 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - A socket of the network does not cross processes (a file, a pipe, a socket
   pair and `SharedMemory` do): the call fails with a `RemoteException`. File
   descriptors between processes have not run on Windows yet (24 December 2026).
-- URI permissions are not granted across packages.
+- An address (`content://`) can be given to another package only by the process whose provider it is, with an intent, a result or
+  `grantUriPermission`; it ends with either process. Not passed on by the one who got it, not kept (`takePersistableUriPermission`), and not
+  for AndroDos's own document, media and download providers, which every process has for itself. Not run on Windows yet (24 December 2026).
 - A closed app gets only pushed messages, and only from a package that `stays`.
 - The screens one system process shows for several apps are one stack: only the
   last is visible, the others come back when it closes.

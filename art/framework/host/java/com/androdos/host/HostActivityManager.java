@@ -390,20 +390,39 @@ public final class HostActivityManager extends IActivityManager.Default {
 
     @Override
     public int checkUriPermission(Uri uri, int pid, int uid, int mode, int userId, IBinder callerToken) {
-        return HostPermissions.checkUri(uri, uid);
+        return HostPermissions.checkUri(uri, uid, mode);
     }
 
     @Override
     public int checkContentUriPermissionFull(Uri uri, int pid, int uid, int mode, int userId) {
-        return HostPermissions.checkUri(uri, uid);
+        return HostPermissions.checkUri(uri, uid, mode);
     }
 
     @Override
     public int[] checkUriPermissions(List<Uri> uris, int pid, int uid, int mode, int userId, IBinder callerToken) {
         int[] result = new int[uris.size()];
         for (int i = 0; i < result.length; i++) {
-            result[i] = HostPermissions.checkUri(uris.get(i), uid);
+            result[i] = HostPermissions.checkUri(uris.get(i), uid, mode);
         }
         return result;
+    }
+
+    @Override
+    public void grantUriPermission(IApplicationThread caller, String targetPkg, Uri uri, int mode, int userId) {
+        if (uri == null || targetPkg == null) {
+            throw new IllegalArgumentException("null " + (uri == null ? "uri" : "target"));
+        }
+        HostPackage target = HostPeer.elsewhere(targetPkg);
+        if (target != null && !HostUriGrants.give(uri, mode, target.uid)) {
+            throw new SecurityException("Provider of " + uri.getAuthority() + " does not allow granting of Uri permissions");
+        }
+    }
+
+    @Override
+    public void revokeUriPermission(IApplicationThread caller, String targetPackage, Uri uri, int mode, int userId) {
+        HostPackage target = targetPackage == null ? null : HostPeer.elsewhere(targetPackage);
+        if (uri != null && (targetPackage == null || target != null)) {
+            HostUriGrants.takeBack(uri, mode, target == null ? 0 : target.uid);
+        }
     }
 }

@@ -26,6 +26,12 @@ import java.util.Map;
  * app persisted survives restarts (as {@code /data/system/urigrants.xml} on
  * a device), in the app's own data. The AppContainer stays the boundary: all
  * of these documents are inside the app's own storage.
+ *
+ * <p>Also what this process gave another package of the device to open
+ * (art/framework/SYSTEM-APPS.md "Processes of their own"): an address of a
+ * provider of its own that allows it, with an intent or by
+ * {@code grantUriPermission}. It is kept here, where the provider asks, until
+ * it is taken back or the other process ends.
  */
 final class HostUriGrants extends IUriGrantsManager.Default {
     static final String DESCRIPTOR = "android.app.IUriGrantsManager";
@@ -36,6 +42,8 @@ final class HostUriGrants extends IUriGrantsManager.Default {
     /** Persisted URI -> {mode, time}. */
     private static final Map<String, long[]> persisted = new LinkedHashMap<>();
     private static boolean loaded;
+    /** Given to another UID: address -> mode (access bits, and PREFIX). */
+    private static final Map<Integer, Map<Uri, Integer>> given = new java.util.HashMap<>();
     private final Binder binder = new Binder(DESCRIPTOR);
 
     HostUriGrants() {
@@ -110,6 +118,125 @@ final class HostUriGrants extends IUriGrantsManager.Default {
             load();
             return granted.containsKey(key) || persisted.containsKey(key);
         }
+    }
+
+    /** What an intent for another package gives with it (ActivityManager's grants of its data and clip). */
+    static void give(Intent intent, int toUid) {
+        if (intent == null || toUid == 0 || toUid == android.os.Process.myUid()) {
+            return;
+        }
+        int mode = intent.getFlags() & (ACCESS | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        if ((mode & ACCESS) != 0) {
+            give(intent.getData(), mode, toUid);
+        }
+        android.content.ClipData clip = intent.getClipData();
+        for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+            if ((mode & ACCESS) != 0) {
+                give(clip.getItemAt(i).getUri(), mode, toUid);
+            }
+        }
+    }
+
+    /** One address, when it is of a provider of this process that allows it. False: it is not this process's to give. */
+    static boolean give(Uri uri, int mode, int toUid) {
+        if (uri == null || !"content".equals(uri.getScheme())) {
+            return false;
+        }
+        Uri plain = android.content.ContentProvider.getUriWithoutUserId(uri);
+        android.content.pm.ProviderInfo info = HostActivityLauncher.packages().resolveContentProvider(plain.getAuthority(),
+                android.content.pm.PackageManager.GET_URI_PERMISSION_PATTERNS, 0);
+        if (info == null || HostPeer.elsewhere(info.packageName) != null || !allows(info, plain)) {
+            HostLog.record("uri_grants.give refused authority=" + plain.getAuthority());
+            return false;
+        }
+        synchronized (LOCK) {
+            Map<Uri, Integer> of = given.get(toUid);
+            if (of == null) {
+                of = new LinkedHashMap<>();
+                given.put(toUid, of);
+            }
+            Integer before = of.get(plain);
+            of.put(plain, (before == null ? 0 : before) | mode & (ACCESS | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION));
+        }
+        HostLog.record("uri_grants.give authority=" + plain.getAuthority() + " uid=" + toUid);
+        return true;
+    }
+
+    /** UriGrantsManagerService.checkGrantUriPermission's rule for the provider itself. */
+    private static boolean allows(android.content.pm.ProviderInfo info, Uri uri) {
+        if (!info.grantUriPermissions) {
+            return false;
+        }
+        if (info.uriPermissionPatterns == null) {
+            return true;
+        }
+        for (android.os.PatternMatcher pattern : info.uriPermissionPatterns) {
+            if (pattern != null && uri.getPath() != null && pattern.match(uri.getPath())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code revokeUriPermission}: for one UID, or for all (0); the address and those below it. */
+    static void takeBack(Uri uri, int mode, int fromUid) {
+        Uri plain = android.content.ContentProvider.getUriWithoutUserId(uri);
+        synchronized (LOCK) {
+            for (Map.Entry<Integer, Map<Uri, Integer>> uid : given.entrySet()) {
+                if (fromUid != 0 && fromUid != uid.getKey()) {
+                    continue;
+                }
+                for (java.util.Iterator<Map.Entry<Uri, Integer>> all = uid.getValue().entrySet().iterator(); all.hasNext(); ) {
+                    Map.Entry<Uri, Integer> grant = all.next();
+                    if (grant.getKey().isPathPrefixMatch(plain)) {
+                        grant.setValue(grant.getValue() & ~(mode & ACCESS));
+                        if ((grant.getValue() & ACCESS) == 0) {
+                            all.remove();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The other process ended. */
+    static void gone(int uid) {
+        synchronized (LOCK) {
+            given.remove(uid);
+        }
+    }
+
+    /** Whether {@code uid} was given this address, for all of {@code mode}'s access. */
+    static boolean gave(Uri uri, int uid, int mode) {
+        int wanted = mode & ACCESS;
+        if (uri == null || wanted == 0) {
+            return false;
+        }
+        Uri plain = android.content.ContentProvider.getUriWithoutUserId(uri);
+        int found = 0;
+        synchronized (LOCK) {
+            Map<Uri, Integer> of = given.get(uid);
+            for (Map.Entry<Uri, Integer> grant : of == null ? java.util.Collections.<Map.Entry<Uri, Integer>>emptySet() : of.entrySet()) {
+                if (grant.getKey().equals(plain) || (grant.getValue() & Intent.FLAG_GRANT_PREFIX_URI_PERMISSION) != 0
+                        && plain.isPathPrefixMatch(grant.getKey())) {
+                    found |= grant.getValue();
+                }
+            }
+        }
+        return (found & wanted) == wanted;
+    }
+
+    /** Whether {@code uid} was given anything of a provider: then it may open it, and the provider asks for each address. */
+    static boolean gave(String authority, int uid) {
+        synchronized (LOCK) {
+            Map<Uri, Integer> of = given.get(uid);
+            for (Uri uri : of == null ? java.util.Collections.<Uri>emptySet() : of.keySet()) {
+                if (authority.equals(uri.getAuthority())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Override

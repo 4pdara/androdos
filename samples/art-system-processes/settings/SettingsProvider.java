@@ -51,6 +51,18 @@ public class SettingsProvider extends ContentProvider {
             }
         }
         Bundle result = new Bundle();
+        if (method.equals("open") || method.equals("change")) {
+            // An address of the caller's, opened as this package.
+            long identity = Binder.clearCallingIdentity();
+            try (ParcelFileDescriptor file = getContext().getContentResolver().openFileDescriptor(Uri.parse(argument), method.equals("open") ? "r" : "rw")) {
+                result.putString("value", text(file.getFileDescriptor()));
+            } catch (Exception e) {
+                result.putString("value", e.getClass().getSimpleName());
+            } finally {
+                Binder.restoreCallingIdentity(identity);
+            }
+            return result;
+        }
         if (method.equals("pipe_end")) {
             result.putString("value", pipe);
             return result;

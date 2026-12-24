@@ -774,7 +774,7 @@ final class HostSystemApps {
     /** Whether {@code callerUid} may open a provider, else SecurityException; a package of the same UID always may. */
     static void checkProvider(ProviderInfo info, String authority, int callerUid) {
         int owner = info.applicationInfo.uid;
-        if (callerUid == owner) {
+        if (callerUid == owner || HostUriGrants.gave(authority, callerUid)) {
             return;
         }
         if (!info.exported) {
@@ -826,9 +826,11 @@ final class HostSystemApps {
         if (info == null) {
             return null;
         }
-        checkProvider(info, authority, callerUid);
+        if (!owner.remote() || !info.grantUriPermissions) {
+            checkProvider(info, authority, callerUid);
+        }
         if (owner.remote()) {
-            // Checked again there, where the caller is who the engine says.
+            // Checked there, where the caller is who the engine says, and what was given to it is known.
             return HostPeer.provider(owner, info, authority);
         }
         String key = info.packageName + "/" + info.name;

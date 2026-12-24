@@ -13,7 +13,8 @@ public class ConsentActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         given = true;
-        setResult(RESULT_OK, new Intent().putExtra("consent", "given pid=" + android.os.Process.myPid()));
+        setResult(RESULT_OK, new Intent().putExtra("consent", "given pid=" + android.os.Process.myPid())
+                .setData(android.net.Uri.parse("content://com.androdos.settingsfixture.given/one")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         finish();
     }
 }
