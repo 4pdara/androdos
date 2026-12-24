@@ -82,7 +82,7 @@ static int java_threads_check(const wchar_t* path) {
     const auto files=text("threads_files");const std::string times=files?files():"no function";
     std::fprintf(stderr,"PROBE file-times %s\n",times.empty()?"passed":times.c_str());
     const int failed=first_locks(0),before=first_locks(1);
-    std::fprintf(stderr,"PROBE first-locks %s: %d failed, %d with winpthreads alone\n",failed==0?"passed":"failed",failed,before);
+    std::fprintf(stderr,"PROBE first-locks: %d failed, %d with winpthreads alone\nPROBE first-locks %s\n",failed,before,failed==0?"passed":"failed");
     return restless.empty() && times.empty() && failed==0?0:4;
 }
 

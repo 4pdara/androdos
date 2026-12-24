@@ -1091,6 +1091,17 @@ program. AndroDos had no such controls, so a press reached no app.
   kept them, so no `WM_APPCOMMAND` was made of them. The window now leaves the volume and media keys to Windows (`windows_key` in
   `framework_surface.cpp`); **that correction has not run on Windows yet.** Real earbuds are for a person to try.
 
+## A decoder and its Surface
+
+Two things that Android's `MediaCodec` does and players rely on (found by MDY's videos, REPORTS.md):
+
+- **The size.** On Android the decoder decides the size of the buffers it queues. A window's layer scales them, so here a picture is scaled to the size of the window's queue before it is posted. An `ImageReader` gets the picture in the
+  video's own size, whatever size it was made with: Flutter's video player makes it 1x1. An encoder's input Surface keeps the size it was configured with, and the picture is scaled to it.
+- **The pace.** Android's software decoders have about 16 output buffers, and wait when the player holds them. Here a decoder's input buffers stay with it while 12 pictures wait for the player or are with it (`kMostPictures`); four more may
+  be in the decoder. Sound decoders have no such limit (their buffers are small).
+
+Check: `video_images` (`samples/art-apps/VideoImages.java`), a reader of 1x1, `PRIVATE` with callbacks and `YUV_420_888` without. **Not run on Windows yet.**
+
 ## Text to speech
 
 In a file of its own: [SPEECH-HOST.md](SPEECH-HOST.md).

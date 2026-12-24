@@ -242,8 +242,8 @@ void load() {
 
 // Errors this layer reports itself (eglGetError returns and clears them).
 thread_local EGLint own_error=EGL_SUCCESS;thread_local bool own_error_set=false;
-void set_error(EGLint error){own_error=error;own_error_set=true;}
 void clear_error(){own_error=EGL_SUCCESS;own_error_set=false;if(angle.loaded)angle.getError();}  // what ANGLE says next counts
+void set_error(EGLint error){if(error==EGL_SUCCESS)clear_error();else{own_error=error;own_error_set=true;}}
 
 // ------------------------------------------------------------ the display ---
 // EGL_ANGLE_platform_angle_display_key: a display of its own; EGL 1.5's
@@ -973,16 +973,16 @@ EGLBoolean EGLAPIENTRY app_eglDestroyContext(EGLDisplay dpy,EGLContext context) 
 // other kinds of sync objects (EGL_KHR_reusable_sync).
 template<typename T> T own_fence(EGLint error,T result){set_error(error);return result;}
 EGLSyncKHR EGLAPIENTRY app_eglCreateSyncKHR(EGLDisplay dpy,EGLenum type,const EGLint* attributes) {
-    if(type!=EGL_SYNC_FENCE_KHR)return real_eglCreateSyncKHR(dpy,type,attributes);
+    if(type!=EGL_SYNC_FENCE_KHR){own_error_set=false;return real_eglCreateSyncKHR(dpy,type,attributes);}
     EGLint error=EGL_SUCCESS;const EGLSync made=fences.create(dpy,attributes && *attributes!=EGL_NONE,&error);return own_fence(error,made);
 }
 EGLSync EGLAPIENTRY app_eglCreateSync(EGLDisplay dpy,EGLenum type,const EGLAttrib* attributes) {
-    if(type!=EGL_SYNC_FENCE)return real_eglCreateSync(dpy,type,attributes);
+    if(type!=EGL_SYNC_FENCE){own_error_set=false;return real_eglCreateSync(dpy,type,attributes);}
     EGLint error=EGL_SUCCESS;const EGLSync made=fences.create(dpy,attributes && *attributes!=EGL_NONE,&error);return own_fence(error,made);
 }
 #define FENCE_FUNCTION(result,name,parameters,arguments,call) \
     result EGLAPIENTRY app_##name parameters { \
-        if(!fences.known(sync))return real_##name arguments; \
+        if(!fences.known(sync)){own_error_set=false;return real_##name arguments;} \
         EGLint error=EGL_SUCCESS;const result answer=fences.call;return own_fence(error,answer); \
     }
 FENCE_FUNCTION(EGLBoolean,eglDestroySyncKHR,(EGLDisplay dpy,EGLSyncKHR sync),(dpy,sync),destroy(dpy,sync,&error))

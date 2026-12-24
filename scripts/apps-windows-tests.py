@@ -98,7 +98,7 @@ APP_ID = 'com.androdos.appsfixture'
 CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'class_loaders', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
           'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
           'native_text', 'native_drawing', 'picture_files', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'renderscript', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'ads', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'ndk_watch', 'ndk_seals', 'ndk_thread_ends', 'ndk_java_threads', 'ndk_fences', 'ndk_ads', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
+          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'ads', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'ndk_watch', 'ndk_seals', 'ndk_thread_ends', 'ndk_java_threads', 'ndk_fences', 'video_images', 'ndk_ads', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
           'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'hardware_images', 'hardware_bitmaps', 'emoji', 'scripts',
           'fonts', 'main_stack', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
@@ -1048,9 +1048,64 @@ def media_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         ctypes.windll.user32.keybd_event(code, 0, 0, 0)
         ctypes.windll.user32.keybd_event(code, 0, 2, 0)
 
+    def key_ways(window):
+        """Where a media key that did not reach the app was lost: the same command by other ways, and what the app was asked after each."""
+        from ctypes import wintypes
+        user = ctypes.WinDLL('user32', use_last_error=True)
+        user.FindWindowW.restype = user.GetForegroundWindow.restype = wintypes.HWND
+        user.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user.SetForegroundWindow.argtypes = [wintypes.HWND]
+        user.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+
+        def front():
+            text = ctypes.create_unicode_buffer(200)
+            user.GetClassNameW(user.GetForegroundWindow(), text, 200)
+            return text.value
+
+        def way(name, do):
+            before = said('media')
+            do()
+            wait(lambda: said('media') != before, 4, 0.1)
+            record.setdefault('key_ways', []).append([name, front(), before, said('media')])
+
+        def scanned():
+            scan = user.MapVirtualKeyW(0xB3, 0)
+            for flags in (1, 3):  # KEYEVENTF_EXTENDEDKEY, and KEYEVENTF_KEYUP
+                user.keybd_event(0xB3, scan & 255, flags, 0)
+
+        def command(to):  # WM_APPCOMMAND, APPCOMMAND_MEDIA_PLAY_PAUSE from a key
+            user.SendMessageTimeoutW(to, 0x319, to, 14 << 16, 2, 5000, None)
+
+        def app_in_front():
+            for _ in range(20):
+                if user.GetForegroundWindow() == window:
+                    return
+                user.keybd_event(0x12, 0, 0, 0)  # a key press lets this process choose
+                user.SetForegroundWindow(window)
+                user.keybd_event(0x12, 0, 2, 0)
+                time.sleep(0.25)
+
+        way('the key once more', lambda: key(0xB3))
+        app_in_front()
+        way('the key with the app in front', lambda: key(0xB3))
+        way('the key with its scan code', scanned)
+        way('the command to the app window', lambda: command(window))
+        way('the command to the taskbar', lambda: command(user.FindWindowW('Shell_TrayWnd', None)))
+        notepad = subprocess.Popen(['notepad.exe'])
+        try:
+            wait(lambda: front() == 'Notepad', 15, 0.2)
+            way('the key with Notepad in front', lambda: key(0xB3))
+            way('the key and its scan code with Notepad in front', scanned)
+        finally:
+            notepad.kill()
+        print('KEY_WAYS ' + json.dumps(record['key_ways'], ensure_ascii=False), flush=True)
+
     def asked(want, what):
         wait(lambda: said('media') == want or not alive(), 15, 0.1)
         time.sleep(0.5)  # the same button twice would have come
+        if said('media') != want and alive() and 'key_ways' not in record:
+            key_ways(window)
         need(said('media') == want, 'media: %s: the app was asked for %r, not %r' % (what, said('media'), want))
 
     try:

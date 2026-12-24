@@ -1,6 +1,18 @@
 # AndroDos — handoff to Codex
 
-## 25 December 2026, night: an app that ended without a word (24 December, 23:30 UTC). Read this first
+## 25 December 2026, night: videos of one colour, decoders without end, and three faults of the gate (25 December, 00:15 UTC). Read this first
+
+- **MDY's videos (report 46; its file came from the owner and is only in the session):** two causes of ours, both corrected. A decoder that draws into an `ImageReader` gives the pictures the video's own size
+  (`HostSurfaceProducer::size` in `media_jni.cpp`); it was scaled to the reader's, which Flutter's player makes 1x1. And a decoder keeps its input buffers once 12 pictures are out (`kMostPictures` in `media_codec.cpp`), as Android's few
+  output buffers make it wait: without that, every player that has data (ExoPlayer has up to 50 seconds) got all of it decoded, 3 MB a picture. This touches **every app that plays video**. Check: `video_images` (`VideoImages.java`).
+- **51677517847** (683596c5) failed the app patterns gate on both servers, which beta 16's gate 51684879107 would do as well:
+  1. `ndk_fences`: after a success of our own, an error of ANGLE's was told as none (`set_error` in `app_gl.cpp`). Corrected.
+  2. A group on the network: the check was wrong (Android's `new InetSocketAddress(port)` is `::`, which an IPv4 channel refuses there too), and beside it a real fault: a channel as `DatagramChannel.open()` makes it could not join an
+     IPv4 group. Both corrected.
+  3. Media keys on windows-2022 still do not reach the app. The check now tries the same command by other ways and prints `KEY_WAYS`: read that before changing anything.
+- `SPEED` came: an app downloads as fast as Windows' own curl, near and far (20 MB from Japan 5.7 s and 5.7 s, from Australia 2.5 s and 2.3 s, windows-2025). So AntennaPod's pictures are not held up by the network's speed in AndroDos.
+
+## 25 December 2026, night: an app that ended without a word (24 December, 23:30 UTC)
 
 - **Found through the ads gate's failure on windows-2022 (51669065921):** the app ended with 3 and wrote nothing, at the moment four secure connections began together. `CRYPTO_MUTEX_lock_*` of BoringSSL calls `abort()` when the lock
   gives an error, and winpthreads 11.0.1 gives one (EINVAL) to a thread that uses a declared lock (`PTHREAD_RWLOCK_INITIALIZER`) for the first time while another thread makes it (`rwlock_static_init`).
