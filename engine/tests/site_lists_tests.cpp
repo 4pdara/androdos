@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
 // The matcher of blocked sites, on a file made here; and, given the real file, that it is whole and in order.
+#include "../../art/windows/sites/safe_search.hpp"
 #include "../../art/windows/sites/site_lists.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -51,6 +52,10 @@ int main(int argc, char** argv) {
     need(among("a.b.com", "x.org,b.com") && among("b.com", "b.com") && !among("ab.com", "b.com") && !among("b.com", "") && !among("b.com", ",,"), "the user's own lists");
     for (const char* name : {"localhost", "nas", "printer.local", "router.lan", "192.168.1.1", "x.corp"}) need(own_network(name), name);
     for (const char* name : {"example.com", "local.example.com", "1.example.com", "mylocal.net"}) need(!own_network(name), name);
+    for (const char* name : {"google.com", "www.google.com", "www.google.co.il", "www.google.com.br", "www.google.fr"}) need(google_search(name), name);
+    for (const char* name : {"mail.google.com", "accounts.google.com", "google.example.com", "www.google.cloud", "notgoogle.com", "google", "www.google.co.il.evil.com", "google.com.example.org"}) need(!google_search(name), name);
+    need(safe_name("www.bing.com", true, false) && safe_name("duckduckgo.com", true, false) && !safe_name("www.bing.com", false, true) && !safe_name("www.youtube.com", true, false) &&
+         safe_name("m.youtube.com", false, true) && !safe_name("music.youtube.com", true, true) && !safe_name("example.com", true, true), "safe search by name");
     if (argc > 1) {
         std::ifstream in(argv[1], std::ios::binary);
         const std::vector<char> data((std::istreambuf_iterator<char>(in)), {});

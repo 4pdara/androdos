@@ -199,6 +199,7 @@ def main():
                     ('vm/ndk_surface_control.cpp',REPO/'art/windows/java/ndk_surface_control.cpp',native_flags),  # ASurfaceControl, ASurfaceTransaction
                     ('vm/bionic_runtime.cpp',REPO/'art/windows/java/bionic_runtime.cpp',native_flags),  # A4: the original libc's system call layer
                     ('vm/ad_names.cpp',REPO/'art/windows/ads/ad_names.cpp',native_flags),  # ad servers that an app does not find (docs/ADS.md)
+                    ('vm/site_names.cpp',REPO/'art/windows/sites/site_names.cpp',native_flags),  # sites of the kinds that the user has blocked (docs/SITES.md)
                     ('vm/guest_proc.cpp',REPO/'art/windows/java/guest_proc.cpp',native_flags),  # /proc/self/maps, status, cpuinfo...
                     ('vm/device_time_zone.cpp',REPO/'art/windows/java/device_time_zone.cpp',native_flags),  # persist.sys.timezone
                     ('vm/guest_arm64.cpp',REPO/'art/windows/java/guest_arm64.cpp',native_flags),  # arm64-v8a apps: calls to and from translated code

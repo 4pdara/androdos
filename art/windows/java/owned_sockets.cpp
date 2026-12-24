@@ -65,14 +65,23 @@ const AdrUnixSockets* unix_sockets() {
     }();
     return table;
 }
-// Ads are blocked and this is an ad server's name (ad_names.cpp, in the VM's module).
-bool ad_name(const std::wstring& name) {
+// An ad server's name while ads are blocked, or a blocked site's (site_names.hpp, in the VM's module).
+bool refused_name(const std::wstring& name) {
     using Ask=int (*)(const wchar_t*,size_t) noexcept;
     static const Ask ask=[]()->Ask {
         HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
-        return vm?reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmAdName"))):nullptr;
+        return vm?reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmRefusedName"))):nullptr;
     }();
     return ask && ask(name.c_str(),name.size())!=0;
+}
+// The name to look up for `name`: with safe search, a search engine's servers for it (site_names.hpp).
+const wchar_t* looked_up(const std::wstring& name) {
+    using Ask=const wchar_t* (*)(const wchar_t*,size_t) noexcept;
+    static const Ask ask=[]()->Ask {
+        HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+        return vm?reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmSafeName"))):nullptr;
+    }();
+    const wchar_t* other=ask?ask(name.c_str(),name.size()):nullptr;return other?other:name.c_str();
 }
 struct Socket {
     std::atomic<SOCKET> handle{INVALID_SOCKET};
@@ -767,9 +776,9 @@ jobjectArray Linux_android_getaddrinfo(JNIEnv* env,jobject,jstring node,jobject 
     wanted.ai_protocol=env->GetIntField(hints,protocol_field);
     const jchar* chars=env->GetStringChars(node,nullptr);if(!chars)return nullptr;
     std::wstring name(reinterpret_cast<const wchar_t*>(chars),env->GetStringLength(node));env->ReleaseStringChars(node,chars);
-    if(ad_name(name)){gai_exception(env,"android_getaddrinfo",WSANO_DATA);return nullptr;}  // "No address associated with hostname", as a phone says
+    if(refused_name(name)){gai_exception(env,"android_getaddrinfo",WSANO_DATA);return nullptr;}  // "No address associated with hostname", as a phone says
     ADDRINFOW* list=nullptr;
-    const int rc=GetAddrInfoW(name.c_str(),nullptr,&wanted,&list);
+    const int rc=GetAddrInfoW(looked_up(name),nullptr,&wanted,&list);
     if(rc!=0){gai_exception(env,"android_getaddrinfo",rc);return nullptr;}
     std::vector<const sockaddr*> addresses;
     for(auto* ai=list;ai;ai=ai->ai_next)if(ai->ai_family==AF_INET || ai->ai_family==AF_INET6) {
