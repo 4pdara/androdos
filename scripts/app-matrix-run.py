@@ -269,7 +269,7 @@ def run_app(app, args, ctx, out):
                                    **classifier.classify({'infrastructure': str(error)}, '', app.get('abis', []))}
         return row
     spec = {'id': app['id'], 'file': app['file'], 'urls': [], 'bytes': apk.stat().st_size, 'sha256': sha(apk), 'version_code': app['version_code'],
-            'runs': [{'scenario': SMOKE + app.get('steps', []), 'settle_seconds': app.get('settle_seconds', 180), 'composed': app.get('composed', False)}], 'required': False, 'native_expect': [], 'expect_files': {}}
+            'runs': [{'scenario': SMOKE + app.get('steps', []), 'settle_seconds': app.get('settle_seconds', 180), 'composed': app.get('composed', False), 'internet': app.get('internet', False)}], 'required': False, 'native_expect': [], 'expect_files': {}}
     try:
         for mode in ctx['modes']:
             started = time.time()

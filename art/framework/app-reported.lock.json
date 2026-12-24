@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "purpose": "Apps of F-Droid the owner reported as failing in beta 5 (docs/APP-COMPATIBILITY.md, \"Reported apps\"), smoke-tested on request by the matrix's scripts (art-dex-windows app_reported): a report, not a gate. Fetched in CI only, verified with apksigner, never committed or shipped.",
+  "purpose": "Apps of F-Droid and IzzyOnDroid the owner reported as failing (docs/APP-COMPATIBILITY.md, \"Reported apps\"), smoke-tested on request by the matrix's scripts (art-dex-windows app_reported): a report, not a gate. Fetched in CI only, verified with apksigner, never committed or shipped.",
   "provenance": {
     "index": "https://f-droid.org/repo/index-v2.json",
     "index_sha256": "2e29fa42ff2289f5c637581b6f7e1a86e9a1d31ce226375088c706b12184a4e6",
@@ -93,7 +93,24 @@
         "dda210d3e58b8940556dd9bae763f5c2b167d543443a8e128fd68f5c60cc4aea"
       ],
       "settle_seconds": 30,
-      "steps": [{"name": "play", "click": [640, 461], "wait": 8}, {"name": "tile", "click": [640, 400], "wait": 4}],
+      "steps": [
+        {
+          "name": "play",
+          "click": [
+            640,
+            461
+          ],
+          "wait": 8
+        },
+        {
+          "name": "tile",
+          "click": [
+            640,
+            400
+          ],
+          "wait": 4
+        }
+      ],
       "min_sdk": 24,
       "target_sdk": 36,
       "abis": [
@@ -220,6 +237,50 @@
       "abi_class": "x86_64",
       "anti_features": [],
       "fdroid_page": "https://f-droid.org/packages/io.anuke.mindustry/"
+    },
+    {
+      "id": "com.metrolist.music",
+      "name": "Metrolist",
+      "area": "pictures from the web (Coil 3 over OkHttp, HARDWARE bitmaps) in Compose",
+      "version_name": "14.1.0",
+      "version_code": 156,
+      "file": "com.metrolist.music_156.apk",
+      "urls": [
+        "https://apt.izzysoft.de/fdroid/repo/com.metrolist.music_156.apk"
+      ],
+      "bytes": 14013471,
+      "sha256": "9887e8ec4f02d26ed65a4ee72ce205bb3558862d657f49152e44140b9704e7b3",
+      "signer_sha256": [
+        "e32c4f2efd7ee9548faee22e45a60425f7728a55a610fd5e8ab9364f74b7bcc9"
+      ],
+      "composed": true,
+      "internet": true,
+      "steps": [
+        {
+          "name": "home",
+          "key": 40,
+          "wait": 30
+        },
+        {
+          "name": "later",
+          "key": 40,
+          "wait": 20
+        }
+      ],
+      "settle_seconds": 60,
+      "min_sdk": 26,
+      "target_sdk": 37,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "anti_features": [
+        "NonFreeNet"
+      ],
+      "fdroid_page": "https://apt.izzysoft.de/fdroid/index/apk/com.metrolist.music"
     }
   ]
 }

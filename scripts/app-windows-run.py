@@ -105,7 +105,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     if spec.get('abi'):env['ANDRODOS_APP_ABI']=spec['abi']
     if mode=='subset-libc':env['ANDRODOS_BIONIC_LIBC']='subset'
     composed=mode=='gpu' or bool(spec.get('composed'))  # GPU windows, and web pages (WebView2's own windows), are read as the desktop composed them
-    proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']],
+    proc=subprocess.Popen([str(engine),'run-app',str(runtime),str(apk),str(framework),sha(framework),str(root),app['id']]+(['--internet'] if spec.get('internet') else []),
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,encoding='utf-8',errors='replace',env=env)
     output={}
     readers=[threading.Thread(target=lambda key,stream:output.__setitem__(key,stream.read()),args=(key,stream),daemon=True) for key,stream in [('stdout',proc.stdout),('stderr',proc.stderr)]]
