@@ -1416,10 +1416,16 @@ and DatagramDispatcher over the owned socket table (owned_sockets.cpp).
 Results are the original's IOStatus values and exceptions (IOUtil.c's
 convertReturnVal, Net.c's handleSocketError). A pipe is an in-process stream
 pair of the socket table, read at one end and written at the other. Not
-given: multicast membership and interfaces (as a kernel without multicast
-routing), sendfile (transferTo0 answers IOS_UNSUPPORTED, FileChannel copies
-through buffers), SO_REUSEADDR (Winsock's would let another socket take a
-bound port; Winsock already binds as Linux does with it).
+given: single sources in multicast groups, sendfile (transferTo0 answers
+IOS_UNSUPPORTED, FileChannel copies through buffers), SO_REUSEADDR of streams
+(Winsock's would let another socket take a bound port; Winsock already binds as
+Linux does with it; datagram sockets get it).
+
+Multicast (24 December 2026): groups are joined and left on the interface an app
+names (`wlan0` is the PC's network, `AndroDosWindowsInterface`), and
+IP_MULTICAST_ALL takes 0 only, which is how Windows always works. IP_MULTICAST_LOOP
+counts at the sender on Linux and at the receiver on Windows; an app that sets
+it on both sees no difference.
 
 ### FIFOs (Element)
 

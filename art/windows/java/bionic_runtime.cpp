@@ -1958,7 +1958,9 @@ int64_t set_option(File& f,int64_t level,int64_t name,const void* value,uint64_t
     int v=0;if(length>=4)std::memcpy(&v,value,4);
     if(level==kSOL_SOCKET) {
         switch(name) {
-        case 2:if(length<4)return -kEINVAL;f.reuseaddr=v!=0;return 0;   // SO_REUSEADDR: Winsock binds as Linux with it by default; recorded
+        case 2:if(length<4)return -kEINVAL;f.reuseaddr=v!=0;  // SO_REUSEADDR: Winsock binds streams as Linux with it by default; datagram sockets share a port with it on both
+            if(f.kind==Kind::socket && f.type==kSOCK_DGRAM){const BOOL on=v!=0;setsockopt(f.sock,SOL_SOCKET,SO_REUSEADDR,reinterpret_cast<const char*>(&on),sizeof on);}
+            return 0;
         case 15:if(length<4)return -kEINVAL;f.reuseport=v!=0;return 0;  // SO_REUSEPORT: recorded
         case 20:case 21: {  // SO_RCVTIMEO, SO_SNDTIMEO: a struct timeval
             if(length<16)return -kEINVAL;
@@ -1979,10 +1981,14 @@ int64_t set_option(File& f,int64_t level,int64_t name,const void* value,uint64_t
         if(level==kSOL_SOCKET && name==16){if(length<4)return -kEINVAL;f.passcred=v!=0;return 0;}  // SO_PASSCRED
         return unsupported_option(54,"AF_UNIX option",level*1000+name,level==kSOL_SOCKET?-kENOPROTOOPT:-kEOPNOTSUPP);
     }
+    // IP_MULTICAST_ALL, IPV6_MULTICAST_ALL: a socket hears only the groups it joined, which is what 0 asks for; Windows has no other way.
+    if((level==kIPPROTO_IP && name==49) || (level==kIPPROTO_IPV6 && name==29))return length<4?-kEINVAL:v?-kENOPROTOOPT:0;
     const OptionMap* o=option_of(level,name);
     if(!o)return unsupported_option(54,"option (level*1000+name)",level*1000+name,-kENOPROTOOPT);
-    if(length<4)return -kEINVAL;
     const char* data=static_cast<const char*>(value);int win_length=static_cast<int>(length);
+    if(level==kIPPROTO_IP && (name==33 || name==34) && length>=1 && length<4) {  // IP_MULTICAST_TTL and IP_MULTICAST_LOOP: Linux takes one byte too
+        v=*static_cast<const unsigned char*>(value);data=reinterpret_cast<const char*>(&v);win_length=4;
+    } else if(length<4)return -kEINVAL;
     if(level==kSOL_SOCKET && (name==7 || name==8)){v=std::max(v,0);data=reinterpret_cast<const char*>(&v);win_length=4;}
     return setsockopt(f.sock,o->win_level,o->win_name,data,win_length)==0?0:-wsa_errno(WSAGetLastError());
 }
@@ -2031,6 +2037,7 @@ int64_t get_option(File& f,int64_t level,int64_t name,void* value,uint32_t* leng
         if(level==kSOL_SOCKET && name==16)return put_int(value,length,f.passcred?1:0);
         return unsupported_option(55,"AF_UNIX option",level*1000+name,level==kSOL_SOCKET?-kENOPROTOOPT:-kEOPNOTSUPP);
     }
+    if((level==kIPPROTO_IP && name==49) || (level==kIPPROTO_IPV6 && name==29))return put_int(value,length,0);
     const OptionMap* o=option_of(level,name);
     if(!o)return unsupported_option(55,"option (level*1000+name)",level*1000+name,-kENOPROTOOPT);
     int v=0;int n=sizeof v;
