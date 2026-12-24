@@ -17,7 +17,8 @@
   - **Metrolist** (report #24, beta 11): first `StackOverflowError: stack size 984KB`, which beta 13's main stack should answer as for Waze; then
     `TileService.requestListeningState` met no `statusbar` service. The host now has `statusbar` (no system UI is connected: a tile never listens, adding
     one answers NO_STATUS_BAR_SERVICE), `consumer_ir` (no emitter) and `slice` (`HostSmallServices`; fixture check `services`). Metrolist itself was not run.
-  Nothing else failed in the apps gate on either host. **Next:** a new full gate at the head (its number is in the list of runs below or in Actions). The program: 51464111144, green on both hosts.
+  Nothing else failed in the apps gate on either host. **Running since 24 December 00:30 UTC:** full gate **51470344631** at e42ddcb. Beta 12: engine Setup 51460534238 green
+  with 40 minutes on both hosts, pinned on main (5c7de2e), the complete Setup is run 51470478361 on main; then identity, release pins, publishing. The program: 51464111144, green on both hosts.
 - **Beta 13's sites in the store:** `windows.yml` 51461659255 and 51463004476 failed in the new check: a second download was
   denied without a word (fixed, 8b85401), then the check itself did not wait for the browser to forget its last click (6bed099).
   Both hosts passed the check in 51464111144 (against two small servers, not the real sites); its Setup jobs are still running.
