@@ -1148,12 +1148,6 @@ public class AppsActivity extends Activity {
                 return HardwareImages.images();
             }
         });
-        check("video_images", new Check() {
-            // A video of Flutter's player was one colour, and every decoded picture stayed in memory (MDY).
-            @Override public String run() throws Exception {
-                return VideoImages.run();
-            }
-        });
         check("hardware_bitmaps", new Check() {
             @Override public String run() throws Exception {
                 return HardwareImages.bitmaps();

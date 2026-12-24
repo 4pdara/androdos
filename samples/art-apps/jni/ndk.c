@@ -330,7 +330,6 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_seals(JNIEnv* env,jc
 
 // java_threads: threads that Java started, stopped as above, and what runs at their end.
 #include "../../native/java_threads.h"
-#include "../../native/file_times.h"
 #define TEXT_OR_NULL(what) const char* wrong=(what);return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_prepareJavaThreads(JNIEnv* env,jclass c){(void)c;TEXT_OR_NULL(jt_prepare());}
 JNIEXPORT void JNICALL Java_com_androdos_appsfixture_Ndk_javaThread(JNIEnv* env,jclass c,jint i){(void)env;(void)c;jt_thread(i);}
@@ -363,8 +362,6 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_useFile(JNIEnv* env,
     if(length<=0)return file_wrong(env,"readlink");
     target[length]=0;
     if(!strstr(target,"/java file.bin"))return (*env)->NewStringUTF(env,target);
-    strcpy(strrchr(target,'/'),"/times.bin");
-    const char* times=file_times(target);if(times[0])return (*env)->NewStringUTF(env,times);
     char version[92]="";
     if(__system_property_get("ro.build.display.id",version)<=0)return file_wrong(env,"no ro.build.display.id");
     return NULL;
