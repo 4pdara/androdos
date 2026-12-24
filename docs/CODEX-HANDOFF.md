@@ -1,5 +1,13 @@
 # AndroDos — handoff to Codex
 
+## 24 December 2026: beta 15 as it ships
+
+Published by 51653929549, tag at 769da0e; the update is offered to the managers. Full gate 51625691797 (5292d8c) green on both hosts; engine Setup 0.2.0.14 with 40 minutes 51643540339 (docs/STABILITY.md);
+manager, single Setup, update, store and the accessibility audit (49 screens in each of three languages) 51651012239 at 85deea5. Identity in the files and in pictures of
+both hosts: the icon of the Setup and of AndroDos.exe, 0.2.0-beta.15 / 0.2.0.15, publisher AndroDos, (c) line, removal entries.
+Not checked: a real Google account, a real push from Google, Windows' own Hello box, joining a real Wi-Fi network, and the reported apps themselves
+except Metrolist's pictures; the owner tries them on their PC. Browsers made from Chromium do not work in it (the branch has their corrections, for beta 16).
+
 ## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
 - **Blocking: approved by the owner on 24 December** (tasks 15, 19): the plan's five recommendations; kinds adults, gambling, dating, violence, drugs, fraud and malware,
