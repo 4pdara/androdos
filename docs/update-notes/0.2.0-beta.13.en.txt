@@ -5,7 +5,7 @@
 • The store also has the apps of IzzyOnDroid, and each app appears once
 • In the store you can open APKPure’s site inside the program. A file downloaded there is checked and goes to the installation page
 • You can clear an app’s cache or data, in the app’s details or by right-clicking its icon
-• Faults reported in Waze, Wikipedia, YouTube, AntennaPod, WhatsApp and Anker soundcore, and in games that closed at once, were dealt with. If something still does not work, send us a report
+• Faults reported in Waze, Metrolist, Wikipedia, YouTube, AntennaPod, WhatsApp and Anker soundcore, and in games that closed at once, were dealt with. If something still does not work, send us a report
 • An app that opens appears in front of the AndroDos window, and closes faster. “Running now” goes away with the window
 • An app that is already installed is not installed again, and a click on the name in the app’s details copies it
 • Problem logs are kept without personal details, and deleted after 14 days

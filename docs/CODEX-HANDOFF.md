@@ -14,6 +14,9 @@
   - Added: file names with `* ? " < > |` or a dot or space at the end (NDK-HOST.md, `file_names` in the apps fixture). Probably
     what YouTube needs (it names a database `<account>||.entitystore`); YouTube itself was not tried.
   - Apps gate, `package_lists`: the alias added in 6f85328 is the sixth activity; the fixture still expected five.
+  - **Metrolist** (report #24, beta 11): first `StackOverflowError: stack size 984KB`, which beta 13's main stack should answer as for Waze; then
+    `TileService.requestListeningState` met no `statusbar` service. The host now has `statusbar` (no system UI is connected: a tile never listens, adding
+    one answers NO_STATUS_BAR_SERVICE), `consumer_ir` (no emitter) and `slice` (`HostSmallServices`; fixture check `services`). Metrolist itself was not run.
   Nothing else failed in the apps gate on either host. **Next:** a new full gate at the head (its number is in the list of runs below or in Actions). The program: 51464111144, green on both hosts.
 - **Beta 13's sites in the store:** `windows.yml` 51461659255 and 51463004476 failed in the new check: a second download was
   denied without a word (fixed, 8b85401), then the check itself did not wait for the browser to forget its last click (6bed099).

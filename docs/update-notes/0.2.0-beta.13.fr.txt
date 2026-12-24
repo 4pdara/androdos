@@ -5,7 +5,7 @@
 • La boutique contient aussi les applications d’IzzyOnDroid, et chaque application apparaît une seule fois
 • Dans la boutique, vous pouvez ouvrir le site d’APKPure dans le programme. Un fichier téléchargé y est vérifié, puis passe à la page d’installation
 • Vous pouvez vider le cache ou effacer les données d’une application, dans ses détails ou par un clic droit sur son icône
-• Les erreurs signalées dans Waze, Wikipédia, YouTube, AntennaPod, WhatsApp et Anker soundcore, et dans des jeux qui se fermaient aussitôt, ont été traitées. Si quelque chose ne fonctionne toujours pas, envoyez-nous un rapport
+• Les erreurs signalées dans Waze, Metrolist, Wikipédia, YouTube, AntennaPod, WhatsApp et Anker soundcore, et dans des jeux qui se fermaient aussitôt, ont été traitées. Si quelque chose ne fonctionne toujours pas, envoyez-nous un rapport
 • Une application qui s’ouvre apparaît devant la fenêtre d’AndroDos et se ferme plus vite. « En cours » disparaît avec la fenêtre
 • Une application déjà installée n’est pas installée de nouveau, et un clic sur le nom dans ses détails le copie
 • Les journaux d’erreurs sont conservés sans données personnelles et supprimés après 14 jours
