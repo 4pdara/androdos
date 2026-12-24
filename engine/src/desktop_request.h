@@ -9,6 +9,7 @@
 #include "clipboard.h"
 #include "hello.h"
 #include "install.h"
+#include "media_controls.h"
 #include "notifications.h"
 #include "proxy.h"
 #include "speech.h"
@@ -65,6 +66,7 @@ private:
     std::string device(const std::string& arguments);
     std::string notifications(const std::string& arguments);
     std::string clipboard(const std::string& arguments);
+    std::string media(const std::string& arguments);
     std::string speech(const std::string& arguments);
     std::string wifi(const std::string& arguments);
     std::string proxy(const std::string& arguments);
@@ -93,6 +95,7 @@ private:
     unsigned kept_files_ = 0;
     std::unique_ptr<NotificationBroker> notifications_;
     std::unique_ptr<ClipboardBroker> clipboard_;
+    std::unique_ptr<MediaBroker> media_;
     std::unique_ptr<SpeechBroker> speech_;
     std::unique_ptr<BackgroundBroker> background_;
     std::unique_ptr<WifiBroker> wifi_;

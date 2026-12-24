@@ -15,6 +15,7 @@
 //   notifications open <target SDK> -> handles <requests> <answers> <events> | failed
 //   notifications ask   -> allowed | denied | unasked  (notifications.cpp)
 //   clipboard open      -> handles <requests> <answers> | failed  (clipboard.cpp)
+//   media open          -> handles <requests> <answers> <events> | failed  (media_controls.cpp)
 //   speech open         -> handles <requests> <answers> | failed  (speech.cpp)
 //   background open     -> handles <requests> <answers> <events> | failed  (background.cpp)
 //   wifi open           -> handles <requests> <answers> | failed  (wifi.cpp)
@@ -131,6 +132,7 @@ DesktopRequests::~DesktopRequests() {
     // One that did not stop goes on with what it uses until this process ends.
     if (notifications_ && !notifications_->finish()) static_cast<void>(notifications_.release());
     if (clipboard_ && !clipboard_->finish()) static_cast<void>(clipboard_.release());
+    if (media_ && !media_->finish()) static_cast<void>(media_.release());
     if (speech_ && !speech_->finish()) static_cast<void>(speech_.release());
     if (background_ && !background_->finish()) static_cast<void>(background_.release());
     if (wifi_ && !wifi_->finish()) static_cast<void>(wifi_.release());
@@ -209,6 +211,7 @@ std::string DesktopRequests::answer(const std::string& line) {
     const std::string verb = line.substr(0, space), rest = space == std::string::npos ? std::string() : line.substr(space + 1);
     if (verb == "notifications") return notifications(rest);
     if (verb == "clipboard") return clipboard(rest);
+    if (verb == "media") return media(rest);
     if (verb == "speech") return speech(rest);
     if (verb == "wifi") return wifi(rest);
     if (verb == "proxy") return proxy(rest);
@@ -246,6 +249,12 @@ std::string DesktopRequests::clipboard(const std::string& arguments) {
     if (arguments != "open") return "failed";
     if (!clipboard_) clipboard_ = std::make_unique<ClipboardBroker>(app_process_);
     return clipboard_->open(app_);
+}
+
+std::string DesktopRequests::media(const std::string& arguments) {
+    if (arguments != "open" || media_) return "failed";
+    media_ = std::make_unique<MediaBroker>(home_);
+    return media_->open(app_);
 }
 
 std::string DesktopRequests::speech(const std::string& arguments) {

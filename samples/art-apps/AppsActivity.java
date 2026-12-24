@@ -142,6 +142,10 @@ public class AppsActivity extends Activity {
             Pad.start(this);
             return;
         }
+        if (new File(getFilesDir(), "media").exists()) {  // the run of a player
+            MediaKeys.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "away").exists()) {  // the runs that minimise it
             Away.start(this);
             return;
