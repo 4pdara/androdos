@@ -50,10 +50,11 @@ public sealed class MicroG(AppPaths paths)
     public static string SettingsFile(bool account) => SettingsText.ReplaceLineEndings("\n").Replace("ACCOUNT", account ? "true" : "false") + "\n";
 
     /// <summary>The engine's manifest, version 2: each package is an Android user of its own.</summary>
-    public static string Manifest(bool account)
+    /// <param name="stays">Google's services go on without an app, and wake the one a message is for (<see cref="PushBackground"/>).</param>
+    public static string Manifest(bool account, bool stays = false)
     {
         var settings = Encoding.ASCII.GetBytes(SettingsFile(account));
-        return "androdos-system-apps 2\n" + string.Concat(Packages.Select(x => $"package {x.Name} priv-app/{x.Directory} {x.Name}\n")) +
+        return "androdos-system-apps 2\n" + string.Concat(Packages.Select(x => $"package {x.Name} priv-app/{x.Directory} {x.Name}{(stays && x.Directory == "GmsCore" ? " stays" : "")}\n")) +
             $"file {Convert.ToHexStringLower(SHA256.HashData(settings))} {settings.Length} {SettingsPath}\n" +
             string.Concat(Packages.OrderBy(x => x.SystemPath, StringComparer.Ordinal).Select(x => $"file {x.Sha256} {x.Bytes} {x.SystemPath}\n"));
     }
@@ -66,9 +67,9 @@ public sealed class MicroG(AppPaths paths)
 
     /// <summary>The folder for the engine, with the user's choice written in it. An installation of an earlier version, whose
     /// files are the same, becomes this one here. The choice changes only while no app runs.</summary>
-    public SystemAppsFolder SystemApps(bool account)
+    public SystemAppsFolder SystemApps(bool account, bool stays = false)
     {
-        var manifest = Manifest(account);
+        var manifest = Manifest(account, stays);
         var file = Path.Combine(Folder, "system-apps.sha256");
         var settings = Path.Combine(Folder, SettingsPath);
         if (!File.Exists(settings) || File.ReadAllText(settings) != SettingsFile(account)) Write(settings, SettingsFile(account));

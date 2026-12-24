@@ -157,6 +157,9 @@ public static class EngineCapabilities
     /// <summary>The engine can keep an app running after its window closed: art/framework/BACKGROUND-HOST.md.</summary>
     public static bool BackgroundApps(EngineBundle bundle) => Has(bundle, "\"background_apps\":true");
 
+    /// <summary>The engine can start a closed app for a message, and keep the system apps that get it: SYSTEM-APPS.md.</summary>
+    public static bool WakesApps(EngineBundle bundle) => Has(bundle, "\"wakes_apps\":true");
+
     private static bool Has(EngineBundle bundle, string fact)
     {
         string key;
@@ -219,10 +222,11 @@ public static class EngineCommands
     /// the set as PackageManager does (art/framework/SPLIT-APK.md).
     /// </summary>
     /// <param name="systemApps">microG's folder or that of Google's packages; one at most.</param>
+    /// <param name="hidden">It starts behind its icon in the notification area, for a message (<see cref="PushBackground"/>).</param>
     /// <param name="windowModes">The engine takes <c>--window</c> (<see cref="EngineCapabilities.WindowModes"/>); an
     /// engine from before window modes is run without it and opens the regular window.</param>
     public static CommandSpec App(Settings settings, ManagedApp app, string apk, string dataRoot, IReadOnlyList<string>? splits = null,
-        bool windowModes = true, SystemAppsFolder? systemApps = null)
+        bool windowModes = true, SystemAppsFolder? systemApps = null, bool hidden = false)
     {
         var bundle = EnsureConfigured(settings, app.Engine);
         // The engine accepts [A-Za-z0-9._], at most 50 characters; the catalog ID is a 32-digit GUID.
@@ -234,6 +238,11 @@ public static class EngineCommands
         if (splits is { Count: > AppBundles.MaxChosen - 1 }) throw new InvalidDataException("Too many split APKs.");
         foreach (var split in splits ?? []) { arguments.Add("--split"); arguments.Add(Path.GetFullPath(split)); }
         if (systemApps is not null) arguments.AddRange(["--system-apps", systemApps.Folder, systemApps.ManifestSha256]);
+        if (hidden) arguments.Add("--start-hidden");
         return new(bundle.Engine, arguments.ToArray(), bundle.Root);
     }
+
+    /// <summary>The system apps by themselves (<see cref="PushBackground"/>); ends when they are up, or already were.</summary>
+    public static CommandSpec SystemStart(EngineBundle bundle, string dataRoot, SystemAppsFolder systemApps) => new(bundle.Engine,
+        ["system-start", bundle.Runtime, bundle.Framework, bundle.FrameworkSha256, Path.GetFullPath(dataRoot), systemApps.Folder, systemApps.ManifestSha256], bundle.Root);
 }

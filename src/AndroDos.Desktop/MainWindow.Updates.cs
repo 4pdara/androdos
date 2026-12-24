@@ -108,7 +108,7 @@ public partial class MainWindow
     private async Task InstallUpdateAsync(bool confirmed = false)
     {
         if (updateBusy || updateOffer is not { } offer) return;
-        if (!await CloseAppsForUpdateAsync()) return;
+        if (!await CloseAppsForUpdateAsync()) { _ = KeepSystemAsync(); return; }
         if (confirmed)
         {
             ShowSettingsPage();
@@ -116,7 +116,7 @@ public partial class MainWindow
         }
         else if (!AppMessageDialog.Confirm(this, Strings.UpdateTo(Product.Display(offer.Version)),
                 Strings.UpdateConfirmText(Services.FormatHelper.FormatBytes(offer.Bytes)),
-                Strings.DownloadAndUpdate, Strings.NotNow)) return;
+                Strings.DownloadAndUpdate, Strings.NotNow)) { _ = KeepSystemAsync(); return; }
         updateBusy = true;
         try
         {
@@ -146,6 +146,7 @@ public partial class MainWindow
             }, e.Message);
         }
         finally { updateBusy = false; }
+        _ = KeepSystemAsync();  // the update was not installed
     }
 
     // Also apps that an earlier manager window started: their engine's files would be in use.

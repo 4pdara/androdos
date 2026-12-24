@@ -129,6 +129,30 @@ begin
     Exec(ExpandConstant('{app}\AndroDos.exe'), '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
+// microG that runs without an app, for notifications of closed apps (AndroDos.Core PushBackground): what Windows starts it
+// with is there only while the user wants that. Its files must be free before they are changed or removed; AndroDos starts
+// it again when it opens, or Windows at the next sign-in.
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+procedure EndBackground;
+var
+  Command: String;
+  ResultCode: Integer;
+begin
+  if not RegQueryStringValue(HKCU, RunKey, 'AndroDos', Command) or not FileExists(ExpandConstant('{app}\AndroDos.exe')) then Exit;
+  Delete(Command, 1, Pos('" ', Command) + 1);  // the program; what stays is its data folder and --background
+  StringChangeEx(Command, '--background', '--end-background', True);
+  if Exec(ExpandConstant('{app}\AndroDos.exe'), Command, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('Background ended: ' + IntToStr(ResultCode));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  EndBackground;
+  Result := '';
+end;
+
 // The words for the file menus: the language the user chose in AndroDos (its settings file, also of an older version,
 // which has "he"), else the language of Setup.
 function InAndroDosLanguage(Name: String): String;
@@ -165,6 +189,8 @@ var
   I: Integer;
 begin
   if CurUninstallStep <> usUninstall then Exit;
+  EndBackground;
+  RegDeleteValue(HKCU, RunKey, 'AndroDos');
   Kinds := ['.apk', '.apks', '.apkm', '.xapk'];
   for I := 0 to GetArrayLength(Kinds) - 1 do
     if RegQueryStringValue(HKCU, 'Software\Classes\' + Kinds[I], '', Kind) and (Kind = 'AndroDos.App') then

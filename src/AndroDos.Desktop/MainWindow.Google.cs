@@ -19,7 +19,7 @@ public partial class MainWindow
         {
             if (!enabled)
             {
-                if (AppsAreRunning())
+                if (await AppsUseTheSystemAsync())
                 {
                     AppMessageDialog.ShowInfo(this, Strings.GoogleCloseFirst, Strings.GoogleInUse);
                     return;

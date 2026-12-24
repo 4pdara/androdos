@@ -35,12 +35,7 @@ public partial class MainWindow : Window
         var paths = new AppPaths(root);
         library = new LibraryService(paths)
         {
-            DrawsWithCpu = app => GetAppGraphicsOverride(app.Id) switch
-            {
-                AppGraphicsOverride.SoftwareCpu => true,
-                AppGraphicsOverride.GpuAuto => false,
-                _ => prefs?.Graphics == GraphicsPreference.SoftwareCpu
-            },
+            DrawsWithCpu = app => prefs?.DrawsWithCpu(app) == true,
             InterfaceLanguage = () => prefs?.ChosenLanguage
         };
         // The engine installer's program folder is found without asking (docs/INSTALLER.md);
@@ -105,6 +100,7 @@ public partial class MainWindow : Window
             // After the window is on the screen: the dialog is centred on it.
             Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await FinishRemovalsAsync();
+            Loaded += async (_, _) => await KeepSystemAsync();
             SendMarksSoon(TimeSpan.FromSeconds(20));
             Loaded += async (_, _) => await NameAppsAsync();
             Loaded += async (_, _) => { await TakeLastUseFromLogsAsync(); await Task.Run(() => LogPrivacy.DeleteOld(library.Paths, DateTimeOffset.UtcNow)); };
@@ -215,6 +211,7 @@ public partial class MainWindow : Window
         SettingsPage.AutoUpdatesChanged += OnAutoUpdatesChanged;
         SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
         SettingsPage.MicroGAccountChanged += async enabled => await SetMicroGAccountAsync(enabled);
+        SettingsPage.MicroGPushChanged += async enabled => await SetMicroGPushAsync(enabled);
         SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
         SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;

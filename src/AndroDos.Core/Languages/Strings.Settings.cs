@@ -145,6 +145,16 @@ public static partial class Strings
         "On. You add the account inside the app, when it asks for one.",
         "Actif. Le compte s’ajoute dans l’application, quand elle en demande un.");
     public static string MicroGAccountOff => T("כבוי. המחשב לא נרשם אצל Google.", "Off. This computer is not registered with Google.", "Désactivé. Cet ordinateur n’est pas enregistré auprès de Google.");
+    public static string MicroGPushTitle => T("התראות גם כשהאפליקציות סגורות", "Notifications of closed apps too", "Notifications des applications fermées aussi");
+    public static string MicroGPushText => T(
+        "כשזה כבוי, התראות מגיעות רק לאפליקציות פתוחות או כאלה שממשיכות לפעול ברקע.",
+        "When this is off, notifications come only to apps that are open or that keep running in the background.",
+        "Si c’est désactivé, seules les applications ouvertes ou qui continuent en arrière-plan reçoivent des notifications.");
+    public static string MicroGPushOn => T(
+        "פעיל. microG פועל ברקע ומתחיל יחד עם Windows.",
+        "On. microG runs in the background and starts with Windows.",
+        "Actif. microG fonctionne en arrière-plan et démarre avec Windows.");
+    public static string MicroGPushOff => T("כבוי. microG פועל רק יחד עם אפליקציות.", "Off. microG runs only together with apps.", "Désactivé. microG ne fonctionne qu’avec des applications.");
     public static string GoogleOriginalTitle => T("שירותי Google המקוריים", "Google’s own services", "Services Google d’origine");
     public static string GoogleOriginalText => T(
         "אם קיבלת את הקבצים של Google, בחר את התיקייה שלהם. AndroDos בודקת שכל קובץ הוא המקורי והחתום, ומפעילה אותם במקום microG.",

@@ -130,7 +130,7 @@ public partial class MainWindow
     /// <summary>True when no app runs. Those that do, with a window or without, are named and closed when the user agrees.</summary>
     private async Task<bool> CloseAppsForUpdateAsync()
     {
-        if (!AppsAreRunning()) return true;
+        if (!await AppsUseTheSystemAsync()) return true;
         LookForBackgroundApps();
         var running = await Task.Run(() => knownApps.Where(x => AppBackground.HasEngine(library.Paths, x)).ToList());
         if (running.Count == 0)
@@ -141,7 +141,8 @@ public partial class MainWindow
         if (!AppMessageDialog.Confirm(this, Strings.UpdateAppsOpen, Strings.UpdateBackgroundText(string.Join("\n", running.Select(x => x.DisplayName))),
                 Strings.CloseThemAndGoOn, Strings.NotNow)) return false;
         await Task.WhenAll(running.Select(EndAsync));
-        // What served them (Google's apps, in engines of their own) ends a moment later.
+        // What served them (Google's apps, in engines of their own) ends a moment later, or stays for messages.
+        await AppsUseTheSystemAsync();
         for (var i = 0; i < 50 && AppsAreRunning(); i++) await Task.Delay(200);
         LookForBackgroundApps();
         if (!AppsAreRunning()) return true;

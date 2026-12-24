@@ -327,10 +327,59 @@ Test("Google packages and microG exclude one another, and go only to an engine t
     Assert(library.SystemApps(new Settings(MicroG: true), engine) == library.MicroG.SystemApps(false));
     Assert(library.SystemApps(new Settings(MicroG: true, MicroGAccount: true), engine) == library.MicroG.SystemApps(true) && library.MicroG.SystemApps(true) != library.MicroG.SystemApps(false));
     Assert(library.SystemApps(new Settings(MicroGAccount: true), engine) is null, "no account without microG");
+    // Notifications of closed apps: only with the account, and only an engine that can.
+    var push = new Settings(MicroG: true, MicroGAccount: true, MicroGPush: true);
+    library.EngineWakesApps = _ => true;
+    Assert(push.WakesApps && !new Settings().MicroGPush && !(push with { MicroGAccount = false }).WakesApps && !(push with { MicroG = false }).WakesApps);
+    Assert(library.SystemApps(push, engine) == library.MicroG.SystemApps(true, stays: true) && library.MicroG.SystemApps(true, stays: true) != library.MicroG.SystemApps(true));
+    Assert(library.SystemApps(push with { MicroGAccount = false }, engine) == library.MicroG.SystemApps(false));
+    Assert(MicroG.Manifest(true, stays: true).Split('\n').Where(x => x.EndsWith(" stays")).SequenceEqual(["package com.google.android.gms priv-app/GmsCore com.google.android.gms stays"]));
+    library.EngineWakesApps = _ => false;
+    Assert(library.SystemApps(push, engine) == library.MicroG.SystemApps(true), "an older engine does not take the word");
     library.EngineSupportsSystemProcesses = _ => false;
     Assert(library.SystemApps(new Settings(Google: true), engine) is null && library.SystemApps(new Settings(MicroG: true, Google: true), engine) is null);
     Directory.CreateDirectory(Path.Combine(google.Data, "com.google.uid.shared", "first"));
     Assert(google.Remove() && !google.Installed && !Directory.Exists(google.Data), "accounts go with the packages");
+});
+Test("notifications of closed apps: what the engine and Windows start, a run without a window, its log is not a use of the app", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "push background"));
+    async Task NotStarted(Func<Task> run)
+    {
+        try { await run(); }
+        catch (IOException) { return; }
+        throw new Exception("Expected an engine that does not start.");
+    }
+    ProcessStartInfo? seen = null;
+    using var library = Library(paths, new FakeVerifier(Facts()), info => { seen = info; return null; });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos, "Chat");
+    Assert(!await library.StartSystemAsync("C:\\x\\AndroDos.exe") && seen is null, "nothing starts by itself unless the user chose it");
+    await NotStarted(() => library.LaunchAsync(app, woken: true));
+    Assert(seen!.ArgumentList[0] == "run-app" && seen.ArgumentList[^1] == "--start-hidden");
+    await NotStarted(() => library.LaunchAsync(app));
+    Assert(!seen.ArgumentList.Contains("--start-hidden"));
+
+    PushBackground.WriteLauncher(paths, "C:\\תוכניות\\AndroDos.exe");
+    var launcher = File.ReadAllText(Path.Combine(paths.DataRoot, ".system", "launcher.txt"));
+    Assert(launcher == $"androdos-launcher 1\nC:\\תוכניות\\AndroDos.exe\n--root\n{paths.Root}\n--wake\n", launcher);
+    Assert(PushBackground.StartCommand("C:\\x\\AndroDos.exe", "C:\\a b") == "\"C:\\x\\AndroDos.exe\" --root \"C:\\a b\" --background");
+    Assert(!PushBackground.IsRunning(paths) && await PushBackground.StopAsync(paths), "nothing to end");
+    if (OperatingSystem.IsWindows())
+    {
+        var close = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(Path.Combine(paths.DataRoot, ".system"), "close"));
+        Assert(PushBackground.IsRunning(paths) && !await PushBackground.StopAsync(paths, TimeSpan.FromMilliseconds(300)) && close.WaitOne(0), "it was asked, and did not end");
+        close.Dispose();
+        Assert(await PushBackground.StopAsync(paths));
+    }
+
+    // Its log is in a problem report, but nobody opened the app.
+    LogPrivacy.DeleteOf(paths, app.Id);
+    File.WriteAllText(Path.Combine(paths.Logs, $"20261224-100000-000-woken-{app.Id}.stderr.txt"), "x");
+    File.WriteAllText(Path.Combine(paths.Logs, $"20261224-090000-000-launch-{app.Id}.stderr.txt"), "x");
+    Assert(ProblemReport.Launches(paths, app).Select(x => (x.Name[20..25], x.StartedUtc.Hour)).SequenceEqual([("woken", 10), ("launc", 9)]));
+    Assert(AppUse.FromLogs(paths)[app.Id].Hour == 9);
+    LogPrivacy.DeleteOf(paths, app.Id);
+    Assert(!Directory.EnumerateFiles(paths.Logs, "*" + app.Id + "*").Any(), "the logs of an app that was removed");
 });
 Test("the list of changes has this version and is shown once after an update", () =>
 {

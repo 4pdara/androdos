@@ -21,10 +21,10 @@ public partial class MainWindow
         {
             if (!enabled)
             {
-                if (MicroGInUse()) return;
+                if (await MicroGInUseAsync()) return;
                 if (library.MicroG.HasData && !AppMessageDialog.ConfirmDestructive(this, Strings.MicroGTurnOffTitle,
                         Strings.MicroGTurnOffText, Strings.GoogleTurnOff)) return;
-                library.SaveSettings(library.Settings with { MicroG = false, MicroGAccount = false });
+                library.SaveSettings(library.Settings with { MicroG = false, MicroGAccount = false, MicroGPush = false });
                 StatusText.Text = await Task.Run(library.MicroG.Remove) ? Strings.MicroGOffDone : Strings.MicroGOffPartly;
                 return;
             }
@@ -42,7 +42,7 @@ public partial class MainWindow
                     Strings.MicroGTurnOnText(FormatHelper.FormatBytes(MicroG.TotalBytes)), Strings.DownloadAndTurnOn, Strings.Cancel)) return;
             SettingsPage.ShowMicroGProgress(0);
             await library.MicroG.InstallAsync(new Progress<double>(SettingsPage.ShowMicroGProgress));
-            library.SaveSettings(library.Settings with { MicroG = true, MicroGAccount = false });
+            library.SaveSettings(library.Settings with { MicroG = true, MicroGAccount = false, MicroGPush = false });
             StatusText.Text = Strings.MicroGOnDone;
         }
         catch (Exception e) when (e is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException or InvalidOperationException)
@@ -55,13 +55,15 @@ public partial class MainWindow
         {
             microGBusy = false;
             RefreshAll();
+            _ = KeepSystemAsync();
         }
     }
 
-    /// <summary>microG's process works with the settings it started with, and ends half a minute after the last app.</summary>
-    private bool MicroGInUse()
+    /// <summary>microG's process works with the settings it started with, and ends half a minute after the last app, or not at
+    /// all (<see cref="PushBackground"/>). Without an app it is ended here; <see cref="KeepSystemAsync"/> starts it again.</summary>
+    private async Task<bool> MicroGInUseAsync()
     {
-        if (!AppsAreRunning()) return false;
+        if (!await AppsUseTheSystemAsync()) return false;
         AppMessageDialog.ShowInfo(this, Strings.GoogleCloseFirst, Strings.MicroGInUse);
         return true;
     }
@@ -72,7 +74,7 @@ public partial class MainWindow
         microGBusy = true;
         try
         {
-            if (!library.Settings.MicroG || MicroGInUse()) return;
+            if (!library.Settings.MicroG || await MicroGInUseAsync()) return;
             if (enabled)
             {
                 if (!AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel)) return;
@@ -81,7 +83,7 @@ public partial class MainWindow
                 return;
             }
             if (library.MicroG.HasData && !AppMessageDialog.ConfirmDestructive(this, Strings.MicroGAccountOffTitle, Strings.MicroGAccountOffText, Strings.GoogleTurnOff)) return;
-            library.SaveSettings(library.Settings with { MicroGAccount = false });
+            library.SaveSettings(library.Settings with { MicroGAccount = false, MicroGPush = false });
             StatusText.Text = await Task.Run(library.MicroG.RemoveData) ? Strings.MicroGAccountOffDone : Strings.MicroGOffPartly;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -92,6 +94,69 @@ public partial class MainWindow
         {
             microGBusy = false;
             RefreshAll();
+            _ = KeepSystemAsync();
         }
+    }
+
+    private async Task SetMicroGPushAsync(bool enabled)
+    {
+        if (microGBusy) return;
+        microGBusy = true;
+        try
+        {
+            if (!library.Settings.MicroG || !library.Settings.MicroGAccount || await MicroGInUseAsync()) return;
+            if (!enabled)
+            {
+                library.SaveSettings(library.Settings with { MicroGPush = false });
+                await KeepSystemAsync();
+                StatusText.Text = Strings.MicroGPushOffDone;
+                return;
+            }
+            var engine = library.EngineConfigured() ? EngineBundle.Open(library.Settings.EngineBundle) : null;
+            if (engine is null || !await Task.Run(() => library.EngineWakesApps(engine)))
+            {
+                AppMessageDialog.ShowInfo(this, Strings.NewerEngineNeeded, Strings.MicroGOldEngine);
+                return;
+            }
+            if (!AppMessageDialog.Confirm(this, Strings.MicroGPushOnTitle, Strings.MicroGPushOnText, Strings.MicroGPushAgree, Strings.Cancel)) return;
+            library.SaveSettings(library.Settings with { MicroGPush = true });
+            if (await KeepSystemAsync()) { StatusText.Text = Strings.MicroGPushOnDone; return; }
+            library.SaveSettings(library.Settings with { MicroGPush = false });
+            await KeepSystemAsync();
+            AppMessageDialog.ShowError(this, Strings.MicroGPushTitle, Strings.MicroGPushFailed);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            AppMessageDialog.ShowError(this, Strings.MicroGPushTitle, Strings.MicroGPushFailed, e.Message);
+        }
+        finally
+        {
+            microGBusy = false;
+            RefreshAll();
+            _ = KeepSystemAsync();
+        }
+    }
+
+    /// <summary>microG by itself, and its start with Windows, as the user chose; false when it is wanted and did not start.</summary>
+    private async Task<bool> KeepSystemAsync()
+    {
+        if (smokeRun || Environment.ProcessPath is not { } program) return true;
+        try
+        {
+            var wanted = library.Settings.WakesApps && library.EngineConfigured();
+            PushBackground.StartWithWindows(program, library.Paths.Root, wanted);
+            return !wanted || await Task.Run(() => library.StartSystemAsync(program));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException
+                                      or TimeoutException or System.ComponentModel.Win32Exception or System.Security.SecurityException) { return false; }
+    }
+
+    /// <summary>Whether an app runs. microG that stays without one would look like an app, so it ends first.</summary>
+    private async Task<bool> AppsUseTheSystemAsync()
+    {
+        if (!AppsAreRunning()) return false;
+        if (runningAppIds.Count > 0 || await Task.Run(() => knownApps.Any(x => AppBackground.HasEngine(library.Paths, x)))) return true;
+        await Task.Run(() => PushBackground.StopAsync(library.Paths));
+        return AppsAreRunning();
     }
 }

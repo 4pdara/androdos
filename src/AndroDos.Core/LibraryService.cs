@@ -54,7 +54,9 @@ public sealed class LibraryService(AppPaths paths,
     /// <summary>The system apps the user turned on, if they are there and the engine can run them; never both.</summary>
     public SystemAppsFolder? SystemApps(Settings settings, EngineBundle engine) =>
         settings.Google ? Google.Installed && EngineSupportsSystemProcesses(engine) ? Google.SystemApps : null
-        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps(settings.MicroGAccount) : null;
+        : settings.MicroG && MicroG.Installed && EngineSupportsMicroG(engine) ? MicroG.SystemApps(settings.MicroGAccount, settings.WakesApps && EngineWakesApps(engine)) : null;
+    /// <summary>Whether the configured engine can start a closed app for a message; replaceable in tests.</summary>
+    public Func<EngineBundle, bool> EngineWakesApps { get; set; } = EngineCapabilities.WakesApps;
     /// <summary>Whether the configured engine can keep an app running after its window closed (<see cref="AppBackground"/>).</summary>
     public Func<EngineBundle, bool> EngineSupportsBackground { get; set; } = EngineCapabilities.BackgroundApps;
     /// <summary>Whether the configured engine translates arm64-v8a apps; replaceable in tests.</summary>
@@ -219,7 +221,7 @@ public sealed class LibraryService(AppPaths paths,
     /// logs\ as {time}-launch-{id}.stdout.txt / .stderr.txt with the exit code in .exit.json;
     /// problem reports include them.
     /// </summary>
-    public async Task<AppLaunch> LaunchAsync(ManagedApp app, CancellationToken token = default)
+    public async Task<AppLaunch> LaunchAsync(ManagedApp app, CancellationToken token = default, bool woken = false)
     {
         var apk = paths.Apk(app.Sha256);
         var splits = (app.Splits ?? []).Select(paths.Apk).ToList();
@@ -228,14 +230,14 @@ public sealed class LibraryService(AppPaths paths,
         var windowModes = EngineSupportsWindowModes(engine);
         // An app added before the intake refused it: said now, instead of a failure in the engine.
         InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine));
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
             if (!File.Exists(file) || await ApkFiles.HashAsync(file, token) != digest)
                 throw new InvalidDataException("The stored APK is missing or has changed. Reimport it before running.");
         Directory.CreateDirectory(paths.Data(app));
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
-        var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-launch-" + app.Id;
+        var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + (woken ? "-woken-" : "-launch-") + app.Id;  // AppUse counts what the user opened
         var started = CommandRunner.StartInfo(command);
         if (DrawsWithCpu(app)) started.Environment["ANDRODOS_GPU"] = "0";
         if (NavigationDirection(InterfaceLanguage()) is { } direction) started.Environment["ANDRODOS_NAVIGATION_DIRECTION"] = direction;
@@ -247,6 +249,21 @@ public sealed class LibraryService(AppPaths paths,
             ? Strings.LibraryLaunchAsked
             : Strings.LibraryLaunchOldEngine);
         return new(process, name, completion, window);
+    }
+    /// <summary>microG by itself, when the user chose notifications of closed apps (<see cref="PushBackground"/>).
+    /// False when they did not, or when this engine cannot.</summary>
+    /// <param name="program">This program: the engine starts apps through it.</param>
+    public async Task<bool> StartSystemAsync(string program, CancellationToken token = default)
+    {
+        var settings = Settings;
+        if (!settings.WakesApps) return false;
+        var engine = EngineBundle.Open(settings.EngineBundle);
+        if (!EngineWakesApps(engine) || SystemApps(settings, engine) is not { } system) return false;
+        PushBackground.WriteLauncher(paths, program);
+        using var process = start(CommandRunner.StartInfo(EngineCommands.SystemStart(engine, paths.DataRoot, system), redirected: false))
+            ?? throw new IOException("Could not start the AndroDos engine.");
+        await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromMinutes(3), token);
+        return process.ExitCode == 0;
     }
     private async Task<int> MonitorLaunchAsync(Process process, string log, AppWindow window)
     {

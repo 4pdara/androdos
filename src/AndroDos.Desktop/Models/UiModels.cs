@@ -102,6 +102,14 @@ public sealed class DesktopPreferences
     /// <summary>The launch logs from before the manager kept the last use were read (<see cref="AppUse.FromLogs"/>).</summary>
     public bool LastUseTakenFromLogs { get; set; }
     public Dictionary<string, PerAppPreferences> AppSettings { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>The app's own choice, else that of all the apps (<see cref="LibraryService.DrawsWithCpu"/>).</summary>
+    public bool DrawsWithCpu(ManagedApp app) => (AppSettings.TryGetValue(app.Id, out var own) ? own.Graphics : AppGraphicsOverride.SystemDefault) switch
+    {
+        AppGraphicsOverride.SoftwareCpu => true,
+        AppGraphicsOverride.GpuAuto => false,
+        _ => Graphics == GraphicsPreference.SoftwareCpu
+    };
 }
 
 public sealed class PerAppPreferences

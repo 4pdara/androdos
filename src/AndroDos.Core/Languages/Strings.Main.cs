@@ -150,6 +150,30 @@ public static partial class Strings
         "חשבון Google והתראות כבויים, והחשבונות נמחקו מהמחשב.",
         "Google account and notifications are off, and the accounts were deleted from this computer.",
         "Compte Google et notifications désactivés ; les comptes ont été supprimés de cet ordinateur.");
+    public static string MicroGPushOnTitle => T("לקבל התראות גם לאפליקציות סגורות?", "Get notifications of closed apps too?", "Recevoir aussi les notifications des applications fermées ?");
+    public static string MicroGPushOnText => T(
+        "כדי שהתראה תגיע גם כשאף אפליקציה לא פתוחה:\n\n" +
+        "• microG ימשיך לפעול ברקע, ויתחיל לבד כשנכנסים ל־Windows. הוא תופס כמה מאות מגה־בייט של זיכרון.\n" +
+        "• החיבור שלו ל־Google נשאר פתוח כל זמן שהמחשב פועל.\n" +
+        "• כשמגיעה הודעה לאפליקציה סגורה, האפליקציה מתחילה בלי חלון, עם סמל ליד השעון, ונסגרת לבד כשאין לה עוד מה לעשות.\n\n" +
+        "אפשר לכבות בכל רגע.",
+        "So that a notification comes also when no app is open:\n\n" +
+        "• microG will go on running in the background, and will start by itself when you sign in to Windows. It takes a few hundred megabytes of memory.\n" +
+        "• Its connection to Google stays open as long as the computer is on.\n" +
+        "• When a message comes for a closed app, the app starts without a window, with an icon beside the clock, and closes by itself when it has nothing more to do.\n\n" +
+        "You can turn it off at any time.",
+        "Pour qu’une notification arrive même si aucune application n’est ouverte :\n\n" +
+        "• microG continuera de fonctionner en arrière-plan et démarrera seul à l’ouverture de session Windows. Il occupe quelques centaines de mégaoctets de mémoire.\n" +
+        "• Sa connexion à Google reste ouverte tant que l’ordinateur est allumé.\n" +
+        "• Quand un message arrive pour une application fermée, elle démarre sans fenêtre, avec une icône près de l’horloge, et se ferme seule quand elle n’a plus rien à faire.\n\n" +
+        "Vous pouvez le désactiver à tout moment.");
+    public static string MicroGPushAgree => T("הפעל", "Turn on", "Activer");
+    public static string MicroGPushOnDone => T("התראות יגיעו גם לאפליקציות סגורות.", "Notifications will come to closed apps too.", "Les applications fermées recevront aussi leurs notifications.");
+    public static string MicroGPushOffDone => T("microG לא יפעל עוד בלי אפליקציה פתוחה.", "microG will no longer run without an open app.", "microG ne fonctionnera plus sans application ouverte.");
+    public static string MicroGPushFailed => T(
+        "microG לא התחיל לפעול ברקע. נסה שוב, ואם זה חוזר, שלח דיווח על תקלה.",
+        "microG did not start in the background. Try again, and if it happens again, report a problem.",
+        "microG n’a pas démarré en arrière-plan. Réessayez et, si cela se reproduit, signalez un problème.");
     public static string GoogleIsOn => T("שירותי Google פעילים", "Google services are on", "Les services Google sont actifs");
     public static string MicroGNotWithGoogle => T(
         "microG ושירותי Google לא יכולים לפעול יחד. כבה את שירותי Google ונסה שוב.",

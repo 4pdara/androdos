@@ -32,8 +32,16 @@
    the first Setup, in French and in Hebrew after a Setup in those languages, in
    the language AndroDos itself is in after it was open, and stay in Hebrew when
    Setup runs again, in English, for a user whose settings say Hebrew.
-7. Uninstalling AndroDos removes the manager, the engine program files and what
-   Setup told Windows about app files, and keeps the app data.
+7. Notifications of closed apps (AndroDos.Core PushBackground). Setup over an
+   AndroDos whose microG runs without an app asks it to end first (a stand-in
+   holds the event the engine would) and keeps the start with Windows, for the
+   data folder it is about. Started so by Windows after the user turned it off,
+   AndroDos removes it. With an engine that can, a message's start of a closed
+   app runs it through the installed AndroDos without a window, until it is
+   closed; when the user does not want that, nothing starts.
+8. Uninstalling AndroDos removes the manager, the engine program files and what
+   Setup told Windows about app files and about starting with it, and keeps the
+   app data.
 Writes OUTPUT/combined-setup.json with passed.
 """
 import argparse, ctypes, ctypes.wintypes as wt, hashlib, importlib.util, json, os, re, subprocess, sys, threading, time, winreg, zipfile
@@ -172,6 +180,62 @@ def file_words():
 def require_words(language, when):
     menus, kind = file_words()
     require(menus == [WORDS[language][0]] * len(APP_FILES) and kind == WORDS[language][1], '%s: the file menus are not in %s: %r %r' % (when, language, menus, kind))
+
+
+RUN = r'Software\Microsoft\Windows\CurrentVersion\Run'
+
+
+def starts_with_windows(value=None):
+    """What Windows starts AndroDos with when the user signs in; with a value, sets it."""
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_ALL_ACCESS) as key:
+        if value is not None:
+            winreg.SetValueEx(key, 'AndroDos', 0, winreg.REG_SZ, value)
+        try:
+            return winreg.QueryValueEx(key, 'AndroDos')[0]
+        except OSError:
+            return None
+
+
+kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+kernel32.CreateEventW.restype = kernel32.OpenEventW.restype = wt.HANDLE
+kernel32.CreateEventW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.BOOL, wt.LPCWSTR]
+kernel32.OpenEventW.argtypes = [wt.DWORD, wt.BOOL, wt.LPCWSTR]
+for f in (kernel32.WaitForSingleObject, kernel32.SetEvent, kernel32.CloseHandle):
+    f.argtypes = [wt.HANDLE] if f is not kernel32.WaitForSingleObject else [wt.HANDLE, wt.DWORD]
+
+
+def event_name(folder, what):
+    """AppBackground.EventName: FNV-1a over the UTF-16 units of the folder's path, A-Z made small."""
+    value = 14695981039346656037
+    data = str(folder).encode('utf-16-le')
+    for i in range(0, len(data), 2):
+        unit = data[i] | data[i + 1] << 8
+        value = (value ^ (unit + 32 if 65 <= unit <= 90 else unit)) * 1099511628211 & (1 << 64) - 1
+    return 'Local\\AndroDos.App.%d.%s' % (value, what)
+
+
+def app_event(folder, what, act=None):
+    """Whether the app holds this event (act None), is it set ('is set'), or sets it ('set')."""
+    handle = kernel32.OpenEventW(0x100002, False, event_name(folder, what))  # SYNCHRONIZE | EVENT_MODIFY_STATE
+    if not handle:
+        return False
+    try:
+        return True if act is None else bool(kernel32.SetEvent(handle)) if act == 'set' else kernel32.WaitForSingleObject(handle, 0) == 0
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+class StandIn:
+    """The event of a system apps' process that stays; it ends when it is asked to, as the engine does."""
+
+    def __init__(self, data):
+        self.handle, self.asked = kernel32.CreateEventW(None, True, False, event_name(data / '.system', 'close')), False
+        self.thread = threading.Thread(target=self.wait, daemon=True)
+        self.thread.start()
+
+    def wait(self):
+        self.asked = kernel32.WaitForSingleObject(self.handle, 900000) == 0
+        kernel32.CloseHandle(self.handle)
 
 
 def script_of(name):
@@ -425,6 +489,40 @@ def main():
         require_words('he', 'After an update for a user of Hebrew')
         report['steps'].append({'step': 'the file menus follow the language', 'windows': spoken, 'setup': ['en', 'fr', 'he'], 'kept_for_hebrew_settings': True})
 
+        # Notifications of closed apps: microG that stays, and AndroDos started for a message.
+        require(starts_with_windows() is None, 'AndroDos starts with Windows, and nobody asked for it')
+        command = '"%s" --root "%s" --background' % (manager_exe, profile)
+        starts_with_windows(command)
+        stays = StandIn(profile / 'data')
+        setup_again('setup-background.log')
+        stays.thread.join(5)
+        require(stays.asked, 'Setup changed the files while microG ran')
+        require(starts_with_windows() == command, 'Setup changed the start with Windows: %r' % starts_with_windows())
+        quiet = lambda *more: subprocess.run([str(manager_exe), '--root', str(profile), *more], timeout=300).returncode
+        require(quiet('--background') == 0 and starts_with_windows() is None, 'It still starts with Windows after it was turned off')
+        record = {'step': 'notifications of closed apps', 'setup_ended_microg': True}
+        doctor = subprocess.run([str(engine_dir / 'AndroDos.Engine.exe'), 'doctor'], capture_output=True, text=True, encoding='utf-8', timeout=60)
+        require(quiet('--wake', app_id) == 2 and not list((profile / 'logs').glob('*-woken-*')), 'An app was started for a message that nobody wants')
+        if '"wakes_apps":true' in doctor.stdout:
+            kept = (profile / 'settings.json').read_text(encoding='utf-8-sig')
+            (profile / 'settings.json').write_text(json.dumps({**json.loads(kept), 'MicroG': True, 'MicroGAccount': True, 'MicroGPush': True}), encoding='utf-8')
+            home = profile / 'data' / app_id
+            woken = subprocess.Popen([str(manager_exe), '--root', str(profile), '--wake', app_id])
+            until = time.time() + 180
+            while time.time() < until and not app_event(home, 'hidden', 'is set') and woken.poll() is None:
+                time.sleep(0.5)
+            require(app_event(home, 'hidden', 'is set') and not app_windows(), 'The app was not started without a window: exit %r' % woken.poll())
+            time.sleep(5)
+            require(not app_windows() and woken.poll() is None, 'A window opened, or the app ended by itself: exit %r' % woken.poll())
+            require(app_event(home, 'close', 'set') and woken.wait(120) == 0, 'The app that was started for a message did not close well')
+            (profile / 'settings.json').write_text(kept, encoding='utf-8')
+            require(len(list((profile / 'logs').glob('*-woken-%s.exit.json' % app_id))) == 1, 'No log of the run')
+            record['app_started_without_a_window'] = True
+        else:
+            record['app_started_without_a_window'] = 'not checked: this engine cannot'
+        report['steps'].append(record)
+        starts_with_windows(command)  # as the user has it, for the uninstaller
+
         uninstaller = manager_dir / 'unins000.exe'
         proc = subprocess.run([str(uninstaller), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=' + str(out / 'uninstall.log')], timeout=600)
         require(proc.returncode == 0, 'Uninstall exit %d' % proc.returncode)
@@ -436,6 +534,7 @@ def main():
         require(entry(ENGINE_ID, 'DisplayVersion') is None and not (engine_dir / 'AndroDos.Engine.exe').exists(), 'The engine was not removed')
         left = {e: (opens_with(e), app_menu(e)) for e in APP_FILES}
         require(not any(m or (g and Path(g).resolve() == manager_exe.resolve()) for g, m in left.values()), 'Windows still knows AndroDos for app files: %r' % left)
+        require(starts_with_windows() is None, 'Windows still starts AndroDos: %r' % starts_with_windows())
         require((profile / 'settings.json').is_file(), 'Uninstall removed the user profile')
         report['steps'].append({'step': 'uninstall removed manager and engine, kept the data'})
         report['passed'] = True

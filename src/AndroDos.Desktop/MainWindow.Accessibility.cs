@@ -313,6 +313,8 @@ public partial class MainWindow
         await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, Strings.SampleInstallTitle, Strings.SampleInstallText, Strings.Install, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
             () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
+        await AuditDialogAsync("notifications of closed apps", Named<Button>(SettingsPage, "CheckUpdatesButton"),
+            () => AppMessageDialog.Confirm(this, Strings.MicroGPushOnTitle, Strings.MicroGPushOnText, Strings.MicroGPushAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         SettingsPage.ShowUpdateStatus(Strings.UpdateChecking);
         await SettleAsync();
 

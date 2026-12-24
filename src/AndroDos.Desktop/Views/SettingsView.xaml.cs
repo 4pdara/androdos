@@ -30,6 +30,7 @@ public partial class SettingsView : UserControl
     public event Action<bool>? AutoUpdatesChanged;
     public event Action<bool>? MicroGChanged;
     public event Action<bool>? MicroGAccountChanged;
+    public event Action<bool>? MicroGPushChanged;
     public event Action<bool>? GoogleChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
@@ -106,6 +107,9 @@ public partial class SettingsView : UserControl
             MicroGAccountPanel.Visibility = MicroGSwitch.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             MicroGAccountSwitch.IsChecked = library.Settings.MicroGAccount;
             MicroGAccountStatusText.Text = library.Settings.MicroGAccount ? Strings.MicroGAccountOn : Strings.MicroGAccountOff;
+            MicroGPushPanel.Visibility = MicroGSwitch.IsChecked == true && library.Settings.MicroGAccount ? Visibility.Visible : Visibility.Collapsed;
+            MicroGPushSwitch.IsChecked = library.Settings.WakesApps;
+            MicroGPushStatusText.Text = library.Settings.WakesApps ? Strings.MicroGPushOn : Strings.MicroGPushOff;
             GooglePanel.Visibility = library.Google.Offered ? Visibility.Visible : Visibility.Collapsed;
             GoogleSwitch.IsChecked = library.Settings.Google && library.Google.Installed;
             GoogleStatusText.Text = GoogleSwitch.IsChecked == true ? Strings.GoogleOn : Strings.GoogleOff;
@@ -247,6 +251,11 @@ public partial class SettingsView : UserControl
         if (!syncing) MicroGChanged?.Invoke(MicroGSwitch.IsChecked == true);
     }
 
+    private void MicroGPushSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!syncing) MicroGPushChanged?.Invoke(MicroGPushSwitch.IsChecked == true);
+    }
+
     private void MicroGAccountSwitch_Changed(object sender, RoutedEventArgs e)
     {
         if (!syncing) MicroGAccountChanged?.Invoke(MicroGAccountSwitch.IsChecked == true);
@@ -260,8 +269,8 @@ public partial class SettingsView : UserControl
 
     public bool MicroGSwitchRendered => MicroGSwitch.IsVisible;
     /// <summary>For the accessibility walk: the part that is there only while microG is on.</summary>
-    public void ShowMicroGAccount() => MicroGAccountPanel.Visibility = Visibility.Visible;
-    public bool MicroGAccountRendered => MicroGAccountSwitch.IsVisible;
+    public void ShowMicroGAccount() => MicroGAccountPanel.Visibility = MicroGPushPanel.Visibility = Visibility.Visible;
+    public bool MicroGAccountRendered => MicroGAccountSwitch.IsVisible || MicroGPushSwitch.IsVisible;
     public bool MicroGSwitchOn => MicroGSwitch.IsChecked == true;
     public void BringMicroGIntoView() => MicroGLabel.BringIntoView(new Rect(0, -60, 10, 260));
     public void ShowMicroGProgress(double part) => Announcer.Progress(MicroGStatusText, Strings.MicroGDownloading(UiFormat.Percent(part)), part);
