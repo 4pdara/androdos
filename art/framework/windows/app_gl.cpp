@@ -57,6 +57,7 @@
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
+#include "egl_fences.h"
 #include "framework_gpu.h"
 #include "gpu_select.h"
 #include "hardware_buffers.h"
@@ -182,6 +183,7 @@ template<typename T> void real(const char* name,T& slot) {
     if(!address && angle.getProcAddress)address=reinterpret_cast<void*>(angle.getProcAddress(name));
     slot=reinterpret_cast<T>(address);
 }
+androdos_fences::Fences fences;  // egl_fences.h: ANGLE's Direct3D 11 back end has none of its own
 void install_overrides();
 // ANGLE (the copies staged beside this module, as HWUI loads them) and the
 // table: each slot gets ANGLE's entry point (libGLESv2's or libEGL's export,
@@ -225,6 +227,13 @@ void load() {
                 angle.bindTexImage && angle.releaseTexImage && angle.swapInterval && angle.createContext && angle.getString && angle.getIntegerv && angle.bindFramebuffer &&
                 angle.bindBuffer && angle.pixelStorei && angle.readPixels;
             if(!complete){angle.loaded=false;line("ANDRODOS_APP_GL=unavailable error=entry-points");}
+            androdos_fences::Functions f;
+            f.getCurrentContext=angle.getCurrentContext;f.getCurrentDisplay=angle.getCurrentDisplay;f.getCurrentSurface=angle.getCurrentSurface;
+            f.makeCurrent=angle.makeCurrent;f.createContext=angle.createContext;f.getString=angle.getString;
+            real("eglDestroyContext",f.destroyContext);real("glFenceSync",f.fenceSync);real("glClientWaitSync",f.clientWaitSync);
+            real("glDeleteSync",f.deleteSync);real("glFinish",f.finish);
+            fences.use(f);
+            if(!fences.usable())line("ANDRODOS_APP_GL_FENCES=unavailable");
         }
         install_overrides();
         line("ANDRODOS_APP_GL=loaded angle=%d functions=%zu of=%zu",angle.loaded?1:0,found,static_cast<size_t>(kCount));
@@ -689,6 +698,15 @@ void GL_APIENTRY app_glEGLImageTargetRenderbufferStorageOES(GLenum target,GLeglI
 void GL_APIENTRY app_glEGLImageTargetTexStorageEXT(GLenum target,GLeglImageOES image,const GLint* attributes){real_image_storage(target,buffer_image(image)?nullptr:image,attributes);}
 void GL_APIENTRY app_glEGLImageTargetTextureStorageEXT(GLuint texture,GLeglImageOES image,const GLint* attributes){real_image_texture_storage(texture,buffer_image(image)?nullptr:image,attributes);}
 
+// ANGLE's own, where this layer stands before them (fences below).
+decltype(&::eglDestroyContext) real_eglDestroyContext=nullptr;
+PFNEGLCREATESYNCKHRPROC real_eglCreateSyncKHR=nullptr;PFNEGLDESTROYSYNCKHRPROC real_eglDestroySyncKHR=nullptr;
+PFNEGLCLIENTWAITSYNCKHRPROC real_eglClientWaitSyncKHR=nullptr;PFNEGLWAITSYNCKHRPROC real_eglWaitSyncKHR=nullptr;
+PFNEGLGETSYNCATTRIBKHRPROC real_eglGetSyncAttribKHR=nullptr;
+decltype(&::eglCreateSync) real_eglCreateSync=nullptr;decltype(&::eglDestroySync) real_eglDestroySync=nullptr;
+decltype(&::eglClientWaitSync) real_eglClientWaitSync=nullptr;decltype(&::eglWaitSync) real_eglWaitSync=nullptr;
+decltype(&::eglGetSyncAttrib) real_eglGetSyncAttrib=nullptr;
+
 // ------------------------------------------------- this layer's EGL ---
 std::string filtered_extensions(const char* list) {
     // Window surfaces are pbuffers read back at the swap: the extensions that
@@ -707,6 +725,8 @@ std::string filtered_extensions(const char* list) {
         bool hidden=false;for(const char* h:kHidden)hidden|=name==h;
         if(!hidden){if(!out.empty())out+=' ';out+=name;}
     }
+    if(fences.usable())for(const char* fence:{"EGL_KHR_fence_sync","EGL_KHR_wait_sync"})
+        if((" "+out+" ").find(std::string(" ")+fence+" ")==std::string::npos){if(!out.empty())out+=' ';out+=fence;}
     for(const char* extra:{"EGL_ANDROID_presentation_time","EGL_KHR_swap_buffers_with_damage","EGL_EXT_swap_buffers_with_damage",
             "EGL_ANDROID_get_native_client_buffer","EGL_ANDROID_image_native_buffer"})
         if((buffer_images_work() || std::strstr(extra,"native")==nullptr) && (" "+out+" ").find(std::string(" ")+extra+" ")==std::string::npos){if(!out.empty())out+=' ';out+=extra;}
@@ -812,6 +832,8 @@ EGLBoolean EGLAPIENTRY app_eglTerminate(EGLDisplay dpy) {
     std::vector<WindowSurface*> owned;
     {std::lock_guard<std::mutex> hold(surfaces_lock);for(auto* w:surfaces)if(w->display==dpy)owned.push_back(w);}
     for(auto* w:owned)destroy_window_surface(w,true);
+    if(fences.made() || fences.finished())line("ANDRODOS_APP_GL_FENCES=%d finished=%d",fences.made(),fences.finished());
+    fences.display_ends();
     return angle.terminate(dpy);
 }
 const char* EGLAPIENTRY app_eglQueryString(EGLDisplay dpy,EGLint name) {
@@ -928,7 +950,8 @@ EGLContext EGLAPIENTRY app_eglCreateContext(EGLDisplay dpy,EGLConfig config,EGLC
     }
     attributes.push_back(EGL_NONE);
     EGLContext context=upgraded?angle.createContext(dpy,config,share,attributes.data()):EGL_NO_CONTEXT;
-    if(context==EGL_NO_CONTEXT)context=angle.createContext(dpy,config,share,attrib_list);
+    if(context!=EGL_NO_CONTEXT)fences.context_made(dpy,config,context,share,attributes.data());
+    else {context=angle.createContext(dpy,config,share,attrib_list);fences.context_made(dpy,config,context,share,attrib_list);}
     // The first contexts, and apart from them the first refusals with what was
     // asked: an app that tries ES 3.2 and then less has several.
     static std::atomic<int> made{0},refused{0};
@@ -941,6 +964,36 @@ EGLContext EGLAPIENTRY app_eglCreateContext(EGLDisplay dpy,EGLConfig config,EGLC
     }
     return context;
 }
+EGLBoolean EGLAPIENTRY app_eglDestroyContext(EGLDisplay dpy,EGLContext context) {
+    fences.context_ends(context);return real_eglDestroyContext(dpy,context);
+}
+
+// ------------------------------------------------------------- fences ---
+// EGL_KHR_fence_sync and EGL 1.5's functions (egl_fences.h). ANGLE keeps its
+// other kinds of sync objects (EGL_KHR_reusable_sync).
+template<typename T> T own_fence(EGLint error,T result){set_error(error);return result;}
+EGLSyncKHR EGLAPIENTRY app_eglCreateSyncKHR(EGLDisplay dpy,EGLenum type,const EGLint* attributes) {
+    if(type!=EGL_SYNC_FENCE_KHR)return real_eglCreateSyncKHR(dpy,type,attributes);
+    EGLint error=EGL_SUCCESS;const EGLSync made=fences.create(dpy,attributes && *attributes!=EGL_NONE,&error);return own_fence(error,made);
+}
+EGLSync EGLAPIENTRY app_eglCreateSync(EGLDisplay dpy,EGLenum type,const EGLAttrib* attributes) {
+    if(type!=EGL_SYNC_FENCE)return real_eglCreateSync(dpy,type,attributes);
+    EGLint error=EGL_SUCCESS;const EGLSync made=fences.create(dpy,attributes && *attributes!=EGL_NONE,&error);return own_fence(error,made);
+}
+#define FENCE_FUNCTION(result,name,parameters,arguments,call) \
+    result EGLAPIENTRY app_##name parameters { \
+        if(!fences.known(sync))return real_##name arguments; \
+        EGLint error=EGL_SUCCESS;const result answer=fences.call;return own_fence(error,answer); \
+    }
+FENCE_FUNCTION(EGLBoolean,eglDestroySyncKHR,(EGLDisplay dpy,EGLSyncKHR sync),(dpy,sync),destroy(dpy,sync,&error))
+FENCE_FUNCTION(EGLBoolean,eglDestroySync,(EGLDisplay dpy,EGLSync sync),(dpy,sync),destroy(dpy,sync,&error))
+FENCE_FUNCTION(EGLint,eglClientWaitSyncKHR,(EGLDisplay dpy,EGLSyncKHR sync,EGLint flags,EGLTimeKHR timeout),(dpy,sync,flags,timeout),client_wait(dpy,sync,timeout,&error))
+FENCE_FUNCTION(EGLint,eglClientWaitSync,(EGLDisplay dpy,EGLSync sync,EGLint flags,EGLTime timeout),(dpy,sync,flags,timeout),client_wait(dpy,sync,timeout,&error))
+FENCE_FUNCTION(EGLint,eglWaitSyncKHR,(EGLDisplay dpy,EGLSyncKHR sync,EGLint flags),(dpy,sync,flags),server_wait(dpy,sync,flags,&error))
+FENCE_FUNCTION(EGLBoolean,eglWaitSync,(EGLDisplay dpy,EGLSync sync,EGLint flags),(dpy,sync,flags),server_wait(dpy,sync,flags,&error))
+FENCE_FUNCTION(EGLBoolean,eglGetSyncAttribKHR,(EGLDisplay dpy,EGLSyncKHR sync,EGLint attribute,EGLint* value),(dpy,sync,attribute,value),attribute(dpy,sync,attribute,value,&error))
+FENCE_FUNCTION(EGLBoolean,eglGetSyncAttrib,(EGLDisplay dpy,EGLSync sync,EGLint attribute,EGLAttrib* value),(dpy,sync,attribute,value),attribute(dpy,sync,attribute,value,&error))
+#undef FENCE_FUNCTION
 
 void install_overrides() {
 #define OVERRIDE(name,function) (androdos_app_gl.name=&function,available[k_##name]=true)
@@ -974,6 +1027,13 @@ void install_overrides() {
     STAND_BEFORE(real_image_renderbuffer,glEGLImageTargetRenderbufferStorageOES,app_glEGLImageTargetRenderbufferStorageOES)
     STAND_BEFORE(real_image_storage,glEGLImageTargetTexStorageEXT,app_glEGLImageTargetTexStorageEXT)
     STAND_BEFORE(real_image_texture_storage,glEGLImageTargetTextureStorageEXT,app_glEGLImageTargetTextureStorageEXT)
+    if(fences.usable()) {
+#define FENCE_BEFORE(name) STAND_BEFORE(real_##name,name,app_##name)
+        FENCE_BEFORE(eglDestroyContext)
+        FENCE_BEFORE(eglCreateSyncKHR)FENCE_BEFORE(eglDestroySyncKHR)FENCE_BEFORE(eglClientWaitSyncKHR)FENCE_BEFORE(eglWaitSyncKHR)FENCE_BEFORE(eglGetSyncAttribKHR)
+        FENCE_BEFORE(eglCreateSync)FENCE_BEFORE(eglDestroySync)FENCE_BEFORE(eglClientWaitSync)FENCE_BEFORE(eglWaitSync)FENCE_BEFORE(eglGetSyncAttrib)
+#undef FENCE_BEFORE
+    }
 #undef STAND_BEFORE
     if(buffer_images_work())OVERRIDE(eglGetNativeClientBufferANDROID,app_eglGetNativeClientBufferANDROID);
 #undef OVERRIDE

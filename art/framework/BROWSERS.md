@@ -63,8 +63,13 @@ Chromium puts a table of its own, a copy, in its place. An environment is known 
 
 **The seventh run ([51663954886](https://github.com/4pdara/androdos/actions/runs/51663954886), the build of 7e165f0c):** the pixels are locked, and the browser's own window with its toolbar is
 made. All four runs ended when Chromium wanted to give the window to Android's compositor by itself (`ASurfaceControl_createFromWindow`, which `dlsym` does not find here on purpose: NDK-HOST.md). Chromium asks only for the
-version of Android before it relies on that (`IsAndroidSurfaceControlEnabled` in `gpu_finch_features.cc`). `AndroidSurfaceControl` stands among the disabled features now; it draws into the window's own surface then. Not run on
-Windows yet.
+version of Android before it relies on that (`IsAndroidSurfaceControlEnabled` in `gpu_finch_features.cc`). `AndroidSurfaceControl` stands among the disabled features now; it draws into the window's own surface then. The next run had it.
+
+**The eighth run ([51669791500](https://github.com/4pdara/androdos/actions/runs/51669791500), the engine of that branch on the build of the seventh):** Chromium shows its first screen, in Hebrew, on both hosts, and goes on after
+its button. Then it ended on a call through an empty pointer: `eglCreateSyncKHR`. Chromium brings its own ANGLE, which runs over the device's EGL. That ANGLE takes an EGL that says 1.5 to have fences (`DisplayEGL.cpp`), but
+asks for their functions only when `EGL_KHR_fence_sync` is listed (`FunctionsEGL.cpp`). AndroDos's EGL is ANGLE on Direct3D 11, which says 1.5 and has no EGL fences. Every Android device has them, so AndroDos makes them
+now over OpenGL ES 3's own (`art/framework/windows/egl_fences.h`; NDK-HOST.md) and lists both extensions. Checked on Linux with Mesa (`tests/egl-fences`), and the test app checks the same as `ndk_fences`. **Not run on Windows
+yet**: it needs a new full build.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.

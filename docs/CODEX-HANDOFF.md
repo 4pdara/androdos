@@ -1,6 +1,16 @@
 # AndroDos — handoff to Codex
 
-## 24 December 2026, night: where things stand (21:10 UTC). Read this first
+## 25 December 2026, night: on this branch, after beta 16 (24 December, 22:20 UTC). Read this first
+
+- **Beta 16's gate is 51669065921** (f4b4d176, `claude/blocking-research`); it goes on unchanged. What follows here is on `claude/kind-galileo-0s7kix` only, for the build after it, and **has not run on Windows**.
+- **AstroWings4** (the owner's file, 2.2.11): cause found. Unity's collector stops each thread with `pthread_kill`; threads that Java started were not in libc's list, and libc ends the process for an unknown one. They are in the
+  list now and end as `pthread_exit` ends a thread (5816a8f2; NDK-HOST.md "Java threads in libc"; checks `ndk_java_threads`, `java_threads`). The quick C library run 51672105216 stopped at the recorded hashes of
+  `ld-android.so`, which that commit changes on purpose: recorded now for both processors (built twice with the same result for x86_64; the arm64 one built once, here).
+- **Chromium, the eighth run** (51669791500): first screen in Hebrew on both hosts, then an empty `eglCreateSyncKHR`. EGL fences are made now (BROWSERS.md, `egl_fences.h`, check `ndk_fences`).
+- **App files for checks** never go to GitHub: the owner's rule. They stay in the cloud session.
+- **Next:** read the quick C library run of this commit; then a full build of this branch, `ndk_java_threads`, `java_threads`, `ndk_fences`, and `diagnose_only=browsers` on it.
+
+## 24 December 2026, night: where things stand (21:10 UTC)
 
 - **Beta 16's full gate: 51665519195** (`claude/blocking-research` at 46cdb1ef, a superset of this branch). 51660641417 (0bff4b47) is the same without the resolver work and tells of the rest earlier. The section below names
   older runs; 51657967521 was stopped after its build.

@@ -1196,6 +1196,14 @@ AHardwareBuffer), shared GPU frames for apps' surfaces (each frame is read
 back), Vulkan. EGL images of Android buffers: `art/framework/GPU-HOST.md`,
 "Hardware buffers".
 
+**EGL fences (25 December 2026, not run on Windows yet):** ANGLE's Direct3D 11 back end says EGL 1.5 and refuses `EGL_SYNC_FENCE`
+(`EGL_KHR_fence_sync` is not among its extensions), which no Android device does; Chromium's own ANGLE called an empty pointer for it (BROWSERS.md). `egl_fences.h`
+makes them over OpenGL ES 3's fences: `eglCreateSync`, `eglClientWaitSync`, `eglGetSyncAttrib`, `eglWaitSync`, `eglDestroySync` and their `KHR` names, with `EGL_KHR_fence_sync`
+and `EGL_KHR_wait_sync` listed. A thread with a context outside the share group, or with none, borrows a context that the group gets with its first fence. An
+OpenGL ES 2 context, or a group that can have no such context, finishes its commands as the fence is made (`ANDRODOS_APP_GL_FENCES=<GL fences> finished=<others>`). `eglWaitSync` has nothing
+to do: all contexts of a display use one immediate context of Direct3D. Fences with file descriptors (`EGL_ANDROID_native_fence_sync`) are still not offered. Checks:
+`samples/native/egl_fences.h` in the test app (`ndk_fences`), and on Linux `tests/egl-fences/linux.cpp`.
+
 ### libOpenSLES.so
 
 AOSP's own OpenSL ES (frameworks/wilhelm) was not built: its Android

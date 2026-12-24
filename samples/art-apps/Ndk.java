@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "thread_ends", "java_threads"};
+        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "thread_ends", "java_threads", "fences"};
 
     private Ndk() {
     }
@@ -121,6 +121,8 @@ final class Ndk {
 
     private static native String javaThreadsEnded();
 
+    private static native String fences();
+
     /** null when right, else what was wrong. */
     static String run(String name, File cache) {
         System.loadLibrary("ndk");
@@ -145,6 +147,8 @@ final class Ndk {
                 return stopThreads();
             case "java_threads":
                 return javaThreads();
+            case "fences":
+                return fences();
             case "critical":
                 return critical();
             case "resolver":
