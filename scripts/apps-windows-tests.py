@@ -1089,6 +1089,42 @@ def media_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         (files / 'media').unlink(missing_ok=True)
 
 
+NAMES = ('pipes', 'network sockets', 'addresses', 'an A record', 'no HTTPS record', 'a name that is not there', 'a query taken back')
+
+
+def names_run(engine, runtime, apk, framework, root, files, ui, out, result, need):
+    """Descriptors that the main thread's MessageQueue watches, and android.net.DnsResolver over them (Names.java)."""
+    record = result['names'] = {}
+    for flag in ('notices', 'clips', 'backs', 'away', 'pad', 'sound', 'media'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'names').write_text('')
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+    try:
+        window = ui.window(420)
+        require(window, 'no app window that looks names up')
+        wait(lambda: said('names') == 'done' or not alive(), 180)
+        for step, what in enumerate(NAMES):
+            record[what] = said('names%d' % step)
+            need(record[what] and set(record[what].split(',')) == {'ok'}, 'names: %s: %r' % (what, record[what]))
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the names run ended with %r' % proc.returncode)
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'names.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'names').unlink(missing_ok=True)
+
+
 def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, need, test):
     """The app plays while its sound device goes away ('lost'), or with none at the start ('late')."""
     record = result.setdefault('sound', {})[test] = {}
@@ -1908,6 +1944,7 @@ def main():
         for gpu in (None, 'warp'):
             pad_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, gpu)
         media_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
+        names_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
         for again in (False, True):

@@ -432,6 +432,81 @@
       ],
       "abi_class": "arm-only",
       "fdroid_page": "https://f-droid.org/packages/org.forkgram.messenger/"
+    },
+    {
+      "id": "de.danoeh.antennapod",
+      "name": "AntennaPod - Podcast Player",
+      "area": "podcasts: many large pictures at once over one HTTP/2 connection (a user's report: they stay empty)",
+      "version_name": "3.13.0",
+      "version_code": 3130095,
+      "file": "de.danoeh.antennapod_3130095.apk",
+      "urls": [
+        "https://f-droid.org/repo/de.danoeh.antennapod_3130095.apk",
+        "https://f-droid.org/archive/de.danoeh.antennapod_3130095.apk",
+        "https://mirror.cyberbits.eu/fdroid/repo/de.danoeh.antennapod_3130095.apk"
+      ],
+      "bytes": 16592245,
+      "sha256": "61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95",
+      "signer_sha256": [
+        "179430565a4a04bfe7827483243099bd10870410800cd7c4c7b48d8d3226df55"
+      ],
+      "min_sdk": 23,
+      "target_sdk": 36,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "abi_class": "x86_64",
+      "fdroid_page": "https://f-droid.org/packages/de.danoeh.antennapod/",
+      "internet": true,
+      "steps": [
+        {
+          "name": "subscriptions",
+          "click": [
+            470,
+            765
+          ],
+          "wait": 4
+        },
+        {
+          "name": "add",
+          "click": [
+            44,
+            690
+          ],
+          "wait": 5
+        },
+        {
+          "name": "field",
+          "click": [
+            640,
+            96
+          ],
+          "wait": 3
+        },
+        {
+          "name": "address",
+          "type": "https://www.omnycontent.com/d/playlist/23f697a0-7e6a-4e96-a223-a82c00962b12/dbe32976-5401-4c93-87ed-a919008d58ae/1ea69f94-8d46-4ff2-aaca-a919008d58b8/podcast.rss",
+          "wait": 3
+        },
+        {
+          "name": "go",
+          "key": 13,
+          "wait": 15
+        },
+        {
+          "name": "later",
+          "key": 40,
+          "wait": 20
+        },
+        {
+          "name": "later2",
+          "key": 40,
+          "wait": 30
+        }
+      ]
     }
   ]
 }

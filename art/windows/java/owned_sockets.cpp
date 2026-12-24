@@ -55,6 +55,9 @@ struct Local {
     std::string data[2];bool read_shut[2]{},write_shut[2]{},closed[2]{};
     static constexpr size_t kCapacity=262144;
 };
+// Set at every change of a pipe while a MessageQueue watches descriptors (AndroDosGuestWatchDescriptors), or null.
+std::atomic<HANDLE> descriptor_watch{nullptr};
+void local_changed(Local& l){l.changed.notify_all();if(const HANDLE event=descriptor_watch.load())SetEvent(event);}
 // The runtime's AF_UNIX sockets (bionic_runtime.cpp, in the VM's module), or null.
 const AdrUnixSockets* unix_sockets() {
     static const AdrUnixSockets* const table=[]()->const AdrUnixSockets* {
@@ -96,7 +99,7 @@ struct Socket {
         if(unix_end && !hung_up.exchange(true))unix_sockets()->hang_up(unix_end);
         if(!local)return;
         {std::lock_guard<std::mutex> guard(local->lock);local->closed[side]=true;}
-        local->changed.notify_all();
+        local_changed(*local);
     }
     ~Socket(){for(auto* h:{&handle,&closing}){const SOCKET s=h->exchange(INVALID_SOCKET);if(s!=INVALID_SOCKET)closesocket(s);}close_local();if(unix_end)unix_sockets()->release(unix_end);}
 };
@@ -175,7 +178,7 @@ int local_read(Socket& s,char* data,int count,bool nonblocking,bool peek,jint ti
     if(l.data[me].empty() || l.read_shut[me])return 0;
     const int n=static_cast<int>(std::min<size_t>(l.data[me].size(),static_cast<size_t>(std::max(count,0))));
     std::memcpy(data,l.data[me].data(),static_cast<size_t>(n));
-    if(!peek){l.data[me].erase(0,static_cast<size_t>(n));guard.unlock();l.changed.notify_all();}
+    if(!peek){l.data[me].erase(0,static_cast<size_t>(n));guard.unlock();local_changed(l);}
     return n;
 }
 int local_write(Socket& s,const char* data,int count,bool nonblocking) {
@@ -186,7 +189,7 @@ int local_write(Socket& s,const char* data,int count,bool nonblocking) {
     if(l.closed[me])return -kEBADF;
     if(l.write_shut[me] || l.closed[peer] || l.read_shut[peer])return -kEPIPE;
     const int n=static_cast<int>(std::min<size_t>(Local::kCapacity-l.data[peer].size(),static_cast<size_t>(std::max(count,0))));
-    l.data[peer].append(data,static_cast<size_t>(n));guard.unlock();l.changed.notify_all();
+    l.data[peer].append(data,static_cast<size_t>(n));guard.unlock();local_changed(l);
     return n;
 }
 jshort local_events(Socket& s,jshort events) {
@@ -226,7 +229,7 @@ int end_shutdown(Socket& s,jint how) {
     {std::lock_guard<std::mutex> guard(s.local->lock);
      if(how!=kSHUT_WR)s.local->read_shut[s.side]=true;
      if(how!=kSHUT_RD)s.local->write_shut[s.side]=true;}
-    s.local->changed.notify_all();return 0;
+    local_changed(*s.local);return 0;
 }
 std::shared_ptr<Socket> new_unix_socket(void* end,bool nonblocking) {
     auto s=std::make_shared<Socket>();s->family=AF_UNIX;s->unix_end=end;s->nonblocking=nonblocking;
@@ -398,7 +401,14 @@ jobject Linux_socket(JNIEnv* env,jobject,jint domain,jint type,jint protocol) {
     if(nonblocking){u_long on=1;ioctlsocket(handle,FIONBIO,&on);s->nonblocking=true;}
     return new_descriptor(env,std::move(s));
 }
-void connect_to(JNIEnv* env,jobject fd,const sockaddr_storage& ss,int length,SOCKET handle,const std::shared_ptr<Socket>& s) {
+void connect_to(JNIEnv* env,jobject fd,sockaddr_storage ss,int length,SOCKET handle,const std::shared_ptr<Socket>& s) {
+    // Linux connects a datagram socket to port 0, which sends nothing: DnsResolver asks so which address a packet to a
+    // place would leave from, and whether there is IPv4 or IPv6 at all. Windows refuses port 0: the discard port says the same.
+    auto& port=reinterpret_cast<sockaddr_in*>(&ss)->sin_port;  // the same place in sockaddr_in6
+    if(!port) {
+        int type=0,size=sizeof(type);
+        if(getsockopt(handle,SOL_SOCKET,SO_TYPE,reinterpret_cast<char*>(&type),&size)==0 && type==SOCK_DGRAM)port=htons(9);
+    }
     if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0)return;
     const int error=WSAGetLastError(),code=failure(*s);
     // A non-blocking connect is in progress, as Linux reports it.
@@ -1650,6 +1660,51 @@ long long AndroDosSocketTransferVector(jint id,jlong address,jint count,bool wri
     auto s=find(id);SOCKET handle=s?s->handle.load():INVALID_SOCKET;
     if(!s || (handle==INVALID_SOCKET && !s->in_process()))return -kEBADF;
     return vector_transfer(*s,handle,address,count,write,false);
+}
+// What a MessageQueue's descriptor listeners ask (framework_queue.cpp, in the VM's module).
+// `event` is set at every change of a pipe from here on; null: none any more. The runtime's AF_UNIX sockets have
+// a watch of their own (adr_bionic::watch_readiness); a socket of the network has none.
+extern "C" __attribute__((visibility("default"))) void AndroDosGuestWatchDescriptors(HANDLE event){descriptor_watch=event;}
+// The poll bits of a descriptor now, of `wanted` and those poll always tells; *asked: nothing tells of its changes, it is
+// to be asked again. -EBADF: not a number of this table (a file's, which epoll does not take either, or a closed one's).
+extern "C" __attribute__((visibility("default"))) int AndroDosGuestDescriptorEvents(jint id,int wanted,int* asked) {
+    *asked=0;const auto s=find(id);const SOCKET handle=s?s->handle.load():INVALID_SOCKET;
+    if(!s || (handle==INVALID_SOCKET && !s->in_process()))return -kEBADF;
+    if(s->in_process())return static_cast<uint16_t>(end_events(*s,static_cast<jshort>(wanted)));
+    *asked=1;WSAPOLLFD one{handle,0,0};
+    if(wanted&kPOLLIN)one.events|=POLLRDNORM;
+    if(wanted&kPOLLOUT)one.events|=POLLWRNORM;
+    if(WSAPoll(&one,1,0)<=0)return 0;
+    return ((one.revents&(POLLRDNORM|POLLRDBAND))?kPOLLIN:0)|((one.revents&POLLWRNORM)?kPOLLOUT:0)|((one.revents&POLLERR)?kPOLLERR:0)
+        |((one.revents&POLLHUP)?kPOLLHUP:0)|((one.revents&POLLNVAL)?kPOLLNVAL:0);
+}
+// A descriptor that is answered later, once and from any thread (a query of DnsResolver, connectivity_host.cpp):
+// it can be read when the answer is there, and ends after it. -errno.
+extern "C" __attribute__((visibility("default"))) jint AndroDosGuestOpenAnswer(void** end) {
+    try {
+        auto pipe=std::make_shared<Local>();auto keeps=std::make_unique<std::shared_ptr<Local>>(pipe);
+        auto s=std::make_shared<Socket>();s->family=AF_UNIX;s->local=std::move(pipe);
+        std::lock_guard<std::mutex> guard(table_lock);if(table.size()>=kMaxSockets)return -kEMFILE;
+        const jint id=next_id++;table.emplace(id,std::move(s));*end=keeps.release();return id;
+    } catch(const std::bad_alloc&) {return -kENOMEM;}
+}
+extern "C" __attribute__((visibility("default"))) void AndroDosGuestAnswer(void* end,const char* data,size_t size) {
+    const std::unique_ptr<std::shared_ptr<Local>> keeps(static_cast<std::shared_ptr<Local>*>(end));Local& pipe=**keeps;
+    {std::lock_guard<std::mutex> guard(pipe.lock);
+     if(!pipe.closed[0])try{pipe.data[0].assign(data,size);}catch(const std::bad_alloc&){}
+     pipe.closed[1]=true;}
+    local_changed(pipe);
+}
+// Reads until `size` bytes are there or the stream ends: their number, or -errno.
+extern "C" __attribute__((visibility("default"))) int AndroDosGuestReadDescriptor(jint id,char* data,int size) {
+    int done=0;
+    while(done<size) {
+        const auto n=AndroDosSocketTransfer(id,data+done,size-done,false);
+        if(n<0)return static_cast<int>(n);
+        if(!n)break;
+        done+=static_cast<int>(n);
+    }
+    return done;
 }
 // FileDispatcherImpl.preClose0 for a socket number: the number then names a closed stream end
 // (as the original dup2s /dev/null over it) until close0, and the socket closes, so threads

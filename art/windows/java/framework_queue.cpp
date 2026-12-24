@@ -1,7 +1,9 @@
 // Framework MessageQueue waits on owned Windows events. Message scheduling stays
-// in the original Java MessageQueue; Java's file-descriptor listeners
-// (nativeSetFileDescriptorEvents) are not implemented and must never silently
-// report success. Engine components add event sources to a queue (as native
+// in the original Java MessageQueue. Java's file-descriptor listeners
+// (nativeSetFileDescriptorEvents) watch libcore's descriptors (sockets and
+// pipes, owned_sockets.cpp): one thread asks which are ready and wakes their
+// queue, which then calls MessageQueue.dispatchEvents as Android's
+// NativeMessageQueue::handleEvent does. Engine components add event sources to a queue (as native
 // code adds file descriptors to a Looper): pollOnce wakes when one is signaled
 // and runs its callback on the queue's thread, as Looper::pollOnce runs fd
 // callbacks. libandroid's ALooper of the queue's thread is one such source
@@ -9,6 +11,8 @@
 #include <windows.h>
 #include <jni.h>
 #include <nativehelper/jni_macros.h>
+#include "bionic_runtime.hpp"
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <limits>
@@ -24,7 +28,8 @@ struct Queue {
     DWORD owner=GetCurrentThreadId();
     std::atomic<bool> polling{false},closed{false};
     std::mutex sources_lock;std::vector<Source> sources;uint64_t next_source=1;
-    ~Queue(){if(event)CloseHandle(event);}
+    jlong id=0;HANDLE descriptors=nullptr;  // set when a watched descriptor is ready; made by the first listener
+    ~Queue(){if(descriptors)CloseHandle(descriptors);if(event)CloseHandle(event);}
 };
 constexpr size_t kMaxSources=MAXIMUM_WAIT_OBJECTS-1;
 // Runs the callback of every signaled source still registered (a callback may
@@ -61,21 +66,130 @@ jlong queue_init(JNIEnv* env,jclass) {
     try {
         auto queue=std::make_shared<Queue>();
         if(!queue->event){fail(env,"java/lang/IllegalStateException","Cannot allocate Windows MessageQueue event");return 0;}
-        const auto id=next_queue++;queues.emplace(id,std::move(queue));return id;
+        const auto id=next_queue++;queue->id=id;queues.emplace(id,std::move(queue));return id;
     } catch(const std::bad_alloc&) {
         fail(env,"java/lang/OutOfMemoryError","Cannot allocate Windows MessageQueue");return 0;
     }
+}
+// ---- Listeners of libcore's descriptors
+constexpr int kPollIn=1,kPollOut=4;                       // Linux's
+constexpr int kListenInput=1,kListenOutput=2,kListenError=4;  // OnFileDescriptorEventListener.EVENT_*
+struct LibcoreDescriptors {
+    int (*events)(jint,int,int*)=nullptr;void (*watch)(HANDLE)=nullptr;
+};
+const LibcoreDescriptors& libcore_descriptors() {
+    static const LibcoreDescriptors found=[] {
+        LibcoreDescriptors d;HMODULE javacore=GetModuleHandleW(L"libjavacore.so");if(!javacore)return d;
+        d.events=reinterpret_cast<decltype(d.events)>(reinterpret_cast<void*>(GetProcAddress(javacore,"AndroDosGuestDescriptorEvents")));
+        d.watch=reinterpret_cast<decltype(d.watch)>(reinterpret_cast<void*>(GetProcAddress(javacore,"AndroDosGuestWatchDescriptors")));
+        return d;
+    }();
+    return found;
+}
+// Weak: a queue that was disposed is no longer woken.
+struct Watch{std::weak_ptr<Queue> queue;jlong queue_id;int fd,events;uint64_t seq;bool ready;};
+std::mutex watches_lock;
+std::vector<Watch> watches;uint64_t next_watch=1;
+bool watcher_stopped=false;HANDLE watcher=nullptr;
+// Set at every change of the set and of a descriptor. Never closed: another thread may be about to set it.
+HANDLE watch_changed=nullptr;
+// The poll bits of a descriptor for what a listener asked, or negative.
+int events_now(int fd,int listened,int* asked) {
+    return libcore_descriptors().events(fd,((listened&kListenInput)?kPollIn:0)|((listened&kListenOutput)?kPollOut:0),asked);
+}
+DWORD WINAPI watch_descriptors(void*) {
+    for(;;) {
+        bool ask_again=false;
+        {
+            std::lock_guard<std::mutex> hold(watches_lock);if(watcher_stopped)return 0;
+            for(auto it=watches.begin();it!=watches.end();) {
+                if(it->ready){++it;continue;}
+                int asked=0;const int now=events_now(it->fd,it->events,&asked);const auto queue=it->queue.lock();
+                // A closed descriptor leaves the set by itself, as it leaves an epoll set.
+                if(now<0 || !queue){it=watches.erase(it);continue;}
+                if(now){it->ready=true;SetEvent(queue->descriptors);}
+                ask_again|=asked!=0;++it;
+            }
+        }
+        // Windows tells of a network socket's changes only through modes that would change the app's own calls on it.
+        WaitForSingleObject(watch_changed,ask_again?20:INFINITE);
+    }
+}
+bool start_watcher() {  // with watches_lock
+    if(watcher)return true;
+    if(watcher_stopped || !libcore_descriptors().events || !libcore_descriptors().watch)return false;
+    if(!watch_changed)watch_changed=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    if(!watch_changed)return false;
+    watcher=CreateThread(nullptr,0,watch_descriptors,nullptr,0,nullptr);if(!watcher)return false;
+    libcore_descriptors().watch(watch_changed);adr_bionic::watch_readiness(watch_changed,true);
+    return true;
+}
+thread_local jobject t_polled=nullptr;  // the MessageQueue whose nativePollOnce this thread is in
+jmethodID dispatch_events=nullptr;
+// On the queue's thread, inside its pollOnce.
+void dispatch_descriptors(JNIEnv* env,void* context) {
+    Queue& queue=*static_cast<Queue*>(context);std::vector<Watch> due;
+    {std::lock_guard<std::mutex> hold(watches_lock);
+     for(const auto& w:watches)if(w.queue_id==queue.id && w.ready)due.push_back(w);}
+    const auto same=[](const Watch& w){return [seq=w.seq](const Watch& other){return other.seq==seq;};};
+    for(const Watch& w:due) {
+        int bits=0;
+        {
+            std::lock_guard<std::mutex> hold(watches_lock);
+            const auto it=std::find_if(watches.begin(),watches.end(),same(w));if(it==watches.end())continue;  // an earlier listener removed it
+            int asked=0;const int now=events_now(w.fd,w.events,&asked);
+            if(now<0){watches.erase(it);continue;}
+            if(!now){it->ready=false;continue;}
+            bits=((now&kPollIn)?kListenInput:0)|((now&kPollOut)?kListenOutput:0)|((now&~(kPollIn|kPollOut))?kListenError:0);
+        }
+        const jint next=t_polled && dispatch_events?env->CallIntMethod(t_polled,dispatch_events,static_cast<jint>(w.fd),static_cast<jint>(bits)):0;
+        const bool thrown=env->ExceptionCheck();
+        {
+            std::lock_guard<std::mutex> hold(watches_lock);
+            const auto it=std::find_if(watches.begin(),watches.end(),same(w));  // none: removed, or listened to anew, by the listener itself
+            if(it!=watches.end()){if(thrown || !next)watches.erase(it);else{it->events=next;it->ready=false;}}
+        }
+        if(thrown)break;
+    }
+    SetEvent(watch_changed);
+}
+void queue_fd_events(JNIEnv* env,jclass,jlong id,jint fd,jint events) {
+    auto queue=find(env,id);if(!queue)return;
+    std::unique_lock<std::mutex> hold(watches_lock);
+    const auto it=std::find_if(watches.begin(),watches.end(),[&](const Watch& w){return w.queue_id==id && w.fd==fd;});
+    if(!events){if(it!=watches.end())watches.erase(it);return;}
+    // As Looper::addFd fails for what epoll does not take (a file, a number that is not open): nothing is watched, and the log tells it.
+    int asked=0;
+    if(!start_watcher() || events_now(fd,events,&asked)<0) {
+        hold.unlock();static std::atomic<int> told{0};
+        if(told.fetch_add(1)<4)adr_bionic::log_line("ANDRODOS_QUEUE a descriptor cannot be watched");
+        return;
+    }
+    if(!queue->descriptors) {
+        const HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);if(!event)return;
+        queue->descriptors=event;
+        std::lock_guard<std::mutex> sources(queue->sources_lock);
+        if(queue->sources.size()>=kMaxSources){queue->descriptors=nullptr;CloseHandle(event);return;}
+        queue->sources.push_back(Source{event,dispatch_descriptors,queue.get(),queue->next_source++});
+        SetEvent(queue->event);
+    }
+    const uint64_t seq=next_watch++;
+    if(it!=watches.end()){it->events=events;it->seq=seq;it->ready=false;}
+    else watches.push_back(Watch{queue,id,fd,events,seq,false});
+    SetEvent(watch_changed);
 }
 void queue_destroy(JNIEnv* env,jclass,jlong id) {
     std::shared_ptr<Queue> queue;
     {std::lock_guard<std::mutex> lock(queues_lock);auto it=queues.find(id);
      if(it!=queues.end()){queue=it->second;queues.erase(it);}}
     if(!queue){fail(env,"java/lang/IllegalStateException","Unknown or disposed MessageQueue");return;}
+    {std::lock_guard<std::mutex> hold(watches_lock);
+     watches.erase(std::remove_if(watches.begin(),watches.end(),[&](const Watch& w){return w.queue_id==id;}),watches.end());}
     // A concurrent wait owns a shared reference, so no HANDLE can be closed
     // beneath WaitForSingleObject. Disposing also releases that waiter.
     queue->closed.store(true);SetEvent(queue->event);
 }
-void queue_poll(JNIEnv* env,jobject,jlong id,jint timeout) {
+void queue_poll(JNIEnv* env,jobject self,jlong id,jint timeout) {
     auto queue=find(env,id);if(!queue)return;
     if(timeout< -1 || queue->owner!=GetCurrentThreadId()) {
         fail(env,"java/lang/IllegalArgumentException","Invalid MessageQueue polling thread or timeout");return;
@@ -94,7 +208,9 @@ void queue_poll(JNIEnv* env,jobject,jlong id,jint timeout) {
     }
     // A wake (index 0) or a source: run the signaled sources either way, so a
     // busy queue cannot starve them.
+    const jobject outer=t_polled;t_polled=self;
     run_sources(env,*queue,snapshot,result==WAIT_OBJECT_0?nullptr:snapshot[result-WAIT_OBJECT_0-1].event);
+    t_polled=outer;
 }
 void queue_wake(JNIEnv* env,jclass,jlong id) {
     auto queue=find(env,id);if(!queue)return;
@@ -102,10 +218,6 @@ void queue_wake(JNIEnv* env,jclass,jlong id) {
 }
 jboolean queue_polling(JNIEnv* env,jclass,jlong id) {
     auto queue=find(env,id);return queue && queue->polling.load() && !queue->closed.load() ? JNI_TRUE : JNI_FALSE;
-}
-void queue_fd_events(JNIEnv* env,jclass,jlong id,jint,jint) {
-    if(!find(env,id))return;
-    fail(env,"java/lang/UnsupportedOperationException","Android descriptor event polling is not implemented on Windows");
 }
 JNINativeMethod methods[]={
     MAKE_JNI_NATIVE_METHOD("nativeInit","()J",queue_init),
@@ -149,6 +261,7 @@ void AndroDosQueueRemoveSource(jlong id,uint64_t source) {
 
 bool AndroDosRegisterFrameworkQueue(JNIEnv* env) {
     auto type=env->FindClass("android/os/MessageQueue");if(!type)return false;
+    dispatch_events=env->GetMethodID(type,"dispatchEvents","(II)I");if(!dispatch_events){env->DeleteLocalRef(type);return false;}
     const auto result=env->RegisterNatives(type,methods,sizeof(methods)/sizeof(methods[0]));
     env->DeleteLocalRef(type);return result==JNI_OK && !env->ExceptionCheck();
 }
@@ -180,12 +293,18 @@ bool AndroDosCheckFrameworkQueue(JNIEnv* env) {
     if(!expect("java/lang/IllegalStateException"))return false;
     auto fd_events=env->GetStaticMethodID(type,"nativeSetFileDescriptorEvents","(JII)V");if(!fd_events)return false;
     jvalue fd_args[3]{};fd_args[0].j=id;fd_args[1].i=999;fd_args[2].i=1;
-    env->CallStaticVoidMethodA(type,fd_events,fd_args);
-    if(!expect("java/lang/UnsupportedOperationException"))return false;
+    // A number that is not open: Looper::addFd only fails, and Java hears nothing of it.
+    env->CallStaticVoidMethodA(type,fd_events,fd_args);if(env->ExceptionCheck())return false;
     env->DeleteLocalRef(type);env->DeleteLocalRef(object);env->DeleteLocalRef(main);env->DeleteLocalRef(looper_type);
     return true;
 }
 void AndroDosShutdownFrameworkQueues() {
+    HANDLE ended=nullptr;
+    {std::lock_guard<std::mutex> hold(watches_lock);watcher_stopped=true;watches.clear();ended=watcher;watcher=nullptr;}
+    if(ended) {
+        libcore_descriptors().watch(nullptr);adr_bionic::watch_readiness(watch_changed,false);
+        SetEvent(watch_changed);WaitForSingleObject(ended,5000);CloseHandle(ended);
+    }
     std::unordered_map<jlong,std::shared_ptr<Queue>> pending;
     {std::lock_guard<std::mutex> lock(queues_lock);pending.swap(queues);}
     for(auto& row:pending){row.second->closed.store(true);SetEvent(row.second->event);}

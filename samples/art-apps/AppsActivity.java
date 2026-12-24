@@ -146,6 +146,10 @@ public class AppsActivity extends Activity {
             MediaKeys.start(this);
             return;
         }
+        if (new File(getFilesDir(), "names").exists()) {  // the run that looks names up
+            Names.start(this);
+            return;
+        }
         if (new File(getFilesDir(), "away").exists()) {  // the runs that minimise it
             Away.start(this);
             return;

@@ -11,8 +11,13 @@
 // android_res_nsend's raw queries are resolved by Windows' DNS client, on a
 // thread of the pool, and the answer is written out as a DNS message again. The
 // record types that have a fixed Windows form are carried (A, AAAA, CNAME, NS,
-// PTR, SOA, MX, TXT, SRV); a query of another type is answered SERVFAIL, as by
-// a name server that cannot serve it. Negative answers carry no SOA record.
+// PTR, SOA, MX, TXT, SRV). HTTPS and SVCB records, whose Windows form depends on
+// the version of Windows, are answered as a name that has none: they only offer
+// what a client does without (HTTP/3, an encrypted hello), and one that is told
+// of a failure may give up the name. A query of any other type is answered
+// SERVFAIL, as by a name server that cannot serve it. Negative answers carry no
+// SOA record. android.net.DnsResolver asks here too (AndroDosArtVmResolve,
+// through art/framework/windows/connectivity/connectivity_host.cpp).
 #include "app_native.h"
 #include "app_uid.h"
 #include "bionic_runtime.hpp"
@@ -20,6 +25,7 @@
 #include <windows.h>
 #include <windns.h>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -164,12 +170,14 @@ struct RecordList {DNS_RECORDW* first=nullptr;~RecordList(){if(first)DnsRecordLi
 // The response message to the query, or -errno.
 int resolve_query(const std::string& query,const Question& q,uint32_t flags,std::string& response) {
     constexpr uint32_t kNoCacheLookup=4;  // ANDROID_RESOLV_NO_CACHE_LOOKUP
+    constexpr uint16_t kTypeSvcb=64,kTypeHttps=65;
     RecordList list;DNS_STATUS status=DNS_ERROR_RCODE_SERVER_FAILURE;
     const wchar_t* safe=AndroDosArtVmSafeName(q.name.c_str(),q.name.size());
     if(AndroDosArtVmRefusedName(q.name.c_str(),q.name.size()))status=DNS_ERROR_RCODE_NAME_ERROR;
     else if(q.type_class==DNS_CLASS_INTERNET && carried(q.type))
         status=DnsQuery_W(safe?safe:q.name.c_str(),q.type,(flags&kNoCacheLookup?DNS_QUERY_BYPASS_CACHE:DNS_QUERY_STANDARD)|DNS_QUERY_TREAT_AS_FQDN,nullptr,
             reinterpret_cast<PDNS_RECORD*>(&list.first),nullptr);
+    else if(q.type_class==DNS_CLASS_INTERNET && (q.type==kTypeSvcb || q.type==kTypeHttps))status=DNS_INFO_NO_RECORDS;
     uint8_t rcode=kServFail;
     switch(status) {
     case ERROR_SUCCESS:case DNS_INFO_NO_RECORDS:rcode=kNoError;break;
@@ -195,7 +203,8 @@ int resolve_query(const std::string& query,const Question& q,uint32_t flags,std:
     be16(response,1);be16(response,answers);be16(response,0);be16(response,0);
     response.append(query,12,q.end-12);response+=records;return rcode;
 }
-struct Pending {std::string query;Question question;uint32_t flags;std::shared_ptr<void> end;};
+using Give=std::function<void(const std::string&)>;
+struct Pending {std::string query;Question question;uint32_t flags;Give give;};
 void CALLBACK resolve_work(PTP_CALLBACK_INSTANCE instance,void* context) {
     std::unique_ptr<Pending> work(static_cast<Pending*>(context));
     CallbackMayRunLong(instance);
@@ -206,16 +215,32 @@ void CALLBACK resolve_work(PTP_CALLBACK_INSTANCE instance,void* context) {
     if(rcode>=0){be32(out,static_cast<uint32_t>(response.size()));out+=response;}
     static std::atomic<int> logged{0};
     if(logged.fetch_add(1)<16)adr_bionic::log_line("ANDRODOS_BIONIC_DNS resnsend type=%u result=%d",work->question.type,rcode);
-    adr_bionic::answer(work->end,out);
+    work->give(out);
 }
-int send_query(std::string query,uint32_t flags) {
+// 0: `give` gets the answer, once, here or on a thread of the pool. -errno: it is not called.
+int begin_query(std::string query,uint32_t flags,Give give) {
     // "resnsend NETID FLAGS BASE64" must fit netd's command buffer.
     if((query.size()+2)/3*4+32>kMaxQuery)return -kEMSGSIZE;
-    auto work=std::make_unique<Pending>();const int64_t fd=adr_bionic::open_answer(work->end);if(fd<0)return static_cast<int>(fd);
-    work->query=std::move(query);work->flags=flags;
-    if(!parse_query(work->query,work->question)){std::string out;be32(out,static_cast<uint32_t>(-kEINVAL));adr_bionic::answer(work->end,out);return static_cast<int>(fd);}
-    if(!TrySubmitThreadpoolCallback(resolve_work,work.get(),nullptr)){adr_bionic::host_syscall(kSysClose,fd);return -kENOMEM;}
-    work.release();return static_cast<int>(fd);
+    auto work=std::make_unique<Pending>();work->query=std::move(query);work->flags=flags;work->give=std::move(give);
+    if(!parse_query(work->query,work->question)){std::string out;be32(out,static_cast<uint32_t>(-kEINVAL));work->give(out);return 0;}
+    if(!TrySubmitThreadpoolCallback(resolve_work,work.get(),nullptr))return -kENOMEM;
+    work.release();return 0;
+}
+int send_query(std::string query,uint32_t flags) {
+    std::shared_ptr<void> end;const int64_t fd=adr_bionic::open_answer(end);if(fd<0)return static_cast<int>(fd);
+    int r=-kENOMEM;
+    try{r=begin_query(std::move(query),flags,[end](const std::string& out){adr_bionic::answer(end,out);});}catch(const std::bad_alloc&){}
+    if(r<0){adr_bionic::host_syscall(kSysClose,fd);return r;}
+    return static_cast<int>(fd);
+}
+// res_mkquery: one question, recursion wanted, a random id. False: not a name, class or type.
+bool make_query(std::string& query,const char* name,int query_class,int type) {
+    LARGE_INTEGER counter;QueryPerformanceCounter(&counter);
+    static std::atomic<uint32_t> sequence{0};
+    be16(query,(static_cast<uint32_t>(counter.QuadPart)*2654435761u>>16)+sequence.fetch_add(40503));
+    be16(query,0x0100);be16(query,1);be16(query,0);be16(query,0);be16(query,0);
+    if(query_class<0 || query_class>65535 || type<0 || type>65535 || !put_name(query,name))return false;
+    be16(query,static_cast<uint32_t>(type));be16(query,static_cast<uint32_t>(query_class));return true;
 }
 SYSV int res_nsend(NetHandle network,const uint8_t* message,size_t length,uint32_t flags) {
     uint32_t netid=0;if(!netid_of(network,netid) || known_network(netid))return -kENONET;
@@ -226,13 +251,7 @@ SYSV int res_nsend(NetHandle network,const uint8_t* message,size_t length,uint32
 SYSV int res_nquery(NetHandle network,const char* name,int query_class,int type,uint32_t flags) {
     uint32_t netid=0;if(!netid_of(network,netid) || known_network(netid))return -kENONET;
     try {
-        // res_mkquery: one question, recursion wanted, a random id.
-        LARGE_INTEGER counter;QueryPerformanceCounter(&counter);
-        static std::atomic<uint32_t> sequence{0};
-        std::string query;be16(query,(static_cast<uint32_t>(counter.QuadPart)*2654435761u>>16)+sequence.fetch_add(40503));
-        be16(query,0x0100);be16(query,1);be16(query,0);be16(query,0);be16(query,0);
-        if(query_class<0 || query_class>65535 || type<0 || type>65535 || !put_name(query,name))return -kEMSGSIZE;
-        be16(query,static_cast<uint32_t>(type));be16(query,static_cast<uint32_t>(query_class));
+        std::string query;if(!make_query(query,name,query_class,type))return -kEMSGSIZE;
         return send_query(std::move(query),flags);
     } catch(const std::bad_alloc&) {return -kENOMEM;}
 }
@@ -274,3 +293,16 @@ const AdrNdkEntry kEntries[]={
 }
 
 void* AndroDosNdkNetSymbol(const char* name) noexcept {return AdrNdkFind(kEntries,name);}
+
+// The same resolver for android.net.DnsResolver: a DNS message, or (message null) a name with its class and type.
+// 0: `give` gets netd's answer (the rcode or -errno, the message's length, the message) once, on any thread; -errno: never.
+extern "C" __declspec(dllexport) int AndroDosArtVmResolve(const uint8_t* message,size_t length,const char* name,int query_class,int type,uint32_t flags,
+        void (*give)(void*,const char*,size_t),void* context) noexcept {
+    if(length>kMaxQuery || !give)return -kEMSGSIZE;
+    try {
+        std::string query;
+        if(message)query.assign(reinterpret_cast<const char*>(message),length);
+        else if(!name || !make_query(query,name,query_class,type))return -kEMSGSIZE;
+        return begin_query(std::move(query),flags,[give,context](const std::string& out){give(context,out.data(),out.size());});
+    } catch(const std::bad_alloc&) {return -kENOMEM;}
+}
