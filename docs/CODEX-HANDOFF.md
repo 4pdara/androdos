@@ -8,6 +8,8 @@
   (51661165941; its last step, ending with Windows, was the test's fault: Windows' own Restart Manager asks now, and every step passed on both servers, 51663773780). Reported apps 51656171690: 10 of 10.
 - **Written, waiting for that gate:** a dialog as wide as its parent (Metrolist's account window was one pixel wide, `HostWindowSession`, 5fc20dcb); the buttons of headphones and keyboards
   (`engine/src/media_controls.cpp`, `media_run`); Java's `DnsResolver` and the descriptor listeners of `MessageQueue` (e0c09173, `names_run`), which Waze uses.
+- **Java sockets for packets did not open at all** (found in the log of report 44, YouTube, 24 December, 22:00 UTC): `IP_MULTICAST_ALL` was refused, so each `DatagramSocket` ended in a SocketException. Corrected with multicast
+  groups (`owned_sockets.cpp`, `os_more.cpp`, `bionic_runtime.cpp`); `names_run` checks both. Gate 51665519195 (46cdb1ef) was built without it and must fail in `names_run` for that reason; the gate after it has it.
 - **Waze's missing route: cause found** (24 December, 21:40 UTC; REPORTS.md). Its server can switch Waze's connections to `DnsResolver`, with no second way when that fails. The owner's log of the morning shows
   connections to its servers and no `DnsResolver`; the log of the evening shows its answering thread and no connection left. The correction is e0c09173. The running gate asks without a network named; a step with
   Waze's exact question (`onNetwork` in Names.java) came after its build and runs with the next build. A route itself can be seen only by a user with Waze.

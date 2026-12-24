@@ -19,8 +19,16 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.MulticastSocket;
+import java.net.NetworkInterface;
+import java.net.SocketTimeoutException;
+import java.net.StandardProtocolFamily;
+import java.net.StandardSocketOptions;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.ByteBuffer;
+import java.nio.channels.DatagramChannel;
+import java.nio.channels.MembershipKey;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -165,6 +173,76 @@ final class Names {
         return result;
     }
 
+    /** A java.net socket for packets: one that is cut to the buffer, one to a closed port (told to a connected socket only), and none in time. */
+    private static String packets() throws Exception {
+        InetAddress self = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+        String result;
+        int closed;
+        try (DatagramSocket in = new DatagramSocket(0, self); DatagramSocket out = new DatagramSocket()) {
+            in.setSoTimeout(5000);
+            out.send(new DatagramPacket(new byte[] {1, 2, 3, 4}, 4, self, in.getLocalPort()));
+            DatagramPacket some = new DatagramPacket(new byte[2], 2);
+            in.receive(some);
+            result = same("2/2", some.getLength() + "/" + some.getData()[1]);
+            closed = in.getLocalPort();
+        }
+        try (DatagramSocket out = new DatagramSocket()) {
+            out.setSoTimeout(1500);
+            out.send(new DatagramPacket(new byte[] {1}, 1, self, closed));
+            try {
+                out.receive(new DatagramPacket(new byte[2], 2));
+                result += ",a packet from nowhere";
+            } catch (SocketTimeoutException e) {
+                result += ",ok";
+            }
+        }
+        return result;
+    }
+
+    /** What finds a television or a printer at home: a group joined by a java.net socket and by a channel, heard by both, and left. */
+    private static String group() throws Exception {
+        NetworkInterface network = NetworkInterface.getByName("wlan0");
+        if (network == null) {
+            return "no wlan0";
+        }
+        InetAddress group = InetAddress.getByName("239.255.77.7");
+        String result;
+        try (MulticastSocket socket = new MulticastSocket(0);
+                DatagramChannel channel = DatagramChannel.open(StandardProtocolFamily.INET)) {
+            socket.setNetworkInterface(network);
+            socket.setTimeToLive(1);
+            socket.setLoopbackMode(false);
+            socket.setSoTimeout(5000);
+            result = same("wlan0/1", socket.getNetworkInterface().getName() + "/" + socket.getTimeToLive());
+            InetSocketAddress place = new InetSocketAddress(group, socket.getLocalPort());
+            socket.joinGroup(place, network);
+            channel.setOption(StandardSocketOptions.SO_REUSEADDR, true);
+            channel.bind(new InetSocketAddress(socket.getLocalPort()));
+            MembershipKey key = channel.join(group, network);
+            socket.send(new DatagramPacket(new byte[] {9}, 1, place));
+            DatagramPacket heard = new DatagramPacket(new byte[4], 4);
+            socket.receive(heard);
+            result += "," + same("1/9", heard.getLength() + "/" + heard.getData()[0]);
+            channel.configureBlocking(false);
+            ByteBuffer bytes = ByteBuffer.allocate(4);
+            for (int i = 0; i < 50 && channel.receive(bytes) == null; ++i) {
+                Thread.sleep(100);
+            }
+            result += "," + same("1/9", bytes.position() + "/" + bytes.get(0));
+            key.drop();
+            socket.leaveGroup(place, network);
+            socket.setSoTimeout(1000);
+            socket.send(new DatagramPacket(new byte[] {8}, 1, place));
+            try {
+                socket.receive(heard);
+                result += ",heard after it left";
+            } catch (SocketTimeoutException e) {
+                result += ",ok";
+            }
+        }
+        return result;
+    }
+
     private static String addresses() throws Exception {
         Answer<List<InetAddress>> answer = new Answer<>();
         DnsResolver.getInstance().query(null, NAME, DnsResolver.FLAG_EMPTY, AT_ONCE, null, answer);
@@ -248,14 +326,15 @@ final class Names {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                for (int step = 0; step < 8; ++step) {
+                for (int step = 0; step < 10; ++step) {
                     String said;
                     try {
                         said = step == 0 ? pipes() : step == 1 ? sockets() : step == 2 ? addresses()
                                 : step == 3 ? raw(NAME, DnsResolver.TYPE_A, 0, true)
                                 : step == 4 ? raw(NAME, TYPE_HTTPS, 0, false)
                                 : step == 5 ? raw("no-such-name.invalid", DnsResolver.TYPE_A, 3, false)
-                                : step == 6 ? cancelled() : onNetwork(activity);
+                                : step == 6 ? cancelled() : step == 7 ? onNetwork(activity)
+                                : step == 8 ? packets() : group();
                     } catch (Exception | LinkageError e) {
                         said = String.valueOf(e);
                     }

@@ -225,7 +225,7 @@ void Linux_msync(JNIEnv* env,jobject,jlong address,jlong length,jint) {
 
 // ---- network interfaces: the loopback and the network the PC uses, under a phone's names ----
 struct Address{int family=0;unsigned char bytes[16]{};int prefix=0;DWORD scope=0;};
-struct Interface{const char* name;int index;int flags;int mtu;std::vector<Address> addresses;};
+struct Interface{const char* name;int index;int flags;int mtu;std::vector<Address> addresses;DWORD windows=1,windows6=1;};  // and its numbers on the PC (the loopback is 1 there too)
 std::vector<Interface> interfaces() {
     using Query=ULONG(WINAPI*)(ULONG,ULONG,void*,IP_ADAPTER_ADDRESSES*,ULONG*);
     static const auto query=[]()->Query {
@@ -250,7 +250,7 @@ std::vector<Interface> interfaces() {
     for(const auto* row=rows();row;row=row->Next)
         if(row->OperStatus==IfOperStatusUp && row->IfType!=IF_TYPE_SOFTWARE_LOOPBACK && row->FirstGatewayAddress && row->FirstUnicastAddress && (!best || row->Ipv4Metric<best->Ipv4Metric))best=row;
     if(!best)return result;
-    Interface network{"wlan0",2,0x1|0x2|0x40|0x1000,static_cast<int>(std::min<ULONG>(best->Mtu,65535)),{}};
+    Interface network{"wlan0",2,0x1|0x2|0x40|0x1000,static_cast<int>(std::min<ULONG>(best->Mtu,65535)),{},best->IfIndex,best->Ipv6IfIndex};
     for(const auto* row=best->FirstUnicastAddress;row;row=row->Next) {
         const auto* socket=row->Address.lpSockaddr;Address address{socket->sa_family,{},row->OnLinkPrefixLength,0};
         if(socket->sa_family==AF_INET)std::memcpy(address.bytes,&reinterpret_cast<const sockaddr_in*>(socket)->sin_addr,4);
@@ -340,10 +340,7 @@ REFUSED(tcsendbreak,kENOTTY,void,jobject,jint)
 REFUSED(getsockoptByte,kENOPROTOOPT,jint,jobject,jint,jint)
 REFUSED(getsockoptInAddr,kENOPROTOOPT,jobject,jobject,jint,jint)
 REFUSED(getsockoptUcred,kENOPROTOOPT,jobject,jobject,jint,jint)
-REFUSED(setsockoptByte,kENOPROTOOPT,void,jobject,jint,jint,jint)
 REFUSED(setsockoptIfreq,kENOPROTOOPT,void,jobject,jint,jint,jstring)
-REFUSED(setsockoptIpMreqn,kENOPROTOOPT,void,jobject,jint,jint,jint)
-REFUSED(setsockoptGroupReq,kENOPROTOOPT,void,jobject,jint,jint,jobject)
 REFUSED(recvmsg,kENOTSUP,jint,jobject,jobject,jint)
 REFUSED(sendmsg,kENOTSUP,jint,jobject,jobject,jint)
 REFUSED(ioctlInetAddress,kENOTTY,jobject,jobject,jint,jstring)
@@ -382,11 +379,14 @@ JNINativeMethod methods[]={
     // Socket options and messages the socket layer does not carry.
     MAKE_JNI_NATIVE_METHOD("getsockoptByte","(" FD "II)I",refused_getsockoptByte),MAKE_JNI_NATIVE_METHOD("getsockoptInAddr","(" FD "II)Ljava/net/InetAddress;",refused_getsockoptInAddr),
     MAKE_JNI_NATIVE_METHOD("getsockoptUcred","(" FD "II)Landroid/system/StructUcred;",refused_getsockoptUcred),
-    MAKE_JNI_NATIVE_METHOD("setsockoptByte","(" FD "III)V",refused_setsockoptByte),MAKE_JNI_NATIVE_METHOD("setsockoptIfreq","(" FD "II" TEXT_ ")V",refused_setsockoptIfreq),
-    MAKE_JNI_NATIVE_METHOD("setsockoptIpMreqn","(" FD "III)V",refused_setsockoptIpMreqn),
-    MAKE_JNI_NATIVE_METHOD("setsockoptGroupReq","(" FD "IILandroid/system/StructGroupReq;)V",refused_setsockoptGroupReq),
+    MAKE_JNI_NATIVE_METHOD("setsockoptIfreq","(" FD "II" TEXT_ ")V",refused_setsockoptIfreq),
     MAKE_JNI_NATIVE_METHOD("recvmsg","(" FD "Landroid/system/StructMsghdr;I)I",refused_recvmsg),MAKE_JNI_NATIVE_METHOD("sendmsg","(" FD "Landroid/system/StructMsghdr;I)I",refused_sendmsg),
     MAKE_JNI_NATIVE_METHOD("ioctlInetAddress","(" FD "I" TEXT_ ")Ljava/net/InetAddress;",refused_ioctlInetAddress),
 };
 }
 void AndroDosRegisterMoreLinux(JNIEnv* env) {jniRegisterNativeMethods(env,"libcore/io/Linux",methods,NELEM(methods));}
+// The PC's number of an interface that apps see (owned_sockets.cpp), or 0.
+unsigned long AndroDosWindowsInterface(int index,bool v6) {
+    for(const auto& row:interfaces())if(row.index==index)return v6?row.windows6:row.windows;
+    return 0;
+}
