@@ -96,8 +96,7 @@ other runtime file).
   their import libraries, the EGL/GLES/KHR headers and `LICENSE`, each hashed
   in the build report; the Windows tests check the DLLs against it and the
   report against the lock before staging them.
-- Build-configuration replacements (recorded in the report, no ANGLE source
-  change): the pinned Chromium `//build` requires Windows SDK 10.0.28000.0,
+- Build-configuration replacements (recorded in the report): the pinned Chromium `//build` requires Windows SDK 10.0.28000.0,
   which hosted runners do not install; the builder substitutes the newest
   installed SDK (10.0.22621 or newer; 10.0.26100.0 on windows-2022) in
   `build/vs_toolchain.py` and `build/toolchain/win/setup_toolchain.py`, and
@@ -109,7 +108,22 @@ other runtime file).
   is serial: parallel GCS downloads lost depot_tools' gsutil lock race. Text files are checked out
   with LF (ANGLE's `.gitattributes` is `text=auto`) so the pinned license hash
   holds.
-- Built in run 47813481821 (Chromium clang `llvmorg-24-init-14453-ge063be79-1`,
+- Changes in ANGLE's own source (24 December 2026, `source_patches` in the lock,
+  each marked AndroDos and recorded in the report): several contexts of one
+  display that are current on several threads. ANGLE's Direct3D 11 renderer has
+  one state manager for a display and expects one thread; a context's state was
+  applied again only at `eglMakeCurrent`. Flutter draws with one context while
+  its loader uses another, so a draw could use the other context's framebuffer,
+  program and vertex array, also after they were deleted (report of 24 December:
+  `glDrawArrays`, `Framebuffer11::markAttachmentsDirty` of a deleted
+  framebuffer). Now all contexts of a display take that display's lock
+  (`Display::createContext`, as its texture share group already did), and
+  `Context11::syncState` applies the whole state again when another context used
+  the renderer last. HWUI and the app have a display each, so neither waits for
+  the other. `scripts/angle-windows-smoke.py` checks it with two contexts that
+  share objects and one that does not, on a thread each: drawing in turns, after
+  another context deleted its framebuffer, and all at once.
+- First built in run 47813481821 (Chromium clang `llvmorg-24-init-14453-ge063be79-1`,
   Visual Studio 17.14.45, image win22 20261129.381.1): `libEGL.dll`
   `b364e9799bb3cc4ca977604f60bffa6e6736de294f554262fb8798b6f35f1145`,
   `libGLESv2.dll`

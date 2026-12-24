@@ -131,6 +131,9 @@ def main():
         replace(angle / 'build/config/win/BUILD.gn', '"NTDDI_VERSION=NTDDI_WIN11_BR"', f'"NTDDI_VERSION={newest}"', patches)
         if not (kits / 'Debuggers' / 'x64' / 'dbghelp.dll').is_file():
             replace(angle / 'build/vs_toolchain.py', "('dbghelp.dll', False)", "('dbghelp.dll', True)", patches)
+        for patch in lock['source_patches']['files']:
+            require((angle / patch['file']).read_text(encoding='utf-8').count(patch['old']) == 1, 'ANGLE source changed: ' + patch['file'])
+            replace(angle / patch['file'], patch['old'], patch['new'], patches)
         save()
         (angle / 'out/Release').mkdir(parents=True, exist_ok=True)
         (angle / 'out/Release/args.gn').write_text('\n'.join(lock['gn_args']) + '\n')
