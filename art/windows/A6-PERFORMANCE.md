@@ -305,7 +305,18 @@ Estimated 40-60 working days to M-c.
     (`RtlInstallFunctionTableCallback`) for native stack walks and crash dumps;
     the views are kept for the life of the process (one code cache per process).
 
-- **Memory of every app** (24 December 2026, goal item 4; **not run on Windows yet**, numbers to come from the gate).
+- **Memory of every app** (24 December 2026, goal item 4; **measured on both hosts**).
+  The same 32 real apps, each with and without the GPU (64 runs a host), beta 14 (51511075723) and beta 15's code (51612424991):
+
+  | Median (smallest-largest) | Beta 14 | Beta 15 |
+  | --- | --- | --- |
+  | Committed, Server 2025 | 1,143 MB (1,086-1,382) | 289 MB (232-472) |
+  | Committed, Server 2022 | 1,146 MB (1,085-1,380) | 289 MB (231-472) |
+  | Peak working set, Server 2025 | 626 MB (601-823) | 245 MB (191-401) |
+  | Peak working set, Server 2022 | 622 MB (598-819) | 241 MB (187-397) |
+
+  The time to the window is about the same (3.1 and 3.1 s on 2025, 2.8 and 2.6 s on 2022). Peaks of short runs, not of a day's use. What an app
+  takes on the disk was not measured.
   Before (run 51554859680, Windows 2025, six real apps): 1,104-1,210 MB committed and a peak working set of 604-717 MB for each app.
   Three causes, three changes:
   - *The Java heap.* Both semispaces of 384 MB were committed when the runtime started, 768 MB in every app. They are reservations now
