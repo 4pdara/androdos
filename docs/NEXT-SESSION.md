@@ -43,6 +43,8 @@ Read `AGENTS.md`, this page and the first section of [CODEX-HANDOFF.md](CODEX-HA
 3. **A sign-in that opens in the Windows browser returns to the app.**
 4. **Filtered internet:** apps trust Windows' certificates and use Windows' proxy, before a wide release. A store that a filter blocks says so.
 5. **Less committed memory** per app (`memmap/backend.cpp`, about 1.1 GB), then Windows Hello (a weak sensor only), then install sessions of a store app.
+   With it, **space on the disk**: an app installed before beta 11 keeps its second copy of the APK until it is opened; the program can link it by itself. The
+   settings can say how much each app really takes (Windows counts a linked file twice: 9.2 GB shown for 6.1 GB, 36 apps).
 6. **Clear messages before installing:** an APK that is only the base of a split app; who signed the app, and a warning when a known app's signer changed.
 7. **Smart home and cheques:** the list of Wi-Fi networks and joining a device's own network; a picture file as the camera's source; a laptop's real accelerometer.
 8. **Chrome and other browsers with processes of their own** (`android:process`, isolated services): the engine runs one process per app today.

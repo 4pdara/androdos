@@ -3,7 +3,7 @@
 ## Where it stands (24 December 2026, 04:00 Israel)
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
-- **Running, 24 December 2026:** the full gate of beta 14 with everything: the newest run of `art-dex-windows.yml` on the branch. When it passes: main, the Setup
+- **Running, 24 December 2026:** the full gate of beta 14 with everything: 51488938201 at f2889d2. When it passes: main, the Setup
   with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md). Its first gate 51479570002 stopped in the build:
   the loader glue `ld-android.so` (`androdos_ld.cpp`, changed on purpose for Chrome's `android_dlopen_ext`) had its old hash in
   `bionic-libc-inputs.lock.json` and `engine/src/sandbox.cpp`. All other libraries came out as recorded, for x86_64 and arm64. 51485972368 was stopped for the same.
