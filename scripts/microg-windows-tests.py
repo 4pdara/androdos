@@ -16,10 +16,13 @@ A third run, `shared`, has microG in a process of its own, for every app of the
 user (SYSTEM-APPS.md "Processes of their own"), under a second name of the
 fixture: the same answers; the attestation services refused by microG's own
 process too; the app registers for push and is answered (an error: microG's
-device registration is off, and nothing here turns it on); microG's settings and
-its Google sign-in screen each open in a window of microG's process and are
-closed from here. The sign-in screen is a WebView: the product's provider is in
-/system, and Windows' WebView2 runtime is brought up to date first where the
+device registration is off, as the manager writes it before the user agrees, and
+nothing here turns it on); microG's settings open in a window of microG's
+process and are closed from here; an app that adds a Google account is refused,
+after the user was told in its window where to turn that on. microG's sign-in
+screen is then opened directly, its button is pressed, and Google's page is
+photographed for people to look at. It is a WebView: the product's provider is
+in /system, and Windows' WebView2 runtime is brought up to date first where the
 image's is too old (webview-windows-tests.py). Nobody signs in. What every
 process holds in memory is recorded.
 
@@ -157,7 +160,7 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
             if h not in seen and windows.window_pid(h) != client:
                 return h
 
-    def screen(label, client, line):
+    def screen(label, client, line, press=None):
         found = []
         need(run.until(lambda: found.append(other(client)) or found[-1], 240), 'no window for microG\'s ' + label)
         h = found[-1] if found else None
@@ -169,12 +172,27 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
         time.sleep(15)  # its content comes after its window; the picture is looked at by people
         if windows.there(h):
             (out / ('%s-%s.bmp' % (name, label))).write_bytes(ui.capture(h))
+            if press:
+                press(h, shown)
             shown['memory'] = engine_memory()
             ui.close(h)
         else:
             need(False, 'microG\'s %s closed by itself' % label)
         need(shown['container'] == windows.profile_sid('AndroDos.System.com.google.android.gms'), '%s is not in microG\'s AppContainer: %r' % (label, shown))
         need(run.until(lambda: line in report(), 90), 'the app was not told that microG\'s %s closed' % label)
+
+    def google(h, shown):
+        """The sign-in button, at the right in every language; then Google's own page."""
+        before, (width, height) = ui.capture(h), ui.size(h)
+        ui.click(h, width - 70, height - 27)
+        time.sleep(45)
+        if not windows.there(h):
+            need(False, 'the sign-in screen closed when its button was pressed')
+            return
+        after = ui.capture(h)
+        (out / (name + '-google.bmp')).write_bytes(after)
+        shown['changed'] = after != before
+        need(shown['changed'], 'nothing happened when the sign-in button was pressed')
 
     def tests_title(h):
         text = processes.ctypes.create_unicode_buffer(256)
@@ -190,7 +208,11 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
             need(run.until(lambda: 'push' in report(), 240), 'no answer to the registration for push')
             record['pushed_seconds'] = round(time.time() - run.started, 1)
             screen('settings', client, 'settings')
-            screen('sign-in', client, 'add_account')
+            need(run.until(lambda: 'asked' in report(), 60), 'the app did not ask for an account')
+            time.sleep(3)
+            (out / (name + '-not-agreed.bmp')).write_bytes(ui.capture(h))
+            need(run.until(lambda: 'add_account' in report(), 60), 'no answer to a new account')
+            screen('sign-in', client, 'sign_in', google)
             need(run.until(lambda: report().get('end') == '1', 60), 'the app did not finish')
             (out / (name + '-window.bmp')).write_bytes(ui.capture(h))
             if run.proc.poll() is None:
@@ -217,7 +239,9 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
     need('ANDRODOS_WEBVIEW=available' in log, 'no WebView in microG\'s process')
     need(said.get('account_type') == 'com.google.android.gms', 'who signs in to Google accounts: %r' % said.get('account_type'))
     need(said.get('push') not in (None, 'no answer', 'registered'), 'the answer to a registration for push: %r' % said.get('push'))
-    need(said.get('add_account') == 'android.accounts.OperationCanceledException', 'a sign-in screen that was closed: %r' % said.get('add_account'))
+    need(said.get('add_account') == 'android.accounts.OperationCanceledException' and 6000 < int(said.get('told_ms', '0')) < 60000, 'a new account before the user agreed: %r' % said)
+    need('ANDRODOS_MICROG account refused reason=not-agreed' in log, 'the refusal is not in microG\'s log')
+    record['google_pages'] = sorted(set(re.findall(r'https://accounts\.google\.com/[\w/.-]*', log)))
     return record
 
 
@@ -261,6 +285,8 @@ def main():
         require(sha(second) == microg['apps']['shared']['sha256'], 'Unverified second microG fixture')
         shutil.copytree(folder, shared)
         shutil.copyfile(fixture / 'microg/shared-system-apps.sha256', shared / 'system-apps.sha256')
+        (shared / 'etc').mkdir()
+        shutil.copyfile(fixture / 'microg/shared-microg.xml', shared / 'etc/microg.xml')
         result['runs'].append(shared_run(engine, native / 'runtime', second, framework, shared, microg['shared_manifest_sha256'], out, ui, result['failures']))
         print(json.dumps(result['runs'][-1], ensure_ascii=False), flush=True)
         result['passed'] = not result['failures']

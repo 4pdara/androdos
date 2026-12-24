@@ -18,6 +18,7 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.widget.TextView;
 
@@ -39,7 +40,9 @@ import java.security.MessageDigest;
 //   account_type     the package that signs in to Google accounts, or none
 //   push             the answer to a registration for push, by broadcast (microG's device registration is off: an error)
 //   settings         microG's settings screen, opened and closed again from outside
-//   add_account      its sign-in screen, the same: closed without an account
+//   add_account      refused, as the user did not agree to Google accounts; they are told so in this window first
+//   told_ms          how long that took
+//   sign_in          microG's sign-in screen, opened directly, to look at Google's page; closed from outside, nobody signs in
 public class MicroGActivity extends Activity {
     private static final String GMS = "com.google.android.gms";
     private static final String VENDING = "com.android.vending";
@@ -171,12 +174,19 @@ public class MicroGActivity extends Activity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == 2) {
+            line("sign_in", String.valueOf(result));
+            done();
+            return;
+        }
         line("settings", String.valueOf(result));
         signIn();
     }
 
     private void signIn() {
+        line("asked", "1");
         save();
+        final long asked = SystemClock.elapsedRealtime();
         AccountManager.get(this).addAccount("com.google", null, null, null, this, new AccountManagerCallback<Bundle>() {
             @Override
             public void run(AccountManagerFuture<Bundle> future) {
@@ -185,7 +195,14 @@ public class MicroGActivity extends Activity {
                 } catch (Exception e) {
                     line("add_account", e.getClass().getName());
                 }
-                done();
+                line("told_ms", String.valueOf(SystemClock.elapsedRealtime() - asked));
+                save();
+                try {
+                    startActivityForResult(new Intent("com.google.android.gms.auth.login.LOGIN").setPackage(GMS), 2);
+                } catch (Exception e) {
+                    line("sign_in", e.toString());
+                    done();
+                }
             }
         }, null);
     }

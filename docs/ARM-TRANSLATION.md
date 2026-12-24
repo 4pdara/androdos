@@ -217,7 +217,7 @@ one never has it in its process.
   `ANDRODOS_APP_ABI=arm64-v8a translated=1`. 32-bit code alone is refused.
 - The app is told the truth about its process: `Build.SUPPORTED_ABIS` is
   `arm64-v8a`, `os.arch` is `aarch64` and the native `uname` says `aarch64`
-  (`HostAppAbi`). We do not imitate a named phone.
+  (`HostAppAbi`).
 - `ANDRODOS_APP_ABI=arm64-v8a` in run-app's environment makes an app that has
   both run its arm64 code. For tests; no other value is passed on.
 - The engine's `doctor` says `"arm64_apps":true`. The manager installs an
