@@ -7,9 +7,14 @@
   with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md). Its first gate 51479570002 stopped in the build:
   the loader glue `ld-android.so` (`androdos_ld.cpp`, changed on purpose for Chrome's `android_dlopen_ext`) had its old hash in
   `bionic-libc-inputs.lock.json` and `engine/src/sandbox.cpp`. All other libraries came out as recorded, for x86_64 and arm64. 51485972368 was stopped for the same.
-- **For beta 15, being written (24 December 2026), not in beta 14:** for about a second after a window changes size, its picture is stretched or squeezed
-  (owner's report with Candy Crush and beta 12, other apps too), then it is right. A frame of the old size is scaled onto the new window with different
-  factors for width and height, in both directions. The game itself allows every size (`resizeableActivity=true`, no fixed orientation).
+- **For beta 15, written, not yet run on Windows (24 December 2026):** for about a second after a window changes size, its picture was stretched or squeezed
+  (owner's report with Candy Crush and beta 12, other apps too). The desktop scaled the presenter's swap chain, and the compositor a surface's old frame,
+  with different factors for width and height; and `ANativeWindow_fromSurface` gave a new window for the same Surface, so engines rebuilt their EGL surface.
+  Now a picture of another size is fitted with one factor, black beside it, and held until the app has drawn (1 second at most): WINDOW-HOST.md "A window's
+  new size". New runs `resize` and `resize-gpu` in `window-mode-windows-tests.py`. Left: a game that takes long is seen in its old size at the side for a
+  moment, and the desktop may stretch for a refresh or two before our first present.
+- **Beta 14's content is commit 2149300** (its engine is f2889d2, gate 51488938201). What follows on the branch is beta 15: only 2149300 goes to main for
+  beta 14, not the branch's head.
 - **Report #31** (24 December 2026, Hopon, beta 12): the crash (`Bad file descriptor` in `NativeSharedCounter.nativeTruncateFile`) is the DataStore fault of
   report #23, corrected for beta 14. The app itself will still not open: its copy protection (com.pairip) asks Google Play for a licence, finds none and
   shows its licence screen, as with MDY; that is not bypassed.
