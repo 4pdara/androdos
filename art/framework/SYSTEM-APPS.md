@@ -103,7 +103,7 @@ The caller pins the manifest by its SHA-256, as the Framework is pinned.
 Google's packages keep services alive that serve every app, hold the
 accounts, and must not share a process or a data folder with the apps that use
 them. A folder whose manifest is version 2 gets that. Version 1 stays as
-described above (the system app runs in the app's process; microG uses it).
+described above (the system app runs in the app's process; microG did until beta 14).
 
 ```
 androdos-system-apps 2

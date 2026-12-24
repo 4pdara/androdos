@@ -3,8 +3,29 @@
 Read `AGENTS.md`, this page and the first section of [CODEX-HANDOFF.md](CODEX-HANDOFF.md) before anything else. The steps of a release are in
 [RELEASE-STEPS.md](RELEASE-STEPS.md). What is written here are the owner's decisions of December 2026 and the work that is left, in the order they agreed to.
 
-**Where to start from:** the branch `claude/peaceful-meitner-wgr9xz` holds main's beta 14 and, after it, what is written for the next beta (the account
-chooser's page). A new conversation with a branch of its own begins with `git fetch origin claude/peaceful-meitner-wgr9xz` and a merge of it.
+**Where to start from:** the branch `claude/kind-galileo-0s7kix` holds main's beta 14 and, after it, what is written for the next beta. A new conversation
+with a branch of its own begins with `git fetch origin claude/kind-galileo-0s7kix` and a merge of it.
+
+## The owner's goal (24 December 2026)
+
+AndroDos is ready to be published as the final version. Reached only when every item is proven in the conversation, with a run or a test result for each:
+
+1. Shared microG: signing in to a Google account, choosing one, several accounts, checked on Windows. Off by default; in a beta only after its sign-in screen and its memory were checked.
+2. Push arrives also at a closed app, and a sign-in that opens in Windows' browser returns to the app.
+3. Filtered internet: apps trust Windows' certificates and use its proxy.
+4. Less memory and disk for each app, measured before and after. Then Windows Hello, and installing from inside a store app.
+5. A clear message when an APK is only a part of an app, and a warning when a known app's signer changed.
+6. Pairing smart home devices through the list of Wi-Fi networks, and a picture file as the camera.
+7. Chrome and browsers with processes of their own work, or exactly what prevents it is written down.
+8. Every fault the owner reported is corrected, or it is written why it cannot be.
+9. Check that the program is ready to run all of Google's services fully.
+10. The final version: all tests passed, two hours of stability on the final Setup on both hosts, the automatic accessibility run on every screen, and identity in pictures (icon, name, version, publisher).
+
+How: a beta with a list of changes at every step of progress, one full gate for all the work, 40 minutes of stability for a beta. Every version that passed
+everything may be published without asking, and they are told after; anything else that goes out needs their approval. Main gets only what passed everything; no
+weaker tests or thresholds; no claim without evidence from Windows. Workarounds that the program needs to succeed are allowed. Their books app is not
+touched. After every step CODEX-HANDOFF and RELEASE-X64 are updated and pushed. What depends only on them, on Google or on another party: write exactly
+what to do and go on with the rest; when only such things are left, stop and give them the list.
 
 ## Working with the owner
 
@@ -36,10 +57,9 @@ chooser's page). A new conversation with a branch of its own begins with `git fe
 
 1. **Shared microG with a Google account** (`art/framework/SYSTEM-APPS.md`, manifest version 2; `MICROG-HOST.md`). There: a process of its own (`AndroDos.System.<user>`),
    the hub, accounts kept in the authenticator's process (`HostAccounts`), Android's account chooser, a WebView for the sign-in screen (11a291a, 6a2fafb, 9add024).
-   Left: see the state of the system-apps gate in the handoff; account sessions and the access question; file descriptors between processes; broadcasts to an
-   app that is closed; the device registration's switch, which the user agrees to; time limits and messages when Google does not answer; the program's side
-   (`MicroG.cs` to version 2, its page in the settings); choosing an account **in the first version**, several accounts possible; microG's payment stub only where an app asks
-   for it; memory. Full separation between people is separate Windows users.
+   Written on 24 December 2026, state and next step in the handoff: the program's side, the second agreement, choosing among several accounts, time limits.
+   Not there: account sessions and the access question (SYSTEM-APPS.md, Limits). microG's payment stub only where an app asks for it. Full separation between
+   people is separate Windows users.
    Apps to try it with, from reports: **Docs** (report #30, beta 12) closes itself right away because it asks for a Google account and nothing answers
    (`AccountAccessorImpl: addAccount: bind failure`); without microG that is expected, with the account screen it is the test.
    Before the sign-in screens, one fault of the window host: an activity with a dialog theme and a shadow that is the first screen in its window is drawn beside
