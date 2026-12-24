@@ -18,7 +18,9 @@
 #include "background_text.h"
 #include "ui_language.h"
 #include <psapi.h>
+#include <objbase.h>
 #include <shellapi.h>
+#include <shobjidl.h>
 #include <windowsx.h>
 #include <algorithm>
 #include <charconv>
@@ -26,6 +28,7 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <set>
 #include <syncstream>
 #include <vector>
 
@@ -35,9 +38,9 @@ namespace {
 constexpr wchar_t kClass[] = L"AndroDosBackground";
 constexpr int kLargestIcon = 64;
 constexpr UINT kIconMessage = WM_APP + 1, kClosingMessage = WM_APP + 2, kReturningMessage = WM_APP + 3, kEndingMessage = WM_APP + 4,
-    kIdentityMessage = WM_APP + 5, kStopMessage = WM_APP + 6;
-constexpr UINT_PTR kForceTimer = 1, kIconTimer = 2, kSoonTimer = 3, kLaterTimer = 4, kReturnTimer = 5;
-constexpr UINT kForceMs = 10000, kIconMs = 2000, kSoonMs = 5000, kLaterMs = 60000, kReturnMs = 200;
+    kIdentityMessage = WM_APP + 5, kStopMessage = WM_APP + 6, kNoticeMessage = WM_APP + 7;
+constexpr UINT_PTR kForceTimer = 1, kIconTimer = 2, kSoonTimer = 3, kLaterTimer = 4, kReturnTimer = 5, kNoticeTimer = 6;
+constexpr UINT kForceMs = 10000, kIconMs = 2000, kSoonMs = 5000, kLaterMs = 60000, kReturnMs = 200, kNoticeMs = 500;
 constexpr ULONGLONG kUserMs = 10000, kNoWindowMs = 30000;  // after the user opened it; for its window to come
 constexpr DWORD kSessionMs = 3000;
 // An app without a window: stuck when it also does nothing (less than kIdleMs of processor time in kWatchMs), or after
@@ -45,6 +48,7 @@ constexpr DWORD kSessionMs = 3000;
 constexpr DWORD kWatchMs = 10000, kQuietMs = 60000, kStuckMs = 240000;
 constexpr ULONGLONG kWokenMs = 120000;  // for a woken app's code to run: nobody waits for it, and nobody would end it
 constexpr ULONGLONG kIdleMs = 500;
+constexpr int kMarkTimes = 4;  // a window's button may come a moment after the window, and Windows does not say that it had none
 constexpr UINT kOpen = 1, kClose = 2;
 
 std::atomic<bool> hidden_app{false}, unanswered{false}, starts_hidden{false}, broker_runs{false};
@@ -53,7 +57,11 @@ std::atomic<ULONGLONG> user_opened{0};  // when the user last opened the app or 
 std::mutex job_lock;
 HANDLE app_job = nullptr;
 
-struct Identity { std::wstring text; HICON icon; };
+std::mutex notice_lock;
+std::set<unsigned> notices;  // the app's notifications that its user has not dealt with
+std::atomic<HWND> notice_window{nullptr};  // the broker's, which shows the dot for them
+
+struct Identity { std::wstring text; HICON icon, dotted; };
 
 std::wstring wide(const std::string& text) {
     const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
@@ -92,6 +100,14 @@ bool minimized_app() {
     AppWindows counted{app_process, 0, 0};
     if (counted.app) EnumWindows(count_windows, reinterpret_cast<LPARAM>(&counted));
     return counted.minimized && !counted.open;
+}
+
+struct TaskbarWindows { DWORD app; std::vector<HWND> windows; };
+BOOL CALLBACK list_windows(HWND window, LPARAM parameter) {
+    auto& list = *reinterpret_cast<TaskbarWindows*>(parameter);
+    AppWindow one{list.app, nullptr};
+    if (!find_window(window, reinterpret_cast<LPARAM>(&one))) list.windows.push_back(window);
+    return TRUE;
 }
 
 HWND shown_window(DWORD app) {
@@ -142,6 +158,9 @@ HICON make_icon(const std::string& rgba, int size) {
 }
 
 struct Used { size_t working_set = 0, commit = 0; };
+const wchar_t* notice_words() {
+    return ui_text(ui_language(), L"\u05D4\u05EA\u05E8\u05D0\u05D4 \u05D7\u05D3\u05E9\u05D4", L"New notification", L"Nouvelle notification");
+}
 Used memory_of(HANDLE process) {
     PROCESS_MEMORY_COUNTERS_EX counters{};
     counters.cb = sizeof(counters);
@@ -162,8 +181,34 @@ void user_asked_app(DWORD app) {
     AllowSetForegroundWindow(app);
 }
 
+namespace {
+void notices_changed() {
+    if (const HWND window = notice_window) PostMessageW(window, kNoticeMessage, 0, 0);
+}
+}  // namespace
+
+void notice_shown(unsigned key) {
+    {
+        const std::lock_guard<std::mutex> hold(notice_lock);
+        notices.insert(key);
+    }
+    notices_changed();
+}
+void notice_gone(unsigned key) {
+    {
+        const std::lock_guard<std::mutex> hold(notice_lock);
+        if (!notices.erase(key)) return;
+    }
+    notices_changed();
+}
+
 bool bring_app_forward(DWORD app) {
     user_asked_app(app);
+    {
+        const std::lock_guard<std::mutex> hold(notice_lock);
+        notices.clear();  // its user opens it
+    }
+    notices_changed();
     const HWND window = shown_window(app);
     if (!window) return false;
     if (IsIconic(window)) ShowWindowAsync(window, SW_RESTORE);
@@ -355,15 +400,23 @@ std::string BackgroundBroker::identity(const std::string& arguments, const std::
     std::getline(std::ifstream(home_ / L"app-name.txt", std::ios::binary), known);
     std::string id;
     for (const wchar_t c : home_.filename().wstring()) id += c < 0x80 ? static_cast<char>(c) : '?';
-    Identity made{wide(icon_text(known, body.substr(0, name), id)), make_icon(body.substr(name), static_cast<int>(size))};
-    if (!made.icon) return "failed";
+    std::string dotted = body.substr(name);
+    draw_notice_dot(dotted, static_cast<int>(size), false);
+    Identity made{wide(icon_text(known, body.substr(0, name), id)), make_icon(body.substr(name), static_cast<int>(size)),
+        make_icon(dotted, static_cast<int>(size))};
+    if (!made.icon) {
+        if (made.dotted) DestroyIcon(made.dotted);
+        return "failed";
+    }
     if (SendMessageW(window_, kIdentityMessage, 0, reinterpret_cast<LPARAM>(&made)) == 1) return "ok";
     DestroyIcon(made.icon);
+    if (made.dotted) DestroyIcon(made.dotted);
     return "failed";
 }
 
 void BackgroundBroker::run() {
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);  // for the taskbar
     WNDCLASSEXW type{};
     type.cbSize = sizeof(type);
     type.lpfnWndProc = procedure;
@@ -376,8 +429,9 @@ void BackgroundBroker::run() {
     open_event_ = CreateEventW(nullptr, FALSE, FALSE, event_name(home_, u"open").c_str());
     close_event_ = CreateEventW(nullptr, FALSE, FALSE, event_name(home_, u"close").c_str());
     hidden_event_ = CreateEventW(nullptr, TRUE, FALSE, event_name(home_, u"hidden").c_str());
-    if (window && open_event_ && close_event_ && hidden_event_) {
-        for (HANDLE event : {open_event_, close_event_, hidden_event_}) ResetEvent(event);
+    notice_event_ = CreateEventW(nullptr, TRUE, FALSE, event_name(home_, u"notice").c_str());
+    if (window && open_event_ && close_event_ && hidden_event_ && notice_event_) {
+        for (HANDLE event : {open_event_, close_event_, hidden_event_, notice_event_}) ResetEvent(event);
         taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
         ChangeWindowMessageFilterEx(window, taskbar_created_, MSGFLT_ALLOW, nullptr);  // Explorer's, when this process has higher rights
         const int size = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(window));
@@ -390,6 +444,7 @@ void BackgroundBroker::run() {
         }
         window_ = window;
         broker_runs = true;
+        notice_window = window;
     }
     SetEvent(ready_);
     while (window_) {
@@ -405,13 +460,19 @@ void BackgroundBroker::run() {
             DispatchMessageW(&message);
         }
     }
+    notice_window = nullptr;
     remove_icon();
     hidden_app = false;
     withdraw();
     window_ = nullptr;
     if (window) DestroyWindow(window);
-    if (icon_) DestroyIcon(icon_);
-    icon_ = nullptr;
+    for (HICON* icon : {&icon_, &dotted_icon_, &dot_icon_}) {
+        if (*icon) DestroyIcon(*icon);
+        *icon = nullptr;
+    }
+    if (taskbar_) taskbar_->Release();  // the app's windows are gone, and their buttons with them
+    taskbar_ = nullptr;
+    if (SUCCEEDED(com)) CoUninitialize();
 }
 
 LRESULT CALLBACK BackgroundBroker::procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -424,6 +485,7 @@ LRESULT CALLBACK BackgroundBroker::procedure(HWND window, UINT message, WPARAM w
 LRESULT BackgroundBroker::handle(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     if (taskbar_created_ && message == taskbar_created_) {  // Explorer started anew: its icons are gone
         added_ = false;
+        marked_.clear();
         if (hidden_ && !add_icon()) SetTimer(window, kIconTimer, kIconMs, nullptr);
         return 0;
     }
@@ -451,16 +513,22 @@ LRESULT BackgroundBroker::handle(HWND window, UINT message, WPARAM wparam, LPARA
     case kIdentityMessage: {
         auto* made = reinterpret_cast<Identity*>(lparam);
         if (icon_) DestroyIcon(icon_);
+        if (dotted_icon_) DestroyIcon(dotted_icon_);
         icon_ = made->icon;
+        dotted_icon_ = made->dotted;
         text_ = made->text;
         if (added_ || hidden_) add_icon();
         return 1;
     }
+    case kNoticeMessage:
+        look_at_notices();
+        return 0;
     case kStopMessage:
         EndMenu();
         return 0;
     case WM_TIMER:
         if (wparam == kForceTimer) force();
+        else if (wparam == kNoticeTimer) look_at_notices();
         else if (wparam == kIconTimer) {
             if (!hidden_ || add_icon()) KillTimer(window, kIconTimer);
         } else if (wparam == kReturnTimer) {
@@ -482,6 +550,66 @@ LRESULT BackgroundBroker::handle(HWND window, UINT message, WPARAM wparam, LPARA
     }
 }
 
+// Whether a notification waits for the user: also when nothing came, as the user may have come to the app since.
+void BackgroundBroker::look_at_notices() {
+    DWORD front = 0;
+    if (const HWND window = GetForegroundWindow()) GetWindowThreadProcessId(window, &front);
+    bool on = false;
+    {
+        const std::lock_guard<std::mutex> hold(notice_lock);
+        if (front == app_) notices.clear();
+        on = !notices.empty();
+    }
+    const bool changed = on != dot_;
+    if (changed) {
+        dot_ = on;
+        if (notice_event_) on ? SetEvent(notice_event_) : ResetEvent(notice_event_);
+        if (added_) add_icon();
+        if (on) SetTimer(window_, kNoticeTimer, kNoticeMs, nullptr);
+        else KillTimer(window_, kNoticeTimer);
+    }
+    mark_windows();
+    if (changed)
+        std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND notice=" << on << " icon=" << added_ << " taskbar_buttons=" << marked_.size() << "\n";
+}
+
+// The dot on the taskbar buttons of the app's windows. Windows draws it over the corner of the button's picture, unless its
+// user has small buttons or has turned such marks off.
+void BackgroundBroker::mark_windows() {
+    if (!dot_ && marked_.empty()) return;
+    if (!taskbar_) {
+        if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar_)))) taskbar_ = nullptr;
+        else if (FAILED(taskbar_->HrInit())) {
+            taskbar_->Release();
+            taskbar_ = nullptr;
+        }
+        if (!taskbar_) return;
+    }
+    TaskbarWindows list{app_, {}};
+    EnumWindows(list_windows, reinterpret_cast<LPARAM>(&list));
+    if (!dot_) {
+        for (const auto& [window, times] : marked_)
+            if (IsWindow(window)) taskbar_->SetOverlayIcon(window, nullptr, nullptr);
+        marked_.clear();
+        return;
+    }
+    if (!dot_icon_) {
+        const int size = icon_size_;
+        std::string picture(static_cast<size_t>(size) * static_cast<size_t>(size) * 4, '\0');
+        draw_notice_dot(picture, size, true);
+        dot_icon_ = make_icon(picture, size);
+        if (!dot_icon_) return;
+    }
+    std::map<HWND, int> now;
+    for (const HWND window : list.windows) {
+        const auto before = marked_.find(window);
+        int times = before == marked_.end() ? 0 : before->second;
+        if (times < kMarkTimes && SUCCEEDED(taskbar_->SetOverlayIcon(window, dot_icon_, notice_words()))) ++times;
+        if (times) now.emplace(window, times);
+    }
+    marked_ = std::move(now);
+}
+
 // Adds the icon, or shows a new name or picture in the one that is there.
 bool BackgroundBroker::add_icon() {
     if (!icon_) return false;
@@ -491,8 +619,9 @@ bool BackgroundBroker::add_icon() {
     data.uID = icon_number(units(home_.wstring()));
     data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     data.uCallbackMessage = kIconMessage;
-    data.hIcon = icon_;
-    wcsncpy_s(data.szTip, text_.c_str(), _TRUNCATE);
+    data.hIcon = dot_ && dotted_icon_ ? dotted_icon_ : icon_;
+    // What the dot says is also said, to a screen reader too: "<app> - AndroDos", and "New notification" under it.
+    wcsncpy_s(data.szTip, (dot_ ? text_ + L"\n" + notice_words() : text_).c_str(), _TRUNCATE);
     if (added_) return Shell_NotifyIconW(NIM_MODIFY, &data) != FALSE;
     for (int attempt = 0; attempt < 3 && !added_; ++attempt) {
         if (attempt) Sleep(200);
@@ -579,8 +708,9 @@ void BackgroundBroker::close(const char* by) {
 }
 
 void BackgroundBroker::withdraw() {
-    if (hidden_event_) ResetEvent(hidden_event_);  // the manager may hold it at this moment
-    for (HANDLE* event : {&open_event_, &close_event_, &hidden_event_}) {
+    for (const HANDLE event : {hidden_event_, notice_event_})
+        if (event) ResetEvent(event);  // the manager may hold it at this moment
+    for (HANDLE* event : {&open_event_, &close_event_, &hidden_event_, &notice_event_}) {
         if (*event) CloseHandle(*event);
         *event = nullptr;
     }

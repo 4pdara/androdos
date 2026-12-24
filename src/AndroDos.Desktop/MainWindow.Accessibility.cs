@@ -179,11 +179,13 @@ public partial class MainWindow
         AppsPage.ClearCrashBanner();
 
         // Two of them as if they went on after their windows closed (nothing runs).
-        (aliveIds, hiddenIds) = ([samples[0].Id, samples[2].Id], [samples[0].Id, samples[2].Id]);
+        (aliveIds, hiddenIds, noticeIds) = ([samples[0].Id, samples[2].Id], [samples[0].Id, samples[2].Id], [samples[2].Id]);
         ShowBackgroundApps();
+        if (!AccessibilityAudit.Within<Button>(AppsPage).Any(x => x.Name == "AppTitleButton" && x.DataContext is AppCardItem card && card.App.Id == samples[2].Id
+            && System.Windows.Automation.AutomationProperties.GetHelpText(x).Contains(Strings.NewNotification))) focusProblems.Add("a notification's dot is not said");
         await AuditAsync("library with apps in the background", this, AppsPage);
         AccessibilityAudit.Within<Button>(AppsPage).First(x => System.Windows.Automation.AutomationProperties.GetAutomationId(x) == "BackgroundCloseButton" && x.DataContext is AppCardItem card && card.App.Id == samples[2].Id).Focus();
-        (aliveIds, hiddenIds) = ([samples[0].Id], [samples[0].Id]);
+        (aliveIds, hiddenIds, noticeIds) = ([samples[0].Id], [samples[0].Id], [samples[0].Id]);
         ShowBackgroundApps();
         await ExpectFocusAsync("after an app in the background ended", x => Inside(x, AppsPage));
 
@@ -216,7 +218,7 @@ public partial class MainWindow
             async dialog => { foreach (var x in AccessibilityAudit.Within<Expander>(dialog)) x.IsExpanded = true; await SettleAsync(); },
             starts: x => x is Button { IsCancel: true });
 
-        (aliveIds, hiddenIds) = ([], []);
+        (aliveIds, hiddenIds, noticeIds) = ([], [], []);
         ShowBackgroundApps();
 
         ShowInstallPage();

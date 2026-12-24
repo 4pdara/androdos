@@ -241,12 +241,17 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding DisplayName}"
+                  <DockPanel Margin="0,0,12,0">
+                    <Ellipse Style="{StaticResource NoticeDotStyle}"
                              VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis"
-                             ToolTip="{Binding DisplayName}"
-                             Margin="0,0,12,0"
-                             AutomationProperties.Name="{Binding BackgroundRowName}" />
+                             Margin="0,0,6,0"
+                             Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="{Binding DisplayName}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding DisplayName}"
+                               AutomationProperties.Name="{Binding BackgroundRowName}" />
+                  </DockPanel>
                   <Button Grid.Column="1"
                           Content="{l:Text Open}"
                           Style="{StaticResource SecondarySmallButtonStyle}"
@@ -608,6 +613,10 @@
                       <TextBlock Text="{Binding MonogramLetter}"
                                  Style="{StaticResource LetterTileTextStyle}" />
                     </Border>
+                    <!-- A notification waits: over the corner, as on Android; Details says it -->
+                    <Ellipse Style="{StaticResource NoticeDotStyle}"
+                             Margin="0,-5,-5,0"
+                             Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}" />
                   </Grid>
 
                   <!-- Title + Badges -->
@@ -840,6 +849,9 @@
                     <Path Data="{StaticResource IconPin}" Width="24" Height="24" Stroke="{DynamicResource AccentPrimaryBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                   </Viewbox>
                 </Border>
+                <Ellipse Style="{StaticResource NoticeDotStyle}"
+                         Margin="0,-3,3,0"
+                         Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}" />
                 <controls:StatusPill Kind="{Binding RunningKind}"
                                      Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}"
                                      Margin="-20,0"

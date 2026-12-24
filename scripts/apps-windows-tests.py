@@ -1360,6 +1360,16 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
             time.sleep(0.3)
         need(wait(lambda: not dialogs.user.IsWindow(shown) or not dialogs.user.IsWindowVisible(shown), 10), 'the menu stayed open')
 
+    def dot(proc, what, on, taskbar=False):
+        """The dot for a notification that waits (BACKGROUND-HOST.md): the event that AndroDos reads, and the icons."""
+        need(wait(lambda: tray.event('notice') is on or proc.poll() is not None, 15) and tray.event('notice') is on, '%s: the dot is %r' % (what, tray.event('notice')))
+        time.sleep(3)
+        if on:
+            bar = (tray.windows(None, 'Shell_TrayWnd') or [None])[0]
+            area = area_of(bar)
+            if area:
+                (out / ('background-dot-%s.bmp' % ('taskbar' if taskbar else 'icon'))).write_bytes(screen(ui, area))
+
     dialogs.user.GetWindowRect.argtypes = [tray.w.HWND, ctypes.POINTER(tray.w.RECT)]
     dialogs.user.IsIconic.argtypes = [tray.w.HWND]
     try:
@@ -1370,6 +1380,7 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 record['while_hidden'] = pick.read_report(files / 'apps.txt')
                 need(said('bg_refused') == 'ok' and not app_windows(dialogs), 'a screen opened by itself: %r' % said('bg_refused'))
                 need(reminder(), 'no notification from the background')
+                dot(proc, 'a notification in the background', True)
                 need(wait(lambda: said('bg_trims') == '20,40', 15), 'the memory calls: %r' % said('bg_trims'))
                 need(int(said('bg_importance') or 0) >= 300, 'the app thinks that it is on the screen: %r' % said('bg_importance'))
                 # Explorer started anew: the icon is added again.
@@ -1380,8 +1391,10 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 need(tray.place(proc.pid), 'no icon after the taskbar was made anew')
                 tray.send(proc.pid, tray.SELECT)
                 back(proc, 'a click on the icon', 2)
+                dot(proc, 'opened by its icon', False)
             if hide(proc, 'the second X', 2):
                 need(wait(lambda: said('bg_alarms') == '2' or proc.poll() is not None, 60) and reminder(), 'no second notification')
+                dot(proc, 'the same notification anew', True)
                 (given / ('click-%s' % reminder())).write_text('')
                 back(proc, 'a click on the notification', 3)
                 need(wait(lambda: said('bg_clicked') == 'ok', 10), 'the click did not reach the app: %r' % said('bg_clicked'))
@@ -1396,11 +1409,24 @@ def background_run(engine, runtime, apk, framework, root, files, dialogs, ui, ou
                 record['second_launch'] = {'exit': second.returncode, 'stdout': second_output.get('stdout', '')[-300:]}
                 need(second.returncode == 0 and '"opened_running_app":true' in second_output.get('stdout', ''), 'the second launch: %r' % record['second_launch'])
                 back(proc, 'a second launch', 4)
-            if hide(proc, 'the fourth X', 4):
+            # Minimised to the taskbar: the dot is on its button there. Dismissed, it goes.
+            minimise(proc, 'minimised with a notification', 4)
+            if wait(lambda: reminder() or proc.poll() is not None, 60) and reminder():
+                dot(proc, 'a notification while minimised', True, taskbar=True)
+                (given / ('dismiss-%s' % reminder())).write_text('')
+                dot(proc, 'the notification dismissed', False)
+            else:
+                need(False, 'no notification while minimised')
+            need(tray.event('open', 'set'), 'the app minimised with a notification cannot be opened')
+            back(proc, 'opened after the dot', 5)
+            if hide(proc, 'the fourth X', 5):
                 menu(proc)
         lines = record['lines'] = [l.strip()[:200] for l in output.get('stderr', '').splitlines() if 'ANDRODOS_BACKGROUND' in l or 'ANDRODOS_ACTIVITY_REFUSED' in l]
         need(sum('hidden icon=1' in l for l in lines) == 4 and sum(l.endswith('BACKGROUND shown') for l in lines) == 3, 'the log: %r' % lines)
         need(any('close by=icon' in l for l in lines) and any('reason=background' in l for l in lines) and not any('did not answer' in l for l in lines), 'the log: %r' % lines)
+        marks = [dict(part.split('=') for part in l.split('ANDRODOS_BACKGROUND ')[1].split()) for l in lines if 'ANDRODOS_BACKGROUND notice=' in l]
+        need(any(m == {'notice': '1', 'icon': '1', 'taskbar_buttons': '0'} for m in marks) and any(m['notice'] == '1' and int(m['taskbar_buttons']) > 0 for m in marks),
+             'the dot on the icon and on the taskbar button: %r' % marks)
         need('MARK' not in output.get('stderr', '') and SHOWN_NAME not in output.get('stderr', ''), 'a text or the app\'s name is in the engine\'s log')
 
         # The manager's part, the memory after a minute, and the choice taken back while the app runs.

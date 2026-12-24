@@ -71,6 +71,7 @@
   <SolidColorBrush x:Key="StatusPartialBorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
   <SolidColorBrush x:Key="StatusPartialFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
 
+  <SolidColorBrush x:Key="NoticeDotBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
   <SolidColorBrush x:Key="StatusBrokenBgBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
   <SolidColorBrush x:Key="StatusBrokenBorderBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
   <SolidColorBrush x:Key="StatusBrokenFgBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />

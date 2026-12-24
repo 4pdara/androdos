@@ -294,6 +294,7 @@ public partial class MainWindow : Window
                 IsOpen(app.Id))
             {
                 InBackground = hiddenIds.Contains(app.Id),
+                HasNotice = noticeIds.Contains(app.Id),
                 LastUsed = prefs.AppSettings.GetValueOrDefault(app.Id)?.LastUsed,
                 UpdateVersion = appUpdates.GetValueOrDefault(app.Id)?.Version,
                 TotalBytes = appSizes.GetValueOrDefault(app.Id).Bytes
@@ -302,7 +303,7 @@ public partial class MainWindow : Window
 
         AppsPage.SetData(cards, configured);
         knownApps = [.. cards.Select(x => x.App)];
-        AppsPage.ShowRunning(Runs, hiddenIds);
+        AppsPage.ShowRunning(Runs, hiddenIds, noticeIds);
         MeasureSizes();
         InstallPage.SetEngineConfigured(configured);
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);

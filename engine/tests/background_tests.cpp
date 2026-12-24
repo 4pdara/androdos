@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Background work without Windows (engine/src/background_text.cpp).
 #include "../src/background_text.h"
+#include <algorithm>
 #include <cstdio>
 
 int main() {
@@ -27,6 +28,25 @@ int main() {
     expect(background_event(u"c:\\USERS\\\u05D3\u05E0\u05D4\\appdata\\local\\androdos\\DATA\\0123456789ABCDEF0123456789abcdef", u"open") == name, "letters of any size");
     expect(background_event(folder + u"0", u"open") != name && background_event(folder, u"close") != name, "another app, another event");
     expect(icon_number(folder) != 0 && icon_number(folder) == icon_number(folder) && icon_number(folder) != icon_number(folder + u"0"), "the icon's number");
+
+    const auto pixel = [](const std::string& picture, int size, int x, int y) { return picture.substr(static_cast<size_t>(y * size + x) * 4, 4); };
+    const std::string red("\xD9\x30\x25\xFF", 4), nothing(4, '\0');
+    for (const int size : {16, 20, 24, 32, 64}) {
+        const std::string green("\x00\x80\x00\xFF", 4);
+        std::string icon, empty(static_cast<size_t>(size) * static_cast<size_t>(size) * 4, '\0');
+        for (int i = 0; i < size * size; ++i) icon += green;
+        const std::string before = icon;
+        draw_notice_dot(icon, size, false);
+        const int radius = std::max(8, size * 9 / 16) / 2;
+        expect(pixel(icon, size, size - 1 - radius, radius) == red, "the dot is in the upper right corner");
+        expect(pixel(icon, size, 0, 0) == green && pixel(icon, size, 0, size - 1) == green && pixel(icon, size, size - 1, size - 1) == green, "the icon stays");
+        expect(pixel(icon, size, size - 1 - radius, 0)[1] != '\x80' && pixel(icon, size, size - 1 - radius, 0) != red, "a ring around it");
+        draw_notice_dot(empty, size, true);
+        expect(pixel(empty, size, size / 2, size / 2) == red && pixel(empty, size, 0, 0) == nothing && pixel(empty, size, size - 1, size - 1) == nothing, "the dot alone");
+        icon = before;
+        draw_notice_dot(icon, size + 1, false);
+        expect(icon == before, "a picture of another size is left alone");
+    }
     std::printf("background: %d failures\n", failures);
     return failures ? 1 : 0;
 }

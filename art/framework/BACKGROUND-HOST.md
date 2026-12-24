@@ -144,6 +144,34 @@ Known limits: an app that ended all its activities and stayed gets its first
 screen again when it is opened. The windows of a system app (Google's, microG's)
 that the app opened are processes of their own and do not hide with it.
 
+## The dot (24 December 2026)
+
+The owner asked for Android's notification dot: a mark on the icon of an app
+that has a notification nobody dealt with yet. It is in three places: on the
+app's button in the taskbar (`ITaskbarList3::SetOverlayIcon`), on its icon in
+the notification area while its window is closed, and on its icon in AndroDos's
+own window.
+
+- **Which notifications.** The host says it with each one (`show`, the third
+  number): the channel allows a badge (`canShowBadge`) and there are words in
+  it, as Android's launcher asks. Not one that only says that something goes on
+  (ongoing, a service in the foreground), which Android's launcher does count:
+  there is nothing in it to deal with, and the dot would never go.
+- **Until when.** It comes with a new notification or with one that alerts
+  again. It goes when the notification is dismissed or taken back, when the
+  user opens the app (its icon, the manager, a click on the notification) and
+  while the app's window is in front. A button of the notification leaves it,
+  as the app stays where it is. On Android it stays as long as the
+  notification does, also after the app was opened.
+- **Who draws it.** The engine, from the app's own pixels and a circle it
+  computes (`draw_notice_dot` in background_text.cpp): the app sends only the
+  number. The manager reads the event `notice` beside `hidden` and `open`.
+- **Not by colour or shape alone.** The icon's text, the taskbar button's
+  description and the app's description in AndroDos say "New notification".
+- **Limits.** Windows shows no marks on small taskbar buttons, nor when its
+  user turned off "Show badges on taskbar apps". An app that is not running has
+  no notifications in Windows, so it has no dot.
+
 ## Memory
 
 Five and sixty seconds after the window went, the engine writes

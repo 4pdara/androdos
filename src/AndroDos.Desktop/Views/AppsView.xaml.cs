@@ -142,13 +142,14 @@ public partial class AppsView : UserControl
     public event Action<ManagedApp>? BackgroundOpenRequested;
     public event Action<ManagedApp>? BackgroundCloseRequested;
 
-    /// <summary>The badges of the apps that run, and the list of those in the background (without a window).</summary>
-    public void ShowRunning(Func<string, bool> runs, IReadOnlySet<string> background)
+    /// <summary>The badges of the apps that run, the dots of those with a notification, and the list of those in the background (without a window).</summary>
+    public void ShowRunning(Func<string, bool> runs, IReadOnlySet<string> background, IReadOnlySet<string> notices)
     {
         foreach (var item in allItems)
         {
             item.IsRunning = runs(item.App.Id);
             item.InBackground = background.Contains(item.App.Id);
+            item.HasNotice = notices.Contains(item.App.Id);
         }
         var listed = allItems.Where(x => x.InBackground).OrderBy(x => x.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
         // The same apps keep their row, and with it the focus.

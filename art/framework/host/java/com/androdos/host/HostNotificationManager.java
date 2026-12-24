@@ -97,6 +97,7 @@ final class HostNotificationManager extends INotificationManager.Default {
         int importance;
         android.net.Uri sound;
         android.media.AudioAttributes attributes;
+        boolean badge = true;  // the dot on the app's icon
         int target = HostActivityLauncher.applicationInfo().targetSdkVersion;
         if (target >= Build.VERSION_CODES.O) {
             NotificationChannel channel;
@@ -110,6 +111,7 @@ final class HostNotificationManager extends INotificationManager.Default {
             importance = channel.getImportance();
             sound = channel.getSound();
             attributes = channel.getAudioAttributes();
+            badge = channel.canShowBadge();
         } else {
             // Before channels: the notification's own priority and sound.
             importance = notification.priority >= Notification.PRIORITY_HIGH ? NotificationManager.IMPORTANCE_HIGH
@@ -125,7 +127,7 @@ final class HostNotificationManager extends INotificationManager.Default {
         }
         boolean opens = notification.fullScreenIntent != null && importance >= NotificationManager.IMPORTANCE_HIGH
                 && (target < Build.VERSION_CODES.Q || HostPermissions.holds(FULL_SCREEN, android.os.Process.myUid()));
-        HostNotifications.post(pkg, opPkg, tag, id, notification, importance, sound, attributes, opens, service);
+        HostNotifications.post(pkg, opPkg, tag, id, notification, importance, sound, attributes, opens, service, badge);
     }
 
     @Override

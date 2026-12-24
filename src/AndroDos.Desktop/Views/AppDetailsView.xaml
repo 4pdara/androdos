@@ -65,6 +65,7 @@
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
               </Border>
+              <Ellipse x:Name="NoticeDot" Style="{StaticResource NoticeDotStyle}" Margin="0,-5,-5,0" Visibility="Collapsed" />
             </Grid>
 
             <!-- Name + Status + Meta -->
@@ -83,7 +84,8 @@
                              TextWrapping="Wrap" />
                 </Button>
                 <controls:StatusPill x:Name="StatusBadge" Kind="NotTested" Margin="0,0,6,4" />
-                <controls:StatusPill x:Name="RunningBadge" Kind="Running" Visibility="Collapsed" Margin="0,0,0,4" />
+                <controls:StatusPill x:Name="RunningBadge" Kind="Running" Visibility="Collapsed" Margin="0,0,6,4" />
+                <TextBlock x:Name="NoticeText" Text="{l:Text NewNotification}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Visibility="Collapsed" Margin="0,0,0,4" />
               </WrapPanel>
               <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
                 <TextBlock x:Name="PackageIdMeta" Style="{StaticResource MonoTextStyle}" Foreground="{DynamicResource TextMutedBrush}" />

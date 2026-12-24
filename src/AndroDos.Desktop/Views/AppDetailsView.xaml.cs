@@ -226,8 +226,9 @@ public partial class AppDetailsView : UserControl
         finally { syncing = before; }
     }
 
-    public void ShowRunning(bool runs, bool inBackground)
+    public void ShowRunning(bool runs, bool inBackground, bool hasNotice)
     {
+        NoticeDot.Visibility = NoticeText.Visibility = hasNotice ? Visibility.Visible : Visibility.Collapsed;
         RunningBadge.Visibility = runs ? Visibility.Visible : Visibility.Collapsed;
         RunningBadge.Kind = inBackground ? StatusPillKind.Background : StatusPillKind.Running;
         BackgroundNowRow.Visibility = inBackground ? Visibility.Visible : Visibility.Collapsed;

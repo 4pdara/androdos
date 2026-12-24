@@ -224,12 +224,30 @@ public class ClientActivity extends Activity {
         }
     }
 
+    /** Whether the app has had an activity in this process. */
+    static boolean opened() {
+        return current != null;
+    }
+
+    /** What the driver asks to be sent later, "MESSAGE:SECONDS ...", when the app no longer runs; once. */
+    private String later() {
+        File file = new File(getFilesDir(), "later.txt");
+        try {
+            return file.exists() ? new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8) : null;
+        } catch (java.io.IOException e) {
+            throw new RuntimeException(e);
+        } finally {
+            file.delete();
+        }
+    }
+
     private void register() {
         Intent mine = new Intent(this, PlainReceiver.class);
+        String later = later();
         attempt("register", new Attempt() {
             @Override
             public Object run() {
-                return startService(new Intent("com.androdos.pushfixture.REGISTER").setPackage(PUSH)
+                return startService(new Intent("com.androdos.pushfixture.REGISTER").setPackage(PUSH).putExtra("later", later)
                         .putExtra("app", PendingIntent.getBroadcast(ClientActivity.this, 0, mine, PendingIntent.FLAG_IMMUTABLE)));
             }
         });

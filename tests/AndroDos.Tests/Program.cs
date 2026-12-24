@@ -1766,6 +1766,9 @@ Test("background: the X closes unless the user chose otherwise, in the engine's 
         Assert(AppBackground.IsHidden(paths, app) && AppBackground.IsHidden(paths, app) && !open.WaitOne(0));
         Assert(AppBackground.Open(paths, app) && open.WaitOne(0) && !close.WaitOne(0));
         Assert(AppBackground.Close(paths, app) && close.WaitOne(0));
+        Assert(!AppBackground.HasNotice(paths, app));  // an older engine has no "notice"
+        using (var notice = new EventWaitHandle(false, EventResetMode.ManualReset, AppBackground.EventName(paths.Data(app), "notice")))
+            Assert(!AppBackground.HasNotice(paths, app) && notice.Set() && AppBackground.HasNotice(paths, app) && AppBackground.HasNotice(paths, app) && notice.Reset() && !AppBackground.HasNotice(paths, app));
         // An older engine has no "end"; one that never showed a window has only these two.
         Assert(!AppBackground.End(paths, app) && !AppBackground.IsStuck(paths, app));
         using var end = new EventWaitHandle(false, EventResetMode.AutoReset, AppBackground.EventName(paths.Data(app), "end"));

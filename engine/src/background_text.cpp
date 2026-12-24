@@ -2,6 +2,7 @@
 // Copyright 2026 AndroDos contributors
 #include "background_text.h"
 #include "notification_text.h"
+#include <algorithm>
 
 namespace androdos {
 namespace {
@@ -17,7 +18,45 @@ uint64_t folder_hash(const std::u16string& folder) {
     return hash;
 }
 
+struct Colour { int red, green, blue; };
+constexpr Colour kRing{255, 255, 255}, kDot{217, 48, 37};
+
+// A colour that covers `part` of 16 parts of the pixel, over what is there.
+void cover(std::string& rgba, size_t at, Colour colour, int part) {
+    const int under = static_cast<unsigned char>(rgba[at + 3]) * (16 - part);  // of 255 * 16
+    const int over = 255 * part, all = under + over;
+    if (!part) return;
+    const int values[3] = {colour.red, colour.green, colour.blue};
+    for (size_t i = 0; i < 3; ++i) {
+        const int before = static_cast<unsigned char>(rgba[at + i]);
+        rgba[at + i] = static_cast<char>(static_cast<unsigned char>((values[i] * over + before * under + all / 2) / all));
+    }
+    rgba[at + 3] = static_cast<char>(static_cast<unsigned char>((all + 8) / 16));
+}
+
 }  // namespace
+
+void draw_notice_dot(std::string& rgba, int size, bool alone) {
+    if (size < 8 || size > 256 || rgba.size() != static_cast<size_t>(size) * static_cast<size_t>(size) * 4) return;
+    const int across = alone ? size * 3 / 4 : std::max(8, size * 9 / 16), ring = std::max(1, size / 16);
+    // In eighths of a pixel; each pixel is looked at in 16 places.
+    const int middle_x = alone ? size * 4 : size * 8 - across * 4, middle_y = alone ? size * 4 : across * 4;
+    const int outside = across * 4, inside = outside - ring * 8;
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            int in_ring = 0, in_dot = 0;
+            for (int place = 0; place < 16; ++place) {
+                const int dx = x * 8 + 1 + place % 4 * 2 - middle_x, dy = y * 8 + 1 + place / 4 * 2 - middle_y;
+                const int far = dx * dx + dy * dy;
+                in_ring += far <= outside * outside;
+                in_dot += far <= inside * inside;
+            }
+            const size_t at = (static_cast<size_t>(y) * static_cast<size_t>(size) + static_cast<size_t>(x)) * 4;
+            cover(rgba, at, kRing, in_ring);
+            cover(rgba, at, kDot, in_dot);
+        }
+    }
+}
 
 bool keeps_running(const std::string& file) { return file == "close=background\n"; }
 

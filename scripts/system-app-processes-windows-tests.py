@@ -27,6 +27,12 @@ Accepted:
   hub when each starts within its 30 seconds. Each is closed while the sign-in
   screen it opened is there: that screen closes with it, while its process
   runs on;
+- a last run, where the push service stays without an app and may start one:
+  messages sent to the client after it was closed start it without a window,
+  by the launcher the manager would have named. After the first it ends by
+  itself; the second shows a notification, so it stays until its user opens
+  it, which shows its window. The hub runs all the time, ends when the manager
+  says so, and system-start brings it and the push service back without an app;
 - run 5, two apps at once, both with a sign-in screen open: the screen of the
   one that is closed goes, the other's stays until its app is closed.
 
@@ -36,7 +42,7 @@ Refused by the engine before the app starts: a changed file, a missing file.
 Refused by the process that loads it: a package whose manifest names another
 Android user than the engine's manifest does.
 """
-import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
+import argparse, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -395,6 +401,120 @@ def screen_closes(windows, h, requests, run, record, need):
     need(not any(l.startswith('ANDRODOS_HUB ended') for l in log), 'the hub had ended: %r' % log[-5:])
 
 
+WAKE = '''import json, subprocess, sys, time
+from pathlib import Path
+config = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+out = Path(config['out'])
+number = len(list(out.glob('woken-*.start.json'))) + 1
+command = config['command'] + [sys.argv[2]] + config['options'] + ['--start-hidden']
+(out / ('woken-%d.start.json' % number)).write_text(json.dumps({'command': command, 'at': time.time()}), encoding='utf-8')
+with open(out / ('woken-%d.stdout.log' % number), 'wb') as o, open(out / ('woken-%d.stderr.log' % number), 'wb') as e:
+    code = subprocess.run(command, stdout=o, stderr=e).returncode
+(out / ('woken-%d.exit.json' % number)).write_text(json.dumps({'exit': code, 'at': time.time()}), encoding='utf-8')
+'''
+
+
+class Events:
+    """The events of an app's engine, or of the hub, by its folder (AppBackground.EventName in AndroDos.Core)."""
+    def __init__(self, windows, folder):
+        self.kernel, data, value = windows.kernel, str(folder).encode('utf-16-le'), 14695981039346656037
+        self.kernel.OpenEventW.restype = windows.w.HANDLE
+        self.kernel.OpenEventW.argtypes = [windows.w.DWORD, windows.w.BOOL, windows.w.LPCWSTR]
+        self.kernel.WaitForSingleObject.argtypes = [windows.w.HANDLE, windows.w.DWORD]
+        self.kernel.SetEvent.argtypes = [windows.w.HANDLE]
+        for i in range(0, len(data), 2):
+            unit = int.from_bytes(data[i:i + 2], 'little')
+            value = ((value ^ (unit + 32 if 65 <= unit <= 90 else unit)) * 1099511628211) & 0xffffffffffffffff
+        self.name = 'Local\\AndroDos.App.%d.' % value
+
+    def use(self, name, act=False):
+        """None: there is no such event, so nothing of the sort runs. Else whether it is set, or was set here."""
+        handle = self.kernel.OpenEventW(0x100002, False, self.name + name)
+        if not handle:
+            return None
+        try:
+            return bool(self.kernel.SetEvent(handle)) if act else self.kernel.WaitForSingleObject(handle, 0) == 0
+        finally:
+            self.kernel.CloseHandle(handle)
+
+
+def closed_app_run(ui, windows, start, engine_command, root, folder, out, record, need):
+    """A message pushed to an app that does not run starts it (SYSTEM-APPS.md "Apps that wake others")."""
+    stays = out / 'stays'
+    shutil.copytree(folder, stays)
+    manifest = stays / 'system-apps.sha256'
+    text = manifest.read_text(encoding='ascii')
+    require(text.count(' persistent\n') == 1, 'One persistent package expected')
+    manifest.write_text(text.replace(' persistent\n', ' stays\n'), encoding='ascii', newline='\n')
+    digest = sha(manifest)
+    (root / '.system').mkdir(parents=True)
+    script, config = out / 'wake.py', out / 'wake.json'
+    script.write_text(WAKE, encoding='utf-8')
+    command = engine_command(CLIENT)
+    config.write_text(json.dumps({'out': str(out), 'command': command, 'options': ['--system-apps', str(stays), digest]}), encoding='utf-8')
+    (root / '.system/launcher.txt').write_bytes(('androdos-launcher 1\n%s\n%s\n%s\n' % (sys.executable, script, config)).encode('utf-8'))
+    app, hub = Events(windows, root / CLIENT), Events(windows, root / '.system')
+    woken = lambda: (root / CLIENT / 'first/user/0' / CLIENT / 'files/woken.txt')
+    lines = lambda: woken().read_text(encoding='utf-8').splitlines() if woken().is_file() else []
+    ended = lambda number: (out / ('woken-%d.exit.json' % number)).is_file()
+    record['opened'] = []
+    for name in ('push-closed-first', 'push-closed-registers'):
+        run, part = start(name, stays, digest), {}
+        try:
+            need(run.until(lambda: 'push_message' in run.report(), 420), name + ': no message while it runs')
+            close_client(ui, windows, run, part, need)
+        finally:
+            run.end(part)
+            record['opened'].append(part)
+        need(part['exit'] == 0 and not part['faults'], '%s: exit %r, faults %r' % (name, part['exit'], part['faults']))
+        if name == 'push-closed-first':
+            (root / CLIENT / 'notifications.txt').write_bytes(b'notifications=allowed\n')
+            (run.files / 'later.txt').write_text('quiet:75 notify:300')
+            time.sleep(40)  # longer than a hub that does not stay
+            need(not any(l.startswith('ANDRODOS_HUB ended') for l in hub_log(root)) and hub.use('close') is False, 'the hub ended with its last app')
+    registered = time.time()
+    need(app.use('open') is None and not lines(), 'the app runs, or was sent something before: %r' % lines())
+    # The first message: the app comes without a window, gets it, and goes.
+    need(wait(lambda: len(lines()) == 1, 200), 'the closed app was not started: %r' % hub_log(root)[-8:])
+    record['woken_after_seconds'] = round(time.time() - registered, 1)
+    time.sleep(5)
+    record['first'] = {'line': lines()[:1], 'hidden': app.use('hidden'), 'windows': len(windows.windows(CLIENT_TITLE))}
+    need(re.fullmatch(r'quiet=\d+ activity=false', (lines() or [''])[0]) and record['first']['hidden'] is True and not record['first']['windows'],
+         'the woken app: %r' % record['first'])
+    need(wait(lambda: ended(1), 150), 'the woken app did not end by itself')
+    record['first']['ran_seconds'] = round(json.loads((out / 'woken-1.exit.json').read_text())['at'] - json.loads((out / 'woken-1.start.json').read_text())['at'], 1) if ended(1) else None
+    # The second: its notification is there, so the app is, until its user opens it.
+    need(wait(lambda: len(lines()) == 2, 330), 'the closed app was not started again: %r' % hub_log(root)[-8:])
+    time.sleep(80)
+    record['second'] = {'line': lines()[1:], 'hidden': app.use('hidden'), 'windows': len(windows.windows(CLIENT_TITLE)), 'ended': ended(2)}
+    need(re.fullmatch(r'notify=\d+ activity=false', (lines()[1:] or [''])[0]) and record['second']['hidden'] is True and not record['second']['windows']
+         and not ended(2), 'the app with a notification: %r' % record['second'])
+    need(app.use('open', True), 'the woken app cannot be opened')
+    need(wait(lambda: windows.window(CLIENT_TITLE), 60), 'the woken app shows no window when it is opened')
+    h = windows.window(CLIENT_TITLE)
+    if h:
+        time.sleep(3)
+        (out / 'push-closed-opened.bmp').write_bytes(ui.capture(h))
+        need(app.use('hidden') is False, 'the opened app is still in the background')
+        ui.close(h)
+    need(wait(lambda: ended(2), 120), 'the opened app did not close')
+    record['woken'] = [json.loads(p.read_text())['exit'] for p in sorted(out.glob('woken-*.exit.json'))]
+    need(record['woken'] == [0, 0], 'the woken runs ended with %r' % record['woken'])
+    log = hub_log(root)
+    record['hub'] = [l for l in log if ' wake ' in l]
+    need(len(record['hub']) == 2 and all(l.endswith(' started') for l in record['hub']), 'the hub: %r' % record['hub'])
+    # The manager ends the hub, and starts it without an app, as after Windows started.
+    end = lambda: hub.use('close', True) and wait(lambda: any(l.startswith('ANDRODOS_HUB ended') for l in hub_log(root)), 40)
+    need(end(), 'the hub does not end: %r' % hub_log(root)[-5:])
+    started = subprocess.run([command[0], 'system-start', *command[2:3], *command[4:7], str(stays), digest], capture_output=True, text=True, timeout=60)
+    need(started.returncode == 0, 'system-start: %r %s' % (started.returncode, started.stderr[-400:]))
+    need(wait(lambda: any(l.startswith('ANDRODOS_HUB connected system ') for l in hub_log(root)), 180), 'the push service does not run without an app: %r' % hub_log(root)[-5:])
+    record['hub_alone'] = hub_log(root)
+    need(end(), 'the hub that runs alone does not end: %r' % hub_log(root)[-5:])
+    record['faults'] = ['%s: %s' % (p.name, l[:200]) for p in out.glob('woken-*.log') for l in p.read_text(encoding='utf-8', errors='replace').splitlines() if FAULTS.search(l)][:5]
+    need(not record['faults'], 'faults in a log: %r' % record['faults'])
+
+
 def close_client(ui, windows, run, record, need, h=None):
     h = h or windows.window(CLIENT_TITLE)
     if h and run.proc.poll() is None:
@@ -599,6 +719,20 @@ def main():
         need([(p.get('exit'), p.get('faults')) for p in record['apps']] == [(0, [])] * 3, 'an app did not close cleanly: %r' % record['apps'])
         done(name)
 
+        name = 'push-closed-app'
+        need, record = needs(name), {'run': name}
+        result['runs'].append(record)
+        fresh()
+        try:
+            closed_app_run(ui, windows, start, lambda package: [str(engine), 'run-app', str(native / 'runtime'), str(client), str(framework), sha(framework), str(root)],
+                           root, folder, out, record, need)
+        except Exception as error:
+            need(False, '%s: %s' % (type(error).__name__, error))
+        finally:
+            for events in (Events(windows, root / CLIENT), Events(windows, root / '.system')):
+                events.use('close', True)
+        done(name)
+
         # The engine refuses the folder before anything runs.
         for name in ('negative-changed', 'negative-missing'):
             fresh()
@@ -631,7 +765,7 @@ def main():
         need(record['package_refused'] == [refused], 'refusal %r' % record['package_refused'])
         need(not record['faults'], 'faults in a log: %r' % record['faults'])
         done(name)
-        result['passed'] = not result['failures'] and len(result['runs']) == 8 and len(result['imports']) == 4
+        result['passed'] = not result['failures'] and len(result['runs']) == 9 and len(result['imports']) == 4
     except Exception as error:
         result['failures'].append('%s: %s' % (type(error).__name__, error))
         raise

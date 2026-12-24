@@ -182,6 +182,18 @@
     <Setter Property="SnapsToDevicePixels" Value="True" />
   </Style>
 
+  <!-- The dot on an app's icon: a notification waits. The words are beside it or in the icon's description. -->
+  <Style x:Key="NoticeDotStyle" TargetType="Ellipse">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Fill" Value="{DynamicResource NoticeDotBrush}" />
+    <Setter Property="Stroke" Value="{DynamicResource BgElevatedBrush}" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="ToolTip" Value="{l:Text NewNotification}" />
+  </Style>
+
   <Style x:Key="AppCardBorderStyle" TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
     <Setter Property="Padding" Value="16,16,16,14" />
     <Style.Triggers>

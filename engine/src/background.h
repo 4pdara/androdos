@@ -8,8 +8,11 @@
 #include <windows.h>
 #include <atomic>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <thread>
+
+struct ITaskbarList3;
 
 namespace androdos {
 
@@ -42,6 +45,8 @@ private:
     void force();
     void end_session();
     void measure(unsigned after) const;
+    void look_at_notices();
+    void mark_windows();
     const std::filesystem::path home_;
     const DWORD app_;
     std::thread thread_;
@@ -49,10 +54,13 @@ private:
     std::atomic<HWND> window_{nullptr};
     std::atomic<int> icon_size_{16};
     // Below: the window's thread only.
-    HANDLE open_event_ = nullptr, close_event_ = nullptr, hidden_event_ = nullptr;
+    HANDLE open_event_ = nullptr, close_event_ = nullptr, hidden_event_ = nullptr, notice_event_ = nullptr;
     UINT taskbar_created_ = 0;
-    HICON icon_ = nullptr;
+    HICON icon_ = nullptr, dotted_icon_ = nullptr, dot_icon_ = nullptr;  // the app's, the same with the dot, the dot alone
     std::wstring text_;
+    bool dot_ = false;
+    ITaskbarList3* taskbar_ = nullptr;
+    std::map<HWND, int> marked_;  // the app's windows whose taskbar buttons have the dot, and how often it was put there
     bool hidden_ = false, added_ = false, closing_ = false;
     ULONGLONG returning_ = 0;  // since when its window is awaited
     AppChannel channel_;
@@ -62,6 +70,10 @@ private:
 // the foreground itself, too, when it has no window yet: only after the user
 // asked for the app.
 bool bring_app_forward(DWORD app);
+// The dot (BACKGROUND-HOST.md): a notification of the app that its user has not dealt with, by its key. It goes with the
+// notification, and when the user opens the app or is in it.
+void notice_shown(unsigned key);
+void notice_gone(unsigned key);
 // The user chose a button of its notification: the app stays where it is, and
 // may come forward if that is what the button does.
 void user_asked_app(DWORD app);

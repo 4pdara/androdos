@@ -37,6 +37,10 @@ public static class AppBackground
     /// <summary>The app runs and its window is closed.</summary>
     public static bool IsHidden(AppPaths paths, ManagedApp app) => Use(paths, app, "hidden", x => x.WaitOne(0));
 
+    /// <summary>A notification of the running app waits for its user, who has not opened the app since it came: its icons have
+    /// a dot, as on Android. False for an engine that does not say.</summary>
+    public static bool HasNotice(AppPaths paths, ManagedApp app) => Use(paths, app, "notice", x => x.WaitOne(0));
+
     /// <summary>The app runs, with a window or without, and is not ending. False for an engine without background work.</summary>
     public static bool IsRunning(AppPaths paths, ManagedApp app) => Use(paths, app, "open", _ => true);
 
