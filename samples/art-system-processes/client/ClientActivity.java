@@ -53,7 +53,7 @@ public class ClientActivity extends Activity {
             if (ends == 0) {
                 register();
             } else {
-                finishReport();
+                failingScreen();
             }
         }
     };
@@ -339,6 +339,21 @@ public class ClientActivity extends Activity {
                 return "started";
             }
         });
+    }
+
+    /** The sign-in screen fails, and the accounts' process with it: the app is told, and finds its account in the next one. */
+    private void failingScreen() {
+        final AccountManager manager = AccountManager.get(this);
+        Bundle fails = new Bundle();
+        fails.putBoolean("fails", true);
+        manager.addAccount(TYPE, null, null, fails, this, new AccountManagerCallback<Bundle>() {
+            @Override
+            public void run(AccountManagerFuture<Bundle> future) {
+                result("account_screen_failed", future);
+                record("accounts_after_failure", manager.getAccountsByType(TYPE).length);
+                finishReport();
+            }
+        }, handler);
     }
 
     private void finishReport() {

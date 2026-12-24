@@ -18,8 +18,10 @@ fixture: the same answers; the attestation services refused by microG's own
 process too; the app registers for push and is answered (an error: microG's
 device registration is off, and nothing here turns it on); microG's settings and
 its Google sign-in screen each open in a window of microG's process and are
-closed from here. Nobody signs in. What every process holds in memory is
-recorded.
+closed from here. The sign-in screen is a WebView: the product's provider is in
+/system, and Windows' WebView2 runtime is brought up to date first where the
+image's is too old (webview-windows-tests.py). Nobody signs in. What every
+process holds in memory is recorded.
 
 All runs must end with a clean close. No log may show a heap corruption
 (0xC0000374) or an engine fault.
@@ -39,6 +41,7 @@ def load(name, file):
 
 tests = load('framework_windows_tests', 'framework-windows-tests.py')
 picker = load('file_pick_windows_tests', 'file-pick-windows-tests.py')
+webview = load('webview_windows_tests', 'webview-windows-tests.py')
 processes = load('system_app_processes_windows_tests', 'system-app-processes-windows-tests.py')
 require, sha, read_report, wait = tests.require, tests.sha, picker.read_report, picker.wait
 APP_ID = 'com.androdos.microgfixture'
@@ -211,6 +214,7 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
     need(said.get('ad_id_bound') == 'true' and re.fullmatch(r'[0-9a-f-]{36}', said.get('ad_id', '')), 'the microG service did not answer: %r' % said)
     need(all(said.get('attest.' + kind) == 'false' for kind in ATTESTATION), 'an attestation service answered: %r' % said)
     need('attestation service removed package=com.google.android.gms' in log, 'microG\'s own process kept its attestation services')
+    need('ANDRODOS_WEBVIEW=available' in log, 'no WebView in microG\'s process')
     need(said.get('account_type') == 'com.google.android.gms', 'who signs in to Google accounts: %r' % said.get('account_type'))
     need(said.get('push') not in (None, 'no answer', 'registered'), 'the answer to a registration for push: %r' % said.get('push'))
     need(said.get('add_account') == 'android.accounts.OperationCanceledException', 'a sign-in screen that was closed: %r' % said.get('add_account'))
@@ -219,7 +223,7 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'output']:
+    for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'webview-provider', 'webview-bridge', 'output']:
         p.add_argument('--' + n, required=True)
     a = p.parse_args()
     require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
@@ -248,6 +252,11 @@ def main():
         for name, extra in [('off', []), ('on', ['--system-apps', str(folder), microg['microg_manifest_sha256'], '--internet'])]:
             result['runs'].append(run(name, extra, engine, native / 'runtime', apk, framework, out, ui, result['failures']))
             print(json.dumps({'run': name, 'failures': [f for f in result['failures'] if f.startswith(name + ':')]}, ensure_ascii=False), flush=True)
+        # As the product: the WebView provider in /system, and a runtime a user's Windows has.
+        result['webview_provider'] = tests.stage_webview_provider(system, Path(a.webview_provider).resolve(), Path(a.webview_bridge).resolve(), framework_dir)
+        result['webview_runtime'] = webview.runtime_facts()
+        if (webview.version_tuple(result['webview_runtime']['best'] or '') or (0,)) < webview.MINIMUM:
+            result['webview_update'] = webview.update_runtime(out)
         shared, second = fixture / 'microg/shared', fixture / 'microg' / microg['apps']['shared']['file']
         require(sha(second) == microg['apps']['shared']['sha256'], 'Unverified second microG fixture')
         shutil.copytree(folder, shared)

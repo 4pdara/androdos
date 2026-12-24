@@ -14,7 +14,8 @@ Accepted:
   AppContainer, and is clicked here), gets a token made by the system app's
   native library, chooses the account in Android's own chooser (a screen of the
   accounts' process, so an app cannot choose for the user), opens a screen that is not exported through its
-  PendingIntent, and is told when the service's process ends and gets it again;
+  PendingIntent, and is told when the service's process ends and gets it again,
+  and when the sign-in screen fails and takes the accounts' process with it;
 - what must fail: see check_client;
 - the data folder of each system user names that user's AppContainer in its ACL
   and never the app's; the hub ends by itself after the app;
@@ -119,6 +120,9 @@ def check_client(s, signer, need):
         equal(prefix + 'uid', push_uid)
         equal(prefix + 'settings', 'answer:42;caller:%s;caller_uid:%s;pid:%s;uid:%s;' % (PUSH, push_uid, shared_pid, shared_uid))
         equal(prefix + 'hidden', '0')
+    # A sign-in screen that fails ends the accounts' process: the app hears it, and the next process has the account.
+    equal('account_screen_failed', 'AuthenticatorException disconnected')
+    equal('accounts_after_failure', '1')
     return {'client': client_pid, 'shared': shared_pid, 'push': push_pid, 'push_again': again}
 
 
