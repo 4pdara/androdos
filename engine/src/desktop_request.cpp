@@ -17,7 +17,12 @@
 //   clipboard open      -> handles <requests> <answers> | failed  (clipboard.cpp)
 //   speech open         -> handles <requests> <answers> | failed  (speech.cpp)
 //   background open     -> handles <requests> <answers> <events> | failed  (background.cpp)
-//   settings speech     -> opened | declined | failed   (Windows' page for voices, no other)
+//   wifi open           -> handles <requests> <answers> | failed  (wifi.cpp)
+//   proxy open          -> handles <requests> <answers> | failed  (proxy.cpp)
+//   hello open          -> handles <requests> <answers> <events> | failed  (hello.cpp)
+//   install open        -> handles <requests> <answers> <events> | failed  (install.cpp)
+//   settings speech     -> opened | declined | failed   (Windows' page for voices)
+//   settings wifi       -> opened | declined | failed   (Windows' list of networks; no other page)
 // Every byte of a request comes from the app and is not trusted: a line is
 // UTF-8 of at most 8 KiB, a link must pass web_link and the user must confirm
 // the address it shows, a name is only a suggestion (suggested_name) for
@@ -128,6 +133,10 @@ DesktopRequests::~DesktopRequests() {
     if (clipboard_ && !clipboard_->finish()) static_cast<void>(clipboard_.release());
     if (speech_ && !speech_->finish()) static_cast<void>(speech_.release());
     if (background_ && !background_->finish()) static_cast<void>(background_.release());
+    if (wifi_ && !wifi_->finish()) static_cast<void>(wifi_.release());
+    if (proxy_ && !proxy_->finish()) static_cast<void>(proxy_.release());
+    if (hello_ && !hello_->finish()) static_cast<void>(hello_.release());
+    if (install_ && !install_->finish()) static_cast<void>(install_.release());
     for (HANDLE h : {requests_, answers_, child_requests_, child_answers_, app_})
         if (h) CloseHandle(h);
     while (!files_.empty()) close_file(files_.begin()->first);
@@ -201,7 +210,11 @@ std::string DesktopRequests::answer(const std::string& line) {
     if (verb == "notifications") return notifications(rest);
     if (verb == "clipboard") return clipboard(rest);
     if (verb == "speech") return speech(rest);
+    if (verb == "wifi") return wifi(rest);
+    if (verb == "proxy") return proxy(rest);
     if (verb == "background") return background(rest);
+    if (verb == "hello") return hello(rest);
+    if (verb == "install") return install(rest);
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest)
         : verb == "keep" ? keep(rest) : verb == "kept" || verb == "drop" ? kept(rest, verb == "kept") : verb == "settings" ? settings(rest) : "failed";
@@ -247,18 +260,46 @@ std::string DesktopRequests::background(const std::string& arguments) {
     return background_->open(app_);
 }
 
-// Windows' page where voices are added. The user is asked, as for a link; the
-// address is this one, whatever the app sent.
+std::string DesktopRequests::wifi(const std::string& arguments) {
+    if (arguments != "open") return "failed";
+    if (!wifi_) wifi_ = std::make_unique<WifiBroker>(home_, [app = app_process_] { return app_title(app); });
+    return wifi_->open(app_);
+}
+
+std::string DesktopRequests::proxy(const std::string& arguments) {
+    if (arguments != "open" || proxy_) return "failed";
+    proxy_ = std::make_unique<ProxyBroker>();
+    return proxy_->open(app_, app_process_);
+}
+
+std::string DesktopRequests::hello(const std::string& arguments) {
+    if (arguments != "open" || hello_) return "failed";
+    hello_ = std::make_unique<HelloBroker>(home_, app_process_);
+    return hello_->open(app_);
+}
+
+std::string DesktopRequests::install(const std::string& arguments) {
+    if (arguments != "open" || install_) return "failed";
+    install_ = std::make_unique<InstallBroker>(home_);
+    return install_->open(app_);
+}
+
+// Windows' page where voices are added, or its list of Wi-Fi networks. The user is
+// asked, as for a link; the address is one of these two, whatever the app sent.
 std::string DesktopRequests::settings(const std::string& page) {
-    if (page != "speech") return "failed";
-    const std::wstring text = ui_text(ui_language(),
+    const bool networks = page == "wifi";
+    if (page != "speech" && !networks) return "failed";
+    const std::wstring text = networks ? ui_text(ui_language(),
+        L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05EA \u05E8\u05E9\u05D9\u05DE\u05EA \u05E8\u05E9\u05EA\u05D5\u05EA \u05D4-Wi-Fi \u05E9\u05DC Windows.\n\n\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA\u05D4?",
+        L"The app asks to open Windows' list of Wi-Fi networks.\n\nOpen it?",
+        L"L\u2019application demande \u00E0 ouvrir la liste des r\u00E9seaux Wi-Fi de Windows.\n\nL\u2019ouvrir ?") : ui_text(ui_language(),
         L"\u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05DE\u05D1\u05E7\u05E9\u05EA \u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05EA \u05D4\u05D2\u05D3\u05E8\u05D5\u05EA \u05D4\u05D3\u05D9\u05D1\u05D5\u05E8 \u05E9\u05DC Windows, "
         L"\u05E9\u05D1\u05D4\u05DF \u05DE\u05D5\u05E1\u05D9\u05E4\u05D9\u05DD \u05E7\u05D5\u05DC\u05D5\u05EA.\n\n\u05DC\u05E4\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA\u05DF?",
         L"The app asks to open Windows' speech settings, where voices are added.\n\nOpen them?",
         L"L\u2019application demande \u00E0 ouvrir les param\u00E8tres vocaux de Windows, o\u00F9 l\u2019on ajoute des voix.\n\nLes ouvrir\u00A0?");
     if (ui_message_box(text, app_title(app_process_), MB_YESNO | MB_ICONQUESTION) != IDYES)
         return "declined";
-    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"ms-settings:speech", nullptr, nullptr, SW_SHOWNORMAL)) > 32 ? "opened" : "failed";
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", networks ? L"ms-availablenetworks:" : L"ms-settings:speech", nullptr, nullptr, SW_SHOWNORMAL)) > 32 ? "opened" : "failed";
 }
 
 std::string DesktopRequests::link(const std::string& url) {

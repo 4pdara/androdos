@@ -6,6 +6,7 @@
 #pragma once
 #include "app_channel.h"
 #include <windows.h>
+#include <array>
 #include <atomic>
 #include <filesystem>
 #include <map>
@@ -48,6 +49,8 @@ private:
     void measure(unsigned after) const;
     void look_at_notices();
     void mark_windows();
+    void mark_icon(HWND window);
+    void unmark_icon(HWND window);
     const std::filesystem::path home_;
     const DWORD app_;
     std::thread thread_;
@@ -62,6 +65,10 @@ private:
     bool dot_ = false;
     ITaskbarList3* taskbar_ = nullptr;
     std::map<HWND, int> marked_;  // the app's windows whose taskbar buttons have the dot, and how often it was put there
+    struct WindowIcon { HICON before = nullptr, dotted = nullptr; };
+    using WindowIcons = std::array<WindowIcon, 2>;  // the big and the small one
+    std::map<HWND, WindowIcons> window_icons_;  // where the taskbar takes no mark from this process: the window's own icon has it
+    HRESULT mark_error_ = S_OK;  // the last one said in the log
     bool hidden_ = false, added_ = false, closing_ = false;
     ULONGLONG returning_ = 0;  // since when its window is awaited
     AppChannel channel_;

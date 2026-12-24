@@ -31,6 +31,7 @@ struct Reader {
     uint64_t u64() { const uint64_t low = u32(); return low | static_cast<uint64_t>(u32()) << 32; }
 };
 
+constexpr uint32_t kDescriptor = 0;  // the owner of a file descriptor's reference
 constexpr size_t kRefBytes = 16, kRecordBytes = 24;  // a reference here; flat_binder_object in the data
 
 }  // namespace
@@ -45,22 +46,23 @@ std::string BinderHub::peer(uint32_t process) const {
 }
 
 // To the queue of a process, or kept until it runs.
-void BinderHub::put(uint32_t target, uint32_t source, std::string bytes, Outs& out) {
+void BinderHub::put(uint32_t target, uint32_t source, std::string bytes, Outs& out, std::vector<std::pair<size_t, File>> files) {
     const auto to = processes_.find(target);
     if (to == processes_.end()) return;
+    Out o; o.process = target; o.source = source; o.bytes = std::move(bytes); o.files = std::move(files);
+    const size_t cost = o.cost();
     // Who fills a queue answers for it: the caller for a system app's, the app for its own.
     if (to->second.user) {
         const auto from = processes_.find(source);
-        if (from != processes_.end()) from->second.queued += bytes.size();
+        if (from != processes_.end()) from->second.queued += cost;
     } else {
         const bool full = to->second.inbox > limits_.inbox;
-        to->second.inbox += bytes.size();
+        to->second.inbox += cost;
         if (to->second.inbox > limits_.inbox) {
-            if (!full) { Out o; o.kind = Out::Kind::drop; o.process = target; o.bytes = "does not read its messages"; out.push_back(std::move(o)); }
+            if (!full) { Out end; end.kind = Out::Kind::drop; end.process = target; end.bytes = "does not read its messages"; out.push_back(std::move(end)); }
             return;
         }
     }
-    Out o; o.process = target; o.source = source; o.bytes = std::move(bytes);
     if (to->second.up) out.push_back(std::move(o));
     else to->second.waiting.push_back(std::move(o));
 }
@@ -170,6 +172,7 @@ bool BinderHub::give(uint32_t from, uint32_t to, const std::vector<Ref>& refs) {
     Process& sender = processes_.at(from);
     size_t created = 0;
     for (const auto& ref : refs) {
+        if (ref.owner == kDescriptor) continue;
         if (ref.owner == from) {
             if (ref.object <= kEntry) return false;
             if (!objects_.count({from, ref.object})) ++created;
@@ -177,6 +180,7 @@ bool BinderHub::give(uint32_t from, uint32_t to, const std::vector<Ref>& refs) {
     }
     if (sender.objects + created > limits_.objects) return false;
     for (const auto& ref : refs) {
+        if (ref.owner == kDescriptor) continue;
         auto& object = objects_[{ref.owner, ref.object}];
         if (ref.owner == from) {
             if (object.seen == 0 && object.holders.empty()) ++sender.objects;
@@ -214,15 +218,15 @@ void BinderHub::answered(uint32_t process, uint32_t call, uint32_t status, Outs&
     if (call) put(process, 0, Writer().u32(kAnswer).u32(call).u32(status).u32(0).bytes, out);
 }
 
-BinderHub::Outs BinderHub::receive(uint32_t process, const std::string& message, uint64_t now) {
+BinderHub::Outs BinderHub::receive(uint32_t process, const std::string& message, uint64_t now, const Files& files) {
     const std::lock_guard<std::mutex> hold(lock_);
     Outs out;
     const auto found = processes_.find(process);
     if (found == processes_.end() || !found->second.up) return out;
     Reader r(message);
     switch (r.u32()) {
-        case kCall: call(process, message, now, out); break;
-        case kReply: reply(process, message, out); break;
+        case kCall: call(process, message, now, files, out); break;
+        case kReply: reply(process, message, files, out); break;
         case kRelease: release(process, message, out); break;
         default: { Out o; o.kind = Out::Kind::drop; o.process = process; o.bytes = "unknown message"; out.push_back(std::move(o)); }
     }
@@ -245,7 +249,54 @@ static bool read_refs(Reader& r, Refs& refs) {
     return r.ok;
 }
 
-void BinderHub::call(uint32_t source, const std::string& message, uint64_t now, Outs& out) {
+// The handles of the descriptors among `refs`, in order.
+template <typename Refs>
+static std::vector<uint32_t> handles_of(const Refs& refs) {
+    std::vector<uint32_t> all;
+    for (const auto& ref : refs) {
+        if (ref.owner != kDescriptor) continue;
+        all.push_back(static_cast<uint32_t>(ref.object & 0xffffffffu));
+        if (ref.object >> 32) all.push_back(static_cast<uint32_t>(ref.object >> 32));
+    }
+    return all;
+}
+
+// Whether every descriptor among `refs` came with its handles.
+template <typename Refs>
+static bool complete(const Refs& refs, const std::vector<BinderHub::File>& files, size_t most) {
+    if (files.size() > most || handles_of(refs).size() != files.size()) return false;
+    return std::all_of(files.begin(), files.end(), [](const BinderHub::File& file) { return file != nullptr; });
+}
+
+// The references of a message the hub passes on; a descriptor's handles are the
+// receiver's own, which the Windows side writes at these places.
+template <typename Refs>
+static std::vector<std::pair<size_t, BinderHub::File>> write_refs(Writer& w, const Refs& refs, const std::vector<BinderHub::File>& files) {
+    std::vector<std::pair<size_t, BinderHub::File>> places;
+    size_t next = 0;
+    w.u32(static_cast<uint32_t>(refs.size()));
+    for (const auto& ref : refs) {
+        w.u32(ref.offset).u32(ref.owner);
+        if (ref.owner == kDescriptor) {
+            places.emplace_back(w.bytes.size(), files[next++]);
+            if (ref.object >> 32) places.emplace_back(w.bytes.size() + 4, files[next++]);
+        }
+        w.u64(ref.owner == kDescriptor ? 0 : ref.object);
+    }
+    return places;
+}
+
+std::vector<uint32_t> BinderHub::handles(const std::string& message) {
+    Reader r(message);
+    const uint32_t kind = r.u32();
+    if (kind != kCall && kind != kReply) return {};
+    // What comes before the references: see the kinds.
+    for (int i = 0; i < (kind == kCall ? 8 : 2); ++i) r.u32();
+    std::vector<Ref> refs;
+    return read_refs(r, refs) ? handles_of(refs) : std::vector<uint32_t>();
+}
+
+void BinderHub::call(uint32_t source, const std::string& message, uint64_t now, const Files& files, Outs& out) {
     Reader r(message);
     r.u32();
     const uint32_t id = r.u32(), owner = r.u32();
@@ -258,7 +309,8 @@ void BinderHub::call(uint32_t source, const std::string& message, uint64_t now, 
     }
     Process& from = processes_.at(source);
     const auto refuse = [&](uint32_t status) { unused(source, refs, out); answered(source, id, status, out); };
-    if (message.size() > limits_.message || from.queued + message.size() > limits_.queued || (id && from.calls >= limits_.calls))
+    if (message.size() > limits_.message || from.queued + message.size() > limits_.queued || (id && from.calls >= limits_.calls) ||
+        !complete(refs, files, limits_.files))
         return refuse(kFailed);
     if (owner == 0) {  // a question to the engine, from a system app's process
         if (!from.user || !id || !refs.empty()) return refuse(kFailed);
@@ -304,13 +356,12 @@ void BinderHub::call(uint32_t source, const std::string& message, uint64_t now, 
     }
     Writer w;
     w.u32(kIncoming).u32(number).u32(source).u32(from.uid).u32(from.pid).u64(object).u32(code).u32(flags).u32(waiting);
-    w.u32(static_cast<uint32_t>(refs.size()));
-    for (const auto& ref : refs) w.u32(ref.offset).u32(ref.owner).u64(ref.object);
+    auto places = write_refs(w, refs, files);
     w.bytes.append(message, r.at, std::string::npos);
-    put(target, source, std::move(w.bytes), out);
+    put(target, source, std::move(w.bytes), out, std::move(places));
 }
 
-void BinderHub::reply(uint32_t source, const std::string& message, Outs& out) {
+void BinderHub::reply(uint32_t source, const std::string& message, const Files& files, Outs& out) {
     Reader r(message);
     r.u32();
     const uint32_t number = r.u32();
@@ -328,13 +379,13 @@ void BinderHub::reply(uint32_t source, const std::string& message, Outs& out) {
     if (to == processes_.end()) return unused(source, refs, out);
     if (to->second.calls) --to->second.calls;
     if (status > kUnknown) status = kFailed;
-    if (status == kOk && (message.size() > limits_.message || !give(source, call.source, refs))) status = kFailed;
+    if (status == kOk && (message.size() > limits_.message || !complete(refs, files, limits_.files) || !give(source, call.source, refs))) status = kFailed;
     if (status != kOk) { unused(source, refs, out); return answered(call.source, call.call, status, out); }
     Writer w;
-    w.u32(kAnswer).u32(call.call).u32(status).u32(static_cast<uint32_t>(refs.size()));
-    for (const auto& ref : refs) w.u32(ref.offset).u32(ref.owner).u64(ref.object);
+    w.u32(kAnswer).u32(call.call).u32(status);
+    auto places = write_refs(w, refs, files);
     w.bytes.append(message, r.at, std::string::npos);
-    put(call.source, source, std::move(w.bytes), out);
+    put(call.source, source, std::move(w.bytes), out, std::move(places));
 }
 
 void BinderHub::release(uint32_t source, const std::string& message, Outs& out) {

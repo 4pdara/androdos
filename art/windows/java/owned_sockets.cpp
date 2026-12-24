@@ -9,7 +9,8 @@
 // SocketOutputStream.socketWrite0) and FileDescriptor.isSocket. AF_UNIX
 // sockets (LocalSocket's natives, socketpair) are the process's own, shared
 // with native code (unix_sockets.h); a socketpair and dup2 over socket numbers
-// give PlainSocketImpl its close marker.
+// give PlainSocketImpl its close marker. An end that goes to another process
+// in a Binder transaction is joined to it by Windows pipes (AndroDosSendSocket).
 //
 // Java passes Linux values (OsConstants: AF_INET6 is 10, SOL_SOCKET is 1,
 // POLLOUT is 4, ...): each is translated to its Winsock counterpart, and
@@ -34,6 +35,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -1524,6 +1526,96 @@ bool AndroDosCloseSocket(jint id) {
     {std::lock_guard<std::mutex> guard(table_lock);auto it=table.find(id);if(it==table.end())return false;s=it->second;table.erase(it);owners.erase(id);}
     release_unreferenced(std::move(s));
     return true;
+}
+
+// Another number of the same socket or pipe end; -1 for a number that is not one of this table's.
+jint AndroDosDupSocket(jint id) {
+    std::lock_guard<std::mutex> guard(table_lock);
+    const auto it=table.find(id);if(it==table.end() || table.size()>=kMaxSockets)return -1;
+    auto s=it->second;const jint copy=next_id++;table.emplace(copy,std::move(s));return copy;
+}
+// An in-process end that goes to another process (a descriptor in a Binder
+// transaction, owned_files.cpp): its bytes go through two Windows pipes. Here
+// a number of its own keeps the end open; there the app gets one end of a new
+// pair, and the pipes are joined to the other. Each message is a u32 length and
+// its bytes, so that datagrams stay whole. The end of one direction is the end
+// of its pipe; a peer that is gone is seen when the next message meets it.
+namespace {
+constexpr uint32_t kMostAtOnce=262144;
+bool pipe_all(HANDLE pipe,char* data,DWORD count,bool write) {
+    for(DWORD done=0;done<count;) {
+        DWORD n=0;
+        if(!(write?WriteFile(pipe,data+done,count-done,&n,nullptr):ReadFile(pipe,data+done,count-done,&n,nullptr)) || !n)return false;
+        done+=n;
+    }
+    return true;
+}
+// The app may have made its end non-blocking: then this waits for it here.
+int end_transfer(Socket& s,char* data,int count,bool write) {
+    for(DWORD wait=1;;wait=std::min<DWORD>(wait*2,20)) {
+        const int n=write?end_write(s,data,count,false):end_read(s,data,count,false,false);
+        if(n!=-kEAGAIN && n!=-kEINTR)return n;
+        Sleep(wait);
+    }
+}
+void leave_by_pipe(const std::shared_ptr<Socket>& s,HANDLE pipe) {
+    std::vector<char> data(sizeof(uint32_t)+kMostAtOnce);
+    for(;;) {
+        const int n=end_transfer(*s,data.data()+sizeof(uint32_t),static_cast<int>(kMostAtOnce),false);if(n<=0)break;
+        const auto length=static_cast<uint32_t>(n);std::memcpy(data.data(),&length,sizeof(length));
+        if(!pipe_all(pipe,data.data(),static_cast<DWORD>(sizeof(length)+length),true)){end_shutdown(*s,kSHUT_RD);break;}
+    }
+    CloseHandle(pipe);
+}
+void arrive_by_pipe(const std::shared_ptr<Socket>& s,HANDLE pipe) {
+    std::vector<char> data(kMostAtOnce);
+    for(uint32_t length=0;pipe_all(pipe,reinterpret_cast<char*>(&length),sizeof(length),false) && length<=kMostAtOnce && pipe_all(pipe,data.data(),length,false);) {
+        uint32_t done=0;
+        while(done<length){const int n=end_transfer(*s,data.data()+done,static_cast<int>(length-done),true);if(n<=0)break;done+=static_cast<uint32_t>(n);}
+        if(done<length)break;
+    }
+    CloseHandle(pipe);end_shutdown(*s,kSHUT_WR);
+}
+// Joins an end to the two pipes until both directions ended; then number `id`, which keeps it open, closes.
+void join_pipes(std::shared_ptr<Socket> s,HANDLE from,HANDLE to,jint id) {
+    std::thread([s=std::move(s),from,to,id]() mutable {
+        std::thread leaving([&s,to]{leave_by_pipe(s,to);});
+        arrive_by_pipe(s,from);leaving.join();
+        s.reset();if(id>=0)AndroDosCloseSocket(id);
+    }).detach();
+}
+}
+// `out`: the handles for the other process (its reading end, then its writing
+// one), to be sent to it or closed. *type is the socket's (SOCK_STREAM, ...).
+// False for a number that is not a connected in-process end: a socket of the
+// network stays in the process that opened it.
+bool AndroDosSendSocket(jint id,HANDLE out[2],jint* type) {
+    auto s=find(id);if(!s || !s->in_process())return false;
+    *type=kSOCK_STREAM;
+    if(s->unix_end) {
+        char where[2+kUnixPathMax];uint32_t length=sizeof(where);
+        if(unix_sockets()->name(s->unix_end,1,where,&length)<0)return false;  // not connected
+        int32_t kind=0;length=sizeof(kind);
+        if(unix_sockets()->get_option(s->unix_end,kSOL_SOCKET,kSO_TYPE,&kind,&length)<0)return false;
+        *type=kind;
+    }
+    HANDLE there_reads=nullptr,here_writes=nullptr,here_reads=nullptr,there_writes=nullptr;
+    if(!CreatePipe(&there_reads,&here_writes,nullptr,65536))return false;
+    const jint keeps=CreatePipe(&here_reads,&there_writes,nullptr,65536)?AndroDosDupSocket(id):-1;
+    if(keeps<0){for(HANDLE h:{there_reads,here_writes,here_reads,there_writes})if(h)CloseHandle(h);return false;}
+    join_pipes(std::move(s),here_reads,here_writes,keeps);
+    out[0]=there_reads;out[1]=there_writes;return true;
+}
+// The other side: a number for the end those handles lead to; they are this function's in every case. -1: none.
+jint AndroDosReceiveSocket(HANDLE from,HANDLE to,jint type) {
+    void* raw[2]{};
+    if(!unix_sockets() || (type!=kSOCK_STREAM && type!=kSOCK_DGRAM && type!=kSOCK_SEQPACKET) || unix_sockets()->pair(type,raw)<0) {
+        CloseHandle(from);CloseHandle(to);return -1;
+    }
+    auto mine=new_unix_socket(raw[0],false),theirs=new_unix_socket(raw[1],false);jint id=-1;
+    {std::lock_guard<std::mutex> guard(table_lock);if(table.size()<kMaxSockets){id=next_id++;table.emplace(id,std::move(theirs));}}
+    if(id<0){CloseHandle(from);CloseHandle(to);return -1;}
+    join_pipes(std::move(mine),from,to,-1);return id;
 }
 
 // fdsan for socket descriptors (owned_files.cpp asks for non-file ids):

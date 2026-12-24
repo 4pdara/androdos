@@ -33,5 +33,7 @@
       </intent-filter>
     </receiver>
     <receiver android:name=".PlainReceiver" android:exported="false" />
+    <provider android:name=".GivenProvider" android:authorities="com.androdos.processclient.given" android:exported="false"
+        android:grantUriPermissions="true" />
   </application>
 </manifest>

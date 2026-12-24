@@ -536,6 +536,20 @@
                   <TextBlock Text="{l:Text ChoiceBlock}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                 </RadioButton>
               </WrapPanel>
+              <!-- A picture of the user's in the webcam's place (CameraPicture in Core) -->
+              <StackPanel x:Name="CameraPicturePanel" Margin="0,8,0,0" Visibility="Collapsed">
+                <TextBlock Text="{l:Text CameraPictureTitle}" FontWeight="SemiBold" />
+                <TextBlock x:Name="CameraPictureText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" controls:Announcer.Live="Polite" />
+                <Border x:Name="CameraPictureFrame" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="2" Margin="0,8,0,0" HorizontalAlignment="Left" Visibility="Collapsed">
+                  <Image x:Name="CameraPictureImage" MaxWidth="180" MaxHeight="120" Stretch="Uniform" FlowDirection="LeftToRight" AutomationProperties.Name="{l:Text CameraPictureAlt}" />
+                </Border>
+                <WrapPanel Margin="0,8,0,0">
+                  <Button x:Name="CameraPictureChooseButton" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,7,4" Click="CameraPictureChoose_Click"
+                          Content="{l:Text CameraPictureChoose}" AutomationProperties.AutomationId="DetailsCameraPictureChoose" />
+                  <Button x:Name="CameraPictureClearButton" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,7,4" Click="CameraPictureClear_Click" Visibility="Collapsed"
+                          Content="{l:Text CameraPictureClear}" AutomationProperties.AutomationId="DetailsCameraPictureClear" />
+                </WrapPanel>
+              </StackPanel>
             </StackPanel>
           </Grid>
 

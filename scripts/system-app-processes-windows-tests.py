@@ -83,6 +83,21 @@ def check_client(s, signer, need):
     shared_pid, shared_uid = row.groups() if row else (None, None)
     need(shared_pid != client_pid and shared_uid != uid, 'the provider ran in the app\'s process')
     equal('settings_call', 'read:one:' + CLIENT)
+    # File descriptors between the two processes: the provider's file, a pipe it writes while the app reads, and
+    # what the app hands over (a file from where it had read to, a socket pair, memory with and without writing).
+    equal('fd_read', 'written by the provider')
+    starts('fd_write', 'SecurityException Permission Denial: writing')
+    equal('fd_pipe', '1200000')
+    equal('fd_pipe_closed', 'IOException')
+    equal('fd_given', '456789|refused|answer to hello|100000 5 6|77|9 refused|true|by the provider')
+    equal('fd_network', 'null')
+    # Addresses given between packages: nothing before, the one address for reading only, nothing after it was taken back;
+    # and one of theirs, which comes with their screen's result.
+    equal('address', 'SecurityException|mine two|SecurityException|SecurityException|SecurityException')
+    starts('address_theirs', 'SecurityException Permission Denial: opening provider com.androdos.settingsfixture.GivenProvider')
+    equal('address_result', 'theirs one')
+    # The accounts' package's code and native library in the app's process, as the app's user.
+    equal('package_code', 'native-token:here:7:%s' % uid)
     # What an app must not reach.
     starts('settings_write', 'SecurityException Permission Denial: writing')
     starts('settings_secret', 'SecurityException Permission Denial: opening provider com.androdos.settingsfixture.PrivateProvider')
@@ -662,7 +677,7 @@ def main():
             need(record['exit'] == 0 and proof.get('passed') is True and proof.get('app_ran_and_closed') is True and proof.get('appcontainer') == 1,
                  'the app did not run and close cleanly: exit %r' % record['exit'])
             need(proof.get('system_processes') == 2 and proof.get('system_app_files') == 3, 'system processes and files %r %r' % (proof.get('system_processes'), proof.get('system_app_files')))
-            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=3 bytes=%d manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*.apk')), digest)], 'staging %r' % record['staged'])
+            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=3 bytes=%d libraries=1 manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*.apk')), digest)], 'staging %r' % record['staged'])
             need(record['host'] == ['ANDRODOS_SYSTEM_HOST connected'] and record['streams_closed'], 'hub %r, streams closed %r' % (record['host'], record['streams_closed']))
             need(len(record['installed']) == 3 and not record['package_refused'], 'packages %r %r' % (record['installed'], record['package_refused']))
             need(not record['faults'], 'faults in a log: %r' % record['faults'])

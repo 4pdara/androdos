@@ -34,6 +34,15 @@ final class HostChannel {
         return new HostChannel(Long.parseLong(parts[1]), Long.parseLong(parts[2]), parts.length > 3 ? Long.parseLong(parts[3]) : 0);
     }
 
+    /** For native code that goes on with the two pipes alone (HostProxy). */
+    long requestPipe() {
+        return requests;
+    }
+
+    long answerPipe() {
+        return answers;
+    }
+
     /** The engine's answer; "failed" when there is none. */
     String exchange(byte[]... message) {
         byte[] answer = exchangeBytes(message);

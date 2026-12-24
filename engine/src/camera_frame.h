@@ -255,6 +255,62 @@ inline void nv21_to_pixels(const uint8_t* in, uint32_t w, uint32_t h, const Cut&
         }
 }
 
+// ---- A picture of the user's in the webcam's place: DATA_ROOT\APP_ID\camera-picture.bin, which the manager writes
+// (src/AndroDos.Core/CameraPicture.cs) and the app cannot. "ADCP", the width and the height as 32-bit little-endian numbers,
+// then rows of B, G, R, x from the top.
+constexpr uint32_t kStillMagic = 0x50434441;
+constexpr uint32_t kMostStill = 1920;
+constexpr size_t kStillHeader = 12, kMostStillBytes = kStillHeader + static_cast<size_t>(kMostStill) * kMostStill * 4;
+struct Still { const uint8_t* pixels = nullptr; uint32_t width = 0, height = 0; };
+inline bool parse_still(const uint8_t* data, size_t size, Still& still) {
+    const auto number = [&](size_t at) { return static_cast<uint32_t>(data[at]) | static_cast<uint32_t>(data[at + 1]) << 8 | static_cast<uint32_t>(data[at + 2]) << 16 | static_cast<uint32_t>(data[at + 3]) << 24; };
+    if (size < kStillHeader || number(0) != kStillMagic) return false;
+    const uint32_t width = number(4), height = number(8);
+    if (!width || !height || width > kMostStill || height > kMostStill || size != kStillHeader + static_cast<size_t>(width) * height * 4) return false;
+    still = {data + kStillHeader, width, height};
+    return true;
+}
+// The whole picture in ow x oh (32-bit B, G, R, x), nothing cut away: a code to be scanned may fill it. What is left on two
+// sides has the average colour of the picture's edge, so a code keeps its light margin.
+inline std::vector<uint8_t> whole_still(const Still& still, uint32_t ow, uint32_t oh) {
+    const uint32_t w = still.width, h = still.height;
+    uint64_t edge[3] = {}, count = 0;
+    const auto add = [&](uint32_t x, uint32_t y) {
+        for (int i = 0; i < 3; ++i) edge[i] += still.pixels[(static_cast<size_t>(y) * w + x) * 4 + static_cast<size_t>(i)];
+        ++count;
+    };
+    for (uint32_t x = 0; x < w; ++x) { add(x, 0); add(x, h - 1); }
+    for (uint32_t y = 0; y < h; ++y) { add(0, y); add(w - 1, y); }
+    std::vector<uint8_t> out(static_cast<size_t>(ow) * oh * 4, 255);
+    for (size_t i = 0; i < out.size(); ++i)
+        if (i % 4 != 3) out[i] = static_cast<uint8_t>(edge[i % 4] / count);
+    const double scale = std::min(static_cast<double>(ow) / w, static_cast<double>(oh) / h);
+    const uint32_t iw = std::clamp<uint32_t>(static_cast<uint32_t>(w * scale + 0.5), 1, ow), ih = std::clamp<uint32_t>(static_cast<uint32_t>(h * scale + 0.5), 1, oh);
+    const uint32_t left = (ow - iw) / 2, top = (oh - ih) / 2;
+    const auto columns = steps(0, w, iw, w), rows = steps(0, h, ih, h);
+    for (uint32_t y = 0; y < ih; ++y)
+        for (uint32_t x = 0; x < iw; ++x) {
+            uint8_t* target = &out[(static_cast<size_t>(top + y) * ow + left + x) * 4];
+            const auto at = [&](uint32_t px, uint32_t py, int i) { return static_cast<uint32_t>(still.pixels[(static_cast<size_t>(py) * w + px) * 4 + static_cast<size_t>(i)]); };
+            if (scale >= 1) {
+                for (int i = 0; i < 3; ++i)
+                    target[i] = static_cast<uint8_t>(mix(at(columns[x].from, rows[y].from, i), at(columns[x].to, rows[y].from, i), at(columns[x].from, rows[y].to, i),
+                                                         at(columns[x].to, rows[y].to, i), columns[x].weight, rows[y].weight));
+                continue;
+            }
+            // Smaller: the average of every pixel that falls here, so fine lines do not vanish.
+            const uint32_t x0 = static_cast<uint32_t>(static_cast<uint64_t>(x) * w / iw), x1 = std::max(x0 + 1, static_cast<uint32_t>(static_cast<uint64_t>(x + 1) * w / iw));
+            const uint32_t y0 = static_cast<uint32_t>(static_cast<uint64_t>(y) * h / ih), y1 = std::max(y0 + 1, static_cast<uint32_t>(static_cast<uint64_t>(y + 1) * h / ih));
+            for (int i = 0; i < 3; ++i) {
+                uint64_t sum = 0;
+                for (uint32_t py = y0; py < y1; ++py)
+                    for (uint32_t px = x0; px < x1; ++px) sum += at(px, py, i);
+                target[i] = static_cast<uint8_t>(sum / (static_cast<uint64_t>(x1 - x0) * (y1 - y0)));
+            }
+        }
+    return out;
+}
+
 // A black picture: what an app gets while the user blocks the camera.
 inline void black(uint8_t* nv21, uint32_t width, uint32_t height) {
     const size_t luma = static_cast<size_t>(width) * height;

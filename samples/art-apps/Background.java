@@ -140,7 +140,9 @@ final class Background {
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("MARK reminder").setContentText("while hidden").setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(activity, 22, open, PendingIntent.FLAG_IMMUTABLE)).build());
         final int created = counts[0];
-        activity.startActivity(new Intent(activity, SecondActivity.class));
+        if (!new File(activity.getFilesDir(), "no-screen").exists()) {
+            activity.startActivity(new Intent(activity, SecondActivity.class));
+        }
         main.postDelayed(new Runnable() {
             @Override public void run() {
                 AppsActivity.record(activity, "bg_refused", counts[0] == created && !resumed ? "ok" : "the screen opened");

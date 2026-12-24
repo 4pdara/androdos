@@ -8,7 +8,9 @@ name: M3 app matrix on Windows x64 (called by art-dex-windows.yml)
 #   kind regression: only the lock's regression apps, one shard per host; every
 #                    pass must pass (a required check whenever app_probe runs).
 #   kind reported:   the apps users reported (art/framework/app-reported.lock.json),
-#                    one shard per host; a report, not a gate.
+#                    one shard per host; a report, not a gate;
+#   kind browsers:   Chromium itself (art/framework/app-browsers.lock.json,
+#                    BROWSERS.md), one shard per host; a report, not a gate.
 #   kind arm64:      the apps whose native code is for ARM only, run through the ARM
 #                    translator and used beyond their first screen
 #                    (art/framework/app-arm64.lock.json, its regression list); every
@@ -55,7 +57,7 @@ jobs:
       - name: Check the matrix lock and the failure classifier
         run: python3 scripts/app-matrix-tests.py
       - name: Fetch the pinned APKs from f-droid.org and verify each with apksigner against its pinned signer (never uploaded)
-        run: python3 scripts/app-matrix-fetch.py --output artifacts/app-matrix-verified ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && '--regression-only' || '' }} ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} ${{ (inputs.kind == 'arm64' || inputs.kind == 'arm64-all') && '--lock art/framework/app-arm64.lock.json' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }}
+        run: python3 scripts/app-matrix-fetch.py --output artifacts/app-matrix-verified ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && '--regression-only' || '' }} ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} ${{ inputs.kind == 'browsers' && '--lock art/framework/app-browsers.lock.json' || '' }} ${{ (inputs.kind == 'arm64' || inputs.kind == 'arm64-all') && '--lock art/framework/app-arm64.lock.json' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }}
       - name: Count the apps to run
         id: count
         run: python3 -c "import json;r=json.load(open('artifacts/app-matrix-verified/report.json'));print('apps=%d'%len(r['apps']))" >> "$GITHUB_OUTPUT"
@@ -154,7 +156,7 @@ jobs:
         if: inputs.kind == 'reported'
         run: python scripts/webview2-runtime-update.py
       - name: Smoke-run the ${{ inputs.kind }} apps with run-app inside AppContainer (shard ${{ matrix.shard }})
-        run: python scripts/app-matrix-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} ${{ (inputs.kind == 'arm64' || inputs.kind == 'arm64-all') && '--lock art/framework/app-arm64.lock.json' || '' }} ${{ inputs.kind == 'arm64-compare' && '--compare-arm64' || '' }} --verified artifacts/app-matrix-verified/report.json --output artifacts/app-matrix-results --host ${{ matrix.os }} --shard ${{ matrix.shard }} --shards ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && 1 || inputs.shard_count }} ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && '--regression' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
+        run: python scripts/app-matrix-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} ${{ inputs.kind == 'browsers' && '--lock art/framework/app-browsers.lock.json' || '' }} ${{ (inputs.kind == 'arm64' || inputs.kind == 'arm64-all') && '--lock art/framework/app-arm64.lock.json' || '' }} ${{ inputs.kind == 'arm64-compare' && '--compare-arm64' || '' }} --verified artifacts/app-matrix-verified/report.json --output artifacts/app-matrix-results --host ${{ matrix.os }} --shard ${{ matrix.shard }} --shards ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && 1 || inputs.shard_count }} ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && '--regression' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

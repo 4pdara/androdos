@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The store fixture (art/framework/INSTALL-HOST.md): one activity that asks
+     to install other apps, as a store does. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.storefixture">
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <application android:label="AndroDos store fixture" android:hasCode="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name="com.androdos.locationfixture.StoreActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

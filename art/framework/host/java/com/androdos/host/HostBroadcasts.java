@@ -519,7 +519,7 @@ final class HostBroadcasts {
                 break;
             default:
                 HostLog.record("pending.send unsupported type=" + s.type + " " + intent);
-                System.err.println("ANDRODOS_HOST_UNSUPPORTED pending intent type " + s.type + " " + HostLog.withoutPosition(intent.toString()));
+                System.err.println("ANDRODOS_HOST_UNSUPPORTED pending intent type " + s.type + " " + HostLog.withoutPosition(HostLog.withoutLink(intent.toString())));
                 result = ActivityManager.START_CANCELED;
         }
         if (finishedReceiver != null) {

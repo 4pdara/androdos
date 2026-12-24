@@ -305,6 +305,19 @@ Estimated 40-60 working days to M-c.
     (`RtlInstallFunctionTableCallback`) for native stack walks and crash dumps;
     the views are kept for the life of the process (one code cache per process).
 
+- **Memory of every app** (24 December 2026, goal item 4; **not run on Windows yet**, numbers to come from the gate).
+  Before (run 51554859680, Windows 2025, six real apps): 1,104-1,210 MB committed and a peak working set of 604-717 MB for each app.
+  Three causes, three changes:
+  - *The Java heap.* Both semispaces of 384 MB were committed when the runtime started, 768 MB in every app. They are reservations now
+    (`androdos_art_on_demand`, `androdos_art_backed` in `memmap/backend.cpp`; `runtime-memory.patch`): a space takes memory by the megabyte as objects
+    reach it, before the pointer moves, so no system call ever meets a page without memory; it gives everything back when it is emptied. When
+    Windows has no more, the allocation fails as a full heap does.
+  - *Every collection wrote 384 MB of zeros.* ART empties a space with `memset` and then `madvise` wherever it is not Linux (`kMadviseZeroes`), so the first
+    collection put the whole space into the app's working set. The pages given back come zeroed from Windows; nothing is written.
+  - *The boot image's vdex files, 102 MB, were copied into every app.* They are read-only views of the files in the shared runtime copy now, one set of pages
+    for all apps (`MAP_SHARED` with `PROT_READ` in the backend, `runtime-compiled.patch`); the range kept for them in the oat file gives its memory back. The images (24 MB,
+    relocated) and oat files (17 MB) are still copies. Uncompressed dex files in an APK are such views too (`art-dex-windows-build.py`).
+
 ## Next
 
 - Native code that overflows on a committed ART stack meets the protected
@@ -312,9 +325,8 @@ Estimated 40-60 working days to M-c.
 - App code at startup: the JIT compiles it only once hot; profile-guided
   install-time dex2oat.exe (sandboxed, engine-owned output, per-APK hashes)
   would also cover the first run's cold code, with the JIT's profile as input.
-- Memory: the boot image is copied into every app process (141 MB, mostly
-  vdex); shared read-only views need 64 KiB-aligned segments (an image layout
-  for Windows) and would let the vdex stay a file mapping.
+- Memory: images and oat files of the boot image are still copied into every app (41 MB); sharing them needs 64 KiB-aligned segments
+  and one address for all apps. Compressed dex files of an APK are unpacked into every process's memory.
 - The JIT profile saver in the app's directory.
 - Optional: unwind data for compiled code (`RtlInstallFunctionTableCallback`)
   so native stack walks and crash dumps cross compiled frames; nterp.

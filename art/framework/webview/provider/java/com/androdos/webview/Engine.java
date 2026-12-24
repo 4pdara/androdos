@@ -172,7 +172,7 @@ final class Engine {
             int result;
             try {
                 result = WebView2Native.nativeStart(runtimeFolder, data.getPath(),
-                        base.getPackageName() + "\n" + locale.toLanguageTag());
+                        base.getPackageName() + "\n" + locale.toLanguageTag() + "\n" + proxy());
             } catch (UnsatisfiedLinkError e) {
                 result = -1;
             }
@@ -194,6 +194,12 @@ final class Engine {
             ioThread = new Handler(io.getLooper());
             return true;
         }
+    }
+
+    /** The app's proxy as "host:port" (Android's WebView reads it here too), or "". It is WebView2's from its start on. */
+    private static String proxy() {
+        String host = System.getProperty("http.proxyHost"), port = System.getProperty("http.proxyPort");
+        return host != null && host.matches("[A-Za-z0-9.-]{1,255}") && port != null && port.matches("[0-9]{1,5}") ? host + ":" + port : "";
     }
 
     static boolean started() {
@@ -357,6 +363,8 @@ final class Engine {
             WebView2Native.command(view, WebView2Native.OP_RESPOND, id, null, null, null, new int[] {0}, null, 0);
         } else if (kind == WebView2Native.EVENT_DIALOG) {
             WebView2Native.command(view, WebView2Native.OP_DIALOG, id, null, null, null, new int[] {0}, null, 0);
+        } else if (kind == WebView2Native.EVENT_CERTIFICATE) {
+            WebView2Native.command(view, WebView2Native.OP_CERTIFICATE, id, null, null, null, new int[] {0}, null, 0);
         }
     }
 }

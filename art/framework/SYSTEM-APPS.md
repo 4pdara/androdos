@@ -185,7 +185,14 @@ portable C++ with its own unit tests) does what the kernel driver does:
 - it bounds what one process can make another hold: the size of a message, the
   calls that wait and the bytes in the queue.
 
-File descriptors do not cross (the host's Parcels carry none; see Limits).
+A file descriptor in a call crosses as Windows handles. The sender makes a
+handle for that message, with no more access than its descriptor has; the
+engine, which runs outside both AppContainers, moves it into the receiver
+(`DUPLICATE_CLOSE_SOURCE`) and writes the receiver's own number for it into the
+message. Only an open file, shared memory and a pipe cross: with a folder, a
+pseudo handle or any other kind of handle the call fails. A pipe's or a
+socket pair's end goes over two Windows pipes that both processes read and
+write; the read position of a file goes along, as on a device. At most 64 in a call.
 
 ### What the entry object does (`HostPeer`)
 
@@ -229,8 +236,9 @@ caller's process says about itself decides nothing.
   An app sees an account when the authenticator's package made it visible.
   A request ends with the process that made it: the authenticator is unbound,
   and what it still answers has no effect.
-- **Native libraries** (`lib/x86_64`) of a system package are extracted at its
-  installation, as an app's are.
+- **Native libraries** (`lib/x86_64`) of a system package lie beside its APK, in `/system/priv-app/<Name>/lib/x86_64`, as on a device. The engine
+  unpacks them (`engine/src/apk_libraries.cpp`) when it makes the shared copy of the runtime, once for all processes, from the APK it has just
+  checked against the manifest. So an app that runs a package's code (`createPackageContext`: Google's modules, microG's maps) finds them too.
 - **Providers' callers.** `PermissionChecker` works (`permission_checker`,
   `HostPermissionChecker`), so a provider's own permission check on every call
   is about the UID the hub stamped.
@@ -280,25 +288,30 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - **Version 2: one process per Android user.** Components of one user that name
   different processes (`android:process`) run in one, as they already do for
   an app.
-- File descriptors do not cross processes: `openFile` of a system app's
-  provider, and any call that passes a `ParcelFileDescriptor`, fails.
-- URI permissions are not granted across packages.
+- A socket of the network does not cross processes (a file, a pipe, a socket
+  pair and `SharedMemory` do): the call fails with a `RemoteException`. File
+  descriptors between processes have not run on Windows yet (24 December 2026).
+- An address (`content://`) can be given to another package only by the process whose provider it is, with an intent, a result or
+  `grantUriPermission`; it ends with either process. Not passed on by the one who got it, not kept (`takePersistableUriPermission`), and not
+  for AndroDos's own document, media and download providers, which every process has for itself. Not run on Windows yet (24 December 2026).
 - A closed app gets only pushed messages, and only from a package that `stays`.
 - The screens one system process shows for several apps are one stack: only the
   last is visible, the others come back when it closes.
 - The ActivityThread's context class loader is restored to the app's after
   a system app's code loads. `NetworkSecurityConfig` follows the last
   application loaded, as in a shared process on Android.
-- Each start copies and hashes every system file, and every process verifies
-  every system APK's signature. With packages of Google's size that costs time
-  at each start; how much, only the real files can show.
+- The files are copied and hashed when the shared copy of the runtime is made
+  (engine/SHARED-RUNTIME.md), not at each start. Until beta 15 every process also
+  verified each system APK's signature over all its bytes, about half a second at each start
+  of an app with microG (108 MB; 51583239823: first frame 330 ms after the VM without it, 825 ms
+  with it). Since then it reads the certificates only, as Android does for its verified system partition.
 - Android's own account chooser (`newChooseAccountIntent`, `HostAccountScreens`) runs in the
   authenticator's process, and an app hears `AuthenticatorException` when that process ends while it
   waits. Both not run on Windows yet (24 December 2026).
 - Not there across processes: access dialogs, account sessions (`startAddAccountSession`),
   cancel listeners of another process's PendingIntent, and the chooser activity.
 - **Not implemented yet for system apps:**
-  - in version 1: native libraries, activities and broadcast receivers;
+  - in version 1: activities and broadcast receivers;
   - restricted-permission and background-permission details of default
     grants;
   - updates of system apps;

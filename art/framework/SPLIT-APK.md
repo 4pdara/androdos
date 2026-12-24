@@ -185,8 +185,8 @@ app that brings its own copy keeps it. The fixture reads a page with
 
 ## Limits
 
-- One APK alone is not checked against `isSplitRequired` (a phone refuses
-  to install such a base alone; the engine still runs it, as before).
+- One APK alone is not checked against `isSplitRequired` by the engine. The manager refuses it before
+  the installation, and a split by itself, with words that say what to download (`InstallRefusals.RequireWhole`).
 - Signatures are verified only for split sets (a single APK is run as
   before, unverified by the engine).
 - No incremental install, no install of a split into an installed app

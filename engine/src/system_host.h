@@ -72,9 +72,10 @@ private:
     struct Connection {
         uint32_t process = 0;
         HANDLE to_child = nullptr, from_child = nullptr;
+        HANDLE child = nullptr;    // the child itself, to pass handles of files (PROCESS_DUP_HANDLE only)
         std::mutex lock;
         std::condition_variable wake;
-        std::deque<std::pair<uint32_t, std::string>> queue;
+        std::deque<BinderHub::Out> queue;
         bool closed = false;
         std::thread writer;
         HANDLE writing = nullptr;  // the writer thread, to end a write that waits
@@ -83,6 +84,7 @@ private:
 
     void serve(HANDLE pipe);
     bool open(HANDLE pipe, Connection& connection, uint32_t user, uint32_t uid);
+    static BinderHub::File take(HANDLE child, uint32_t handle);
     void read(Connection& connection);
     void write(Connection& connection);
     void end(uint32_t process);

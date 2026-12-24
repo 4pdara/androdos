@@ -15,6 +15,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.net.http.SslCertificate;
+import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -48,6 +49,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.JsDialogHelper;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
@@ -937,6 +939,58 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
         }
     }
 
+    /** Addresses whose certificate the app was asked about and refused, until the load ends. */
+    private final java.util.Set<String> refused = new java.util.HashSet<>();
+
+    /**
+     * A certificate that is not good: the app decides, once; Android's own
+     * WebViewClient says no. After a no the load ends without onReceivedError,
+     * of which the app was told here.
+     */
+    private void certificate(final long errorId, String at, String pem, int status) {
+        final String page = toAndroid(at);
+        java.security.cert.X509Certificate certificate = null;
+        try {
+            certificate = (java.security.cert.X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509")
+                    .generateCertificate(new java.io.ByteArrayInputStream(pem.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        } catch (java.security.cert.CertificateException | RuntimeException e) {
+            System.err.println("ANDRODOS_WEBVIEW_CERTIFICATE unreadable " + e.getClass().getSimpleName());
+        }
+        SslErrorHandler answer = new SslErrorHandler() {
+            private boolean done;
+
+            private void answer(boolean go) {
+                synchronized (this) {
+                    if (done) {
+                        return;
+                    }
+                    done = true;
+                }
+                if (!go) {
+                    synchronized (refused) {
+                        refused.add(page);
+                    }
+                }
+                WebView2Native.command(id, WebView2Native.OP_CERTIFICATE, errorId, null, null, null, new int[] {go ? 1 : 0}, null, 0);
+            }
+
+            @Override public void proceed() {
+                answer(true);
+            }
+
+            @Override public void cancel() {
+                answer(false);
+            }
+        };
+        if (certificate == null) {
+            answer.cancel();
+            return;
+        }
+        int error = status == 1 ? SslError.SSL_IDMISMATCH : status == 2 ? SslError.SSL_DATE_INVALID
+                : status == 5 ? SslError.SSL_UNTRUSTED : SslError.SSL_INVALID;
+        client.onReceivedSslError(webView, answer, new SslError(error, certificate, page));
+    }
+
     /** {@code rest}: the object's name and the method's, encoded; {@code json}: the arguments. Its result, as the page's script reads it. */
     private String interfaceCall(String rest, String json) {
         int slash = rest.indexOf('/');
@@ -1296,6 +1350,18 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
             });
             return;
         }
+        if (kind == WebView2Native.EVENT_CERTIFICATE) {
+            handler.post(new Runnable() {
+                @Override public void run() {
+                    if (destroyed) {
+                        WebView2Native.command(id, WebView2Native.OP_CERTIFICATE, eventId, null, null, null, new int[] {0}, null, 0);
+                    } else {
+                        certificate(eventId, s1, s2, ints != null && ints.length > 0 ? ints[0] : 0);
+                    }
+                }
+            });
+            return;
+        }
         handler.post(new Runnable() {
             @Override public void run() {
                 if (!destroyed) {
@@ -1382,10 +1448,15 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
                     forget(s1, true);
                 }
                 Request request = new Request(page, true, false, false, "GET", null);
+                boolean told;
+                synchronized (refused) {
+                    told = refused.contains(page) && status >= 1 && status <= 5;
+                    refused.clear();
+                }
                 if (http >= 400) {
                     client.onReceivedHttpError(webView, request, new WebResourceResponse("text/html", "utf-8", http,
                             "HTTP " + http, new HashMap<String, String>(), null));
-                } else if (!success && status != 14) {
+                } else if (!success && status != 14 && !told) {
                     client.onReceivedError(webView, request, new Error(code(status), description(status)));
                 }
                 if (page != null) {
@@ -1638,7 +1709,9 @@ final class View2 implements WebViewProvider, WebViewProvider.ViewDelegate, WebV
     @Override public void clearCache(boolean includeDiskFiles) {}
     @Override public void clearFormData() {}
     @Override public void clearHistory() {}
-    @Override public void clearSslPreferences() {}
+    @Override public void clearSslPreferences() {
+        WebView2Native.command(id, WebView2Native.OP_CERTIFICATE, 0, null, null, null, new int[] {0}, null, 0);
+    }
     @Override public WebBackForwardList copyBackForwardList() {
         final String current = url, currentTitle = title;
         return new WebBackForwardList() {

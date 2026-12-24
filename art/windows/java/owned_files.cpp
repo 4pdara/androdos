@@ -26,6 +26,10 @@
 jobject AndroDosStatFileHandle(JNIEnv*,HANDLE);
 bool AndroDosCloseSocket(jint);
 bool AndroDosSocketExchangeOwner(jint,jlong,jlong,bool*);
+bool AndroDosFileFcntl(jint,jint,jint*,int*);
+jint AndroDosDupSocket(jint);
+bool AndroDosSendSocket(jint,HANDLE*,jint*);
+jint AndroDosReceiveSocket(HANDLE,HANDLE,jint);
 bool AndroDosSocketOwner(jint,jlong*);
 long long AndroDosSocketTransfer(jint,char*,int,bool);
 long long AndroDosSocketTransferVector(jint,jlong,jint,bool);
@@ -950,6 +954,56 @@ extern "C" __attribute__((visibility("default"))) HANDLE AndroDosGuestOpenForRea
     if(handle==INVALID_HANDLE_VALUE)return nullptr;
     if(GetFileType(handle)!=FILE_TYPE_DISK){CloseHandle(handle);return refuse(ERROR_NOT_SUPPORTED);}
     return handle;
+}
+// Descriptors of Parcels (framework_parcel.cpp, in the VM's module). A Parcel
+// holds a number of its own for each, as libbinder dups what it is given:
+// -1 for a number of neither table.
+extern "C" __attribute__((visibility("default"))) jint AndroDosGuestDupDescriptor(jint descriptor) {
+    jint copy=-1;int error=0;
+    return AndroDosFileFcntl(descriptor,kF_DUPFD_CLOEXEC,&copy,&error)?copy:AndroDosDupSocket(descriptor);
+}
+// One for another process (art/framework/SYSTEM-APPS.md "Processes of their
+// own"): Windows handles made for it alone, which the engine takes out of this
+// process, two u32 in one number (the high one 0 for a file). They carry no more
+// than the descriptor may do, whatever this process's own handle may: a
+// SharedMemory made read-only is read-only there too. *kind goes along: what the
+// descriptor may do (AndroDosGuestFileAccess), or 0x100 and a socket's type.
+// 0: this one cannot go (a network socket).
+constexpr int kSocketKind=0x100;
+extern "C" __attribute__((visibility("default"))) uint64_t AndroDosGuestSendDescriptor(jint descriptor,int* kind) {
+    std::shared_ptr<Entry> entry;
+    {std::lock_guard<std::mutex> guard(table_lock);auto found=table.find(descriptor);if(found!=table.end())entry=found->second;}
+    const auto value=[](HANDLE handle){return static_cast<uint64_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(handle)));};
+    if(entry) {
+        HANDLE copy=nullptr;const bool all=entry->readable && entry->writable && !entry->append;
+        const DWORD access=(entry->readable?FILE_GENERIC_READ:0)|(entry->append?FILE_APPEND_DATA|FILE_READ_ATTRIBUTES|SYNCHRONIZE:entry->writable?FILE_GENERIC_WRITE|FILE_READ_ATTRIBUTES:0);
+        if(entry->closing.load(std::memory_order_acquire))return 0;
+        if(!DuplicateHandle(GetCurrentProcess(),entry->handle,GetCurrentProcess(),&copy,all?0:access,FALSE,all?DUPLICATE_SAME_ACCESS:0))return 0;
+        *kind=(entry->readable?1:0)|(entry->writable?2:0)|(entry->append?4:0)|(entry->memory?8:0);
+        return value(copy);
+    }
+    HANDLE ends[2]{};jint type=0;
+    if(!AndroDosSendSocket(descriptor,ends,&type))return 0;
+    *kind=kSocketKind|type;return value(ends[0])|value(ends[1])<<32;
+}
+extern "C" __attribute__((visibility("default"))) void AndroDosGuestCloseSent(uint64_t handles) {
+    for(const uint64_t each:{handles&0xffffffffu,handles>>32})if(each)CloseHandle(reinterpret_cast<HANDLE>(static_cast<uintptr_t>(each)));
+}
+// What the engine put into this process for one that was sent: a number of its own, or -1. The handles are this function's in every case.
+extern "C" __attribute__((visibility("default"))) jint AndroDosGuestReceiveDescriptor(uint64_t handles,int kind) {
+    const auto handle=[](uint64_t value){return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(value));};
+    const uint64_t first=handles&0xffffffffu,second=handles>>32;
+    if(kind&kSocketKind) {
+        if(!first || !second){AndroDosGuestCloseSent(handles);return -1;}
+        return AndroDosReceiveSocket(handle(first),handle(second),kind&~kSocketKind);
+    }
+    if(!first || second || !(kind&3)){AndroDosGuestCloseSent(handles);return -1;}
+    // The position is the sender's as well, as of a descriptor Binder passes on: it stays where it is.
+    auto entry=std::make_shared<Entry>();entry->handle=handle(first);
+    entry->readable=(kind&1)!=0;entry->writable=(kind&2)!=0;entry->append=(kind&4)!=0;entry->memory=(kind&8)!=0;
+    std::lock_guard<std::mutex> guard(table_lock);
+    if(table.size()>=maximum_files || next_descriptor>static_cast<uint64_t>(std::numeric_limits<jint>::max()))return -1;
+    const jint id=static_cast<jint>(next_descriptor++);table.emplace(id,std::move(entry));return id;
 }
 // Closes a descriptor of the app that Java detached for native code (PdfRenderer's
 // document, art/framework/PDF-HOST.md). False for a number of neither table.

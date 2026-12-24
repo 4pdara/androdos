@@ -32,3 +32,13 @@ decoding, arbitrary formats/animations, nine-patch rendering and general
 drawable/resource image integration are not qualified by these PNG tests.
 Original POSIX descriptor consumers still need Windows owned-handle adaptation;
 registering their methods is not evidence that those paths work.
+
+**File descriptors (24 December 2026, written, not run on Windows yet).** Compiled
+for Windows, Android's own source refuses `ImageDecoder` of a file, of a content
+address and of an `AssetFileDescriptor`, and `BitmapFactory.decodeFileDescriptor`
+("Not supported on Windows"), and `BitmapRegionDecoder` of a descriptor asked the C
+runtime about libcore's number. Metrolist showed no picture for it: Coil 3 decodes
+from its cache files. `AndroDosGuestFileData` (windows/images_check.cpp) reads the
+file behind the number, from its position and no more than its declared length, and
+puts the position back; it reads instead of mapping, because a mapped file cannot be
+deleted on Windows. The check is `picture_files` (samples/art-apps/Pictures.java).

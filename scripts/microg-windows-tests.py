@@ -23,7 +23,8 @@ after the user was told in its window where to turn that on. microG's sign-in
 screen is then opened directly, its button is pressed, and Google's page is
 photographed for people to look at. It is a WebView: the product's provider is
 in /system, and Windows' WebView2 runtime is brought up to date first where the
-image's is too old (webview-windows-tests.py). Nobody signs in. What every
+image's is too old (webview-windows-tests.py). Nobody signs in. Last, a map of
+Google's client library, which microG draws in the app's process. What every
 process holds in memory is recorded.
 
 All runs must end with a clean close. No log may show a heap corruption
@@ -189,10 +190,40 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
         if not windows.there(h):
             need(False, 'the sign-in screen closed when its button was pressed')
             return
-        after = ui.capture(h)
+        # The page is WebView2's, which only the desktop's own picture shows; what is under it is microG's "just a moment".
+        under, after = ui.capture(h), ui.capture(h, composed=True)
         (out / (name + '-google.bmp')).write_bytes(after)
-        shown['changed'] = after != before
+        (out / (name + '-google-under.bmp')).write_bytes(under)
+        shown['changed'] = under != before
         need(shown['changed'], 'nothing happened when the sign-in button was pressed')
+        # Google's own blue, of the page's "Next" button: microG's screens have another one. (How much the page differs from what is
+        # under it says nothing: both are white.)
+        blue = lambda data: round(sum(all(abs(x - y) < 6 for x, y in zip(data[i:i + 3], (232, 115, 26))) for i in range(54, len(data) - 2, 3 * 7)) / (len(data) // 21), 4)
+        shown['page_blue'], shown['under_blue'] = blue(after), blue(under)
+        # A name is typed into the page and never sent: nobody signs in.
+        ui.click(h, width // 2, 292)
+        time.sleep(3)
+        ui.type(h, 'androdos')
+        time.sleep(4)
+        typed = ui.capture(h, composed=True)
+        (out / (name + '-google-typed.bmp')).write_bytes(typed)
+        row = 4 * ((width * 3 + 3) // 4)
+        # The text's near-black in the page's field; its hint, which the name replaces, is a lighter grey.
+        ink = lambda data: sum(max(data[at:at + 3]) < 80 for y in range(280, 306) for at in range(54 + (height - 1 - y) * row + 40 * 3, 54 + (height - 1 - y) * row + (width - 40) * 3, 3))
+        shown['ink_before'], shown['ink_typed'] = ink(after), ink(typed)
+        titles = []
+
+        def each(child, _):
+            text = processes.ctypes.create_unicode_buffer(256)
+            windows.user.GetWindowTextW(child, text, 256)
+            kind = processes.ctypes.create_unicode_buffer(64)
+            windows.user.GetClassNameW(child, kind, 64)
+            titles.append([kind.value, text.value, bool(windows.user.IsWindowVisible(child))])
+            return True
+        windows.user.EnumChildWindows(h, processes.ctypes.WINFUNCTYPE(processes.ctypes.c_bool, processes.ctypes.c_void_p, processes.ctypes.c_void_p)(each), 0)
+        shown['children'] = titles
+        need(shown['page_blue'] > 0.004 and shown['under_blue'] < 0.001, "Google's own page is not to be seen: %r %r" % (shown['page_blue'], shown['under_blue']))
+        need(shown['ink_before'] == 0 and shown['ink_typed'] > 30, "what was typed is not in Google's page: %r %r" % (shown['ink_before'], shown['ink_typed']))
 
     def tests_title(h):
         text = processes.ctypes.create_unicode_buffer(256)
@@ -213,8 +244,9 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
             (out / (name + '-not-agreed.bmp')).write_bytes(ui.capture(h))
             need(run.until(lambda: 'add_account' in report(), 60), 'no answer to a new account')
             screen('sign-in', client, 'sign_in', google)
-            need(run.until(lambda: report().get('end') == '1', 60), 'the app did not finish')
+            need(run.until(lambda: report().get('end') == '1', 150), 'the app did not finish')
             (out / (name + '-window.bmp')).write_bytes(ui.capture(h))
+            (out / (name + '-map.bmp')).write_bytes(ui.capture(h, composed=True))
             if run.proc.poll() is None:
                 ui.close(h)
             run.proc.wait(timeout=180)
@@ -240,6 +272,9 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
     need(said.get('account_type') == 'com.google.android.gms', 'who signs in to Google accounts: %r' % said.get('account_type'))
     need(said.get('push') not in (None, 'no answer', 'registered'), 'the answer to a registration for push: %r' % said.get('push'))
     need(said.get('add_account') == 'android.accounts.OperationCanceledException' and 6000 < int(said.get('told_ms', '0')) < 60000, 'a new account before the user agreed: %r' % said)
+    # microG's map in the app's own process: its code comes from microG's APK and its native library from /system.
+    need(said.get('map_library') == '0' and said.get('map') == 'ready', 'the map: %r %r' % (said.get('map_library'), said.get('map')))
+    need(re.search(r'BRIDGE page view=\d+ finished id=\d+ ok=1 error=0 http=200', log), "Google's page did not load to its end")
     need('ANDRODOS_MICROG account refused reason=not-agreed' in log, 'the refusal is not in microG\'s log')
     record['google_pages'] = sorted(set(re.findall(r'https://accounts\.google\.com/[\w/.-]*', log)))
     return record

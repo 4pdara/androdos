@@ -48,7 +48,7 @@ def main():
     if digest(REPO / 'art/windows/vm/source-profile.json') != report['windows_profile_sha256']:
         raise ValueError('Windows runtime source profile changed after compilation')
     for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch'),
-                      ('image', 'runtime-image.patch'), ('jit', 'runtime-jit.patch')):
+                      ('image', 'runtime-image.patch'), ('jit', 'runtime-jit.patch'), ('memory', 'runtime-memory.patch')):
         if report.get(key + '_patch_sha256') != digest(REPO / 'art/windows/vm' / name):
             raise ValueError('The runtime was not built with the current A6 runtime patch ' + name)
     link_report = json.loads((link / 'report.json').read_text())

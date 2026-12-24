@@ -103,6 +103,50 @@ bool minimized_app() {
     return counted.minimized && !counted.open;
 }
 
+// The pixels of a window's icon (the app's, always of 32 bits): red, green, blue and alpha. Empty: it cannot be read.
+std::string icon_pixels(HICON icon, int& size) {
+    ICONINFO info{};
+    if (!GetIconInfo(icon, &info)) return {};
+    std::string out;
+    BITMAP shape{};
+    if (info.hbmColor && GetObjectW(info.hbmColor, sizeof(shape), &shape) && shape.bmWidth == shape.bmHeight && shape.bmWidth >= 8 && shape.bmWidth <= 256) {
+        BITMAPINFO header{};
+        header.bmiHeader.biSize = sizeof(header.bmiHeader);
+        header.bmiHeader.biWidth = shape.bmWidth;
+        header.bmiHeader.biHeight = -shape.bmHeight;
+        header.bmiHeader.biPlanes = 1;
+        header.bmiHeader.biBitCount = 32;
+        header.bmiHeader.biCompression = BI_RGB;
+        out.resize(static_cast<size_t>(shape.bmWidth) * static_cast<size_t>(shape.bmHeight) * 4);
+        const HDC screen = GetDC(nullptr);
+        if (!screen || GetDIBits(screen, info.hbmColor, 0, static_cast<UINT>(shape.bmHeight), out.data(), &header, DIB_RGB_COLORS) != shape.bmHeight) out.clear();
+        if (screen) ReleaseDC(nullptr, screen);
+        for (size_t i = 0; i + 3 < out.size(); i += 4) std::swap(out[i], out[i + 2]);
+        size = shape.bmWidth;
+    }
+    if (info.hbmColor) DeleteObject(info.hbmColor);
+    if (info.hbmMask) DeleteObject(info.hbmMask);
+    return out;
+}
+// A window has two, and which one a taskbar button shows depends on Windows and on the size of the buttons.
+constexpr WPARAM kIconKinds[] = {ICON_BIG, ICON_SMALL};
+// A window of the app may not answer: it is not waited for long.
+HICON window_icon(HWND window, WPARAM kind) {
+    DWORD_PTR icon = 0;
+    return SendMessageTimeoutW(window, WM_GETICON, kind, 0, SMTO_ABORTIFHUNG, 200, &icon) ? reinterpret_cast<HICON>(icon) : nullptr;
+}
+bool set_window_icon(HWND window, WPARAM kind, HICON icon) {
+    DWORD_PTR before = 0;
+    return SendMessageTimeoutW(window, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon), SMTO_ABORTIFHUNG, 200, &before) != 0;
+}
+// The taskbar looks at a window's icon again when its title is set, also to the one that it has.
+void look_again(HWND window) {
+    wchar_t title[512]{};
+    DWORD_PTR answer = 0;
+    if (GetWindowTextW(window, title, static_cast<int>(std::size(title))) > 0)
+        SendMessageTimeoutW(window, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(title), SMTO_ABORTIFHUNG, 200, &answer);
+}
+
 struct TaskbarWindows { DWORD app; std::vector<HWND> windows; };
 BOOL CALLBACK list_windows(HWND window, LPARAM parameter) {
     auto& list = *reinterpret_cast<TaskbarWindows*>(parameter);
@@ -569,6 +613,7 @@ void BackgroundBroker::look_at_notices() {
         on = !notices.empty();
     }
     const bool changed = on != dot_;
+    const size_t marked = marked_.size();
     if (changed) {
         dot_ = on;
         if (notice_event_) on ? SetEvent(notice_event_) : ResetEvent(notice_event_);
@@ -577,14 +622,14 @@ void BackgroundBroker::look_at_notices() {
         else KillTimer(window_, kNoticeTimer);
     }
     mark_windows();
-    if (changed)
+    if (changed || marked_.size() != marked)  // a button may take its mark a moment later
         std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND notice=" << on << " icon=" << added_ << " taskbar_buttons=" << marked_.size() << "\n";
 }
 
 // The dot on the taskbar buttons of the app's windows. Windows draws it over the corner of the button's picture, unless its
 // user has small buttons or has turned such marks off.
 void BackgroundBroker::mark_windows() {
-    if (!dot_ && marked_.empty()) return;
+    if (!dot_ && marked_.empty() && window_icons_.empty()) return;
     if (!taskbar_) {
         if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&taskbar_)))) taskbar_ = nullptr;
         else if (FAILED(taskbar_->HrInit())) {
@@ -597,7 +642,8 @@ void BackgroundBroker::mark_windows() {
     EnumWindows(list_windows, reinterpret_cast<LPARAM>(&list));
     if (!dot_) {
         for (const auto& [window, times] : marked_)
-            if (IsWindow(window)) taskbar_->SetOverlayIcon(window, nullptr, nullptr);
+            if (IsWindow(window) && !window_icons_.contains(window)) taskbar_->SetOverlayIcon(window, nullptr, nullptr);
+        while (!window_icons_.empty()) unmark_icon(window_icons_.begin()->first);
         marked_.clear();
         return;
     }
@@ -612,10 +658,67 @@ void BackgroundBroker::mark_windows() {
     for (const HWND window : list.windows) {
         const auto before = marked_.find(window);
         int times = before == marked_.end() ? 0 : before->second;
-        if (times < kMarkTimes && SUCCEEDED(taskbar_->SetOverlayIcon(window, dot_icon_, notice_words()))) ++times;
+        if (window_icons_.contains(window)) mark_icon(window);
+        else if (times < kMarkTimes) {
+            const HRESULT result = taskbar_->SetOverlayIcon(window, dot_icon_, notice_words());
+            if (SUCCEEDED(result)) ++times;
+            else {
+                if (result != mark_error_) std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND taskbar mark error=0x" << std::hex << static_cast<unsigned long>(result) << "\n";
+                mark_error_ = result;
+                if (!times) mark_icon(window);
+            }
+        }
+        if (window_icons_.contains(window)) times = 1;
         if (times) now.emplace(window, times);
     }
+    for (auto one = window_icons_.begin(); one != window_icons_.end();) {
+        const HWND window = one++->first;
+        if (!now.contains(window)) unmark_icon(window);
+    }
     marked_ = std::move(now);
+}
+
+// Windows 10's taskbar takes a mark only from the process whose window it is, and that one, in its AppContainer, does not
+// reach the taskbar. There the dot is drawn into the window's own icon, which the button shows.
+void BackgroundBroker::mark_icon(HWND window) {
+    WindowIcons& all = window_icons_[window];
+    bool changed = false;
+    for (size_t i = 0; i < std::size(kIconKinds); ++i) {
+        WindowIcon& one = all[i];
+        const HICON now = window_icon(window, kIconKinds[i]);
+        if (!now || one.dotted == now) continue;
+        int size = 0;
+        std::string picture = icon_pixels(now, size);
+        if (picture.empty()) continue;
+        draw_notice_dot(picture, size, false);
+        const HICON dotted = make_icon(picture, size);
+        if (!dotted) continue;
+        if (!set_window_icon(window, kIconKinds[i], dotted)) {
+            DestroyIcon(dotted);
+            continue;
+        }
+        if (one.dotted) DestroyIcon(one.dotted);  // the app gave its window another icon meanwhile
+        one = {now, dotted};
+        changed = true;
+        std::osyncstream(std::cerr) << "ANDRODOS_BACKGROUND window icon=" << (kIconKinds[i] == ICON_BIG ? "big" : "small") << " size=" << size
+                                    << " taken=" << (window_icon(window, kIconKinds[i]) == dotted) << "\n";
+    }
+    if (changed) look_again(window);
+    if (!all[0].dotted && !all[1].dotted) window_icons_.erase(window);
+}
+
+void BackgroundBroker::unmark_icon(HWND window) {
+    const auto known = window_icons_.find(window);
+    if (known == window_icons_.end()) return;
+    for (size_t i = 0; i < std::size(kIconKinds); ++i) {
+        const WindowIcon& one = known->second[i];
+        if (!one.dotted) continue;
+        // A window that does not answer now takes its icon back when it does; until then it still shows this one, which stays.
+        const bool answered = !IsWindow(window) || window_icon(window, kIconKinds[i]) != one.dotted || set_window_icon(window, kIconKinds[i], one.before);
+        if (answered) DestroyIcon(one.dotted);
+    }
+    if (IsWindow(window)) look_again(window);
+    window_icons_.erase(known);
 }
 
 // Adds the icon, or shows a new name or picture in the one that is there.

@@ -359,6 +359,10 @@ final class HostServiceRecords {
             HostLog.record("service.bind unresolved " + service);
             return 0;
         }
+        if (HostBrowserProcess.refuses(info)) {
+            HostLog.record("service.bind browser-child " + info.name);
+            return 0;
+        }
         if (denied(info, caller) != null) {
             return -1;
         }

@@ -33,6 +33,9 @@
 #include <tuple>
 #include <vector>
 #include "webview_job.h"
+#include "windows_roots.h"
+#include "apk_libraries.h"
+#include "app_memory.h"
 #include "background.h"
 #include "broker_pointer.h"
 #include "bluetooth.h"
@@ -120,7 +123,7 @@ public:
     bool created = false;
     // The app was granted network access (Android's INTERNET permission,
     // decided by the installer): the process gets the internetClient
-    // capability, without which Windows blocks its outbound connections.
+    // and privateNetworkClientServer capabilities, without which Windows blocks its outbound connections.
     bool internet = false;
     // `system`: a system app's (art/framework/SYSTEM-APPS.md), never an app's.
     Profile(Persistent, const std::wstring& app_id, bool system = false)
@@ -1018,7 +1021,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (hub) { inherited.push_back(hub_link->from_hub_for_child()); inherited.push_back(hub_link->to_hub_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
-    BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};
+    BYTE internet_sid[SECURITY_MAX_SID_SIZE]{}, local_sid[SECURITY_MAX_SID_SIZE]{};
     std::vector<SID_AND_ATTRIBUTES> granted;
     struct FreeSids { std::vector<PSID> sids; ~FreeSids() { for (auto sid : sids) LocalFree(sid); } } made_sids;
     if (profile) {
@@ -1027,6 +1030,11 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
             DWORD sid_size = sizeof(internet_sid);
             require(CreateWellKnownSid(WinCapabilityInternetClientSid, nullptr, internet_sid, &sid_size) != FALSE, "Build internetClient capability");
             granted.push_back({internet_sid, SE_GROUP_ENABLED});
+            // The devices of a home network (a lamp, a television, a printer), as INTERNET gives on Android: without this
+            // Windows lets an AppContainer reach the internet only, once the user called the network a private one.
+            sid_size = sizeof(local_sid);
+            require(CreateWellKnownSid(WinCapabilityPrivateNetworkClientServerSid, nullptr, local_sid, &sid_size) != FALSE, "Build privateNetworkClientServer capability");
+            granted.push_back({local_sid, SE_GROUP_ENABLED});
         }
         if (shared) {  // reads the shared copy, whose ACL names no app
             PSID reader = nullptr;
@@ -1090,7 +1098,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         else if (java) diagnostics = std::make_unique<ReportDrain<4194304>>(error_read.get());
         require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
         // The product run has no time limit: the user closes the app.
-        const auto wait = WaitForSingleObject(process.get(), app ? INFINITE : (java ? 120000 : 15000));
+        const auto wait = app ? wait_for_app(process.get()) : WaitForSingleObject(process.get(), java ? 120000 : 15000);
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
         watch.reset();
         background_job(nullptr);
@@ -1785,7 +1793,27 @@ static size_t stage_system_apps(const fs::path& folder, const SystemManifest& ma
         set_acl(target, user, {app}, false, false);
         if (digest != entry.sha256 || size != entry.bytes) throw ElfError("Changed system apps file: " + entry.path);
     });
-    log << "ANDRODOS_SYSTEM_APPS_STAGED files=" << manifest.entries.size() << " bytes=" << total << " manifest=" << manifest_sha256;
+    // Their native libraries, beside the APK as on a device's /system: also for an app that loads a package's code.
+    size_t libraries = 0;
+    for (const auto& entry : manifest.entries) {
+        if (entry.path.compare(entry.path.size() - 4, 4, ".apk") != 0) continue;
+        const auto apk = system_root / fs::path(widen(entry.path));
+        libraries += unpack_apk_libraries(apk, "x86_64", [&](const std::string& name, const std::vector<uint8_t>& bytes) {
+            auto directory = apk.parent_path();
+            for (const auto* part : {L"lib", L"x86_64"}) {
+                directory /= part;
+                if (!fs::is_directory(directory)) { fs::create_directory(directory); set_acl(directory, user, {app}, false, true); }
+            }
+            const auto target = directory / fs::path(widen(name));
+            if (fs::exists(target)) throw ElfError("A library in two APKs of a system app: " + name);
+            {
+                std::ofstream file(target, std::ios::binary);
+                if (!file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())) || !file.flush()) throw ElfError("Cannot write a system app's library: " + name);
+            }
+            set_acl(target, user, {app}, false, false);
+        });
+    }
+    log << "ANDRODOS_SYSTEM_APPS_STAGED files=" << manifest.entries.size() << " bytes=" << total << " libraries=" << libraries << " manifest=" << manifest_sha256;
     if (!manifest.users.empty()) log << " users=" << manifest.users.size();
     log << "\n";
     return manifest.entries.size();
@@ -2734,6 +2762,18 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     } else {
         std::cerr << "ANDRODOS_RUNTIME_COPY shared=0 reason=\"" << shared.reason << "\"\n";
         stage_own();
+    }
+    // Certificates somebody added to this PC (an internet filter's, a company's), which the app then trusts too, as browsers here do.
+    if (internet) {
+        const auto begin = start_times->now();
+        try {
+            const auto roots = stage_windows_roots(source / L"etc/security/cacerts", root / L"cacerts",
+                [&](const fs::path& path, bool directory) { set_acl(path, user, {sid}, false, directory); });
+            std::cerr << "ANDRODOS_WINDOWS_ROOTS added=" << roots.added << " refused=" << roots.refused << " made=" << (roots.made ? 1 : 0) << "\n";
+        } catch (const std::exception& error) {  // the app has Android's own list
+            std::cerr << "ANDRODOS_WINDOWS_ROOTS unavailable reason=\"" << error.what() << "\"\n";
+        }
+        start_times->stage("roots", start_times->now() - begin);
     }
     // An isolation control: a file of the user's next to the app's data.
     const auto host = root / L"host-canary.txt";

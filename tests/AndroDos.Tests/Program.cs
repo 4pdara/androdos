@@ -51,8 +51,8 @@ string Fixture(string root, params string[] names)
     using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
     foreach (var name in names.Length == 0 ? ["AndroidManifest.xml", "classes.dex"] : names)
     {
-        using var writer = new StreamWriter(zip.CreateEntry(name).Open());
-        writer.Write("test-data-only-not-a-real-APK");
+        using var stream = zip.CreateEntry(name).Open();
+        stream.Write(name == "AndroidManifest.xml" ? TestApk.Manifest("lab.androdos.fixture", 1, "1.0", 24, 35) : "test-data-only-not-a-real-APK"u8);
     }
     return path;
 }
@@ -380,6 +380,49 @@ Test("notifications of closed apps: what the engine and Windows start, a run wit
     Assert(AppUse.FromLogs(paths)[app.Id].Hour == 9);
     LogPrivacy.DeleteOf(paths, app.Id);
     Assert(!Directory.EnumerateFiles(paths.Logs, "*" + app.Id + "*").Any(), "the logs of an app that was removed");
+});
+Test("an app that asks to install another: the request, its files, the answer", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "app installs"));
+    var facts = Facts();
+    var store = new ManagedApp(Guid.NewGuid().ToString("N"), facts, EngineKind.AndroDos, new string('0', 64), "Store", DateTimeOffset.UtcNow);
+    var other = store with { Id = Guid.NewGuid().ToString("N") };
+    Directory.CreateDirectory(paths.Data(store));
+    AppInstalls.WriteLauncher(paths, store, "C:\\תוכניות\\AndroDos.exe");
+    Assert(File.ReadAllText(Path.Combine(paths.Data(store), "installer.txt")) == $"androdos-launcher 1\nC:\\תוכניות\\AndroDos.exe\n--root\n{paths.Root}\n--install-from\n{store.Id}\n");
+    Assert(AppInstalls.Asked(["--root", "C:\\a b", "--install-from", store.Id, "7"]) == ("C:\\a b", store.Id, 7));
+    foreach (var bad in new string[][] { ["--install-from", store.Id, "7"], ["--root", "r", "--install-from", "..\\x", "7"], ["--root", "r", "--install-from", store.Id, "..\\7"], ["--root", "r", "--install-from", store.Id, "-7"],
+                 ["--root", "r", "--install-from", store.Id, "7", "x.apk"], ["--root", "r", "--install-from", store.Id] })
+        Assert(AppInstalls.Asked(bad) is null, string.Join(" ", bad));
+
+    string Folder(int number, params string[] files)
+    {
+        var folder = Path.Combine(paths.Data(store), "installs", number.ToString());
+        Directory.CreateDirectory(folder);
+        foreach (var file in files) File.WriteAllText(Path.Combine(folder, file), "content of " + file);
+        return folder;
+    }
+    Assert(AppInstalls.Prepare(paths, store.Id, 1) is null, "there is no such request");
+    Folder(2, "shown.txt");
+    Assert(AppInstalls.Prepare(paths, store.Id, 2) is null, "a request without files");
+    var one = Folder(3, "1.apk", "shown.txt");
+    Assert(AppInstalls.Prepare(paths, store.Id, 3) == Path.Combine(one, "1.apk"));
+    var several = Folder(4, "1.apk", "2.apk", "10.apk");
+    using (var held = new FileStream(Path.Combine(several, "1.apk"), FileMode.Open, FileAccess.Read, FileShare.Read)) Assert(AppInstalls.Prepare(paths, store.Id, 4) == Path.Combine(several, "app.apks"));
+    var bundle = AppInstalls.Prepare(paths, store.Id, 4)!;  // again, over the first
+    using (var zip = System.IO.Compression.ZipFile.OpenRead(bundle))
+        Assert(zip.Entries.Select(x => x.FullName).Order(StringComparer.Ordinal).SequenceEqual(["1.apk", "10.apk", "2.apk"]) && new StreamReader(zip.GetEntry("2.apk")!.Open()).ReadToEnd() == "content of 2.apk");
+
+    ManagedApp[] apps = [other, store];
+    Assert(AppInstalls.AskerOf(paths, apps, bundle)?.Id == store.Id && AppInstalls.AskerOf(paths, [other], bundle) is null);
+    Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(paths.Data(store), "first", "x", "installs", "4", "1.apk")) is null, "the app's own files are not a request");
+    Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(temporary, "x.apk")) is null);
+    Assert(AppInstalls.Installed(bundle, "com.example.app") && !AppInstalls.Cancelled(bundle), "the first answer stays");
+    Assert(File.ReadAllText(Path.Combine(several, "result.txt")) == "installed com.example.app\n");
+    Assert(AppInstalls.Refused(Path.Combine(one, "1.apk"), "two\nlines") && File.ReadAllText(Path.Combine(one, "result.txt")) == "failed two lines\n");
+    Directory.Delete(one, true);
+    Assert(!AppInstalls.Cancelled(Path.Combine(one, "1.apk")), "nobody asks any more");
+    return Task.CompletedTask;
 });
 Test("a link that comes back from the browser: what an app takes, what Windows is told, what the program obeys", () =>
 {
@@ -1206,6 +1249,31 @@ Test("bundle entries that differ only by case are accepted", async () =>
     using var intake = await AppBundles.OpenAsync(file, temporary, new(), ApkVerifier.VerifyAsync);
     Assert(intake.ChosenApks == 5);
 });
+Test("a part of an app is refused, by itself or without the parts its base asks for; another key and an older version by their names", async () =>
+{
+    var rsa = TestApk.Rsa();
+    var other = TestApk.Rsa("Another");
+    byte[] Part(string? split = null, bool required = false, string? needs = null, string? gives = null, int version = 5, string? abi = null, TestApk.Key? key = null) =>
+        TestApk.Sign(TestApk.Zip(TestApk.Manifest("lab.androdos.whole", version, "5.0-test", 24, 35, split, required, needs, gives),
+            abi is null ? [] : [("lib/" + abi + "/libpart.so", "elf-test-only"u8.ToArray())]), key ?? rsa);
+    string Single(byte[] data) { var file = Path.Combine(temporary, Guid.NewGuid().ToString("N") + ".apk"); File.WriteAllBytes(file, data); return file; }
+    var facts = ApkFiles.ReadManifest(Single(Part(required: true, needs: "base__abi,base__density")));
+    Assert(facts is { SplitRequired: true, RequiredSplitTypes: "base__abi,base__density", SplitTypes: "", Split: "", VersionCode: 5, MinSdk: 24, TargetSdk: 35 }, facts.ToString());
+    Assert(ApkFiles.ReadManifest(Single(Part("config.x86_64", gives: "base__abi"))) is { SplitRequired: false, RequiredSplitTypes: "", SplitTypes: "base__abi", Split: "config.x86_64" });
+    using var library = new LibraryService(new AppPaths(Path.Combine(temporary, "whole")), ApkVerifier.VerifyAsync) { EngineSupportsArm64 = _ => false };
+    library.SaveSettings(new Settings(Bundle(library.Paths.Root)));
+    async Task<InstallRefusal?> Import(string file) { try { await library.ImportAsync(file, EngineKind.AndroDos); return null; } catch (InvalidDataException e) { return InstallRefusals.Of(e); } }
+    Assert(await Import(Single(Part("config.x86_64", gives: "base__abi", abi: "x86_64"))) == InstallRefusal.PartOnly);
+    Assert(await Import(Single(Part(required: true))) == InstallRefusal.PartsMissing);
+    Assert(await Import(Single(Part(needs: "base__abi"))) == InstallRefusal.PartsMissing);
+    Assert(library.Apps.Count == 0);
+    Assert(await Import(BundleFile(".apks", ("base.apk", Part(required: true, needs: "base__abi,base__density")), ("a.apk", Part("config.x86_64", gives: "base__abi", abi: "x86_64")))) == InstallRefusal.PartsMissing);
+    Assert(await Import(BundleFile(".apks", ("base.apk", Part(required: true, needs: "base__abi,base__density")), ("a.apk", Part("config.x86_64", gives: "base__abi", abi: "x86_64")),
+        ("b.apk", Part("config.xhdpi", gives: "base__density")))) is null);
+    Assert(library.Apps.Single().Splits!.Length == 2);
+    Assert(await Import(Single(Part(version: 4))) == InstallRefusal.OlderVersion && await Import(Single(Part(version: 6, key: other))) == InstallRefusal.SignerChanged);
+    Assert(await Import(Single(Part(version: 6))) is null && library.Apps.Single().Identity.VersionCode == 6);
+});
 Test("bundle refusals: not a ZIP, encrypted, no base, two bases, duplicate split, mixed signers, other package or version, ARM only, OBB, unsafe names", async () =>
 {
     var random = Path.Combine(temporary, "encrypted.apkm");
@@ -1809,6 +1877,26 @@ Test("engine version for reports: installer version, bundle, or not configured",
         "{\"product\":\"AndroDos Engine\",\"version\":\"0.2.0.3\",\"files\":[{\"file\":\"framework/framework-1.jar\",\"sha256\":\"" + new string('d', 64) + "\"}]}");
     Assert(EngineBundle.VersionOf(root) == "0.2.0.3", EngineBundle.VersionOf(root));
     return Task.CompletedTask;
+});
+Test("a picture in the webcam's place: written as the engine reads it, replaced whole, taken away", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "camera-picture"));
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => null);
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    Assert(!CameraPicture.IsSet(paths, app) && CameraPicture.Read(paths, app) is null);
+    byte[] pixels = [1, 2, 3, 255, 4, 5, 6, 255];
+    CameraPicture.Set(paths, app, 1, 2, pixels);
+    Assert(Convert.ToHexString(File.ReadAllBytes(paths.CameraPicture(app))) == "41444350" + "01000000" + "02000000" + "010203FF040506FF");
+    Assert(CameraPicture.Read(paths, app) is (1, 2, var kept) && kept.SequenceEqual(pixels));
+    CameraPicture.Set(paths, app, 2, 1, pixels);
+    Assert(CameraPicture.Read(paths, app) is (2, 1, _) && Directory.GetFiles(paths.Data(app), "camera-*").Length == 1);
+    foreach (var (width, height) in new[] { (0, 1), (1921, 1), (1, 1), (-2, -1) })
+        try { CameraPicture.Set(paths, app, width, height, pixels); throw new Exception(width + " x " + height + " accepted"); } catch (ArgumentException) { }
+    File.WriteAllBytes(paths.CameraPicture(app), [65, 68, 67, 80, 1, 0, 0, 0, 9, 0, 0, 0, 1, 1, 1, 1]);
+    Assert(CameraPicture.IsSet(paths, app) && CameraPicture.Read(paths, app) is null, "a file that is not as written");
+    CameraPicture.Clear(paths, app);
+    CameraPicture.Clear(paths, app);
+    Assert(!CameraPicture.IsSet(paths, app));
 });
 Test("microphone, location, camera, Bluetooth: asked by default, kept in the engine's file, only the devices the manifest requests", async () =>
 {

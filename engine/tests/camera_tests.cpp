@@ -97,6 +97,33 @@ void pictures() {
     const Cut cut = middle(1280, 720, 640, 480);
     expect(cut.width == 960 && cut.height == 720 && cut.x == 160 && cut.y == 0, "the middle of a wide picture");
 }
+void stills() {
+    std::vector<uint8_t> file{'A', 'D', 'C', 'P', 4, 0, 0, 0, 2, 0, 0, 0};
+    for (int i = 0; i < 8; ++i) file.insert(file.end(), {static_cast<uint8_t>(i % 4 < 2 ? 200 : 40), 100, 60, 0});
+    Still still;
+    expect(parse_still(file.data(), file.size(), still) && still.width == 4 && still.height == 2, "a picture of the user's");
+    expect(!parse_still(file.data(), file.size() - 1, still) && !parse_still(file.data(), 11, still) && !parse_still(nullptr, 0, still), "cut short");
+    auto wrong = file;
+    wrong[0] = 'B';
+    expect(!parse_still(wrong.data(), wrong.size(), still), "another kind of file");
+    for (const uint32_t width : {0u, 1921u, 0xFFFFFFFFu}) {
+        wrong = file;
+        for (int i = 0; i < 4; ++i) wrong[4 + static_cast<size_t>(i)] = static_cast<uint8_t>(width >> (8 * i));
+        expect(!parse_still(wrong.data(), wrong.size(), still), "a wrong width");
+    }
+    parse_still(file.data(), file.size(), still);
+    const auto at = [](const std::vector<uint8_t>& p, uint32_t w, uint32_t x, uint32_t y) { return static_cast<int>(p[(y * w + x) * 4]); };
+    // 4 x 2 in a square: all of it in the middle, above and below the colour of its edge (the average: 120).
+    auto whole = whole_still(still, 64, 64);
+    expect(whole.size() == 64 * 64 * 4 && at(whole, 64, 8, 32) == 200 && at(whole, 64, 56, 32) == 40, "nothing is cut away");
+    expect(at(whole, 64, 8, 8) == 120 && at(whole, 64, 56, 60) == 120, "the sides that are left");
+    // Smaller: a line of one pixel in ten is not lost.
+    std::vector<uint8_t> lines{'A', 'D', 'C', 'P', 160, 0, 0, 0, 160, 0, 0, 0};
+    for (int i = 0; i < 160 * 160; ++i) lines.insert(lines.end(), 4, static_cast<uint8_t>(i % 160 % 10 == 5 ? 0 : 250));
+    expect(parse_still(lines.data(), lines.size(), still), "lines");
+    whole = whole_still(still, 16, 16);
+    expect(at(whole, 16, 3, 7) == 225 && at(whole, 16, 15, 15) == 225, "every pixel counts");
+}
 void ring() {
     struct alignas(64) Page { uint8_t bytes[64]; };
     const auto memory = std::make_unique<Page[]>(kRingBytes / 64 + 1);
@@ -144,6 +171,7 @@ int main() {
     requests();
     formats();
     pictures();
+    stills();
     ring();
     std::printf("%s\n", failures ? "camera: FAILED" : "camera: ok");
     return failures ? 1 : 0;

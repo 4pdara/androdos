@@ -257,6 +257,54 @@
       "internet": true,
       "steps": [
         {
+          "name": "setup1",
+          "click": [
+            640,
+            752
+          ],
+          "wait": 6
+        },
+        {
+          "name": "setup2",
+          "click": [
+            755,
+            752
+          ],
+          "wait": 6
+        },
+        {
+          "name": "setup3",
+          "click": [
+            755,
+            752
+          ],
+          "wait": 6
+        },
+        {
+          "name": "setup4",
+          "click": [
+            755,
+            752
+          ],
+          "wait": 6
+        },
+        {
+          "name": "setup5",
+          "click": [
+            755,
+            752
+          ],
+          "wait": 6
+        },
+        {
+          "name": "setup6",
+          "click": [
+            755,
+            752
+          ],
+          "wait": 6
+        },
+        {
           "name": "home",
           "key": 40,
           "wait": 30

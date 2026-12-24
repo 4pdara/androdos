@@ -5,6 +5,7 @@
 #include "../src/binder_hub.h"
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace {
 using androdos::BinderHub;
@@ -166,6 +167,63 @@ void nobody_is_flooded() {
     expect(dropped == 1, "an app that does not read is ended once");
 }
 
+void descriptors_go_along() {
+    Device d; d.up();
+    using File = BinderHub::File;
+    int closed = 0;
+    const auto file = [&](int) { return File(new int(0), [&](void* p) { delete static_cast<int*>(p); ++closed; }); };
+    // A file (one handle) and a socket (two) around a binder.
+    const std::vector<R> refs = {{0, 0, 0x70}, {24, d.a, 8}, {48, 0, 0x2200000011ull}};
+    const auto sent = call(1, 1, 1, refs);
+    const auto handles = BinderHub::handles(sent);
+    expect(handles.size() == 3 && handles[0] == 0x70 && handles[1] == 0x11 && handles[2] == 0x22, "the handles a message brings");
+    expect(BinderHub::handles(reply(7, 0, {{0, 0, 0x33}})) == std::vector<uint32_t>{0x33}, "and an answer");
+    expect(BinderHub::handles(call(1, 1, 1, {{4, 0, 0x33}}, 0, 0, 24)).empty() && BinderHub::handles(release(1, 1, 1)).empty() && BinderHub::handles("x").empty(), "none in what is malformed");
+    uint32_t number = 0;
+    {
+        const auto outs = d.hub.receive(d.a, sent, 0, {file(1), file(2), file(3)});
+        const auto in = message(outs, d.system, BinderHub::kIncoming);
+        expect(!in.empty() && closed == 0, "passed on, and kept meanwhile");
+        number = at(in, 1);
+        for (const auto& o : outs) {
+            if (o.kind != Kind::message || o.process != d.system) continue;
+            // Field 11 is the first reference: offset, owner, u64.
+            expect(o.files.size() == 3 && o.files[0].first == 13 * 4 && o.files[1].first == 21 * 4 && o.files[2].first == 22 * 4, "where the receiver's handles go");
+            expect(o.cost() == o.bytes.size() + 3 * BinderHub::kFileCost, "what they cost");
+        }
+        expect(at(in, 12) == 0 && at(in, 13) == 0 && at(in, 14) == 0 && at(in, 21) == 0 && at(in, 22) == 0, "the sender's own numbers are not told");
+        expect(at(in, 16) == d.a && at(in, 17) == 8, "the binder between them");
+    }
+    expect(closed == 3, "closed once the message is gone");
+    d.hub.sent(d.system, d.a, 1u << 20);
+    // Refused: nobody gets them, and they are closed.
+    closed = 0;
+    expect(refused(d.hub.receive(d.a, call(2, 1, 1, {{0, 0, 0x70}}), 0), d.a) == BinderHub::kFailed, "a handle that was not taken");
+    expect(refused(d.hub.receive(d.a, call(2, 1, 1, {{0, 0, 0x70}}), 0, {File()}), d.a) == BinderHub::kFailed, "one that may not be passed on");
+    expect(refused(d.hub.receive(d.a, call(2, 1, 1, {{0, 0, 0x70}}), 0, {file(1), file(2)}), d.a) == BinderHub::kFailed, "more than it names");
+    expect(closed == 2, "a refused message closes them");
+    expect(refused(d.hub.receive(d.a, call(2, d.b, 1, {{0, 0, 0x70}}), 0, {file(1)}), d.a) == BinderHub::kFailed, "to an app: refused as any call");
+    expect(closed == 3, "and that one");
+    expect(refused(d.hub.receive(d.system, reply(number, 0, {{0, 0, 0x70}}), 0, {File()}), d.a) == BinderHub::kFailed, "an answer without its file failed");
+    std::vector<R> many; std::vector<File> all;
+    for (uint32_t i = 0; i < 129; ++i) { many.push_back({i * 24, 0, 0x70}); all.push_back(file(1)); }
+    expect(refused(d.hub.receive(d.a, call(3, 1, 1, many), 0, all), d.a) == BinderHub::kFailed, "too many in one message");
+    all.clear();
+    // For a process that starts they wait with the message; one that never comes closes them.
+    closed = 0;
+    d.hub.receive(d.a, call(0, 2, 1, {{0, 0, 0x70}}), 0, {file(1)});
+    expect(closed == 0, "kept for a process that starts");
+    const auto up = d.hub.connected(d.hub.running(2));
+    size_t files = 0;
+    for (const auto& o : up) files += o.files.size();
+    expect(files == 1, "and given to it");
+    d.hub.gone(d.hub.running(2));
+    closed = 0;
+    d.hub.receive(d.a, call(0, 2, 1, {{0, 0, 0x70}}), 1, {file(1)});
+    d.hub.gone(d.hub.running(2));
+    expect(closed == 1, "closed when it never comes");
+}
+
 void nonsense() {
     Device d; d.up();
     for (const auto& bad : {std::string(), std::string("abc"), Bytes().u(99).s, Bytes().u(1).u(1).s, call(1, 1, 1).substr(0, 38),
@@ -183,6 +241,7 @@ int main() {
     a_call_back_runs_where_the_process_waits();
     a_process_ends();
     nobody_is_flooded();
+    descriptors_go_along();
     nonsense();
     std::printf(failures ? "%d checks failed\n" : "binder hub: all checks passed\n", failures);
     return failures ? 1 : 0;

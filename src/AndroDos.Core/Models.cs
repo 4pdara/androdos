@@ -146,6 +146,8 @@ public sealed class AppPaths
     public string WindowPlacement(ManagedApp app) => Path.Combine(Data(app), "window-placement.txt");
     /// <summary>The user's decisions about the microphone, location, camera and Bluetooth (<see cref="Core.DeviceAccess"/>).</summary>
     public string DeviceAccess(ManagedApp app) => Path.Combine(Data(app), "device-access.txt");
+    /// <summary>A picture of the user's in the webcam's place (<see cref="Core.CameraPicture"/>).</summary>
+    public string CameraPicture(ManagedApp app) => Path.Combine(Data(app), "camera-picture.bin");
     /// <summary>The user's decision about the app's notifications (<see cref="AppNotifications"/>).</summary>
     public string Notifications(ManagedApp app) => Path.Combine(Data(app), "notifications.txt");
     /// <summary>What the X of the app's window does (<see cref="AppBackground"/>).</summary>
@@ -178,8 +180,8 @@ public static class VerificationFacts
     public static void CheckUpdate(ApkIdentity previous, ApkIdentity next)
     {
         if (previous.Package != next.Package || previous.Signers != next.Signers)
-            throw new InvalidDataException("The update is signed by a different key. Key rotation is not supported yet.");
+            throw InstallRefusals.Create(InstallRefusal.SignerChanged, "The update is signed by a different key. Key rotation is not supported yet.");
         if (next.VersionCode < previous.VersionCode)
-            throw new InvalidDataException("Downgrading an installed application is blocked.");
+            throw InstallRefusals.Create(InstallRefusal.OlderVersion, "Downgrading an installed application is blocked.");
     }
 }

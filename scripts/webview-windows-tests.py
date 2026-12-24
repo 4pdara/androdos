@@ -37,7 +37,7 @@ run-app process:
   title bar's Back button, and a page with JavaScript off. A touchpad itself
   is not in a CI machine.
 """
-import argparse, ctypes, hashlib, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time, urllib.request, zipfile
+import argparse, ctypes, hashlib, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +47,26 @@ spec.loader.exec_module(tests)
 require, sha = tests.require, tests.sha
 
 APP_ID = 'com.androdos.webviewfixture'
+REDIRECTS = 'https://www.iana.org/domains/example'  # sends a browser elsewhere, since 24 December 2026 over http and back
+
+
+def redirects(url):
+    """The addresses that a page's server sends a browser to, one after the other, as this PC sees them now."""
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *_):
+            return None
+
+    way = []
+    while len(way) < 6:
+        try:
+            urllib.request.build_opener(Stay).open(urllib.request.Request(url, method='HEAD', headers={'User-Agent': 'Mozilla/5.0'}), timeout=30)
+            return way
+        except urllib.error.HTTPError as error:
+            if error.code not in (301, 302, 303, 307, 308):
+                raise
+            url = urllib.parse.urljoin(url, error.headers['Location'])
+            way.append(url)
+    raise RuntimeError('no end of redirects: %r' % way)
 MINIMUM = (156, 0, 0, 0)
 RUNTIME_GUID = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
 BOOTSTRAPPER = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'
@@ -667,6 +687,10 @@ def webview_checks(record, number, runtime_version, failures):
         check(first(files, 'cookie_set') == 'true', 'CookieManager.setCookie %r' % first(files, 'cookie_set'))
     else:
         check(first(files, 'network') is None and 'Example Domain' in (files.get('title') or []), 'example.com with internetClient: %r %r' % (files.get('network'), files.get('title')))
+        way = redirects(REDIRECTS)
+        # An http address that the site is known to have as https is one more redirect, the browser's own (HSTS).
+        ways = [way] + ([way + ['https' + way[-1][4:]]] if way and way[-1].startswith('http:') else [])
+        check(way and first(files, 'redirect') in ['url=%s asked=[%s]' % (one[-1], ', '.join(to + ' redirect=true' for to in one)) for one in ways], 'a page that redirects: %r' % first(files, 'redirect'))
         check('androdos_cm=persist-1' in (first(files, 'cookie_read') or ''), 'cookie across runs: %r' % first(files, 'cookie_read'))
     check((first(files, 'back') or '').startswith('file:///android_asset/index.html can_forward=true'), 'back navigation (goBack, then canGoForward): %r' % first(files, 'back'))
     check(first(files, 'detached_ready') == '20 attached=false' and first(files, 'detached_result') == '42',

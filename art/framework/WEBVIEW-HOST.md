@@ -164,7 +164,7 @@ runner images have it). We never ship the runtime.
   | `postWebMessage`, `WebMessagePort` | `PostWebMessageAsJson/String`, `WebMessageReceived` | ports are emulated |
   | `shouldOverrideUrlLoading`, `onPageStarted/Finished` | `NavigationStarting` (cancel), `ContentLoading`, `NavigationCompleted`, `DOMContentLoaded` | redirect and same-document distinctions to map |
   | `shouldInterceptRequest` (`file:///android_asset`, `content://`) | `WebResourceRequested` with deferral; custom schemes through `CoreWebView2CustomSchemeRegistration` | `file://` interception to be verified in milestone 1 |
-  | `onReceivedError`, `onReceivedHttpError`, `onReceivedSslError`, `onReceivedHttpAuthRequest`, `onReceivedClientCertRequest` | `WebErrorStatus`, `WebResourceResponseReceived`, `ServerCertificateErrorDetected`, `BasicAuthenticationRequested`, `ClientCertificateRequested` | |
+  | `onReceivedError`, `onReceivedHttpError`, `onReceivedSslError`, `onReceivedHttpAuthRequest`, `onReceivedClientCertRequest` | `WebErrorStatus`, `WebResourceResponseReceived`, `ServerCertificateErrorDetected`, `BasicAuthenticationRequested`, `ClientCertificateRequested` | the app answers for a bad certificate as on Android; without its answer the load stops |
   | `onJsAlert/Confirm/Prompt`, `onPermissionRequest`, `onCreateWindow`, `onConsoleMessage` | `ScriptDialogOpening`, `PermissionRequested`, `NewWindowRequested`, DevTools protocol events | `onShowFileChooser`, `onProgressChanged`: no direct event found |
   | `CookieManager` | `ICoreWebView2CookieManager` (per profile) | `setCookie(url, String)` needs header parsing |
   | `WebSettings` | `ICoreWebView2Settings*` (script, user agent, zoom, dialogs, status bar, password autosave, SmartScreen) | DOM storage, mixed content, cache mode, `allowFileAccess` have no direct switch |
@@ -540,7 +540,9 @@ How it works:
   URLs, `reload`, `stopLoading`, `goBack`, `goForward`. When the app's client
   overrides `shouldOverrideUrlLoading`, a navigation the page starts (and a
   redirect) is stopped in WebView2's `NavigationStarting`, the app decides
-  on its thread, and the provider starts it again if the app lets it go; the
+  on its thread, and the provider starts it again if the app lets it go, but
+  only once WebView2 has reported the stopped one's end: asked for before that,
+  the load was lost and the page stayed empty (a page that redirects). The
   app's own loads and history navigations are never asked, as on Android.
 - **Callbacks:** `onPageStarted` (content loading), `onPageFinished`,
   `onReceivedError` (WebView2's error status mapped to `ERROR_*` codes and

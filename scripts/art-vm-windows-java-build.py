@@ -75,7 +75,7 @@ def main():
         base=build/'dex/source';extra=build/'extra/source'
         expected={row['file'].removeprefix('source/'):row['sha256'] for row in base_rows}
         foundation=read(build/'dex/report.json')
-        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches'],report['compiled_patches'],report['image_patches'],report['jit_patches']]:
+        for group in [foundation['patches'],report['patches'],report['security_backports'],report['link_patches'],report['interpreter_patches'],report['aot_patches'],report['compiled_patches'],report['image_patches'],report['jit_patches'],report['memory_patches']]:
             for row in group:expected[row['file']]=row.get('compiled_sha256',row.get('patched_sha256'))
         for root,rows in [(base,[{'file':k,'sha256':v} for k,v in expected.items()]),
                           (extra,[{'file':row['file'].removeprefix('source/'),'sha256':row['sha256']} for row in extra_rows])]:
@@ -185,6 +185,7 @@ def main():
                     ('vm/framework_location.cpp',REPO/'art/windows/java/framework_location.cpp',native_flags),  # the PC's location through the engine
                     ('vm/framework_bluetooth.cpp',REPO/'art/windows/java/framework_bluetooth.cpp',native_flags),  # the PC's Bluetooth through the engine
                     ('vm/framework_network.cpp',REPO/'art/windows/java/framework_network.cpp',native_flags),  # the PC's network for ConnectivityManager
+                    ('vm/framework_proxy.cpp',REPO/'art/windows/java/framework_proxy.cpp',native_flags),  # the PC's proxy for apps
                     ('vm/framework_velocity.cpp',REPO/'art/windows/java/framework_velocity.cpp',native_flags),
                     ('vm/framework_fileobserver.cpp',REPO/'art/windows/java/framework_fileobserver.cpp',native_flags),
                     ('vm/framework_input.cpp',REPO/'art/windows/java/framework_input.cpp',native_flags),

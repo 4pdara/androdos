@@ -2,6 +2,25 @@
 
 ## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
+- **Read this first (14:40 UTC): what the gate 51593429583 (f12da79) said.** The memory work holds: the reported and the ARM apps passed on both hosts. The gate is red for four
+  things, so beta 15 needs another full gate, which then also carries the pictures. Corrected, not run: (1) WebView gate: the site of the redirect check
+  (`www.iana.org/domains/example`) now goes over http and back to https; the engine told the app rightly, the check knew one address only; it now asks the site itself.
+  (2) App patterns on Server 2022: the dot was not on the taskbar button; both window icons change now (BACKGROUND-HOST.md). (3) Location gate: a store app was refused
+  `REQUEST_INSTALL_PACKAGES`, because its level is signature and only an app op stands for it on Android; the manifest's request counts now (`HostPermissions.requestsInstalls`).
+  (4) The filtered gate failed on both hosts; its log is there only when the job ends. `diagnose_only=location` exists now.
+- **Metrolist's missing pictures: cause found, a correction written, not compiled in the build and not run.** Seen on Windows too (51589038497, 2022: texts of the
+  web, no picture). `ImageDecoder` of a file answers "Not supported on Windows" in Android's own source, and the app's picture library (Coil 3) reads its cache that way; the
+  same for content addresses, and `BitmapRegionDecoder` of a descriptor. `windows/images_check.cpp` `AndroDosGuestFileData` reads the file now; still to write: a check in
+  `samples/art-apps` (a file, a part of a file, a content address, `decodeFileDescriptor` twice on one descriptor, a region). **Not in the gate 51593429583** (f12da79),
+  so not in beta 15 unless that gate has to run again. Its owner's other two complaints (clips of low quality, "cannot play the clip") are not explained by this.
+- **Read this first (13:40 UTC): the memory work of 1b17eb8 and aee4793 broke the start of every app's runtime, and is corrected.** Seen in 51580185400 on both hosts.
+  (1) The compiled boot image was refused in every process, so apps ran without it (`ANDRODOS_BOOT_IMAGE loaded=0`; `mprotect ... failed`): the memory ledger allowed no
+  code in a range of which a part was given back. (2) An app whose dex files are stored uncompressed ended at once (`Check failed: !IsReadOnly()`: OpenGrind, Chromium).
+  (3) Both halves of the heap were still taken for a moment, so every app's peak read 844 MB. (4) `ndk_seals`: a write inside a memory file with sealed size was refused.
+  (1) and (3) are reproduced and corrected under Wine with `memory-probe` (72 checks; 1 failed before); (2) and (4) are corrected from the source, not run.
+  The gates 51586841812 and 51588663750 carried these faults and were stopped. **Beta 15 is now the commit of the new full gate, with all work up to it**; what is said
+  below of 5a76c75 as beta 15's commit no longer holds.
+
 - **Manager and Setup with the account switch: passed** on both hosts (51554859240 at 71c7abd). The full gate 51554859680 at 71c7abd was running when this was written.
 - **Notifications of closed apps** (8b833ff engine and host, f57e280 manager and Setup). The third switch under the Google account, off by default. The whole
   way: microG stays (`stays` in the manifest) -> a pushed message for a closed app -> the hub runs `AndroDos.exe --wake APP_ID` -> `run-app --start-hidden` ->
@@ -18,17 +37,60 @@
   the page"; checks in the web gate, not run yet). **Moovit in English:** the installed file had no Hebrew part (install record of report #26: 35 APKs, parts `en`
   and `fr` only; "Metro Language" inside Moovit is the language of the stops' names). The install screen now says so before the installation, and parts for all
   languages of Windows are kept (BUNDLES.md). Where a file with Hebrew can be had is not known.
-- **Ads blocked in apps** (task 15, [ADS.md](ADS.md)): written, on by default, a switch for all apps and one for each. Names of ad servers are not found by Java,
-  native code and web pages. Checks `ads`, `ndk_ads` and the first web run; not run on Windows yet. Sound ads (Spotify) are to be examined; YouTube's
-  own video ads are not caught.
-- **Asked by the owner, not begun:** adult sites and apps blocked the same way, with a lock by password (task 19). Needs a list whose licence allows it.
-- **Setup's test failed** at 1851783 (51564194644, both hosts): the test looked for the engine in the wrong folder (`engine\\` was missing), also in the check
+- **Ads, adult sites and sound ads** (tasks 15, 19): at the owner's word (24 December) all of it is on the branch `claude/blocking-research`, also the blocking
+  by names that was written (3ce3d41, taken back here). The owner gets a plan first and decides; nothing of it comes to this branch before every check passed on
+  Windows, with a check that the apps that worked still work.
+- **Item 6 of the goal, first half, written after the gate's commit (5157be2):** a picture file in the webcam's place, for one app (`CAMERA-HOST.md`; App details,
+  Camera, "Choose a picture"). Unit tests on Linux; the camera gate puts a picture in and takes it away while a preview is on, and the smoke run decodes a
+  sideways photo, a see-through picture and a large one: neither has run on Windows yet.
+- **Item 6, second half, also after the gate's commit:** the PC's Wi-Fi for apps that set up smart devices (`art/framework/WIFI-HOST.md`): the network's name, a
+  scan, joining a device's network after the user's Yes and going back, Windows' list of networks for `ACTION_WIFI_SETTINGS`; and `privateNetworkClientServer`,
+  without which apps did not reach devices on a home network that Windows calls private. The location gate has the runs `wifi` and `wifi-denied` with made-up
+  networks. **Windows' own part cannot run on a hosted runner: the owner's PC with Wi-Fi and a device is the only proof.**
+- **Item 3, written, not run on Windows:** apps trust the certificates that somebody added to this PC's Windows and use Windows' proxy, exceptions
+  and scripts (`art/framework/FILTERED-NETWORK.md`). AndroDos brings no filter's certificate. New gate: `scripts/filtered-windows-tests.py`
+  (`diagnose_only=filtered`), with a filter of its own.
+- **Item 5 of the goal, written after the gate's commit (5157be2):** an APK that is a split, or a base without the parts it asks for (`isSplitRequired`,
+  `requiredSplitTypes` against `splitTypes`, as Android does), is refused with words that say what to download; the warning about another signing key shows for
+  every file, not only for one from a site, and a file with another key than the installed app's cannot be confirmed. Unit tests on Linux; the
+  screen itself has not run on Windows. AndroDos knows the developer's own key only for IzzyOnDroid's apps: for WhatsApp and the like there is nothing
+  to compare with before the first installation.
+- **Setup's test failed** at 1851783 (51564194644, both hosts): the test looked for the engine in the wrong folder (`engine\` was missing), also in the check
   that the uninstaller removes it, which therefore checked nothing. Corrected; what comes after that step has not run yet.
 - **Telegram, digits typed quickly are mixed up** (the owner, 24 December): each typed character now goes to the field that has the focus at that moment
   (WINDOW-HOST.md "Text typed over two fields"; check at the end of `pad_run`). Cause read from the code; not run on Windows yet.
 - **Metrolist on the owner's PC** (24 December): no picture from the web is shown (artists, albums, player) while music plays; the owner has **no** internet filter.
   Clips look like 360p; its "automatic" quality is at most 720p and follows the speed it measures (from 2 Mbit/s 720p, below that 480p); "לא ניתן לנגן את הקליפ" is its
   own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
+- **Item 3's first Windows run found a fault** (51573066661, Framework gate, both hosts): where Windows has added certificates the app could not read the folder with
+  them (no ACL for it), and then trusted nobody: every HTTPS address failed. Fixed after 33d854b; gates 51573066661, 51577159241 and 51579967636 fail there.
+- **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
+  its own switches file. Test: `diagnose_only=browsers` + `app_reported`, Chromium's own x86-64 build. Needs a build with this code (not 51568594879).
+- **microG's sign-in page did not open** (51577960563, 51579470956, both hosts): the page redirects, the bridge stopped that for `shouldOverrideUrlLoading`, the app
+  let it go on, and the load asked for then never started. **This holds for every app with a WebViewClient and a page that redirects.** Corrected (4be680b): such a load
+  waits for the stopped navigation's end, and is asked for again when it does not start (WEBVIEW-HOST.md "Navigation"). **Seen on both hosts:** Google's own page, in
+  Hebrew, loads to its end (51581154822: `stopped error=14 waiting=1`, then `finished http=200`), and the web gate with its new check `redirect` passed
+  (51581169390). The microG gate itself still failed there on a wrong measure of the test's (the page against what is under it: both white); it now looks for
+  Google's own blue, for the end of the loading, and types a name into the page. Nobody has signed in: that needs an account, the owner's.
+- **Beta 15 is numbered** (e612053, engine 0.2.0.14, lists of changes in three languages). Its manager run is 51584935265, at
+  that commit; its first full gate, 51584932023, was stopped for the three corrections of the filtered network gate (5a76c75), and the full gate at 5a76c75 is
+  **51586841812**. `installer-windows.yml` and the merge take 5a76c75; later commits of the branch are the version after. When both pass: RELEASE-STEPS.md from step 5. The lists promise only what the gate checks; what fails in it comes out of them first. The older
+  gates 51568594879 and 51580185400 fail on faults that are corrected since; they are read for their other results (51573066661 and 51577159241 were stopped).
+- **Push to a closed app and system apps in processes of their own passed on both hosts** (51568594879, step "Run system apps in processes of their own").
+- **Item 9: file descriptors between processes, written, not run on Windows** (19e1880, SYSTEM-APPS.md): files, pipes, socket pairs and SharedMemory go along in a
+  call to a system app and back. The checks `fd_*` of the processes gate show it; it needs a build with this code.
+- **Item 9, the same way: maps of microG in an app** (50639a5: a system app's native libraries lie beside its APK in the shared `/system`, unpacked once by
+  the engine; checks `package_code` and `map`), **addresses given between packages** (a13f5a1; checks `address*`), and **no second hash of a system package at
+  each start** (about 0.5 s with microG). Build and gates of 50639a5, without the last two: 51588663750. None of it is in beta 15.
+- **Browsers and Metrolist's pictures** on the build of 51580185400: 51589032082 and 51589038497.
+- **The microG gate passed on both hosts** (51583239823): Google's own page opens in Hebrew and a name typed into it is there. Memory with the sign-in screen open:
+  microG's screens 378-384 MB working set and 1.2 GB committed, its service process 254-258 MB and 1.08 GB (before the memory work of 1b17eb8).
+- **Waze's crash is the one found** (#40): the new check `thread_ends` ended the app on Windows with the library from before the correction, with the same two lines of
+  thread.cc as in the report (51583107659, a diagnostic run on an older build). That it passes with the correction, the full gate has to show.
+- **The app patterns gate's first run with the new parts** (51568594879, both hosts): links that come back, inotify, the typing order, the dot on the icon and
+  Windows 11's taskbar passed. It failed on: the dot on Windows 10's taskbar (Server 2022; the call is refused there, now drawn into the window's icon,
+  BACKGROUND-HOST.md); **the address of a link in the host's record**, so in a run's log and a report (HostLog keeps no more of a link than scheme and host
+  now); and two faults of the test's (8 activities, a screen that waited for its user). Corrected, not yet seen on Windows.
 - **Reports read:** #32 Metrolist: the crash is of an older engine (the stack of 984 KB), the app shows its own crash screen once more at the next start. #37 Block Blast:
   `libnesec.so` (NetEase's protection) ends the process itself with 255; an app's own protection is not bypassed. #38 YouTube "EXTENDED" (a changed
   YouTube): wants Google services, `Failed to fetch kids onboarding status, finishing the App`; to be tried again with the shared microG. #39 AstroWings4 (arm64, Unity):
@@ -38,6 +100,24 @@
   check itself passes on Linux; not run on Windows yet); that it cures Otzaria is a guess until its file is run. #35 Chrome 159 (arm64): SIGTRAP, a check of
   its own in libchrome.so fails in the browser process: with goal 7. #36 Docs: no crash; wants Google services (`SERVICE_INVALID`) and closes itself: with the
   shared microG. Telegram: no report came.
+  **#40 Waze** (arm64, beta 14; it reached the map and the trip's screen): a thread of Waze's own ended without `DetachCurrentThread` and ART ended the process. On
+  a device ART's check never runs (it keeps itself in a slot of bionic's TLS, not in a thread key). Such a thread is now detached at its end
+  (`leave_java`, app_native.cpp; check `thread_ends`). Not run on Windows yet. Waze also took 5.9 GB of memory (working set 5.1 GB) in 72 seconds: cause not known.
+  Its Java heap was small (35 MB live), and its log does not say what the rest is. Since 24 December the engine writes `ANDRODOS_APP_MEMORY_LOOK` when an app
+  passes 2.5 GB and each GB after it: kinds, sizes and counts of its memory (app_memory.cpp). The next report of Waze will show it.
+- **Item 4, memory and disk, written, not run on Windows** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
+  needed and is no longer written over at every collection, the boot image's vdex files are shared, an app's libraries are unpacked once and not at every start. Before:
+  1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). Gate 51574833989 (at aee4793) stopped in the build: the list of verified
+  patches in `art-vm-windows-java-build.py` lacked the new `memory` group; added. After: the next gate. Then: install sessions.
+- **Windows Hello, written, not run on Windows** (`art/framework/HELLO-HOST.md`): `BiometricPrompt` through Windows Hello as a weak sensor, no keys. Runs `hello` and
+  `hello-windows` in the location gate, with a made-up user; **Windows' own box can only be seen on a PC with Windows Hello, so on the owner's.**
+- **Manager run 51573070087 (ea511aa) passed on both hosts:** 47 screens in 3 languages without a finding, the Setup test whole, the unit tests with item 5's messages.
+  Item 5's exact words have pictures from the next manager run on (screens "install, a part of an app", "install, another signer, asked by an app").
+- **Installing from a store app, written, not run on Windows** (`art/framework/INSTALL-HOST.md`): sessions and the older way end on AndroDos's installation screen.
+  Runs `install` and `install-none` in the location gate, unit tests for the manager's half (109 pass on Linux). Missing: the store does not see what it installed.
+- **No real Google sign-in was done by anyone yet.** The account chooser was checked with made-up accounts; whether Google's page shows is not known (the test's picture could not
+  show WebView2; corrected in 17bdc45, its first run 51573356892 stopped earlier because the old build lacks the new fonts). To be run again on build 51568594879. The owner
+  asked for a picture of a real sign-in: that takes a real account, so the owner's own PC with the beta.
 - **32-bit apps:** the owner asked for them on 24 December (Angry Birds: `x86` and `armeabi-v7a` only). Task 18; the way to examine first is in
   ARM-TRANSLATION.md, "Next" 4. Nothing is written yet.
 - Next: the full gate at the branch's head, its pictures (`background-dot-*.bmp`, `processes-choose-*.bmp`, `shared-*.bmp`) and microG's memory, then beta 15.

@@ -163,7 +163,7 @@ final class HostPeer extends Binder {
 
     private static Intent intent(Parcel data) {
         Intent intent = Intent.CREATOR.createFromParcel(data);
-        // A grant names URIs of the sender's, and none cross packages here.
+        // What the sender gave is kept in its own process (HostUriGrants), where the provider asks.
         intent.removeFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
         return intent;
@@ -232,6 +232,7 @@ final class HostPeer extends Binder {
     }
 
     static boolean bind(HostPackage target, Intent intent, String type, IServiceConnection connection, long flags) {
+        HostUriGrants.give(intent, target.uid);
         Parcel data = request();
         intent.writeToParcel(data, 0);
         data.writeString(type);
@@ -247,6 +248,9 @@ final class HostPeer extends Binder {
     }
 
     static boolean service(HostPackage target, boolean start, Intent intent, String type) {
+        if (start) {
+            HostUriGrants.give(intent, target.uid);
+        }
         Parcel data = request();
         intent.writeToParcel(data, 0);
         data.writeString(type);
@@ -296,6 +300,7 @@ final class HostPeer extends Binder {
                 return target != null && wakes(intent) && wake(target, broadcast(intent, type, permissions, result, code, text, extras, true)) ? 1 : 0;
             }
             owners.add(owner);
+            HostUriGrants.give(intent, target.uid);
         } else {
             options = HostRemote.ONLY_RUNNING;
             for (HostRemote.Peer peer : HostRemote.peers(false)) {
@@ -431,6 +436,7 @@ final class HostPeer extends Binder {
      * when a system app's screen starts it; else 0.
      */
     static boolean activity(HostPackage target, Intent intent, String type, IBinder caller, ComponentName from, int client) {
+        HostUriGrants.give(intent, target.uid);
         Parcel data = request();
         intent.writeToParcel(data, 0);
         data.writeString(type);
@@ -610,6 +616,10 @@ final class HostPeer extends Binder {
             ((Result) caller).once(code, intent);  // came back to this process
             return;
         }
+        HostRemote.Peer waits = maker(caller);
+        if (waits != null) {
+            HostUriGrants.give(intent, waits.uid);
+        }
         Parcel data = Parcel.obtain();
         try {
             data.writeInterfaceToken(Result.DESCRIPTOR);
@@ -629,6 +639,7 @@ final class HostPeer extends Binder {
     /** Another process ended. */
     static void gone(HostRemote.Peer peer) {
         HostLog.record("peer.gone " + peer.name);
+        HostUriGrants.gone(peer.uid);
         List<Result> waiting = new ArrayList<>();
         synchronized (results) {
             for (Map.Entry<Result, Integer> e : results.entrySet()) {

@@ -126,6 +126,36 @@ public static partial class Strings
     public static string CameraAskName => T("מצלמה: לשאול", "Camera: Ask", "Caméra : Demander");
     public static string CameraAllowName => T("מצלמה: מותר", "Camera: Allow", "Caméra : Autoriser");
     public static string CameraBlockName => T("מצלמה: חסום", "Camera: Block", "Caméra : Bloquer");
+    public static string CameraPictureTitle => T("תמונה במקום המצלמה", "A picture instead of the camera", "Une image à la place de la caméra");
+    public static string CameraPictureNone => T(
+        "האפליקציה מקבלת את מצלמת הרשת. אפשר לתת לה במקומה תמונה מהמחשב, למשל צילום מסך של קוד QR לסריקה.",
+        "The app gets the webcam. You can give it a picture from this PC instead, for example a screenshot of a QR code to scan.",
+        "L’application reçoit la webcam. Vous pouvez lui donner à la place une image de ce PC, par exemple la capture d’un code QR à scanner.");
+    public static string CameraPictureSet => T(
+        "האפליקציה מקבלת את התמונה הזו, ומצלמת הרשת לא נפתחת.",
+        "The app gets this picture, and the webcam is not opened.",
+        "L’application reçoit cette image, et la webcam n’est pas ouverte.");
+    public static string CameraPictureChoose => T("בחירת תמונה…", "Choose a picture…", "Choisir une image…");
+    public static string CameraPictureClear => T("חזרה למצלמת הרשת", "Back to the webcam", "Revenir à la webcam");
+    public static string CameraPictureAlt => T("התמונה שהאפליקציה מקבלת", "The picture the app gets", "L’image que reçoit l’application");
+    public static string CameraPictureDialog => T("בחירת תמונה במקום המצלמה", "Choose a picture instead of the camera", "Choisir une image à la place de la caméra");
+    public static string CameraPictureFilter => T(
+        "תמונות|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff;*.heic|כל הקבצים|*.*",
+        "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff;*.heic|All files|*.*",
+        "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff;*.heic|Tous les fichiers|*.*");
+    public static string CameraPictureFailed => T("אי אפשר להשתמש בתמונה", "The picture cannot be used", "L’image ne peut pas être utilisée");
+    public static string CameraPictureUnreadable => T(
+        "Windows לא הצליח לפתוח את הקובץ כתמונה. כדאי לנסות קובץ PNG או JPG.",
+        "Windows could not open the file as a picture. Try a PNG or JPG file.",
+        "Windows n’a pas pu ouvrir le fichier comme image. Essayez un fichier PNG ou JPG.");
+    public static string CameraPictureIsSet(object? app) => T(
+        $"\"{app}\" מקבלת עכשיו את התמונה שבחרת במקום המצלמה.",
+        $"“{app}” now gets the picture you chose instead of the camera.",
+        $"« {app} » reçoit maintenant l’image choisie à la place de la caméra.");
+    public static string CameraPictureCleared(object? app) => T(
+        $"\"{app}\" חזרה למצלמת הרשת.",
+        $"“{app}” is back to the webcam.",
+        $"« {app} » utilise de nouveau la webcam.");
     public static string Bluetooth => T("Bluetooth", "Bluetooth", "Bluetooth");
     public static string BluetoothGroupName => T("גישת האפליקציה: Bluetooth", "The app’s access: Bluetooth", "Accès de l’application : Bluetooth");
     public static string BluetoothAskName => T("Bluetooth: לשאול", "Bluetooth: Ask", "Bluetooth : Demander");

@@ -202,6 +202,7 @@ public partial class MainWindow : Window
         DetailsPage.WindowModeRequested += async (app, mode) => await SetWindowModeAsync(app, mode);
         DetailsPage.WindowResetRequested += ResetWindowPlacement;
         DetailsPage.DeviceDecisionRequested += SetDeviceDecision;
+        DetailsPage.CameraPictureRequested += SetCameraPicture;
         DetailsPage.NotificationDecisionRequested += SetNotificationDecision;
         // The engine's question may have been answered while the manager was behind the app's window.
         Activated += (_, _) => { if (!smokeRun && DetailsPage.IsVisible) DetailsPage.RefreshDevices(); };
@@ -497,6 +498,7 @@ public partial class MainWindow : Window
                     : AppMessageDialog.Confirm(this, name, Strings.AlreadyInstalledOtherText(version), Strings.ReplaceInstalled, Strings.Cancel);
                 if (there.SameFile || !agreed)
                 {
+                    if (there.SameFile && AppInstalls.AskerOf(library.Paths, library.Apps, filePath) is not null) AppInstalls.Installed(filePath, there.App.Identity.Package);
                     thenOpen = agreed;
                     added = agreed ? there.App : null;
                     InstallPage.Reset();
@@ -507,6 +509,7 @@ public partial class MainWindow : Window
                 installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
             }
             added = installed;
+            if (AppInstalls.AskerOf(library.Paths, library.Apps, filePath) is not null) AppInstalls.Installed(filePath, installed.Identity.Package);
             await EndBackgroundRunAsync(installed);  // of the version before this one
             InstallPage.Reset();
             ShowAppsPage();
@@ -709,6 +712,32 @@ public partial class MainWindow : Window
             AppMessageDialog.ShowError(this, Strings.DecisionNotSaved, error.Message);
             DetailsPage.RefreshDevices();
         }
+    }
+
+    private async void SetCameraPicture(ManagedApp app, bool choose)
+    {
+        try
+        {
+            if (choose)
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog { Title = Strings.CameraPictureDialog, Filter = Strings.CameraPictureFilter };
+                if (picker.ShowDialog(this) != true) return;
+                var file = picker.FileName;
+                await Task.Run(() =>
+                {
+                    var (width, height, pixels) = PictureFile.Load(file);
+                    CameraPicture.Set(library.Paths, app, width, height, pixels);
+                });
+            }
+            else CameraPicture.Clear(library.Paths, app);
+            StatusText.Text = choose ? Strings.CameraPictureIsSet(app.DisplayName) : Strings.CameraPictureCleared(app.DisplayName);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            StatusText.Text = Strings.ActionNotCompleted;
+            AppMessageDialog.ShowError(this, Strings.CameraPictureFailed, error is InvalidDataException ? Strings.CameraPictureUnreadable : error.Message);
+        }
+        DetailsPage.RefreshDevices();
     }
 
     private void SetNotificationDecision(ManagedApp app, DeviceDecision decision)
@@ -1207,6 +1236,7 @@ public partial class MainWindow : Window
                 BackgroundRendered = false,
                 Devices = "",
                 DevicesCardRendered = false,
+                PictureFiles = "",
             };
 
             App.Theme.SetMode(AndroDos.Desktop.Models.ThemeMode.Light);
@@ -1239,6 +1269,7 @@ public partial class MainWindow : Window
                 DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
                 DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), new Dictionary<AppDevice, DeviceDecision>
                     { [AppDevice.Microphone] = DeviceDecision.Allowed, [AppDevice.Location] = DeviceDecision.Denied, [AppDevice.Camera] = DeviceDecision.Unasked, [AppDevice.Bluetooth] = DeviceDecision.Allowed });
+                DetailsPage.BindCameraPicture(true, SampleCameraPicture());
                 await Task.Delay(150);
                 var devices = DetailsPage.DeviceChoicesText;
                 var notificationsAsked = DetailsPage.NotificationChoicesText;
@@ -1304,6 +1335,7 @@ public partial class MainWindow : Window
                     BackgroundRendered = backgroundRendered,
                     Devices = devices,
                     DevicesCardRendered = devicesLight && devicesDark,
+                    PictureFiles = PictureFile.SelfCheck(smokeOutput + ".picture.tmp"),
                 };
             }
 

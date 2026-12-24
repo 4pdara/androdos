@@ -122,12 +122,13 @@ under wine, and **waits for the next gate run**. What the run showed is in
 - Whether GmsCore starts here at all. It uses far more of the platform than a
   fixture, and each missing service or method will show up in
   `data\.system\<user>\process.log`.
-- Time and memory. Every start copies and hashes the files, and every process
-  verifies every system APK's signature. For hundreds of megabytes this may need
-  a check that is done once and kept.
-- Google's sign-in screen, which is a web page inside GmsCore, and whether
-  Google's servers accept an uncertified device.
-- Modules that GmsCore downloads and loads by itself (Chimera, Dynamite).
+- Time and memory of packages of Google's size. The files are copied and hashed once, for all apps.
+- Whether Google's servers accept an uncertified device. Google's sign-in page itself opens in
+  microG's screen on both Windows versions (51583239823); nobody has signed in there yet.
+- Modules that GmsCore downloads and loads by itself (Chimera, Dynamite). An app runs such a module's code in its own process. When it
+  comes from the package's APK, that works here since 24 December 2026 (written, not run on Windows yet). When GmsCore has unpacked it into its own data
+  (`app_chimera/m`), a phone lets every app read it there; here an app cannot open another package's data, so that part is **missing**, and how
+  to open exactly those files is to be decided with the real files in hand.
 - Real FCM: the connection to Google lives in GmsCore's process, so messages
   arrive only while an AndroDos app is open (system processes end 30 seconds
   after the last app).
@@ -136,10 +137,12 @@ under wine, and **waits for the next gate run**. What the run showed is in
 - `com.google.android.maps.jar`, if delivered: the engine takes APKs and
   configuration files only.
 
-Not carried between processes yet: file descriptors, URI permissions, the
-account chooser and access dialogs (art/framework/SYSTEM-APPS.md, "Limits").
-Google's client libraries use the account chooser, so it is the first of these to
-build when the packages run.
+Not carried between processes yet: access dialogs
+(art/framework/SYSTEM-APPS.md, "Limits"). The account chooser works across
+processes since 24 December 2026. Written and still to pass on Windows: file
+descriptors (files, pipes, shared memory), addresses given to another package
+(`content://`), and a package's code with its native libraries in an app's
+process, as Google's modules (maps) run.
 
 ## The day they arrive
 
