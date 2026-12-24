@@ -56,11 +56,11 @@ public static class AccessibilityAudit
         return new(screen, controls, stops, headings, problems);
     }
 
-    /// <summary>An open menu: the arrows go through all of it, and every entry says what it shows.</summary>
+    /// <summary>An open menu: the arrows go through all that is shown in it, and every entry says what it shows.</summary>
     public static IReadOnlyList<string> MenuProblems(ContextMenu menu)
     {
         var problems = new List<string>();
-        foreach (var expected in menu.Items.OfType<MenuItem>().Where(x => x.IsEnabled))
+        foreach (var expected in menu.Items.OfType<MenuItem>().Where(x => x.IsEnabled && x.Visibility == Visibility.Visible))
         {
             Press(Key.Down);
             if (Keyboard.FocusedElement != expected) { problems.Add($"the arrows go to {Label(Keyboard.FocusedElement)} instead of {Label(expected)}"); break; }
