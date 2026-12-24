@@ -24,17 +24,22 @@ struct SignalTarget {
 };
 std::mutex g_targets_lock;std::map<DWORD,std::shared_ptr<SignalTarget>>& g_targets=*new std::map<DWORD,std::shared_ptr<SignalTarget>>;
 thread_local SignalTarget* t_target=nullptr;thread_local bool t_target_ended=false;
-void end_target() {
-    SignalTarget* t=t_target;t_target=nullptr;t_target_ended=true;if(!t)return;
+DWORD target_slot();
+void end_target(SignalTarget* t) {
+    t_target=nullptr;t_target_ended=true;if(!t)return;
+    if(target_slot()!=FLS_OUT_OF_INDEXES)FlsSetValue(target_slot(),nullptr);
     {std::lock_guard<std::mutex> guard(t->lock);t->ended=true;}
     std::lock_guard<std::mutex> guard(g_targets_lock);
     const auto it=g_targets.find(t->tid);if(it!=g_targets.end() && it->second.get()==t)g_targets.erase(it);
 }
-void WINAPI target_thread_exit(void* raw){if(raw)end_target();}
+// By the FLS slot: at the thread's end its thread_locals may be gone already (emulated TLS).
+void end_target(){end_target(target_slot()==FLS_OUT_OF_INDEXES?t_target:static_cast<SignalTarget*>(FlsGetValue(target_slot())));}
+void WINAPI target_thread_exit(void* raw){if(raw)end_target(static_cast<SignalTarget*>(raw));}
+DWORD target_slot(){static const DWORD slot=FlsAlloc(&target_thread_exit);return slot;}
 // The calling thread, known to senders from its first system call on.
 SignalTarget* self_target() {
     if(t_target || t_target_ended)return t_target;
-    static const DWORD exit_slot=FlsAlloc(&target_thread_exit);
+    const DWORD exit_slot=target_slot();
     auto t=std::make_shared<SignalTarget>();t->tid=GetCurrentThreadId();
     t->thread=OpenThread(THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_SET_CONTEXT|THREAD_QUERY_LIMITED_INFORMATION,FALSE,t->tid);
     t->wake=CreateEventW(nullptr,FALSE,FALSE,nullptr);

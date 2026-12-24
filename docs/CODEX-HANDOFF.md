@@ -1,6 +1,16 @@
 # AndroDos — handoff to Codex
 
-## 24 December 2026, night: where things stand (21:10 UTC). Read this first
+## 25 December 2026, night: on this branch, after beta 16 (24 December, 22:20 UTC). Read this first
+
+- **Beta 16's gate is 51669065921** (f4b4d176, `claude/blocking-research`); it goes on unchanged. What follows here is on `claude/kind-galileo-0s7kix` only, for the build after it, and **has not run on Windows**.
+- **AstroWings4** (the owner's file, 2.2.11): cause found. Unity's collector stops each thread with `pthread_kill`; threads that Java started were not in libc's list, and libc ends the process for an unknown one. They are in the
+  list now and end as `pthread_exit` ends a thread (5816a8f2; NDK-HOST.md "Java threads in libc"; checks `ndk_java_threads`, `java_threads`). The quick C library run 51672105216 stopped at the recorded hashes of
+  `ld-android.so`, which that commit changes on purpose: recorded now for both processors (built twice with the same result for x86_64; the arm64 one built once, here).
+- **Chromium, the eighth run** (51669791500): first screen in Hebrew on both hosts, then an empty `eglCreateSyncKHR`. EGL fences are made now (BROWSERS.md, `egl_fences.h`, check `ndk_fences`).
+- **App files for checks** never go to GitHub: the owner's rule. They stay in the cloud session.
+- **Next:** read the quick C library run of this commit; then a full build of this branch, `ndk_java_threads`, `java_threads`, `ndk_fences`, and `diagnose_only=browsers` on it.
+
+## 24 December 2026, night: where things stand (21:10 UTC)
 
 - **Beta 16's full gate: 51665519195** (`claude/blocking-research` at 46cdb1ef, a superset of this branch). 51660641417 (0bff4b47) is the same without the resolver work and tells of the rest earlier. The section below names
   older runs; 51657967521 was stopped after its build.
@@ -9,10 +19,10 @@
 - **Written, waiting for that gate:** a dialog as wide as its parent (Metrolist's account window was one pixel wide, `HostWindowSession`, 5fc20dcb); the buttons of headphones and keyboards
   (`engine/src/media_controls.cpp`, `media_run`); Java's `DnsResolver` and the descriptor listeners of `MessageQueue` (e0c09173, `names_run`), which Waze uses.
 - **Java sockets for packets did not open at all** (found in the log of report 44, YouTube, 24 December, 22:00 UTC): `IP_MULTICAST_ALL` was refused, so each `DatagramSocket` ended in a SocketException. Corrected with multicast
-  groups (`owned_sockets.cpp`, `os_more.cpp`, `bionic_runtime.cpp`); `names_run` checks both. Gate 51665519195 (46cdb1ef) was built without it and must fail in `names_run` for that reason; the gate after it has it.
+  groups (`owned_sockets.cpp`, `os_more.cpp`, `bionic_runtime.cpp`); `names_run` checks both. Gate 51665519195 (46cdb1ef) was built without it and must fail in `names_run` for that reason; the gate after it, 51669065921 (f4b4d176), has it.
 - **Waze's missing route: cause found** (24 December, 21:40 UTC; REPORTS.md). Its server can switch Waze's connections to `DnsResolver`, with no second way when that fails. The owner's log of the morning shows
-  connections to its servers and no `DnsResolver`; the log of the evening shows its answering thread and no connection left. The correction is e0c09173. The running gate asks without a network named; a step with
-  Waze's exact question (`onNetwork` in Names.java) came after its build and runs with the next build. A route itself can be seen only by a user with Waze.
+  connections to its servers and no `DnsResolver`; the log of the evening shows its answering thread and no connection left. The correction is e0c09173. The gate 51665519195 asks without a network named; a step with
+  Waze's exact question (`onNetwork` in Names.java) came after its build and runs in 51669065921. A route itself can be seen only by a user with Waze.
 - **AntennaPod's pictures** (the owner's report, 20:31 UTC): on their PC downloads stop in the middle (HTTP/2 streams time out). On both servers the same podcast shows every picture within 15 seconds (51662994160). `names_run` now
   measures how fast an app downloads beside Windows' curl, near and far (`speed` in the report, no condition). Next: read it; if AndroDos is slower, find where; if not, the pictures (up to 2.7 MB each) and the line.
 - **Beta 16's manager passed whole:** 51663773780 (d8376e5d), both servers: manager, single Setup, update, store, and the accessibility audit (55 screens in each of three languages, none with a finding). Its

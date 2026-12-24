@@ -51,6 +51,10 @@ struct StackCommitStats {
     uint64_t guard_bytes_released;
 };
 StackCommitStats CurrentStackCommitStats() noexcept;
+// Runs at the end of every thread that java.lang.Thread started, after ART has let go of it and in
+// ordinary code (not under the loader's lock): the app's C library ends there as in pthread_exit.
+void SetThreadEndHook(void (*hook)()) noexcept;
+void RunThreadEndHook() noexcept;
 // The pthread must remain alive throughout the query. The handle stays borrowed.
 unsigned long ThreadCpuNanoseconds(pthread_t thread, uint64_t* value) noexcept;
 }  // namespace art::windows

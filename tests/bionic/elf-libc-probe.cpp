@@ -36,6 +36,7 @@ jlong AndroDosQueueForCurrentThread(){return 0;}
 void AndroDosPrintFrameStatsAtExit(){}
 void* AndroDosNativeActivitySymbol(const char*){return nullptr;}
 void AndroDosAppProcessExit(int){}
+namespace art::windows {void SetThreadEndHook(void (*)()) noexcept {}}
 
 // Java's view of the process's AF_UNIX sockets: names, blocking calls that a close ends, and
 // descriptor numbers that travel with data and are closed when nobody takes them.
