@@ -2,6 +2,14 @@
 
 ## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
+- **Read this first (13:40 UTC): the memory work of 1b17eb8 and aee4793 broke the start of every app's runtime, and is corrected.** Seen in 51580185400 on both hosts.
+  (1) The compiled boot image was refused in every process, so apps ran without it (`ANDRODOS_BOOT_IMAGE loaded=0`; `mprotect ... failed`): the memory ledger allowed no
+  code in a range of which a part was given back. (2) An app whose dex files are stored uncompressed ended at once (`Check failed: !IsReadOnly()`: OpenGrind, Chromium).
+  (3) Both halves of the heap were still taken for a moment, so every app's peak read 844 MB. (4) `ndk_seals`: a write inside a memory file with sealed size was refused.
+  (1) and (3) are reproduced and corrected under Wine with `memory-probe` (72 checks; 1 failed before); (2) and (4) are corrected from the source, not run.
+  The gates 51586841812 and 51588663750 carried these faults and were stopped. **Beta 15 is now the commit of the new full gate, with all work up to it**; what is said
+  below of 5a76c75 as beta 15's commit no longer holds.
+
 - **Manager and Setup with the account switch: passed** on both hosts (51554859240 at 71c7abd). The full gate 51554859680 at 71c7abd was running when this was written.
 - **Notifications of closed apps** (8b833ff engine and host, f57e280 manager and Setup). The third switch under the Google account, off by default. The whole
   way: microG stays (`stays` in the manifest) -> a pushed message for a closed app -> the hub runs `AndroDos.exe --wake APP_ID` -> `run-app --start-hidden` ->

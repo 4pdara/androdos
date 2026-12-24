@@ -30,4 +30,7 @@ extern "C" int androdos_art_runtime_madvise(void*, size_t, int);
 // have. backed: they get memory, zeroed, before anything uses them; MADV_DONTNEED gives it back again. Protections set
 // meanwhile are kept for the pages that come later. 0 on success.
 extern "C" int androdos_art_on_demand(void*, size_t);
+// While on, this thread's new anonymous mappings start as addresses only, as after on_demand: the PC is never asked for the
+// heap's whole size, not even for a moment (gc/heap.cc).
+extern "C" void androdos_art_maps_on_demand(bool);
 extern "C" int androdos_art_backed(void*, size_t);

@@ -1,3 +1,39 @@
+diff --git a/art/runtime/gc/heap.cc b/art/runtime/gc/heap.cc
+--- a/art/runtime/gc/heap.cc
++++ b/art/runtime/gc/heap.cc
+@@ -37,6 +37,9 @@
+ #include "base/histogram-inl.h"
+ #include "base/logging.h"  // For VLOG.
+ #include "base/memory_tool.h"
++#ifdef _WIN32
++#include "port.h"
++#endif
+ #include "base/mutex.h"
+ #include "base/os.h"
+ #include "base/stl_util.h"
+@@ -606,6 +609,11 @@
+                         ? non_moving_space_mem_map.End()
+                         : kPreferredAllocSpaceBegin;
+   }
++#ifdef _WIN32
++  // Only addresses for the two bump pointer spaces: they take memory as objects need it
++  // (BumpPointerSpace::TakeMemory), and never both spaces' whole size at the start.
++  androdos_art_maps_on_demand(foreground_collector_type_ == kCollectorTypeSS);
++#endif
+   // Attempt to create 2 mem maps at or after the requested begin.
+   if (foreground_collector_type_ != kCollectorTypeCC) {
+     ScopedTrace trace2("Create main mem map");
+@@ -639,6 +647,10 @@
+     CHECK(main_mem_map_2.IsValid()) << error_str;
+   }
+ 
++#ifdef _WIN32
++  androdos_art_maps_on_demand(false);
++#endif
++
+   // Create the non moving space first so that bitmaps don't take up the address range.
+   if (separate_non_moving_space) {
+     ScopedTrace trace2("Add non moving space");
 diff --git a/art/runtime/gc/space/bump_pointer_space-inl.h b/art/runtime/gc/space/bump_pointer_space-inl.h
 --- a/art/runtime/gc/space/bump_pointer_space-inl.h
 +++ b/art/runtime/gc/space/bump_pointer_space-inl.h

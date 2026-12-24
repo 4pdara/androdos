@@ -176,6 +176,11 @@ def main():
 #endif
                       zip_fd,
 """, 1)])
+        # So such a view is read only already when it is made so.
+        patch('art/libdexfile/dex/dex_file_loader.cc', [
+            ("""  if (!container->DisableWrite()) {
+""", """  if (!container->IsReadOnly() && !container->DisableWrite()) {
+""", 1)])
         # The foundation object must be compiled from the cache adaptation;
         # patching the source later in the VM layer would retain the old object.
         cache_patch = repo / 'art/windows/dex/file-cache.patch'

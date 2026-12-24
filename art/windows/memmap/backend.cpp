@@ -36,6 +36,7 @@ std::mutex storage_lock;
 std::map<uintptr_t, Region> regions;
 AdrMemMapStats statistics{ADR_MEMMAP_VERSION};
 size_t live_bytes = 0;
+DWORD on_demand_thread = 0;  // whose new anonymous mappings are addresses only (androdos_art_maps_on_demand)
 int reject(int error) { errno = error; return -1; }
 void* failed(int error) { errno = error; return MAP_FAILED; }
 bool protection_valid(int protection) {
@@ -60,7 +61,7 @@ bool live_range(const Region& region, size_t first, size_t count) {
     for (size_t i = first; i < first + count; ++i) if (region.protection[i] == unmapped) return false;
     return true;
 }
-void* low_allocate(size_t bytes, DWORD protection, HANDLE mapping, DWORD view_access, uint64_t offset) {
+void* low_allocate(size_t bytes, DWORD type, DWORD protection, HANDLE mapping, DWORD view_access, uint64_t offset) {
     SYSTEM_INFO system{}; GetSystemInfo(&system);
     const uintptr_t granularity = system.dwAllocationGranularity;
     constexpr uintptr_t ceiling = UINT64_C(0xffff0000);
@@ -76,7 +77,7 @@ void* low_allocate(size_t bytes, DWORD protection, HANDLE mapping, DWORD view_ac
         if (info.State == MEM_FREE && first < end && bytes <= end - first) {
             void* value = mapping
                 ? MapViewOfFileEx(mapping, view_access, static_cast<DWORD>(offset >> 32), static_cast<DWORD>(offset), bytes, reinterpret_cast<void*>(first))
-                : VirtualAlloc(reinterpret_cast<void*>(first), bytes, MEM_RESERVE | MEM_COMMIT, protection);
+                : VirtualAlloc(reinterpret_cast<void*>(first), bytes, type, protection);
             if (value) return value;
             if (GetLastError() != ERROR_INVALID_ADDRESS) break;
             cursor = first + granularity;
@@ -105,7 +106,9 @@ int protect_locked(uintptr_t address, size_t bytes, int protection) {
     if (region.file && (protection & PROT_EXEC)) return reject(ENOTSUP);
     if (region.file && !region.copy && (protection & PROT_WRITE)) return reject(EACCES);  // as Linux: a shared view of a file read only
     DWORD old = 0;
-    if (!region.backed.empty() && (protection & PROT_EXEC)) return reject(ENOTSUP);
+    // Code only where there is memory. The rest of the mapping may be on demand: in the boot image's range the vdex files are, beside the oat files' code.
+    if (!region.backed.empty() && (protection & PROT_EXEC) &&
+        std::find(region.backed.begin() + first, region.backed.begin() + first + count, 0) != region.backed.begin() + first + count) return reject(ENOTSUP);
     if (!protect_backed(it->first, region, first, count, native_protection(protection, region.file, region.copy))) return reject(EACCES);
     if ((protection & PROT_EXEC) && !FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(address), bytes)) {
         if (!VirtualProtect(reinterpret_cast<void*>(address), bytes, PAGE_NOACCESS, &old)) std::terminate();
@@ -175,11 +178,17 @@ static void* map_storage(void* start, size_t bytes, int protection, int flags, i
     void* actual = nullptr;
     if (flags & MAP_ANONYMOUS) {
         if (fd != -1 || offset != 0) return failed(EINVAL);
+        const bool on_demand = on_demand_thread == GetCurrentThreadId() && !(protection & PROT_EXEC);
+        const DWORD type = on_demand ? MEM_RESERVE : MEM_RESERVE | MEM_COMMIT;
+        if (on_demand) {
+            region.backed.assign(bytes / page_size, 0);
+            std::fill(region.fresh.begin(), region.fresh.end(), 0);
+        }
         if (start) {
             if (address & 65535) return failed(EINVAL);
-            actual = VirtualAlloc(start, bytes, MEM_RESERVE | MEM_COMMIT, native_protection(protection));
-        } else actual = low ? low_allocate(bytes, native_protection(protection), nullptr, 0, 0)
-                           : VirtualAlloc(nullptr, bytes, MEM_RESERVE | MEM_COMMIT, native_protection(protection));
+            actual = VirtualAlloc(start, bytes, type, native_protection(protection));
+        } else actual = low ? low_allocate(bytes, type, native_protection(protection), nullptr, 0, 0)
+                           : VirtualAlloc(nullptr, bytes, type, native_protection(protection));
         if (!actual) return failed(ENOMEM);
         region.allocation = actual;
     } else {
@@ -198,7 +207,7 @@ static void* map_storage(void* start, size_t bytes, int protection, int flags, i
         if (!mapping) return failed(EACCES);
         void* view = start
             ? MapViewOfFileEx(mapping, access, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes, reinterpret_cast<void*>(address - padding))
-            : low ? low_allocate(map_bytes, 0, mapping, access, map_offset)
+            : low ? low_allocate(map_bytes, 0, 0, mapping, access, map_offset)
                   : MapViewOfFile(mapping, access, static_cast<DWORD>(map_offset >> 32), static_cast<DWORD>(map_offset), map_bytes);
         CloseHandle(mapping);
         if (!view) return failed(ENOMEM);
@@ -345,6 +354,10 @@ extern "C" int androdos_art_runtime_madvise(void* start, size_t bytes, int advic
         at = end;
     }
     return 0;
+}
+extern "C" void androdos_art_maps_on_demand(bool on) {
+    std::lock_guard lock(storage_lock);
+    on_demand_thread = on ? GetCurrentThreadId() : 0;
 }
 extern "C" int androdos_art_on_demand(void* start, size_t bytes) {
     const auto address = reinterpret_cast<uintptr_t>(start);

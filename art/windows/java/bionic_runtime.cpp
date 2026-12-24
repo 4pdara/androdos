@@ -471,6 +471,11 @@ bool may_resize(const File& f,uint64_t size) {
     const uint64_t old=static_cast<uint64_t>(now.QuadPart);
     return !((size>old && (f.seals&kSealGrow)) || (size<old && (f.seals&kSealShrink)));
 }
+// Whether they let bytes up to `end` be written: that can make the file larger, never smaller.
+bool may_write_to(const File& f,uint64_t end) {
+    LARGE_INTEGER now{};
+    return f.memory<0 || !(f.seals&kSealGrow) || !GetFileSizeEx(f.handle,&now) || end<=static_cast<uint64_t>(now.QuadPart);
+}
 // Process-wide state that other threads (Java daemon threads still in native code) may use while
 // the process exits: never destroyed, so no static destructor runs under them (an open socket or
 // channel in the table would otherwise be closed against already-destroyed state).
@@ -2822,7 +2827,7 @@ int64_t rw(int64_t fd,void* buffer,size_t count,bool write,const int64_t* offset
     if(write && f.memory>=0) {
         LARGE_INTEGER zero{},at{};
         const bool sealed=(seals_of(f)&(kSealWrite|kSealFutureWrite)) || !SetFilePointerEx(f.handle,zero,&at,FILE_CURRENT) ||
-            ((f.seals&kSealGrow) && !may_resize(f,static_cast<uint64_t>(at.QuadPart)+count));
+            !may_write_to(f,static_cast<uint64_t>(at.QuadPart)+count);
         if(sealed){if(offset)SetFilePointerEx(f.handle,saved,nullptr,FILE_BEGIN);return -kEPERM;}
     }
     DWORD done=0;
