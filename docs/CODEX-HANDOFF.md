@@ -13,7 +13,8 @@
   Now a picture of another size is fitted with one factor, black beside it, and held until the app has drawn (1 second at most): WINDOW-HOST.md "A window's
   new size". New runs `resize` and `resize-gpu` in `window-mode-windows-tests.py`. Left: a game that takes long is seen in its old size at the side for a
   moment, and the desktop may stretch for a refresh or two before our first present.
-- **Beta 14's content is commit 2149300** (its engine is f2889d2, gate 51488938201). What follows on the branch is beta 15: only 2149300 goes to main for
+- **Beta 14's content is commit 2149300** (its engine is f2889d2, gate 51488938201; the program passed on both hosts in
+  51493756562, pictures of the legal texts looked at). Beta 15's gate: 51493873985 (6b1c058). What follows on the branch is beta 15: only 2149300 goes to main for
   beta 14, not the branch's head.
 - **Report #31** (24 December 2026, Hopon, beta 12): the crash (`Bad file descriptor` in `NativeSharedCounter.nativeTruncateFile`) is the DataStore fault of
   report #23, corrected for beta 14. The app itself will still not open: its copy protection (com.pairip) asks Google Play for a licence, finds none and
