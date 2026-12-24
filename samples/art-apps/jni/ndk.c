@@ -295,6 +295,13 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_seals(JNIEnv* env,jc
     (void)c;const char* wrong=seals();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
 }
 
+// thread_ends: threads of the app's own that Java knows, however they leave it.
+#include "../../native/thread_ends.h"
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_threadEnds(JNIEnv* env,jclass c) {
+    (void)c;JavaVM* vm=NULL;if((*env)->GetJavaVM(env,&vm)!=JNI_OK)FAIL("GetJavaVM");
+    const char* wrong=thread_ends(vm);return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
 // java_file: the number of a file that Java opened is the same file here. The first four bytes after 100 are for Java.
 static jstring file_wrong(JNIEnv* env,const char* what){char text[120];snprintf(text,sizeof text,"%s: %d",what,errno);return (*env)->NewStringUTF(env,text);}
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_useFile(JNIEnv* env,jclass c,jint fd) {

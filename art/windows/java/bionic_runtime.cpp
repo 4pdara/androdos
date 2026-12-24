@@ -2317,6 +2317,9 @@ constexpr uint64_t kCLONE_VM=0x100,kCLONE_FS=0x200,kCLONE_FILES=0x400,kCLONE_SIG
     kCLONE_PARENT_SETTID=0x100000,kCLONE_CHILD_CLEARTID=0x200000,kCLONE_CHILD_SETTID=0x1000000,kCLONE_VFORK=0x4000;
 void forget_waiter(int tid);
 void end_target();
+std::atomic<void (*)()> g_thread_end{nullptr};
+// Before the thread leaves the stack ART knows it on.
+void end_thread() {if(void (*const end)()=g_thread_end.load(std::memory_order_acquire))end();}
 [[noreturn]] void finish_child(void* raw) {
     end_target();
     forget_waiter(static_cast<int>(GetCurrentThreadId()));
@@ -3804,7 +3807,7 @@ int64_t dispatch(SyscallFrame* f) {
         if(a1==0x1003){*ptr<uint64_t>(a2)=reinterpret_cast<uint64_t>(thread_pointer());return 0;}  // ARCH_GET_FS
         return unsupported_option(158,"code",a1,-kEINVAL);
     case 60: {  // exit: the calling thread ends
-        if(t_record){t_record->exit_status=static_cast<int>(a1);adr_bionic_switch_stack(t_record->windows_rsp,&finish_child,t_record);}
+        if(t_record){t_record->exit_status=static_cast<int>(a1);end_thread();adr_bionic_switch_stack(t_record->windows_rsp,&finish_child,t_record);}
         logf("ANDRODOS_BIONIC exit(%lld) on a thread AndroDos did not create through clone: the thread ends",a1);
         set_thread_pointer(nullptr);ExitThread(static_cast<DWORD>(a1));
     }
@@ -4063,6 +4066,7 @@ void register_code(uintptr_t start,uintptr_t end) {
     g_code_start[n].store(start,std::memory_order_relaxed);g_code_end[n].store(end,std::memory_order_relaxed);g_code_count.store(n+1,std::memory_order_release);
 }
 void set_code_hooks(const CodeHooks& hooks){g_code_hooks=hooks;}
+void set_thread_end(void (*end)()){g_thread_end.store(end,std::memory_order_release);}
 void register_library(uintptr_t start,uintptr_t end) {
     std::lock_guard<std::recursive_mutex> guard(g_own_lock);g_libraries[start]=end;
 }

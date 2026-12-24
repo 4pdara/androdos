@@ -261,7 +261,7 @@ int64_t arm64_call(adr_arm64::State& s,int64_t nr) {
     }
     case 131:{t_guest_sp=s.sp;const int64_t r=dispatch(&f);t_guest_sp=0;return r;}  // sigaltstack
     case 60:  // exit: the thread ends
-        if(t_record){t_record->exit_status=static_cast<int>(s.x[0]);finish_child(t_record);}
+        if(t_record){t_record->exit_status=static_cast<int>(s.x[0]);end_thread();finish_child(t_record);}
         return dispatch(&f);
     default:return dispatch(&f);
     }

@@ -50,6 +50,7 @@
 #include "../../native/seals.h"
 #include "../../native/reserved_address.h"
 #include "../../native/stop_threads.h"
+#include "../../native/thread_ends.h"
 
 #if !defined(__aarch64__)
 #error This fixture is for arm64-v8a only
@@ -139,6 +140,7 @@ std::string jni_threads(JNIEnv* env, jobject activity) {
             g_vm->DetachCurrentThread();
         });
     for (auto& thread : threads) thread.join();
+    if (const char* wrong = thread_ends(g_vm); *wrong) return wrong;
     jobject counter = env->GetObjectField(activity, env->GetFieldID(env->GetObjectClass(activity), "calls", "Ljava/util/concurrent/atomic/AtomicInteger;"));
     const jint count = env->CallIntMethod(counter, env->GetMethodID(env->GetObjectClass(counter), "get", "()I"));
     env->DeleteGlobalRef(global);
