@@ -189,10 +189,27 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
         if not windows.there(h):
             need(False, 'the sign-in screen closed when its button was pressed')
             return
-        after = ui.capture(h)
+        # The page is WebView2's, which only the desktop's own picture shows; what is under it is microG's "just a moment".
+        under, after = ui.capture(h), ui.capture(h, composed=True)
         (out / (name + '-google.bmp')).write_bytes(after)
-        shown['changed'] = after != before
+        (out / (name + '-google-under.bmp')).write_bytes(under)
+        shown['changed'] = under != before
         need(shown['changed'], 'nothing happened when the sign-in button was pressed')
+        pixels = lambda data: [data[i:i + 3] for i in range(54, len(data) - 2, 3 * 7)]
+        differ = [x != y for x, y in zip(pixels(under), pixels(after))]
+        shown['page_covers'] = round(sum(differ) / len(differ), 3)
+        titles = []
+
+        def each(child, _):
+            text = processes.ctypes.create_unicode_buffer(256)
+            windows.user.GetWindowTextW(child, text, 256)
+            kind = processes.ctypes.create_unicode_buffer(64)
+            windows.user.GetClassNameW(child, kind, 64)
+            titles.append([kind.value, text.value, bool(windows.user.IsWindowVisible(child))])
+            return True
+        windows.user.EnumChildWindows(h, processes.ctypes.WINFUNCTYPE(processes.ctypes.c_bool, processes.ctypes.c_void_p, processes.ctypes.c_void_p)(each), 0)
+        shown['children'] = titles
+        need(shown['page_covers'] > 0.2, "Google's own page is not to be seen: %r" % shown['page_covers'])
 
     def tests_title(h):
         text = processes.ctypes.create_unicode_buffer(256)
