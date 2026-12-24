@@ -4598,6 +4598,10 @@
   {
    "file": "art/windows/arm/instruction-tests.lock.json",
    "reason": "Instruction tests that only CI builds"
+  },
+  {
+   "file": "art/framework/app-browsers.lock.json",
+   "reason": "Chromium, run by the test job alone; never shipped"
   }
  ],
  "texts": [
