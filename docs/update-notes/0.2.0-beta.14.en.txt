@@ -5,3 +5,4 @@
 • Fixed a fault that sometimes made apps such as Otzaria close or show a wrong picture
 • The icon of Chrome and of similar apps is shown
 • Fixed a fault that made Moovit get stuck when opening, and one that closed Leumi. If something still does not work, send us a report
+• This version also has all the changes of beta 13, which was not released by itself: system sounds and alarms, calendars, typing in calculators and fixes for many apps

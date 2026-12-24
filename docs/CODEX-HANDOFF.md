@@ -67,6 +67,7 @@
 - **Beta 13's sites in the store:** `windows.yml` 51461659255 and 51463004476 failed in the new check: a second download was
   denied without a word (fixed, 8b85401), then the check itself did not wait for the browser to forget its last click (6bed099).
   Both hosts passed the check in 51464111144 (against two small servers, not the real sites); its Setup jobs are still running.
+- **Docs** (report #30, beta 12): no crash. It found no Google services, asked for an account (`addAccount: bind failure`) and finished. Waits for the shared microG.
 - **After beta 13 (owner's decision, 24 December 2026): Google account sign-in and push notifications through microG.**
   Today microG runs inside each app (`MICROG-HOST.md` "Limits"): no sign-in screen, no push, nothing shared. Plan:
   1. microG as a system app in its own process (`SYSTEM-APPS.md` version 2): one account and one push connection for all apps.

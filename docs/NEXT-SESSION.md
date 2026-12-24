@@ -34,6 +34,8 @@ Read `AGENTS.md`, this page and the first section of [CODEX-HANDOFF.md](CODEX-HA
    app that is closed; the device registration's switch, which the user agrees to; time limits and messages when Google does not answer; the program's side
    (`MicroG.cs` to version 2, its page in the settings); choosing an account **in the first version**, several accounts possible; microG's payment stub only where an app asks
    for it; memory. Full separation between people is separate Windows users.
+   Apps to try it with, from reports: **Docs** (report #30, beta 12) closes itself right away because it asks for a Google account and nothing answers
+   (`AccountAccessorImpl: addAccount: bind failure`); without microG that is expected, with the account screen it is the test.
 2. **Notifications (push)** through the same process, also to an app that is closed.
 3. **A sign-in that opens in the Windows browser returns to the app.**
 4. **Filtered internet:** apps trust Windows' certificates and use Windows' proxy, before a wide release. A store that a filter blocks says so.
