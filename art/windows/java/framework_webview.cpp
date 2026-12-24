@@ -334,7 +334,7 @@ void native_command(JNIEnv* env,jclass,jint view,jint kind,jlong id,jstring s1,j
     if(s3){command->s3=wide(env,s3);command->has3=true;}
     if(ints) {
         const jsize n=env->GetArrayLength(ints);
-        if(n>0 && n<=64){command->ints.resize(static_cast<size_t>(n));env->GetIntArrayRegion(ints,0,n,reinterpret_cast<jint*>(command->ints.data()));}
+        if(n>0 && n<=1024){command->ints.resize(static_cast<size_t>(n));env->GetIntArrayRegion(ints,0,n,reinterpret_cast<jint*>(command->ints.data()));}
     }
     if(bytes) {
         const jsize n=env->GetArrayLength(bytes);

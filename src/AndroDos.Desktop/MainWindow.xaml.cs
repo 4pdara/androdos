@@ -481,7 +481,7 @@ public partial class MainWindow : Window
             InstallPage.MarkInstalling();
             // Bundles: the splits for the density the engine gives apps on this PC
             // (its primary monitor's scale; Windows 100% = Android mdpi).
-            library.BundleOptions = new BundleOptions(DisplayDensity.EngineAndroidDpi());
+            library.BundleOptions = BundleOptions.ForThisPc();
             ManagedApp installed;
             try { installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName, replaceSame: false); }
             catch (AlreadyInstalledException there)

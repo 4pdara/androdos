@@ -58,6 +58,7 @@ public static class BundleMessages
         if (features > 0) details.Add(Strings.PartFeatures(features));
         var other = intake.Splits.Count(x => x.Role == "other");
         if (other > 0) details.Add(Strings.PartOthers(other));
-        return Strings.PartsChosen(intake.Kind.ToUpperInvariant(), intake.ChosenApks, intake.TotalApks, string.Join(", ", details));
+        var chosen = Strings.PartsChosen(intake.Kind.ToUpperInvariant(), intake.ChosenApks, intake.TotalApks, string.Join(", ", details));
+        return intake.MissingLanguage is { } language ? chosen + Environment.NewLine + Strings.PartLanguageMissing(WindowsLanguages.Name(language)) : chosen;
     }
 }

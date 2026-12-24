@@ -215,10 +215,14 @@ public:
     HRESULT STDMETHODCALLTYPE put_HasAuthorityComponent(BOOL value) override { authority_ = value; return S_OK; }
 };
 
-class EnvironmentOptions : public ICoreWebView2EnvironmentOptions, public ICoreWebView2EnvironmentOptions4 {
+class EnvironmentOptions : public ICoreWebView2EnvironmentOptions, public ICoreWebView2EnvironmentOptions4,
+                           public ICoreWebView2EnvironmentOptions8 {
     std::atomic<ULONG> refs_{1};
     std::wstring arguments_, language_, target_;
     BOOL single_sign_on_ = FALSE;
+    // Thin bars over the page that go away, as Android's: Windows' own take their width from the page, which then
+    // no longer fits and scrolls sideways too (Wikipedia).
+    COREWEBVIEW2_SCROLLBAR_STYLE scroll_bars_ = COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY;
     std::vector<ICoreWebView2CustomSchemeRegistration*> schemes_;
     static HRESULT copy(const std::wstring& text, LPWSTR* value) {
         if (!value) return E_POINTER;
@@ -240,10 +244,19 @@ public:
         if (IsEqualIID(riid, IID_ICoreWebView2EnvironmentOptions4)) {
             *object = static_cast<ICoreWebView2EnvironmentOptions4*>(this); AddRef(); return S_OK;
         }
+        if (IsEqualIID(riid, IID_ICoreWebView2EnvironmentOptions8)) {
+            *object = static_cast<ICoreWebView2EnvironmentOptions8*>(this); AddRef(); return S_OK;
+        }
         *object = nullptr; return E_NOINTERFACE;
     }
     ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
     ULONG STDMETHODCALLTYPE Release() override { const ULONG left = --refs_; if (!left) delete this; return left; }
+    HRESULT STDMETHODCALLTYPE get_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE* value) override {
+        if (!value) return E_POINTER;
+        *value = scroll_bars_;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE value) override { scroll_bars_ = value; return S_OK; }
     HRESULT STDMETHODCALLTYPE get_AdditionalBrowserArguments(LPWSTR* value) override { return copy(arguments_, value); }
     HRESULT STDMETHODCALLTYPE put_AdditionalBrowserArguments(LPCWSTR value) override { arguments_ = value ? value : L""; return S_OK; }
     HRESULT STDMETHODCALLTYPE get_Language(LPWSTR* value) override { return copy(language_, value); }
@@ -710,6 +723,10 @@ void subscribe_navigation(View& view) {
             else if (json.find(L"\"payload\":\"left\"") != std::wstring::npos) what = 3;  // the content would go left: fingers to the right
             else if (json.find(L"\"payload\":\"right\"") != std::wstring::npos) what = 4;
             if (what) emit(id, ADW_EVENT_NAVIGATE, 0, nullptr, nullptr, nullptr, {what});
+            int at[4]{};
+            const size_t scroll = json.find(L"\"payload\":\"scroll,");
+            if (scroll != std::wstring::npos && swscanf_s(json.c_str() + scroll, L"\"payload\":\"scroll,%9d,%9d,%9d,%9d", &at[0], &at[1], &at[2], &at[3]) == 4)
+                emit(id, ADW_EVENT_SCROLL, 0, nullptr, nullptr, nullptr, {at[0], at[1], at[2], at[3]});
             return S_OK;
         });
     receiver->add_DevToolsProtocolEventReceived(handler, &token);
@@ -1387,6 +1404,17 @@ void run(const AdwMessage& m) {
         create_view(m);
         return;
     default: break;
+    }
+    // WebView2 is still starting (a second or more, the first time): the view is made where it is then, not where
+    // it was when it asked. AntennaPod's notes stayed over the player they had been on while it slid in.
+    if (m.kind == ADW_OP_BOUNDS || m.kind == ADW_OP_CLOSE) {
+        const auto waiting = std::find_if(g_waiting.begin(), g_waiting.end(), [&](const Owned& w) { return w.view == m.view && w.kind == ADW_OP_CREATE; });
+        if (waiting != g_waiting.end()) {
+            if (m.kind == ADW_OP_CLOSE) { g_waiting.erase(waiting); g_views.erase(m.view); return; }
+            if (m.int_count > 0) waiting->ints.assign(m.ints, m.ints + m.int_count);
+            if (m.window) waiting->window = m.window;
+            return;
+        }
     }
     View* view = view_of(m.view);
     if (!view) {

@@ -276,6 +276,13 @@ public static partial class Strings
     public static string PartLanguages(int count) => T(count == 1 ? "שפה אחת" : $"{count} שפות", count == 1 ? "one language" : $"{count} languages", count == 1 ? "une langue" : $"{count} langues");
     public static string PartFeatures(int count) => T(count == 1 ? "רכיב אחד" : $"{count} רכיבים", count == 1 ? "one component" : $"{count} components", count == 1 ? "un composant" : $"{count} composants");
     public static string PartOthers(int count) => T(count == 1 ? "חלק נוסף" : $"{count} חלקים נוספים", count == 1 ? "one more part" : $"{count} more parts", count == 1 ? "un autre élément" : $"{count} autres éléments");
+    public static string PartHebrew => T("עברית", "Hebrew", "hébreu");
+    public static string PartFrench => T("צרפתית", "French", "français");
+    /// <summary>The bundle has parts for other languages, but none for the user's (<see cref="WindowsLanguages.Name"/>).</summary>
+    public static string PartLanguageMissing(object? name) => T(
+        $"שימו לב: בקובץ הזה אין את חלק השפה {name}, ולכן האפליקציה תופיע בשפה אחרת. אם היא קיימת גם ב{name}, חפשו קובץ שכולל את החלק הזה.",
+        $"Note: this file has no {name} language part, so the app will be in another language. If the app exists in {name}, look for a file that includes that part.",
+        $"Attention : ce fichier ne contient pas la partie de langue « {name} » ; l’application sera donc dans une autre langue. Si elle existe en {name}, cherchez un fichier qui contient cette partie.");
     public static string PartsChosen(object? kind, int chosen, object? total, object? details) => T(
         $"חבילת {kind}: נבחרו {(chosen == 1 ? "קובץ APK אחד" : $"{chosen} קובצי APK")} מתוך {total} למחשב הזה ({details}).",
         $"{kind} bundle: {(chosen == 1 ? "one APK file" : $"{chosen} APK files")} of {total} chosen for this computer ({details}).",

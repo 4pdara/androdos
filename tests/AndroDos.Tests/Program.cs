@@ -1139,6 +1139,26 @@ Test("apks bundle: base and the chosen splits verified and kept, the rest delete
     }
     Assert(!Directory.Exists(folder), "the intake folder was not deleted");
 });
+Test("bundle languages: those of Windows are kept, and a bundle without the user's says so", async () =>
+{
+    string[] moovit = ["config.x86_64", "config.arm64_v8a", "config.xhdpi", "config.en", "config.fr", "config.de", "config.pt_BR"];
+    Assert(AppBundles.LacksLanguage(moovit, "he") && !AppBundles.LacksLanguage([.. moovit, "config.iw"], "he") && !AppBundles.LacksLanguage(moovit, "pt"));
+    // No language parts at all: the base has whatever the app has. English is the base's own.
+    Assert(!AppBundles.LacksLanguage(["config.x86_64", "config.xhdpi", "feature"], "he") && !AppBundles.LacksLanguage(["config.de"], "en"));
+    Assert(string.Join(" ", WindowsLanguages.Of(["he-IL", "en-US", "en-GB", "pt-BR", "qps-ploc", ""])) == "he en pt" && WindowsLanguages.Of([]).Single() == "en");
+    var pc = BundleOptions.ForThisPc();
+    Assert(pc.First == WindowsLanguages.All[0] && pc.ChosenLanguages.Take(3).SequenceEqual(BundleOptions.DefaultLanguages) && WindowsLanguages.All.All(pc.ChosenLanguages.Contains));
+    Console.WriteLine("languages of this PC: " + string.Join(" ", WindowsLanguages.All));
+    var german = AppBundles.ChooseSplits(moovit, new(Languages: ["he", "en", "fr", "de"])).Select(x => x.Split);
+    Assert(german.Contains("config.de") && !german.Contains("config.pt_BR"));
+    async Task<string?> Missing(string? first)
+    {
+        using var intake = await AppBundles.OpenAsync(BundleFile(".apks", TypicalBundle(rsa)), temporary, new(First: first), ApkVerifier.VerifyAsync);
+        return intake.MissingLanguage;
+    }
+    Assert(await Missing("he") is null && await Missing("iw") is null && await Missing("fr") == "fr" && await Missing(null) is null);
+    foreach (var code in new[] { "he", "fr", "pt" }) Assert(Strings.PartLanguageMissing(WindowsLanguages.Name(code)).Contains(WindowsLanguages.Name(code)) && WindowsLanguages.Name(code) != code);
+});
 Test("bundletool apks layout: splits/ chosen, standalones/ ignored, toc.pb optional", async () =>
 {
     var file = BundleFile(".apks", ("toc.pb", [1, 2, 3]),

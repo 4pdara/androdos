@@ -20,7 +20,7 @@ public final class WebView2Native {
             EVENT_PAGE_STARTED = 5, EVENT_PAGE_FINISHED = 6, EVENT_TITLE = 7, EVENT_HISTORY = 8, EVENT_REQUEST = 9,
             EVENT_SCRIPT_RESULT = 10, EVENT_CONSOLE = 11, EVENT_PROCESS_FAILED = 12, EVENT_COOKIE = 13,
             EVENT_TEST = 15, EVENT_SOURCE = 16, EVENT_LOADING = 17, EVENT_DOWNLOAD = 18, EVENT_DIALOG = 19,
-            EVENT_NAVIGATE = 20;
+            EVENT_NAVIGATE = 20, EVENT_SCROLL = 21;
 
     /** 0: the WebView2 environment is being created; negative: unavailable (see framework_webview.cpp). */
     static native int nativeStart(String runtimeFolder, String userDataFolder, String packageAndLanguage);

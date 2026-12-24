@@ -127,7 +127,7 @@ public partial class InstallApkView : UserControl
             // A bundle is opened, its splits for this PC chosen (the density the engine gives
             // apps here) and every chosen APK verified, as the import will do; the extracted
             // copies are deleted here.
-            var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
+            var options = BundleOptions.ForThisPc();
             var (identity, icon, fileSize, abis, ownName, partsText, digest) = await Task.Run(async () =>
             {
                 options = options with { Arm64 = EngineRunsArm64() };

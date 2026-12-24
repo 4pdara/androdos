@@ -12,6 +12,9 @@
 // that scrolls that way at the pointer, or that takes the wheel itself
 // (preventDefault), keeps its gesture. The mouse's side buttons are Back and
 // Forward of the app too, not of Edge's history behind its back.
+//
+// It also tells how far the page is scrolled (ADW_EVENT_SCROLL): Android's
+// WebView has the page's position, and apps move their own views by it.
 #pragma once
 // The world's name and the function only it has.
 #define ADW_SWIPE_WORLD L"androdos"
@@ -66,6 +69,19 @@ inline constexpr wchar_t kSwipeScript[] = LR"JS((() => {
     done = true;
     if (!taken && !(across > 0 ? right : left)) self.androdosNavigate(across > 0 ? 'right' : 'left');
   }, {capture: true, passive: true});
+  let sent = '';
+  const report = () => {
+    const root = document.scrollingElement || document.documentElement;
+    const at = root ? [root.scrollLeft + (getComputedStyle(root).direction === 'rtl' ? root.scrollWidth - root.clientWidth : 0),
+                       root.scrollTop, root.scrollWidth, root.scrollHeight] : [0, 0, 0, 0];
+    const text = 'scroll,' + at.map((n) => Math.max(0, Math.round(n * devicePixelRatio))).join(',');
+    if (text !== sent) { sent = text; self.androdosNavigate(text); }
+  };
+  if (self === top) {
+    report();
+    addEventListener('scroll', report, {capture: true, passive: true});
+    for (const when of ['DOMContentLoaded', 'load', 'resize']) addEventListener(when, report);
+  }
   addEventListener('mouseup', (event) => {
     if (!event.isTrusted || (event.button !== 3 && event.button !== 4)) return;
     event.preventDefault();

@@ -113,6 +113,8 @@ enum {
     // The user went back or forward over the page. ints[0]: 1 Back, 2 Forward (keys, the mouse's side
     // buttons); a swipe on the touchpad: 3 fingers to the right, 4 fingers to the left
     ADW_EVENT_NAVIGATE = 20,
+    // The page scrolled, or has another size. ints: x, y, width and height of the whole page, in the view's pixels
+    ADW_EVENT_SCROLL = 21,
 };
 
 #ifdef __cplusplus

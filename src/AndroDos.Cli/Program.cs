@@ -14,7 +14,7 @@ try
         arguments.RemoveRange(rootIndex, 2);
     }
     // The density the engine gives apps on this PC (160 x the primary monitor's DPI / 96).
-    var options = new BundleOptions(DisplayDensity.EngineAndroidDpi());
+    var options = BundleOptions.ForThisPc();
     var dpiIndex = arguments.IndexOf("--dpi");
     if (dpiIndex >= 0)
     {
@@ -25,7 +25,7 @@ try
     }
     if (arguments.Count == 0) throw new ArgumentException(
         "Commands: verify APK | bundle FILE | configure-engine FOLDER | import FILE [AndroDos] | list | launch ID | remove ID | mark ID works|partial|broken|clear | window ID auto|phone|tablet|regular|fullscreen|reset | notifications ID [allowed|denied|ask] | background ID [on|off|open|close] | device ID [microphone|location|camera|bluetooth allowed|denied|ask] | report ID FILE.zip [NOTE] | store refresh | store search TEXT | store install PACKAGE | diagnostics FILE. Optional --root DIRECTORY, --dpi DENSITY.\n" +
-        "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64, or arm64-v8a where the configured engine translates it; he, en, fr) without importing.\n" +
+        "FILE is an .apk or an app bundle (.apks, .apkm, .xapk); bundle shows the base and the splits chosen for this PC (density --dpi, default the engine's on this PC: 160 x the primary monitor's DPI / 96; x86_64, or arm64-v8a where the configured engine translates it; he, en, fr and the languages of Windows) without importing.\n" +
         "configure-engine takes the AndroDos engine bundle folder: AndroDos.Engine.exe, runtime\\, framework.jar and framework.jar.sha256. " +
         "window sets the app's window mode (auto: phone, on its side for landscape-locked apps, regular for tablet-only apps; phone 412x915 dp; tablet 1280x800 dp; regular; fullscreen); reset returns it to its mode's size.\n" +
         "launch runs: AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK SHA256 DATA_ROOT APP_ID --window MODE [--internet] [--split SPLIT.apk ...].");
@@ -44,7 +44,7 @@ try
             using (var intake = await AppBundles.OpenAsync(Arg(1), library.Paths.Staging,
                 options with { Arm64 = library.EngineConfigured() && library.EngineSupportsArm64(EngineBundle.Open(library.Settings.EngineBundle)) }, ApkVerifier.VerifyAsync))
                 Print(new { intake.Kind, intake.DisplayName, Base = intake.Base.Identity, intake.TotalApks, intake.ChosenApks,
-                    Splits = intake.Splits.Select(x => new { x.Split, x.Role, x.Entry }), intake.Skipped });
+                    Splits = intake.Splits.Select(x => new { x.Split, x.Role, x.Entry }), intake.Skipped, intake.MissingLanguage });
             break;
         case "configure-engine":
             // The AndroDos engine bundle (see EngineBundle); checked before it is saved.

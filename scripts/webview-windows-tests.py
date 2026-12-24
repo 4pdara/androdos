@@ -317,6 +317,9 @@ def run_fixture(name, engine, runtime, apk, framework, root, out, ui, screen, in
                         shot = capture()
                         (out / (name + '-transparent-' + kind + '.bmp')).write_bytes(shot)
                         record['transparent_' + kind] = bmp_pixel(shot, x, y)
+                        # The views over it: the one that moved with the page, the place it left, the one that draws by itself, beside it.
+                        gx, gy = x - ui.size(h)[0] // 2, max(0, y - ui.size(h)[1] // 2)
+                        record['over_' + kind] = [bmp_pixel(shot, gx + a, gy + b) for a, b in ((80, 90), (80, 30), (80, 190), (200, 190))]
                     except Exception as error:
                         record['transparent_%s_error' % kind] = str(error)
                 (files / 'transparent-seen').write_text('seen')
@@ -681,6 +684,12 @@ def webview_checks(record, number, runtime_version, failures):
     # Another activity over the page destroys its activity's window; the page itself stays, and is in the new one.
     check(close_to(record.get('transparent_composed'), (48, 160, 80), 6), 'behind a page without a background is not the screen it is in: %r %r'
           % (record.get('transparent_composed'), record.get('transparent_screen')))
+    over = [(200, 30, 30), (48, 160, 80), (30, 60, 220), (48, 160, 80)]
+    check(any(record.get('over_' + kind) and all(close_to(*pair, 8) for pair in zip(record['over_' + kind], over)) for kind in ('composed', 'screen')),
+          'the app\'s views over a page: %r %r' % (record.get('over_composed'), record.get('over_screen')))
+    # The app moves the page and hears where the page went by itself.
+    check(first(files, 'app_scroll') == '500 view=500 up=true down=true' and first(files, 'page_scroll') == '200 red=40.0',
+          'the page\'s place: %r %r %r' % (first(files, 'app_scroll'), first(files, 'page_scroll'), files.get('scrolled')))
     check(first(files, 'covered_page') == '"kept true visible" shown=true', 'the page after another activity covered it: %r' % first(files, 'covered_page'))
     during, after = record.get('dialog_over_page') or [[], []]
     check(any(a.get('middle') == 0 and a.get('corner') and b.get('middle') == 1 for a, b in zip(during, after)), 'the dialog over the page: %r %r' % (during, after))

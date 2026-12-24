@@ -14,6 +14,13 @@
 - **The dot** of a notification that waits, on the taskbar button, the icon beside the clock and in AndroDos (766f945; BACKGROUND-HOST.md "The dot").
 - **Fonts of the world's scripts** (5630942): the owner's report of "NO GLYPH" boxes in Bank Leumi's list of languages. The language was Amharic; most scripts
   had no font. 30 more fonts, 41.7 MB. What they cost at an app's start and in memory is **not measured**.
+- **Three faults the owner saw on their PC** (24 December): Wikipedia's lead picture and AntennaPod's covered player are written (WEBVIEW-HOST.md "Views over
+  the page"; checks in the web gate, not run yet). **Moovit in English:** the installed file had no Hebrew part (install record of report #26: 35 APKs, parts `en`
+  and `fr` only; "Metro Language" inside Moovit is the language of the stops' names). The install screen now says so before the installation, and parts for all
+  languages of Windows are kept (BUNDLES.md). Where a file with Hebrew can be had is not known.
+- **Asked by the owner, not begun:** block ads in every app that shows them, all kinds as far as possible, with a way to turn it off for one app (task 15; the
+  findings are in NEXT-SESSION.md, "Ads").
+- New reports not looked at yet: #32 to #38, all beta 14 (Metrolist, Anker, Otzaria, Chrome, Docs, Block Blast EXIT-255, a YouTube "EXTENDED" that closes at once).
 - Next: the full gate at the branch's head, its pictures (`background-dot-*.bmp`, `processes-choose-*.bmp`, `shared-*.bmp`) and microG's memory, then beta 15.
 
 ## 24 December 2026, midday: shared microG for beta 15

@@ -9,6 +9,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewTreeObserver;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
@@ -102,6 +103,19 @@ public final class WebViewActivity extends Activity {
                 writeFile("geometry.txt", at[0] + " " + at[1] + " " + web.getWidth() + " " + web.getHeight());
             }
         });
+        // It slides in while the browser still starts: the page is where the view ends, not where it was (AntennaPod).
+        web.setTranslationY(90);
+        for (int step = 1; step <= 2; step++) {
+            final int left = step == 1 ? 45 : 0;
+            main.postDelayed(new Runnable() {
+                @Override public void run() {
+                    web.setTranslationY(left);
+                    if (left == 0) {
+                        web.requestLayout();  // geometry.txt
+                    }
+                }
+            }, 80 * step);
+        }
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -416,6 +430,8 @@ public final class WebViewActivity extends Activity {
         screen.setBackgroundColor(Color.rgb(96, 64, 160));
         android.widget.FrameLayout half = new android.widget.FrameLayout(this);
         half.setBackgroundColor(Color.argb(0x80, 0, 255, 0));
+        final View red = new View(this);
+        red.setBackgroundColor(Color.rgb(200, 30, 30));
         final WebView page = new WebView(this);
         page.setBackgroundColor(Color.TRANSPARENT);
         page.setWebViewClient(new WebViewClient() {
@@ -426,6 +442,16 @@ public final class WebViewActivity extends Activity {
                     return;
                 }
                 seen = true;
+                page.scrollTo(0, 500);
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        page.evaluateJavascript("(function(){var y=Math.round(scrollY*devicePixelRatio);scrollTo(0,200/devicePixelRatio);return y})()", new ValueCallback<String>() {
+                            @Override public void onReceiveValue(String value) {
+                                record("app_scroll", value + " view=" + page.getScrollY() + " up=" + page.canScrollVertically(-1) + " down=" + page.canScrollVertically(1));
+                            }
+                        });
+                    }
+                }, 700);
                 main.postDelayed(new Runnable() {
                     private int waited;
 
@@ -434,6 +460,7 @@ public final class WebViewActivity extends Activity {
                             int[] at = new int[2];
                             page.getLocationInWindow(at);
                             record("transparent", (at[0] + page.getWidth() / 2) + " " + (at[1] + page.getHeight() / 2));
+                            record("page_scroll", page.getScrollY() + " red=" + red.getTranslationY());
                         }
                         if (++waited < 60 && !new java.io.File(getFilesDir(), "transparent-seen").exists()) {
                             main.postDelayed(this, 500);
@@ -445,9 +472,38 @@ public final class WebViewActivity extends Activity {
             }
         });
         half.addView(page);
+        page.getSettings().setJavaScriptEnabled(true);
+        // Over the page: a dark layer that is no hole, a view of the app's, and one that draws by itself.
+        View dark = new View(this);
+        dark.setBackgroundColor(0x40000000);
+        half.addView(dark);
+        android.widget.FrameLayout.LayoutParams place = new android.widget.FrameLayout.LayoutParams(120, 60, Gravity.TOP | Gravity.LEFT);
+        place.setMargins(20, 20, 0, 0);
+        half.addView(red, place);
+        half.addView(new OwnDrawing(this));
+        page.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            @Override public void onScrollChange(View view, int x, int y, int oldX, int oldY) {
+                record("scrolled", String.valueOf(y));
+                red.setTranslationY(y / 5);
+            }
+        });
         screen.addView(half);
         setContentView(screen);
-        page.loadDataWithBaseURL("https://127.0.0.1", "<body><p>Show notes</p></body>", "text/html", "utf-8", "about:blank");
+        page.loadDataWithBaseURL("https://127.0.0.1", "<body><p>Show notes</p><div style='height:3000px'></div></body>", "text/html", "utf-8", "about:blank");
+    }
+
+    /** As Jetpack Compose's root view: as large as the page, see-through, and what it shows it draws by its own code. */
+    private static final class OwnDrawing extends android.widget.FrameLayout {
+        OwnDrawing(android.content.Context context) {
+            super(context);
+        }
+
+        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+            super.dispatchDraw(canvas);
+            android.graphics.Paint paint = new android.graphics.Paint();
+            paint.setColor(Color.rgb(30, 60, 220));
+            canvas.drawRect(20, 160, 140, 220, paint);
+        }
     }
 
     private void finishRun() {

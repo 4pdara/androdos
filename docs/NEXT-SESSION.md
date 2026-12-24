@@ -86,3 +86,22 @@ New reports come before all of these when they break an app that people use.
 - The manual accessibility pass (docs/ui/ACCESSIBILITY-MANUAL-PASS.he.md).
 - Try on their PC what each beta says was fixed (the list is in the handoff).
 - Before the repository becomes private: GitHub Pro (the signing environment needs it), a spending limit, a public place for downloads.
+
+## Ads (the owner's request, 24 December 2026)
+
+> יש גם פרסומות שמוצגות שם צריך לסדר שיהיה חסימת פרסומות בכל האפליקציות ששמות פרסומות
+> יש כזו אפשרות לחסום את כל סוגי הפרסומות אני יודע שיש תבדוק את זה
+
+What a search found (AdGuard's own pages, the AdClose module, HaGeZi's lists): no single method takes every kind in every app.
+Each layer below takes what the one before leaves. AndroDos is the "phone", so it needs no VPN and no change of the app's file.
+
+1. **Names of ad servers** are not found (`getaddrinfo` in the engine, and connections of apps with their own DNS). Takes most banners and
+   videos of the ad networks. A list with a licence that lets it be used is needed: HaGeZi's is said to be GPL-3.0, OISD's "all rights
+   reserved"; read the licence files themselves before choosing.
+2. **Ad libraries answer "no ad now"** (AdMob, AppLovin, Unity, Meta and others): what an app gets when the network has no ad for it, so it
+   goes on. Takes ads whose servers are not on the list. A game may then give no reward for "watch a video".
+3. **Web pages inside apps:** the page's requests to ad servers are refused in WebView2.
+4. **Ads from the app's own server**, among its content (YouTube, Facebook, an offer in Moovit): only rules for each app, which break with its updates.
+
+A switch for all apps and one for each app. An app that refuses to run without ads is left as it is: its own protection is not bypassed.
+For the lawyer: Germany's federal court sent a case about ad blockers back in July 2025 without deciding (Springer against Eyeo, I ZR 131/23).

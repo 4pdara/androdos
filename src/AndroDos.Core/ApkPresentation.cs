@@ -112,6 +112,21 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
                                       or IndexOutOfRangeException or ArgumentException or KeyNotFoundException or NotSupportedException) { return []; }
     }
 
+    /// <summary>Whether the APK's own resources have anything in a language ("he"). False when it has none or cannot be read.</summary>
+    public static bool HasLanguage(string apk, string language)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(apk);
+            if (zip.GetEntry("resources.arsc") is null) return false;
+            var table = new Table();
+            table.Add(Bytes(zip, "resources.arsc", MaxTable), apk);
+            return table.Languages().Any(x => AppBundles.Language(x) == AppBundles.Language(language));
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or OverflowException
+                                      or IndexOutOfRangeException or ArgumentException or NotSupportedException) { return false; }
+    }
+
     /// <summary>
     /// Whether a library name is only an installation file's name ("VLC-Android-3.7.0-x86_64"): one word
     /// that holds the app's package, its version or a processor's name. A name a person wrote is not one.
@@ -180,6 +195,17 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
             public string Text => BinaryXml.PoolString(Data, Strings, checked((int)Value));
         }
 
+        /// <summary>The language of a type's configuration: two letters, three packed in two bytes, or none.</summary>
+        private static string Language(byte[] data, int at)
+        {
+            byte a = data[at + 28], b = data[at + 29];
+            if (a == 0) return "";
+            return a < 0x80 ? $"{(char)a}{(char)b}"
+                : $"{(char)('a' + (b & 0x1f))}{(char)('a' + ((b & 0xe0) >> 5 | (a & 3) << 3))}{(char)('a' + ((a & 0x7c) >> 2))}";
+        }
+
+        public IEnumerable<string> Languages() => types.Select(x => Language(x.Data, x.Offset)).Where(x => x.Length > 0).Distinct();
+
         private IEnumerable<Found> Values(uint id, int depth = 0)
         {
             int package = (int)(id >> 24), kind = (int)(id >> 16 & 0xff), index = (int)(id & 0xffff);
@@ -209,8 +235,7 @@ public sealed record ApkPresentation(string? Label, IReadOnlyList<ApkPicture> Ic
                     (type, value) = (data[body + 3], BinaryXml.U32(data, body + 4));
                 }
                 var config = at + 20;
-                byte a = data[config + 8], b = data[config + 9];
-                var language = a == 0 ? "" : a < 0x80 ? $"{(char)a}{(char)b}" : "?";
+                var language = Language(data, at);
                 if (type == 0x01) { if (value != id && depth < 6) foreach (var next in Values(value, depth + 1)) yield return next; }
                 else yield return new(type, value, language, BinaryXml.U16(data, config + 14), data, file, strings);
             }
