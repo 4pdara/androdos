@@ -53,9 +53,13 @@
   Hebrew, loads to its end (51581154822: `stopped error=14 waiting=1`, then `finished http=200`), and the web gate with its new check `redirect` passed
   (51581169390). The microG gate itself still failed there on a wrong measure of the test's (the page against what is under it: both white); it now looks for
   Google's own blue, for the end of the loading, and types a name into the page. Nobody has signed in: that needs an account, the owner's.
-- **Beta 15 is numbered** (e612053, engine 0.2.0.14, lists of changes in three languages). Its full gate is 51584932023 and its manager run 51584935265, both at
-  that commit. When both pass: RELEASE-STEPS.md from step 5. The lists promise only what the gate checks; what fails in it comes out of them first. The older
-  gates still running (51568594879, 51573066661, 51577159241, 51580185400) fail on faults that are corrected since; they are read for their other results.
+- **Beta 15 is numbered** (e612053, engine 0.2.0.14, lists of changes in three languages). Its manager run is 51584935265, at
+  that commit; its first full gate, 51584932023, was stopped for the three corrections of the filtered network gate (5a76c75), and the full gate at 5a76c75 is
+  **51586841812**. `installer-windows.yml` and the merge take 5a76c75; later commits of the branch are the version after. When both pass: RELEASE-STEPS.md from step 5. The lists promise only what the gate checks; what fails in it comes out of them first. The older
+  gates 51568594879 and 51580185400 fail on faults that are corrected since; they are read for their other results (51573066661 and 51577159241 were stopped).
+- **Push to a closed app and system apps in processes of their own passed on both hosts** (51568594879, step "Run system apps in processes of their own").
+- **Item 9: file descriptors between processes, written, not run on Windows** (19e1880, SYSTEM-APPS.md): files, pipes, socket pairs and SharedMemory go along in a
+  call to a system app and back. The checks `fd_*` of the processes gate show it; it needs a build with this code.
 - **The microG gate passed on both hosts** (51583239823): Google's own page opens in Hebrew and a name typed into it is there. Memory with the sign-in screen open:
   microG's screens 378-384 MB working set and 1.2 GB committed, its service process 254-258 MB and 1.08 GB (before the memory work of 1b17eb8).
 - **Waze's crash is the one found** (#40): the new check `thread_ends` ended the app on Windows with the library from before the correction, with the same two lines of

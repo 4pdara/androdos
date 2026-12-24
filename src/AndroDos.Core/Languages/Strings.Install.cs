@@ -73,11 +73,11 @@ public static partial class Strings
         "קובץ APK זה לא נבדק במאגר תאימות של AndroDos. איננו טוענים שהוא יעבוד במלואו; לאחר ההתקנה הוא יופיע בסטטוס ״לא נבדק עדיין״.",
         "This APK file was not tested in the AndroDos compatibility list. We do not claim that it will work in full; once installed, it is shown as “Not tested yet”.",
         "Ce fichier APK n’a pas été testé pour la liste de compatibilité d’AndroDos. Nous n’affirmons pas qu’il fonctionnera entièrement ; une fois installé, il apparaît comme « Pas encore testée ».");
-    public static string WithoutGoogleLabel => T("ללא שירותי גוגל: ", "No Google services: ", "Sans services Google : ");
+    public static string WithoutGoogleLabel => T("שירותי Google: ", "Google services: ", "Services Google : ");
     public static string WithoutGoogleText => T(
-        "חנות Google Play, התחברות עם Google והתראות Push אינם כלולים עדיין ב־AndroDos. אפליקציות שתלויות בהם עשויות לעבוד חלקית או לא לעבוד כלל.",
-        "The Google Play store, signing in with Google and push notifications are not part of AndroDos yet. Apps that depend on them may work only in part, or not at all.",
-        "Le Google Play Store, la connexion avec Google et les notifications Push ne font pas encore partie d’AndroDos. Les applications qui en dépendent peuvent ne fonctionner qu’en partie, ou pas du tout.");
+        "AndroDos לא כוללת את שירותי Google ואת חנות Google Play. אפליקציה שתלויה בהם עשויה לעבוד חלקית או לא לעבוד כלל. לחלק מהאפליקציות עוזר microG, שמפעילים בהגדרות.",
+        "AndroDos does not include Google services or the Google Play store. An app that depends on them may work only in part, or not at all. microG, which you turn on in Settings, helps some of these apps.",
+        "AndroDos n’inclut ni les services Google ni le Google Play Store. Une application qui en dépend peut ne fonctionner qu’en partie, ou pas du tout. microG, à activer dans les Paramètres, aide certaines de ces applications.");
     public static string RequestedPermissions => T(
         "הרשאות מבוקשות וארגז חול",
         "Requested permissions and sandbox",
