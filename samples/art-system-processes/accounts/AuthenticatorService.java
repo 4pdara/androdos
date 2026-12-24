@@ -45,6 +45,14 @@ public class AuthenticatorService extends Service {
                 result.putParcelable(AccountManager.KEY_INTENT, new Intent().setClassName(callers[0], callers[0] + ".ClientActivity"));
                 return result;
             }
+            if (options.getBoolean("steps")) {
+                // The second step of a sign-in in two (AbstractAccountAuthenticator keeps the first one's options). Adds nothing.
+                result.putString(AccountManager.KEY_ACCOUNT_NAME, "steps:" + options.getString("first") + ":" + options.getString("second")
+                        + ":" + (callers == null ? "none" : callers[0]));
+                result.putString(AccountManager.KEY_ACCOUNT_TYPE, type);
+                result.putString(AccountManager.KEY_AUTHTOKEN, "not for the app");
+                return result;
+            }
             if (options.getBoolean("hidden")) {
                 // An account that nobody asked the user to show to an app yet.
                 Account hidden = new Account(HIDDEN, type);

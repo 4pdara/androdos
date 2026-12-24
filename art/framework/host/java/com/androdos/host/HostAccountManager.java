@@ -125,6 +125,17 @@ final class HostAccountManager extends IAccountManager.Default {
         if ("getAuthenticatorTypes".equals(name)) {
             return descriptions();
         }
+        if ("finishSessionAsUser".equals(name)) {
+            Bundle step = (Bundle) args[1];
+            if (step == null || step.size() == 0) {
+                throw new IllegalArgumentException("sessionBundle is empty");
+            }
+            type = HostAccounts.stepType(step);
+            if (type == null) {
+                ((IAccountManagerResponse) args[0]).onError(AccountManager.ERROR_CODE_BAD_REQUEST, "failed to decrypt session bundle");
+                return null;
+            }
+        }
         List<IAccountManager> owners = owners(type);
         if (method.getReturnType() == Account[].class) {
             List<Account> all = new ArrayList<>();
@@ -150,7 +161,7 @@ final class HostAccountManager extends IAccountManager.Default {
         HostLog.record("account." + name + " " + type);
         if (type != null && !owners.isEmpty()) {
             IAccountManager owner = owners.get(0);
-            if (name.startsWith("addAccount") && args[0] instanceof IAccountManagerResponse) {
+            if ((name.startsWith("addAccount") || "startAddAccountSession".equals(name) || "finishSessionAsUser".equals(name)) && args[0] instanceof IAccountManagerResponse) {
                 args = args.clone();
                 args[0] = new Added((IAccountManagerResponse) args[0]);
             }
