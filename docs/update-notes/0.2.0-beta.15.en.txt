@@ -8,4 +8,4 @@
 • A file that is only a part of an app is explained, and you are warned when the key of a known app has changed
 • You can give an app a picture from a file instead of the camera, and set up smart home devices through the list of Wi-Fi networks
 • Apps trust the certificates and the proxy of Windows, for filtered internet
-• Problems you reported were handled: letters shown as boxes, digits mixed up while typing, pictures over web pages, and Waze closing
+• Problems you reported were handled: letters shown as boxes, digits mixed up while typing, pictures over web pages, pictures missing in Metrolist, and Waze closing

@@ -8,4 +8,4 @@
 • Un fichier qui n'est qu'une partie d'une application est expliqué, et vous êtes averti quand la clé d'une application connue a changé
 • Vous pouvez donner à une application une image d'un fichier à la place de la caméra, et configurer des appareils connectés grâce à la liste des réseaux Wi-Fi
 • Les applications font confiance aux certificats et au proxy de Windows, pour un Internet filtré
-• Les problèmes que vous avez signalés ont été traités : lettres affichées en carrés, chiffres mélangés pendant la saisie, images au-dessus des pages web et fermeture de Waze
+• Les problèmes que vous avez signalés ont été traités : lettres affichées en carrés, chiffres mélangés pendant la saisie, images au-dessus des pages web, images absentes dans Metrolist et fermeture de Waze
