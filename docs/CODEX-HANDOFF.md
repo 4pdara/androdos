@@ -9,10 +9,10 @@
 - **Written, waiting for that gate:** a dialog as wide as its parent (Metrolist's account window was one pixel wide, `HostWindowSession`, 5fc20dcb); the buttons of headphones and keyboards
   (`engine/src/media_controls.cpp`, `media_run`); Java's `DnsResolver` and the descriptor listeners of `MessageQueue` (e0c09173, `names_run`), which Waze uses.
 - **Java sockets for packets did not open at all** (found in the log of report 44, YouTube, 24 December, 22:00 UTC): `IP_MULTICAST_ALL` was refused, so each `DatagramSocket` ended in a SocketException. Corrected with multicast
-  groups (`owned_sockets.cpp`, `os_more.cpp`, `bionic_runtime.cpp`); `names_run` checks both. Gate 51665519195 (46cdb1ef) was built without it and must fail in `names_run` for that reason; the gate after it has it.
+  groups (`owned_sockets.cpp`, `os_more.cpp`, `bionic_runtime.cpp`); `names_run` checks both. Gate 51665519195 (46cdb1ef) was built without it and must fail in `names_run` for that reason; the gate after it, 51669065921 (f4b4d176), has it.
 - **Waze's missing route: cause found** (24 December, 21:40 UTC; REPORTS.md). Its server can switch Waze's connections to `DnsResolver`, with no second way when that fails. The owner's log of the morning shows
-  connections to its servers and no `DnsResolver`; the log of the evening shows its answering thread and no connection left. The correction is e0c09173. The running gate asks without a network named; a step with
-  Waze's exact question (`onNetwork` in Names.java) came after its build and runs with the next build. A route itself can be seen only by a user with Waze.
+  connections to its servers and no `DnsResolver`; the log of the evening shows its answering thread and no connection left. The correction is e0c09173. The gate 51665519195 asks without a network named; a step with
+  Waze's exact question (`onNetwork` in Names.java) came after its build and runs in 51669065921. A route itself can be seen only by a user with Waze.
 - **AntennaPod's pictures** (the owner's report, 20:31 UTC): on their PC downloads stop in the middle (HTTP/2 streams time out). On both servers the same podcast shows every picture within 15 seconds (51662994160). `names_run` now
   measures how fast an app downloads beside Windows' curl, near and far (`speed` in the report, no condition). Next: read it; if AndroDos is slower, find where; if not, the pictures (up to 2.7 MB each) and the line.
 - **Beta 16's manager passed whole:** 51663773780 (d8376e5d), both servers: manager, single Setup, update, store, and the accessibility audit (55 screens in each of three languages, none with a finding). Its
