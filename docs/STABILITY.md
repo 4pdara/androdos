@@ -31,6 +31,20 @@ resume, several apps at once, two monitors.
 
 ## Results
 
+**Beta 15's engine as it ships**, 24 December 2026, run 51643540339 on main: the
+installed engine 0.2.0.14 (Setup `be6cfa68…`, gate 51625691797), 40 minutes. All
+thresholds met on both hosts. The memory of the app is a fifth of beta 14's: it no
+longer keeps memory aside. The two-hour measurement is for the final version.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 2,210, none | 2,199, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 40.6 / 58.4 ms | 40.1 / 60.5 ms | 100 / 250 ms |
+| Memory trend over two hours | +7.1 MB of 229 MB | +15.2 MB of 230 MB | +32 MB |
+| Handles trend over two hours | 0 of 470 | +5 of 484 | +50 |
+
 **Beta 14's engine as it ships**, 24 December 2026, run 51525946984 on main: the
 installed engine 0.2.0.13 (Setup `e920319e…`, gate 51511075723), 40 minutes. All
 thresholds met on both hosts. The two-hour measurement is for the final version.
