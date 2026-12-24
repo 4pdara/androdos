@@ -1,8 +1,22 @@
 # AndroDos — handoff to Codex
 
-## 24 December 2026, midday: shared microG for beta 15, stopped in the middle at the owner's word
+## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
-Branch `claude/kind-galileo-0s7kix`. **Nothing of this ran on Windows yet, and no gate was started.** Reports were read first: none new.
+- **Manager and Setup with the account switch: passed** on both hosts (51554859240 at 71c7abd). The full gate 51554859680 at 71c7abd was running when this was written.
+- **Notifications of closed apps** (8b833ff engine and host, f57e280 manager and Setup). The third switch under the Google account, off by default. The whole
+  way: microG stays (`stays` in the manifest) -> a pushed message for a closed app -> the hub runs `AndroDos.exe --wake APP_ID` -> `run-app --start-hidden` ->
+  the message is delivered -> the app ends 60 s after it has nothing to do. `AndroDos.exe` has a `Program.Main` of its own now with `--wake`,
+  `--background` (the value in the `Run` key) and `--end-background` (Setup, uninstaller). Checks: `push-closed-app` in the system apps gate (the engine's half, with a
+  launcher of the test), step "notifications of closed apps" in `combined-setup-windows-test.py` (the program's half; its start of an app is checked only
+  once the Setup carries an engine with `wakes_apps`, and the step's record says so).
+- **The dot** of a notification that waits, on the taskbar button, the icon beside the clock and in AndroDos (766f945; BACKGROUND-HOST.md "The dot").
+- **Fonts of the world's scripts** (5630942): the owner's report of "NO GLYPH" boxes in Bank Leumi's list of languages. The language was Amharic; most scripts
+  had no font. 30 more fonts, 41.7 MB. What they cost at an app's start and in memory is **not measured**.
+- Next: the full gate at the branch's head, its pictures (`background-dot-*.bmp`, `processes-choose-*.bmp`, `shared-*.bmp`) and microG's memory, then beta 15.
+
+## 24 December 2026, midday: shared microG for beta 15
+
+Branch `claude/kind-galileo-0s7kix`. Reports were read first: none new.
 
 Done, and checked only on Linux (host Java compiles, manager builds):
 - **Accounts:** an app that asks for "the account" of several gets Android's chooser (`HostAccounts.choose`), also for one it does not see yet.

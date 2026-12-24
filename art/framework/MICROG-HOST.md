@@ -57,6 +57,17 @@ with the app.
 - **Several accounts.** An app that asks for "the account" of several gets
   Android's chooser, in microG's process (`HostAccountScreens`).
 
+- **Closed apps.** Without more, microG runs only beside apps, so a message comes
+  only while some app runs. The third switch, "התראות גם כשהאפליקציות סגורות" (off
+  by default, an agreement of its own, only with an account), keeps microG running
+  and lets it start the app a message is for (SYSTEM-APPS.md, "Apps that wake
+  others"; BACKGROUND-HOST.md, "Woken by a message"). AndroDos then starts with
+  Windows by one value of the user's `Run` key, `"...\AndroDos.exe" --root "ROOT"
+  --background`: no window, only microG. Windows' own list of startup apps can turn
+  that off; microG then starts when AndroDos is opened. The value goes with the
+  choice, and with the uninstaller; Setup ends microG (`--end-background`) before
+  it changes the files.
+
 ## Limits
 
 - microG's native parts (its maps) are not tried.

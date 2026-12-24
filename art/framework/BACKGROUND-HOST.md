@@ -5,11 +5,12 @@ services, alarms, jobs and notifications continue, and it stands in the
 notification area (the icons beside the clock, behind the taskbar's arrow)
 with its own icon and name. By default the X ends the app, as before.
 
-Milestone 1 (below) keeps the app's process alive. Milestone 2 (the last
+Milestone 1 (below) keeps the app's process alive. A message for an app that is
+closed starts it ("Woken by a message"). The rest of milestone 2 (the last
 section) is a design only: nothing of it is built.
 
-Messages that a sender pushes through Google (FCM) depend on Google's own
-services and are no part of this; no text in the manager may promise them.
+Messages that a sender pushes through Google (FCM) come through microG, when the
+user has it on with an account (MICROG-HOST.md).
 Nothing runs while the PC sleeps: an alarm whose time passed then fires when
 it wakes.
 
@@ -222,7 +223,24 @@ Not for the processes of system apps, which have no window. Test: `stuck_run` in
   usually goes behind the arrow; the user can drag it out), and the menu with a
   screen reader.
 
-## Milestone 2: waking an app that is not running (design, not built)
+## Woken by a message
+
+The user's own choice, off by default: microG then runs without an app
+(SYSTEM-APPS.md, "Apps that wake others"), and a message for a closed app starts
+that app as `run-app ... --start-hidden`. Its application and the message's
+receiver run, no activity, and its icon is beside the clock from the start. An
+app that already runs is left as it is. When it has shown no window, it ends 60
+seconds after it has nothing more to do: no notification of its own that waits,
+no job, no foreground service. Opening its window (the icon, its notification,
+AndroDos) makes it an app like any other.
+
+The program that starts it is the manager's, not the engine: `AndroDos.exe
+--root ROOT --wake APP_ID` reads the user's settings again, checks the APK's
+hash as for any run, passes the same choices (graphics, language, window) and
+keeps the run's log, named `-woken-` where a run of the user's is `-launch-`:
+the "last used" order does not count it, a problem report brings it.
+
+## Milestone 2, the rest: an app's own alarms (design, not built)
 
 Both choices are off by default and offered only for an app whose X already
 keeps it in the background.

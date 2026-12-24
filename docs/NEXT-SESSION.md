@@ -64,7 +64,8 @@ what to do and go on with the rest; when only such things are left, stop and giv
    (`AccountAccessorImpl: addAccount: bind failure`); without microG that is expected, with the account screen it is the test.
    Before the sign-in screens, one fault of the window host: an activity with a dialog theme and a shadow that is the first screen in its window is drawn beside
    its touches and over the edge (handoff, "`HostSoundPicker` crashed" and what follows). The account chooser goes around it as a page; look at its picture.
-2. **Notifications (push)** through the same process, also to an app that is closed.
+2. **Notifications (push)** through the same process, also to an app that is closed: written on 24 December 2026 (MICROG-HOST.md "Closed apps",
+   SYSTEM-APPS.md "Apps that wake others", BACKGROUND-HOST.md "Woken by a message"). Left: proof on Windows, and a real message, which needs a real account.
 3. **A sign-in that opens in the Windows browser returns to the app.**
 4. **Filtered internet:** apps trust Windows' certificates and use Windows' proxy, before a wide release. A store that a filter blocks says so.
 5. **Less committed memory** per app (`memmap/backend.cpp`, about 1.1 GB), then Windows Hello (a weak sensor only), then install sessions of a store app.

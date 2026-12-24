@@ -107,7 +107,7 @@ described above (the system app runs in the app's process; microG did until beta
 
 ```
 androdos-system-apps 2
-package <name> <directory> <user> [persistent]
+package <name> <directory> <user> [persistent] [stays]
 file <sha256> <bytes> <path>
 ```
 
@@ -140,6 +140,30 @@ user); only the engine's controllers can, and each passes its child two
 anonymous pipes. All that crosses is Binder transactions, through the hub.
 The hub and the system processes write only to `DATA_ROOT\.system` (`hub.log`
 and each user's `process.log`); a system process's log stops at 16 MB.
+
+### Apps that wake others
+
+A push service is of use only when it runs while the app it has a message for is
+closed. A package line that ends with `stays` asks for that:
+
+- the hub does not end after the last app. It ends when its event is set,
+  `Local\AndroDos.App.<hash of DATA_ROOT\.system>.close`, and the system processes
+  with it. Whoever changes or removes the packages sets it first and waits until
+  the event is gone (`PushBackground.StopAsync`);
+- `AndroDos.Engine.exe system-start RUNTIME FRAMEWORK SHA256 DATA_ROOT SYSTEM_APPS
+  SHA256` starts the hub by itself, and ends when it is up;
+- a message that Google's push service gives an app (the broadcast
+  `com.google.android.c2dm.intent.RECEIVE`, and no other), from a system process to
+  an app that is closed and in the hub's list, makes the hub start the program in
+  `DATA_ROOT\.system\launcher.txt` with the app's ID as the last argument, wait up
+  to 90 seconds for the app to connect; then the broadcast is delivered. At most 50 messages of
+  an app wait, and none longer than five minutes. The file is
+  the manager's (`androdos-launcher 1`, the program's absolute path, one argument a
+  line); no AppContainer can write there. An app that did not start twice is not
+  started again until its user opens it.
+
+The engine's `doctor` says `"wakes_apps":true`. The manager writes `stays` only for
+microG and only by the user's choice (MICROG-HOST.md).
 
 ### Binder between processes
 
@@ -196,7 +220,8 @@ caller's process says about itself decides nothing.
 - **Receivers.** Explicit broadcasts reach a system app's manifest receivers;
   an implicit one reaches the receivers registered at run time in the
   processes that run. A system app reaches an app's receivers the same way,
-  while the app is open (nothing starts an app that is closed).
+  while the app is open; a pushed message can also start a closed one
+  ("Apps that wake others").
 - **Accounts.** The accounts of a type live in the process of the package
   whose authenticator serves it, in that package's private data. The
   AccountManager of every other process asks it. Passwords, user data and
@@ -258,7 +283,7 @@ closed, that a covered screen ends with its app, and that the other app's stays.
 - File descriptors do not cross processes: `openFile` of a system app's
   provider, and any call that passes a `ParcelFileDescriptor`, fails.
 - URI permissions are not granted across packages.
-- A closed app gets no broadcast; the hub starts system processes only.
+- A closed app gets only pushed messages, and only from a package that `stays`.
 - The screens one system process shows for several apps are one stack: only the
   last is visible, the others come back when it closes.
 - The ActivityThread's context class loader is restored to the app's after
