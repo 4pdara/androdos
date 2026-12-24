@@ -3,7 +3,13 @@
 ## Where it stands (24 December 2026, 04:00 Israel)
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
-- **Beta 13** waits for full gate 51470344631 at e42ddcb. Merge only e42ddcb into main for it.
+- **Beta 13 does not go out by itself; everything of it is in beta 14.** Its gate 51470344631 (e42ddcb) failed on both hosts in two places; the reported,
+  ARM and regression apps passed as far as they had run. A gate for each beta would cost the same hours twice. The two faults, corrected in 5a2ba85:
+  - The framework's window on the GPU ran out of its 512 MB. The 8 MB of stack for an app's main thread (Waze) is the program's size, which Windows takes for
+    every thread, and ART and the ELF runtime commit a thread's whole stack: 6 to 7 MB more for each thread, about 70 MB for a small app.
+    `art/windows/vm/thread_stack.h` now says what a thread was made with, for both. `thread_probe.cpp` checks it with the program's size.
+  - The sounds check: the fixture used request code 61 twice, so the answer of the battery page reached the speech check. What comes after it
+    (the picker, the alarm behind a closed window) has not run on Windows before.
 - **Beta 14** (engine 0.2.0.13, program 0.2.0.14): code, version, notes and lists of changes are written, on the branch. In it:
   - An update is told in a window that opens by itself, again after three days (`UpdateNotice`, `MainWindow.Updates.cs`), and an offer
     found earlier is shown at the next start too (`updates/offer.json`, its signature checked again).
