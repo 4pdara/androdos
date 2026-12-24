@@ -52,7 +52,17 @@ class Authorities:
         for name, kind in [('filter', 'ca'), ('company', 'ca'), ('stranger', 'ca'), (CLIENTS, 'clients'), (LEAF, 'leaf')]:
             self.root(name, kind)
         self.root(EXPIRED, 'ca')  # its key and name; then the certificate again, over since yesterday
-        command(self.openssl, 'x509', '-in', folder / (EXPIRED + '.crt'), '-signkey', folder / (EXPIRED + '.key'), '-days', '-1', '-out', folder / 'over.crt')
+        # `openssl ca` takes the days themselves in every version; `x509 -days` takes no day that is past.
+        (folder / 'index.txt').write_text('')
+        (folder / 'serial.txt').write_text('01\n')
+        where = folder.as_posix()
+        (folder / 'ca.cnf').write_text('[ca]\ndefault_ca=one\n[one]\ndatabase=%s/index.txt\nserial=%s/serial.txt\nnew_certs_dir=%s\ndefault_md=sha256\npolicy=any\n'
+                                       'x509_extensions=root\n[any]\norganizationName=optional\ncommonName=supplied\n'
+                                       '[root]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n' % (where, where, where))
+        day = lambda back: time.strftime('%y%m%d%H%M%SZ', time.gmtime(time.time() - back * 86400))
+        command(self.openssl, 'x509', '-x509toreq', '-in', folder / (EXPIRED + '.crt'), '-signkey', folder / (EXPIRED + '.key'), '-out', folder / 'over.csr')
+        command(self.openssl, 'ca', '-batch', '-notext', '-selfsign', '-config', folder / 'ca.cnf', '-in', folder / 'over.csr', '-keyfile', folder / (EXPIRED + '.key'),
+                '-startdate', day(30), '-enddate', day(1), '-out', folder / 'over.crt')
         (folder / 'over.crt').replace(folder / (EXPIRED + '.crt'))
 
     def root(self, name, kind):
