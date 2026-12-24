@@ -381,6 +381,49 @@ Test("notifications of closed apps: what the engine and Windows start, a run wit
     LogPrivacy.DeleteOf(paths, app.Id);
     Assert(!Directory.EnumerateFiles(paths.Logs, "*" + app.Id + "*").Any(), "the logs of an app that was removed");
 });
+Test("an app that asks to install another: the request, its files, the answer", () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "app installs"));
+    var facts = Facts();
+    var store = new ManagedApp(Guid.NewGuid().ToString("N"), facts, EngineKind.AndroDos, new string('0', 64), "Store", DateTimeOffset.UtcNow);
+    var other = store with { Id = Guid.NewGuid().ToString("N") };
+    Directory.CreateDirectory(paths.Data(store));
+    AppInstalls.WriteLauncher(paths, store, "C:\\תוכניות\\AndroDos.exe");
+    Assert(File.ReadAllText(Path.Combine(paths.Data(store), "installer.txt")) == $"androdos-launcher 1\nC:\\תוכניות\\AndroDos.exe\n--root\n{paths.Root}\n--install-from\n{store.Id}\n");
+    Assert(AppInstalls.Asked(["--root", "C:\\a b", "--install-from", store.Id, "7"]) == ("C:\\a b", store.Id, 7));
+    foreach (var bad in new string[][] { ["--install-from", store.Id, "7"], ["--root", "r", "--install-from", "..\\x", "7"], ["--root", "r", "--install-from", store.Id, "..\\7"], ["--root", "r", "--install-from", store.Id, "-7"],
+                 ["--root", "r", "--install-from", store.Id, "7", "x.apk"], ["--root", "r", "--install-from", store.Id] })
+        Assert(AppInstalls.Asked(bad) is null, string.Join(" ", bad));
+
+    string Folder(int number, params string[] files)
+    {
+        var folder = Path.Combine(paths.Data(store), "installs", number.ToString());
+        Directory.CreateDirectory(folder);
+        foreach (var file in files) File.WriteAllText(Path.Combine(folder, file), "content of " + file);
+        return folder;
+    }
+    Assert(AppInstalls.Prepare(paths, store.Id, 1) is null, "there is no such request");
+    Folder(2, "shown.txt");
+    Assert(AppInstalls.Prepare(paths, store.Id, 2) is null, "a request without files");
+    var one = Folder(3, "1.apk", "shown.txt");
+    Assert(AppInstalls.Prepare(paths, store.Id, 3) == Path.Combine(one, "1.apk"));
+    var several = Folder(4, "1.apk", "2.apk", "10.apk");
+    using (var held = new FileStream(Path.Combine(several, "1.apk"), FileMode.Open, FileAccess.Read, FileShare.Read)) Assert(AppInstalls.Prepare(paths, store.Id, 4) == Path.Combine(several, "app.apks"));
+    var bundle = AppInstalls.Prepare(paths, store.Id, 4)!;  // again, over the first
+    using (var zip = System.IO.Compression.ZipFile.OpenRead(bundle))
+        Assert(zip.Entries.Select(x => x.FullName).Order(StringComparer.Ordinal).SequenceEqual(["1.apk", "10.apk", "2.apk"]) && new StreamReader(zip.GetEntry("2.apk")!.Open()).ReadToEnd() == "content of 2.apk");
+
+    ManagedApp[] apps = [other, store];
+    Assert(AppInstalls.AskerOf(paths, apps, bundle)?.Id == store.Id && AppInstalls.AskerOf(paths, [other], bundle) is null);
+    Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(paths.Data(store), "first", "x", "installs", "4", "1.apk")) is null, "the app's own files are not a request");
+    Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(temporary, "x.apk")) is null);
+    Assert(AppInstalls.Installed(bundle, "com.example.app") && !AppInstalls.Cancelled(bundle), "the first answer stays");
+    Assert(File.ReadAllText(Path.Combine(several, "result.txt")) == "installed com.example.app\n");
+    Assert(AppInstalls.Refused(Path.Combine(one, "1.apk"), "two\nlines") && File.ReadAllText(Path.Combine(one, "result.txt")) == "failed two lines\n");
+    Directory.Delete(one, true);
+    Assert(!AppInstalls.Cancelled(Path.Combine(one, "1.apk")), "nobody asks any more");
+    return Task.CompletedTask;
+});
 Test("a link that comes back from the browser: what an app takes, what Windows is told, what the program obeys", () =>
 {
     const int name = 0x01010003, scheme = 0x01010027, host = 0x01010028;

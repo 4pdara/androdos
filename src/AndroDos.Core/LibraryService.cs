@@ -238,6 +238,8 @@ public sealed class LibraryService(AppPaths paths,
         Directory.CreateDirectory(paths.Data(app));
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
+        try { if (LinkProgram is { } installer) AppInstalls.WriteLauncher(paths, app, installer); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* It hears that it may not install others. */ }
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + (woken ? "-woken-" : "-launch-") + app.Id;  // AppUse counts what the user opened
         var started = CommandRunner.StartInfo(command);
         if (DrawsWithCpu(app)) started.Environment["ANDRODOS_GPU"] = "0";

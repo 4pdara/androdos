@@ -9,8 +9,8 @@ using AndroDos.Desktop.Services;
 
 namespace AndroDos.Desktop.Views;
 
-/// <summary>Where a file came from: a site in the store, and the page the user was on.</summary>
-public sealed record SiteFile(string Site, string Address);
+/// <summary>Where a file came from: a site in the store, and the page the user was on; or an app that asks to install it, without an address.</summary>
+public sealed record SiteFile(string Site, string? Address);
 
 public partial class InstallApkView : UserControl
 {
@@ -37,6 +37,12 @@ public partial class InstallApkView : UserControl
     public event Action<string>? StatusMessage;
     /// <summary>This page has no more use for the file: it was installed, refused, or left for another one.</summary>
     public event Action<string>? FileLeft;
+
+    /// <summary>The file on this page; null without one.</summary>
+    public string? CurrentFile => selectedFilePath;
+
+    /// <summary>Why the file was refused; null when it was not.</summary>
+    public string? Refusal => refused is null ? null : VerificationErrorTitle.Text;
 
     /// <summary>What the signing key says about where an app came from (asked for files from a site).</summary>
     public Func<ApkIdentity, SignerOrigin> OriginOf { get; set; } = _ => SignerOrigin.Unknown;
@@ -162,19 +168,25 @@ public partial class InstallApkView : UserControl
         }
         catch (Exception error)
         {
-            VerifyingPanel.Visibility = Visibility.Collapsed;
-            refused = (error, fileName);
-            ShowRefusal();
-            lastErrorDetails = $"File: {fileName}\nError: {error.Message}";
-            VerificationErrorDetails.Text = lastErrorDetails;
-            VerificationErrorExpander.IsExpanded = false;
-            VerificationErrorPanel.Visibility = Visibility.Visible;
-            StatusMessage?.Invoke(Strings.ErrorNotInstalled(VerificationErrorTitle.Text));
+            ShowRefused(error, fileName);
             if (from is not null && selectedFilePath == filePath) LeaveFile();
         }
     }
 
     private sealed class UnsupportedFileException() : NotSupportedException(BundleMessages.UnsupportedFile);
+
+    internal void ShowRefused(Exception error, string fileName)
+    {
+        VerifyingPanel.Visibility = Visibility.Collapsed;
+        ReviewPanel.Visibility = Visibility.Collapsed;
+        refused = (error, fileName);
+        ShowRefusal();
+        lastErrorDetails = $"File: {fileName}\nError: {error.Message}";
+        VerificationErrorDetails.Text = lastErrorDetails;
+        VerificationErrorExpander.IsExpanded = false;
+        VerificationErrorPanel.Visibility = Visibility.Visible;
+        StatusMessage?.Invoke(Strings.ErrorNotInstalled(VerificationErrorTitle.Text));
+    }
 
     private void ShowRefusal()
     {
@@ -255,7 +267,7 @@ public partial class InstallApkView : UserControl
     {
         var warning = SignerCheck.IsWarning(origin);
         var shown = warning || cameFrom is not null;
-        OriginFromText.Text = cameFrom is { } from ? Strings.OriginFrom(from.Site, from.Address) : "";
+        OriginFromText.Text = cameFrom is not { } from ? "" : from.Address is { } address ? Strings.OriginFrom(from.Site, address) : Strings.AskedByApp(from.Site);
         OriginFromText.Visibility = cameFrom is null ? Visibility.Collapsed : Visibility.Visible;
         OriginText.Text = OriginWarningText.Text = shown ? Strings.Origin(origin) : "";
         OriginPanel.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;

@@ -2,8 +2,9 @@
 art/framework/LOCATION-HOST.md), without running it: one activity that uses
 the framework's LocationManager, as com.androdos.locationfixture (precise and
 approximate location), com.androdos.locationcoarse (approximate alone),
-com.androdos.wififixture (art/framework/WIFI-HOST.md: networks and joining one)
-and com.androdos.hellofixture (art/framework/HELLO-HOST.md: Windows Hello).
+com.androdos.wififixture (art/framework/WIFI-HOST.md: networks and joining one),
+com.androdos.hellofixture (art/framework/HELLO-HOST.md: Windows Hello) and
+com.androdos.storefixture (art/framework/INSTALL-HOST.md: installing others).
 
 The APKs are v2-signed with temporary keys. Public Android APIs only, compiled
 against the official Android 35 SDK like the other fixtures. No APK is
@@ -13,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = {'location': ('com.androdos.locationfixture', 'AndroidManifest.xml'), 'coarse': ('com.androdos.locationcoarse', 'CoarseManifest.xml'),
-        'wifi': ('com.androdos.wififixture', 'WifiManifest.xml'), 'hello': ('com.androdos.hellofixture', 'HelloManifest.xml')}
+        'wifi': ('com.androdos.wififixture', 'WifiManifest.xml'), 'hello': ('com.androdos.hellofixture', 'HelloManifest.xml'),
+        'store': ('com.androdos.storefixture', 'StoreManifest.xml')}
 ACTIVITY = 'com.androdos.locationfixture.LocationActivity'
 VERSION_CODE = 1
 

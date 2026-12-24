@@ -59,7 +59,9 @@
 - **Windows Hello, written, not run on Windows** (`art/framework/HELLO-HOST.md`): `BiometricPrompt` through Windows Hello as a weak sensor, no keys. Runs `hello` and
   `hello-windows` in the location gate, with a made-up user; **Windows' own box can only be seen on a PC with Windows Hello, so on the owner's.**
 - **Manager run 51573070087 (ea511aa) passed on both hosts:** 47 screens in 3 languages without a finding, the Setup test whole, the unit tests with item 5's messages.
-  No picture shows item 5's exact words yet.
+  Item 5's exact words have pictures from the next manager run on (screens "install, a part of an app", "install, another signer, asked by an app").
+- **Installing from a store app, written, not run on Windows** (`art/framework/INSTALL-HOST.md`): sessions and the older way end on AndroDos's installation screen.
+  Runs `install` and `install-none` in the location gate, unit tests for the manager's half (109 pass on Linux). Missing: the store does not see what it installed.
 - **No real Google sign-in was done by anyone yet.** The account chooser was checked with made-up accounts; whether Google's page shows is not known (the test's picture could not
   show WebView2; corrected in 17bdc45, its first run 51573356892 stopped earlier because the old build lacks the new fonts). To be run again on build 51568594879. The owner
   asked for a picture of a real sign-in: that takes a real account, so the owner's own PC with the beta.

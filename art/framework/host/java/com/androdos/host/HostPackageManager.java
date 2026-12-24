@@ -958,6 +958,12 @@ final class HostPackageManager extends IPackageManager.Default {
         return null;
     }
 
+    /** The user decides about every app on AndroDos's own installation screen, so nothing else has to be allowed first. */
+    @Override
+    public boolean canRequestPackageInstalls(String packageName, int userId) {
+        return ours(packageName) && HostInstallSessions.allowed();
+    }
+
     @Override
     public android.content.pm.IPackageInstaller getPackageInstaller() {
         return installer;

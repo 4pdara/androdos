@@ -292,6 +292,11 @@ public partial class MainWindow
         InstallPage.OriginOf = _ => SignerOrigin.OtherThanDeveloper;
         InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", Strings.SampleApp, () => null, new SiteFile(SiteRecord.All[0].Name, SiteRecord.Readable(SiteRecord.All[0].Home)));
         await AuditAsync("install, a file from a site", this, InstallPage);
+        InstallPage.OriginOf = _ => SignerOrigin.OtherThanInstalled;
+        InstallPage.ShowReview("app.apk", sample, null, "5 MB", "x86_64", Strings.SampleApp, () => null, new SiteFile(Strings.SampleApp, null));
+        await AuditAsync("install, another signer, asked by an app", this, InstallPage);
+        InstallPage.ShowRefused(InstallRefusals.Create(InstallRefusal.PartOnly, "The file is the split config.xxhdpi of com.example.app, not the app."), "split_config.xxhdpi.apk");
+        await AuditAsync("install, a part of an app", this, InstallPage);
         InstallPage.Reset();
 
         ShowSettingsPage();

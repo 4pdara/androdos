@@ -51,7 +51,7 @@ final class HostDesktop {
     static native void allowForeground();
 
     /** A descriptor for a file handle the engine gave this process, or -1. */
-    private static native int adopt(long handle, boolean writable, boolean append);
+    static native int adopt(long handle, boolean writable, boolean append);
 
     /** One request at a time: the engine answers in turn, some only after the user did. */
     private static final ReentrantLock TURN = new ReentrantLock();
@@ -101,6 +101,9 @@ final class HostDesktop {
         }
         if (intent == null || !available()) {
             return false;
+        }
+        if (HostInstallSessions.handles(intent)) {
+            return true;
         }
         String action = intent.getAction();
         if (intent.getPackage() != null) {
@@ -168,6 +171,12 @@ final class HostDesktop {
         if (intent != null && networks(intent)) {
             if (ask("settings wifi").equals("failed")) {
                 HostToast.show(text("failed"));
+            }
+            return;
+        }
+        if (intent != null && HostInstallSessions.handles(intent)) {
+            if (!HostInstallSessions.answer(intent)) {
+                HostToast.show(text("no-install"));
             }
             return;
         }
@@ -335,6 +344,7 @@ final class HostDesktop {
                     : "Saved in the app, but it could not be copied to this PC's Downloads";
             case "copied": return hebrew ? "הטקסט הועתק" : french ? "Texte copié" : "Text copied";
             case "no-link": return hebrew ? "לא ניתן לפתוח את הקישור" : french ? "Impossible d’ouvrir le lien" : "The link cannot be opened";
+            case "no-install": return hebrew ? "לא ניתן להתקין מכאן אפליקציות" : french ? "Impossible d’installer des applications ici" : "Apps cannot be installed from here";
             case "nothing": return hebrew ? "אין אפליקציה שיכולה לבצע את הפעולה" : french ? "Aucune application ne peut faire cela" : "No app can do this";
             case "failed": return hebrew ? "הפעולה נכשלה" : french ? "L’opération a échoué" : "This did not work";
             case "app-settings": return hebrew ? "את ההרשאות משנים ב‑AndroDos, בפרטי האפליקציה"

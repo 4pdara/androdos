@@ -80,6 +80,7 @@ public static partial class Strings
 
     // Where the file came from, on the page before the installation.
     public static string OriginFrom(string site, string address) => T($"הקובץ הורד מ־{site}: {address}", $"The file was downloaded from {site}: {address}", $"Le fichier vient de {site} : {address}");
+    public static string AskedByApp(string app) => T($"האפליקציה {app} מבקשת להתקין את האפליקציה הזאת.", $"The app {app} asks to install this app.", $"L’application {app} demande à installer cette application.");
     public static string OriginUnknown => T(
         "ל־AndroDos אין מפתח מוכר של האפליקציה הזאת, ולכן אי אפשר לבדוק אם הקובץ מגיע מהמפתח שלה. חתימה תקינה לבדה לא מראה את זה.",
         "AndroDos knows no signing key of this app, so it cannot check whether the file comes from the app’s developer. A valid signature alone does not show that.",

@@ -20,6 +20,7 @@
 //   wifi open           -> handles <requests> <answers> | failed  (wifi.cpp)
 //   proxy open          -> handles <requests> <answers> | failed  (proxy.cpp)
 //   hello open          -> handles <requests> <answers> <events> | failed  (hello.cpp)
+//   install open        -> handles <requests> <answers> <events> | failed  (install.cpp)
 //   settings speech     -> opened | declined | failed   (Windows' page for voices)
 //   settings wifi       -> opened | declined | failed   (Windows' list of networks; no other page)
 // Every byte of a request comes from the app and is not trusted: a line is
@@ -135,6 +136,7 @@ DesktopRequests::~DesktopRequests() {
     if (wifi_ && !wifi_->finish()) static_cast<void>(wifi_.release());
     if (proxy_ && !proxy_->finish()) static_cast<void>(proxy_.release());
     if (hello_ && !hello_->finish()) static_cast<void>(hello_.release());
+    if (install_ && !install_->finish()) static_cast<void>(install_.release());
     for (HANDLE h : {requests_, answers_, child_requests_, child_answers_, app_})
         if (h) CloseHandle(h);
     while (!files_.empty()) close_file(files_.begin()->first);
@@ -212,6 +214,7 @@ std::string DesktopRequests::answer(const std::string& line) {
     if (verb == "proxy") return proxy(rest);
     if (verb == "background") return background(rest);
     if (verb == "hello") return hello(rest);
+    if (verb == "install") return install(rest);
     if (verb == "device") return device(rest);  // apps check often: only the question is logged, by ask_device
     const std::string reply = verb == "link" ? link(rest) : verb == "save" ? save(rest) : verb == "open" ? open(rest)
         : verb == "keep" ? keep(rest) : verb == "kept" || verb == "drop" ? kept(rest, verb == "kept") : verb == "settings" ? settings(rest) : "failed";
@@ -273,6 +276,12 @@ std::string DesktopRequests::hello(const std::string& arguments) {
     if (arguments != "open" || hello_) return "failed";
     hello_ = std::make_unique<HelloBroker>(home_, app_process_);
     return hello_->open(app_);
+}
+
+std::string DesktopRequests::install(const std::string& arguments) {
+    if (arguments != "open" || install_) return "failed";
+    install_ = std::make_unique<InstallBroker>(home_);
+    return install_->open(app_);
 }
 
 // Windows' page where voices are added, or its list of Wi-Fi networks. The user is

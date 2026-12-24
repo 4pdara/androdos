@@ -494,6 +494,7 @@ public partial class MainWindow : Window
                     : AppMessageDialog.Confirm(this, name, Strings.AlreadyInstalledOtherText(version), Strings.ReplaceInstalled, Strings.Cancel);
                 if (there.SameFile || !agreed)
                 {
+                    if (there.SameFile && AppInstalls.AskerOf(library.Paths, library.Apps, filePath) is not null) AppInstalls.Installed(filePath, there.App.Identity.Package);
                     thenOpen = agreed;
                     added = agreed ? there.App : null;
                     InstallPage.Reset();
@@ -504,6 +505,7 @@ public partial class MainWindow : Window
                 installed = await library.ImportAsync(filePath, EngineKind.AndroDos, displayName);
             }
             added = installed;
+            if (AppInstalls.AskerOf(library.Paths, library.Apps, filePath) is not null) AppInstalls.Installed(filePath, installed.Identity.Package);
             await EndBackgroundRunAsync(installed);  // of the version before this one
             InstallPage.Reset();
             ShowAppsPage();
