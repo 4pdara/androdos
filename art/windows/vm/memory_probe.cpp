@@ -44,6 +44,22 @@ int main() {
     auto* executable=androdos_art_runtime_mmap(nullptr,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
     check(executable!=MAP_FAILED && androdos_art_runtime_madvise(executable,4096,ANDRODOS_MADV_DONTNEED)==-1 && errno==EACCES,"reject executable discard");
     check(androdos_art_runtime_munmap(executable,4096)==0,"release executable fixture");
+    // A mapping on demand: only addresses at first; memory, zeroed, where it is asked for; given back by DONTNEED.
+    constexpr size_t kLarge=64*1024*1024;
+    auto state=[](void* at){MEMORY_BASIC_INFORMATION info{};check(VirtualQuery(at,&info,sizeof(info))!=0,"query");return info;};
+    auto* large=static_cast<unsigned char*>(androdos_art_runtime_mmap(nullptr,kLarge,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
+    check(large!=MAP_FAILED && androdos_art_on_demand(large+4096,4096)==-1 && errno==EINVAL,"on demand only as a whole");
+    check(androdos_art_on_demand(large,kLarge)==0 && state(large).State==MEM_RESERVE && state(large).RegionSize==kLarge,"reserved only");
+    check(androdos_art_on_demand(large,kLarge)==-1,"on demand once");
+    check(androdos_art_backed(large+1,4096)==-1 && androdos_art_backed(large,kLarge+4096)==-1,"reject other ranges");
+    check(androdos_art_backed(large,1<<20)==0 && state(large).State==MEM_COMMIT && state(large).RegionSize==1<<20 && zero(large,1<<20),"backed where asked");
+    std::memset(large,0x33,1<<20);
+    check(androdos_art_backed(large+(1<<20)-4096,8192)==0 && large[(1<<20)-1]==0x33 && large[(1<<20)+4095]==0 && state(large+(1<<20)+4096).State==MEM_RESERVE,"backed twice changes nothing");
+    check(androdos_art_runtime_mprotect(large,kLarge,PROT_NONE)==0 && state(large).Protect==PAGE_NOACCESS && state(large+(2<<20)).State==MEM_RESERVE,"protected without memory");
+    check(androdos_art_backed(large+(2<<20),4096)==0 && state(large+(2<<20)).Protect==PAGE_NOACCESS,"later pages have the protection");
+    check(androdos_art_runtime_mprotect(large,kLarge,PROT_READ|PROT_WRITE)==0 && large[0]==0x33 && large[2<<20]==0,"readable again");
+    check(androdos_art_runtime_madvise(large,kLarge,ANDRODOS_MADV_DONTNEED)==0 && state(large).State==MEM_RESERVE && state(large).RegionSize==kLarge,"given back");
+    check(androdos_art_backed(large,4096)==0 && zero(large,4096) && androdos_art_runtime_munmap(large,kLarge)==0,"zeroed again, released");
     wchar_t temp[MAX_PATH]{},path[MAX_PATH]{};
     check(GetTempPathW(MAX_PATH,temp) && GetTempFileNameW(temp,L"adm",0,path),"create mapped-file fixture");
     int fd=_wopen(path,_O_BINARY|_O_RDWR);

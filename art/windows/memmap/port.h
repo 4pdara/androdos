@@ -23,3 +23,9 @@ extern "C" void* androdos_art_runtime_mmap(void*, size_t, int, int, int, off_t);
 extern "C" int androdos_art_runtime_munmap(void*, size_t);
 extern "C" int androdos_art_runtime_mprotect(void*, size_t, int);
 extern "C" int androdos_art_runtime_madvise(void*, size_t, int);
+// The Java heap's two spaces (gc/space/bump_pointer_space.cc) only reserve their addresses and take memory from Windows as
+// objects need it: with all of it committed at once, every app took 768 MB of the PC's commit limit. on_demand: a whole
+// anonymous mapping nothing was written to yet; then backed() before memory of it is used, and MADV_DONTNEED gives it back.
+// Protections set meanwhile are kept for the pages that come later. 0 on success.
+extern "C" int androdos_art_on_demand(void*, size_t);
+extern "C" int androdos_art_backed(void*, size_t);

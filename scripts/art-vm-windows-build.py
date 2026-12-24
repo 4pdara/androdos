@@ -183,10 +183,11 @@ def main():
         # their segments by copy and recovers implicit null and stack overflow checks
         # of compiled code (runtime-compiled.patch, M1/M-a); it loads a boot image by
         # copy (runtime-image.patch, M-b); it runs the JIT over a dual-view code cache
-        # when the app runtime links the compiler (runtime-jit.patch, M-c). Applied
+        # when the app runtime links the compiler (runtime-jit.patch, M-c); the Java heap takes
+        # memory as it is needed (runtime-memory.patch). Applied
         # last, in order, on top of the interpreter layer they amend.
         for key, name in (('aot', 'runtime-aot.patch'), ('compiled', 'runtime-compiled.patch'),
-                          ('image', 'runtime-image.patch'), ('jit', 'runtime-jit.patch')):
+                          ('image', 'runtime-image.patch'), ('jit', 'runtime-jit.patch'), ('memory', 'runtime-memory.patch')):
             a6_patch = REPO / 'art/windows/vm' / name
             a6_members = re.findall(r'^diff --git a/(\S+) b/\1$', a6_patch.read_text(), re.MULTILINE)
             if not a6_members or len(a6_members) != len(set(a6_members)):
