@@ -34,7 +34,7 @@ public partial class MainWindow
     private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details", "the question about ads"];
     private string pictureBase = "";
 
     /// <summary>A made-up picture in the webcam's place, for the screens' checks: nothing is saved.</summary>
