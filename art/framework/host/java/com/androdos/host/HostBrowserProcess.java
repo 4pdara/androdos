@@ -28,9 +28,10 @@ final class HostBrowserProcess {
     // In one process Chromium draws with OpenGL ES only (gpu_init_2.cc turns Vulkan and Graphite off
     // there), but its browser side may have planned for Vulkan alone (SkipVulkanBlocklist, given to a
     // part of its users), finds nothing to fall back to and ends the app: "GPU process isn't usable".
-    // The host has no Vulkan, so it is told so from the start.
+    // The host has no Vulkan, so it is told so from the start. Nor has it layers under a window that an
+    // app gives buffers to; Chromium looks at Android's version only before it relies on them.
     private static final String ONE_PROCESS = "_ --single-process"
-            + " --disable-features=Vulkan,SkipVulkanBlocklist --disable-skia-graphite\n";
+            + " --disable-features=Vulkan,SkipVulkanBlocklist,AndroidSurfaceControl --disable-skia-graphite\n";
     private static volatile boolean one;
 
     private HostBrowserProcess() {}

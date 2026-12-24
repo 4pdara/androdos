@@ -59,7 +59,12 @@ raw bytes of its profile's key, control characters among them, and the host refu
 **The sixth run ([51655220351](https://github.com/4pdara/androdos/actions/runs/51655220351), the build of 972ca070):** the folder is made and the browser's window goes on to its new tab page. All four
 runs ended when Chromium locked the pixels of a bitmap (`AndroidBitmap_lockPixels`): the JNI environment that it passed was not known as the loader's own, and Android's original code called through it
 with the calling convention of Windows. The loader knew its environments by the address of their function table; the likely reason (from the registers; not seen in Chromium's source) is that
-Chromium puts a table of its own, a copy, in its place. An environment is known by a mark of its own now (`ShadowEnv` in `app_native.cpp`; the ARM sample's `paint` passes such a copy). Not run on Windows yet.
+Chromium puts a table of its own, a copy, in its place. An environment is known by a mark of its own now (`ShadowEnv` in `app_native.cpp`; the ARM sample's `paint` passes such a copy).
+
+**The seventh run ([51663954886](https://github.com/4pdara/androdos/actions/runs/51663954886), the build of 7e165f0c):** the pixels are locked, and the browser's own window with its toolbar is
+made. All four runs ended when Chromium wanted to give the window to Android's compositor by itself (`ASurfaceControl_createFromWindow`, which `dlsym` does not find here on purpose: NDK-HOST.md). Chromium asks only for the
+version of Android before it relies on that (`IsAndroidSurfaceControlEnabled` in `gpu_finch_features.cc`). `AndroidSurfaceControl` stands among the disabled features now; it draws into the window's own surface then. Not run on
+Windows yet.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.
