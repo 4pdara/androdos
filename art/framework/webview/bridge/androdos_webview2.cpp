@@ -389,6 +389,12 @@ struct PendingDialog {
 };
 std::map<int64_t, PendingRequest> g_requests;
 std::map<int64_t, PendingDialog> g_dialogs;
+struct PendingCertificate {
+    int32_t view = 0;
+    Com<ICoreWebView2ServerCertificateErrorDetectedEventArgs> args;
+    Com<ICoreWebView2Deferral> deferral;
+};
+std::map<int64_t, PendingCertificate> g_certificates;
 int64_t g_next_request = 1;
 std::vector<Owned> g_cookie_waiting;
 HWND g_message_window = nullptr;
@@ -590,6 +596,45 @@ void answer_dialog(const AdwMessage& m) {
         if (m.s1) pending.args->put_ResultText(m.s1);
         pending.args->Accept();
     }
+    pending.deferral->Complete();
+}
+
+// A certificate Windows does not trust, of another site or past its time: the app
+// decides (WebViewClient.onReceivedSslError), as on Android; without an answer, no.
+HRESULT on_certificate(View& view, ICoreWebView2ServerCertificateErrorDetectedEventArgs* args) {
+    PendingCertificate pending;
+    pending.view = view.id;
+    pending.args.attach(args);
+    args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL);
+    COREWEBVIEW2_WEB_ERROR_STATUS status{};
+    args->get_ErrorStatus(&status);
+    LPWSTR raw = nullptr;
+    std::wstring uri, pem;
+    if (SUCCEEDED(args->get_RequestUri(&raw))) uri = take(raw);
+    Com<ICoreWebView2Certificate> certificate;
+    raw = nullptr;
+    if (SUCCEEDED(args->get_ServerCertificate(certificate.out())) && certificate && SUCCEEDED(certificate->ToPemEncoding(&raw))) pem = take(raw);
+    if (FAILED(args->GetDeferral(pending.deferral.out()))) return S_OK;  // cancelled
+    const int64_t id = g_next_request++;
+    g_certificates[id] = pending;
+    log_loading(view.id, "certificate error=" + std::to_string(static_cast<int>(status)));
+    emit(view.id, ADW_EVENT_CERTIFICATE, id, &uri, &pem, nullptr, {static_cast<int32_t>(status)});
+    return S_OK;
+}
+
+void answer_certificate(const AdwMessage& m) {
+    if (!m.id) {
+        const auto view = g_views.find(m.view);
+        Com<ICoreWebView2_14> webview14;
+        if (view != g_views.end() && view->second->webview && SUCCEEDED(view->second->webview->QueryInterface(IID_ICoreWebView2_14, webview14.out_void())))
+            webview14->ClearServerCertificateErrorActions(nullptr);
+        return;
+    }
+    const auto at = g_certificates.find(m.id);
+    if (at == g_certificates.end()) return;
+    const PendingCertificate pending = at->second;
+    g_certificates.erase(at);
+    if (m.int_count > 0 && m.ints[0]) pending.args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW);
     pending.deferral->Complete();
 }
 
@@ -1013,6 +1058,15 @@ void hook(View& view) {
             return v ? on_dialog(*v, args) : S_OK;
         });
     view.webview->add_ScriptDialogOpening(dialog, &token); dialog->Release();
+    Com<ICoreWebView2_14> webview14;
+    if (SUCCEEDED(view.webview->QueryInterface(IID_ICoreWebView2_14, webview14.out_void()))) {
+        auto* certificate = callback<ICoreWebView2ServerCertificateErrorDetectedEventHandler>(IID_ICoreWebView2ServerCertificateErrorDetectedEventHandler,
+            [id](ICoreWebView2*, ICoreWebView2ServerCertificateErrorDetectedEventArgs* args) -> HRESULT {
+                View* v = view_of(id);
+                return v ? on_certificate(*v, args) : S_OK;
+            });
+        webview14->add_ServerCertificateErrorDetected(certificate, &token); certificate->Release();
+    }
     Com<ICoreWebView2Settings> settings;
     if (SUCCEEDED(view.webview->get_Settings(settings.out()))) {
         // No window.chrome.webview on Android pages; no Edge status bar or
@@ -1134,6 +1188,10 @@ void close_view(View& view) {
     }
     for (auto it = g_dialogs.begin(); it != g_dialogs.end();) {
         if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_dialogs.erase(it); }
+        else ++it;
+    }
+    for (auto it = g_certificates.begin(); it != g_certificates.end();) {
+        if (it->second.view == view.id) { if (it->second.deferral) it->second.deferral->Complete(); it = g_certificates.erase(it); }
         else ++it;
     }
 }
@@ -1316,6 +1374,7 @@ void shutdown(const AdwMessage& m) {
     g_views.clear();
     g_requests.clear();
     g_dialogs.clear();
+    g_certificates.clear();
     g_cookie_manager.reset();
     const double started = now_ms();
     // browser_exited: 1 the browser process exited, 0 it did not in time,
@@ -1468,6 +1527,7 @@ void run(const AdwMessage& m) {
     case ADW_OP_SHUTDOWN: shutdown(m); return;
     case ADW_OP_RESPOND: respond(m); return;
     case ADW_OP_DIALOG: answer_dialog(m); return;
+    case ADW_OP_CERTIFICATE: answer_certificate(m); return;
     case ADW_OP_COOKIE: cookie(m); return;
     case ADW_OP_TEST_SPAWN: test_spawn(); return;
     case ADW_OP_CREATE:

@@ -363,6 +363,8 @@ final class Engine {
             WebView2Native.command(view, WebView2Native.OP_RESPOND, id, null, null, null, new int[] {0}, null, 0);
         } else if (kind == WebView2Native.EVENT_DIALOG) {
             WebView2Native.command(view, WebView2Native.OP_DIALOG, id, null, null, null, new int[] {0}, null, 0);
+        } else if (kind == WebView2Native.EVENT_CERTIFICATE) {
+            WebView2Native.command(view, WebView2Native.OP_CERTIFICATE, id, null, null, null, new int[] {0}, null, 0);
         }
     }
 }

@@ -28,6 +28,9 @@ spec = importlib.util.spec_from_file_location('apps_windows_tests', ROOT / 'scri
 apps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(apps)
 pick, tests = apps.pick, apps.tests
+spec = importlib.util.spec_from_file_location('webview_windows_tests', ROOT / 'scripts/webview-windows-tests.py')
+webview = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(webview)
 require, sha, wait = tests.require, tests.sha, pick.wait
 APP_ID = apps.APP_ID
 OK = ['proxy', 'https', 'http', 'untrusted', 'large', 'many', 'direct']
@@ -343,6 +346,10 @@ def main():
         result['system_font_files'] = tests.stage_system_fonts(system, font_apk)
         result['system_bionic'] = tests.stage_system_bionic(system, Path(a.bionic).resolve())
         result['webview_provider'] = tests.stage_webview_provider(system, Path(a.webview_provider).resolve(), Path(a.webview_bridge).resolve(), framework_dir)
+        # A WebView2 runtime as a user's Windows has it: one of the images keeps an old one.
+        result['webview_runtime'] = webview.runtime_facts()
+        if (webview.version_tuple(result['webview_runtime']['best'] or '') or (0,)) < webview.MINIMUM:
+            result['webview_update'] = webview.update_runtime(out)
         shutil.rmtree(root, ignore_errors=True)
         tests.delete_app_profile(profile)
         authorities = Authorities(keys)

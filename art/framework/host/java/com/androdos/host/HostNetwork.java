@@ -130,17 +130,35 @@ final class HostNetwork {
                 if (stopped) {
                     return state;
                 }
-                watch = new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        watch();
-                    }
-                }, "AndroDos network");
-                watch.setDaemon(true);
-                watch.start();
+                startWatch();
             }
             return state;
         }
+    }
+
+    /** Begins the watch, and does not wait for its first look: an app that only listens is told of what changes too. */
+    static void begin() {
+        synchronized (LOCK) {
+            if (state == null && !stopped) {
+                startWatch();
+            }
+        }
+    }
+
+    /** With LOCK held. */
+    private static void startWatch() {
+        if (watch != null) {
+            return;
+        }
+        watch = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                now();
+                watch();
+            }
+        }, "AndroDos network");
+        watch.setDaemon(true);
+        watch.start();
     }
 
     static void listen(Listener listener) {

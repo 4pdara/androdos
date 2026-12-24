@@ -27,7 +27,7 @@ namespace androdos {
 namespace {
 
 namespace fs = std::filesystem;
-constexpr size_t kMostRoots = 256;
+constexpr size_t kMostRoots = 1024;  // besides Android's own
 constexpr DWORD kEncoding = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
 using Bytes = std::vector<uint8_t>;
 
@@ -39,8 +39,9 @@ struct Store {
     Store(const Store&) = delete;
     Store& operator=(const Store&) = delete;
 };
-constexpr DWORD kPlaces[] = {CERT_SYSTEM_STORE_LOCAL_MACHINE, CERT_SYSTEM_STORE_CURRENT_USER, CERT_SYSTEM_STORE_LOCAL_MACHINE_GROUP_POLICY,
-                             CERT_SYSTEM_STORE_CURRENT_USER_GROUP_POLICY, CERT_SYSTEM_STORE_LOCAL_MACHINE_ENTERPRISE};
+// A company's and a policy's first: none of theirs is left out where there are too many.
+constexpr DWORD kPlaces[] = {CERT_SYSTEM_STORE_LOCAL_MACHINE_ENTERPRISE, CERT_SYSTEM_STORE_LOCAL_MACHINE_GROUP_POLICY,
+                             CERT_SYSTEM_STORE_CURRENT_USER_GROUP_POLICY, CERT_SYSTEM_STORE_CURRENT_USER, CERT_SYSTEM_STORE_LOCAL_MACHINE};
 
 Bytes digest(const wchar_t* kind, size_t size, const uint8_t* data, size_t length) {
     Bytes out(size);
@@ -100,37 +101,6 @@ struct Root {
     bool operator<(const Root& other) const { return name != other.name ? name < other.name : certificate < other.certificate; }
 };
 
-std::set<Root> collect(size_t& refused) {
-    std::set<Root> roots;
-    std::vector<std::unique_ptr<Store>> distrusted;
-    for (const DWORD place : kPlaces) distrusted.push_back(std::make_unique<Store>(L"Disallowed", place));
-    for (const DWORD place : kPlaces) {
-        const Store store(L"ROOT", place);
-        if (!store.value) continue;
-        for (PCCERT_CONTEXT one = nullptr; (one = CertEnumCertificatesInStore(store.value, one)) != nullptr;) {
-            if (of_windows(one)) continue;
-            bool good = one->cbCertEncoded <= 16384 && authority(*one->pCertInfo) && CertVerifyTimeValidity(nullptr, one->pCertInfo) == 0 && for_web_sites(one);
-            for (const auto& list : distrusted) {
-                const auto found = good && list->value ? CertFindCertificateInStore(list->value, kEncoding, 0, CERT_FIND_EXISTING, one, nullptr) : nullptr;
-                if (found) {
-                    CertFreeCertificateContext(found);
-                    good = false;
-                }
-            }
-            if (!good || roots.size() >= kMostRoots) {
-                ++refused;
-                continue;
-            }
-            const auto& subject = one->pCertInfo->Subject;
-            const Bytes hash = digest(BCRYPT_MD5_ALGORITHM, 16, subject.pbData, subject.cbData);
-            char name[9];
-            std::snprintf(name, sizeof(name), "%02x%02x%02x%02x", hash[3], hash[2], hash[1], hash[0]);
-            roots.insert({Bytes(one->pbCertEncoded, one->pbCertEncoded + one->cbCertEncoded), name});
-        }
-    }
-    return roots;
-}
-
 std::string read(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), {});
@@ -148,6 +118,54 @@ Bytes decoded(const std::string& pem) {
     return out;
 }
 
+// Whether Android's own list has it.
+bool known(const fs::path& android, const Root& root) {
+    for (int n = 0; n < 10; ++n) {
+        const fs::path file = android / (root.name + "." + std::to_string(n));
+        if (!fs::exists(file)) return false;
+        if (decoded(read(file)) == root.certificate) return true;
+    }
+    return false;
+}
+
+// What Windows trusts for web sites and Android does not.
+std::set<Root> collect(const fs::path& android, size_t& refused) {
+    std::set<Root> roots;
+    std::vector<std::unique_ptr<Store>> distrusted;
+    for (const DWORD place : kPlaces) distrusted.push_back(std::make_unique<Store>(L"Disallowed", place));
+    for (const DWORD place : kPlaces) {
+        const Store store(L"ROOT", place);
+        if (!store.value) continue;
+        for (PCCERT_CONTEXT one = nullptr; (one = CertEnumCertificatesInStore(store.value, one)) != nullptr;) {
+            if (of_windows(one)) continue;
+            bool good = one->cbCertEncoded <= 16384 && authority(*one->pCertInfo) && CertVerifyTimeValidity(nullptr, one->pCertInfo) == 0 && for_web_sites(one);
+            for (const auto& list : distrusted) {
+                const auto found = good && list->value ? CertFindCertificateInStore(list->value, kEncoding, 0, CERT_FIND_EXISTING, one, nullptr) : nullptr;
+                if (found) {
+                    CertFreeCertificateContext(found);
+                    good = false;
+                }
+            }
+            if (!good) {
+                ++refused;
+                continue;
+            }
+            const auto& subject = one->pCertInfo->Subject;
+            const Bytes hash = digest(BCRYPT_MD5_ALGORITHM, 16, subject.pbData, subject.cbData);
+            char name[9];
+            std::snprintf(name, sizeof(name), "%02x%02x%02x%02x", hash[3], hash[2], hash[1], hash[0]);
+            Root root{Bytes(one->pbCertEncoded, one->pbCertEncoded + one->cbCertEncoded), name};
+            if (roots.count(root) || known(android, root)) continue;
+            if (roots.size() >= kMostRoots) {
+                ++refused;
+                continue;
+            }
+            roots.insert(std::move(root));
+        }
+    }
+    return roots;
+}
+
 std::string encoded(const Bytes& certificate) {
     DWORD size = 0;
     CryptBinaryToStringA(certificate.data(), static_cast<DWORD>(certificate.size()), CRYPT_STRING_BASE64HEADER | CRYPT_STRING_NOCR, nullptr, &size);
@@ -163,17 +181,7 @@ std::string encoded(const Bytes& certificate) {
 WindowsRoots stage_windows_roots(const fs::path& android, const fs::path& folder, const std::function<void(const fs::path&, bool)>& readable) {
     WindowsRoots result;
     const fs::path kept = fs::path(folder).concat(L".key"), making = fs::path(folder).concat(L".new");
-    std::set<Root> roots = collect(result.refused);
-    // One that Android trusts already is no addition.
-    for (auto root = roots.begin(); root != roots.end();) {
-        bool known = false;
-        for (int n = 0; n < 10 && !known; ++n) {
-            const fs::path file = android / (root->name + "." + std::to_string(n));
-            if (!fs::exists(file)) break;
-            known = decoded(read(file)) == root->certificate;
-        }
-        root = known ? roots.erase(root) : std::next(root);
-    }
+    const std::set<Root> roots = collect(android, result.refused);
     if (roots.empty()) {
         fs::remove(kept);
         fs::remove_all(folder);

@@ -288,6 +288,7 @@ final class HostConnectivityManager extends IConnectivityManager.Default impleme
     /** The app's own process asks when it starts (ActivityThread.handleBindApplication), and for every answer of android.net.Proxy. */
     @Override
     public android.net.ProxyInfo getProxyForNetwork(Network network) {
+        HostNetwork.begin();  // from here on, a change of the proxy is told
         return network == null ? HostProxy.now() : known(network) ? HostNetwork.now().link().getHttpProxy() : null;
     }
 
