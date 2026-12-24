@@ -62,6 +62,7 @@ public final class HostSoundPicker extends Activity {
     private Uri standard;
     private String channel;
     private RingtoneManager sounds;
+    private android.database.Cursor cursor;  // of sounds, closed with the page
     private Ringtone standardSound;
     private ListView list;
     private final List<Integer> rows = new ArrayList<>();
@@ -156,9 +157,11 @@ public final class HostSoundPicker extends Activity {
         if (withNone) {
             add(labels, NONE, getString(com.android.internal.R.string.ringtone_silent));
         }
-        for (int i = 0; i < sounds.getCursor().getCount(); i++) {
-            sounds.getCursor().moveToPosition(i);
-            add(labels, i, sounds.getCursor().getString(RingtoneManager.TITLE_COLUMN_INDEX));
+        // Once: every getCursor() asks for the sounds again, and starts before the first.
+        cursor = sounds.getCursor();
+        for (int i = 0; i < cursor.getCount(); i++) {
+            cursor.moveToPosition(i);
+            add(labels, i, cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX));
         }
         page(title != null ? title : getString(type == RingtoneManager.TYPE_ALARM ? com.android.internal.R.string.ringtone_picker_title_alarm
                 : type == RingtoneManager.TYPE_NOTIFICATION ? com.android.internal.R.string.ringtone_picker_title_notification
@@ -337,8 +340,8 @@ public final class HostSoundPicker extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (sounds != null) {
-            sounds.getCursor().close();
+        if (cursor != null) {
+            cursor.close();
         }
     }
 }

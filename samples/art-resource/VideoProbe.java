@@ -116,6 +116,7 @@ final class VideoProbe {
             boolean inputDone = false, outputDone = false;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
             while (!outputDone) {
+                if (MediaProbe.ending) throw new InterruptedException();
                 if (System.nanoTime() > deadline) throw new IllegalStateException("decode timed out: " + label);
                 if (!inputDone) {
                     int in = codec.dequeueInputBuffer(TIMEOUT_US);

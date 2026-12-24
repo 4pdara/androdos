@@ -158,8 +158,7 @@ public final class ResourceActivity extends android.app.Activity {
                 }
             }
         }, "native-check");
-        nativeCheck.setDaemon(true);
-        nativeCheck.start();
+        start(nativeCheck);
         // The native gaps (sockets, readiness, locks with SQLite, signals; native DNS and TCP;
         // ELF TLS) on a thread of their own, alongside the other native checks.
         Thread nativeGaps = new Thread(new Runnable() {
@@ -207,8 +206,7 @@ public final class ResourceActivity extends android.app.Activity {
                 }
             }
         }, "native-gaps");
-        nativeGaps.setDaemon(true);
-        nativeGaps.start();
+        start(nativeGaps);
         // What the app can learn about the host (hostenv.txt): its Java and native
         // environment, system properties, working directory, uname, canonical
         // paths and names that would leave the guest file system (8.3 short names).
@@ -223,16 +221,14 @@ public final class ResourceActivity extends android.app.Activity {
                 HostEnvProbe.write(getFilesDir(), result);
             }
         }, "hostenv-check");
-        hostEnvironment.setDaemon(true);
-        hostEnvironment.start();
+        start(hostEnvironment);
         // A6 M-c: app code hot enough for ART's JIT; its exact result (jit.txt).
         Thread jitProbe = new Thread(new Runnable() {
             @Override public void run() {
                 JitProbe.write(getFilesDir(), JitProbe.run());
             }
         }, "jit-probe");
-        jitProbe.setDaemon(true);
-        jitProbe.start();
+        start(jitProbe);
         // AndroidKeyStore through the original provider: keys made in the
         // first run must still work in the later ones (keystore.txt).
         Thread keystoreCheck = new Thread(new Runnable() {
@@ -246,11 +242,11 @@ public final class ResourceActivity extends android.app.Activity {
                 KeystoreProbe.write(getFilesDir(), result);
             }
         }, "keystore-check");
-        keystoreCheck.setDaemon(true);
-        keystoreCheck.start();
+        start(keystoreCheck);
         // Audio through android.media.AudioTrack and AudioManager: a known
         // tone the host audio server must receive unchanged (audio.txt).
         final android.content.Context appContext = this;
+        MediaProbe.ending = false;
         Thread audioCheck = new Thread(new Runnable() {
             @Override public void run() {
                 String result;
@@ -259,6 +255,7 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (Throwable t) {
                     result = "error=" + t.getClass().getName() + ": " + t.getMessage();
                 }
+                if (MediaProbe.ending) return;
                 AudioProbe.write(getFilesDir(), result);
                 // Then compressed audio (media.txt): MediaExtractor and MediaCodec
                 // over the original Codec2 decoders, and one decoded stream played
@@ -269,6 +266,7 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (Throwable t) {
                     media = "error=" + t.getClass().getName() + ": " + t.getMessage() + "\n";
                 }
+                if (MediaProbe.ending) return;
                 MediaProbe.write(getFilesDir(), media);
                 // Then video (video.txt, MEDIA-HOST.md milestone 3): the video
                 // decoders, every clip decoded to byte buffers, MediaMuxer.
@@ -278,11 +276,11 @@ public final class ResourceActivity extends android.app.Activity {
                 } catch (Throwable t) {
                     video = "error=" + t.getClass().getName() + ": " + t.getMessage() + "\n";
                 }
+                if (MediaProbe.ending) return;
                 VideoProbe.write(getFilesDir(), video);
             }
         }, "audio-check");
-        audioCheck.setDaemon(true);
-        audioCheck.start();
+        start(audioCheck);
         // A7: the network as an app sees it, written to a private file: DNS
         // through InetAddress, a TCP connection through java.net.Socket, then
         // HTTPS through HttpsURLConnection (TLS and certificate checks).
@@ -291,7 +289,7 @@ public final class ResourceActivity extends android.app.Activity {
         // Android's own connectivity check (what the platform's network
         // validation requests): HTTP and HTTPS answer 204 with no body.
         final String CHECK_HOST = "connectivitycheck.gstatic.com";
-        network = new Thread(new Runnable() {
+        Thread network = new Thread(new Runnable() {
             @Override public void run() {
                 // What the system says of the network (connectivity.txt), before using it.
                 String state = ConnectivityProbe.run(ResourceActivity.this, CHECK_HOST);
@@ -354,8 +352,7 @@ public final class ResourceActivity extends android.app.Activity {
                 }
             }
         }, "network-check");
-        network.setDaemon(true);
-        network.start();
+        start(network);
         // Services: bind (auto-create), get the value from the service's own
         // binder, start it, which calls stopSelf while still bound, then unbind:
         // the service must be destroyed and record the sequence (service.txt).
@@ -405,22 +402,37 @@ public final class ResourceActivity extends android.app.Activity {
     private static native String nativeCheck(String directory);
     private android.content.BroadcastReceiver alarmReceiver;
 
-    // The run-time receiver ends with the activity (no leaked receiver).
-    // The network check, which waits for seconds when there is no network.
-    private Thread network;
+    // The checks that run beside the activity.
+    private final java.util.List<Thread> checks = new java.util.ArrayList<>();
+
+    private void start(Thread check) {
+        check.setDaemon(true);
+        checks.add(check);
+        check.start();
+    }
 
     @Override protected void onDestroy() {
         // Runs that destroy the runtime after the activity: a daemon thread that
-        // woke after that would use memory that is gone (an app's own process
-        // ends without destroying it).
-        if (network != null && !isChangingConfigurations()) {
-            network.interrupt();
+        // is in native code then, or wakes later, would use memory that is gone
+        // (an app's own process ends without destroying it). The audio
+        // and network checks are told to end; the others end soon by themselves.
+        if (!isChangingConfigurations()) {
+            MediaProbe.ending = true;
+            for (Thread check : checks) {
+                if (check.getName().equals("audio-check") || check.getName().equals("network-check")) {
+                    check.interrupt();  // these two wait for seconds
+                }
+            }
+            long end = android.os.SystemClock.uptimeMillis() + 8000;
             try {
-                network.join(5000);
+                for (Thread check : checks) {
+                    check.join(Math.max(1, end - android.os.SystemClock.uptimeMillis()));
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         }
+        // The run-time receiver ends with the activity (no leaked receiver).
         if (alarmReceiver != null) {
             unregisterReceiver(alarmReceiver);
             alarmReceiver = null;

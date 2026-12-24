@@ -44,7 +44,9 @@ final class HostAccountScreens {
         info.processName = platform.processName;
         info.enabled = true;
         info.exported = CHOOSE.equals(info.name);
-        info.theme = com.android.internal.R.style.Theme_DeviceDefault_Light_Dialog;
+        // A page, not the manifest's dialog: it has a desktop window of its own
+        // and no screen of the app under it to be a dialog over.
+        info.theme = android.R.style.Theme_DeviceDefault_Light;
         info.labelRes = android.content.res.Resources.getSystem().getIdentifier("choose_account_label", "string", "android");  // not in the internal R
         info.flags = ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS;
         return info;

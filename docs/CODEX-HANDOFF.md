@@ -3,19 +3,22 @@
 ## Where it stands (24 December 2026, 04:00 Israel)
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
-- **Running, 24 December 2026:** the full gate of beta 14 with everything: 51488938201 at f2889d2. When it passes: main, the Setup
-  with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md). Its first gate 51479570002 stopped in the build:
-  the loader glue `ld-android.so` (`androdos_ld.cpp`, changed on purpose for Chrome's `android_dlopen_ext`) had its old hash in
-  `bionic-libc-inputs.lock.json` and `engine/src/sandbox.cpp`. All other libraries came out as recorded, for x86_64 and arm64. 51485972368 was stopped for the same.
-- **For beta 15, written, not yet run on Windows (24 December 2026):** for about a second after a window changes size, its picture was stretched or squeezed
-  (owner's report with Candy Crush and beta 12, other apps too). The desktop scaled the presenter's swap chain, and the compositor a surface's old frame,
-  with different factors for width and height; and `ANativeWindow_fromSurface` gave a new window for the same Surface, so engines rebuilt their EGL surface.
-  Now a picture of another size is fitted with one factor, black beside it, and held until the app has drawn (1 second at most): WINDOW-HOST.md "A window's
-  new size". New runs `resize` and `resize-gpu` in `window-mode-windows-tests.py`. Left: a game that takes long is seen in its old size at the side for a
-  moment, and the desktop may stretch for a refresh or two before our first present.
-- **Beta 14's content is commit 2149300** (its engine is f2889d2, gate 51488938201; the program passed on both hosts in
-  51493756562, pictures of the legal texts looked at). Beta 15's gate: 51493873985 (6b1c058). What follows on the branch is beta 15: only 2149300 goes to main for
-  beta 14, not the branch's head.
+- **Beta 14 is the branch's head from here** (24 December 2026): everything of beta 13, the legal texts and the resize correction. Its gate 51488938201
+  (f2889d2) failed in the `windows` jobs; the reported, ARM and regression apps passed on both hosts. Found and corrected, for the next gate to prove:
+  - `HostSoundPicker` crashed as it opened: `RingtoneManager.getCursor()` asks again at every call and starts before the first row. One cursor now.
+  - Android's account chooser (new in beta 14, first run on Windows) was a dialog without a screen under it: drawn 48 pixels off, over the window's edge, and
+    clicks missed it. It is a page now (`HostAccountScreens`). The same fault remains for any app whose first screen has a dialog theme with a shadow
+    (`HostWindowSession.relayout`, `parent == null`: the frame is the whole window, but the surface starts `surfaceInsets` before it). **To do**: such a
+    screen needs a desktop window with an empty surface under it, as a child of which it is placed.
+  - A sign-in screen that the user closed by its window never answered the app that asked for an account. `HostTask` answers now with "cancelled".
+  - The framework window on the GPU, 2 of 4 runs on 2025: the fixture's sound check was still in `AudioTrack.write` when the runtime was destroyed. Only that
+    test destroys it; an app's process ends without. The fixture's checks end with its activity now (`ResourceActivity.onDestroy`).
+- **A window's new size** (owner's report with Candy Crush and beta 12, other apps too): for about a second the picture was stretched or squeezed.
+  The desktop scaled the presenter's swap chain, and the compositor a surface's old frame, with different factors for width and height; and
+  `ANativeWindow_fromSurface` gave a new window for the same Surface, so engines rebuilt their EGL surface. Now a picture of another size is fitted with one
+  factor, black beside it, and held until the app has drawn (1 second at most): WINDOW-HOST.md "A window's new size". Runs `resize` and `resize-gpu` in
+  `window-mode-windows-tests.py`, first in gate 51493873985 (6b1c058). Left: a game that takes long is seen in its old size at the side for a moment, and the
+  desktop may stretch for a refresh or two before our first present.
 - **Report #31** (24 December 2026, Hopon, beta 12): the crash (`Bad file descriptor` in `NativeSharedCounter.nativeTruncateFile`) is the DataStore fault of
   report #23, corrected for beta 14. The app itself will still not open: its copy protection (com.pairip) asks Google Play for a licence, finds none and
   shows its licence screen, as with MDY; that is not bypassed.

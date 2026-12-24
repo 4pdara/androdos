@@ -63,6 +63,9 @@ final class MediaProbe {
         @Override public void close() {}
     }
 
+    /** The activity is closing: the audio, media and video checks stop where they are. */
+    static volatile boolean ending;
+
     static String hex(byte[] digest) {
         StringBuilder out = new StringBuilder();
         for (byte b : digest) out.append(String.format("%02x", b & 0xff));
@@ -112,6 +115,7 @@ final class MediaProbe {
             boolean inputDone = false, outputDone = false;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
             while (!outputDone) {
+                if (ending) throw new InterruptedException();
                 if (System.nanoTime() > deadline) throw new IllegalStateException("decode timed out: " + label);
                 if (!inputDone) {
                     int index = codec.dequeueInputBuffer(TIMEOUT_US);
@@ -242,8 +246,10 @@ final class MediaProbe {
         try {
             track.play();
             int written = 0;
-            while (written < pcm.length) {
-                int n = track.write(pcm, written, pcm.length - written);
+            // A tenth of a second at a time, so that the check can end.
+            final int part = Math.max(1, rate / 10) * 2 * channels;
+            while (written < pcm.length && !ending) {
+                int n = track.write(pcm, written, Math.min(part, pcm.length - written));
                 if (n <= 0) break;
                 written += n;
             }
@@ -252,7 +258,7 @@ final class MediaProbe {
             // must receive every frame.
             final int frames = written / (2 * channels);
             final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (track.getPlaybackHeadPosition() < frames && System.nanoTime() < deadline) {
+            while (track.getPlaybackHeadPosition() < frames && !ending && System.nanoTime() < deadline) {
                 try { Thread.sleep(20); } catch (InterruptedException e) { break; }
             }
             track.stop();

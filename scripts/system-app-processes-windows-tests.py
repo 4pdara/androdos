@@ -301,12 +301,13 @@ def accepted_run(ui, windows, run, record, need, signer):
     if chooser:
         time.sleep(5)
         (run.out / (run.name + '-choose-account.bmp')).write_bytes(ui.capture(chooser))
-        # Its OK button is the lower right one (English, left to right): from the bottom up, until it answers.
+        # Its OK button is the outer one of the two at the bottom: at the right edge from left to right, at the
+        # left edge from right to left (nothing is at the other edge then, and Cancel is at neither).
         width, height = ui.size(chooser)
-        for up in range(16, height // 2, 16):
+        for x, up in [(x, up) for x in (width - 40, 40) for up in range(16, 112, 16)]:
             if not windows.there(chooser) or 'account_chosen' in run.report():
                 break
-            ui.click(chooser, width * 3 // 4, height - up)
+            ui.click(chooser, x, height - up)
             time.sleep(0.7)
     record['done'] = run.until(lambda: (run.files / 'done.txt').is_file(), 240)
     record['system'] = run.report()
