@@ -308,6 +308,43 @@
         </StackPanel>
       </Border>
 
+      <!-- What X does -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{l:Text BackgroundTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,12" />
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource BgSubtleBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+              <Viewbox Width="17" Height="17" FlowDirection="LeftToRight">
+                <Path Data="{StaticResource IconWindow}" Width="24" Height="24" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+              <TextBlock Text="{l:Text CloseToClockTitle}" FontWeight="SemiBold" />
+              <TextBlock x:Name="CloseToClockText"
+                         Text="{l:Text CloseToClockOff}"
+                         TextWrapping="Wrap"
+                         Style="{StaticResource CaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <CheckBox x:Name="CloseToClockSwitch"
+                      Grid.Column="2"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="CloseToClockSwitch_Changed"
+                      Unchecked="CloseToClockSwitch_Changed"
+                      AutomationProperties.AutomationId="CloseToClockSwitch"
+                      AutomationProperties.Name="{l:Text CloseToClockTitle}"
+                      AutomationProperties.HelpText="{Binding Text, ElementName=CloseToClockText}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- Card 5: Language & Updates -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>

@@ -28,6 +28,7 @@ public partial class SettingsView : UserControl
     public event Action<ThemeMode>? ThemeChanged;
     public event Action<GraphicsPreference>? GraphicsChanged;
     public event Action<bool>? AutoUpdatesChanged;
+    public event Action<bool>? CloseToClockChanged;
     public event Action<bool>? MicroGChanged;
     public event Action<bool>? MicroGAccountChanged;
     public event Action<bool>? MicroGPushChanged;
@@ -107,6 +108,8 @@ public partial class SettingsView : UserControl
 
             LanguageCombo.SelectedIndex = (int)UiLanguages.Current;
 
+            CloseToClockSwitch.IsChecked = prefs.CloseToClock;
+            CloseToClockText.Text = prefs.CloseToClock ? Strings.CloseToClockOn : Strings.CloseToClockOff;
             AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
             UpdatesCaptionText.Text = Strings.YourVersion(Product.DisplayVersion, prefs.AutoUpdatesEnabled ? Strings.UpdatesAutoText : Strings.UpdatesManualText);
 
@@ -234,6 +237,13 @@ public partial class SettingsView : UserControl
     {
         if (syncing) return;
         AutoUpdatesChanged?.Invoke(AutoUpdatesSwitch.IsChecked == true);
+    }
+
+    private void CloseToClockSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        CloseToClockText.Text = CloseToClockSwitch.IsChecked == true ? Strings.CloseToClockOn : Strings.CloseToClockOff;
+        CloseToClockChanged?.Invoke(CloseToClockSwitch.IsChecked == true);
     }
 
     private void CompatListSwitch_Changed(object sender, RoutedEventArgs e)

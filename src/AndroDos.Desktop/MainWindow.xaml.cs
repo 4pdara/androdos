@@ -167,6 +167,7 @@ public partial class MainWindow : Window
         AppsPage.PinToggled += OnPinToggled;
         WireArrangement();
         WireBackground();
+        WireClosing();
         AppsPage.ConfigureEngineRequested += ShowSettingsPage;
         AppsPage.OpenFirstRunGuideRequested += ShowFirstRun;
         AppsPage.RetryWithSoftwareRenderingRequested += async app =>
