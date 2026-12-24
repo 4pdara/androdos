@@ -1,6 +1,16 @@
 # AndroDos — handoff to Codex
 
-## 25 December 2026, night: four corrections before beta 16's gate (24 December, 22:50 UTC). Read this first
+## 25 December 2026, night: an app that ended without a word (24 December, 23:30 UTC). Read this first
+
+- **Found through the ads gate's failure on windows-2022 (51669065921):** the app ended with 3 and wrote nothing, at the moment four secure connections began together. `CRYPTO_MUTEX_lock_*` of BoringSSL calls `abort()` when the lock
+  gives an error, and winpthreads 11.0.1 gives one (EINVAL) to a thread that uses a declared lock (`PTHREAD_RWLOCK_INITIALIZER`) for the first time while another thread makes it (`rwlock_static_init`).
+  Reproduced under Wine with 4 threads: 58,000 failures in 20,000 rounds before, none after, three times. That this was the ending seen on windows-2022 follows from the code and the moment; the log itself names no place.
+  It could touch any app whose first connections begin together. **Corrected** in `art/windows/java/thread_locks.c`, linked into every native module of an app's process (`scripts/thread_locks.py`), and into beta 16.
+- **Such an ending now tells its place:** `ANDRODOS_ENGINE_FAULT code=abort ...` and the calls before it (`tell_abort` in `framework_probe.cpp`), which the program's reports and `crash-symbolize.py` already read.
+- **A processor's core that a waiting thread took** (Chromium's ninth run; BROWSERS.md): corrected, and `threads-rest` and `file-times` passed on both servers (51682110084). In beta 16 too.
+- The quick check has `first-locks` now. A new full gate of beta 16 follows; 51677517847 (683596c5, without all this) goes on, to find other faults early.
+
+## 25 December 2026, night: four corrections before beta 16's gate (24 December, 22:50 UTC)
 
 - **51673540255** (test app, both servers) found three faults, and the C library's quick check 51675525103 a fourth. All are corrected here. The fourth is seen right on both servers (51677202995, green: normal, full page heap and relative paths); the first three run in **beta 16's
   new full gate 51677517847** (`claude/blocking-research` at 683596c5):

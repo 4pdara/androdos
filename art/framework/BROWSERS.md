@@ -78,8 +78,8 @@ The run counts as failed for two reasons that are not Chromium's: its question a
 
 What it showed besides: the network thread used one processor's whole time (203 of 210 seconds). It waits (`epoll`) for connections to become readable, and AndroDos asked Windows whether they can be written to as well,
 which an idle connection always can; so the wait never slept. This touched every app whose native code waits for its connections so. A wait now asks only for what the app asked for, and a change inside the
-process ends it at once (`poll_sockets` in `bionic_runtime.cpp`; check `threads-rest` in the C library's quick check, right on Linux). `utimensat`, with which Chromium keeps its cache in order, exists now
-(check `file-times`). **Both not run on Windows yet.**
+process ends it at once (`poll_sockets` in `bionic_runtime.cpp`; check `threads-rest` in the C library's quick check). `utimensat`, with which Chromium keeps its cache in order, exists now
+(check `file-times`). Both checks passed on both servers ([51682110084](https://github.com/4pdara/androdos/actions/runs/51682110084)); Chromium itself has not run with them yet.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.

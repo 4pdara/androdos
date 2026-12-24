@@ -22,7 +22,7 @@ is art/framework/windows/connectivity/connectivity_host.cpp. libnativehelper is
 the engine's AndroDosNativeHelper.dll; logging uses the original liblog objects
 of the core build. A build is not runtime proof.
 """
-import argparse,hashlib,json,re,shutil,subprocess
+import argparse,hashlib,json,re,shutil,subprocess,thread_locks
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -100,7 +100,7 @@ def main():
         gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++','-print-file-name=libstdc++.a'],text=True).strip()).parent
         lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD required')
         dll=runtime/'libframework-connectivity-jni.so'
-        cmd=toolchain+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared','-Wl,--gc-sections','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',
+        cmd=toolchain+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared',*thread_locks.link_flags(toolchain,out),'-Wl,--gc-sections','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',
              *[str(objects/(name.replace('/','_')+'.o')) for name,_ in entries],*map(str,support),str(helper),'-latomic','-ladvapi32','-o',str(dll)]
         proc=subprocess.run(cmd,capture_output=True,text=True,timeout=300);(out/'link.log').write_text(proc.stdout+proc.stderr);report['link_command']=cmd
         require(proc.returncode==0,'libframework-connectivity-jni link failed: '+proc.stderr[-3500:])

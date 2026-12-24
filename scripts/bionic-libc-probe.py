@@ -18,7 +18,7 @@ libc.so rewritten and no FS base restore; then the native-gaps suite, whose
 result must equal FIXTURE_SYS (Google's libc.so under Linux), and the AF_UNIX
 sockets as Java's socket table uses them (elf-libc-probe unix-sockets).
 """
-import argparse,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile
+import argparse,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile,thread_locks
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 LIBS=('libc.so','libdl.so','ld-android.so')
@@ -50,8 +50,11 @@ def build(a):
     # The standard library with threads (mingw's posix variant), as the ART runtime build takes it.
     gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++-posix','-print-file-name=libstdc++.a'],text=True).strip()).parent
     language=['--target=x86_64-w64-windows-gnu','-std=c++20','-nostdinc++',*[v for d in ('include/c++','include/c++/x86_64-w64-mingw32','include/c++/backward') for v in ('-isystem',gcc/d)],'-L',gcc]
+    # The first use of a declared lock by several threads (thread_locks.c), linked as into the runtime's modules.
+    b.run([a.cxx,'--target=x86_64-w64-windows-gnu','-x','c','-std=gnu11','-O2','-Wall','-Wextra','-Werror','-c','-o',out/'first-locks.o',ROOT/'tests/bionic/first-locks.c'],log=out/'locks.log')
+    locks=[out/'first-locks.o',*thread_locks.link_flags([a.cxx,'--target=x86_64-w64-windows-gnu'],out)]
     command=[a.cxx,*language,'-O2','-femulated-tls','-Wall','-Wextra','-I',jni,'-I',ROOT/'art/windows/java',*sources,
-             '-fuse-ld='+lld,'-static','-municode','-pthread','-lsynchronization','-lws2_32',*math_wrap(),'-o',out/'elf-libc-probe.exe']
+             '-fuse-ld='+lld,'-static','-municode',*locks,'-pthread','-lsynchronization','-lws2_32',*math_wrap(),'-o',out/'elf-libc-probe.exe']
     r=subprocess.run([str(c) for c in command],capture_output=True,text=True);(out/'probe-build.log').write_text(r.stdout+r.stderr)
     require(r.returncode==0,'Probe build failed: '+r.stderr[-4000:])
     for n in LIBS:shutil.copyfile(libc/n,out/n)
@@ -145,7 +148,7 @@ def run(a):
                            and row['sys_loaded'] and all(' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in row['sys_loaded'])
                            and rt.returncode==0 and row['tls_result']=='RESULT '+info['tls_expected'] and row['tls_second_thread_identical'] and row['tls_loaded']
                            and ru.returncode==0 and rx.returncode==0 and row['exit_midway']['reached']
-                           and rj.returncode==0 and 'PROBE java-threads passed' in row['java_threads'] and 'PROBE threads-rest passed' in row['java_threads'] and 'PROBE file-times passed' in row['java_threads'])
+                           and rj.returncode==0 and 'PROBE java-threads passed' in row['java_threads'] and 'PROBE threads-rest passed' in row['java_threads'] and 'PROBE file-times passed' in row['java_threads'] and 'PROBE first-locks passed' in row['java_threads'])
             report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
             # A failed normal run is repeated with every system call traced (diagnostics only).
             if label=='normal' and not row['passed']:runs.append(('trace',False,True,'/data/files'))
