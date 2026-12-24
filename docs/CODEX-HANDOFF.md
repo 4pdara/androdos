@@ -7,10 +7,9 @@
   with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md). Its first gate 51479570002 stopped in the build:
   the loader glue `ld-android.so` (`androdos_ld.cpp`, changed on purpose for Chrome's `android_dlopen_ext`) had its old hash in
   `bionic-libc-inputs.lock.json` and `engine/src/sandbox.cpp`. All other libraries came out as recorded, for x86_64 and arm64. 51485972368 was stopped for the same.
-- **For beta 15, being written (24 December 2026), not in beta 14:** a game fixed to portrait (Candy Crush, ARM, owner's report with beta 12) is stretched or stays
-  at the left when its window is maximised, and is squeezed when it is made small again. Every surface follows the window (824x1729 to 2880x1755), but such a game
-  never expects another size. Android keeps its size and scales it, centred ("size compat"); we have no such mode (WINDOW-HOST.md). To be a rule for games
-  and non-resizable activities with a fixed orientation; ordinary apps go on filling the window.
+- **For beta 15, being written (24 December 2026), not in beta 14:** for about a second after a window changes size, its picture is stretched or squeezed
+  (owner's report with Candy Crush and beta 12, other apps too), then it is right. A frame of the old size is scaled onto the new window with different
+  factors for width and height, in both directions. The game itself allows every size (`resizeableActivity=true`, no fixed orientation).
 - **Beta 13 does not go out by itself; everything of it is in beta 14.** Its gate 51470344631 (e42ddcb) failed on both hosts in two places; the reported,
   ARM and regression apps passed as far as they had run. A gate for each beta would cost the same hours twice. The two faults, corrected in 5a2ba85:
   - The framework's window on the GPU ran out of its 512 MB. The 8 MB of stack for an app's main thread (Waze) is the program's size, which Windows takes for
