@@ -145,7 +145,7 @@ def run(a):
                            and row['sys_loaded'] and all(' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in row['sys_loaded'])
                            and rt.returncode==0 and row['tls_result']=='RESULT '+info['tls_expected'] and row['tls_second_thread_identical'] and row['tls_loaded']
                            and ru.returncode==0 and rx.returncode==0 and row['exit_midway']['reached']
-                           and rj.returncode==0 and 'PROBE java-threads passed' in row['java_threads'])
+                           and rj.returncode==0 and 'PROBE java-threads passed' in row['java_threads'] and 'PROBE threads-rest passed' in row['java_threads'] and 'PROBE file-times passed' in row['java_threads'])
             report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
             # A failed normal run is repeated with every system call traced (diagnostics only).
             if label=='normal' and not row['passed']:runs.append(('trace',False,True,'/data/files'))

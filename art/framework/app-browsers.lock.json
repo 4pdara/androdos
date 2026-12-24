@@ -48,6 +48,14 @@
           "changes": 0.1
         },
         {
+          "name": "no-notifications",
+          "click": [
+            568,
+            580
+          ],
+          "wait": 6
+        },
+        {
           "name": "address",
           "click": [
             640,

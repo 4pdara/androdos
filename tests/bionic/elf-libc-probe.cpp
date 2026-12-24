@@ -75,7 +75,11 @@ static int java_threads_check(const wchar_t* path) {
         if(wrong.empty())wrong=ended();
         if(!wrong.empty()){std::fprintf(stderr,"PROBE java-threads round %d: %s\n",round,wrong.c_str());return 1;}
     }
-    std::fprintf(stderr,"PROBE java-threads passed\n");return 0;
+    std::fprintf(stderr,"PROBE java-threads passed\n");
+    const auto rest=text("threads_rest");const std::string restless=rest?rest():"no function";
+    std::fprintf(stderr,"PROBE threads-rest %s\n",restless.empty()?"passed":restless.c_str());
+    const auto files=text("threads_files");const std::string times=files?files():"no function";
+    std::fprintf(stderr,"PROBE file-times %s\n",times.empty()?"passed":times.c_str());return restless.empty() && times.empty()?0:4;
 }
 
 // Java's view of the process's AF_UNIX sockets: names, blocking calls that a close ends, and
