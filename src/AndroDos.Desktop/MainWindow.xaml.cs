@@ -1102,6 +1102,11 @@ public partial class MainWindow : Window
             await Task.Delay(150);
             Capture(smokeOutput + ".settings-microg.png");
             var microGSwitchOff = SettingsPage.MicroGSwitchRendered && !SettingsPage.MicroGSwitchOn && !library.MicroG.Installed;
+            var microGAccountHidden = !SettingsPage.MicroGAccountRendered && !library.Settings.MicroGAccount;
+            SettingsPage.ShowMicroGAccount();
+            await Task.Delay(150);
+            var microGAccountRendered = SettingsPage.MicroGAccountRendered;
+            Capture(smokeOutput + ".settings-microg-account.png");
 
             // The store before the first visit, and with a made-up catalog (nothing is requested).
             ShowStorePage();
@@ -1317,6 +1322,8 @@ public partial class MainWindow : Window
                 SendMarks = sendMarks,
                 UpdateOfferRendered = updateOfferRendered,
                 MicroGOffByDefault = microGSwitchOff,
+                MicroGAccountHidden = microGAccountHidden,
+                MicroGAccountRendered = microGAccountRendered,
                 LowestButtonTextContrast = Math.Round(Math.Min(buttonContrast, storeContrast), 2),
                 LowestToolTipContrast = Math.Round(tipContrast, 2),
                 StoreWelcomeRendered = storeWelcome,

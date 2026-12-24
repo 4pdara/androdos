@@ -259,6 +259,8 @@ public partial class SettingsView : UserControl
     public void ShowGoogleStatus(string text) => GoogleStatusText.Text = text;
 
     public bool MicroGSwitchRendered => MicroGSwitch.IsVisible;
+    /// <summary>For the accessibility walk: the part that is there only while microG is on.</summary>
+    public void ShowMicroGAccount() => MicroGAccountPanel.Visibility = Visibility.Visible;
     public bool MicroGAccountRendered => MicroGAccountSwitch.IsVisible;
     public bool MicroGSwitchOn => MicroGSwitch.IsChecked == true;
     public void BringMicroGIntoView() => MicroGLabel.BringIntoView(new Rect(0, -60, 10, 260));

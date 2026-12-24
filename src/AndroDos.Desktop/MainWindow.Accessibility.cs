@@ -287,6 +287,7 @@ public partial class MainWindow
         ShowUpdateOffer(new UpdateOffer("9.9.9-beta.1", "2026-12-22", Strings.SampleNotes, "AndroDos-Setup-9.9.9-beta.1-x64.exe", 193_000_000, new string('0', 64)));
         SettingsPage.ShowEngineError(Strings.SampleEngineError);
         SettingsPage.ShowUpdateStatus(Strings.UpdateNone);
+        SettingsPage.ShowMicroGAccount();
         await AuditAsync("settings", this, SettingsPage);
         Named<Button>(SettingsPage, "InstallUpdateButton").Focus();
         SettingsPage.ShowUpdateProgress(0.1);
@@ -308,6 +309,8 @@ public partial class MainWindow
             () => UpdateWindow(new UpdateOffer("0.2.0-beta.999", "2026-12-24", string.Join("\n", ReleaseHistory.All[0].Changes.Select(x => "• " + x)), "AndroDos-Setup.exe", 200_000_000, new string('0', 64))).ShowDialog(),
             starts: x => x is Button { IsCancel: true });
         await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, Strings.SampleInstallTitle, Strings.SampleInstallText, Strings.Install, Strings.Cancel), starts: x => x is Button { IsDefault: true });
+        await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
+            () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         SettingsPage.ShowUpdateStatus(Strings.UpdateChecking);
         await SettleAsync();
 

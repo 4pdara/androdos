@@ -70,11 +70,12 @@ internal static class EnglishLegalTexts
         • Only the version number of AndroDos is sent. No information about your apps, and no name or identifier of you or of the computer, is sent. The server receives the IP address in order to reply, and does not keep it.
         • How to turn it off: Settings → “Language and updates” → “Automatic updates”. A request is then sent only if you press “Check for updates now”.
 
-        7. microG, only if you turn it on (added on 22 December 2026)
+        7. microG, only if you turn it on (added on 22 December 2026, updated on 24 December 2026)
         • microG is an open source replacement for some of Google’s services, from an independent project. It is off by default, and then nothing of it is downloaded.
         • When you turn it on, the program downloads it from microG’s website (or from GitHub), and the website receives your IP address, as with any download.
-        • While it is on, an app can make it contact Google’s servers, for example to register for notifications. Google then receives the IP address and the details of the request, under its own privacy policy.
-        • How to turn it off: Settings → “Google services”. The files of microG are deleted; the data it has inside each app is deleted with the app.
+        • While it is on, an app can make it contact Google’s servers. Google then receives the IP address and the details of the request, under its own privacy policy.
+        • Google account and notifications (from 24 December 2026): off, until you agree separately. microG then registers the computer with Google and sends the type of device (AndroDos), the Android version, the language, the time zone, the screen size and the device’s capabilities, and phone details that it makes up and that are not yours (a device number, a Wi‑Fi address and an operator). If you sign in to an account, Google also knows which account it is and which apps use it. You type the password on Google’s own page, and the account is kept on your computer only. We receive none of this.
+        • How to turn it off: Settings → “Google services”. Turning the account off deletes the accounts and the registration from the computer; turning microG off deletes its files too. Data that microG kept inside an app before 24 December 2026 is deleted with the app.
 
         8. The store (added on 22 December 2026, updated on 24 December 2026)
         • The store shows apps from F-Droid, an independent repository of free software. Only after you have pressed “Open the store”, and when you enter it, the program downloads from f-droid.org the list (at most once a day), the icons that are shown and the apps that you install.

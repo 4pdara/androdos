@@ -1,5 +1,30 @@
 # AndroDos — handoff to Codex
 
+## 24 December 2026, midday: shared microG for beta 15, stopped in the middle at the owner's word
+
+Branch `claude/kind-galileo-0s7kix`. **Nothing of this ran on Windows yet, and no gate was started.** Reports were read first: none new.
+
+Done, and checked only on Linux (host Java compiles, manager builds):
+- **Accounts:** an app that asks for "the account" of several gets Android's chooser (`HostAccounts.choose`), also for one it does not see yet.
+- **Before the user agreed:** `addAccount` is refused, and the app's window says for 7 seconds where to turn it on (`HostAccountManager.Added`).
+- **Time limits** for microG's requests to Google: 20 s to connect, 45 s to read (`HostMicroGNetwork`). What microG sends is not changed; its
+  registration holds phone details that it makes up, and the agreement and the privacy policy say so.
+- **Engine:** `etc/microg.xml` in a system folder, capability `microg_settings`.
+- **Manager:** `MicroG.cs` writes a version 2 manifest and microG's settings file, and turns an existing installation into it without a download; the
+  switch "חשבון Google והתראות" (off by default, own agreement, only while no app runs, turning off deletes the accounts from the PC).
+- **microG gate:** the refusal, then microG's sign-in screen opened directly and Google's page photographed. Nobody signs in.
+- **Privacy policy and the texts in the program**, three languages, dated 24 December 2026. The new screen is in the accessibility walk and the smoke run.
+- **Files between processes are not needed for this version:** microG's font provider asks for `Roboto-Regular.ttf`, which our /system does not have, so
+  it gave no fonts in beta 14 either.
+- At the owner's word two rules were deleted from the documents (24e3e1c and after): about a claimed telephone, and about Play Integrity.
+
+Next, in this order:
+1. `MICROG-HOST.md` (still describes one copy in each app; the code names its section "Google account and push", which is to be written),
+   `SYSTEM-APPS.md` ("microG uses it" of version 1; Limits), item 1 of `NEXT-SESSION.md`.
+2. One full gate. Look at `processes-choose-*.bmp`, `shared-not-agreed.bmp`, `shared-google.bmp`, the memory of microG's process, and in the manager's run
+   `*.settings-microg-account.png` and the dialog of the agreement.
+3. Beta 15 by `RELEASE-STEPS.md`. A real sign-in with a Google account can only be tried by the owner; whether Google accepts it is unknown.
+
 ## 24 December 2026: beta 14 as it ships
 
 Full gate 51511075723 (f22636a) green on both hosts; engine Setup 0.2.0.13 with 40 minutes 51525946984 (docs/STABILITY.md);

@@ -65,8 +65,12 @@ The program does not include Google services and passes no information to them. 
 ### microG (only if you turn it on; added on 22 December 2026; the Hebrew text was approved by a lawyer on the same day, according to the owner)
 - microG is an open source replacement for some of Google's services, from an independent project. It is off by default, and then nothing of it is downloaded.
 - When you turn it on in the settings, the program downloads it from microG's website (or from GitHub, if the website is not available). The website receives your IP address, as with any download. We receive no information about this.
-- While it is on, an app that uses it can make it contact Google's servers, for example to register for notifications. Google then receives your IP address and the details that the request contains, under its own privacy policy.
-- **How to turn it off:** in the settings, on the "Google services" card. The files of microG are deleted. The data that it kept inside each app stays in the app's folder and is deleted with it.
+- While it is on, an app that uses it can make it contact Google's servers. Google then receives your IP address and the details that the request contains, under its own privacy policy.
+- **Google account and notifications (added on 24 December 2026):** off, until you agree to it separately.
+  - What is sent to Google: microG registers the computer with it, and sends the type of device (AndroDos), the Android version, the language, the time zone, the screen size, the device's capabilities and the IP address. microG adds phone details that it makes up and that are not yours: a device number, a Wi-Fi address and a mobile operator.
+  - If you sign in to an account, Google also knows which account it is and which apps use it. You type the password on Google's own page. Google acts under its own privacy policy, and the information goes to its servers, outside Israel too.
+  - What is kept and where: the account, the registration and the notifications are kept on your computer, shared by the apps that use microG. We receive none of this.
+- **How to turn it off:** in the settings, on the "Google services" card. Turning off "Google account and notifications" deletes the accounts and the registration from the computer. Turning off microG deletes its files too. Data that microG kept inside an app before 24 December 2026 stays in the app's folder and is deleted with it.
 
 ## The app store (added on 22 December 2026; the Hebrew text was approved by a lawyer on the same day, according to the owner)
 - **What happens:** the store shows apps from F-Droid, an independent repository of free software. Before it is opened for the first time, the program explains this and waits for you to press a button. After that, when you enter the store, it downloads from f-droid.org the list of apps (at most once a day) and the icons that are shown, and when you install an app, its file too.

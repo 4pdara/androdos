@@ -70,11 +70,12 @@ internal static class FrenchLegalTexts
         • Seul le numéro de version d’AndroDos est envoyé. Aucune information sur vos applications, aucun nom ni identifiant de vous ou de l’ordinateur n’est envoyé. Le serveur reçoit l’adresse IP pour répondre et ne la conserve pas.
         • Pour les désactiver : Paramètres → « Langue et mises à jour » → « Mises à jour automatiques ». Une demande n’est alors envoyée que si vous cliquez sur « Rechercher maintenant ».
 
-        7. microG, seulement si vous l’activez (ajouté le 22 décembre 2026)
+        7. microG, seulement si vous l’activez (ajouté le 22 décembre 2026, mis à jour le 24 décembre 2026)
         • microG est une alternative open source à une partie des services Google, issue d’un projet indépendant. Il est désactivé par défaut, et dans ce cas rien n’en est téléchargé.
         • Quand vous l’activez, le logiciel le télécharge depuis le site de microG (ou depuis GitHub), et le site reçoit votre adresse IP, comme pour tout téléchargement.
-        • Quand il est actif, une application peut l’amener à contacter les serveurs de Google, par exemple pour s’inscrire aux notifications. Google reçoit alors l’adresse IP et les détails de la demande, selon sa propre politique de confidentialité.
-        • Pour le désactiver : Paramètres → « Services Google ». Les fichiers de microG sont supprimés ; ses données dans chaque application sont supprimées avec l’application.
+        • Quand il est actif, une application peut l’amener à contacter les serveurs de Google. Google reçoit alors l’adresse IP et les détails de la demande, selon sa propre politique de confidentialité.
+        • Compte Google et notifications (depuis le 24 décembre 2026) : désactivé, jusqu’à votre accord séparé. microG enregistre alors l’ordinateur auprès de Google et envoie le type d’appareil (AndroDos), la version d’Android, la langue, le fuseau horaire, la taille de l’écran et les capacités de l’appareil, ainsi que des informations de téléphone qu’il invente et qui ne sont pas les vôtres (un numéro d’appareil, une adresse Wi‑Fi et un opérateur). Si vous vous connectez à un compte, Google sait aussi quel compte et quelles applications l’utilisent. Le mot de passe se saisit sur la page de Google, et le compte est conservé uniquement sur votre ordinateur. Nous ne recevons rien de tout cela.
+        • Pour le désactiver : Paramètres → « Services Google ». Désactiver le compte supprime de l’ordinateur les comptes et l’enregistrement ; désactiver microG supprime aussi ses fichiers. Les données que microG a conservées dans une application avant le 24 décembre 2026 sont supprimées avec l’application.
 
         8. La boutique (ajouté le 22 décembre 2026, mis à jour le 24 décembre 2026)
         • La boutique présente des applications de F-Droid, un dépôt indépendant de logiciels libres. Seulement après que vous avez cliqué sur « Ouvrir la boutique », et quand vous y entrez, le logiciel télécharge depuis f-droid.org la liste (au plus une fois par jour), les icônes affichées et les applications que vous installez.
