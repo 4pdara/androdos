@@ -120,7 +120,7 @@ public:
     bool created = false;
     // The app was granted network access (Android's INTERNET permission,
     // decided by the installer): the process gets the internetClient
-    // capability, without which Windows blocks its outbound connections.
+    // and privateNetworkClientServer capabilities, without which Windows blocks its outbound connections.
     bool internet = false;
     // `system`: a system app's (art/framework/SYSTEM-APPS.md), never an app's.
     Profile(Persistent, const std::wstring& app_id, bool system = false)
@@ -1015,7 +1015,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
     if (hub) { inherited.push_back(hub_link->from_hub_for_child()); inherited.push_back(hub_link->to_hub_for_child()); }
     require(UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(), inherited.size() * sizeof(HANDLE), nullptr, nullptr) != FALSE, "Set explicit handle list");
     SECURITY_CAPABILITIES capabilities{};
-    BYTE internet_sid[SECURITY_MAX_SID_SIZE]{};
+    BYTE internet_sid[SECURITY_MAX_SID_SIZE]{}, local_sid[SECURITY_MAX_SID_SIZE]{};
     std::vector<SID_AND_ATTRIBUTES> granted;
     struct FreeSids { std::vector<PSID> sids; ~FreeSids() { for (auto sid : sids) LocalFree(sid); } } made_sids;
     if (profile) {
@@ -1024,6 +1024,11 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
             DWORD sid_size = sizeof(internet_sid);
             require(CreateWellKnownSid(WinCapabilityInternetClientSid, nullptr, internet_sid, &sid_size) != FALSE, "Build internetClient capability");
             granted.push_back({internet_sid, SE_GROUP_ENABLED});
+            // The devices of a home network (a lamp, a television, a printer), as INTERNET gives on Android: without this
+            // Windows lets an AppContainer reach the internet only, once the user called the network a private one.
+            sid_size = sizeof(local_sid);
+            require(CreateWellKnownSid(WinCapabilityPrivateNetworkClientServerSid, nullptr, local_sid, &sid_size) != FALSE, "Build privateNetworkClientServer capability");
+            granted.push_back({local_sid, SE_GROUP_ENABLED});
         }
         if (shared) {  // reads the shared copy, whose ACL names no app
             PSID reader = nullptr;

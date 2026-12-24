@@ -399,7 +399,7 @@ those runs this section read "implemented, not yet qualified on Windows".
 - **Network (A7).** Sockets, DNS and HTTPS from Java (`owned_sockets.cpp`
   over Winsock; Conscrypt engine sockets for TLS; Android's CA certificates
   under `runtime/etc/security/cacerts`). The app reaches the network only when
-  `run-app --internet` gives its AppContainer the `internetClient`
+  `run-app --internet` gives its AppContainer the `privateNetworkClientServer` (WIFI-HOST.md) and `internetClient`
   capability. PlainSocketImpl closes a socket by `dup2`-ing a shut-down
   `socketpair` end over it: both are in-process. Qualified in run 47689106264.
 - **Local sockets.** `LocalSocket` and `LocalServerSocket` between parts of

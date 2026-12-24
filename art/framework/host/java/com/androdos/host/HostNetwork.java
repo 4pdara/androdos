@@ -178,7 +178,13 @@ final class HostNetwork {
         }
     }
 
-    private static void check() {
+    /** The PC's network may have just changed: looks at once, on the caller's thread. */
+    static void look() {
+        now();
+        check();
+    }
+
+    private static synchronized void check() {
         State next = ask();
         if (next.same(now())) {
             return;

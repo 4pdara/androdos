@@ -96,7 +96,7 @@ final class HostDesktop {
 
     /** Whether the host answers this intent (only when the app has no activity for it). */
     static boolean handles(Intent intent) {
-        if (intent != null && (HostTextToSpeech.checks(intent) || HostTextToSpeech.settings(intent))) {
+        if (intent != null && (HostTextToSpeech.checks(intent) || HostTextToSpeech.settings(intent) || networks(intent))) {
             return available();
         }
         if (intent == null || !available()) {
@@ -134,6 +134,13 @@ final class HostDesktop {
         return chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
     }
 
+    /** Whether the intent asks for a phone's screen of Wi-Fi networks: Windows has its own. */
+    private static boolean networks(Intent intent) {
+        String action = intent.getAction();
+        return android.provider.Settings.ACTION_WIFI_SETTINGS.equals(action) || android.provider.Settings.ACTION_WIRELESS_SETTINGS.equals(action)
+                || android.provider.Settings.Panel.ACTION_WIFI.equals(action) || android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY.equals(action);
+    }
+
     /** Does what the intent asks, off the main thread. */
     static void answer(final Intent intent) {
         Thread thread = new Thread(new Runnable() {
@@ -154,6 +161,12 @@ final class HostDesktop {
         String action = intent == null ? null : intent.getAction();
         if (intent != null && HostTextToSpeech.settings(intent)) {
             if (ask("settings speech").equals("failed")) {
+                HostToast.show(text("failed"));
+            }
+            return;
+        }
+        if (intent != null && networks(intent)) {
+            if (ask("settings wifi").equals("failed")) {
                 HostToast.show(text("failed"));
             }
             return;

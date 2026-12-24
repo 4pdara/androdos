@@ -23,7 +23,11 @@
   Windows, with a check that the apps that worked still work.
 - **Item 6 of the goal, first half, written after the gate's commit (5157be2):** a picture file in the webcam's place, for one app (`CAMERA-HOST.md`; App details,
   Camera, "Choose a picture"). Unit tests on Linux; the camera gate puts a picture in and takes it away while a preview is on, and the smoke run decodes a
-  sideways photo, a see-through picture and a large one: neither has run on Windows yet. The other half (Wi-Fi list, joining a device's network) is not written.
+  sideways photo, a see-through picture and a large one: neither has run on Windows yet.
+- **Item 6, second half, also after the gate's commit:** the PC's Wi-Fi for apps that set up smart devices (`art/framework/WIFI-HOST.md`): the network's name, a
+  scan, joining a device's network after the user's Yes and going back, Windows' list of networks for `ACTION_WIFI_SETTINGS`; and `privateNetworkClientServer`,
+  without which apps did not reach devices on a home network that Windows calls private. The location gate has the runs `wifi` and `wifi-denied` with made-up
+  networks. **Windows' own part cannot run on a hosted runner: the owner's PC with Wi-Fi and a device is the only proof.**
 - **Item 5 of the goal, written after the gate's commit (5157be2):** an APK that is a split, or a base without the parts it asks for (`isSplitRequired`,
   `requiredSplitTypes` against `splitTypes`, as Android does), is refused with words that say what to download; the warning about another signing key shows for
   every file, not only for one from a site, and a file with another key than the installed app's cannot be confirmed. Unit tests on Linux; the
