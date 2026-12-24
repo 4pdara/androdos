@@ -2,6 +2,11 @@
 
 ## 24 December 2026, afternoon: for beta 15, on the branch, not run on Windows yet unless it says so
 
+- **Metrolist's missing pictures: cause found, a correction written, not compiled in the build and not run.** Seen on Windows too (51589038497, 2022: texts of the
+  web, no picture). `ImageDecoder` of a file answers "Not supported on Windows" in Android's own source, and the app's picture library (Coil 3) reads its cache that way; the
+  same for content addresses, and `BitmapRegionDecoder` of a descriptor. `windows/images_check.cpp` `AndroDosGuestFileData` reads the file now; still to write: a check in
+  `samples/art-apps` (a file, a part of a file, a content address, `decodeFileDescriptor` twice on one descriptor, a region). **Not in the gate 51593429583** (f12da79),
+  so not in beta 15 unless that gate has to run again. Its owner's other two complaints (clips of low quality, "cannot play the clip") are not explained by this.
 - **Read this first (13:40 UTC): the memory work of 1b17eb8 and aee4793 broke the start of every app's runtime, and is corrected.** Seen in 51580185400 on both hosts.
   (1) The compiled boot image was refused in every process, so apps ran without it (`ANDRODOS_BOOT_IMAGE loaded=0`; `mprotect ... failed`): the memory ledger allowed no
   code in a range of which a part was given back. (2) An app whose dex files are stored uncompressed ended at once (`Check failed: !IsReadOnly()`: OpenGrind, Chromium).

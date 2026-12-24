@@ -129,7 +129,42 @@
          logicalSubset = scale(logicalSubset, 1.0f / sampleSize);
  
          // Round out the subset so that we decode a slightly larger region, in
-@@ -478,35 +479,21 @@
+@@ -263,12 +264,26 @@
+     return createBitmapRegionDecoder(env, SkData::MakeWithCopy(ar.ptr() + offset, length));
+ }
+ 
++#ifdef _WIN32
++#include <SkData.h>
++// AndroDos: the bytes of the file behind libcore's number, whose position stays (windows/images_check.cpp).
++sk_sp<SkData> AndroDosGuestFileData(int descriptor, int64_t length, bool fromPosition);
++#endif
++
+ static jobject nativeNewInstanceFromFileDescriptor(JNIEnv* env, jobject clazz,
+                                                    jobject fileDescriptor) {
+     NPE_CHECK_RETURN_ZERO(env, fileDescriptor);
+ 
+     jint descriptor = jniGetFDFromFileDescriptor(env, fileDescriptor);
+ 
++#ifdef _WIN32
++    sk_sp<SkData> data = AndroDosGuestFileData(descriptor, /*length=*/-1, /*fromPosition=*/false);
++    if (!data) {
++        doThrowIOE(env, "broken file descriptor");
++        return nullObjectReturn("Could not open file");
++    }
++    return createBitmapRegionDecoder(env, std::move(data));
++#else
+     struct stat fdStat;
+     if (fstat(descriptor, &fdStat) == -1) {
+         doThrowIOE(env, "broken file descriptor");
+@@ -276,6 +291,7 @@
+     }
+ 
+     return createBitmapRegionDecoder(env, SkData::MakeFromFD(descriptor));
++#endif
+ }
+ 
+ static jobject nativeNewInstanceFromStream(JNIEnv* env, jobject clazz, jobject is, // InputStream
+@@ -478,35 +494,21 @@
  ///////////////////////////////////////////////////////////////////////////////
  
  static const JNINativeMethod gBitmapRegionDecoderMethods[] = {
