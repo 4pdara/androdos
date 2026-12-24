@@ -69,6 +69,8 @@
   **#40 Waze** (arm64, beta 14; it reached the map and the trip's screen): a thread of Waze's own ended without `DetachCurrentThread` and ART ended the process. On
   a device ART's check never runs (it keeps itself in a slot of bionic's TLS, not in a thread key). Such a thread is now detached at its end
   (`leave_java`, app_native.cpp; check `thread_ends`). Not run on Windows yet. Waze also took 5.9 GB of memory (working set 5.1 GB) in 72 seconds: cause not known.
+  Its Java heap was small (35 MB live), and its log does not say what the rest is. Since 24 December the engine writes `ANDRODOS_APP_MEMORY_LOOK` when an app
+  passes 2.5 GB and each GB after it: kinds, sizes and counts of its memory (app_memory.cpp). The next report of Waze will show it.
 - **Item 4, memory and disk, written, not run on Windows** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
   needed and is no longer written over at every collection, the boot image's vdex files are shared, an app's libraries are unpacked once and not at every start. Before:
   1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). Gate 51574833989 (at aee4793) stopped in the build: the list of verified

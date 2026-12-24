@@ -34,6 +34,7 @@
 #include <vector>
 #include "webview_job.h"
 #include "windows_roots.h"
+#include "app_memory.h"
 #include "background.h"
 #include "broker_pointer.h"
 #include "bluetooth.h"
@@ -1093,7 +1094,7 @@ static ChildReport run_child(const fs::path& exe, const fs::path& guest_file, co
         else if (java) diagnostics = std::make_unique<ReportDrain<4194304>>(error_read.get());
         require(ResumeThread(thread.get()) != DWORD(-1), "Resume child");
         // The product run has no time limit: the user closes the app.
-        const auto wait = WaitForSingleObject(process.get(), app ? INFINITE : (java ? 120000 : 15000));
+        const auto wait = app ? wait_for_app(process.get()) : WaitForSingleObject(process.get(), java ? 120000 : 15000);
         if (wait != WAIT_OBJECT_0) throw std::runtime_error("Native engine child timed out");
         watch.reset();
         background_job(nullptr);
