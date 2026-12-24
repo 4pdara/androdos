@@ -8,7 +8,7 @@
   reported apps) and 51608433031 (the program). The program's run failed on 2022 for one thing: the check's list of screens lacked the question about ads (corrected, 132e0bf, run
   51609443033). Written since: the ads gate (`scripts/ads-windows-tests.py`, `diagnose_only=ads`, needs `diagnose_fixture=true`),
   and **stage 2, whole** (362b350): kinds of sites, my sites, Cloudflare only after agreement, the pages that say why, safe search, the privacy text, the sites gate
-  (`scripts/sites-windows-tests.py`, `diagnose_only=sites`); how it works is in that branch's `docs/SITES.md`. Running: 51614877224 (full gate, both stages) and 51614873399 (the
+  (`scripts/sites-windows-tests.py`, `diagnose_only=sites`); how it works is in that branch's `docs/SITES.md`. Running: the full gate of both stages (51614877224 stopped at the ads fixture: the checksum of an empty library was that of another repository; corrected and started again) and 51614873399 (the
   program). "Sects" has no switch: no list can be answered for, the owner decides. Next: stage 3 (browsers and chosen apps, the lock). The microG gate failed too in 51593429583.
 - **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
   faults are explained and corrected, not run: (a) **maps of microG in an app** (`unwrapTyped` missing): run-app gave the runtime the app's APK as `java.class.path`, so the runtime's own
