@@ -48,9 +48,11 @@
 - **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
   its own switches file. Test: `diagnose_only=browsers` + `app_reported`, Chromium's own x86-64 build. Needs a build with this code (not 51568594879).
 - **microG's sign-in page did not open** (51577960563, 51579470956, both hosts): the page redirects, the bridge stopped that for `shouldOverrideUrlLoading`, the app
-  let it go on, and the load asked for then never started. **This holds for every app with a WebViewClient and a page that redirects.** Written: such a load waits
-  for the stopped navigation's end, and is asked for again when it does not start (WEBVIEW-HOST.md "Navigation"; check `redirect` in the web gate). That the lost
-  load came from asking too early is read from the log's order, not proven; the log now has `stopped`, `not started, again` and `never started`.
+  let it go on, and the load asked for then never started. **This holds for every app with a WebViewClient and a page that redirects.** Corrected (4be680b): such a load
+  waits for the stopped navigation's end, and is asked for again when it does not start (WEBVIEW-HOST.md "Navigation"). **Seen on both hosts:** Google's own page, in
+  Hebrew, loads to its end (51581154822: `stopped error=14 waiting=1`, then `finished http=200`), and the web gate with its new check `redirect` passed
+  (51581169390). The microG gate itself still failed there on a wrong measure of the test's (the page against what is under it: both white); it now looks for
+  Google's own blue, for the end of the loading, and types a name into the page. Nobody has signed in: that needs an account, the owner's.
 - **Reports read:** #32 Metrolist: the crash is of an older engine (the stack of 984 KB), the app shows its own crash screen once more at the next start. #37 Block Blast:
   `libnesec.so` (NetEase's protection) ends the process itself with 255; an app's own protection is not bypassed. #38 YouTube "EXTENDED" (a changed
   YouTube): wants Google services, `Failed to fetch kids onboarding status, finishing the App`; to be tried again with the shared microG. #39 AstroWings4 (arm64, Unity):

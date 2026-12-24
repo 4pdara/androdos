@@ -195,9 +195,20 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
         (out / (name + '-google-under.bmp')).write_bytes(under)
         shown['changed'] = under != before
         need(shown['changed'], 'nothing happened when the sign-in button was pressed')
-        pixels = lambda data: [data[i:i + 3] for i in range(54, len(data) - 2, 3 * 7)]
-        differ = [x != y for x, y in zip(pixels(under), pixels(after))]
-        shown['page_covers'] = round(sum(differ) / len(differ), 3)
+        # Google's own blue, of the page's "Next" button: microG's screens have another one. (How much the page differs from what is
+        # under it says nothing: both are white.)
+        blue = lambda data: round(sum(all(abs(x - y) < 6 for x, y in zip(data[i:i + 3], (232, 115, 26))) for i in range(54, len(data) - 2, 3 * 7)) / (len(data) // 21), 4)
+        shown['page_blue'], shown['under_blue'] = blue(after), blue(under)
+        # A name is typed into the page and never sent: nobody signs in.
+        ui.click(h, width // 2, 292)
+        time.sleep(3)
+        ui.type(h, 'androdos')
+        time.sleep(4)
+        typed = ui.capture(h, composed=True)
+        (out / (name + '-google-typed.bmp')).write_bytes(typed)
+        row = 4 * ((width * 3 + 3) // 4)
+        ink = lambda data: sum(max(data[at:at + 3]) < 110 for y in range(280, 306) for at in range(54 + (height - 1 - y) * row + 40 * 3, 54 + (height - 1 - y) * row + (width - 40) * 3, 3))
+        shown['ink_before'], shown['ink_typed'] = ink(after), ink(typed)
         titles = []
 
         def each(child, _):
@@ -209,7 +220,8 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
             return True
         windows.user.EnumChildWindows(h, processes.ctypes.WINFUNCTYPE(processes.ctypes.c_bool, processes.ctypes.c_void_p, processes.ctypes.c_void_p)(each), 0)
         shown['children'] = titles
-        need(shown['page_covers'] > 0.2, "Google's own page is not to be seen: %r" % shown['page_covers'])
+        need(shown['page_blue'] > 0.004 and shown['under_blue'] < 0.001, "Google's own page is not to be seen: %r %r" % (shown['page_blue'], shown['under_blue']))
+        need(shown['ink_typed'] > shown['ink_before'] + 60, "what was typed is not in Google's page: %r %r" % (shown['ink_before'], shown['ink_typed']))
 
     def tests_title(h):
         text = processes.ctypes.create_unicode_buffer(256)
@@ -257,6 +269,7 @@ def shared_run(engine, runtime, apk, framework, folder, manifest, out, ui, failu
     need(said.get('account_type') == 'com.google.android.gms', 'who signs in to Google accounts: %r' % said.get('account_type'))
     need(said.get('push') not in (None, 'no answer', 'registered'), 'the answer to a registration for push: %r' % said.get('push'))
     need(said.get('add_account') == 'android.accounts.OperationCanceledException' and 6000 < int(said.get('told_ms', '0')) < 60000, 'a new account before the user agreed: %r' % said)
+    need(re.search(r'BRIDGE page view=\d+ finished id=\d+ ok=1 error=0 http=200', log), "Google's page did not load to its end")
     need('ANDRODOS_MICROG account refused reason=not-agreed' in log, 'the refusal is not in microG\'s log')
     record['google_pages'] = sorted(set(re.findall(r'https://accounts\.google\.com/[\w/.-]*', log)))
     return record

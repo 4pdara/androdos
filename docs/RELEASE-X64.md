@@ -136,7 +136,7 @@ exist and that the check has **not** passed on Windows.
 | Item | State |
 | --- | --- |
 | Shared microG: the switch in the manager and Setup, choosing between several accounts | Passed on both hosts (51554859240, 51554859680) |
-| Shared microG: Google's own sign-in page | **Fails** on both hosts: the page stays empty (51577960563) |
+| Shared microG: Google's own sign-in page | Opens on both hosts since 4be680b (51581154822, pictures); an actual sign-in needs an account and was not tried |
 | Notifications of closed apps, a sign-in in the Windows browser that returns, the dot | Written |
 | Filtered internet: Windows' certificates and proxy | Written; the first run found that apps could not read the certificates (51573066661), corrected in 55dfb37 |
 | Less committed memory per app, libraries unpacked once, Windows Hello | Written. Before: 1,104-1,210 MB committed, 604-717 MB peak working set |
