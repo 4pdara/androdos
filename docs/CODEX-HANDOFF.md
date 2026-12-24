@@ -3,6 +3,9 @@
 ## Where it stands (24 December 2026, 04:00 Israel)
 
 - **Beta 12 is published** (Setup run 51470478361, publishing run 51474233785) and offered inside the program.
+- **Running, 24 December 2026, 04:00 Israel time:** the full gate of beta 14 with everything, 51485972368 at b95bff0. Beta 14's first gate 51479570002
+  (7d29855) is without the two corrections below, so it is expected to fail there; it is only to show other faults. When 51485972368 passes: main, the Setup
+  with 40 minutes of stability, pins, `windows.yml` on main, pictures, publish (docs/RELEASE-STEPS.md).
 - **Beta 13 does not go out by itself; everything of it is in beta 14.** Its gate 51470344631 (e42ddcb) failed on both hosts in two places; the reported,
   ARM and regression apps passed as far as they had run. A gate for each beta would cost the same hours twice. The two faults, corrected in 5a2ba85:
   - The framework's window on the GPU ran out of its 512 MB. The 8 MB of stack for an app's main thread (Waze) is the program's size, which Windows takes for
