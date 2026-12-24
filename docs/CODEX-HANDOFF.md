@@ -13,7 +13,9 @@
   an ad with a video, which asks for OpenGL, and the check had not staged ANGLE as the product has it: the app ended (exit 134). Corrected in 1a599c9. **51608429025 fails its WebView gate on both hosts**, where
   beta 15's own gate passes it: something of the branch's ad checks in the page; 51620463918 (`ads,webview`) told: **the ads gate passed on 2025 too**, with OpenGL;
   in the WebView gate the ads were refused, but the check had filtered the lines that say so out of the log. Corrected in 740d74e, run again in 51622546133. **Beta 15's gate 51612424991: the location gate
-  failed on 2025** (cause not known yet, the log comes with the job's end; 51622595491 runs that gate alone on the same build). The full gate of all three stages, 51618882976, has neither correction and is used for
+  failed on both hosts** in its store run only: `install-answer.py` wrote its answer with a CR, which the manager (`AppInstalls.cs`) does not, so "cancelled" was read as something else. The location, Wi-Fi and Hello
+  runs were right. Corrected in 292a835 (a check's file only), run alone in 51623497915; the new full gate at 292a835 is 51623595835. 51608429025 (stage 1 alone) was cancelled, a later gate replaces it. The manager of the blocking
+  branch passed again on both hosts in 51620750211, and the pictures of the locked settings were looked at. The full gate of all three stages, 51618882976, has neither correction and is used for
   its build. The program with the lock: 51617765895 passed on both hosts; 51620750211 has clearer words in "My apps". Next: read these runs; stage 4 (silence in sound ads) is only to be looked at. The microG gate failed too in 51593429583.
 - **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
   faults are explained and corrected, not run: (a) **maps of microG in an app** (`unwrapTyped` missing): run-app gave the runtime the app's APK as `java.class.path`, so the runtime's own
