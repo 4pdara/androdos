@@ -1089,6 +1089,9 @@ def media_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         (files / 'media').unlink(missing_ok=True)
 
 
+# Near, and far away (a long way there and back needs a window that grows).
+SPEEDS = ['https://speed.cloudflare.com/__down?bytes=20000000', 'https://ftp.jaist.ac.jp/pub/Linux/ubuntu/ls-lR.gz',
+          'https://mirror.aarnet.edu.au/pub/ubuntu/archive/ls-lR.gz']
 NAMES = ('pipes', 'network sockets', 'addresses', 'an A record', 'no HTTPS record', 'a name that is not there', 'a query taken back')
 
 
@@ -1098,17 +1101,24 @@ def names_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
     for flag in ('notices', 'clips', 'backs', 'away', 'pad', 'sound', 'media'):
         (files / flag).unlink(missing_ok=True)
     (files / 'apps.txt').unlink(missing_ok=True)
-    (files / 'names').write_text('')
+    (files / 'names').write_text('\n'.join(SPEEDS))
     proc, output, readers = start(engine, runtime, apk, framework, root)
     said = lambda key: pick.read_report(files / 'apps.txt').get(key)
     alive = lambda: proc.poll() is None
     try:
         window = ui.window(420)
         require(window, 'no app window that looks names up')
-        wait(lambda: said('names') == 'done' or not alive(), 180)
+        wait(lambda: said('names') == 'done' or not alive(), 300)
         for step, what in enumerate(NAMES):
             record[what] = said('names%d' % step)
             need(record[what] and set(record[what].split(',')) == {'ok'}, 'names: %s: %r' % (what, record[what]))
+        # Not a condition, as the network of the day decides: the same bytes by the app and by Windows' own curl, side by side.
+        record['speed'] = []
+        for i, address in enumerate(SPEEDS):
+            by_curl = subprocess.run(['curl.exe', '-s', '-o', 'NUL', '-r', '0-19999999', '-m', '60', '-w', '%{size_download} %{time_total}', address],
+                                     capture_output=True, text=True).stdout
+            record['speed'].append({'address': address, 'app_bytes_ms': said('speed%d' % i), 'curl_bytes_s': by_curl})
+        print('SPEED ' + json.dumps(record['speed']), flush=True)
         if alive():
             ui.close(window)
         proc.wait(timeout=180)

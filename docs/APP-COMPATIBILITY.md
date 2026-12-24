@@ -800,7 +800,8 @@ Failure classes (apps), before → after: crash-java 9 → 4, missing-service 9 
    (`art/framework/windows/connectivity`). `connectivity_host.cpp` answers as
    libandroid's multinetwork API and netd do for a process to which no
    network is published: binding to the default succeeds, to another network
-   ENONET; raw resolver queries ENOSYS; socket filters, TCP repair and socket
+   ENONET; raw resolver queries (Java's `DnsResolver`) go to Windows' DNS
+   since 24 December 2026 (`AndroDosArtVmResolve`; before that ENOSYS); socket filters, TCP repair and socket
    cookies ENOPROTOOPT (Linux errnos). HostConnectivityManager is registered
    again. Wikipedia and Tasks pass; Read You, Delta Chat and Librera got past it
    to later failures (below).
