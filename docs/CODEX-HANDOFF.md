@@ -1,14 +1,20 @@
 # AndroDos — handoff to Codex
 
-## 25 December 2026, night: on this branch, after beta 16 (24 December, 22:20 UTC). Read this first
+## 25 December 2026, night: beta 16 takes everything (24 December, 22:15 UTC). Read this first
 
-- **Beta 16's gate is 51669065921** (f4b4d176, `claude/blocking-research`); it goes on unchanged. What follows here is on `claude/kind-galileo-0s7kix` only, for the build after it, and **has not run on Windows**.
+- **Beta 16's full gate is 51674712225** (`claude/blocking-research` at 4e02e07e: that branch with all of this one up to 0e00102f). The gate before it, 51669065921 (f4b4d176), cannot pass: `media_run` of the test app stopped with
+  a TypeError of its own (`wait()` answers True, not what it waited for), after Windows had shown the song and that it plays, on both servers (seen in 51660641417). As a new gate was needed anyway, the two corrections below went in.
+  If they break something, 690c3b11 is beta 16 without them.
+- **51673540255** runs the test app of 51669065921's build with that check corrected: the buttons, Waze's way of looking up names, java.net's packets, `SPEED` (AntennaPod).
 - **AstroWings4** (the owner's file, 2.2.11): cause found. Unity's collector stops each thread with `pthread_kill`; threads that Java started were not in libc's list, and libc ends the process for an unknown one. They are in the
-  list now and end as `pthread_exit` ends a thread (5816a8f2; NDK-HOST.md "Java threads in libc"; checks `ndk_java_threads`, `java_threads`). The quick C library run 51672105216 stopped at the recorded hashes of
-  `ld-android.so`, which that commit changes on purpose: recorded now for both processors (built twice with the same result for x86_64; the arm64 one built once, here).
-- **Chromium, the eighth run** (51669791500): first screen in Hebrew on both hosts, then an empty `eglCreateSyncKHR`. EGL fences are made now (BROWSERS.md, `egl_fences.h`, check `ndk_fences`).
-- **App files for checks** never go to GitHub: the owner's rule. They stay in the cloud session.
-- **Next:** read the quick C library run of this commit; then a full build of this branch, `ndk_java_threads`, `java_threads`, `ndk_fences`, and `diagnose_only=browsers` on it.
+  list now and end as `pthread_exit` ends a thread (5816a8f2; NDK-HOST.md "Java threads in libc"; checks `ndk_java_threads`, `java_threads`). `ld-android.so` changed on purpose: its hashes are recorded for both processors
+  (built twice with the same result for x86_64; the arm64 one built once, in the session). **Not run on Windows yet.**
+- **The C library's quick check** (`bionic-libc-windows.yml`) had not run since 14 December and did not build any more. It does now, and stops and ends threads that libc did not start (`java-threads`).
+- **Chromium, the eighth run** (51669791500): first screen in Hebrew on both hosts, then an empty `eglCreateSyncKHR`. EGL fences are made now (BROWSERS.md, `egl_fences.h`, check `ndk_fences`). **Not run on Windows yet**; the
+  ninth run is `diagnose_only=browsers` on the build of 51674712225.
+- **Metrolist's account window** is whole on both servers (51660641417, all four runs; REPORTS.md).
+- **App files for checks** never go to GitHub: the owner's rule. They stay in the cloud session. Aptoide's public service answers without a key, but has old versions, and its YouTube is not signed by Google: compare the signer first.
+- **Next:** read 51673540255 and the quick check; when the build of 51674712225 is ready, Chromium beside it; then RELEASE-STEPS for beta 16.
 
 ## 24 December 2026, night: where things stand (21:10 UTC)
 
