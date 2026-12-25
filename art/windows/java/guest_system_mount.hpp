@@ -112,6 +112,8 @@ struct Root {
             while(data.size()>3 && data.back()==L'\\')data.pop_back();
         }
         mounts.push_back({L"system",disk});
+        // A device's 32-bit libraries, where a 32-bit app that opens them itself looks (KOReader's own loader).
+        mounts.push_back({L"system/lib",disk+L"\\lib64\\arm"});
         // The app's emulated shared storage (/storage/emulated/0) is its own
         // ANDROID_DATA/media/0, as /data/media/0 backs it on a device.
         if(!data.empty()){mounts.push_back({L"data",data});mounts.push_back({L"storage/emulated/0",data+L"\\media\\0"});}
@@ -193,6 +195,7 @@ inline bool restore(std::wstring& canonical_disk_path) {
         const std::wstring prefix=*base+(base->back()==L'\\'?L"":L"\\");
         resolved=adr_system_path::to_guest_named(host,prefix+L"i18n",L"/apex/com.android.i18n");
         if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"tzdata",L"/apex/com.android.tzdata");
+        if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"system\\lib64\\arm",L"/system/lib");
         if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"system",L"/system");
     }
     for(const auto* directory:{&mount.canonical_certificates,&mount.certificates})

@@ -58,6 +58,12 @@ int main() {
     const std::vector<adr_system_path::Mount> mounts={{L"system",root},{L"data",data},{L"storage/emulated/0",media},
         {L"apex/com.android.i18n",std::wstring(guest_root)+L"\\i18n"},{L"apex/com.android.tzdata",std::wstring(guest_root)+L"\\tzdata"}};
     using adr_system_path::translate_guest;
+    // /system/lib is a folder of its own inside /system, and only that name is.
+    const std::vector<adr_system_path::Mount> libraries={{L"system",root},{L"system/lib",std::wstring(root)+L"\\lib64\\arm"}};
+    require(translate_guest(L"/system/lib/libm.so",libraries,guest_root).path==std::wstring(root)+L"\\lib64\\arm\\libm.so");
+    require(translate_guest(L"/system/lib",libraries,guest_root).path==std::wstring(root)+L"\\lib64\\arm");
+    require(translate_guest(L"/system/lib64/libm.so",libraries,guest_root).path==std::wstring(root)+L"\\lib64\\libm.so");
+    require(translate_guest(L"/system/lib/../fonts/a.ttf",libraries,guest_root).path==std::wstring(root)+L"\\fonts\\a.ttf");
     auto guest=[&](const wchar_t* path){return translate_guest(path,mounts,guest_root);};
     auto at=[&](const wchar_t* path,const std::wstring& expected,bool mounted) {
         const auto value=guest(path);return value.kind==Mapping::mapped && value.path==expected && value.mounted==mounted;
