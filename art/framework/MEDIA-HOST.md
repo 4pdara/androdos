@@ -1099,13 +1099,14 @@ Two things that Android's `MediaCodec` does and players rely on (found by MDY's 
 
 - **The size.** On Android the decoder decides the size of the buffers it queues. A window's layer scales them, so here a picture is scaled to the size of the window's queue before it is posted. An `ImageReader` gets the picture in the
   video's own size, whatever size it was made with: Flutter's video player makes it 1x1. An encoder's input Surface keeps the size it was configured with, and the picture is scaled to it.
-- **The pace.** Android's software decoders have about 16 output buffers, and wait when the player holds them. Here a decoder's input buffers stay with it while 12 pictures wait for the player or are with it (`kMostPictures`); four more may
-  be in the decoder. Sound decoders have no such limit (their buffers are small).
+- **The pace.** Android's software decoders have about 16 output buffers, and wait when the player holds them. Here a decoder's input buffers stay with it while 12 pictures wait for the player or are with it, or 20 together with
+  those still in the decoder (`kMostPictures`, `kMostInVideo`); at the start, before the first picture, up to 24 frames go in, as a decoder may need 17 of them for it. Sound decoders have no such limit (their buffers are small).
 
 **Known gap:** pictures that the player gave back for showing wait in a queue without a limit (`SurfaceRenderer`). A PC that draws them slower than the video runs falls behind the sound. Android leaves out a picture when the next one is due
 as well (`BufferQueueConsumer::acquireBuffer`), only for pictures with a time to be shown at. Next step, not seen in a report yet.
 
-Check: `video_images` (`samples/art-apps/VideoImages.java`), a reader of 1x1, `PRIVATE` with callbacks and `YUV_420_888` without. **Not run on Windows yet.**
+Check: `video_images` (`samples/art-apps/VideoImages.java`), a reader of 1x1, `PRIVATE` with callbacks and `YUV_420_888` without; and `media-codec-reference --pace` on Linux, with the clips of the media tests: at most 24 pictures for a client
+that gives none back, and every picture for one that keeps none, one or three. The first form of the limit counted only the pictures that were out, and 44 to 46 came on Windows (51694810680); the present one passes on Linux and has **not run on Windows yet**.
 
 ## Text to speech
 

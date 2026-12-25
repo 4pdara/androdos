@@ -49,6 +49,9 @@
 #include <atomic>
 #include <time.h>
 #include "host_surface.h"
+#include <media/stagefright/MediaCodec.h>
+#include <media/MediaCodecBuffer.h>
+#include <mediadrm/ICrypto.h>
 #endif
 
 #ifdef _WIN32
@@ -822,6 +825,68 @@ int play(const char* path) {
     return err == OK && completed ? 0 : 1;
 }
 }  // namespace
+// How far MediaCodec's decoder runs ahead of its client (art/framework/MEDIA-HOST.md, "A decoder and its Surface"): one client
+// gives no picture back until nothing more comes, one always keeps |hold| pictures. Every frame has to come in both.
+int pace(const char* path, const std::string& label, size_t hold) {
+    sp<NuMediaExtractor> extractor = new NuMediaExtractor(NuMediaExtractor::EntryPoint::OTHER);
+    if (extractor->setDataSource(nullptr, path) != OK) { std::printf("%s pace error=setDataSource\n", label.c_str()); return 1; }
+    sp<AMessage> format;
+    AString mime;
+    size_t track = 0;
+    for (; track < extractor->countTracks(); ++track) {
+        if (extractor->getTrackFormat(track, &format) == OK && format->findString("mime", &mime) && mime.startsWith("video/")) break;
+    }
+    if (track == extractor->countTracks()) return 0;   // a sound
+    extractor->selectTrack(track);
+    status_t err = OK;
+    sp<MediaCodec> codec = MediaCodec::CreateByType(nullptr, mime, false, &err);
+    if (codec == nullptr || codec->configure(format, nullptr, nullptr, 0) != OK || codec->start() != OK) {
+        std::printf("%s pace error=codec:%d\n", label.c_str(), err);
+        return 1;
+    }
+    std::list<size_t> held;
+    size_t frames = 0, pictures = 0, most = 0;
+    bool fed = false, ended = false, giving = hold > 0;
+    int quiet = 0;
+    while (!ended && quiet < 100) {
+        ++quiet;
+        size_t index, offset, size;
+        int64_t timeUs;
+        uint32_t flags;
+        while (!fed && codec->dequeueInputBuffer(&index, 0) == OK) {
+            quiet = 0;
+            sp<MediaCodecBuffer> buffer;
+            codec->getInputBuffer(index, &buffer);
+            sp<ABuffer> bytes = new ABuffer(buffer->base(), buffer->capacity());
+            fed = extractor->readSampleData(bytes) != OK;
+            if (!fed) { extractor->getSampleTime(&timeUs); ++frames; }
+            codec->queueInputBuffer(index, 0, fed ? 0 : bytes->size(), fed ? 0 : timeUs, fed ? MediaCodec::BUFFER_FLAG_EOS : 0);
+            extractor->advance();
+        }
+        for (;;) {
+            err = codec->dequeueOutputBuffer(&index, &offset, &size, &timeUs, &flags, 5000);
+            if (err == INFO_FORMAT_CHANGED || err == INFO_OUTPUT_BUFFERS_CHANGED) continue;
+            if (err != OK) break;
+            quiet = 0;
+            if (size) ++pictures;
+            held.push_back(index);
+            most = std::max(most, held.size());
+            if (flags & MediaCodec::BUFFER_FLAG_EOS) ended = true;
+            while (giving && held.size() > hold) { codec->releaseOutputBuffer(held.front()); held.pop_front(); }
+        }
+        if (quiet == 60 && !giving) {   // nothing more comes: from here on everything goes back at once
+            giving = true;
+            for (size_t each : held) codec->releaseOutputBuffer(each);
+            held.clear();
+            quiet = 0;
+        }
+    }
+    codec->release();
+    const bool passed = ended && pictures == frames && most <= 24;
+    std::printf("%s pace hold=%zu frames=%zu pictures=%zu most=%zu ended=%d %s\n", label.c_str(), hold, frames, pictures, most, ended ? 1 : 0, passed ? "passed" : "FAILED");
+    std::fflush(stdout);
+    return passed ? 0 : 1;
+}
 #endif  // ANDRODOS_REFERENCE_PLAYER
 
 // --record-tone DIRECTORY: three seconds of the microphone's test tone
@@ -894,6 +959,13 @@ int main(int argc, char** argv) {
     const char* dump = nullptr;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) { dump = argv[++i]; continue; }
+#ifdef ANDRODOS_REFERENCE_PLAYER
+        if (!std::strcmp(argv[i], "--pace")) {   // --pace FILE...: only this
+            for (++i; i < argc; ++i)
+                for (size_t hold : {size_t{0}, size_t{1}, size_t{3}}) failures += pace(argv[i], std::string(argv[i]).substr(std::string(argv[i]).rfind('/') + 1), hold);
+            return failures ? 1 : 0;
+        }
+#endif
         if (!std::strcmp(argv[i], "--remux") && i + 2 < argc) { failures += remux(argv[i + 1], argv[i + 2]); i += 2; continue; }
         if (!std::strcmp(argv[i], "--record-tone") && i + 1 < argc) { failures += record_tone(argv[++i]); std::fflush(stdout); continue; }
 #ifdef ANDRODOS_REFERENCE_PLAYER
