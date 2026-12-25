@@ -1,3 +1,4 @@
+• Typing: digits typed quickly in phone number fields, as in Telegram, are no longer lost
 • Videos on a slow PC leave out pictures that are late, and no longer fall behind the sound
 • The home screen and the first screen explain what microG adds, and where to turn it on
 • A problem report also shows why a connection failed, without the name of the site

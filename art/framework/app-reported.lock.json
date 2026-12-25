@@ -407,10 +407,26 @@
           "wait": 6
         },
         {
-          "name": "tab",
+          "name": "ok",
+          "click": [
+            425,
+            546
+          ],
+          "wait": 3
+        },
+        {
+          "name": "alarms",
+          "click": [
+            977,
+            765
+          ],
+          "wait": 4
+        },
+        {
+          "name": "add",
           "click": [
             640,
-            760
+            690
           ],
           "wait": 4
         }
