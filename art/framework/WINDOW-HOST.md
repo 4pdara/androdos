@@ -224,9 +224,7 @@ never pass the input method and reach the focused field. So in such a window
 `HostInputMethodManager.press` gives what is typed to the focused field, as key events or,
 for a character without a key (Hebrew), as an event with the character; with no text field
 in focus the keys stay keys (`hasEditor`). The end of `pad_run` does the same in a window
-with that flag. Seen on both Windows versions, with and without the graphics card (full gate
-[51788126473](https://github.com/4pdara/androdos/actions/runs/51788126473)): `pad_run` passes, and
-Forkgram shows +972 50 123 4567 in the right field and order in all four pictures.
+with that flag. Not run on Windows yet.
 
 ### Keys on a number pad
 
