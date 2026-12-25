@@ -130,6 +130,13 @@ Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
 measurement (peak memory, CPU, run time, time to window) is recorded per
 run from 4c85a26.
 
+State on 25 December, beta 17: the full gate [51788126473](https://github.com/4pdara/androdos/actions/runs/51788126473) passed on both hosts. Its Setup is of [51809744288](https://github.com/4pdara/androdos/actions/runs/51809744288), with every screen checked for accessibility by our own audit and by Axe (one named exception, WPF's own scroll bar part; `docs/ui/DESIGN.md`) and the identity looked at in pictures; 40 minutes of stability: [51803606590](https://github.com/4pdara/androdos/actions/runs/51803606590) (STABILITY.md).
+
+| Item | State |
+| --- | --- |
+| Digits typed in Telegram | Right field and order on both hosts, with and without the graphics card (Forkgram, `pad_run`) |
+| 32-bit ARM apps, experimental | The two gates of our own pass on both hosts; 14 of 17 real apps open and draw properly. Known in this version: Qt apps do not find their files (KTrip empty, sudokunst stops), Thumb's `crc32b` in the system's zlib stops an app that reads PNG through it, KOReader stops for want of `chmod`. Corrected on the branch for beta 18 |
+
 State on 25 December, beta 16: the full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) passed on both hosts, with the items of the table below and these. Its Setup is of [51750244608](https://github.com/4pdara/androdos/actions/runs/51750244608); 40 minutes of stability: 51712561341 (STABILITY.md).
 
 | Item | State |

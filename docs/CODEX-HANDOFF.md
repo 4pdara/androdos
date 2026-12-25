@@ -1,5 +1,10 @@
 # AndroDos — handoff to Codex
 
+## 25 December 2026, evening: beta 17 is released from main
+
+- Full gate 51788126473, engine Setup with 40 minutes of stability 51803606590, program and Setup [51809744288](https://github.com/4pdara/androdos/actions/runs/51809744288): all green on both servers. Identity: name, version, publisher and rights in the three files, the icon of Setup and of the program, of the removal entry, and AndroDos's icon in all 24 pictures of the taskbar during an update.
+- Work for beta 18 is on the branch `claude/kind-galileo-0s7kix` (its own section in this file there).
+
 ## 25 December 2026, noon: beta 17's gate runs again, with 32-bit ARM in it. Read this first
 
 - **[51754968981](https://github.com/4pdara/androdos/actions/runs/51754968981) (38f49567), the first full gate of beta 17, failed in one place:** the system apps' processes gate, part "push-closed-app", because of the
