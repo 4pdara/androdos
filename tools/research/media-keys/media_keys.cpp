@@ -103,6 +103,7 @@ void set_id(HWND window, const wchar_t* id) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::thread([] { Sleep(40000); std::printf("TRIAL took too long\n"); std::fflush(stdout); TerminateProcess(GetCurrentProcess(), 9); }).detach();
     const std::string how = argc > 1 ? argv[1] : "";
     const auto has = [&](const char* what) { return how.find(what) != std::string::npos; };
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -139,7 +140,7 @@ int main(int argc, char** argv) {
     if (has("hotkey") && !RegisterHotKey(window, 1, MOD_NOREPEAT, VK_MEDIA_PLAY_PAUSE)) error = " hotkey error=" + std::to_string(GetLastError());
     pump(2500);
     const std::string known = sessions();
-    if (has("front")) { keybd_event(VK_MENU, 0, 0, 0); SetForegroundWindow(window); keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0); pump(500); }
+    if (has("front")) { keybd_event(VK_SHIFT, 0, 0, 0); keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0); SetForegroundWindow(window); pump(500); }
     for (int i = 0; i < 3; ++i) { press(); pump(1500); }
     std::printf("TRIAL %-40s buttons=%d keydown=%d appcommand=%d hotkey=%d front=%s tone=0x%08lx %s%s\n", how.c_str(), buttons.load(), keys.load(), commands.load(), hot.load(), front().c_str(),
                 static_cast<unsigned long>(tone.result), known.c_str(), error.c_str());
