@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
 // mmap with MAP_FIXED over the library's own pages, as a library packed with UPX puts its code and
-// data back in its own place. C and C++, x86_64 and arm64; both test apps run it. own_pages() is
-// right with "" and else says what was wrong.
+// data back in its own place. C and C++, x86_64, arm64 and 32-bit ARM; the test apps run it.
+// own_pages() is right with "" and else says what was wrong.
 #pragma once
 #include <errno.h>
 #include <stdint.h>
@@ -18,6 +18,9 @@ static __attribute__((aligned(OP_PAGE))) unsigned char op_data[4 * OP_PAGE];
 #if defined(__x86_64__)
 static const unsigned char op_answer[] = {0xb8, 42, 0, 0, 0, 0xc3};  // mov eax, 42; ret
 #define OP_NOPS ".fill 12288, 1, 0x90\n"
+#elif defined(__arm__)
+static const unsigned char op_answer[] = {0x2a, 0x00, 0xa0, 0xe3, 0x1e, 0xff, 0x2f, 0xe1};  // mov r0, #42; bx lr
+#define OP_NOPS ".fill 3072, 4, 0xe12fff1e\n"  // bx lr: a nop's first byte is 0
 #else
 static const unsigned char op_answer[] = {0x40, 0x05, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6};  // mov w0, #42; ret
 #define OP_NOPS ".fill 3072, 4, 0xd503201f\n"

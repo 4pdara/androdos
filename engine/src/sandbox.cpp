@@ -773,10 +773,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         const std::wstring libc_value = libc_length > 0 && libc_length < 10 ? std::wstring(libc_choice, libc_length) : std::wstring();
         if (resources && (libc_value == L"original" || libc_value == L"subset"))
             entries.push_back(L"ANDRODOS_BIONIC_LIBC=" + libc_value);
-        // Tests: an app with x86_64 and arm64-v8a code runs the second, translated (docs/ARM-TRANSLATION.md).
-        wchar_t app_abi[12]{};
-        if (app && GetEnvironmentVariableW(L"ANDRODOS_APP_ABI", app_abi, 12) == 9 && std::wcscmp(app_abi, L"arm64-v8a") == 0)
-            entries.push_back(L"ANDRODOS_APP_ABI=arm64-v8a");
+        // Tests: an app with code for several processors runs its ARM code, translated (docs/ARM-TRANSLATION.md).
+        wchar_t app_abi[16]{};
+        const auto abi_length = GetEnvironmentVariableW(L"ANDRODOS_APP_ABI", app_abi, 16);
+        const std::wstring abi_value = abi_length > 0 && abi_length < 16 ? std::wstring(app_abi, abi_length) : std::wstring();
+        if (app && (abi_value == L"arm64-v8a" || abi_value == L"armeabi-v7a"))
+            entries.push_back(L"ANDRODOS_APP_ABI=" + abi_value);
         // The system languages (art/framework/HostLocaleManager): the app
         // process reads the Windows user's display languages itself. A test
         // controller may state the list for a run instead (Windows language
@@ -1516,6 +1518,14 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         {L"system/lib64/arm64/libstdc++.so", "original libstdc++ for arm64", "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", 1024 * 1024},
         {L"system/lib64/arm64/liblog.so", "AndroDos liblog for arm64", "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", 1024 * 1024},
         {L"system/lib64/arm64/ld-android.so", "AndroDos loader glue for arm64", "42ac8aee49eaf4ed94bb7cb7d726399289822e24f47cb0c4d8195f00a12881de", 1024 * 1024},
+        // And for apps that have 32-bit ARM code only (armeabi-v7a, armeabi).
+        {L"system/lib64/arm/libm.so", "original libm for 32-bit ARM", "af130de94b5e20e2fb1ca818ee6b5843e7d7b4830fa9e8883804e45052d319a9", 1024 * 1024},
+        {L"system/lib64/arm/libz.so", "original libz for 32-bit ARM", "fa74e09178149fd34707213478927e42a24ed7242270190a6b2022b63c118589", 1024 * 1024},
+        {L"system/lib64/arm/libc.so", "original libc for 32-bit ARM", "770b5c9b7545b04c9eb6443fb7093b633ae155fc3323360e911d538bc22b9b60", 4 * 1024 * 1024},
+        {L"system/lib64/arm/libdl.so", "original libdl for 32-bit ARM", "8285c875d0fd70ad4401e9a77fd7a4c9b0b4919f9f003e479b93ba1a90a4ba8c", 1024 * 1024},
+        {L"system/lib64/arm/libstdc++.so", "original libstdc++ for 32-bit ARM", "0411c2a0f2f8dcb180625eecddb4305bfee6bce5f64e10cbfe20d0c9b79f4b1c", 1024 * 1024},
+        {L"system/lib64/arm/liblog.so", "AndroDos liblog for 32-bit ARM", "80548f3117830b658449af1239f54aff2f1eae7b81a8a94c85570da07c675cca", 1024 * 1024},
+        {L"system/lib64/arm/ld-android.so", "AndroDos loader glue for 32-bit ARM", "9ec4ce72d8698ff7cb543bdd376dc192a1ac1ce544acb90c2a69754507e1ba41", 1024 * 1024},
     };
     // The translator of that code (art/windows/arm), which the VM's module loads for such an app only.
     if (resource_probe && fs::is_regular_file(source / L"AndroDosArm.dll")) {

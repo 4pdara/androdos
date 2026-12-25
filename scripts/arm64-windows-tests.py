@@ -1,4 +1,5 @@
-"""An app whose native code is built for arm64-v8a only (docs/ARM-TRANSLATION.md):
+"""An app whose native code is built for one ARM ABI only (docs/ARM-TRANSLATION.md),
+arm64-v8a or, with --abi armeabi-v7a, 32-bit ARM:
 the ARM fixture (samples/art-arm64, built in CI by scripts/arm64-fixture.py) run
 by run-app inside its AppContainer, translated by AndroDosArm.dll, and driven
 from outside as a user does:
@@ -41,7 +42,7 @@ CHECKS = ['abi', 'library_dir', 'jni_arguments', 'jni_registered', 'jni_returns'
 BLUE, GREEN, RED, BLACK = (0, 0, 255), (0, 255, 0), (255, 0, 0), (0, 0, 0)
 
 
-def play(mode, crash, engine, runtime, apk, framework, root, out, ui):
+def play(mode, crash, abi, engine, runtime, apk, framework, root, out, ui):
     """One run of the app; what it said and what was seen."""
     name = mode + ('-crash' if crash else '')
     record = {'mode': name, 'failures': []}
@@ -122,10 +123,10 @@ def play(mode, crash, engine, runtime, apk, framework, root, out, ui):
     stderr = output.get('stderr', '')
     lines = stderr.splitlines()
     loaded = [l for l in lines if l.startswith('ANDRODOS_APP_NATIVE loaded ')]
-    need('ANDRODOS_APP_ABI=arm64-v8a translated=1' in lines, 'the app was not run as arm64-v8a')
-    need(any(l.startswith('ANDRODOS_APP_NATIVE loaded libarmapp.so ') for l in loaded) and all(' abi=arm64-v8a ' in l and l.endswith(' stubbed=0') for l in loaded),
+    need('ANDRODOS_APP_ABI=%s translated=1' % abi in lines, 'the app was not run as ' + abi)
+    need(any(l.startswith('ANDRODOS_APP_NATIVE loaded libarmapp.so ') for l in loaded) and all(' abi=%s ' % abi in l and l.endswith(' stubbed=0') for l in loaded),
          'libraries: %r' % loaded)
-    need(not any('is not implemented' in l for l in lines if l.startswith('ANDRODOS_ARM')), 'an instruction is not implemented')
+    need(not any('is not implemented' in l or 'is not known to 32-bit code' in l for l in lines if l.startswith('ANDRODOS_ARM')), 'an instruction or a function is not implemented')
     record['exit'] = proc.returncode
     try:
         proof = json.loads(output.get('stdout', '') or 'null') or {}
@@ -134,7 +135,7 @@ def play(mode, crash, engine, runtime, apk, framework, root, out, ui):
     crashed = [l for l in lines if l.startswith('ANDRODOS_APP_NATIVE_CRASH')]
     if crash:
         need(proc.returncode != 0 and proof.get('passed') is not True, 'the crash was reported as a normal end')
-        need(crashed and re.search(r'signal 11 \(SIGSEGV\), code 1, fault addr 0x0, arm64, ', crashed[0]), 'no crash report: %r' % crashed[:1])
+        need(crashed and re.search(r'signal 11 \(SIGSEGV\), code 1, fault addr 0x0, %s, ' % ('arm64' if abi == 'arm64-v8a' else 'arm'), crashed[0]), 'no crash report: %r' % crashed[:1])
         need(any(re.search(r'#00 pc libarmapp\.so\+0x[0-9a-f]+', l) for l in crashed), 'the crash report does not name the library')
         record['crash'] = crashed
         need(not re.search(r'ANDRODOS_(ENGINE_FAULT|ART_CRASH|ENGINE_CRASH)', stderr), 'reported as a fault of the engine')
@@ -149,6 +150,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'angle', 'output']:
         p.add_argument('--' + n, required=True)
+    p.add_argument('--abi', choices=['arm64-v8a', 'armeabi-v7a'], default='arm64-v8a')
     a = p.parse_args()
     require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
     engine, native = Path(a.engine).resolve(), Path(a.native_build).resolve()
@@ -162,9 +164,10 @@ def main():
     fixture_report = json.loads((fixture / 'report.json').read_text())
     font_apk = fixture / 'resource-fixture.apk'
     require(fixture_report['official_apk_v2_verified'] and fixture_report['apk']['sha256'] == sha(font_apk), 'Changed signed resource APK')
-    built = json.loads((fixture / 'arm64/report.json').read_text())
-    apk = fixture / 'arm64' / built['apk']['file']
-    require(built['official_apk_v2_verified'] and built['apk']['package'] == APP_ID and sha(apk) == built['apk']['sha256'], 'Unverified ARM fixture')
+    folder = fixture / ('arm64' if a.abi == 'arm64-v8a' else 'arm')
+    built = json.loads((folder / 'report.json').read_text())
+    apk = folder / built['apk']['file']
+    require(built['official_apk_v2_verified'] and built['apk']['package'] == APP_ID and built['apk'].get('abi', 'arm64-v8a') == a.abi and sha(apk) == built['apk']['sha256'], 'Unverified ARM fixture')
     source_dir = ROOT / 'samples/art-arm64'
     require(sorted(built['sources'], key=lambda r: r['file']) == sorted([{'file': f.relative_to(source_dir).as_posix(), 'sha256': sha(f)}
             for f in source_dir.rglob('*') if f.is_file()], key=lambda r: r['file']), 'Changed ARM fixture sources')
@@ -183,7 +186,7 @@ def main():
         result['angle'] = app_run.stage_angle(Path(a.angle).resolve(), native / 'runtime')
         result['system_bionic'] = tests.stage_system_bionic(system, Path(a.bionic).resolve())
         for mode, crash in [('cpu', False), ('warp', False), ('cpu', True)]:
-            record = play(mode, crash, engine, native / 'runtime', apk, framework, root, out, tests.ProductRunUser())
+            record = play(mode, crash, a.abi, engine, native / 'runtime', apk, framework, root, out, tests.ProductRunUser())
             result['runs'].append(record)
             result['failures'] += record['failures']
             save()

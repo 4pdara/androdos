@@ -465,7 +465,7 @@ int64_t arm32_call(adr_arm32::State& s,uint32_t number) {
         return linux_call(157,s32(a),b,c,d,e);
     case 191:case 76: {                                                      // ugetrlimit, getrlimit
         LinuxRlimit x{};const int64_t r=linux_call(97,a,&x);if(r)return r;
-        if(!b)return -kEFAULT;
+        if(!b || !app_writes(low<uint32_t>(b),8))return -kEFAULT;
         const auto cut=[](uint64_t v){return static_cast<uint32_t>(std::min<uint64_t>(v,0xffffffffu));};auto* user=low<uint32_t>(b);user[0]=cut(x.cur);user[1]=cut(x.max);return 0;
     }
     case 75: {                                                               // setrlimit

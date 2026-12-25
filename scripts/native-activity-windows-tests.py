@@ -15,6 +15,8 @@ runs it inside its AppContainer, driven from outside as a user plays:
 - the letter Q ends the activity with ANativeActivity_finish: a normal end.
 
 Twice: drawn by the CPU presenter, and with the GPU path (ANDRODOS_GPU=warp).
+With --abi armeabi-v7a the same app built for 32-bit ARM only, translated
+(docs/ARM-TRANSLATION.md).
 """
 import argparse, importlib.util, json, os, platform, shutil, tempfile, time
 from pathlib import Path
@@ -40,7 +42,7 @@ BLUE, GREEN, RED, WHITE, BLACK = (0, 0, 255), (0, 255, 0), (255, 0, 0), (255, 25
 VK_ESCAPE = 0x1B
 
 
-def play(mode, engine, runtime, apk, framework, root, out, ui):
+def play(mode, abi, engine, runtime, apk, framework, root, out, ui):
     """One run of the game; what it said and what was seen."""
     record = {'mode': mode, 'failures': []}
     files = root / APP_ID / 'first/user/0' / APP_ID / 'files'
@@ -124,6 +126,7 @@ def play(mode, engine, runtime, apk, framework, root, out, ui):
     need(proc.returncode == 0 and proof.get('passed') is True and proof.get('appcontainer') == 1, 'run failed: exit %r' % proc.returncode)
     stderr = output.get('stderr', '')
     need(stderr.count('ANDRODOS_NATIVE_ACTIVITY create nativegame_onCreate') == 2, 'the activity was not created twice')
+    need(('ANDRODOS_APP_ABI=%s translated=1' % abi in stderr.splitlines()) == (abi != 'x86_64'), 'the app was not run as ' + abi)
     faults = [line[:200] for line in stderr.splitlines() if pick.FAULTS.search(line) or 'unimplemented function called' in line][:5]
     need(not faults, 'faults in the log: %r' % faults)
     return record
@@ -133,6 +136,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for n in ['engine', 'native-build', 'framework', 'resource-fixture', 'bionic', 'angle', 'output']:
         p.add_argument('--' + n, required=True)
+    p.add_argument('--abi', choices=['x86_64', 'armeabi-v7a'], default='x86_64')
     a = p.parse_args()
     require(platform.system() == 'Windows' and platform.machine().lower() in ['amd64', 'x86_64'], 'Actual Windows x64 required')
     engine, native = Path(a.engine).resolve(), Path(a.native_build).resolve()
@@ -146,9 +150,10 @@ def main():
     fixture_report = json.loads((fixture / 'report.json').read_text())
     font_apk = fixture / 'resource-fixture.apk'
     require(fixture_report['official_apk_v2_verified'] and fixture_report['apk']['sha256'] == sha(font_apk), 'Changed signed resource APK')
-    game = json.loads((fixture / 'native-activity/report.json').read_text())
-    apk = fixture / 'native-activity' / game['apk']['file']
-    require(game['official_apk_v2_verified'] and game['apk']['package'] == APP_ID and sha(apk) == game['apk']['sha256'], 'Unverified native activity fixture')
+    folder = fixture / ('native-activity' if a.abi == 'x86_64' else 'native-activity-arm')
+    game = json.loads((folder / 'report.json').read_text())
+    apk = folder / game['apk']['file']
+    require(game['official_apk_v2_verified'] and game['apk']['package'] == APP_ID and game['apk'].get('abi', 'x86_64') == a.abi and sha(apk) == game['apk']['sha256'], 'Unverified native activity fixture')
     source_dir = ROOT / 'samples/art-native-activity'
     require(sorted(game['sources'], key=lambda r: r['file']) == sorted([{'file': f.relative_to(source_dir).as_posix(), 'sha256': sha(f)}
             for f in source_dir.rglob('*') if f.is_file()], key=lambda r: r['file']), 'Changed native activity fixture sources')
@@ -165,7 +170,7 @@ def main():
         result['angle'] = app_run.stage_angle(Path(a.angle).resolve(), native / 'runtime')
         result['system_bionic'] = tests.stage_system_bionic(system, Path(a.bionic).resolve())
         for mode in ('cpu', 'warp'):
-            record = play(mode, engine, native / 'runtime', apk, framework, root, out, tests.ProductRunUser())
+            record = play(mode, a.abi, engine, native / 'runtime', apk, framework, root, out, tests.ProductRunUser())
             result['runs'].append(record)
             result['failures'] += record['failures']
             save()

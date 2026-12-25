@@ -19,8 +19,8 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * Driven by scripts/arm64-windows-tests.py. Its library (jni/armapp.cpp) is arm64-v8a only and
- * checks itself; every check adds name=ok, or what was seen, to files/arm64.txt. The picture is
+ * Driven by scripts/arm64-windows-tests.py. Its library (jni/armapp.cpp) is for one ARM ABI
+ * only (arm64-v8a, or armeabi-v7a in the 32-bit app) and checks itself; every check adds name=ok, or what was seen, to files/arm64.txt. The picture is
  * drawn by native code: blue over black, green after a touch, red after the letter A. The letter C
  * makes native code write to a null pointer (the crash must be reported as Android's), the letter Q
  * ends the activity.
@@ -42,9 +42,13 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         File report = new File(getFilesDir(), "arm64.txt");
-        say(report, "abi", Build.SUPPORTED_ABIS[0].equals("arm64-v8a") && Build.CPU_ABI.equals("arm64-v8a")
-                && Build.SUPPORTED_64_BIT_ABIS[0].equals("arm64-v8a") && "aarch64".equals(System.getProperty("os.arch"))
-                ? "ok" : Arrays.toString(Build.SUPPORTED_ABIS) + " " + System.getProperty("os.arch"));
+        String abi = abi();
+        boolean wide = abi.equals("arm64-v8a");
+        String[] own = wide ? Build.SUPPORTED_64_BIT_ABIS : Build.SUPPORTED_32_BIT_ABIS;
+        String[] other = wide ? Build.SUPPORTED_32_BIT_ABIS : Build.SUPPORTED_64_BIT_ABIS;
+        say(report, "abi", Build.SUPPORTED_ABIS[0].equals(abi) && Build.CPU_ABI.equals(abi) && own.length > 0 && own[0].equals(abi)
+                && other.length == 0 && (wide ? "aarch64" : "armv8l").equals(System.getProperty("os.arch"))
+                ? "ok" : abi + " " + Arrays.toString(Build.SUPPORTED_ABIS) + " " + System.getProperty("os.arch"));
         say(report, "library_dir", new File(getApplicationInfo().nativeLibraryDir, "libarmapp.so").length() > 0
                 || getApplicationInfo().nativeLibraryDir != null ? "ok" : "none");
         // Eight whole and eight floating-point arguments fill the registers; the rest is on the stack.
@@ -68,7 +72,7 @@ public final class MainActivity extends Activity {
         } catch (IllegalStateException e) {
             thrown = String.valueOf(e.getMessage());
         }
-        say(report, "jni_exception", thrown.equals("from arm64 3") ? "ok" : thrown);
+        say(report, "jni_exception", thrown.equals("from native code 3") ? "ok" : thrown);
         check(this, report.getPath(), getCacheDir().getPath(), getAssets());
         view = new GLSurfaceView(this);
         view.setEGLContextClientVersion(2);
@@ -161,6 +165,7 @@ public final class MainActivity extends Activity {
     private static native long mixed(byte a, short b, char c, boolean d, int e, long f, float g, double h, String i, Object j, int k,
             long l, float m, double n, float o, double p, float q, double r, float s, double t, byte u, boolean v, int[] w);
     private native double registered(int a, double b, long c, float d, String e);
+    private static native String abi();
     private static native byte returnsByte();
     private static native short returnsShort();
     private static native char returnsChar();

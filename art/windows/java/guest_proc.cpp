@@ -7,6 +7,8 @@
 // a device (libart.so, linker64); any other is listed without a name, as Linux
 // lists anonymous memory.
 #include "guest_proc.h"
+#include "guest_arm32.hpp"
+#include "guest_arm64.hpp"
 #include <windows.h>
 #include "app_uid.h"
 #include <psapi.h>
@@ -134,7 +136,17 @@ void meminfo(std::string& out) {
     row("MemTotal:",m.ullTotalPhys);row("MemFree:",m.ullAvailPhys);row("MemAvailable:",m.ullAvailPhys);
     row("Buffers:",0);row("Cached:",0);row("SwapCached:",0);row("SwapTotal:",swap);row("SwapFree:",std::min(swap,swap_free));
 }
+// Translated app code is told of the processor it runs on: the abilities that the kernel's side
+// also gives in AT_HWCAP (art/windows/bionic/androdos_ld.cpp), as arch/arm64/kernel/cpuinfo.c
+// writes them for a 64-bit and for a 32-bit process.
+void arm_cpuinfo(std::string& out,const char* features) {
+    const unsigned long n=processors();
+    for(unsigned long i=0;i<n;++i)
+        add(out,"processor\t: %lu\nBogoMIPS\t: 100.00\nFeatures\t: %s\nCPU implementer\t: 0x00\nCPU architecture: 8\nCPU variant\t: 0x0\nCPU part\t: 0x051\nCPU revision\t: 0\n\n",i,features);
+}
 void cpuinfo(std::string& out) {
+    if(adr_arm32::active())return arm_cpuinfo(out,"half thumb fastmult vfp edsp neon vfpv3 tls vfpv4 idiva idivt vfpd32 lpae aes pmull sha2 crc32");
+    if(adr_arm64::active())return arm_cpuinfo(out,"fp asimd aes pmull sha1 sha2 crc32");
     int r[4]{};__cpuid(r,0);const int last=r[0];char vendor[13]{};
     std::memcpy(vendor,&r[1],4);std::memcpy(vendor+4,&r[3],4);std::memcpy(vendor+8,&r[2],4);
     int f[4]{};__cpuid(f,1);int e[4]{};if(last>=7)__cpuidex(e,7,0);

@@ -1332,7 +1332,8 @@ Licence:   BSD-2-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND ISC AND Apache-
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, runtime/system/lib64/libdl.so,
            runtime/system/lib64/libm.so, runtime/system/lib64/libstdc++.so,
-           runtime/AndroDosArtVm.dll, and the same for ARM apps in runtime/system/lib64/arm64
+           runtime/AndroDosArtVm.dll, and the same for ARM apps in runtime/system/lib64/arm64 and
+           runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb
 
 Copyright lines:
@@ -1384,7 +1385,7 @@ Version:   android-16.0.0_r1
 Licence:   MIT (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, runtime/system/lib64/libm.so, and the same for ARM apps in
-           runtime/system/lib64/arm64
+           runtime/system/lib64/arm64 and runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/external/arm-optimized-routines/+/43049f685bc5dae7182a8800e673cab6471f3ac1
 
 Copyright lines:
@@ -1546,6 +1547,7 @@ Version:   android-16.0.0_r1
 Licence:   Apache-2.0 WITH LLVM-exception (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/external/scudo/+/e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544
 
 Copyright lines:
@@ -1562,6 +1564,7 @@ Version:   android-16.0.0_r1
 Licence:   Apache-2.0 WITH LLVM-exception (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/external/gwp_asan/+/72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b
 
 Copyright lines:
@@ -1578,6 +1581,7 @@ Version:   android-16.0.0_r1
 Licence:   Apache-2.0 WITH LLVM-exception (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/external/llvm-libc/+/549bb629f8325dc9f5221bb16a3de908a753c304
 
 Copyright lines:
@@ -1611,6 +1615,7 @@ Version:   android-16.0.0_r1
 Licence:   Unicode-3.0 (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6
 
 Copyright lines:
@@ -1637,6 +1642,7 @@ Version:   android-16.0.0_r1
 Licence:   Apache-2.0 OR MIT (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates
 
 Copyright lines:
@@ -1657,6 +1663,7 @@ Version:   1.83.0
 Licence:   (MIT OR Apache-2.0) AND LicenseRef-Rust-third-party (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://github.com/rust-lang/rust/tree/1.83.0/library
 
 Copyright lines:
@@ -1679,6 +1686,7 @@ Version:   1.83.0
 Licence:   MIT AND Apache-2.0 WITH LLVM-exception AND NCSA (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://crates.io/crates/addr2line/0.22.0
            https://crates.io/crates/adler/1.0.2
            https://crates.io/crates/cfg-if/1.0.0
@@ -1977,6 +1985,7 @@ Version:   android-16.0.0_r1
 Licence:   Zlib AND BSD-3-Clause (SPDX)
 Part of:   AndroDos Engine
 Where:     runtime/system/lib64/libz.so, and the same for ARM apps in runtime/system/lib64/arm64
+           and runtime/system/lib64/arm
 Source:    https://android.googlesource.com/platform/external/zlib/+/c1f2595cae6ef4703003a8c9ea53239a10d7a1dd
 
 Copyright lines:
