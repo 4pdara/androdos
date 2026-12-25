@@ -141,7 +141,8 @@ Library* load32(const std::vector<unsigned char>& file,const std::wstring& direc
         raw->phdr=headers;raw->phnum=header.e_phnum;
     }
     {std::lock_guard<std::mutex> guard(phdr_lock);libraries.push_back(std::move(owned));}
-    for(uint32_t offset:needed)if(!load_dependency(*raw,raw->strtab+offset,directory,depth))return nullptr;
+    loading_pending+=needed.size();
+    for(uint32_t offset:needed){--loading_pending;if(!load_dependency(*raw,raw->strtab+offset,directory,depth))return nullptr;}
     if(tls && name=="libc.so" && raw->system) {
         Library* glue=loaded_system("ld-android.so");const auto* placed=glue?find_symbol(*glue,"androdos_bionic_static_tls"):nullptr;
         if(!placed){fail_load("ld-android.so is not the 32-bit loader glue");return nullptr;}
@@ -184,7 +185,7 @@ Library* load32(const std::vector<unsigned char>& file,const std::wstring& direc
         if(!okay){if(!loader_error[0])fail_load("bad packed relocations");return nullptr;}
     }
     if(!plain(jmprel,pltrelsz))return nullptr;
-    if(missing_imports)return nullptr;
+    if(missing_imports || !located(*raw))return nullptr;
     for(const auto& ph:phdrs) {
         if(ph.p_type!=PT_LOAD)continue;
         if(ph.p_flags&PF_X)adr_arm64::add_code(reinterpret_cast<uint64_t>(at(ph.p_vaddr)),reinterpret_cast<uint64_t>(at(ph.p_vaddr))+ph.p_filesz);

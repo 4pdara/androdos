@@ -861,6 +861,7 @@ struct Library {
     uint64_t* canary=nullptr;
     const Elf64_Phdr* phdr=nullptr;uint16_t phnum=0;  // the program headers in the image (dl_iterate_phdr)
     std::vector<std::string> stubbed;                  // imports bound to the loud stub
+    bool absent=false;                                 // it links a device library that is not here
     bool system=false;                                 // from /system/lib64
     bool tls_in_teb=false;                             // libc.so: its TLS block is a TEB slot (arm64: a static TLS block)
     uint64_t tls_offset=0;                             // arm64 libc.so: the block's offset from the thread pointer
@@ -1236,6 +1237,26 @@ void* missing_data() {
 // the tree under the library asked for, so a library may take a symbol of one it does not name
 // itself (SimpleX's libsupport.so takes libsimplex.so's).
 std::vector<Library*> loading_group;
+size_t loading_pending=0;                // needed libraries of that dlopen not reached yet
+std::vector<Library*> loading_unlocated; // those of it with C++ names that nothing had when they were relocated
+// A device refuses a library with a symbol that nothing defines, and apps count on it: React Native loads Hermes's
+// debug executor, which a release's libhermes.so refuses, and then the other one. A C function can be one of the
+// NDK's that is not here (the loud stub says so if it is ever called), a C++ name never is: no NDK library has
+// any. It may still come with a library that this dlopen loads later (bionic relocates when all of them are
+// there), so it is decided when no other is left. False: refused, before the library's code runs.
+bool located(Library& library) {
+    if(!original_mode())return true;
+    bool absent=library.absent;for(Library* d:lookup_order(library))absent=absent || d->absent;
+    if(!absent && std::any_of(library.stubbed.begin(),library.stubbed.end(),[](const std::string& n){return n.compare(0,2,"_Z")==0;}))loading_unlocated.push_back(&library);
+    if(loading_pending)return true;
+    for(Library* from:loading_unlocated)for(const auto& n:from->stubbed) {
+        if(n.compare(0,2,"_Z")!=0)continue;
+        // Any library here, so also the ones that wait for this one to be loaded.
+        if(std::any_of(libraries.begin(),libraries.end(),[&](const auto& other){return find_symbol(*other,n.c_str())!=nullptr;}))continue;
+        return fail_load("cannot locate symbol \""+n+"\" referenced by \""+from->name+"\"...");
+    }
+    loading_unlocated.clear();return true;
+}
 void* resolve(Library& library,const char* name,bool weak,bool data,bool& okay) {
     if(original_mode()) {
         for(Library* dependency:lookup_order(library))
@@ -1593,7 +1614,7 @@ bool load_dependency(Library& raw,const std::string& dependency,const std::wstri
         if(dependency=="libOpenSLES.so" && opensles_available()){raw.sles=true;return true;}
         if(dependency=="libvulkan.so"){raw.vulkan=true;return true;}
         if(const void* ndk=AndroDosNdkLibrary(dependency.c_str())){raw.ndk.push_back(ndk);return true;}
-        if(absent_device_library(dependency)){adr_bionic::log_line("ANDRODOS_APP_NATIVE %s links %s, which this runtime does not have",name.c_str(),dependency.c_str());return true;}
+        if(absent_device_library(dependency)){raw.absent=true;adr_bionic::log_line("ANDRODOS_APP_NATIVE %s links %s, which this runtime does not have",name.c_str(),dependency.c_str());return true;}
         if(system_library(dependency) || unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which the original-libc mode does not provide");return false;}
     }
     // The original bionic libm.so and Android's libz.so, built from AOSP
@@ -1618,8 +1639,16 @@ bool load_dependency(Library& raw,const std::string& dependency,const std::wstri
     if(const void* ndk=AndroDosNdkLibrary(dependency.c_str())){raw.ndk.push_back(ndk);return true;}
     if(unavailable_system_library(dependency)){fail_load(name+" needs the Android system library "+dependency+", which AndroDos does not provide yet");return false;}
     if(dependency.find_first_of("/\\:")!=std::string::npos){fail_load("bad dependency name "+dependency);return false;}
-    std::wstring wide(dependency.begin(),dependency.end());
-    Library* loaded=load(directory+L"\\"+wide,directory,dependency,depth+1);
+    // One of the app's own: loaded already, whatever its folder (bionic goes by the name), or beside the library, or
+    // where the app's others came from (Qt keeps its plugins in folders of their own; they need libc++_shared.so).
+    const std::wstring wide(dependency.begin(),dependency.end());std::wstring from=directory;Library* loaded=nullptr;
+    if(original_mode()) {
+        const auto there=[&](const std::wstring& folder){return GetFileAttributesW((folder+L"\\"+wide).c_str())!=INVALID_FILE_ATTRIBUTES;};
+        const bool beside=there(directory);
+        for(const auto& l:libraries)if(!l->system && l->name==dependency && (l->directory==directory || !loaded))loaded=l.get();
+        if(!loaded && !beside)for(const auto& l:libraries)if(!l->system && there(l->directory)){from=l->directory;break;}
+    }
+    if(!loaded)loaded=load(from+L"\\"+wide,from,dependency,depth+1);
     if(!loaded)return false;
     raw.dependencies.push_back(loaded);loading_group.push_back(loaded);
     return true;
@@ -1629,8 +1658,9 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     for(auto& existing:libraries)if(existing->name==name && existing->directory==directory)return existing.get();
     if(depth>16){fail_load("dependency depth");return nullptr;}
     // Each dlopen has its own group (one made by an initializer does not see the outer one's).
-    struct Group {std::vector<Library*> outer;bool own;~Group(){if(own)loading_group=std::move(outer);}} group{{},depth==0};
-    if(group.own)std::swap(group.outer,loading_group);
+    struct Group {std::vector<Library*> outer,unlocated;size_t pending;bool own;
+        ~Group(){if(own){loading_group=std::move(outer);loading_unlocated=std::move(unlocated);loading_pending=pending;}}} group{{},{},0,depth==0};
+    if(group.own){std::swap(group.outer,loading_group);std::swap(group.unlocated,loading_unlocated);std::swap(group.pending,loading_pending);}
     std::vector<unsigned char> file;
     if(!read_file(path,file)){fail_load("cannot read "+name);return nullptr;}
     if(arm32_mode())return load32(file,directory,name,depth,place);
@@ -1718,7 +1748,8 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
     // DT_NEEDED: the NDK system libraries are this module; others come from
     // the same directory, loaded first.
     Library* raw=library.get();{std::lock_guard<std::mutex> guard(phdr_lock);libraries.push_back(std::move(library));}
-    for(uint64_t offset:needed)if(!load_dependency(*raw,raw->strtab+offset,directory,depth))return nullptr;
+    loading_pending+=needed.size();
+    for(uint64_t offset:needed){--loading_pending;if(!load_dependency(*raw,raw->strtab+offset,directory,depth))return nullptr;}
     // An app library's TLS segment becomes a dynamic TLS module (libc.so and the glue are loaded:
     // they are its dependencies). The initialization image is the segment inside the image.
     if(tls_segment && raw->tls_in_teb) {
@@ -1768,7 +1799,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         }
         if(!okay){if(!loader_error[0])fail_load("bad packed relocations");return nullptr;}
     }
-    if(missing_imports)return nullptr;
+    if(missing_imports || !located(*raw))return nullptr;
     // The %fs and system call rewrite (original mode) or the canary rewrite (subset), then
     // segment protections.
     size_t rewritten=0,fs_other=0;RewriteCounts counts;
