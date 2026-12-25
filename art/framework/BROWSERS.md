@@ -79,7 +79,11 @@ The run counts as failed for two reasons that are not Chromium's: its question a
 What it showed besides: the network thread used one processor's whole time (203 of 210 seconds). It waits (`epoll`) for connections to become readable, and AndroDos asked Windows whether they can be written to as well,
 which an idle connection always can; so the wait never slept. This touched every app whose native code waits for its connections so. A wait now asks only for what the app asked for, and a change inside the
 process ends it at once (`poll_sockets` in `bionic_runtime.cpp`; check `threads-rest` in the C library's quick check). `utimensat`, with which Chromium keeps its cache in order, exists now
-(check `file-times`). Both checks passed on both servers ([51682110084](https://github.com/4pdara/androdos/actions/runs/51682110084)); Chromium itself has not run with them yet.
+(check `file-times`). Both checks passed on both servers ([51682110084](https://github.com/4pdara/androdos/actions/runs/51682110084)).
+
+**The tenth run ([51688619024](https://github.com/4pdara/androdos/actions/runs/51688619024), the build of 683596c5 with the present engine), 25 December 2026: the same on both hosts, with a processor at rest.** No thread but the browser's main one used more than
+three seconds in the three and a half minutes (the network thread had used 203). First picture after 3.5 to 5.7 seconds. It is drawn right by the processor and by the graphics card; the graphics card's pass still counts as failed for a frame that was
+read back. Not checked: signing in to a site, downloads, videos and sound in a page, and a site in several tabs.
 
 **The other way, not built:** real processes for these services, over the Binder between processes that system apps use (SYSTEM-APPS.md).
 It would need file descriptors, shared memory and surfaces between processes, and each process costs an Android runtime.
