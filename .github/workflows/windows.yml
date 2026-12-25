@@ -75,8 +75,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish src/AndroDos.Cli -c Release -r win-x64 --self-contained true -o artifacts/cli
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A check of the screens (Microsoft's accessibility rules); not part of the product.
+          dotnet publish tests/AndroDos.Axe -c Release -r win-x64 --self-contained true -o artifacts/axe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Own APK verifier, engine bundle intake checks and rendered UI checks
-        run: python scripts/windows-smoke.py --cli artifacts/cli/AndroDos.Cli.exe --desktop artifacts/desktop/AndroDos.exe --output artifacts/evidence
+        run: python scripts/windows-smoke.py --cli artifacts/cli/AndroDos.Cli.exe --desktop artifacts/desktop/AndroDos.exe --output artifacts/evidence --axe artifacts/axe/AndroDos.Axe.exe
       - name: X hides the manager next to the clock when its user chose that
         shell: pwsh
         run: |
