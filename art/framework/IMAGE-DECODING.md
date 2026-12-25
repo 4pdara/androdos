@@ -33,7 +33,7 @@ drawable/resource image integration are not qualified by these PNG tests.
 Original POSIX descriptor consumers still need Windows owned-handle adaptation;
 registering their methods is not evidence that those paths work.
 
-**File descriptors (24 December 2026, written, not run on Windows yet).** Compiled
+**File descriptors (24 December 2026; passes on both servers, [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).** Compiled
 for Windows, Android's own source refuses `ImageDecoder` of a file, of a content
 address and of an `AssetFileDescriptor`, and `BitmapFactory.decodeFileDescriptor`
 ("Not supported on Windows"), and `BitmapRegionDecoder` of a descriptor asked the C

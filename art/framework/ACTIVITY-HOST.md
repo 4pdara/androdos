@@ -646,7 +646,7 @@ An app's notifications are Windows notifications.
   `click-<number>-<button>` or `dismiss-<number>` for Windows' event, and goes on when Windows refuses. The
   report says whether Windows took them (`windows_took_them`) and what its own
   list had (`windows_list`). That a popup is seen, its look, and a real click
-  need a PC. Not run on Windows yet (22 December 2026).
+  need a PC. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 ## The clipboard (22 December 2026)
 
@@ -745,4 +745,4 @@ nothing here answers for attestation or certification.
   (starting it works), `mailto:` and `tel:` need the engine's desktop requests,
   Health Connect, AppSearch and BlobStore have no service.
 - **Test**: `samples/art-apps/DeviceAnswers.java`, in the first run of
-  `scripts/apps-windows-tests.py`. Not run on Windows yet (23 December 2026).
+  `scripts/apps-windows-tests.py`. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).

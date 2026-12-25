@@ -63,8 +63,7 @@ lists and titles; the sounds of a channel, of a `Ringtone` and of a `MediaPlayer
 what Android's own decoder made of the same files on Linux; the answers of the pages; the picker and
 the sound page; an alarm with the window closed, stopped by the notification's button and by opening
 the app. A hosted runner has no sound device: that the sound is heard, how Windows shows the
-notification, what a screen reader says and an alarm after real sleep need a PC. Not run on Windows yet
-(23 December 2026).
+notification, what a screen reader says and an alarm after real sleep need a PC. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 **Alarm and ringtone files go round by themselves.** They carry Android's mark `ANDROID_LOOP=true`, which the original player
 obeys on every stream but the notifications' one: a `MediaPlayer` without `setLooping` that plays them never says that it is over, as on a

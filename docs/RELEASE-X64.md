@@ -130,6 +130,16 @@ Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
 measurement (peak memory, CPU, run time, time to window) is recorded per
 run from 4c85a26.
 
+State on 25 December, beta 16: the full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) passed on both hosts, with the items of the table below and these.
+
+| Item | State |
+| --- | --- |
+| Blocking of ads (`docs/ADS.md`) and of sites by kind, with a lock (`docs/SITES.md`) | Passed on both hosts, with test ads and the lists; real apps with ads and real browsers were not tried |
+| Disk per app | 27.3 MB before, 15.4 MB after, the median of 48 real apps (51669065921) |
+| Chromium | Opens sites in Hebrew on both hosts ([51688619024](https://github.com/4pdara/androdos/actions/runs/51688619024)); not a gate. Google's own Chrome was not run |
+| Videos in Flutter's player, memory of decoders | Passed on both hosts (`video_images`); MDY itself is for its user |
+| Media buttons | Passed on both hosts; the keys themselves on windows-2025 only, as windows-2022 gives them to no program. Real earbuds and Windows 10 were not tried |
+
 State on 24 December (toward beta 15; what each run proved is in `docs/CODEX-HANDOFF.md`). "Written" means that the code and its check
 exist and that the check has **not** passed on Windows.
 
@@ -139,8 +149,8 @@ exist and that the check has **not** passed on Windows.
 | Shared microG: Google's own sign-in page | Opens on both hosts since 4be680b (51581154822, pictures); an actual sign-in needs an account and was not tried |
 | Notifications of closed apps, a sign-in in the Windows browser that returns, the dot | Passed on both hosts ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991), test apps; the dot on the taskbar seen in a picture, the one beside the clock by the log only). A real push from Google needs an account |
 | Filtered internet: Windows' certificates and proxy | Passed on both hosts ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991), with a filter made for the test); no real filter was tried |
-| Less committed memory per app, libraries unpacked once, Windows Hello | Memory: 1,143 MB committed before, 289 MB after, the median of 32 real apps ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991); `art/windows/A6-PERFORMANCE.md`). Disk: not measured. Hello: passed with test answers (51623497915), Windows' own box not seen |
+| Less committed memory per app, libraries unpacked once, Windows Hello | Memory: 1,143 MB committed before, 289 MB after, the median of 32 real apps ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991); `art/windows/A6-PERFORMANCE.md`). Disk: see beta 16 above. Hello: passed with test answers (51623497915), Windows' own box not seen |
 | Installation from a store app (`art/framework/INSTALL-HOST.md`) | Passed on both hosts (51623497915) with a test app; AndroDos's own screen was not part of it |
 | A part of an app is refused with words; warning about another signing key | Unit tests and the screens of the manager run 51573070087 passed |
 | Smart devices through the list of Wi-Fi networks (`WIFI-HOST.md`), a picture as the camera | Passed on both hosts with test networks and a test picture ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991)). Windows' own Wi-Fi part can only be seen on a PC with Wi-Fi |
-| Chrome and browsers with processes of their own (`BROWSERS.md`) | Not in beta 15. On the branch Chromium opens and shows its first screen on both hosts, without a crash ([51639964855](https://github.com/4pdara/androdos/actions/runs/51639964855)); that it opens pages is not shown yet |
+| Chrome and browsers with processes of their own (`BROWSERS.md`) | Not in beta 15. On the branch Chromium opens and shows its first screen on both hosts, without a crash ([51639964855](https://github.com/4pdara/androdos/actions/runs/51639964855)); it opens pages since (above) |
