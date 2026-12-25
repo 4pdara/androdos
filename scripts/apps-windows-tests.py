@@ -74,7 +74,7 @@ From outside:
   the clock with changed occurrences, days, search, an observer; the second run finds
   them and gets the reminder of the first.
 """
-import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
+import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, sys, tempfile, threading, time
 import xml.etree.ElementTree
 from pathlib import Path
 
@@ -1011,6 +1011,8 @@ foreach ($session in $manager.GetSessions()) {
   $info = $session.GetPlaybackInfo()
   $row = @{ title = $shown.Title; artist = $shown.Artist; status = "$($info.PlaybackStatus)"; app = $session.SourceAppUserModelId; next = $info.Controls.IsNextEnabled; previous = $info.Controls.IsPreviousEnabled }
   if ($Do -eq 'pause' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryPauseAsync()) ([bool]) }
+  if ($Do -eq 'play' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryPlayAsync()) ([bool]) }
+  if ($Do -eq 'next' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TrySkipNextAsync()) ([bool]) }
   if ($Do -eq 'stop' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryStopAsync()) ([bool]) }
   $found += $row
 }
@@ -1048,64 +1050,20 @@ def media_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         ctypes.windll.user32.keybd_event(code, 0, 0, 0)
         ctypes.windll.user32.keybd_event(code, 0, 2, 0)
 
-    def key_ways(window):
-        """Where a media key that did not reach the app was lost: the same command by other ways, and what the app was asked after each."""
-        from ctypes import wintypes
-        user = ctypes.WinDLL('user32', use_last_error=True)
-        user.FindWindowW.restype = user.GetForegroundWindow.restype = wintypes.HWND
-        user.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
-        user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-        user.SetForegroundWindow.argtypes = [wintypes.HWND]
-        user.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT, wintypes.UINT, ctypes.c_void_p]
+    # Windows Server 2022 gives the media keys to no player, Windows' own included (tools/research/media-keys, run 51694388890): there
+    # the same buttons are pressed through Windows' own controls, and the keys are not checked. From Windows 11 on they must work.
+    keys = record['keys'] = sys.getwindowsversion().build >= 22000
 
-        def front():
-            text = ctypes.create_unicode_buffer(200)
-            user.GetClassNameW(user.GetForegroundWindow(), text, 200)
-            return text.value
-
-        def way(name, do):
-            before = said('media')
-            do()
-            wait(lambda: said('media') != before, 4, 0.1)
-            record.setdefault('key_ways', []).append([name, front(), before, said('media')])
-
-        def scanned():
-            scan = user.MapVirtualKeyW(0xB3, 0)
-            for flags in (1, 3):  # KEYEVENTF_EXTENDEDKEY, and KEYEVENTF_KEYUP
-                user.keybd_event(0xB3, scan & 255, flags, 0)
-
-        def command(to):  # WM_APPCOMMAND, APPCOMMAND_MEDIA_PLAY_PAUSE from a key
-            user.SendMessageTimeoutW(to, 0x319, to, 14 << 16, 2, 5000, None)
-
-        def app_in_front():
-            for _ in range(20):
-                if user.GetForegroundWindow() == window:
-                    return
-                user.keybd_event(0x12, 0, 0, 0)  # a key press lets this process choose
-                user.SetForegroundWindow(window)
-                user.keybd_event(0x12, 0, 2, 0)
-                time.sleep(0.25)
-
-        way('the key once more', lambda: key(0xB3))
-        app_in_front()
-        way('the key with the app in front', lambda: key(0xB3))
-        way('the key with its scan code', scanned)
-        way('the command to the app window', lambda: command(window))
-        way('the command to the taskbar', lambda: command(user.FindWindowW('Shell_TrayWnd', None)))
-        notepad = subprocess.Popen(['notepad.exe'])
-        try:
-            wait(lambda: front() == 'Notepad', 15, 0.2)
-            way('the key with Notepad in front', lambda: key(0xB3))
-            way('the key and its scan code with Notepad in front', scanned)
-        finally:
-            notepad.kill()
-        print('KEY_WAYS ' + json.dumps(record['key_ways'], ensure_ascii=False), flush=True)
+    def press(code, button):
+        if keys:
+            key(code)
+        else:
+            row = windows(button)
+            need(row and row.get('done'), 'media: Windows did not take the button %s: %r' % (button, row))
 
     def asked(want, what):
         wait(lambda: said('media') == want or not alive(), 15, 0.1)
         time.sleep(0.5)  # the same button twice would have come
-        if said('media') != want and alive() and 'key_ways' not in record:
-            key_ways(window)
         need(said('media') == want, 'media: %s: the app was asked for %r, not %r' % (what, said('media'), want))
 
     try:
@@ -1117,12 +1075,12 @@ def media_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         asked('pause', 'pause')
         paused = wait(lambda: (lambda row: row if row and row['status'] == 'Paused' else None)(windows()), 10, 0.5)
         need(paused, 'media: Windows does not say that it is paused')
-        key(0xB3)  # VK_MEDIA_PLAY_PAUSE, which headphones send as well
+        press(0xB3, 'play')  # VK_MEDIA_PLAY_PAUSE, which headphones send as well
         asked('pause,play', 'the play key')
         wait(lambda: (windows() or {}).get('status') == 'Playing', 10, 0.5)
-        key(0xB3)
+        press(0xB3, 'pause')
         asked('pause,play,pause', 'the play key again')
-        key(0xB0)  # VK_MEDIA_NEXT_TRACK
+        press(0xB0, 'next')  # VK_MEDIA_NEXT_TRACK
         asked('pause,play,pause,next', 'the next key')
         windows('stop')
         asked('pause,play,pause,next,stop', 'stop')

@@ -1087,9 +1087,11 @@ program. AndroDos had no such controls, so a press reached no app.
 - An app without a media session (some games and simple players) gets no button. Pictures, the place in the song and seeking are not passed on.
 - **Check:** `media_run` in `scripts/apps-windows-tests.py` with `samples/art-apps/MediaKeys.java`: what Windows shows, pause and stop through Windows'
   own interface, and the media keys. Run [51673540255](https://github.com/4pdara/androdos/actions/runs/51673540255): on windows-2025 every
-  button reached the app and Windows showed what it played. On windows-2022 (as Windows 10) Windows' own interface did, the keys did not: the app's window
-  kept them, so no `WM_APPCOMMAND` was made of them. The window now leaves the volume and media keys to Windows (`windows_key` in
-  `framework_surface.cpp`); **that correction has not run on Windows yet.** Real earbuds are for a person to try.
+  button reached the app and Windows showed what it played. On windows-2022 Windows' own interface did, the keys did not. The app's window kept
+  them, which was a fault (it leaves the volume and media keys to Windows now, `windows_key` in `framework_surface.cpp`), but that was not the reason: **Windows Server 2022 gives the media keys to no player at all**, not to Windows'
+  own (`Windows.Media.Playback.MediaPlayer`) either, whatever its window and identity, while windows-2025 gives them to every one
+  ([51694388890](https://github.com/4pdara/androdos/actions/runs/51694388890), `tools/research/media-keys`). So the check presses the buttons through Windows' own controls there, and the keys on
+  Windows 11 and later. **The media keys on a real Windows 10 are not checked**, and real earbuds are for a person to try.
 
 ## A decoder and its Surface
 
