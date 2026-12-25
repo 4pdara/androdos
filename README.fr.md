@@ -19,7 +19,7 @@ La désinstallation d’AndroDos supprime aussi le moteur et conserve les donné
 ## Limites actuelles
 
 - Les services Google (Play Store, connexion avec Google, notifications Push) ne sont pas inclus. Les applications qui en dépendent, dont la plupart des applications bancaires, ne fonctionnent pas ou seulement en partie.
-- Les applications conçues uniquement pour ARM 32 bits ne fonctionnent pas.
+- Les applications conçues uniquement pour ARM 32 bits fonctionnent à titre expérimental depuis la bêta 17 : sur 17 applications libres essayées sous Windows, dix se sont ouvertes et affichées correctement et sept se sont arrêtées. Elles sont plus lentes que les autres.
 - Windows ARM64 viendra après x64.
 
 ## Confidentialité, conditions et accessibilité

@@ -47,8 +47,8 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 ## Not yet
 
 - **Google services** (Play, Google sign-in, push) are not included; apps that depend on them, most banking apps among them, do not work or work only partly. Google's device attestation (Play Integrity) is not forged or bypassed.
-- **Apps built for 32-bit ARM only** do not run. Of 11 ARM apps tried, eight passed on both servers; Flauth and Helio do not work, and MuPDF is unsteady with GPU drawing.
-- **Notifications** while an app is closed.
+- **Apps built for 32-bit ARM only** run experimentally since beta 17: of 17 free apps tried on Windows, ten opened and drew properly and seven stopped. They are slower than others. Of 11 apps for 64-bit ARM, eight passed on both servers; Flauth and Helio do not work, and MuPDF is unsteady with GPU drawing.
+- **Google's own push** to a closed app was not tried with a real Google account; notifications that arrive while an app is closed were tried with a test app of ours.
 - **No commercial Windows code signing** yet.
 - **Windows ARM64** comes after x64.
 
