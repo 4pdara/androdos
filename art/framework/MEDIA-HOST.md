@@ -1106,7 +1106,7 @@ Two things that Android's `MediaCodec` does and players rely on (found by MDY's 
 as well (`BufferQueueConsumer::acquireBuffer`), only for pictures with a time to be shown at. Next step, not seen in a report yet.
 
 Check: `video_images` (`samples/art-apps/VideoImages.java`), a reader of 1x1, `PRIVATE` with callbacks and `YUV_420_888` without; and `media-codec-reference --pace` on Linux, with the clips of the media tests: at most 24 pictures for a client
-that gives none back, and every picture for one that keeps none, one or three. The first form of the limit counted only the pictures that were out, and 44 to 46 came on Windows (51694810680); the present one passes on Linux and has **not run on Windows yet**.
+that gives none back, and every picture for one that keeps none, one or three. The first form of the limit counted only the pictures that were out, and 44 to 46 came on Windows (51694810680); the present one passes on Linux and, on both servers, on Windows ([51701967282](https://github.com/4pdara/androdos/actions/runs/51701967282)). MDY itself has not run with it: its file is not taken to GitHub.
 
 ## Text to speech
 

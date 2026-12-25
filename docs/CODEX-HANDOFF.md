@@ -7,6 +7,7 @@
   in the decoder (`picturesEnough`, `giveKept` in `media_codec.cpp`), as Android's few output buffers make it wait. This touches **every app that plays video**. Checks: `video_images` (`VideoImages.java`) on Windows, and
   `media-codec-reference --pace` on Linux in the build job. The latter runs in the session too, without waiting for Windows: `framework-native-sources.py --profile mediacodec`, `art-memmap-fetch.py`, `media-codec-build.py --target linux`.
   It found that a first form of the limit could stop a video for good (all four input buffers tied to frames that the decoder was still putting in order).
+- **[51701967282](https://github.com/4pdara/androdos/actions/runs/51701967282): the whole app patterns gate passes on both servers**, on the build of beta 16's present full gate 51698852495 (06cb0f1c). In 51690243351 (884d36c4), everything but that gate passed on both servers, the ARM and ads gates too.
 - 51694810680 (both servers): the fences, the groups and the media buttons are right now; only the first form of the video limit was not (44 pictures).
 - **51677517847** (683596c5) failed the app patterns gate on both servers, which beta 16's gate 51684879107 would do as well:
   1. `ndk_fences`: after a success of our own, an error of ANGLE's was told as none (`set_error` in `app_gl.cpp`). Corrected.
