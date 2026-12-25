@@ -615,6 +615,7 @@ static bool boot_image_mode = false;
 // run-app: the app id (a checked package-like name, never a path) the app
 // process names its guest paths with (ANDRODOS_APP_ID).
 static std::wstring app_id_mode;
+static std::wstring modules_value;  // of system packages in processes of their own: "FOLDER|USER/PACKAGE;..." (kModules)
 // run-app --window: the app's window mode and, when the user moved or
 // resized its window on an earlier run in that mode, that placement
 // (ANDRODOS_WINDOW=MODE[,X,Y,WIDTH,HEIGHT,DPI]; built by run_app from
@@ -708,6 +709,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (compiled_test_mode) entries.push_back(L"ANDRODOS_COMPILED_TEST=1");
         if (app && boot_image_mode) entries.push_back(L"ANDRODOS_BOOT_IMAGE=1");
         if (app && !app_id_mode.empty()) entries.push_back(L"ANDRODOS_APP_ID=" + app_id_mode);
+        if (app && !modules_value.empty()) entries.push_back(L"ANDRODOS_SYSTEM_MODULES=" + modules_value);
         if (app && !window_mode_value.empty()) entries.push_back(L"ANDRODOS_WINDOW=" + window_mode_value);
         if (app && start_hidden_mode) entries.push_back(L"ANDRODOS_START_HIDDEN=1");
         if (app && block_ads_mode) entries.push_back(L"ANDRODOS_BLOCK_ADS=1");
@@ -2286,7 +2288,11 @@ static Handle start_engine(const std::vector<std::wstring>& arguments, const fs:
     return process;
 }
 // The folders of a system user's process: its own, except that it only reads what the engine puts at /data/app.
-static void prepare_system_user(const fs::path& data_root, const std::wstring& user, const std::string& system_user) {
+// Where a system package keeps the code it unpacks for others: Google Play Services' modules. On a phone every app may
+// read them there, as their owner made them so; here every AndroDos app can, and only this folder of the package's data
+// (guest_system_mount.hpp puts it at its Android name).
+static constexpr const wchar_t* kModules = L"app_chimera";
+static void prepare_system_user(const fs::path& data_root, const std::wstring& user, const std::string& system_user, const std::vector<std::string>& packages) {
     const auto sid = system_sid(system_user);
     const auto folder = system_folder(data_root), root = folder / widen(system_user), data = root / L"first", apps = data / L"app";
     fs::create_directories(folder);
@@ -2296,6 +2302,17 @@ static void prepare_system_user(const fs::path& data_root, const std::wstring& u
     if (!fs::is_directory(data)) { fs::create_directory(data); set_acl(data, user, {sid}, true, true); }
     if (!fs::is_directory(apps)) fs::create_directory(apps);
     set_acl(apps, user, {sid}, false, true);
+    for (const auto& package : packages) {
+        // The package's process writes here: no link of its making is followed.
+        auto modules = data;
+        for (const auto& part : {std::wstring(L"user"), std::wstring(L"0"), widen(package), std::wstring(kModules)}) {
+            modules /= part;
+            const auto attributes = GetFileAttributesW(modules.c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) throw ElfError("A link in a system package's data");
+        }
+        fs::create_directories(modules);
+        set_published_acl(modules, user, sid);
+    }
 }
 static bool same_content(const fs::path& a, const fs::path& b) {
     std::error_code error;
@@ -2506,7 +2523,9 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
     SystemHost::Host host;
     host.version = system_apps_sha256;
     for (size_t i = 0; i < manifest.users.size(); ++i) {
-        prepare_system_user(data_root, user, manifest.users[i].name);
+        std::vector<std::string> packages;
+        for (const auto& package : manifest.packages) if (package.user == i + 1) packages.push_back(package.name);
+        prepare_system_user(data_root, user, manifest.users[i].name, packages);
         host.users.push_back({manifest.users[i].name, kFirstSystemUid + static_cast<uint32_t>(i), manifest.users[i].persistent});
     }
     static std::mutex uids_lock;
@@ -2811,8 +2830,12 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     set_acl(host, user, {}, false, false);
     std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
         << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
-    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); window_mode_value.clear(); hub_link.reset(); } } reset_boot_image_mode;
+    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); modules_value.clear(); window_mode_value.clear(); hub_link.reset(); } } reset_boot_image_mode;
     app_id_mode = data_id;
+    for (const auto& package : manifest.packages) {  // of the others: its own are where its data is
+        if (package.user == system_user) continue;
+        modules_value += (modules_value.empty() ? system_folder(data_root).wstring() + L"|" : L";") + widen(manifest.users[package.user - 1].name + "/" + package.name);
+    }
     const auto connect_hub = [&] {
         if (manifest.users.empty()) return;
         const auto begin = start_times->now();

@@ -208,12 +208,7 @@ void remove_folder(const fs::path& folder, int attempts) {
 
 }  // namespace
 
-void set_acl(const fs::path& path, const std::wstring& user, const std::vector<std::wstring>& apps, bool writable, bool directory) {
-    const std::wstring inheritance = directory ? L"OICI" : L"";
-    std::wstring sddl = L"D:P(A;" + inheritance + L";FA;;;SY)(A;" + inheritance + L";FA;;;" + user + L")";
-    for (const auto& sid : apps)
-        sddl += L"(A;" + (writable ? inheritance : L"") + L";" + (writable ? L"FA" : L"0x1200a9") + L";;;" + sid + L")";
-    if (writable) sddl += L"S:(ML;" + inheritance + L";NW;;;LW)";
+static void apply_acl(const fs::path& path, const std::wstring& sddl, bool writable) {
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) fail("Build file ACL", GetLastError());
     PACL dacl = nullptr, sacl = nullptr; BOOL present = FALSE, defaulted = FALSE;
@@ -224,6 +219,20 @@ void set_acl(const fs::path& path, const std::wstring& user, const std::vector<s
         nullptr, nullptr, dacl, writable ? sacl : nullptr) : ERROR_INVALID_SECURITY_DESCR;
     LocalFree(descriptor);
     if (result != ERROR_SUCCESS) throw std::runtime_error("Set file ACL failed: " + std::to_string(result));
+}
+
+void set_acl(const fs::path& path, const std::wstring& user, const std::vector<std::wstring>& apps, bool writable, bool directory) {
+    const std::wstring inheritance = directory ? L"OICI" : L"";
+    std::wstring sddl = L"D:P(A;" + inheritance + L";FA;;;SY)(A;" + inheritance + L";FA;;;" + user + L")";
+    for (const auto& sid : apps)
+        sddl += L"(A;" + (writable ? inheritance : L"") + L";" + (writable ? L"FA" : L"0x1200a9") + L";;;" + sid + L")";
+    if (writable) sddl += L"S:(ML;" + inheritance + L";NW;;;LW)";
+    apply_acl(path, sddl, writable);
+}
+
+void set_published_acl(const fs::path& folder, const std::wstring& user, const std::wstring& writer) {
+    apply_acl(folder, L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;" + user + L")(A;OICI;FA;;;" + writer + L")(A;OICI;0x1200a9;;;" + runtime_capability_sid() +
+        L")S:(ML;OICI;NW;;;LW)", true);
 }
 
 // As Windows makes a capability's SID of its name (DeriveCapabilitySidsFromName):

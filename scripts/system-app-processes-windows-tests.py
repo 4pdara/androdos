@@ -98,6 +98,12 @@ def check_client(s, signer, need):
     equal('address_result', 'theirs one')
     # The accounts' package's code and native library in the app's process, as the app's user.
     equal('package_code', 'native-token:here:7:%s' % uid)
+    # Code the provider's package unpacked into its own data for every app: read and run in the app's process, not changed; the rest of that data is not there.
+    module = '/data/user/0/%s/app_chimera/m/00000001/module.apk' % SETTINGS
+    equal('module', '%s|%s|true|module 7 %s' % (module, module, uid))
+    starts('module_write', 'FileNotFoundException')
+    equal('module_replace', 'false false true')
+    starts('module_beside', 'FileNotFoundException')
     # What an app must not reach.
     starts('settings_write', 'SecurityException Permission Denial: writing')
     starts('settings_secret', 'SecurityException Permission Denial: opening provider com.androdos.settingsfixture.PrivateProvider')

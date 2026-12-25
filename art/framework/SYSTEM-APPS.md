@@ -280,6 +280,18 @@ app; a covered screen has none ("Limits"). The test now requires that only the
 last screen is in front, that the first one comes back when the second app is
 closed, that a covered screen ends with its app, and that the other app's stays.
 
+## Code a package unpacks for others
+
+On a phone Google Play Services unpacks modules into its own data, `/data/user/0/com.google.android.gms/app_chimera/m`, readable by every app, and apps load
+that code into their own process. Here (25 December 2026) each system package in a process of its own has such a folder, `app_chimera`:
+
+- Its process writes it; every AndroDos app may read it (`set_published_acl`: the capability that also reads the shared runtime), and no other program's container.
+- An app sees it at the same Android name (`ANDRODOS_SYSTEM_MODULES`, `guest_system_mount.hpp`). Nothing else of the package's data has a name in an app, nor a right to be read.
+- A file made elsewhere in the package's data and moved into the folder keeps the rights it was made with, and an app cannot read it. A file made in the folder can be moved in it.
+- Without the shared runtime (`ANDRODOS_SHARED_RUNTIME=0`) an app has no such capability and reads nothing there.
+
+Check: `module`, `module_write`, `module_replace` and `module_beside` in `scripts/system-app-processes-windows-tests.py`. **Not run on Windows yet.**
+
 ## Limits (what real GMS still needs)
 
 - **Version 1: one process.** The system app runs in the app's process and

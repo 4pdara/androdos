@@ -142,6 +142,7 @@ public class ClientActivity extends Activity {
         files();
         addresses();
         otherCode();
+        modules();
         hostile();
         attempt("bind", new Attempt() {
             @Override
@@ -230,6 +231,42 @@ public class ClientActivity extends Activity {
                 java.lang.reflect.Method make = theirs.getClassLoader().loadClass("com.androdos.accountfixture.Tokens").getDeclaredMethod("make", String.class, int.class);
                 make.setAccessible(true);
                 return make.invoke(null, "here", 7);
+            }
+        });
+    }
+
+    /** Code another package unpacked into its own data for every app: read and run here, not changed; and nothing else of that data. */
+    private void modules() {
+        final Uri uri = Uri.parse("content://com.androdos.settingsfixture/all");
+        attempt("module", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                String path = getContentResolver().call(uri, "module", null, null).getString("value");
+                File file = new File(path);
+                ClassLoader code = new dalvik.system.DexClassLoader(path, null, null, getClassLoader());
+                Object name = code.loadClass("com.androdos.settingsfixture.Module").getMethod("name", int.class).invoke(null, 7);
+                return path + "|" + file.getCanonicalPath() + "|" + file.canRead() + "|" + name;
+            }
+        });
+        final String data = "/data/user/0/com.androdos.settingsfixture/";
+        attempt("module_write", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                new FileOutputStream(data + "app_chimera/m/other").close();
+                return "written";
+            }
+        });
+        attempt("module_replace", new Attempt() {
+            @Override
+            public Object run() {
+                File file = new File(data + "app_chimera/m/00000001/module.apk");
+                return file.delete() + " " + file.renameTo(new File(getFilesDir(), "taken.apk")) + " " + file.exists();
+            }
+        });
+        attempt("module_beside", new Attempt() {
+            @Override
+            public Object run() throws Exception {
+                return new FileInputStream(data + "files/own.txt").read();
             }
         });
     }

@@ -63,12 +63,36 @@ public class SettingsProvider extends ContentProvider {
             }
             return result;
         }
+        if (method.equals("module")) {
+            try {
+                result.putString("value", unpack());
+            } catch (IOException e) {
+                result.putString("value", e.toString());
+            }
+            return result;
+        }
         if (method.equals("pipe_end")) {
             result.putString("value", pipe);
             return result;
         }
         result.putString("value", method + ":" + argument + ":" + getCallingPackage());
         return result;
+    }
+
+    /** A file with code, put together beside its place and then renamed into it; and one of the package's own beside the folder. */
+    private String unpack() throws IOException {
+        File folder = getContext().getDir("chimera", 0), module = new File(folder, "m/00000001/module.apk");
+        try (FileOutputStream out = new FileOutputStream(new File(getContext().getFilesDir(), "own.txt"))) {
+            out.write(1);
+        }
+        if (!module.exists()) {
+            File part = new File(folder, "part.apk");
+            java.nio.file.Files.copy(new File(getContext().getPackageCodePath()).toPath(), part.toPath());
+            if (!module.getParentFile().mkdirs() || !part.setReadOnly() || !part.renameTo(module)) {
+                throw new IOException("The module was not put in its place");
+            }
+        }
+        return module.getPath();
     }
 
     /** "file": one of this process's own; "pipe": written while the caller reads. */

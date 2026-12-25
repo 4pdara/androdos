@@ -17,6 +17,8 @@ namespace androdos {
 // access; each SID of `apps` reads and executes, or has full access to what is
 // in it when `writable`.
 void set_acl(const std::filesystem::path& path, const std::wstring& user, const std::vector<std::wstring>& apps, bool writable, bool directory);
+// A folder one app container writes and every AndroDos app reads (runtime_capability_sid), with all that is made in it.
+void set_published_acl(const std::filesystem::path& folder, const std::wstring& user, const std::wstring& writer);
 
 // The SID of AndroDos' own capability, which every run-app process gets and
 // the shared copy names as its only reader besides the user and the system.

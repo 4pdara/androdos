@@ -126,8 +126,8 @@ versions ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424
   microG's screen on both Windows versions (51583239823); nobody has signed in there yet.
 - Modules that GmsCore downloads and loads by itself (Chimera, Dynamite). An app runs such a module's code in its own process. When it
   comes from the package's APK, that works here since 24 December 2026 (both Windows versions, [51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991), and microG's map in 51625664250). When GmsCore has unpacked it into its own data
-  (`app_chimera/m`), a phone lets every app read it there; here an app cannot open another package's data, so that part is **missing**, and how
-  to open exactly those files is to be decided with the real files in hand.
+  (`app_chimera/m`), a phone lets every app read it there. Built here on 25 December 2026 (art/framework/SYSTEM-APPS.md, "Code a package unpacks for others"), to be proven with a
+  package of ours on Windows; that Google's modules lie only there, and need nothing else of its data, only the real files can show.
 - Real FCM: the connection to Google lives in GmsCore's process, so messages
   arrive only while an AndroDos app is open (system processes end 30 seconds
   after the last app).

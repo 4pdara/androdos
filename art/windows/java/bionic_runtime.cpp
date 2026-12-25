@@ -1199,7 +1199,9 @@ std::string dns_answer(const std::string& command) {
         if(word[1]!="^" && refused_name(host))return dns_failure();
         ADDRINFOW* result=nullptr;
         const int r=GetAddrInfoW(word[1]=="^"?nullptr:looked_up(host),word[2]=="^"?nullptr:service.c_str(),&hints,&result);
-        if(n<=16)logf("ANDRODOS_BIONIC_DNS getaddrinfo family=%d result=%s",family,r==0?"answered":"failed");
+        // The first ones, and later the failures with Windows' reason: never the name, which says where the user goes.
+        static std::atomic<int> failures{0};
+        if(n<=16 || (r!=0 && ++failures<=64))logf("ANDRODOS_BIONIC_DNS getaddrinfo family=%d result=%s error=%d query=%u",family,r==0?"answered":"failed",r,n);
         if(r!=0)return dns_failure();
         std::string out("222",4);
         for(ADDRINFOW* a=result;a;a=a->ai_next) {
