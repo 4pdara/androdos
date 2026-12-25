@@ -7,7 +7,8 @@
   a failure now. Everything before it passed: microG, system store installs, modules, the reported, arm64 and regression apps.
 - Its picture of Forkgram showed **a fault of ours**: of twelve digits typed at once one arrived (WINDOW-HOST.md, "Text typed over two fields"). Corrected in `HostInputMethodManager`; `pad_run` has such fields now.
 - 51765760312 (32-bit ARM build) failed: CI had no Rust library for armv7. Added.
-- **Running: full gate [51768917537](https://github.com/4pdara/androdos/actions/runs/51768917537) on dd0c4012**, with all of it: the 32-bit gates are required there, the 17 real 32-bit apps are a report. And `windows.yml` 51768920673.
+- 51768917537 (the same, dd0c4012) failed in the build: two 32-bit libraries of our own had the checkout's path in their build ID, so the pins from another folder did not match. The path is out; two folders give the same bytes.
+- **Running: full gate [51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955) on 93001c3d**, with all of it: the 32-bit gates are required there, the 17 real 32-bit apps are a report. `windows.yml` 51768920673 passed on dd0c4012.
 - **If the 32-bit gates or apps do not do well:** revert the program's part (6150db0c) for beta 17; the engine's part does nothing without it.
 - Next: merge on main, the engine's Setup with 40 minutes, and the rest of RELEASE-STEPS.md.
 
