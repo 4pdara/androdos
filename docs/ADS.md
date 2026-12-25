@@ -3,7 +3,7 @@
 The owner's request of 24 December 2026: block ads in every app that shows them, with one switch for all apps and one for each app. This is
 stage 1 of [BLOCKING-PLAN.md](BLOCKING-PLAN.md), which the owner approved the same day. **The ads gate passed on Windows Server 2022 and 2025**
 ([51620463918](https://github.com/4pdara/androdos/actions/runs/51620463918)): four kinds of Google's test ads come without the blocking and none with it, and the app
-goes on. The WebView gate passed too (51622546133). A full gate has not passed yet; real apps with ads have not been tried.
+goes on. The WebView gate passed too (51622546133). The full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) passed with it. Real apps with ads have not been tried.
 
 ## How
 

@@ -1,12 +1,20 @@
 # AndroDos — handoff to Codex
 
-## 25 December 2026, night: videos of one colour, decoders without end, and three faults of the gate (25 December, 00:15 UTC). Read this first
+## 25 December 2026, morning: beta 16's full gate passed (25 December, 03:10 UTC). Read this first
+
+- **[51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) (06cb0f1c): everything passed on windows-2022 and windows-2025**: all gates, 50 real apps (32 regression, 11 reported, 7 arm64), the blocking of ads and sites, videos, media buttons, names and packets, threads, fences.
+- main is at 7d7c9aa2: exactly that tree. Next, by RELEASE-STEPS.md: the engine's Setup with 40 minutes of stability (51712561341), its pins, `windows.yml` on main, identity, the release.
+- The owner asked why betas wait for the 40 minutes, and decided on 25 December to keep them for now.
+- Lines that said "not run on Windows yet" about what this gate checks now say so.
+
+## 25 December 2026, night: videos of one colour, decoders without end, and three faults of the gate (25 December, 00:15 UTC)
 
 - **MDY's videos (report 46; its file came from the owner and is only in the session):** two causes of ours, both corrected. A decoder that draws into an `ImageReader` gives the pictures the video's own size
   (`HostSurfaceProducer::size` in `media_jni.cpp`); it was scaled to the reader's, which Flutter's player makes 1x1. And a decoder's pictures are limited: 12 out, or 20 together with the frames
   in the decoder (`picturesEnough`, `giveKept` in `media_codec.cpp`), as Android's few output buffers make it wait. This touches **every app that plays video**. Checks: `video_images` (`VideoImages.java`) on Windows, and
   `media-codec-reference --pace` on Linux in the build job. The latter runs in the session too, without waiting for Windows: `framework-native-sources.py --profile mediacodec`, `art-memmap-fetch.py`, `media-codec-build.py --target linux`.
   It found that a first form of the limit could stop a video for good (all four input buffers tied to frames that the decoder was still putting in order).
+- **[51701967282](https://github.com/4pdara/androdos/actions/runs/51701967282): the whole app patterns gate passes on both servers**, on the build of beta 16's present full gate 51698852495 (06cb0f1c). In 51690243351 (884d36c4), everything but that gate passed on both servers, the ARM and ads gates too.
 - 51694810680 (both servers): the fences, the groups and the media buttons are right now; only the first form of the video limit was not (44 pictures).
 - **51677517847** (683596c5) failed the app patterns gate on both servers, which beta 16's gate 51684879107 would do as well:
   1. `ndk_fences`: after a success of our own, an error of ANGLE's was told as none (`set_error` in `app_gl.cpp`). Corrected.

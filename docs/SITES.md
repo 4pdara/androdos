@@ -2,7 +2,7 @@
 
 The plan: [BLOCKING-PLAN.md](BLOCKING-PLAN.md), section E. What was measured of the lists: [SITE-LISTS.md](SITE-LISTS.md). **State, 24 December 2026: the sites gate passed on
 Windows Server 2022 and 2025** ([51629307761](https://github.com/4pdara/androdos/actions/runs/51629307761)): by the lists, by Cloudflare's service and with it cut off, for Java, native code,
-pages and the requests of pages; safe search and YouTube's restricted mode by name. Real browsers and a full gate have not been tried yet.
+pages and the requests of pages; safe search and YouTube's restricted mode by name. The full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) passed with it. Real browsers with the blocking on have not been tried.
 
 ## How it works
 

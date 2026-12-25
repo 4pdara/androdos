@@ -130,5 +130,4 @@ until it asks again with its window open.
   again. No: kept, not asked again. Yes: held, but not from a click in the first
   second. Taken back in the file while the app runs: seen without a restart.
 
-Not run on Windows yet (22 December 2026): the first run of the app patterns gate
-with these parts is the evidence to wait for.
+These parts pass in the app patterns gate on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).

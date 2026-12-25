@@ -170,8 +170,7 @@ used for a set, and when an app reads signing certificates from
 Test: `scripts/old-app-windows-tests.py`, fixture `samples/art-old` built by
 `scripts/old-app-fixture.py`: target API 22, signed by the SDK's apksigner with
 SHA-1 digests, as one APK and as a set, a set changed after signing (refused),
-and the same app for API 30 (refused by the manager). Not run on Windows yet
-(22 December 2026).
+and the same app for API 30 (refused by the manager). Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 Apps for API 27 or older get the `org.apache.http.legacy` library (Apache
 HttpClient) from Android without asking, others when their manifest names it

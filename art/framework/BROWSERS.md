@@ -29,7 +29,7 @@ made for). An official build on Android honours the switch too (`content/browser
 **What the first run on Windows showed (24 December 2026, [51630952675](https://github.com/4pdara/androdos/actions/runs/51630952675), Chromium 162.0.8237.0 x86-64, both hosts alike):** Chromium loads
 its library, starts its browser side and reaches its first-run screen, and does not get further:
 
-| Windows drawn | What ended it | Correction (written, not run on Windows yet) |
+| Windows drawn | What ended it | Correction (both seen right in the later runs below) |
 |---|---|---|
 | In software | `HardwareRendererObserver.nCreateObserver` had no native code there; Chromium asks for frame metrics before its first screen | The observer's natives are registered for every process (`canvas_check.cpp`) |
 | On the GPU | "GPU process isn't usable. Goodbye.", the window stayed empty. In one process Chromium draws with OpenGL ES only, but where its trial `SkipVulkanBlocklist` is on, its browser side has no OpenGL to fall back to (`gpu_data_manager_impl_private.cc`, `supports_gpu_mode_hardware_gl_`) | `--disable-features=Vulkan,SkipVulkanBlocklist --disable-skia-graphite` beside `--single-process`: the host has no Vulkan |

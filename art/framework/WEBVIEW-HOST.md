@@ -580,7 +580,7 @@ How it works:
   shows (`JsDialogHelper`); without a client, or outside an activity, the
   answer is cancel, as on a phone.
   Gate: `assets/dialogs.html` of the fixture, with pixels of the page under
-  Android's dialog. Not run on Windows yet; the page and the interface's
+  Android's dialog. Passes on both servers ([51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)); the page and the interface's
   script ran in Chrome 158 on Linux, with DevTools answering the dialogs.
 - **The app's dialogs and popups over the page:** they are drawn in the
   activity's window, so the page's child window gets holes where they are
@@ -959,7 +959,7 @@ Honest limits of the provider as gated; none is hidden by a check.
 ## Views over the page
 
 Written 24 December 2026 for two faults the owner saw: Wikipedia's lead picture and search bar were missing, and the show
-notes of AntennaPod covered the player. **Not run on Windows yet.**
+notes of AntennaPod covered the player. The checks pass on both servers ([51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)); the two apps themselves are for their user to look at.
 
 - **Holes for the app's views** (`Overlays.java`). On a phone the page is a view like others, and the app draws over it:
   Wikipedia's lead picture lies over the page's empty top. The page's window gets a hole (`SetWindowRgn`) where a view that is

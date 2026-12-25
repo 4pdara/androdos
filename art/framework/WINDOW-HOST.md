@@ -202,7 +202,7 @@ second already had: digits typed quickly were mixed up (the owner's report on Te
 December 2026; the cause is read from the code, Telegram itself was not run). Now
 `HostInputMethodManager.deliver` gives one character at a time on the thread of the views,
 and lets `InputMethodManager.checkFocus` bind the focused field before each. Check: the
-last lines of `pad_run` in `scripts/apps-windows-tests.py`. **Not run yet.**
+last lines of `pad_run` in `scripts/apps-windows-tests.py`. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 ### Keys on a number pad
 
@@ -239,7 +239,7 @@ is what the user reaches for, so AndroDos touches the button for them:
   that a button was touched and not which.
 
 Windows check: `pad_run` in `scripts/apps-windows-tests.py` (fixture
-`samples/art-apps/Pad.java`), on the CPU and GPU paths. **Not run yet.**
+`samples/art-apps/Pad.java`), on the CPU and GPU paths. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 ## A window that reaches past the screen
 

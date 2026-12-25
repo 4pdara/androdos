@@ -1196,7 +1196,7 @@ AHardwareBuffer), shared GPU frames for apps' surfaces (each frame is read
 back), Vulkan. EGL images of Android buffers: `art/framework/GPU-HOST.md`,
 "Hardware buffers".
 
-**EGL fences (25 December 2026, not run on Windows yet):** ANGLE's Direct3D 11 back end says EGL 1.5 and refuses `EGL_SYNC_FENCE`
+**EGL fences (25 December 2026; `ndk_fences` passes on both servers, [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)):** ANGLE's Direct3D 11 back end says EGL 1.5 and refuses `EGL_SYNC_FENCE`
 (`EGL_KHR_fence_sync` is not among its extensions), which no Android device does; Chromium's own ANGLE called an empty pointer for it (BROWSERS.md). `egl_fences.h`
 makes them over OpenGL ES 3's fences: `eglCreateSync`, `eglClientWaitSync`, `eglGetSyncAttrib`, `eglWaitSync`, `eglDestroySync` and their `KHR` names, with `EGL_KHR_fence_sync`
 and `EGL_KHR_wait_sync` listed. A thread with a context outside the share group, or with none, borrows a context that the group gets with its first fence. An
@@ -1689,11 +1689,11 @@ address space with `mmap(PROT_NONE)`, loads its library there with `android_dlop
 read reserved memory and the app ended with SIGSEGV (Chrome, report #28). The loader now takes the pages
 of the app's reservation (`take_place`, app_native.cpp); `..._HINT` goes elsewhere when the library does
 not fit. RELRO sharing between processes has no effect, and a library is still opened by name, not by
-`library_fd` (logged). Fixture: `samples/native/reserved_address.h`, x86-64 and arm64. Not run on Windows yet.
+`library_fd` (logged). Fixture: `samples/native/reserved_address.h`, x86-64 and arm64. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 **Seals.** `memfd_create` with `MFD_ALLOW_SEALING`, `F_ADD_SEALS` and `F_GET_SEALS` work, and `ASharedMemory`'s files have a sealed size,
 as on newer Android (Chromium's shared memory reads them; without them it ended itself, report #35). Not as on Linux: `F_SEAL_WRITE` does not
-refuse while a writable mapping is there. Check `ndk_seals` (`samples/native/seals.h`), which passes on Linux. Not run on Windows yet.
+refuse while a writable mapping is there. Check `ndk_seals` (`samples/native/seals.h`), which passes on Linux and on both Windows servers ([51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 Chrome's processes: [BROWSERS.md](../framework/BROWSERS.md).
 
@@ -1716,7 +1716,8 @@ What the owner's PC showed with beta 9, each fixed for every app and checked by 
 
 ## Java threads in libc (25 December 2026)
 
-Not run on Windows yet.
+`ndk_java_threads` (x86-64) and `java_threads` (arm64) pass on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
+AstroWings4 itself is for its user to try.
 
 A thread that Java started runs ELF code as soon as it calls a native method.
 On Android such a thread is one of libc's own (ART starts it with

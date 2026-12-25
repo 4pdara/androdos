@@ -206,7 +206,7 @@ could close it, and because an engine still ran, AndroDos could not be updated. 
 - An update names every app that runs, with a window or without, and closes them when the user agrees.
 
 Not for the processes of system apps, which have no window. Test: `stuck_run` in scripts/apps-windows-tests.py
-(fixture `Providers.java`). Not run on Windows yet (24 December 2026).
+(fixture `Providers.java`). Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
 ## Tests
 
@@ -226,7 +226,7 @@ Not for the processes of system apps, which have no window. Test: `stuck_run` in
   default it ends every other run of that script). Fixture:
   samples/art-apps/Background.java. It needs a taskbar and starts Explorer on a
   runner without one.
-- Not run on Windows yet (23 December 2026).
+- Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 - What only a person sees: the icon's look, where Windows puts it (a new icon
   usually goes behind the arrow; the user can drag it out), and the menu with a
   screen reader.
