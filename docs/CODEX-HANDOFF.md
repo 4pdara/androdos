@@ -7,6 +7,9 @@
 - The engine's Setup and its 40 minutes passed (51712561341, STABILITY.md). `windows.yml` on main (51718800427) **failed in the single Setup on both hosts**: the
   new question about ads came over a file opened by a double click (a real fault, corrected in `MainWindow.Ads.cs` and `MainWindow.OpenFile.cs`), and the tests of the
   update and the store did not answer it (they do now, and check the answer). Next: `windows.yml` on the branch, then the same commit on main and `windows.yml` there.
+- **Corrected and passed**: `windows.yml` on the branch (51747763014) and on main (51750244608, c326c740; its Setup is the one people download). Identity looked at on both hosts:
+  icon of the file, the program, Start, taskbar (also Setup's own button during an update) and the removal entry; name, version 0.2.0-beta.16 / 0.2.0.16, publisher and rights. Released with `release-alpha.yml`.
+- On the branch for beta 17: the home and first screens say what microG adds; a window leaves out overdue pictures on a slow PC (MEDIA-HOST.md; Linux only so far).
 - Report 47 (Galaxy Buds FE): a module without a screen of its own; the program says so now (REPORTS.md).
 - The owner asked why betas wait for the 40 minutes, and decided on 25 December to keep them for now.
 - Lines that said "not run on Windows yet" about what this gate checks now say so.

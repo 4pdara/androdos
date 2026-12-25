@@ -130,7 +130,7 @@ Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
 measurement (peak memory, CPU, run time, time to window) is recorded per
 run from 4c85a26.
 
-State on 25 December, beta 16: the full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) passed on both hosts, with the items of the table below and these.
+State on 25 December, beta 16: the full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) passed on both hosts, with the items of the table below and these. Its Setup is of [51750244608](https://github.com/4pdara/androdos/actions/runs/51750244608); 40 minutes of stability: 51712561341 (STABILITY.md).
 
 | Item | State |
 | --- | --- |
