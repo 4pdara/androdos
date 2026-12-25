@@ -1,88 +1,29 @@
 name: Original bionic libc on Windows (A4 probe)
-# A4 (art/windows/NDK-HOST.md, "Original libc.so"): builds the original libc.so
-# from pinned AOSP source, compares it with Google's on Linux, and runs the ELF
-# loader and the bionic runtime outside ART on Windows 2022 and 2025 (normally
-# and under full page heap). The product evidence is the fixture's product run
-# in art-dex-windows.yml; this is the quick check of the same code.
+# For one trial of the media keys (tools/research/media-keys); the workflow itself comes back in the next commit.
 on:
   workflow_dispatch:
-  push:
-    branches: [ccr-c55602af-jrd5ji-bionic-libc]
-    paths: ['art/windows/java/app_native.cpp', 'art/windows/java/bionic_runtime.*', 'art/windows/java/unix_sockets.h', 'art/windows/java/thread_locks.c', 'scripts/thread_locks.py', 'art/windows/java/guest_*', 'art/windows/java/x86_decode.hpp', 'art/windows/java/elf_rewrite.hpp',
-            'art/windows/bionic/**', 'art/framework/bionic-libc-inputs.lock.json', 'scripts/bionic-libc-*.py', 'scripts/bionic-rewrite-coverage.py',
-            'tests/bionic/**', 'samples/art-resource/jni/fixturelibc.c', 'samples/art-resource/jni/fixturesys.c', 'samples/art-resource/jni/fixturetls.c', '.github/workflows/bionic-libc-windows.yml']
 permissions:
   contents: read
-  actions: read
-env:
-  PYTHONUTF8: '1'
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - name: Install the project's MinGW/LLVM toolchain
-        run: |
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends g++-mingw-w64-x86-64-posix clang-18 lld-18 llvm-18
-      - name: Install the Rust toolchain Soong pins for android-16 (1.83.0, x86_64-linux-android)
-        run: rustup toolchain install 1.83.0 --profile minimal --target x86_64-linux-android
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: artifacts/bionic-libc-cache
-          key: bionic-libc-originals-${{ hashFiles('art/framework/bionic-libc-inputs.lock.json') }}
-      - name: Build the original bionic libc.so and libdl.so for x86_64 Android with the NDK
-        run: python3 scripts/bionic-libc-build.py --cache artifacts/bionic-libc-cache --output artifacts/bionic-libc --work artifacts/bionic-libc-work --jobs 4
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        with:
-          path: artifacts/bionic-google-cache
-          key: bionic-google-reference-${{ hashFiles('art/framework/bionic-google-reference.lock.json') }}
-      - name: Fetch Android's pinned SQLite sources (the native-gaps suite bundles SQLite, as apps do)
-        run: python3 scripts/framework-native-sources.py --profile sqlite --cache artifacts/fixture-sqlite-cache --output artifacts/fixture-sqlite-sources
-      - name: Compare libc.so with Google's prebuilt (CI only, never shipped)
-        run: python3 scripts/bionic-libc-compare.py --libc-build artifacts/bionic-libc --cache artifacts/bionic-google-cache --work artifacts/bionic-libc-compare-work --sqlite-sources artifacts/fixture-sqlite-sources
-      - name: Build the Windows probe (loader and bionic runtime outside ART)
-        run: python3 scripts/bionic-libc-probe.py build --libc-build artifacts/bionic-libc --output artifacts/bionic-libc-probe --cxx clang++-18 --sqlite-sources artifacts/fixture-sqlite-sources
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: bionic-libc-build
-          path: |
-            artifacts/bionic-libc/report.json
-            artifacts/bionic-libc/google-comparison.json
-            artifacts/bionic-libc/rewrite-coverage.json
-            artifacts/bionic-libc/libc-suite-google.txt
-            artifacts/bionic-libc/sys-suite-google.txt
-            artifacts/bionic-libc-compare-work/sys-suite-*.txt
-            artifacts/bionic-libc-compare-work/sys-suite-*.stderr
-            artifacts/bionic-libc/readelf-*.txt
-            artifacts/bionic-libc/*.so
-            artifacts/bionic-libc/licenses
-            artifacts/bionic-libc-work/**/*.log
-            artifacts/bionic-libc-probe
-  windows:
-    needs: build
+  media-keys:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: bionic-libc-build
-          path: artifacts
-      - name: Run the probe (normally and under full page heap)
-        run: python scripts/bionic-libc-probe.py run --probe artifacts/bionic-libc-probe --output artifacts/bionic-libc-probe-results
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: bionic-libc-probe-${{ matrix.os }}
-          path: artifacts/bionic-libc-probe-results
+      - name: Build and run
+        shell: cmd
+        run: |
+          for /f "delims=" %%i in ('"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath') do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /std:c++20 /EHsc /O2 /DUNICODE /D_UNICODE /DNOMINMAX tools\research\media-keys\media_keys.cpp /Fe:media_keys.exe windowsapp.lib ole32.lib user32.lib shell32.lib propsys.lib
+          if errorlevel 1 exit /b 1
+          powershell -NoProfile -Command "Get-Service Audiosrv,AudioEndpointBuilder | Format-Table -Auto; Get-Process explorer,ShellExperienceHost,sihost -ErrorAction SilentlyContinue | Select-Object Name,Id,SessionId | Format-Table -Auto"
+          for %%m in (hidden hidden+window-id hidden+process-id hidden+window-id+tone visible visible+front visible+front+tone+process-id winrt-player winrt-player+process-id hotkey) do media_keys.exe "%%m"
+          net start Audiosrv
+          for %%m in (hidden+window-id+tone visible+front+tone+process-id winrt-player) do media_keys.exe "again %%m"
+          exit /b 0
