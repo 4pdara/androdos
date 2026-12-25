@@ -12,6 +12,8 @@
 // fixture_sys_text runs the native-gaps suite of libfixturesys.so);
 // elf-libc-probe unix-sockets GUEST_DIRECTORY checks the AF_UNIX sockets libcore's table uses
 // (unix_sockets.h), without any ELF library; elf-libc-probe java-threads LIBRARY (libfixturethreads.so)
+// has libc.so stop and forget threads that it did not start, as those of Java; elf-libc-probe jni LIBRARY
+// (tests/arm32/jnifixture.c) is JNI for 32-bit ARM code. The java-threads one:
 // has libc.so stop and forget threads that it did not start, as those of Java.
 #include <windows.h>
 #include <atomic>
@@ -28,6 +30,7 @@
 #include "guest_arm32.hpp"
 #include "ndk_symbols.h"
 #include "unix_sockets.h"
+int jni_check(const wchar_t* path);  // tests/arm32/jni_check.cpp
 extern "C" int first_locks(int with_winpthreads_alone);  // first-locks.c
 
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept;
@@ -45,6 +48,7 @@ void AndroDosAppProcessExit(int){}
 // ART calls the hook as a Java thread ends; here a thread that plays one calls it itself.
 static void (*thread_end)()=nullptr;
 namespace art::windows {void SetThreadEndHook(void (*hook)()) noexcept {thread_end=hook;}}
+void AndroDosWatchNativeMethods(){}  // no ART here
 namespace androdos {const char* device_time_zone(){return "UTC";}}
 // The NDK's other libraries: none, but for the log.
 void* AndroDosNdkSymbol(const char*) noexcept {return nullptr;}
@@ -168,6 +172,7 @@ int wmain(int argc,wchar_t** argv) {
         char directory[1024];
         return WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr)?unix_sockets_check(directory):1;
     }
+    if(!std::wcscmp(argv[1],L"jni"))return jni_check(argv[2]);
     if(!std::wcscmp(argv[1],L"java-threads"))return java_threads_check(argv[2]);
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);

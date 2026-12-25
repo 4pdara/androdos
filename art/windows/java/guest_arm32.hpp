@@ -12,6 +12,8 @@
 //   n long, ssize_t, intptr_t  u unsigned long, size_t    p pointer to memory the guest can address
 //   o pointer to an object of the host that the guest only hands back (a handle below 4 GB stands for it)
 //   t result: a C string of the host (the guest gets a lasting copy)
+//   L a JNI reference, E a JNIEnv, V a JavaVM (jni_arm32.inc). A guest function whose first argument is
+//   E is a native method: the references it makes end when it returns
 #pragma once
 #include <windows.h>
 #include <cstdint>
@@ -73,6 +75,14 @@ uint32_t handle_of(const void* object);
 void* object_of(uint32_t handle);
 // A lasting copy of a host string in guest memory; the same text, the same copy.
 uint32_t guest_string(const char* text);
+
+// What L, E and V stand for.
+struct References {
+    uint32_t (*to_guest)(void* reference);void* (*to_host)(uint32_t token);
+    uint32_t (*env_to_guest)(void* env);void* (*env_to_host)(uint32_t env);uint32_t (*vm_to_guest)(void* vm);
+    uint64_t (*enter)();void (*leave)(uint64_t);
+};
+void set_references(const References& references);
 
 void interrupt(State* s);
 // Runs the calling thread's registers until it ends (a thread made by clone).

@@ -59,6 +59,7 @@ constexpr size_t kPage=4096,kGranularity=65536,kThreadStack=1u<<20,kFirstStack=8
 constexpr uint32_t kThumb=1u<<5,kUserMode=0x10;
 std::atomic<const AndroDosArmApi*> g_api{nullptr};
 Kernel g_kernel{};
+References g_references{};
 [[noreturn]] void die(const char* message){if(g_kernel.fatal)g_kernel.fatal(message);std::fprintf(stderr,"%s\n",message);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);for(;;)Sleep(INFINITE);}
 template <class T> T* at(uint32_t address){return reinterpret_cast<T*>(static_cast<uintptr_t>(address));}
 uint32_t low32(const void* p){return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p));}
@@ -156,6 +157,8 @@ void call_typed(State& s,uint64_t data) {
         case 'n':case 'a':case 's':value=static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(in.word())));break;
         case 'l':value=in.pair();break;
         case 'o':value=reinterpret_cast<uint64_t>(object_of(in.word()));break;
+        case 'L':value=reinterpret_cast<uint64_t>(g_references.to_host(in.word()));break;
+        case 'E':value=reinterpret_cast<uint64_t>(g_references.env_to_host(in.word()));break;
         case 'f':value=in.word();floating=true;break;
         case 'd':value=in.pair();floating=true;break;
         default:die("ANDRODOS_ARM a bad signature");
@@ -180,6 +183,7 @@ void call_typed(State& s,uint64_t data) {
     case 's':set_result(s,static_cast<uint32_t>(static_cast<int32_t>(static_cast<int16_t>(r))));break;
     case 'l':set_result64(s,r);break;
     case 'o':set_result(s,handle_of(reinterpret_cast<void*>(r)));break;
+    case 'L':set_result(s,g_references.to_guest(reinterpret_cast<void*>(r)));break;
     case 't':set_result(s,guest_string(reinterpret_cast<const char*>(r)));break;
     case 'f':set_result(s,static_cast<uint32_t>(host.v[0]));break;
     case 'd':set_result64(s,host.v[0]);break;
@@ -189,11 +193,16 @@ void call_typed(State& s,uint64_t data) {
 struct GuestTarget {uint32_t function;std::string signature;};
 extern "C" void adr_arm32_enter(uint64_t* frame,const GuestTarget* target,const uint64_t* stack) {
     Thread& t=entered();State& s=t.s;const char* signature=target->signature.c_str();
-    uint32_t words[2*kMaxArguments+12]{};int n=0,n_integer=0,n_float=0;
+    // A method of Java may have 255 words of arguments.
+    uint32_t few[2*kMaxArguments+12]{};std::vector<uint32_t> many;const size_t letters=target->signature.size()-1;uint32_t* words=few;
+    if(2*letters+2>sizeof few/4){many.resize(2*letters+2);words=many.data();}
+    int n=0,n_integer=0,n_float=0;const bool method=signature[1]=='E';const uint64_t before=method?g_references.enter():0;
     auto next=[&](bool floating){return floating?(n_float<8?frame[6+2*n_float++]:*stack++):(n_integer<6?frame[n_integer++]:*stack++);};
     for(const char* a=signature+1;*a;++a) {
-        if(n>2*kMaxArguments+9)die("ANDRODOS_ARM a signature with too many arguments");
         switch(*a) {
+        case 'L':words[n++]=g_references.to_guest(reinterpret_cast<void*>(next(false)));break;
+        case 'E':words[n++]=g_references.env_to_guest(reinterpret_cast<void*>(next(false)));break;
+        case 'V':words[n++]=g_references.vm_to_guest(reinterpret_cast<void*>(next(false)));break;
         case 'l':case 'd':{const uint64_t v=next(*a=='d');n+=n&1;words[n++]=static_cast<uint32_t>(v);words[n++]=static_cast<uint32_t>(v>>32);break;}
         case 'f':words[n++]=static_cast<uint32_t>(next(true));break;
         case 'o':words[n++]=handle_of(reinterpret_cast<void*>(next(false)));break;
@@ -213,8 +222,10 @@ extern "C" void adr_arm32_enter(uint64_t* frame,const GuestTarget* target,const 
     case 'f':frame[6]=s.r[0];break;
     case 'n':case 'a':case 's':frame[0]=static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(s.r[0])));break;
     case 'o':frame[0]=reinterpret_cast<uint64_t>(object_of(s.r[0]));break;
+    case 'L':frame[0]=reinterpret_cast<uint64_t>(g_references.to_host(s.r[0]));break;
     default:frame[0]=s.r[0];
     }
+    if(method)g_references.leave(before);
 }
 
 // ---- handles for host objects: addresses in a reservation of their own, where nothing else can lie
@@ -226,6 +237,7 @@ std::unordered_map<const void*,uint32_t>& g_handle_of=*new std::unordered_map<co
 bool active(){return g_api.load(std::memory_order_acquire)!=nullptr;}
 bool requested(){static const bool value=[]{wchar_t v[16]{};const DWORD n=GetEnvironmentVariableW(L"ANDRODOS_APP_ABI",v,16);return n>0 && n<16 && !std::wcscmp(v,L"armeabi-v7a");}();return value;}
 void set_kernel(const Kernel& kernel){g_kernel=kernel;}
+void set_references(const References& references){g_references=references;}
 State& state(){return thread().s;}
 void interrupt(State* s){if(const auto* api=g_api.load(std::memory_order_acquire))api->interrupt32(s);}
 

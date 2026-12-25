@@ -34,13 +34,17 @@
 #include <cmath>
 #include <cstring>
 #include <cwctype>
+#include <deque>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 #include "app_native.h"
+#include "compiled_introspect.h"
 #include "guest_proc.h"
 #include "guest_environment.hpp"
 #include "linux_sysconf.h"
@@ -2008,6 +2012,7 @@ extern "C" void AndroDosAppElfEnterThread() noexcept {if(original_mode())adr_bio
 // callbacks (OpenSL ES buffer queues, art/framework/windows/opensles.cpp).
 extern "C" __attribute__((visibility("default"))) void AndroDosArtVmEnterElfThread() noexcept {if(original_mode())adr_bionic::ensure_thread();}
 // 32-bit ARM code: the same, with its own bionic.
+namespace {namespace jni32 {void start();}}  // jni_arm32.inc
 bool start_arm32() {
     if(libc_mode!=LibcMode::undecided)return fail_load("a 32-bit ARM library after x86-64 ones: one app runs one architecture");
     std::string error;std::wstring libc;
@@ -2015,6 +2020,7 @@ bool start_arm32() {
     if(!adr_arm32::start(error))return fail_load("32-bit ARM app code cannot run: "+error);
     if(!decide_libc_mode())return false;
     if(libc_mode!=LibcMode::original)return fail_load("32-bit ARM app code needs the original libc");
+    jni32::start();AndroDosWatchNativeMethods();
     return load(libc,system_directory(),"libc.so",0)!=nullptr;
 }
 // The first app library decides the process's architecture. For an arm64 one the translator starts,
@@ -2434,6 +2440,7 @@ void arm64_jni_call(adr_arm64::State& s,uint64_t slot) {
     }
 #undef ADR_ARM64_CALL
 }
+#include "jni_arm32.inc"
 void build_tables() {
     if(sysv_env_table)return;
     constexpr size_t env_slots=sizeof(JNINativeInterface)/sizeof(void*);
@@ -2861,20 +2868,23 @@ void AndroDosAppWindowSize(ANativeWindow* window,int32_t* width,int32_t* height)
 bool AndroDosAppWindowIsSurface(JNIEnv* env,ANativeWindow* window,jobject surface) {
     auto* t=ndk_windows();return t && window && surface && t->is_surface(env,window,surface);
 }
-void* AndroDosAppLibcSymbol(const char* name) {
+void* AndroDosAppLibcSymbol(const char* name,const char* signature) {
     std::lock_guard<std::recursive_mutex> guard(loader_lock);
     if(!original_mode())return system_import(name);
     std::lock_guard<std::mutex> g(phdr_lock);
-    for(const auto& l:libraries)if(l->system && l->name=="libc.so")if(const auto* s=find_symbol(*l,name))return callable(defined_value(*l,*s));
+    for(const auto& l:libraries)if(l->system && l->name=="libc.so")if(const auto* s=find_symbol(*l,name)) {
+        void* at=defined_value(*l,*s);
+        return l->arm32 && signature?adr_arm32::host_pointer(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(at)),signature):callable(at);
+    }
     return nullptr;
 }
 void AndroDosAppSetErrno(int error) {
-    static int* (SYSV* const location)()=reinterpret_cast<int* (SYSV*)()>(AndroDosAppLibcSymbol("__errno"));
+    static int* (SYSV* const location)()=reinterpret_cast<int* (SYSV*)()>(AndroDosAppLibcSymbol("__errno","p"));
     adr_bionic::ensure_thread();if(location)*location()=error;
 }
 void AndroDosAppFree(void* memory) {
     // Without the app's C library, its memory is kept.
-    if(memory)if(void* address=AndroDosAppLibcSymbol("free"))reinterpret_cast<void (SYSV*)(void*)>(address)(memory);
+    if(memory)if(void* address=AndroDosAppLibcSymbol("free","vp"))reinterpret_cast<void (SYSV*)(void*)>(address)(memory);
 }
 
 // Exports ART looks up: JNI_OnLoad gets the shadow JavaVM and Java_* methods
@@ -2888,7 +2898,11 @@ extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
     if(!s)for(Library* d:lookup_order(*library))if(!d->system && (s=find_symbol(*d,name))){library=d;break;}
     void* address=s?library->base+s->st_value-library->min_vaddr:nullptr;
     if(!address)return nullptr;
-    if(library->arm32)return address;  // the guest's function: only adr_arm32 calls it
+    if(library->arm32) {
+        // A native method keeps the guest's address until ART says whose it is (AndroDosNativeMethodEntry).
+        const char* signature=std::strcmp(name,"JNI_OnLoad")==0?"iVp":std::strcmp(name,"JNI_OnUnload")==0?"vVp":nullptr;
+        return signature?adr_arm32::host_pointer(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(address)),signature):address;
+    }
     try {
         if(std::strcmp(name,"JNI_OnLoad")==0 || std::strcmp(name,"JNI_OnUnload")==0) {
             std::lock_guard<std::mutex> guard(entries_lock);auto& slot=env_entries[address];
@@ -2899,6 +2913,19 @@ extern "C" void* AndroDosAppElfSymbol(void* handle,const char* name) noexcept {
     } catch(...) {return nullptr;}
     // Functions the engine calls (ANativeActivity_onCreate); data stays where it is.
     return (s->st_info&0xf)==2?callable(address):address;
+}
+
+// ART links a native method to its code (compiled_introspect.cpp): a 32-bit library's function gets the
+// signature that the method's shorty says. Host code, and what is already linked, stays as it is.
+const void* AndroDosNativeMethodEntry(const void* code,const char* shorty,bool critical) noexcept {
+    if(!adr_arm32::active() || reinterpret_cast<uintptr_t>(code)>=adr_arm32::kTop || !shorty || !*shorty)return code;
+    const auto letter=[](char c){switch(c){case 'V':return 'v';case 'Z':return 'z';case 'B':return 'a';case 'C':return 'h';case 'S':return 's';
+        case 'I':return 'i';case 'J':return 'l';case 'F':return 'f';case 'D':return 'd';default:return 'L';}};
+    try {
+        std::string signature(1,letter(*shorty));if(!critical)signature+="EL";
+        for(const char* c=shorty+1;*c;++c)signature.push_back(letter(*c));
+        return adr_arm32::host_pointer(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(code)),signature.c_str());
+    } catch(...) {return code;}
 }
 
 bool adr_proc::code_name(uint64_t address,char* out,size_t size) noexcept {

@@ -4256,6 +4256,7 @@ void answer(const std::shared_ptr<void>& end,const std::string& bytes) {
     {std::lock_guard<std::mutex> guard(c.lock);if(!c.closed[0]){c.queue[0].push_back(bytes);c.bytes[0]+=bytes.size();}c.closed[1]=true;++c.arrivals[0];}
     notify_ready();
 }
+void fatal(const char* message){die("%s",message);}
 void log_line(const char* format,...) {
     va_list ap;va_start(ap,format);va_list copy;va_copy(copy,ap);
     const int n=std::vsnprintf(nullptr,0,format,copy);va_end(copy);

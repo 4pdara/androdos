@@ -20,9 +20,31 @@
 #include "oat/oat_file.h"
 #include "oat/oat_quick_method_header.h"
 #include "runtime.h"
+#include "runtime_callbacks.h"
 #include "scoped_thread_state_change-inl.h"
 #include "thread-inl.h"
+#include "thread_list.h"
 #include "thread_platform.h"
+
+namespace {
+class NativeMethods : public art::MethodCallback {
+ public:
+    void RegisterNativeMethod(art::ArtMethod* method, const void* original, void** result) override
+        REQUIRES_SHARED(art::Locks::mutator_lock_) {
+        *result = const_cast<void*>(AndroDosNativeMethodEntry(original, method->GetShorty(), method->IsCriticalNative()));
+    }
+};
+}  // namespace
+
+void AndroDosWatchNativeMethods() {
+    static NativeMethods* const watcher = new NativeMethods;  // ART keeps it
+    static const bool added = [] {
+        const art::ScopedSuspendAll no_method_is_linked_meanwhile("AndroDosWatchNativeMethods");
+        art::Runtime::Current()->GetRuntimeCallbacks()->AddMethodCallback(watcher);
+        return true;
+    }();
+    (void)added;
+}
 
 bool AndroDosMethodCode(JNIEnv* env, jmethodID id, AdrMethodCode* code) {
     if (env == nullptr || id == nullptr || code == nullptr) return false;

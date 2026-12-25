@@ -97,5 +97,6 @@ uint64_t fs_restores();
 // One log line (a newline is added) written to stderr with a single write, so a
 // line other threads print at the same time (Java's System.err) cannot split it.
 void log_line(const char* format,...) __attribute__((format(printf,1,2)));
+[[noreturn]] void fatal(const char* message);  // the process ends (134)
 
 }  // namespace adr_bionic
