@@ -58,11 +58,12 @@ GOOGLE={'libc.so':{'dt_needed':['ld-android.so','libdl.so'],'exported_symbols':1
         'libstdc++.so':{'dt_needed':['libc.so'],'exported_symbols':13}}
 # Modules that are prebuilts of the platform clang (prebuilts/clang/host/linux-x86/Android.bp), outside
 # the pinned source tree: the NDK's build of the same component stands in (report.json substitutions).
-PREBUILT_SUBSTITUTES={'libunwind-exported':'the NDK\'s LLVM libunwind.a for x86_64 Android (default visibility, as libunwind-exported)'}
+PREBUILT_SUBSTITUTES={'libunwind-exported':'the NDK\'s LLVM libunwind.a for x86_64 Android (default visibility, as libunwind-exported)',
+                      'libclang_rt.builtins-exported':'the NDK\'s compiler-rt builtins, for 32-bit ARM only (default visibility: libc.so exports the __aeabi_* functions)'}
 # Warnings the NDK's clang 21 adds over the platform's clang 20 (r547379), which the pinned sources
 # predate; -Werror would otherwise turn them into errors. They change no code.
 NEWER_WARNINGS=['-Wno-unterminated-string-initialization']
-LOADER_TLS_IFUNC={'x86_64':['TPOFF64','IRELATIVE'],'arm64':['TLS_TPREL64','IRELATIVE']}  # besides build.LOADER_RELOCATIONS
+LOADER_TLS_IFUNC={'x86_64':['TPOFF64','IRELATIVE'],'arm64':['TLS_TPREL64','IRELATIVE'],'arm':['TLS_TPOFF32','IRELATIVE']}  # besides build.LOADER_RELOCATIONS
 
 # ---------------------------------------------------------------- Blueprint (with select())
 TOKEN=re.compile(r'\s+|//[^\n]*|/\*.*?\*/|(?P<str>"(?:[^"\\]|\\.)*")|(?P<int>-?\d+)|(?P<id>[A-Za-z_][A-Za-z0-9_]*)|(?P<op>\+=|[{}\[\]():,=+])',re.S)
@@ -135,9 +136,7 @@ IGNORED_KINDS={'ndk_library','ndk_headers','license','package','cc_test','cc_tes
                'cc_rustlibs_for_make','cc_prebuilt_library_static','llvm_prebuilt_library_static','sh_binary_host','python_binary_host',
                'cc_defaults_host','java_library','prebuilt_etc','rust_fuzz','rust_benchmark','cc_library_host_shared','rust_library_rlib',
                'rust_ffi_shared','rust_ffi_host_static','cc_test_library','toolchain_library','dirgroup','cc_baremetal_defaults'}
-def arch_layers():return (('arch',ARCH),('multilib','lib64'),('target','linux'),('target','bionic'),('target','android'),('target','not_windows'),
-        ('target','linux_'+ARCH),('target','bionic_'+ARCH),('target','android_'+ARCH),('target','android64'),('target','platform'))
-SKIP_LAYER_KEYS=('arch','multilib','target','shared','static','product_variables')
+SKIP_LAYER_KEYS=('arch','multilib','target','shared','static','product_variables','neon','armv7_a_neon')
 
 class Tree:
     def __init__(self,src,release_flags):
@@ -160,9 +159,9 @@ class Tree:
         require(name in self.modules,'Unknown Blueprint module '+name)
         kind,_,module_dir=self.modules[name];p=self.with_defaults(name)
         layers=[('base',p)]
-        for a,b in arch_layers():
-            layer=p.get(a,{}).get(b)
-            if layer is not None:layers.append((a+'.'+b,layer))
+        for path in build.lib_layers():
+            layer=build.layer_of(p,path)
+            if layer is not None:layers.append(('.'.join(path),layer))
         # product_variables: platform_sdk_version is always set (its %d is the SDK level); the
         # malloc_* and debuggable variables are unset in the platform's default product configuration.
         pv=p.get('product_variables',{}).get('platform_sdk_version')
@@ -202,13 +201,14 @@ class Flags:
         g=(src/'build/soong/cc/config/global.go').read_text();s=build.ARCHES[ARCH]['soong'];x=(src/('build/soong/cc/config/%s_device.go'%s)).read_text();self.g=g
         L=build.go_list
         self.common_cflags=L(g,'commonGlobalCflags')+['-ftrivial-auto-var-init=zero']  # + -g (CLANG_DEFAULT_DEBUG_LEVEL unset): left out, see the module docstring
+        if ARCH=='arm':self.common_cflags.append('-g')  # BIONIC_STOP_UNWIND's .cfi needs a frame, which 32-bit ARM code has for debug information only; stripped below
         self.common_conly=L(g,'commonGlobalConlyflags') if re.search(r'commonGlobalConlyflags\s*=\s*\[\]string\{\s*\n',g) else []
         self.common_asflags=[f for f in L(g,'commonGlobalAsflags') if not f.startswith('-fdebug-default-version')]
         self.device_cflags=L(g,'deviceGlobalCflags');self.device_cppflags=L(g,'deviceGlobalCppflags');self.common_cppflags=L(g,'commonGlobalCppflags')
         self.no_override=L(g,'noOverrideGlobalCflags');self.external=L(g,'extraExternalCflags');self.no_override_external=L(g,'noOverrideExternalGlobalCflags')
-        self.x64_cflags=L(x,s+'Cflags');self.arch_variant=build.go_map_entry(x,s+'ArchVariantCflags',build.ARCHES[ARCH]['variant'])
-        self.x64_cppflags=[];self.x64_ldflags=L(x,s+'Ldflags')
-        require(re.search(s+r'Cppflags\s*=\s*\[\]string\{\}',x),s+'Cppflags is no longer empty')
+        self.x64_cflags=L(x,s+'Cflags');self.device_go=x;self.arch_variant=(L(x,'armToolchainCflags') if ARCH=='arm' else [])+build.go_map_entry(x,s+'ArchVariantCflags',build.ARCHES[ARCH]['variant'])
+        self.x64_cppflags=L(x,'armCppflags') if ARCH=='arm' else [];self.x64_ldflags=L(x,s+'Ldflags')+(L(x,'armFixCortexA8LdFlags') if ARCH=='arm' else [])
+        require(ARCH=='arm' or re.search(s+r'Cppflags\s*=\s*\[\]string\{\}',x),s+'Cppflags is no longer empty')
         ld=L(g,'deviceGlobalLdflags')+L(g,'commonGlobalLldflags')+['-Wl,--compress-debug-sections=zstd']+self.x64_ldflags+['-Wl,-z,max-page-size=4096']
         self.ldflags=[v for v in ld if v!='-fuse-ld=lld']+['-fuse-ld=lld']
         self.c_std=re.search(r'CStdVersion\s*=\s*"([^"]+)"',g).group(1);self.cpp_std=re.search(r'CppStdVersion\s*=\s*"([^"]+)"',g).group(1)
@@ -221,7 +221,7 @@ def compile_command(tree,flags,tc,m,path,exports,generated_dirs,lang):
     """Soong's composition (cc/builder.go) for one source of module m."""
     mp=m['properties'];mdir=tree.src/m['module_dir'];external=m['module_dir'].startswith('external/')
     target=[tc['compile_target']]
-    common_global=target+['-nostdlibinc']+flags.x64_cflags+flags.arch_variant+flags.common_cflags+flags.device_cflags+(flags.external if external else [])+['-D__ANDROID_APEX__']
+    common_global=target+['-nostdlibinc']+flags.x64_cflags+flags.arch_variant+flags.common_cflags+flags.device_cflags+(flags.external if external else [])+['-D__ANDROID_APEX__']+build.instruction_set(mp,flags.device_go)
     local_common=[]
     for d in mp.get('local_include_dirs',[]):local_common.append('-I'+str(mdir/d))
     for d in mp.get('include_dirs',[]):local_common.append('-I'+str(tree.src/d))
@@ -326,6 +326,7 @@ class Builder:
                 # Soong compiles from the tree root with relative paths: __FILE__ (assert, async_safe_fatal)
                 # must not depend on where the sources or generated files are.
                 prefix=['-ffile-prefix-map=%s/='%self.tree.src,'-ffile-prefix-map=%s/=out/soong/.intermediates/'%(self.work/'gen')]
+                if ARCH=='arm':prefix+=['-fdebug-compilation-dir=.','-ffile-prefix-map=%s/=ndk/'%self.tc['ndk']]  # the build ID covers the debug information
                 argv=[tool]+compile_command(self.tree,self.flags,self.tc,m,s,exports,gen_dirs,lang)+list(extra_cflags)+['-Wno-unknown-warning-option']+NEWER_WARNINGS+prefix+['-c',s,'-o',obj]
                 jobs.append(argv);objects.append(obj);entry['sources']+=1
             self.modules.append(entry)
@@ -348,7 +349,7 @@ def rust_build(tree,lock,work,report):
     info=dict(l.split(': ',1) for l in version[1:] if ': ' in l)
     require(info.get('release')==rl['version'] and info.get('commit-hash')==rl['commit_hash'],'rustc %s is not the pinned %s'%(info,rl))
     sysroot=subprocess.run([rustc,'--print','sysroot'],env=env,capture_output=True,text=True,check=True).stdout.strip()
-    triple=build.ARCHES[ARCH]['triple'];rust_arch={'x86_64':'x86_64','arm64':'Arm64'}[ARCH]
+    triple=build.ARCHES[ARCH].get('rust',build.ARCHES[ARCH]['triple']);rust_arch={'x86_64':'x86_64','arm64':'Arm64','arm':'Arm'}[ARCH]
     require((Path(sysroot)/'lib/rustlib'/triple/'lib').is_dir(),'The pinned Rust toolchain lacks the %s standard library'%triple)
     rg=(tree.src/'build/soong/rust/config/global.go').read_text();rx=(tree.src/('build/soong/rust/config/%s_device.go'%ARCH)).read_text()
     globl=[f for f in build.go_list(rg,'GlobalRustFlags') if f not in ('--color=always','-C debuginfo=2')];device=build.go_list(rg,'deviceGlobalRustFlags');x64=build.go_list(rx,rust_arch+'RustFlags')
@@ -488,13 +489,14 @@ def main():
         (work/'unwind-visibility.txt').write_text('\n'.join(hidden)+'\n')
         run([bins/'llvm-objcopy','--set-symbols-visibility=%s=default'%(work/'unwind-visibility.txt'),unwinds[0],tc['unwind']])
         tc['unwind_made_default']=hidden
+        tc['exported_builtins']=[build.exported_builtins(tc,work)] if a.arch=='arm' else []
         builder=Builder(tree,flags,tc,work,a.jobs)
 
         # 1. libc: the shared variant and its whole_static_libs.
         require(tree.kind('libc')=='cc_library','libc is not a cc_library')
         libc=builder.closure('libc','shared');lp=libc[0]['properties']
         require(lp.get('nocrt') is True and lp.get('stl')=='none' and lp.get('system_shared_libs')==[] and lp.get('pack_relocations') is False,'Unexpected libc linkage properties')
-        require(sorted(lp.get('shared_libs',[]))==['ld-android','libdl'] and lp.get('static_libs')==['libdl_android'],'Unexpected libc dependencies: %r'%lp.get('shared_libs'))
+        require(sorted(lp.get('shared_libs',[]))==['ld-android','libdl'] and lp.get('static_libs')==['libdl_android']+(['libclang_rt.builtins-exported'] if a.arch=='arm' else []),'Unexpected libc dependencies: %r %r'%(lp.get('shared_libs'),lp.get('static_libs')))
         prebuilts=[m for m in libc if tree.kind(m['name']) not in ('cc_library','cc_library_static','rust_ffi_static')]
         require(not prebuilts,'Unexpected module types in libc: %r'%[(m['name'],tree.kind(m['name'])) for m in prebuilts])
         require(builder.prebuilts==['libunwind-exported'],'Unexpected prebuilt modules: %r'%builder.prebuilts)
@@ -516,7 +518,7 @@ def main():
 
         # 4. libc.so.
         vs=builder.genrule(lp['version_script'].lstrip(':'))
-        libc_lib,libc_cmd=link_shared(builder,'libc.so','libc.so',objects,[rust_lib,tc['unwind']],[dl_android],[ld_lib,dl_lib],vs,False,out)
+        libc_lib,libc_cmd=link_shared(builder,'libc.so','libc.so',objects,[rust_lib,tc['unwind']],[dl_android]+tc['exported_builtins'],[ld_lib,dl_lib],vs,False,out)
         # 4b. libstdc++.so: bionic's own small C++ runtime (operator new/delete, the static-local
         # guards, __cxa_pure_virtual; bionic/libc/Android.bp "libstdc++"), which NDK libraries built
         # for the "system" STL link (libGDX's libgdx.so). Linked as Soong links a cc_library with the

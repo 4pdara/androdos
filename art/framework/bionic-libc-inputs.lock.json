@@ -562,6 +562,7 @@
     }
   ],
   "outputs_arm64": {"ld-android.so": {"sha256": "42ac8aee49eaf4ed94bb7cb7d726399289822e24f47cb0c4d8195f00a12881de", "bytes": 19424}, "libc.so": {"sha256": "ab8de0b46c39edd00fc2a0b0158ff639699a8d49b1715ff5fc7d3f520e72fc7f", "bytes": 1580680}, "libdl.so": {"sha256": "15f924d0b6799f92db8fed61b459d04bf3c751b66d87ffe8da8ca4093a12d438", "bytes": 17712}, "liblog.so": {"sha256": "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", "bytes": 13984}, "libstdc++.so": {"sha256": "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", "bytes": 22344}},
+  "outputs_arm": {"ld-android.so": {"sha256": "3671d8805f23e37c931642701d2868024407f281d7a6ddcf0f827012e7a30028", "bytes": 6264}, "libc.so": {"sha256": "770b5c9b7545b04c9eb6443fb7093b633ae155fc3323360e911d538bc22b9b60", "bytes": 1106600}, "libdl.so": {"sha256": "8285c875d0fd70ad4401e9a77fd7a4c9b0b4919f9f003e479b93ba1a90a4ba8c", "bytes": 5000}, "libstdc++.so": {"sha256": "0411c2a0f2f8dcb180625eecddb4305bfee6bce5f64e10cbfe20d0c9b79f4b1c", "bytes": 8084}},
   "files": [
     {
       "project": "platform/bionic",
@@ -746,6 +747,33 @@
       "bytes": 3548,
       "sha256": "ff6d3f2862884e598129d063bb67a51c3615c8c3438452138a9c06dc5339f5d5",
       "why": "the arm64 Rust flag table (--arch arm64)"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/arm_device.go",
+      "destination": "build/soong/cc/config/arm_device.go",
+      "bytes": 11365,
+      "sha256": "e1205df88ef23bed208c67329b69cb10b60dee389841385afc7d172107c1caa6",
+      "why": "the 32-bit ARM flag table (--arch arm)"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "rust/config/arm_device.go",
+      "destination": "build/soong/rust/config/arm_device.go",
+      "bytes": 2641,
+      "sha256": "a811eb4e1925312620f85d68a39254748a85eddeb2ad17d20282c5cb95ca6cd4",
+      "why": "the 32-bit ARM Rust flag table (--arch arm)"
+    },
+    {
+      "project": "platform/bionic",
+      "commit": "09a271af557444c9a6b3f3146d6d474156fd6cdb",
+      "file": "linker/linker.arm.map",
+      "destination": "bionic/linker/linker.arm.map",
+      "bytes": 938,
+      "sha256": "96de17658715f87838f7b380aa9ef6fbb1cbac59cfc68bc9b427407c3cdb8a24",
+      "why": "the 32-bit ARM version script of ld-android (--arch arm)"
     }
   ]
 }
