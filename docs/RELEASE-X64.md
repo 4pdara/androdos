@@ -130,6 +130,13 @@ Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
 measurement (peak memory, CPU, run time, time to window) is recorded per
 run from 4c85a26.
 
+State on 25 December, beta 18: the full gate [51819172338](https://github.com/4pdara/androdos/actions/runs/51819172338) passed on both hosts. Its Setup is of [51838559069](https://github.com/4pdara/androdos/actions/runs/51838559069), with every screen checked for accessibility by our own audit and by Axe (the same named exception) and the identity looked at in pictures; 40 minutes of stability: [51832713047](https://github.com/4pdara/androdos/actions/runs/51832713047) (STABILITY.md).
+
+| Item | State |
+| --- | --- |
+| 32-bit ARM apps, experimental | All 17 real apps open and draw their screen on both hosts (pictures); 11 of them, each with a step that changes the picture, are required in every gate. Not passed by the matrix's rule about who draws the frames, which is unchanged: KOReader (draws its whole window itself) and Wesnoth with the graphics card (one frame). HoloPlay goes on only with its server |
+| The Clock's new alarm (mark "partly" of beta 11) | Made, set and in the list on both hosts; whether it rings at its time was not looked at in this app |
+
 State on 25 December, beta 17: the full gate [51788126473](https://github.com/4pdara/androdos/actions/runs/51788126473) passed on both hosts. Its Setup is of [51809744288](https://github.com/4pdara/androdos/actions/runs/51809744288), with every screen checked for accessibility by our own audit and by Axe (one named exception, WPF's own scroll bar part; `docs/ui/DESIGN.md`) and the identity looked at in pictures; 40 minutes of stability: [51803606590](https://github.com/4pdara/androdos/actions/runs/51803606590) (STABILITY.md).
 
 | Item | State |
