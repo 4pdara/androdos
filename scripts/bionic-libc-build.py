@@ -333,6 +333,9 @@ class Builder:
         def one(argv):run(argv,log=str(argv[-1])+'.log');return argv[-1]
         with concurrent.futures.ThreadPoolExecutor(max(1,self.jobs)) as pool:list(pool.map(one,jobs))
         self.commands+=[[str(v) for v in j] for j in jobs];return objects
+    def own_debug(self):
+        # arm's flags have -g, and the build ID covers the debug information: no path of this checkout in it (as compile() does).
+        return ['-fdebug-compilation-dir=.','-ffile-prefix-map=%s/=ndk/'%self.tc['ndk']] if ARCH=='arm' else []
     def archive(self,name,objects):
         a=self.work/'archives'/('%s.a'%name);a.parent.mkdir(parents=True,exist_ok=True)
         run([self.tc['ar'],'crsD',a]+objects);return a
@@ -413,7 +416,7 @@ def build_log(builder,libc_lib,out):
     gen_dirs=[builder.genrule(g).parent for g in m['properties'].get('generated_headers',[])]
     obj=builder.work/'objects/arm64_log.o'
     argv=[builder.tc['clang']]+compile_command(builder.tree,builder.flags,builder.tc,m,LOG,exports,gen_dirs,'c')+['-std=gnu17','-fvisibility=hidden','-Wno-unknown-warning-option']+NEWER_WARNINGS+[
-          '-ffile-prefix-map=%s/='%builder.tree.src,'-ffile-prefix-map=%s/=art/windows/bionic/'%LOG.parent,'-c',LOG,'-o',obj]
+          '-ffile-prefix-map=%s/='%builder.tree.src,'-ffile-prefix-map=%s/=art/windows/bionic/'%LOG.parent]+builder.own_debug()+['-c',LOG,'-o',obj]
     run(argv,log=str(obj)+'.log')
     lib,cmd=link_shared(builder,'liblog.so','liblog.so',[obj],[],[],[libc_lib],None,True,out)
     final=out/'liblog.so';run([builder.tc['strip'],'--strip-all','-o',final,lib])
@@ -433,7 +436,7 @@ def build_glue(builder,out):
     if ARCH=='arm64':extra.append('-mno-outline-atomics')  # compiler-rt's helpers for them call libc
     obj=builder.work/'objects/androdos_ld.o'
     argv=[builder.tc['clangxx']]+compile_command(builder.tree,builder.flags,builder.tc,m,GLUE,exports,gen_dirs,'c++')+extra+['-Wno-unknown-warning-option']+NEWER_WARNINGS+[
-          '-ffile-prefix-map=%s/='%builder.tree.src,'-ffile-prefix-map=%s/=art/windows/bionic/'%GLUE.parent,'-c',GLUE,'-o',obj]
+          '-ffile-prefix-map=%s/='%builder.tree.src,'-ffile-prefix-map=%s/=art/windows/bionic/'%GLUE.parent]+builder.own_debug()+['-c',GLUE,'-o',obj]
     run(argv,log=str(obj)+'.log')
     lib,cmd=link_shared(builder,'androdos-ld-android.so','ld-android.so',[obj],[],[],[],None,True,out)
     final=out/'ld-android.so';run([builder.tc['strip'],'--strip-all','-o',final,lib])

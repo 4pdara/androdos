@@ -1524,8 +1524,8 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         {L"system/lib64/arm/libc.so", "original libc for 32-bit ARM", "770b5c9b7545b04c9eb6443fb7093b633ae155fc3323360e911d538bc22b9b60", 4 * 1024 * 1024},
         {L"system/lib64/arm/libdl.so", "original libdl for 32-bit ARM", "8285c875d0fd70ad4401e9a77fd7a4c9b0b4919f9f003e479b93ba1a90a4ba8c", 1024 * 1024},
         {L"system/lib64/arm/libstdc++.so", "original libstdc++ for 32-bit ARM", "0411c2a0f2f8dcb180625eecddb4305bfee6bce5f64e10cbfe20d0c9b79f4b1c", 1024 * 1024},
-        {L"system/lib64/arm/liblog.so", "AndroDos liblog for 32-bit ARM", "80548f3117830b658449af1239f54aff2f1eae7b81a8a94c85570da07c675cca", 1024 * 1024},
-        {L"system/lib64/arm/ld-android.so", "AndroDos loader glue for 32-bit ARM", "9ec4ce72d8698ff7cb543bdd376dc192a1ac1ce544acb90c2a69754507e1ba41", 1024 * 1024},
+        {L"system/lib64/arm/liblog.so", "AndroDos liblog for 32-bit ARM", "392fb4ebb3e89012f8900a8c771ae012d83e5a5b514ff506944e4da805e09ca0", 1024 * 1024},
+        {L"system/lib64/arm/ld-android.so", "AndroDos loader glue for 32-bit ARM", "820cdaf24ac10466572b86eb9fd53551318988615fae827a24724dfe50e6775e", 1024 * 1024},
     };
     // The translator of that code (art/windows/arm), which the VM's module loads for such an app only.
     if (resource_probe && fs::is_regular_file(source / L"AndroDosArm.dll")) {
