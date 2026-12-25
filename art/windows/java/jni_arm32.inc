@@ -15,7 +15,9 @@
 // The other direction: ART asks for a native method by name, or is told its address by RegisterNatives,
 // and either way gets the guest's address. When ART links it to its method (RegisterNativeMethod,
 // compiled_introspect.cpp), the method's shorty makes the signature that converts its arguments.
+namespace sles32 {uint32_t guest_interface(void* host);void* host_interface(uint32_t guest);}  // sles_arm32.inc
 namespace jni32 {
+using sles32::guest_interface;using sles32::host_interface;
 using adr_arm32::State;using adr_arm32::Arguments;
 constexpr uint32_t kTokens=0xe0000000u,kLocal=1,kGlobal=2,kWeak=3,kMaxIndex=1u<<26;
 
@@ -347,6 +349,6 @@ void leave_method(uint64_t before){Locals& l=locals();l.refs.resize(std::min<siz
 void start() {
     adr_arm32::set_references({[](void* ref){return local_token(static_cast<jobject>(ref));},[](uint32_t token){return static_cast<void*>(reference(token));},
         [](void* env){return guest_env(static_cast<JNIEnv*>(env));},[](uint32_t env){return static_cast<void*>(env_of(env));},
-        [](void* vm){return guest_vm(static_cast<JavaVM*>(vm));},&enter_method,&leave_method});
+        [](void* vm){return guest_vm(static_cast<JavaVM*>(vm));},&enter_method,&leave_method,[](void* host){return guest_interface(host);},[](uint32_t guest){return host_interface(guest);}});
 }
 }  // namespace jni32

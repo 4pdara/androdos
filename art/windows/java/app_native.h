@@ -29,3 +29,9 @@ void AndroDosAppSetErrno(int error);
 // The System V entry points of ANativeActivity_*, AInputQueue_*, AInputEvent_*,
 // AKeyEvent_*, AMotionEvent_* and ASensor*, or null (framework_native_activity.cpp).
 void* AndroDosNativeActivitySymbol(const char* name);
+// 32-bit apps: the host's ANativeActivity behind the one the library holds, and a value of JNI as the
+// library sees it (jni_arm32.inc).
+void* AndroDosActivityOfGuest(uint32_t activity);
+struct AndroDosGuestJni {uint32_t vm,env,object;};
+AndroDosGuestJni AndroDosGuestJniOf(JavaVM* vm,JNIEnv* env,jobject global);
+void AndroDosGuestJniForget(JNIEnv* env,uint32_t object);

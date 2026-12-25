@@ -13,7 +13,7 @@
 // elf-libc-probe unix-sockets GUEST_DIRECTORY checks the AF_UNIX sockets libcore's table uses
 // (unix_sockets.h), without any ELF library; elf-libc-probe java-threads LIBRARY (libfixturethreads.so)
 // has libc.so stop and forget threads that it did not start, as those of Java; elf-libc-probe jni LIBRARY
-// (tests/arm32/jnifixture.c) is JNI for 32-bit ARM code. The java-threads one:
+// (tests/arm32/jnifixture.c) is JNI for 32-bit ARM code, elf-libc-probe ndk LIBRARY (ndkfixture.c) the NDK. The java-threads one:
 // has libc.so stop and forget threads that it did not start, as those of Java.
 #include <windows.h>
 #include <atomic>
@@ -31,6 +31,7 @@
 #include "ndk_symbols.h"
 #include "unix_sockets.h"
 int jni_check(const wchar_t* path);  // tests/arm32/jni_check.cpp
+int ndk_check(const wchar_t* path);  // tests/arm32/ndk_check.cpp
 extern "C" int first_locks(int with_winpthreads_alone);  // first-locks.c
 
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept;
@@ -43,6 +44,7 @@ extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t si
 uint64_t AndroDosQueueAddSource(jlong,HANDLE,void (*)(JNIEnv*,void*),void*){return 0;}
 jlong AndroDosQueueForCurrentThread(){return 0;}
 void AndroDosPrintFrameStatsAtExit(){}
+void* AndroDosActivityOfGuest(uint32_t){return nullptr;}
 void* AndroDosNativeActivitySymbol(const char*){return nullptr;}
 void AndroDosAppProcessExit(int){}
 // ART calls the hook as a Java thread ends; here a thread that plays one calls it itself.
@@ -173,6 +175,7 @@ int wmain(int argc,wchar_t** argv) {
         return WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr)?unix_sockets_check(directory):1;
     }
     if(!std::wcscmp(argv[1],L"jni"))return jni_check(argv[2]);
+    if(!std::wcscmp(argv[1],L"ndk"))return ndk_check(argv[2]);
     if(!std::wcscmp(argv[1],L"java-threads"))return java_threads_check(argv[2]);
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);

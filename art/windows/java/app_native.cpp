@@ -1085,6 +1085,9 @@ SYSV void adr_missing_called(const char* name) {
 bool arm_mode();
 bool arm32_mode();
 void* arm32_import(const char* name);  // app_native_arm32.inc: a host function for 32-bit code
+namespace ndk32 {void* for_library(const char* name,void* host);}  // ndk_arm32.inc
+// The address of a function of the host as the app's code can call it.
+void* for_app(const char* name,void* host){return host && arm32_mode()?ndk32::for_library(name,host):host;}
 bool arm_tls_placed=false;  // arm64 libc.so's TLS block has its place: threads may attach
 void* missing_stub(const char* name) {
     const char* kept=_strdup(name);
@@ -1238,20 +1241,16 @@ void* resolve(Library& library,const char* name,bool weak,bool data,bool& okay) 
         for(Library* dependency:lookup_order(library))
             if(const auto* s=find_symbol(*dependency,name))return defined_value(*dependency,*s);
         if(const auto* s=find_symbol(library,name))return library.base+s->st_value-library.min_vaddr;
-        if(arm32_mode()) {  // the host's functions have a signature each
-            if(void* address=arm32_import(name))return address;
-            for(Library* other:loading_group)if(other!=&library)if(const auto* s=find_symbol(*other,name))return defined_value(*other,*s);
-        } else {
+        if(arm32_mode())if(void* address=arm32_import(name))return address;
         // arm64's liblog.so is guest code over this module's functions, by a name of their own.
         if(arm_mode() && std::strncmp(name,"androdos_host_",14)==0)if(void* address=system_import(name+14))return address;
-        if(liblog_symbol(name))if(void* address=system_import(name))return address;
-        if(links_android(library))if(void* address=android_import(name))return address;
-        if(links_gl(library))if(void* address=gl_import(name))return address;
-        if(links_opensles(library))if(void* address=opensles_import(name))return address;
-        if(links_vulkan(library))if(void* address=vulkan_import(name))return address;
-        if(void* address=ndk_import(library,name))return address;
+        if(liblog_symbol(name))if(void* address=system_import(name))return for_app(name,address);
+        if(links_android(library))if(void* address=android_import(name))return for_app(name,address);
+        if(links_gl(library))if(void* address=gl_import(name))return for_app(name,address);
+        if(links_opensles(library))if(void* address=opensles_import(name))return for_app(name,address);
+        if(links_vulkan(library))if(void* address=vulkan_import(name))return for_app(name,address);
+        if(void* address=ndk_import(library,name))return for_app(name,address);
         for(Library* other:loading_group)if(other!=&library)if(const auto* s=find_symbol(*other,name))return defined_value(*other,*s);
-        }
     } else {
     for(Library* dependency:library.dependencies)
         if(const auto* s=find_symbol(*dependency,name))return dependency->base+s->st_value-dependency->min_vaddr;
@@ -1912,8 +1911,9 @@ SYSV void* hook_dlsym(void* handle,const char* symbol,const char*,const void* ca
         set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);return nullptr;
     }
     if(handle==&gl_handle || handle==&android_handle || handle==&log_handle || handle==&sles_handle || handle==&vulkan_handle || AndroDosNdkIsLibrary(handle)) {
-        void* address=arm32_mode()?arm32_import(symbol):handle==&gl_handle?gl_import(symbol):handle==&android_handle?(AndroDosNdkImportOnly(symbol)?nullptr:android_import(symbol)):handle==&sles_handle?opensles_import(symbol):
+        void* address=handle==&gl_handle?gl_import(symbol):handle==&android_handle?(AndroDosNdkImportOnly(symbol)?nullptr:android_import(symbol)):handle==&sles_handle?opensles_import(symbol):
             handle==&vulkan_handle?vulkan_import(symbol):handle==&log_handle?(liblog_symbol(symbol)?system_import(symbol):nullptr):AndroDosNdkLibrarySymbol(handle,symbol);
+        address=for_app(symbol,address);
         if(!address)set_dl_error(std::string("dlsym failed: undefined symbol: ")+symbol);
         return address;
     }
@@ -2441,6 +2441,7 @@ void arm64_jni_call(adr_arm64::State& s,uint64_t slot) {
 #undef ADR_ARM64_CALL
 }
 #include "jni_arm32.inc"
+#include "ndk_arm32.inc"
 void build_tables() {
     if(sysv_env_table)return;
     constexpr size_t env_slots=sizeof(JNINativeInterface)/sizeof(void*);
@@ -2855,6 +2856,8 @@ void* gl_import(const char* name){auto symbol=app_gl_symbol();return symbol && n
 }
 
 // For NativeActivity's natives (framework_native_activity.cpp; app_native.h).
+AndroDosGuestJni AndroDosGuestJniOf(JavaVM* vm,JNIEnv* env,jobject global){return {jni32::guest_vm(vm),jni32::guest_env(env),jni32::global_token(global,jni32::kGlobal)};}
+void AndroDosGuestJniForget(JNIEnv* env,uint32_t object){if(jobject ref=jni32::reference(object,true))env->DeleteGlobalRef(ref);}
 int AndroDosAppLooperAddFd(void* looper,int fd,int ident,int events,void* callback,void* data) {
     return looper_add_fd(looper,fd,ident,events,reinterpret_cast<LooperCallback>(callback),data);
 }

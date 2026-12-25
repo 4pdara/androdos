@@ -148,7 +148,8 @@ constexpr int kMaxArguments=18;  // on the stack, as adr_arm64_call_host copies 
 // adr_arm64_call_host reads them: x0..x5, then the stack (x6, x7, *sp), v0..v7, and x0 and v0 back.
 void call_typed(State& s,uint64_t data) {
     const auto& typed=*reinterpret_cast<const Typed*>(data);const char* signature=typed.signature.c_str();
-    uint64_t integers[6]{},stack[kMaxArguments]{};int n_integer=0,n_float=0,n_stack=0;AndroDosArmState host{};
+    uint64_t integers[6]{},stack[kMaxArguments]{};int n_integer=0,n_float=0,n_stack=0,n_slots=0;AndroDosArmState host{};
+    struct Slot {uint64_t value;uint32_t guest;bool object;} slots[4];std::vector<int64_t> attributes;
     Arguments in(s);
     for(const char* a=signature+1;*a;++a) {
         uint64_t value;bool floating=false;
@@ -159,6 +160,21 @@ void call_typed(State& s,uint64_t data) {
         case 'o':value=reinterpret_cast<uint64_t>(object_of(in.word()));break;
         case 'L':value=reinterpret_cast<uint64_t>(g_references.to_host(in.word()));break;
         case 'E':value=reinterpret_cast<uint64_t>(g_references.env_to_host(in.word()));break;
+        case 'I':value=reinterpret_cast<uint64_t>(g_references.interface_to_host(in.word()));break;
+        case 'O':case 'N': {
+            const uint32_t to=in.word();if(!to){value=0;break;}
+            if(n_slots==4)die("ANDRODOS_ARM a signature with too many results");
+            slots[n_slots]={*a=='O'?0:static_cast<uint64_t>(static_cast<int64_t>(*at<int32_t>(to))),to,*a=='O'};value=reinterpret_cast<uint64_t>(&slots[n_slots++].value);break;
+        }
+        case 'A': {
+            const uint32_t from=in.word();if(!from){value=0;break;}
+            for(const int32_t* w=at<const int32_t>(from);;w+=2){attributes.push_back(w[0]);if(w[0]==0x3038)break;attributes.push_back(w[1]);}
+            value=reinterpret_cast<uint64_t>(attributes.data());break;
+        }
+        case '(': {
+            const char* end=a;for(int depth=0;*end;++end){depth+=(*end=='(')-(*end==')');if(!depth)break;}
+            value=reinterpret_cast<uint64_t>(host_pointer(in.word(),std::string(a+1,end).c_str()));a=end;break;
+        }
         case 'f':value=in.word();floating=true;break;
         case 'd':value=in.pair();floating=true;break;
         default:die("ANDRODOS_ARM a bad signature");
@@ -171,6 +187,7 @@ void call_typed(State& s,uint64_t data) {
     std::memcpy(host.x,integers,sizeof integers);host.x[6]=stack[0];host.x[7]=stack[1];host.sp=reinterpret_cast<uint64_t>(stack+2);
     adr_arm64_call_host(reinterpret_cast<uint64_t>(typed.function),&host,static_cast<uint64_t>(n_stack>2?(n_stack-2+1)&~1:0));
     const uint64_t r=host.x[0];
+    for(int i=0;i<n_slots;++i)*at<uint32_t>(slots[i].guest)=slots[i].object?handle_of(reinterpret_cast<void*>(slots[i].value)):static_cast<uint32_t>(slots[i].value);
     switch(signature[0]) {
     case 'v':break;
     case 'p':
@@ -202,6 +219,8 @@ extern "C" void adr_arm32_enter(uint64_t* frame,const GuestTarget* target,const 
         switch(*a) {
         case 'L':words[n++]=g_references.to_guest(reinterpret_cast<void*>(next(false)));break;
         case 'E':words[n++]=g_references.env_to_guest(reinterpret_cast<void*>(next(false)));break;
+        case 'I':words[n++]=g_references.interface_to_guest(reinterpret_cast<void*>(next(false)));break;
+        case 't':words[n++]=guest_string(reinterpret_cast<const char*>(next(false)));break;
         case 'V':words[n++]=g_references.vm_to_guest(reinterpret_cast<void*>(next(false)));break;
         case 'l':case 'd':{const uint64_t v=next(*a=='d');n+=n&1;words[n++]=static_cast<uint32_t>(v);words[n++]=static_cast<uint32_t>(v>>32);break;}
         case 'f':words[n++]=static_cast<uint32_t>(next(true));break;

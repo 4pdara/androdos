@@ -335,9 +335,11 @@ solved.
 
    | Part | State |
    |---|---|
-   | bionic's libc, libdl, libstdc++, libm and zlib for armv7-a, from the pinned sources (`--arch arm`) | built, twice the same bytes; run nowhere yet |
+   | bionic's libc, libdl, libstdc++, libm and zlib for armv7-a, from the pinned sources (`--arch arm`) | built, twice the same bytes; libc runs our C library, thread, lock, signal, network and SQLite suites under Wine with the results of the x86-64 one, apart from what differs on every 32-bit ARM device; not on Windows yet |
    | The translator: `run32` in `art/windows/arm/translator.h`, the instructions dynarmic lacks in `a32_extra.hpp` | done; 43,688 instructions of 787 patterns give QEMU's results (`scripts/arm32-instruction-tests.py`), and `tests/arm32/translator_test.cpp` passes under Wine; not on Windows yet |
-   | System calls with 32-bit structures, the loader for ELF32, JNI, the NDK's functions | not started |
+   | System calls with 32-bit structures, the loader for ELF32 | done (`bionic_arm32.inc`, `app_native_arm32.inc`); under Wine only |
+   | JNI (`jni_arm32.inc`) | done; `tests/arm32/jnifixture.c` passes over a small Java whose objects all lie above 4 GB; under Wine only, not with ART yet |
+   | The NDK: EGL, OpenGL ES, OpenSL ES, windows, assets, bitmaps, hardware buffers, pictures, sensors, NativeActivity | written. 1,701 functions cross by signatures that `scripts/arm32-signatures.py` reads from the NDK's headers; those that hold pointers in structures have code of their own (`ndk_arm32.inc`, `sles_arm32.inc`). `tests/arm32/ndkfixture.c` passes over stand-ins (`ndk_host.cpp`) under Wine; NativeActivity, bitmaps, hardware buffers and pictures have been run nowhere yet |
    | An app of our own for armeabi-v7a, then the owner's | not started |
 
    Until the last line is done the manager and the engine go on refusing such apps with a clear message.

@@ -11,7 +11,9 @@
 //   z a s: bool/uint8, int8, int16 (h: uint16) results    f float, d double (in integer registers: softfp)
 //   n long, ssize_t, intptr_t  u unsigned long, size_t    p pointer to memory the guest can address
 //   o pointer to an object of the host that the guest only hands back (a handle below 4 GB stands for it)
-//   t result: a C string of the host (the guest gets a lasting copy)
+//   O pointer to where the host puts an object's address, N to one n or u that may go both ways
+//   A pointer to a list of EGLAttrib that ends with EGL_NONE     (…) a function of the guest, by its own signature
+//   t a C string that the host gives (the guest gets a lasting copy)   I an interface of OpenSL ES (sles_arm32.inc)
 //   L a JNI reference, E a JNIEnv, V a JavaVM (jni_arm32.inc). A guest function whose first argument is
 //   E is a native method: the references it makes end when it returns
 #pragma once
@@ -81,6 +83,7 @@ struct References {
     uint32_t (*to_guest)(void* reference);void* (*to_host)(uint32_t token);
     uint32_t (*env_to_guest)(void* env);void* (*env_to_host)(uint32_t env);uint32_t (*vm_to_guest)(void* vm);
     uint64_t (*enter)();void (*leave)(uint64_t);
+    uint32_t (*interface_to_guest)(void* host);void* (*interface_to_host)(uint32_t guest);
 };
 void set_references(const References& references);
 
