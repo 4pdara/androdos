@@ -48,49 +48,6 @@
 #include "microphone.h"
 #include "shared_runtime.h"
 #include "system_host.h"
-#include <string_view>
-
-// TEMPORARY (removed after the run): the paths the app's code asks for.
-namespace path_diagnosis {
-decltype(&GetFileAttributesW) attributes; decltype(&CreateFileW) create; decltype(&FindFirstFileW) find;
-std::atomic<int> lines{0};
-void tell(const char* what, const wchar_t* path, bool found) {
-    const DWORD error = GetLastError();
-    const std::wstring_view text(path ? path : L"");
-    if (text.find(L"boot") == text.npos && lines.fetch_add(1) < 20000) {
-        char out[1200]; int n = std::snprintf(out, sizeof out, "ANDRODOS_PATH tid=%lu %s %d ", GetCurrentThreadId(), what, found ? 1 : 0);
-        for (size_t i = text.size() > 260 ? text.size() - 260 : 0; i < text.size() && n < 1190; ++i) out[n++] = text[i] < 127 ? static_cast<char>(text[i]) : '?';
-        out[n++] = '\n'; std::fwrite(out, 1, static_cast<size_t>(n), stderr);
-    }
-    SetLastError(error);
-}
-DWORD WINAPI my_attributes(LPCWSTR p) { const DWORD r = attributes(p); tell("attributes", p, r != INVALID_FILE_ATTRIBUTES); return r; }
-HANDLE WINAPI my_create(LPCWSTR p, DWORD a, DWORD b, LPSECURITY_ATTRIBUTES c, DWORD d, DWORD e, HANDLE f) { const HANDLE r = create(p, a, b, c, d, e, f); tell("create", p, r != INVALID_HANDLE_VALUE); return r; }
-HANDLE WINAPI my_find(LPCWSTR p, LPWIN32_FIND_DATAW d) { const HANDLE r = find(p, d); tell("find", p, r != INVALID_HANDLE_VALUE); return r; }
-template <class F> void patch(HMODULE module, const char* name, F& original, F replacement) {
-    auto* base = reinterpret_cast<unsigned char*>(module);
-    const auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    auto* row = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
-    for (; row->Name; ++row) {
-        auto* names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + row->OriginalFirstThunk); auto* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + row->FirstThunk);
-        for (; names->u1.AddressOfData; ++names, ++slots) {
-            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
-            if (std::strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData)->Name, name) != 0) continue;
-            DWORD old = 0; VirtualProtect(slots, sizeof *slots, PAGE_READWRITE, &old);
-            original = reinterpret_cast<F>(slots->u1.Function); slots->u1.Function = reinterpret_cast<ULONG_PTR>(replacement);
-            VirtualProtect(slots, sizeof *slots, old, &old); std::fprintf(stderr, "ANDRODOS_PATH hook %s\n", name); return;
-        }
-    }
-}
-void start(HMODULE module) {
-    using Setenv = int (*)(const char*, const char*, int);
-    if (const auto set = reinterpret_cast<Setenv>(GetProcAddress(module, "AndroDosArtVmGuestSetenv"))) {
-        set("QT_DEBUG_PLUGINS", "1", 1); set("QML_IMPORT_TRACE", "1", 1); set("QT_LOGGING_RULES", "*.debug=true", 1);
-    }
-    SetEnvironmentVariableW(L"ANDRODOS_BIONIC_TRACE", L"1");
-    patch(module, "GetFileAttributesW", attributes, &my_attributes); patch(module, "CreateFileW", create, &my_create); patch(module, "FindFirstFileW", find, &my_find);
-}
-}
 
 namespace fs = std::filesystem;
 namespace androdos {
@@ -518,7 +475,6 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         require(module != nullptr, "Load original ART VM inside AppContainer");
-        if (app) path_diagnosis::start(module);  // TEMPORARY
         wchar_t compiled_flag[2]{};
         const bool compiled_test = !app && GetEnvironmentVariableW(L"ANDRODOS_COMPILED_TEST", compiled_flag, 2) == 1 &&
             compiled_flag[0] == L'1';
