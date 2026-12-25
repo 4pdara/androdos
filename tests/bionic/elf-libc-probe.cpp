@@ -24,6 +24,7 @@
 #include <vector>
 #include <jni.h>
 #include "device_time_zone.hpp"
+#include "guest_arm32.hpp"
 #include "ndk_symbols.h"
 #include "unix_sockets.h"
 extern "C" int first_locks(int with_winpthreads_alone);  // first-locks.c
@@ -176,6 +177,18 @@ int wmain(int argc,wchar_t** argv) {
     if(!suite){std::fprintf(stderr,"PROBE %s not found\n",symbol);return 1;}
     char directory[1024];
     if(!WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr))return 1;
+    if(adr_arm32::active()) {  // the same suite as 32-bit ARM code, on two threads
+        static uint32_t function,dir;function=static_cast<uint32_t>(reinterpret_cast<uintptr_t>(suite));dir=adr_arm32::guest_string(directory);
+        static uint32_t* results;results=static_cast<uint32_t*>(adr_arm32::low_reserve(4096,MEM_COMMIT,PAGE_READWRITE));
+        const auto text=[](uint32_t at){return at?reinterpret_cast<const char*>(static_cast<uintptr_t>(at)):"(null)";};
+        const uint32_t full=adr_arm32::call(function,dir,&results[0]);
+        std::printf("RESULT %s\n%s",text(results[0]),full?text(full):"");std::fflush(stdout);
+        HANDLE thread=CreateThread(nullptr,0,[](void*)->DWORD{AndroDosAppElfEnterThread();adr_arm32::call(function,dir,&results[1]);return 0;},nullptr,0,nullptr);
+        WaitForSingleObject(thread,INFINITE);CloseHandle(thread);
+        const bool same=results[0] && results[1] && !std::strcmp(text(results[0]),text(results[1]));
+        std::fprintf(stderr,"PROBE second thread result %s%s\n",same?"identical":"DIFFERENT: ",same?"":text(results[1]));
+        return same?0:3;
+    }
     if(exit_midway) {
         struct Midway {Suite suite;const char* dir;} m{suite,directory};
         HANDLE t=CreateThread(nullptr,0,[](void* p)->DWORD{AndroDosAppElfEnterThread();auto* r=static_cast<Midway*>(p);char* result=nullptr;r->suite(r->dir,&result);return 0;},&m,0,nullptr);

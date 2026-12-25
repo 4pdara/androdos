@@ -407,7 +407,7 @@ GLUE_EXPORTS=['androdos_bionic_init','androdos_bionic_attach_thread','androdos_b
               'androdos_bionic_set_threads','androdos_bionic_end_thread']
 LOG=ROOT/'art/windows/bionic/arm64_log.c'
 def build_log(builder,libc_lib,out):
-    """liblog.so of arm64-v8a app libraries (art/windows/bionic/arm64_log.c), compiled as a C source of
+    """liblog.so of ARM app libraries (art/windows/bionic/arm64_log.c), compiled as a C source of
     libc_bionic would be and linked against the libc.so above; the x86_64 one is host code of the engine."""
     m=builder.tree.resolve('libc_bionic','static');exports=builder.dependency_exports(m)
     gen_dirs=[builder.genrule(g).parent for g in m['properties'].get('generated_headers',[])]
@@ -418,7 +418,7 @@ def build_log(builder,libc_lib,out):
     lib,cmd=link_shared(builder,'liblog.so','liblog.so',[obj],[],[],[libc_lib],None,True,out)
     final=out/'liblog.so';run([builder.tc['strip'],'--strip-all','-o',final,lib])
     d=build.inspect_library(final,builder.tc['readelf'],out);(out/'readelf-liblog.so.txt').write_text((out/'readelf.txt').read_text());(out/'readelf.txt').unlink()
-    require(d['needed']==['libc.so'] and d['soname']==['liblog.so'],'Unexpected arm64 liblog.so')
+    require(d['needed']==['libc.so'] and d['soname']==['liblog.so'],'Unexpected ARM liblog.so')
     return {'file':'liblog.so','bytes':final.stat().st_size,'sha256':sha(final),'source':str(LOG.relative_to(ROOT)),'source_sha256':sha(LOG),
             'compile_command':[str(v) for v in argv],'link_command':cmd,'exported':sorted(d['exported']),'imported':sorted(d['imported']),'relocation_types':d['types']}
 
@@ -444,7 +444,8 @@ def build_glue(builder,out):
             'android_update_LD_LIBRARY_PATH','add_thread_local_dtor','remove_thread_local_dtor','android_get_exported_namespace',
             'android_handle_signal','android_set_16kb_appcompat_mode','android_create_namespace','android_init_anonymous_namespace',
             'android_link_namespaces','android_link_namespaces_all_libs','android_dlwarning','cfi_fail')]+['rtld_db_dlactivity']
-    arm=['androdos_bionic_static_tls','androdos_bionic_set_tls_get_addr','androdos_bionic_tlsdesc'] if ARCH=='arm64' else []
+    arm={'arm64':['androdos_bionic_static_tls','androdos_bionic_set_tls_get_addr','androdos_bionic_tlsdesc'],
+         'arm':['androdos_bionic_static_tls','__loader_dl_unwind_find_exidx']}.get(ARCH,[])
     require(sorted(d['exported'])==sorted(loader+GLUE_EXPORTS+arm),'Unexpected loader glue exports: %r'%sorted(d['exported']))
     return {'file':'ld-android.so','bytes':final.stat().st_size,'sha256':sha(final),'source':str(GLUE.relative_to(ROOT)),'source_sha256':sha(GLUE),
             'compile_command':[str(v) for v in argv],'link_command':cmd,'exported':sorted(d['exported']),'relocation_types':d['types'],
@@ -535,7 +536,7 @@ def main():
         std_lib,std_cmd=link_shared(builder,'libstdc++.so','libstdc++.so',builder.compile(sp),[],[safe],[libc_lib],sp_vs,spp.get('pack_relocations',True) is not False,out,crt=(crt_begin,crt_end))
         report['link_commands']={'libc.so':libc_cmd,'libdl.so':dl_cmd,'libstdc++.so':std_cmd,'ld-android.so (AOSP link stub, not shipped)':ld_cmd}
         report['loader_glue']=build_glue(builder,out)
-        if a.arch=='arm64':report['log']=build_log(builder,libc_lib,out)
+        if a.arch!='x86_64':report['log']=build_log(builder,libc_lib,out)
         report['substitutions']={'compiler':'NDK clang (pinned revision) for the platform clang',
                                  'libunwind-exported':{'source':str(tc['unwind_source'].relative_to(tc['ndk'])),'sha256':sha(tc['unwind_source']),'made_default_visibility':tc['unwind_made_default'],
                                                         'why':'the platform\'s libunwind-exported is a clang prebuilt (prebuilts/clang/host/linux-x86) of the same LLVM libunwind without hidden visibility'},

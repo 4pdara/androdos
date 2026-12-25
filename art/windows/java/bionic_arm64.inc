@@ -76,14 +76,17 @@ void log_arm64_backtrace(const adr_arm64::State& s) {
         fp=record[0];
     }
 }
-// Android's crash report (debuggerd's first lines) in the log; then the process ends as the kernel ends it.
-[[noreturn]] void arm64_crash(const adr_arm64::State& s,const FaultSignal& f) {
-    if(!t_name[0]) {  // ART named the thread for Windows, not through prctl
+void name_thread_as_windows() {  // ART named the thread for Windows, not through prctl
+    if(!t_name[0]) {
         using Get=HRESULT (WINAPI*)(HANDLE,PWSTR*);PWSTR wide=nullptr;
         const auto get=reinterpret_cast<Get>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"),"GetThreadDescription")));
         if(get && SUCCEEDED(get(GetCurrentThread(),&wide)) && wide){WideCharToMultiByte(CP_UTF8,0,wide,-1,t_name,sizeof t_name-1,nullptr,nullptr);LocalFree(wide);}
         t_name[sizeof t_name-1]=0;
     }
+}
+// Android's crash report (debuggerd's first lines) in the log; then the process ends as the kernel ends it.
+[[noreturn]] void arm64_crash(const adr_arm64::State& s,const FaultSignal& f) {
+    name_thread_as_windows();
     logf("ANDRODOS_APP_NATIVE_CRASH signal %d (%s), code %d, fault addr 0x%llx, arm64, thread \"%s\" tid %lu",f.sig,signal_name(f.sig),f.code,
         static_cast<unsigned long long>(f.addr),t_name,GetCurrentThreadId());
     for(int i=0;i<28;i+=4)logf("ANDRODOS_APP_NATIVE_CRASH   x%-2d %016llx  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx",i,static_cast<unsigned long long>(s.x[i]),
@@ -133,6 +136,8 @@ void arm64_deliver_pending(adr_arm64::State& s) {
 }
 // A SIGEV_SIGNAL timer (GHC's run-time system ticks with one): its signal is for the process, so any
 // thread may run the handler. This one does nothing else.
+void arm32_timer_handler(const KernelSigaction& a,const LinuxSiginfo& si);  // bionic_arm32.inc
+[[noreturn]] void arm32_crash(const adr_arm32::State& s,const FaultSignal& f);
 void timer_signal_thread(std::shared_ptr<PosixTimer> t,int32_t id) {
     std::strcpy(t_name,"posix-timer");
     while(!t->deleted) {
@@ -143,10 +148,10 @@ void timer_signal_thread(std::shared_ptr<PosixTimer> t,int32_t id) {
         si.code=-2;std::memcpy(si.u.raw,&id,4);std::memcpy(si.u.raw+4,&t->overrun,4);std::memcpy(si.u.raw+8,&t->value,8);  // SI_TIMER
         const KernelSigaction a=action_of(si.signo);
         if(a.handler==1 || (a.handler==0 && default_ignored(si.signo)))continue;
-        if(a.handler==0){FaultSignal f;f.sig=si.signo;f.code=si.code;arm64_crash(adr_arm64::state(),f);}
+        if(a.handler==0){FaultSignal f;f.sig=si.signo;f.code=si.code;if(adr_arm32::active())arm32_crash(adr_arm32::state(),f);arm64_crash(adr_arm64::state(),f);}
         Arm64Ucontext uc{};uc.mc.pc=a.handler;const uint64_t mask=t_sigmask;
         t_sigmask|=a.mask|sigbit(si.signo);
-        adr_arm64::call(a.handler,si.signo,&si,&uc);
+        if(adr_arm32::active())arm32_timer_handler(a,si);else adr_arm64::call(a.handler,si.signo,&si,&uc);
         t_sigmask=mask;
     }
 }

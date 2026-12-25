@@ -45,11 +45,22 @@ inline constexpr SystemProperty kSystemProperties[]={
     {"dalvik.vm.heapgrowthlimit","384m"},
     {"dalvik.vm.heapsize","384m"}
 };
-// The app's code is arm64-v8a, translated (guest_arm64.hpp): that is the ABI it sees.
-inline const char* system_property_value(const SystemProperty& p,bool arm64) {
+// What the app's native code is: x86_64, or ARM code that is translated (guest_arm64.hpp, guest_arm32.hpp).
+// That is the ABI the app sees. ART itself is 64-bit in all of them.
+inline constexpr bool is_abi(const char* name) {
+    constexpr const char prefix[]="ro.product.cpu.abi";
+    for(std::size_t i=0;i+1<sizeof prefix;++i)if(name[i]!=prefix[i])return false;
+    return true;
+}
+enum class AppAbi {x86_64,arm64,arm32};
+inline const char* system_property_value(const SystemProperty& p,AppAbi abi) {
     const char* v=p.value;
     if(v[0]=='w')return device_time_zone();
-    return arm64 && v[0]=='x' && v[1]=='8' && v[2]=='6'?"arm64-v8a":v;
+    if(abi==AppAbi::x86_64 || !(is_abi(p.name)))return v;
+    if(abi==AppAbi::arm64)return *v?"arm64-v8a":v;
+    // As on a phone with 32-bit code: Build.CPU_ABI, CPU_ABI2 and the lists, none of 64 bits.
+    const char* last=p.name;for(const char* c=p.name;*c;++c)if(*c=='.')last=c+1;
+    return last[3]=='2'?"armeabi":last[3]=='l'?(last[7]=='6'?"":"armeabi-v7a,armeabi"):"armeabi-v7a";
 }
 inline constexpr std::size_t kSystemPropertyCount=sizeof(kSystemProperties)/sizeof(kSystemProperties[0]);
 }  // namespace androdos

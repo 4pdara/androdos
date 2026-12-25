@@ -44,6 +44,7 @@
 #include "bionic_runtime.hpp"
 #include "app_uid.h"
 #include "guest_arm64.hpp"
+#include "guest_arm32.hpp"
 #include "guest_environment.hpp"
 #include "guest_system_mount.hpp"
 #include "replace_file.hpp"
@@ -406,6 +407,11 @@ DWORD protection(int prot) {
     return r?PAGE_READONLY:PAGE_NOACCESS;
 }
 uint64_t round_up(uint64_t v,uint64_t a){return (v+a-1)&~(a-1);}
+// New memory for the app where its code can address it: top down, as Linux places mmap regions (the low
+// 4 GiB stay for ART's 32-bit references), and below 4 GB for 32-bit code.
+void* reserve_for_app(size_t size,DWORD type,DWORD protect) {
+    return adr_arm32::active()?adr_arm32::low_reserve(size,type,protect):VirtualAlloc(nullptr,size,MEM_RESERVE|MEM_TOP_DOWN|type,protect);
+}
 std::map<uintptr_t,Region>::iterator region_of(uintptr_t address) {
     auto it=g_regions.upper_bound(address);
     if(it==g_regions.begin())return g_regions.end();
@@ -2259,7 +2265,7 @@ const PropertyArea& property_area() {
     static const PropertyArea& area=*[]{
         PropertyAreaBuilder b;
         b.data.resize(property_area_layout::kNode+property_area_layout::kValueMax,0);  // the root node, the dirty-backup area
-        for(const auto& property:androdos::kSystemProperties)b.add(property.name,androdos::system_property_value(property,adr_arm64::active()));
+        for(const auto& property:androdos::kSystemProperties)b.add(property.name,androdos::system_property_value(property,adr_arm32::active()?androdos::AppAbi::arm32:adr_arm64::active()?androdos::AppAbi::arm64:androdos::AppAbi::x86_64));
         auto* a=new PropertyArea;
         a->bytes.assign(property_area_layout::kHeader,0);
         a->bytes.insert(a->bytes.end(),b.data.begin(),b.data.end());
@@ -2538,9 +2544,10 @@ void log_callers() {
     }
 }
 void log_arm64_backtrace(const adr_arm64::State& s);  // bionic_arm64.inc
+void log_arm32_backtrace(const adr_arm32::State& s);  // bionic_arm32.inc
 [[noreturn]] void default_fatal(int64_t sig,const char* how) {
     logf("ANDRODOS_BIONIC_SIGNAL fatal signal %lld (%s) %s: the process ends",static_cast<long long>(sig),signal_name(sig),how);
-    if(adr_arm64::active())log_arm64_backtrace(adr_arm64::state());else log_callers();
+    if(adr_arm64::active())log_arm64_backtrace(adr_arm64::state());else if(adr_arm32::active())log_arm32_backtrace(adr_arm32::state());else log_callers();
     TerminateProcess(GetCurrentProcess(),static_cast<UINT>(128+sig));for(;;)Sleep(INFINITE);
 }
 KernelSigaction action_of(int64_t sig){std::lock_guard<std::mutex> guard(g_signal_lock);return g_actions[sig];}
@@ -2751,8 +2758,8 @@ int64_t do_timer_create(int64_t clock,const LinuxSigevent* event,int32_t* id) {
     if(clock!=0 && clock!=1 && clock!=7 && clock!=8 && clock!=9)return unsupported_option(222,"clock",clock,-kEINVAL);
     if(!id)return -kEFAULT;
     // Told to a thread that waits (SIGEV_THREAD_ID) or to nobody (SIGEV_NONE). SIGEV_SIGNAL goes to
-    // any thread of the process that does not block the signal: for arm64 code a thread of its own.
-    const bool own_thread=event && event->notify==0 && adr_arm64::active();
+    // any thread of the process that does not block the signal: for translated code a thread of its own.
+    const bool own_thread=event && event->notify==0 && (adr_arm64::active() || adr_arm32::active());
     if(!event || (event->notify!=1 && event->notify!=4 && !own_thread))return unimplemented(222,"SIGEV_SIGNAL");
     if(event->notify!=1 && (event->signo<1 || event->signo>64 || (event->notify==4 && event->tid<=0)))return -kEINVAL;
     auto t=std::make_shared<PosixTimer>();t->timer.clock=clock==8?0:clock==9?7:static_cast<int>(clock);
@@ -3261,8 +3268,7 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
             if(!p || reinterpret_cast<uintptr_t>(p)!=address){if(p)VirtualFree(p,0,MEM_RELEASE);return -kENOMEM;}
             g_regions[address]={size,false,nullptr};return static_cast<int64_t>(address);
         }
-        // Top down, as Linux places mmap regions: the low 4 GiB stay for ART's 32-bit references.
-        void* p=VirtualAlloc(nullptr,size,MEM_RESERVE|MEM_TOP_DOWN|(prot?MEM_COMMIT:0),protection(prot));
+        void* p=reserve_for_app(size,prot?MEM_COMMIT:0,protection(prot));
         if(!p)return -kENOMEM;
         g_regions[reinterpret_cast<uintptr_t>(p)]={size,false,nullptr};return reinterpret_cast<int64_t>(p);
     }
@@ -3283,7 +3289,12 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
         if(prot&kPROT_EXEC)return -kEACCES;
         HANDLE section=nullptr;
         if(!DuplicateHandle(GetCurrentProcess(),area.section,GetCurrentProcess(),&section,0,FALSE,DUPLICATE_SAME_ACCESS))return -linux_error(GetLastError());
-        void* view=MapViewOfFile(section,write?FILE_MAP_COPY:FILE_MAP_READ,0,0,length);
+        const DWORD how=write?FILE_MAP_COPY:FILE_MAP_READ;
+        void* view=nullptr;
+        for(int attempt=0;!view && attempt<16;++attempt) {
+            void* place=adr_arm32::active()?adr_arm32::low_place(length):nullptr;
+            view=MapViewOfFileEx(section,how,0,0,length,place);if(!place)break;
+        }
         if(!view){const DWORD e=GetLastError();CloseHandle(section);return -linux_error(e);}
         std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[reinterpret_cast<uintptr_t>(view)]={size,true,section,reinterpret_cast<uintptr_t>(view)};
         return reinterpret_cast<int64_t>(view);
@@ -3306,12 +3317,13 @@ int64_t do_mmap(uintptr_t address,size_t length,int prot,int flags,int64_t fd,in
         if(!section)return -linux_error(GetLastError());
     }
     for(int attempt=0;attempt<16;++attempt) {
-        void* base=VirtualAlloc(nullptr,round_up(want,0x10000),MEM_RESERVE|MEM_TOP_DOWN,PAGE_NOACCESS);
+        void* base=reserve_for_app(round_up(want,0x10000),0,PAGE_NOACCESS);
         if(!base){if(section)CloseHandle(section);return -kENOMEM;}
         const uintptr_t b=reinterpret_cast<uintptr_t>(base);
         if(view_size==want) {  // all of it inside the file: a plain view
             VirtualFree(base,0,MEM_RELEASE);
-            void* view=MapViewOfFile(section,access,static_cast<DWORD>(aligned>>32),static_cast<DWORD>(aligned),want);
+            void* view=MapViewOfFileEx(section,access,static_cast<DWORD>(aligned>>32),static_cast<DWORD>(aligned),want,adr_arm32::active()?base:nullptr);
+            if(!view && adr_arm32::active() && attempt<15 && GetLastError()==ERROR_INVALID_ADDRESS)continue;  // another thread took the range
             if(!view){const DWORD e=GetLastError();CloseHandle(section);return -linux_error(e);}
             const uintptr_t p=reinterpret_cast<uintptr_t>(view)+delta;
             std::lock_guard<std::mutex> guard(g_memory_lock);g_regions[p]={size,true,section,reinterpret_cast<uintptr_t>(view)};
@@ -4087,8 +4099,12 @@ struct Host {
     void* (SYSV* dlopen_ext)(const char*,int,const DlextInfo*,const void*);
     const char* progname;char** environment;const uint8_t* random16;uint32_t uid,gid;int target_sdk_version;
 };
-SYSV void* host_map(size_t size){return VirtualAlloc(nullptr,round_up(size,kPage),MEM_RESERVE|MEM_COMMIT|MEM_TOP_DOWN,PAGE_READWRITE);}
-SYSV void host_set_tp(void* tp){set_thread_pointer(tp);if(adr_arm64::active())adr_arm64::state().tpidr=reinterpret_cast<uint64_t>(tp);}
+SYSV void* host_map(size_t size){return reserve_for_app(round_up(size,kPage),MEM_COMMIT,PAGE_READWRITE);}
+SYSV void host_set_tp(void* tp) {
+    set_thread_pointer(tp);
+    if(adr_arm64::active())adr_arm64::state().tpidr=reinterpret_cast<uint64_t>(tp);
+    else if(adr_arm32::active())adr_arm32::state().tpidruro=static_cast<uint32_t>(reinterpret_cast<uint64_t>(tp));
+}
 SYSV int host_gettid(){return static_cast<int>(GetCurrentThreadId());}
 SYSV int host_getpid(){return static_cast<int>(GetCurrentProcessId());}
 SYSV void host_log(const char* m){logf("ANDRODOS_BIONIC glue: %s",m);}
@@ -4096,6 +4112,7 @@ SYSV void host_fatal(const char* m){die("%s",m);}
 uint8_t g_random16[16];
 Host g_host{};
 #include "bionic_arm64.inc"
+#include "bionic_arm32.inc"
 }  // namespace
 
 // ------------------------------------------------------------------ interface
@@ -4129,6 +4146,12 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     // The app's environment (guest_environment.hpp), never the Windows process's.
     g_host.environment=AndroDosArtVmGuestEnviron();g_host.random16=g_random16;
     g_host.uid=kAppUid;g_host.gid=kAppUid;g_host.target_sdk_version=35;
+    if(adr_arm32::active()) {
+        adr_arm32::set_kernel({&arm32_system_call,&arm32_stopped,&arm32_fatal,&arm32_deliver_pending,&end_target});
+        if(adr_arm32::call(static_cast<uint32_t>(reinterpret_cast<uint64_t>(init)),arm32_host())!=0){error="the 32-bit loader glue refused its host table";return false;}
+        g_attach=reinterpret_cast<GlueAttach>(adr_arm32::host_pointer(static_cast<uint32_t>(reinterpret_cast<uint64_t>(attach)),"puu"));
+        return true;
+    }
     using Init=int (SYSV*)(const Host*);
     if(adr_arm64::active()) {
         // The table's functions are host code, which the guest may call as they are; its init and
@@ -4146,7 +4169,7 @@ void java_thread_ends() {
     const uint64_t end=g_end_attached.load(std::memory_order_acquire);
     void* const tp=thread_pointer();
     if(!end || !tp || t_record)return;  // t_record: made by libc, which ends it itself
-    void* const block=adr_arm64::active()?reinterpret_cast<void*>(adr_arm64::call(end,tp)):reinterpret_cast<void* (SYSV*)(void*)>(end)(tp);
+    void* const block=adr_arm32::active()?low<void>(adr_arm32::call(static_cast<uint32_t>(end),tp)):adr_arm64::active()?reinterpret_cast<void*>(adr_arm64::call(end,tp)):reinterpret_cast<void* (SYSV*)(void*)>(end)(tp);
     host_set_tp(nullptr);
     if(block)VirtualFree(block,0,MEM_RELEASE);
 }
@@ -4170,8 +4193,8 @@ void commit_thread_stack() {
 }
 void ensure_thread() {
     if(!g_attach || thread_pointer())return;
-    if(adr_arm64::active()) {
-        uintptr_t low=0,high=0;adr_arm64::thread_stack(low,high);
+    if(adr_arm64::active() || adr_arm32::active()) {
+        uintptr_t low=0,high=0;if(adr_arm64::active())adr_arm64::thread_stack(low,high);else adr_arm32::thread_stack(low,high);
         // Attaching runs guest code, which comes back here through its entry.
         set_thread_pointer(&g_host);
         g_attach(low,high);  // ends in host_set_tp

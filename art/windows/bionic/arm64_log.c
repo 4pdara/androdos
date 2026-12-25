@@ -1,7 +1,7 @@
-/* liblog.so for arm64-v8a app libraries (docs/ARM-TRANSLATION.md): guest code, built with the arm64
- * bionic. The formatting functions are variadic, so they run here with bionic's own vsnprintf; one
- * finished line goes to the engine's __android_log_write (the loader resolves androdos_host_NAME to
- * the engine's NAME). The interface is the NDK's <android/log.h>. */
+/* liblog.so for ARM app libraries, arm64-v8a and armeabi-v7a (docs/ARM-TRANSLATION.md): guest code,
+ * built with their bionic. The formatting functions are variadic, so they run here with bionic's own
+ * vsnprintf; one finished line goes to the engine's __android_log_write (the loader resolves
+ * androdos_host_NAME to the engine's NAME). The interface is the NDK's <android/log.h>. */
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
