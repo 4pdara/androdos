@@ -4674,6 +4674,10 @@
    "reason": "Test videos"
   },
   {
+   "file": "art/framework/app-arm32.lock.json",
+   "reason": "Apps that only CI installs"
+  },
+  {
    "file": "art/framework/app-arm64.lock.json",
    "reason": "Apps that only CI installs"
   },

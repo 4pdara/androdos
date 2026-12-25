@@ -1,0 +1,484 @@
+{
+    "schema": 1,
+    "purpose": "Apps whose native code is published for 32-bit ARM only (no arm64-v8a and no x86_64 build), run through the ARM translator (docs/ARM-TRANSLATION.md). A report on request until the regression list is filled. Fetched in CI only, verified with apksigner; none is committed, uploaded or shipped.",
+    "provenance": {
+        "index": "https://f-droid.org/repo/index-v2.json",
+        "index_sha256": "6fb4a8ad167e4279d4aba41fb09e58db11fe513c77b00680b68f6d061a2032ff",
+        "archive_index": "https://f-droid.org/archive/index-v2.json",
+        "archive_index_sha256": "5630ff478dde470959bd955c98775d274da5315c6610ddaca5ab81d3503c03e0",
+        "index_timestamp_ms": 1798048593533,
+        "method": "As app-arm64.lock.json. \"32-bit only\" was checked in the same index: no version of these packages there has arm64-v8a or x86_64 native code."
+    },
+    "smoke": {
+        "window_seconds": 150,
+        "first_frame_ms": 60000,
+        "click": "middle of the window",
+        "key": "VK_DOWN",
+        "close": "WM_CLOSE",
+        "internet": false
+    },
+    "regression": [],
+    "apps": [
+        {
+            "id": "org.lufebe16.lbalance",
+            "name": "LBalance",
+            "area": "Python: Kivy over SDL 2 with OpenGL ES",
+            "version_name": "1.0",
+            "version_code": 1021100,
+            "file": "org.lufebe16.lbalance_1021100.apk",
+            "urls": [
+                "https://f-droid.org/repo/org.lufebe16.lbalance_1021100.apk",
+                "https://f-droid.org/archive/org.lufebe16.lbalance_1021100.apk"
+            ],
+            "bytes": 13346724,
+            "sha256": "fca8df18f1d72f8dec6e45e33a839c71808d3fb3de1f6a70c7f5abd60ef4c949",
+            "signer_sha256": [
+                "e29c65f5453679e749dd1bb964201c4e1a51a89c7eb7a9bc487b7c7bca9dabc1"
+            ],
+            "min_sdk": 21,
+            "target_sdk": 32,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-only",
+            "fdroid_page": "https://f-droid.org/packages/org.lufebe16.lbalance/"
+        },
+        {
+            "id": "com.pavelsof.wormhole",
+            "name": "Wormhole",
+            "area": "Python: Kivy over SDL 2 with OpenGL ES",
+            "version_name": "0.2.1",
+            "version_code": 721201,
+            "file": "com.pavelsof.wormhole_721201.apk",
+            "urls": [
+                "https://f-droid.org/repo/com.pavelsof.wormhole_721201.apk",
+                "https://f-droid.org/archive/com.pavelsof.wormhole_721201.apk"
+            ],
+            "bytes": 26920362,
+            "sha256": "e262966cd467a1548f55d663209e493a708e740cee03ab2afdb617e9622a3c87",
+            "signer_sha256": [
+                "a2680d97df8cc73dd71d2b93bd22ef0bc5d86cb8c2a05e04b54d137d6e20a06f"
+            ],
+            "min_sdk": 21,
+            "target_sdk": 29,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-or-later",
+            "fdroid_page": "https://f-droid.org/packages/com.pavelsof.wormhole/"
+        },
+        {
+            "id": "ir.hsn6.tpb",
+            "name": "2 Player Battle",
+            "area": "game: Godot 3 with OpenGL ES",
+            "version_name": "1.0.1",
+            "version_code": 2,
+            "file": "ir.hsn6.tpb_2.apk",
+            "urls": [
+                "https://f-droid.org/repo/ir.hsn6.tpb_2.apk",
+                "https://f-droid.org/archive/ir.hsn6.tpb_2.apk"
+            ],
+            "bytes": 18105408,
+            "sha256": "37ffc01c030e3d24eb2e2129c8f91684ac5c97251ca0101f2759e57fbebe6c7f",
+            "signer_sha256": [
+                "4c3afcf476a54276d5f49a892c0ee80a1a22687064cdc839d3250a8b8267fb88"
+            ],
+            "min_sdk": 18,
+            "target_sdk": 29,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-or-later",
+            "fdroid_page": "https://f-droid.org/packages/ir.hsn6.tpb/"
+        },
+        {
+            "id": "net.yolosec.routerkeygen2",
+            "name": "Router Keygen YoloSec",
+            "area": "Java with a small library",
+            "version_name": "4.2.0",
+            "version_code": 80,
+            "file": "net.yolosec.routerkeygen2_80.apk",
+            "urls": [
+                "https://f-droid.org/repo/net.yolosec.routerkeygen2_80.apk",
+                "https://f-droid.org/archive/net.yolosec.routerkeygen2_80.apk"
+            ],
+            "bytes": 2050405,
+            "sha256": "245381a2b71ff5202675daf84e1d7698ce0648caa067a1210def44b23efd2012",
+            "signer_sha256": [
+                "3bf4dcca764dcb266b7431caad3fbb46c76e5b2f4c4051ddbf93a2afdf1bfd11"
+            ],
+            "min_sdk": 16,
+            "target_sdk": 29,
+            "abis": [
+                "armeabi-v7a",
+                "x86"
+            ],
+            "abi_class": "no-x86_64",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-only",
+            "fdroid_page": "https://f-droid.org/packages/net.yolosec.routerkeygen2/"
+        },
+        {
+            "id": "com.atelieryl.wonderdroid",
+            "name": "WonderDroid X",
+            "area": "emulator core",
+            "version_name": "3.1",
+            "version_code": 51,
+            "file": "com.atelieryl.wonderdroid_51.apk",
+            "urls": [
+                "https://f-droid.org/repo/com.atelieryl.wonderdroid_51.apk",
+                "https://f-droid.org/archive/com.atelieryl.wonderdroid_51.apk"
+            ],
+            "bytes": 3294681,
+            "sha256": "e2fc977044e282cf67c27c9a5ab8440e8f0f0a376afa74e35a903a3c453a4796",
+            "signer_sha256": [
+                "5b28931bc7636f79d9a5b4b7711271cfb37fe77385064a14cb54ae653bf6f651"
+            ],
+            "min_sdk": 14,
+            "target_sdk": 28,
+            "abis": [
+                "armeabi",
+                "armeabi-v7a",
+                "x86"
+            ],
+            "abi_class": "no-x86_64",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-2.0-only",
+            "fdroid_page": "https://f-droid.org/packages/com.atelieryl.wonderdroid/"
+        },
+        {
+            "id": "de.asmw.sudokunst",
+            "name": "sudokunst",
+            "area": "Qt 5 with QML",
+            "version_name": "1.0.4",
+            "version_code": 2,
+            "file": "de.asmw.sudokunst_2.apk",
+            "urls": [
+                "https://f-droid.org/repo/de.asmw.sudokunst_2.apk",
+                "https://f-droid.org/archive/de.asmw.sudokunst_2.apk"
+            ],
+            "bytes": 12973389,
+            "sha256": "20a177865381487d41bf49bad4427238722fe5ffa4cc47b5a965ea29c5631a50",
+            "signer_sha256": [
+                "62639bcef42be59f63d3379c40227368b89305e40ad88e111613b4543944cc28"
+            ],
+            "min_sdk": 21,
+            "target_sdk": 28,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "MIT",
+            "fdroid_page": "https://f-droid.org/packages/de.asmw.sudokunst/"
+        },
+        {
+            "id": "org.kde.ktrip",
+            "name": "KTrip",
+            "area": "Qt 5 with QML and Kirigami",
+            "version_name": "0.0.1",
+            "version_code": 1,
+            "file": "org.kde.ktrip_1.apk",
+            "urls": [
+                "https://f-droid.org/repo/org.kde.ktrip_1.apk",
+                "https://f-droid.org/archive/org.kde.ktrip_1.apk"
+            ],
+            "bytes": 19753527,
+            "sha256": "1952c614af43542cb686fdfab6cc8d356becd4aa5ee5ab1c023df5557829a594",
+            "signer_sha256": [
+                "da6245b4a6a1c8e3eb19881ee82e9a807b0e87fcc213f83588971270d673e2ac"
+            ],
+            "min_sdk": 21,
+            "target_sdk": 28,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-2.0-or-later",
+            "fdroid_page": "https://f-droid.org/packages/org.kde.ktrip/"
+        },
+        {
+            "id": "com.nikhiljha.lobstersapp",
+            "name": "Lobsters App",
+            "area": "Flutter",
+            "version_name": "0.0.3",
+            "version_code": 3,
+            "file": "com.nikhiljha.lobstersapp_3.apk",
+            "urls": [
+                "https://f-droid.org/repo/com.nikhiljha.lobstersapp_3.apk",
+                "https://f-droid.org/archive/com.nikhiljha.lobstersapp_3.apk"
+            ],
+            "bytes": 7556712,
+            "sha256": "70c5beb36e4a14f5d2aa7086103b085fdb6236f6de7d05e0735308817ceac787",
+            "signer_sha256": [
+                "0ec5766bd0cfff1f9564debb2c5188829738bf890ce5602354a48347efc8d2c9"
+            ],
+            "min_sdk": 16,
+            "target_sdk": 27,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "MIT",
+            "fdroid_page": "https://f-droid.org/packages/com.nikhiljha.lobstersapp/"
+        },
+        {
+            "id": "org.pipoypipagames.cowsrevenge",
+            "name": "Cow's Revenge",
+            "area": "game: Godot 2 with OpenGL ES",
+            "version_name": "1.0.5",
+            "version_code": 9,
+            "file": "org.pipoypipagames.cowsrevenge_9.apk",
+            "urls": [
+                "https://f-droid.org/repo/org.pipoypipagames.cowsrevenge_9.apk",
+                "https://f-droid.org/archive/org.pipoypipagames.cowsrevenge_9.apk"
+            ],
+            "bytes": 16506177,
+            "sha256": "547969e22c448071494202a5505e9676ee828432e1d67656b877506075ccfe04",
+            "signer_sha256": [
+                "6ef87ca43766af4980ffca401877fdc4aab27f7f97f1ceee91dc65cfc3d577b5"
+            ],
+            "min_sdk": 18,
+            "target_sdk": 27,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-only",
+            "fdroid_page": "https://f-droid.org/packages/org.pipoypipagames.cowsrevenge/"
+        },
+        {
+            "id": "com.wrmndfzzy.atomize",
+            "name": "Atomize",
+            "area": "Java with an image library",
+            "version_name": "1.0",
+            "version_code": 1,
+            "file": "com.wrmndfzzy.atomize_1.apk",
+            "urls": [
+                "https://f-droid.org/repo/com.wrmndfzzy.atomize_1.apk",
+                "https://f-droid.org/archive/com.wrmndfzzy.atomize_1.apk"
+            ],
+            "bytes": 1228890,
+            "sha256": "e5204bf5bf5d6d7cf7a323955431972f7ca1206f567a896d9dd7a29d51924af1",
+            "signer_sha256": [
+                "2b5c0605fa0e6d095ba75b739b8101b786e235d240f62b4eb7cbdd79aa779b4e"
+            ],
+            "min_sdk": 21,
+            "target_sdk": 25,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-only",
+            "fdroid_page": "https://f-droid.org/packages/com.wrmndfzzy.atomize/"
+        },
+        {
+            "id": "com.androidfromfrankfurt.workingtimealert",
+            "name": "Working Time Alert",
+            "area": "Flutter",
+            "version_name": "1.2",
+            "version_code": 4,
+            "file": "com.androidfromfrankfurt.workingtimealert_4.apk",
+            "urls": [
+                "https://f-droid.org/repo/com.androidfromfrankfurt.workingtimealert_4.apk",
+                "https://f-droid.org/archive/com.androidfromfrankfurt.workingtimealert_4.apk"
+            ],
+            "bytes": 5927599,
+            "sha256": "d85838fc8455eb60b4738274f70cba5ade609d795c800cdc20106813514178a8",
+            "signer_sha256": [
+                "a777f22c7c3f8a75e3ee439799dc27fb439833c0aceaa619b2a90c8d774ba4c2"
+            ],
+            "min_sdk": 16,
+            "target_sdk": 27,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "Unlicense",
+            "fdroid_page": "https://f-droid.org/packages/com.androidfromfrankfurt.workingtimealert/"
+        },
+        {
+            "id": "org.koreader.launcher",
+            "name": "KOReader",
+            "area": "NativeActivity: LuaJIT",
+            "version_name": "v2021.05",
+            "version_code": 8302,
+            "file": "org.koreader.launcher_8302.apk",
+            "urls": [
+                "https://f-droid.org/archive/org.koreader.launcher_8302.apk"
+            ],
+            "bytes": 30390837,
+            "sha256": "3cb6517c2b21c16e79a54b4ae24f146e56ab52e1f0ef017f6be192a9139451bf",
+            "signer_sha256": [
+                "250b6df7c851d31acd79bb0d74c93f909161cecc86e2624db786a6e60bed6a81"
+            ],
+            "min_sdk": 14,
+            "target_sdk": 28,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "AGPL-3.0-only",
+            "fdroid_page": "https://f-droid.org/packages/org.koreader.launcher/"
+        },
+        {
+            "id": "it.alessandropira.wesnoth114",
+            "name": "Battle for Wesnoth",
+            "area": "game: SDL 2 with OpenGL ES",
+            "version_name": "1.14.5-53",
+            "version_code": 10,
+            "file": "it.alessandropira.wesnoth114_10.apk",
+            "urls": [
+                "https://f-droid.org/archive/it.alessandropira.wesnoth114_10.apk"
+            ],
+            "bytes": 12731024,
+            "sha256": "88fd0833e6fc2314211e363ca1350bd1a00126f9d7b6f77583969d36bd9008a3",
+            "signer_sha256": [
+                "23f1893468ecfbcec2ed9e7e03477ce317332142f7ac16262b3b554562ba104c"
+            ],
+            "min_sdk": 9,
+            "target_sdk": 26,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-2.0-or-later",
+            "fdroid_page": "https://f-droid.org/packages/it.alessandropira.wesnoth114/"
+        },
+        {
+            "id": "fluddokt.opsu.android",
+            "name": "opsu!",
+            "area": "game: libGDX",
+            "version_name": "0.16.1a",
+            "version_code": 2,
+            "file": "fluddokt.opsu.android_2.apk",
+            "urls": [
+                "https://f-droid.org/archive/fluddokt.opsu.android_2.apk"
+            ],
+            "bytes": 24150735,
+            "sha256": "ce4dac5f223007fffad2575caf9705b40d3933c7b7d5a1992592951a4936ef6b",
+            "signer_sha256": [
+                "ea6138791396b92e349bae6839cb2ddd2a41d2bfcd5551549b7401f34e214605"
+            ],
+            "min_sdk": 8,
+            "target_sdk": 22,
+            "abis": [
+                "armeabi",
+                "armeabi-v7a",
+                "x86"
+            ],
+            "abi_class": "no-x86_64",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-only",
+            "fdroid_page": "https://f-droid.org/packages/fluddokt.opsu.android/"
+        },
+        {
+            "id": "com.holoplay",
+            "name": "HoloPlay",
+            "area": "React Native",
+            "version_name": "1.12.2",
+            "version_code": 40,
+            "file": "com.holoplay_40.apk",
+            "urls": [
+                "https://f-droid.org/archive/com.holoplay_40.apk"
+            ],
+            "bytes": 17011002,
+            "sha256": "4c09ece67f5c3605d451583fad29b58d458bb47a4d00aa357518737eab717bfc",
+            "signer_sha256": [
+                "13b794b3e7fcfc973139133e4a3663d6337395c0bab5406de8079e46d4eb19ca"
+            ],
+            "min_sdk": 21,
+            "target_sdk": 29,
+            "abis": [
+                "armeabi-v7a",
+                "x86"
+            ],
+            "abi_class": "no-x86_64",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "MIT",
+            "fdroid_page": "https://f-droid.org/packages/com.holoplay/"
+        },
+        {
+            "id": "in.p1x.tanks_of_freedom",
+            "name": "Tanks of Freedom",
+            "area": "game: Godot 2 with OpenGL ES",
+            "version_name": "0.6.3-beta",
+            "version_code": 20,
+            "file": "in.p1x.tanks_of_freedom_20.apk",
+            "urls": [
+                "https://f-droid.org/archive/in.p1x.tanks_of_freedom_20.apk"
+            ],
+            "bytes": 23334966,
+            "sha256": "b07ad0ad9846bbe4024ad02e23cf60d373a09618febae3d7a1c16b5a0c974c3a",
+            "signer_sha256": [
+                "f5587a719f16ef23f070bb6fe86313a55c70b3e76a8d3f17d495023530e7cd10"
+            ],
+            "min_sdk": 14,
+            "target_sdk": 23,
+            "abis": [
+                "armeabi-v7a"
+            ],
+            "abi_class": "arm-only",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "MIT",
+            "fdroid_page": "https://f-droid.org/packages/in.p1x.tanks_of_freedom/"
+        },
+        {
+            "id": "net.kervala.comicsreader",
+            "name": "Comics Reader",
+            "area": "Java with an unpacker",
+            "version_name": "2.2.171",
+            "version_code": 28,
+            "file": "net.kervala.comicsreader_28.apk",
+            "urls": [
+                "https://f-droid.org/archive/net.kervala.comicsreader_28.apk"
+            ],
+            "bytes": 966077,
+            "sha256": "7bb2c9fa0c47b4e8ac0dc6333122e99affc7519eb5e97df0f43e8dc06dc1226a",
+            "signer_sha256": [
+                "ac46d2d661f8805b9585652682bf92f28c14a979a215291f14b16f7c9b086e9d"
+            ],
+            "min_sdk": 4,
+            "target_sdk": 23,
+            "abis": [
+                "armeabi",
+                "armeabi-v7a",
+                "x86"
+            ],
+            "abi_class": "no-x86_64",
+            "settle_seconds": 45,
+            "steps": [],
+            "license": "GPL-3.0-only",
+            "fdroid_page": "https://f-droid.org/packages/net.kervala.comicsreader/"
+        }
+    ]
+}

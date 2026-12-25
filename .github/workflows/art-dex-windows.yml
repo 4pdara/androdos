@@ -912,6 +912,17 @@ jobs:
       build_run: ${{ inputs.diagnose_build }}
       kind: arm64
       shards: '[0]'
+  # Apps whose native code is for 32-bit ARM only: a report until they are required.
+  app-arm32:
+    needs: [build, resource-apk, angle]
+    if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'arm32'))
+    uses: ./.github/workflows/app-matrix-windows.yml
+    with:
+      build_run: ${{ inputs.diagnose_build }}
+      kind: arm32
+      only: ${{ inputs.diagnose_only }}
+      shards: '[0, 1]'
+      shard_count: 2
   app-arm64-all:
     needs: [build, resource-apk, angle]
     if: github.event_name == 'workflow_dispatch' && inputs.app_arm64 && inputs.app_probe && inputs.canvas_probe

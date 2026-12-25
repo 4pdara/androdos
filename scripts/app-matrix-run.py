@@ -211,11 +211,17 @@ def webview_sane(proof):
 
 
 def translated(stderr):
-    """The app's native code is arm64-v8a, run by the ARM translator (docs/ARM-TRANSLATION.md)."""
-    return any(l.strip() == 'ANDRODOS_APP_ABI=arm64-v8a translated=1' for l in stderr.splitlines())
+    """The ABI of the app's native code when the ARM translator runs it (docs/ARM-TRANSLATION.md), else None."""
+    found = re.search(r'^ANDRODOS_APP_ABI=(\S+) translated=1\s*$', stderr, re.M)
+    return found.group(1) if found else None
 
 
-def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=len(SMOKE), want_arm=False):
+def wanted_abi(abis):
+    """The code of an app that the engine chooses, where it has to be translated (HostAppAbi.java)."""
+    return None if not abis or 'x86_64' in abis else next((a for a in ('arm64-v8a', 'armeabi-v7a', 'armeabi') if a in abis), None)
+
+
+def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=len(SMOKE), want_abi=None):
     """The smoke checks of one pass, from run_once's record and the log."""
     proof = run.get('proof') or {}
     clocks = log_value(stderr, 'ANDRODOS_CLOCKS', 'uptime_ms')
@@ -243,8 +249,8 @@ def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=le
         'gpu_checks': (run.get('gpu') or {}).get('passed') is True,
         'boot_image_and_jit': not image_expected or (proof.get('boot_image') is True and run.get('boot_image_used') and (run.get('jit') or {}).get('passed') is True),
         'native_ok': not app_record.get('native_failures'),
-        # An app without x86_64 code runs by its arm64 code, and so does one that was asked to.
-        'abi_ok': translated(stderr) == want_arm,
+        # An app without x86_64 code runs by its ARM code, and so does one that was asked to.
+        'abi_ok': translated(stderr) == want_abi,
         'no_harness_error': not run.get('error') and not run.get('timeout'),
     }
     return {'passed': all(checks.values()), 'checks': checks, 'first_frame_ms': first_frame_ms,
@@ -269,8 +275,7 @@ def run_app(app, args, ctx, out):
     row = {k: app.get(k) for k in ('id', 'name', 'area', 'version_name', 'version_code', 'abis', 'abi_class', 'sha256')}
     row['steps'] = app.get('steps', [])  # after the smoke steps (1280x800 window)
     row['passes'] = {}
-    # ART picks the app's x86_64 code where there is any (docs/ARM-TRANSLATION.md, "Which code runs").
-    arm_app = 'arm64-v8a' in (app.get('abis') or []) and 'x86_64' not in app['abis']
+    arm_abi = wanted_abi(app.get('abis'))  # docs/ARM-TRANSLATION.md, "Which code runs"
     apk = out / app['file']
     try:
         if app.get('closed_source') == 'whatsapp':
@@ -304,7 +309,7 @@ def run_app(app, args, ctx, out):
             name = '%s-%s%srun1' % (app['id'], label + '-' if label else '', 'gpu-' if draw == 'gpu' else '')
             log = out / (name + '.stderr.log')
             stderr = log.read_text(encoding='utf-8', errors='replace') if log.is_file() else ''
-            verdict = smoke_verdict(record, run, stderr, ctx['limits'], ctx['image_expected'], len(spec['runs'][0]['scenario']), forced or arm_app)
+            verdict = smoke_verdict(record, run, stderr, ctx['limits'], ctx['image_expected'], len(spec['runs'][0]['scenario']), 'arm64-v8a' if forced else arm_abi)
             verdict['run'] = run
             verdict.update(classifier.classify(verdict, stderr, app.get('abis', []), ctx['limits']))
             verdict.pop('run')

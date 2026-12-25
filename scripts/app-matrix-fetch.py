@@ -154,7 +154,9 @@ def check_app(tool, app, work):
     row['abis'] = packaged_abis(target)
     row['abis_match_pin'] = row['abis'] == sorted(app['abis'])
     row['signer_match'] = bool(signature['certificates_sha256']) and set(signature['certificates_sha256']) <= set(app['signer_sha256'])
-    row['verified'] = bool(signature['verifies'] and (schemes.get('v2') or schemes.get('v3') or schemes.get('v3.1')) and row['signer_match'] and row['abis_match_pin'])
+    # An old app may have the JAR signature alone, as Android accepts it: up to target API 29.
+    jar_only = schemes.get('v1') and app.get('target_sdk', 99) < 30
+    row['verified'] = bool(signature['verifies'] and (schemes.get('v2') or schemes.get('v3') or schemes.get('v3.1') or jar_only) and row['signer_match'] and row['abis_match_pin'])
     if not row['verified']:
         row['error'] = 'signature, signer or ABI check failed'
     target.unlink()
