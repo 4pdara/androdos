@@ -222,7 +222,9 @@ one never has it in its process.
   both run its arm64 code. For tests; no other value is passed on.
 - The engine's `doctor` says `"arm64_apps":true`. The manager installs an
   arm64-only app only with such an engine, marked "ניסיוני", and chooses the
-  `arm64_v8a` split of a bundle that has no `x86_64` one.
+  `arm64_v8a` split of a bundle that has no `x86_64` one. The manager reads
+  `"arm32_apps":true` in the same way for apps with 32-bit ARM code only
+  (`ArmCode`); no engine says it before those apps passed on Windows.
 
 ### Calls
 

@@ -60,7 +60,8 @@ privacy policy (`LegalTexts.PrivacyWith`). Turning one on also means a paragraph
   An app that has only arm64-v8a code (369 more on 23 December 2026) is
   offered when the installed engine translates it (docs/ARM-TRANSLATION.md),
   and its dialog says that this is experimental. A version with x86_64 code
-  comes before a newer one without.
+  comes before a newer one without. An app that has only 32-bit ARM code is
+  offered in the same way when the engine says that it translates that too.
 - **"רק אפליקציות שנבדקו"** (on by default) shows apps whose package and signer
   are in the compatibility list. "נבדק ועובד" is said only of the exact version
   tested; a newer one says "גרסה קודמת נבדקה".

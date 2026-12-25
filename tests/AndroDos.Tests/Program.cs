@@ -119,14 +119,16 @@ Test("store: the index gives each app's newest version this engine runs; downloa
         {
             ["org.example.notes"] = new { metadata, versions = new { a = Version(4), b = Version(5, ["arm64-v8a", "x86_64"]), c = Version(6, ["arm64-v8a"]) } },
             ["org.example.armonly"] = new { metadata = new { }, versions = new { a = Version(1, ["arm64-v8a"]), b = Version(2, ["arm64-v8a", "armeabi-v7a"]), c = Version(3, ["armeabi-v7a"]) } },
+            ["org.example.narrow"] = new { metadata = new { }, versions = new { a = Version(1, ["armeabi"]), b = Version(2, ["armeabi-v7a", "x86"]), c = Version(3, ["x86"]) } },
             ["org.example.path"] = new { metadata = new { }, versions = new { a = Version(1, null, "/../../x.apk") } },
             ["org.example.broken"] = new { metadata = Array.Empty<int>(), versions = new { a = new { } } },
         },
     });
     var read = FDroidIndex.ReadIndex(index);
     var app = read[0];
-    // Only 32-bit ARM code is offered by no engine; only arm64-v8a code, by one that translates. A version with x86_64 code comes before a newer one without.
-    Assert(read.Count == 2 && !app.Translated && read[1] is { Package: "org.example.armonly", VersionCode: 2, Translated: true }, string.Join("\n", read));
+    // A version with x86_64 code comes before a newer one without, arm64-v8a before 32-bit ARM code; 32-bit x86 code alone is offered by no engine.
+    Assert(read.Count == 3 && app.Arm == ArmCode.None && read[1] is { Package: "org.example.armonly", VersionCode: 2, Translated: true, Arm: ArmCode.Arm64 }
+        && read[2] is { Package: "org.example.narrow", VersionCode: 2, Translated: true, Arm: ArmCode.Arm32, Identity.Abis: "armeabi-v7a" }, string.Join("\n", read));
     Assert(app is { Package: "org.example.notes", Name: "פתקים", Version: "5.0", VersionCode: 5, Group: StoreGroup.Tools, SourceCode: "", Internet: false } && app.Notes.SequenceEqual(["Ads"]), app.ToString());
     string Shown(StoreApp x)
     {
@@ -208,7 +210,7 @@ Test("store: the index gives each app's newest version this engine runs; downloa
     Assert(await both.RefreshAsync(DateTimeOffset.UtcNow) is { Failed: [{ Source.Id: "izzy" }], Missing.Count: 1, Apps.Count: 1 }, "one source did not answer");
     Assert(StoreService.Updates(service.Load(), [Owned(4, app.Signer), Owned(5, app.Signer), Owned(4, new string('c', 64))]).Single().Installed.Identity.VersionCode == 4, "updates only for the same signer");
     var forArm = pictured with { Apps = [app with { Translated = true }] };
-    Assert(StoreService.Updates(forArm, [Owned(4, app.Signer)]).Count == 1 && StoreService.Updates(forArm, [Owned(4, app.Signer)], translates: false).Count == 0, "no update that the engine cannot run");
+    Assert(StoreService.Updates(forArm, [Owned(4, app.Signer)]).Count == 1 && StoreService.Updates(forArm, [Owned(4, app.Signer)], ArmCode.None).Count == 0, "no update that the engine cannot run");
 });
 Test("microG: off by default, pinned files only, passed to an engine that knows its rules", async () =>
 {
@@ -1345,13 +1347,21 @@ Test("bundle split choice: x86_64, nearest density, he/en/fr, every feature with
     catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.NoX86Code && error.Message.Contains("armeabi-v7a, x86"), error.Message); }
     try { AppBundles.ChooseSplits(["config.arm64_v8a", "config.armeabi_v7a", "config.mdpi"], new()); throw new Exception("ARM-only accepted"); }
     catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.NoX86Code && error.Message.Contains("arm64-v8a"), error.Message); }
-    // An engine that translates ARM: arm64-v8a where there is no x86_64, one ABI for the whole app, still nothing 32-bit.
-    Assert(Chosen(new(Arm64: true)) == expected, Chosen(new(Arm64: true)));
-    string Arm(params string[] splits) => string.Join(" ", AppBundles.ChooseSplits(splits, new(Arm64: true)).Where(x => x.Role == "abi").Select(x => x.Split).Order(StringComparer.Ordinal));
+    // An engine that translates ARM: arm64-v8a where there is no x86_64, one ABI for the whole app; 32-bit ARM code by an engine that translates it too.
+    Assert(Chosen(new(Arm: ArmCode.Arm64)) == expected, Chosen(new(Arm: ArmCode.Arm64)));
+    string Arm(params string[] splits) => string.Join(" ", AppBundles.ChooseSplits(splits, new(Arm: ArmCode.Arm64)).Where(x => x.Role == "abi").Select(x => x.Split).Order(StringComparer.Ordinal));
     Assert(Arm("config.arm64_v8a", "config.armeabi_v7a", "config.mdpi") == "config.arm64_v8a");
     Assert(Arm("config.arm64_v8a", "config.x86_64", "feature", "feature.config.arm64_v8a") == "config.arm64_v8a feature.config.arm64_v8a");
-    try { AppBundles.ChooseSplits(["config.x86", "config.armeabi_v7a"], new(Arm64: true)); throw new Exception("32-bit accepted"); }
+    try { AppBundles.ChooseSplits(["config.x86", "config.armeabi_v7a"], new(Arm: ArmCode.Arm64)); throw new Exception("32-bit accepted"); }
     catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.NoX86Code && error.Message.Contains("armeabi-v7a, x86"), error.Message); }
+    string Arm32(params string[] splits) => string.Join(" ", AppBundles.ChooseSplits(splits, new(Arm: ArmCode.Arm32)).Where(x => x.Role == "abi").Select(x => x.Split).Order(StringComparer.Ordinal));
+    Assert(Chosen(new(Arm: ArmCode.Arm32)) == expected, Chosen(new(Arm: ArmCode.Arm32)));
+    Assert(Arm32("config.x86", "config.armeabi_v7a", "config.armeabi") == "config.armeabi_v7a" && Arm32("config.armeabi", "config.mdpi") == "config.armeabi");
+    Assert(Arm32("config.arm64_v8a", "config.armeabi_v7a") == "config.arm64_v8a");
+    // A module that has only 32-bit code takes the whole app with it.
+    Assert(Arm32("config.arm64_v8a", "config.armeabi_v7a", "feature", "feature.config.armeabi_v7a") == "config.armeabi_v7a feature.config.armeabi_v7a");
+    try { AppBundles.ChooseSplits(["config.x86", "config.mips"], new(Arm: ArmCode.Arm32)); throw new Exception("32-bit x86 accepted"); }
+    catch (InvalidDataException error) { Assert(InstallRefusals.Of(error) == InstallRefusal.NoX86Code && error.Message.Contains("mips, x86"), error.Message); }
     return Task.CompletedTask;
 });
 Test("apks bundle: base and the chosen splits verified and kept, the rest deleted", async () =>
@@ -1427,7 +1437,7 @@ Test("a part of an app is refused, by itself or without the parts its base asks 
     var facts = ApkFiles.ReadManifest(Single(Part(required: true, needs: "base__abi,base__density")));
     Assert(facts is { SplitRequired: true, RequiredSplitTypes: "base__abi,base__density", SplitTypes: "", Split: "", VersionCode: 5, MinSdk: 24, TargetSdk: 35 }, facts.ToString());
     Assert(ApkFiles.ReadManifest(Single(Part("config.x86_64", gives: "base__abi"))) is { SplitRequired: false, RequiredSplitTypes: "", SplitTypes: "base__abi", Split: "config.x86_64" });
-    using var library = new LibraryService(new AppPaths(Path.Combine(temporary, "whole")), ApkVerifier.VerifyAsync) { EngineSupportsArm64 = _ => false };
+    using var library = new LibraryService(new AppPaths(Path.Combine(temporary, "whole")), ApkVerifier.VerifyAsync) { EngineTranslates = _ => ArmCode.None };
     library.SaveSettings(new Settings(Bundle(library.Paths.Root)));
     async Task<InstallRefusal?> Import(string file) { try { await library.ImportAsync(file, EngineKind.AndroDos); return null; } catch (InvalidDataException e) { return InstallRefusals.Of(e); } }
     Assert(await Import(Single(Part("config.x86_64", gives: "base__abi", abi: "x86_64"))) == InstallRefusal.PartOnly);
@@ -1469,12 +1479,14 @@ Test("bundle refusals: not a ZIP, encrypted, no base, two bases, duplicate split
     Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa)),
         ("split_config.arm64_v8a.apk", SignedPart("config.arm64_v8a", rsa, "arm64-v8a")))) == InstallRefusal.NoX86Code);
     Assert(await Refusal(BundleFile(".apks", ("base.apk", SignedPart(null, rsa, "armeabi-v7a")))) == InstallRefusal.NoX86Code);
-    foreach (var (abis, arm64, refused) in new[] { ("", false, false), ("x86_64", false, false), ("arm64-v8a,x86_64", false, false), ("armeabi-v7a,x86", false, true),
-        ("arm64-v8a", false, true), ("arm64-v8a", true, false), ("arm64-v8a,armeabi-v7a", true, false), ("armeabi-v7a", true, true), ("arm64-v8a,x86_64", true, false) })
+    foreach (var (abis, needs) in new (string, ArmCode?)[] { ("", ArmCode.None), ("x86_64", ArmCode.None), ("arm64-v8a,x86_64", ArmCode.None), ("armeabi-v7a,x86_64", ArmCode.None),
+        ("arm64-v8a", ArmCode.Arm64), ("arm64-v8a,armeabi-v7a", ArmCode.Arm64), ("armeabi-v7a", ArmCode.Arm32), ("armeabi,x86", ArmCode.Arm32), ("x86", null), ("mips", null) })
+    foreach (var arm in Enum.GetValues<ArmCode>())
     {
-        Assert(InstallRefusals.IsTranslated(abis) == (abis.Contains("arm64-v8a") && !abis.Contains("x86_64")), abis);
+        var refused = needs is null || arm < needs;
+        Assert(InstallRefusals.IsTranslated(abis) == (needs is ArmCode.Arm64 or ArmCode.Arm32), abis);
         InvalidDataException? error = null;
-        try { InstallRefusals.RequireRunnableCode(abis, arm64); } catch (InvalidDataException e) { error = e; }
+        try { InstallRefusals.RequireRunnableCode(abis, arm); } catch (InvalidDataException e) { error = e; }
         Assert(InstallRefusals.Of(error) == (refused ? InstallRefusal.NoX86Code : null), abis);
     }
     Assert(await Refusal(BundleFile(".xapk", ("lab.androdos.bundle.apk", SignedPart(null, rsa)),

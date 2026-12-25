@@ -47,8 +47,8 @@ public partial class InstallApkView : UserControl
     /// <summary>What the signing key says about where an app came from (asked for files from a site).</summary>
     public Func<ApkIdentity, SignerOrigin> OriginOf { get; set; } = _ => SignerOrigin.Unknown;
 
-    /// <summary>Whether the configured engine translates ARM apps (asks the engine; called off the UI thread).</summary>
-    public Func<bool> EngineRunsArm64 { get; set; } = () => false;
+    /// <summary>What ARM code the configured engine translates (asks the engine; called off the UI thread).</summary>
+    public Func<ArmCode> EngineTranslates { get; set; } = () => ArmCode.None;
     /// <summary>The apps that the settings refuse.</summary>
     public Func<BlockedApps> Blocked { get; set; } = () => new(false, false, [], []);
 
@@ -138,7 +138,7 @@ public partial class InstallApkView : UserControl
             var options = BundleOptions.ForThisPc();
             var (identity, icon, fileSize, abis, ownName, partsText, digest) = await Task.Run(async () =>
             {
-                options = options with { Arm64 = EngineRunsArm64() };
+                options = options with { Arm = EngineTranslates() };
                 var sizeText = FormatHelper.GetFileSizeText(filePath);
                 if (AppBundles.IsBundle(filePath))
                 {
@@ -159,7 +159,7 @@ public partial class InstallApkView : UserControl
                     throw InstallRefusals.Create(InstallRefusal.Unverified, "APK signature verification failed. " + e.Message, e);
                 }
                 InstallRefusals.RequireWhole([ApkFiles.ReadManifest(filePath)]);
-                InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm64);
+                InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm);
                 AppBlocking.Require(Blocked(), verified.Package, filePath);
                 var stated = ApkPresentation.Read(filePath);
                 return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (Func<string?>)(() => null), await ApkFiles.HashAsync(filePath));

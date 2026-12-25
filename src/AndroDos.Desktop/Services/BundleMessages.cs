@@ -57,7 +57,7 @@ public static class BundleMessages
     {
         var details = new List<string> { Strings.PartBase };
         var abi = intake.Splits.FirstOrDefault(x => x.Role == "abi");
-        if (abi is not null) details.Add(abi.Split.EndsWith("arm64_v8a", StringComparison.Ordinal) ? Strings.PartArm : Strings.PartX64);
+        if (abi is not null) details.Add(abi.Split.Contains("arm", StringComparison.Ordinal) && !abi.Split.EndsWith("x86_64", StringComparison.Ordinal) ? Strings.PartArm : Strings.PartX64);
         if (intake.Splits.Any(x => x.Role == "density")) details.Add(Strings.PartDensity);
         var languages = intake.Splits.Count(x => x.Role == "language");
         if (languages > 0) details.Add(Strings.PartLanguages(languages));
