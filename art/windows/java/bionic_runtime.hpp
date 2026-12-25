@@ -33,6 +33,8 @@ struct LoaderHooks {
     int (ADR_SYSV* dladdr)(const void* address,void* info);
     int (ADR_SYSV* dl_iterate_phdr)(void* callback,void* data);
     void* (ADR_SYSV* dlopen_ext)(const char* name,int flags,const DlextInfo* info,const void* caller);
+    // 32-bit ARM code: the unwind table of the library that holds pc, and its number of entries.
+    uint32_t (*find_exidx)(uint32_t pc,int32_t* count);
 };
 
 // Process setup for the original libc (TEB slots, the safety-net handler). Once per process.
@@ -95,5 +97,6 @@ uint64_t fs_restores();
 // One log line (a newline is added) written to stderr with a single write, so a
 // line other threads print at the same time (Java's System.err) cannot split it.
 void log_line(const char* format,...) __attribute__((format(printf,1,2)));
+[[noreturn]] void fatal(const char* message);  // the process ends (134)
 
 }  // namespace adr_bionic

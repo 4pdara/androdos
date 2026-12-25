@@ -1,0 +1,7 @@
+• 32-bit apps: older apps built only for 32-bit ARM can now be installed and opened. This is experimental, and some of them stop
+• Typing: the digits of a phone number in Telegram go to the right field and in the right order, also when typed quickly
+• Videos on a slow PC leave out pictures that are late, and no longer fall behind the sound
+• The home screen and the first screen explain what microG adds, and where to turn it on
+• A problem report also shows why a connection failed, without the name of the site
+• Accessibility: every screen was also checked with Microsoft's tool, and an empty list in the store is no longer shown to screen readers
+• Preparing for Google services: what the Play store will need in order to install apps. Google's files are not included

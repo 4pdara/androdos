@@ -28,7 +28,7 @@ public sealed record StoreSource(string Id, string Name, string Repository, stri
 
 /// <summary>One app the store offers: its newest version that this engine can run, from a repository's signed index.</summary>
 /// <param name="File">The APK's name in the repository; <paramref name="Sha256"/> and <paramref name="Bytes"/> are the index's.</param>
-/// <param name="Translated">It has arm64-v8a code and no version with x86_64 code: only an engine that translates runs it.</param>
+/// <param name="Translated">It has ARM code and no version with x86_64 code: only an engine that translates runs it (<see cref="Arm"/>).</param>
 /// <param name="Name">In Hebrew where F-Droid has it, else in English, as <paramref name="Summary"/>. What the user sees is
 /// <see cref="ShownName"/> and <see cref="ShownSummary"/>.</param>
 /// <param name="Notes">F-Droid's anti-feature names (for example NonFreeNet, Tracking), shown to the user.</param>
@@ -39,6 +39,11 @@ public sealed record StoreApp(string Package, string Name, string Summary, strin
     /// <summary><see cref="StoreSource.Id"/>. A catalog of beta 13 or older has none: F-Droid's.</summary>
     public string Source { get; init; } = "fdroid";
 
+    /// <summary>Of the apps that are <paramref name="Translated"/>: its ARM code is 32-bit only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Only32Bit { get; init; }
+    /// <summary>The ARM code an engine has to translate to run it.</summary>
+    [JsonIgnore] public ArmCode Arm => Only32Bit ? ArmCode.Arm32 : Translated ? ArmCode.Arm64 : ArmCode.None;
+
     /// <summary>In English and in French, where the index has other words than <see cref="Name"/> and <see cref="Summary"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EnglishName { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FrenchName { get; init; }
@@ -48,7 +53,7 @@ public sealed record StoreApp(string Package, string Name, string Summary, strin
     [JsonIgnore] public string ShownName => UiLanguages.Pick(Name, EnglishName ?? Name, FrenchName ?? EnglishName ?? Name);
     [JsonIgnore] public string ShownSummary => UiLanguages.Pick(Summary, EnglishSummary ?? Summary, FrenchSummary ?? EnglishSummary ?? Summary);
 
-    [JsonIgnore] public ApkIdentity Identity => new(Package, VersionCode, Version, Signer, 0, Translated ? "arm64-v8a" : "", MinSdk, TargetSdk, Internet);
+    [JsonIgnore] public ApkIdentity Identity => new(Package, VersionCode, Version, Signer, 0, Arm switch { ArmCode.Arm32 => "armeabi-v7a", ArmCode.Arm64 => "arm64-v8a", _ => "" }, MinSdk, TargetSdk, Internet);
 }
 
 public sealed record StoreCatalog(long Timestamp, string IndexSha256, DateTimeOffset Fetched, IReadOnlyList<StoreApp> Apps)
@@ -181,7 +186,7 @@ public static class FDroidIndex
     }
 
     /// <summary>The apps with a version an engine can run: no native code or x86_64 code, for this platform level; or,
-    /// where no version is so, arm64-v8a code (<see cref="StoreApp.Translated"/>).</summary>
+    /// where no version is so, arm64-v8a code, or else 32-bit ARM code (<see cref="StoreApp.Arm"/>).</summary>
     public static IReadOnlyList<StoreApp> ReadIndex(ReadOnlyMemory<byte> index, string source = "fdroid")
     {
         using var json = JsonDocument.Parse(index);
@@ -199,15 +204,15 @@ public static class FDroidIndex
             var preferred = Text(metadata, "preferredSigner");
             JsonElement? best = null;
             long bestCode = -1;
-            var translated = true;
+            var needs = ArmCode.Arm32;
             foreach (var version in package.Value.GetProperty("versions").EnumerateObject())
             {
                 var candidate = version.Value.GetProperty("manifest");
                 var code = candidate.GetProperty("versionCode").GetInt64();
-                if (Runs(candidate) is not { } arm || (arm == translated ? code <= bestCode : arm) || preferred.Length > 0 && Signer(candidate) != preferred
+                if (Runs(candidate) is not { } arm || (arm == needs ? code <= bestCode : arm > needs) || preferred.Length > 0 && Signer(candidate) != preferred
                     || version.Value.TryGetProperty("releaseChannels", out var channels) && channels.GetArrayLength() > 0) continue;
                 best = version.Value;
-                (bestCode, translated) = (code, arm);
+                (bestCode, needs) = (code, arm);
             }
             if (best is not { } chosen) return null;
             var manifest = chosen.GetProperty("manifest");
@@ -235,8 +240,9 @@ public static class FDroidIndex
                 manifest.TryGetProperty("usesPermission", out var permissions) && permissions.EnumerateArray().Any(x => Text(x, "name") == EngineCommands.InternetPermission),
                 DateTimeOffset.FromUnixTimeMilliseconds(chosen.GetProperty("added").GetInt64()).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 iconName, iconSha256,
-                chosen.TryGetProperty("antiFeatures", out var notes) && notes.ValueKind == JsonValueKind.Object ? [.. notes.EnumerateObject().Select(x => x.Name).Take(20)] : [], translated)
+                chosen.TryGetProperty("antiFeatures", out var notes) && notes.ValueKind == JsonValueKind.Object ? [.. notes.EnumerateObject().Select(x => x.Name).Take(20)] : [], needs != ArmCode.None)
             {
+                Only32Bit = needs == ArmCode.Arm32,
                 EnglishName = Other(english, appName), FrenchName = Other(Name(UiLanguage.French), english),
                 EnglishSummary = Other(englishSummary, summary), FrenchSummary = Other(Summary(UiLanguage.French), englishSummary)
             };
@@ -245,13 +251,13 @@ public static class FDroidIndex
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or ArgumentOutOfRangeException) { return null; }
     }
 
-    // Null: no engine runs it; true: only one that translates ARM code.
-    private static bool? Runs(JsonElement manifest)
+    // Null: no engine runs it; else what ARM code an engine has to translate for it.
+    private static ArmCode? Runs(JsonElement manifest)
     {
         if (manifest.TryGetProperty("usesSdk", out var sdk) && sdk.TryGetProperty("minSdkVersion", out var min) && min.GetInt32() > PlatformSdk) return null;
-        if (!manifest.TryGetProperty("nativecode", out var native) || native.GetArrayLength() == 0) return false;
+        if (!manifest.TryGetProperty("nativecode", out var native) || native.GetArrayLength() == 0) return ArmCode.None;
         var abis = native.EnumerateArray().Select(x => x.GetString()).ToList();
-        return abis.Contains("x86_64") ? false : abis.Contains("arm64-v8a") ? true : null;
+        return abis.Contains("x86_64") ? ArmCode.None : abis.Contains("arm64-v8a") ? ArmCode.Arm64 : abis.Contains("armeabi-v7a") || abis.Contains("armeabi") ? ArmCode.Arm32 : null;
     }
 
     private static string Signer(JsonElement manifest) =>
@@ -439,15 +445,15 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
         var known = (tested?.Entries ?? []).Select(x => (x.Package, x.Signer)).ToHashSet();
         var order = StoreSource.All.Select((x, i) => (x.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.Ordinal);
         var each = apps.Where(x => order.ContainsKey(x.Source)).GroupBy(x => x.Package, StringComparer.Ordinal).Select(package => package
-            .GroupBy(x => x.Signer).Select(same => same.OrderBy(x => x.Translated).ThenByDescending(x => x.VersionCode).ThenBy(x => order[x.Source]).First())
+            .GroupBy(x => x.Signer).Select(same => same.OrderBy(x => x.Arm).ThenByDescending(x => x.VersionCode).ThenBy(x => order[x.Source]).First())
             .OrderByDescending(x => installed.Contains((x.Package, x.Signer))).ThenByDescending(x => known.Contains((x.Package, x.Signer)))
-            .ThenBy(x => x.Translated).ThenBy(x => order[x.Source]).First()).ToList();
+            .ThenBy(x => x.Arm).ThenBy(x => order[x.Source]).First()).ToList();
         var twins = new HashSet<StoreApp>(ReferenceEqualityComparer.Instance);
         foreach (var same in each.Where(x => x.SourceCode.Length > 0).GroupBy(x => ((x.EnglishName ?? x.Name).ToLowerInvariant(), Code(x.SourceCode))))
         {
             if (same.Select(x => x.Source).Distinct().Count() < 2) continue;
             var shown = same.OrderByDescending(x => packages.Contains(x.Package)).ThenByDescending(x => known.Contains((x.Package, x.Signer)))
-                .ThenBy(x => x.Translated).ThenBy(x => order[x.Source]).First();
+                .ThenBy(x => x.Arm).ThenBy(x => order[x.Source]).First();
             twins.UnionWith(same.Where(x => x.Source != shown.Source && !packages.Contains(x.Package)));
         }
         return [.. each.Where(x => !twins.Contains(x))];
@@ -460,11 +466,11 @@ public sealed class StoreService(AppPaths paths, Func<string, CancellationToken,
     }
 
     /// <summary>Apps in the library that the store has a newer version of, signed by the same key.</summary>
-    /// <param name="translates">The engine runs apps that have ARM code only.</param>
-    public static IReadOnlyList<(ManagedApp Installed, StoreApp Offered)> Updates(StoreCatalog? catalog, IReadOnlyList<ManagedApp> library, bool translates = true)
+    /// <param name="translates">The ARM code the engine runs, in apps that have no other.</param>
+    public static IReadOnlyList<(ManagedApp Installed, StoreApp Offered)> Updates(StoreCatalog? catalog, IReadOnlyList<ManagedApp> library, ArmCode translates = ArmCode.Arm32)
     {
         if (catalog is null) return [];
-        var offered = catalog.Apps.Where(x => translates || !x.Translated).GroupBy(x => (x.Package, x.Signer)).ToDictionary(x => x.Key, x => x.MaxBy(app => app.VersionCode)!);
+        var offered = catalog.Apps.Where(x => x.Arm <= translates).GroupBy(x => (x.Package, x.Signer)).ToDictionary(x => x.Key, x => x.MaxBy(app => app.VersionCode)!);
         return library.Where(x => offered.TryGetValue((x.Identity.Package, x.Identity.Signers), out var app) && app.VersionCode > x.Identity.VersionCode)
             .Select(x => (x, offered[(x.Identity.Package, x.Identity.Signers)])).ToList();
     }

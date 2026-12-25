@@ -137,7 +137,42 @@
  int register_android_graphics_ImageDecoder(JNIEnv* env) {
 --- a/NinePatch.cpp
 +++ b/NinePatch.cpp
-@@ -150,12 +150,10 @@
+@@ -44,6 +44,11 @@
+  * int8_t* to allocate and free the backing storage.
+  */
+ 
++// AndroDos: an app reads a patch's memory by its address (Qt takes NinePatch's mNativeChunk), and 32-bit ARM
++// code only addresses the first 4 GB, so the chunk is there for every app (windows/images_check.cpp).
++void* AndroDosLowMemory(size_t size);
++void AndroDosFreeLowMemory(void* memory);
++
+ class SkNinePatchGlue {
+ public:
+     static jboolean isNinePatchChunk(JNIEnv* env, jobject, jbyteArray obj) {
+@@ -70,7 +75,11 @@
+             return 0;
+         }
+ 
+-        int8_t* storage = new int8_t[chunkSize];
++        int8_t* storage = static_cast<int8_t*>(AndroDosLowMemory(chunkSize));
++        if (storage == nullptr) {
++            jniThrowRuntimeException(env, "No memory for a chunk.");
++            return 0;
++        }
+         // This call copies the content of the jbyteArray
+         env->GetByteArrayRegion(obj, 0, chunkSize, reinterpret_cast<jbyte*>(storage));
+         // Deserialize in place, return the array we just allocated
+@@ -78,8 +87,7 @@
+     }
+ 
+     static void finalize(JNIEnv* env, jobject, jlong patchHandle) {
+-        int8_t* patch = reinterpret_cast<int8_t*>(patchHandle);
+-        delete[] patch;
++        AndroDosFreeLowMemory(reinterpret_cast<void*>(patchHandle));
+     }
+ 
+     static jlong getTransparentRegion(JNIEnv* env, jobject, jlong bitmapPtr,
+@@ -150,12 +158,10 @@
  /////////////////////////////////////////////////////////////////////////////////////////
  
  static const JNINativeMethod gNinePatchMethods[] = {

@@ -21,9 +21,9 @@ public static partial class Strings
         "La signature de chaque fichier APK est vérifiée avant l’installation, et chaque application s’exécute dans son propre bac à sable (AppContainer).");
     public static string PillarHonest => T("כנות מלאה בבטא", "An honest beta", "Une bêta honnête");
     public static string PillarHonestText => T(
-        "שירותי גוגל (Play, התחברות ו־Push) עדיין אינם כלולים. אפליקציות שלא נבדקו מסומנות בבירור כ״לא נבדק עדיין״.",
-        "Google services (Play, sign-in and push) are not included yet. Apps that were not tested are clearly marked “Not tested yet”.",
-        "Les services Google (Play, connexion et Push) ne sont pas encore inclus. Les applications non testées sont clairement signalées « Pas encore testée ».");
+        "שירותי Google וחנות Play לא כלולים. לכניסה לחשבון Google אפשר להפעיל את microG בהגדרות. אפליקציות שלא נבדקו מסומנות בבירור כ״לא נבדק עדיין״.",
+        "Google services and the Play store are not included. To sign in with Google, turn on microG in the settings. Apps that were not tested are clearly marked “Not tested yet”.",
+        "Les services Google et le Play Store ne sont pas inclus. Pour se connecter avec Google, activez microG dans les réglages. Les applications non testées sont clairement signalées « Pas encore testée ».");
     public static string FirstChoices => T(
         "העדפות ראשוניות (ניתן לשנות בכל עת בהגדרות)",
         "First choices (you can change them at any time in Settings)",

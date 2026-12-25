@@ -13,7 +13,7 @@ from pathlib import Path
 ANSWERS = {'1': 'installed com.example.one', '3': 'failed Not a whole app'}
 
 _, _, root, option, app, number = sys.argv
-home = Path(root) / app
+home = Path(root) / '.system' / app[7:] if app.startswith('system:') else Path(root) / app
 folder = home / 'installs' / number
 files = {p.name: p.read_text(encoding='utf-8') for p in sorted(folder.glob('*.apk'))}
 try:

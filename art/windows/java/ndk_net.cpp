@@ -80,6 +80,7 @@ SYSV int net_getaddrinfo(NetHandle network,const char* node,const char* service,
     constexpr int kEaiSystem=11;
     uint32_t netid=0;if(!netid_of(network,netid)){fail(kEINVAL);return kEaiSystem;}
     if(known_network(netid))return 7;  // EAI_NODATA: netd resolves nothing for a network it does not know
+    if(!result)return 0;  // only the network was asked about: a 32-bit library's own C library goes on (ndk_arm32.inc)
     using GetAddrInfo=int (SYSV*)(const char*,const char*,const void*,uint32_t,uint32_t,void**);
     if(auto call=reinterpret_cast<GetAddrInfo>(AndroDosAppLibcSymbol("android_getaddrinfofornet")))return call(node,service,hints,0,0,result);
     using Plain=int (SYSV*)(const char*,const char*,const void*,void**);

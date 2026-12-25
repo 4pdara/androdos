@@ -615,6 +615,7 @@ static bool boot_image_mode = false;
 // run-app: the app id (a checked package-like name, never a path) the app
 // process names its guest paths with (ANDRODOS_APP_ID).
 static std::wstring app_id_mode;
+static std::wstring modules_value;  // of system packages in processes of their own: "FOLDER|USER/PACKAGE;..." (kModules)
 // run-app --window: the app's window mode and, when the user moved or
 // resized its window on an earlier run in that mode, that placement
 // (ANDRODOS_WINDOW=MODE[,X,Y,WIDTH,HEIGHT,DPI]; built by run_app from
@@ -708,6 +709,7 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (compiled_test_mode) entries.push_back(L"ANDRODOS_COMPILED_TEST=1");
         if (app && boot_image_mode) entries.push_back(L"ANDRODOS_BOOT_IMAGE=1");
         if (app && !app_id_mode.empty()) entries.push_back(L"ANDRODOS_APP_ID=" + app_id_mode);
+        if (app && !modules_value.empty()) entries.push_back(L"ANDRODOS_SYSTEM_MODULES=" + modules_value);
         if (app && !window_mode_value.empty()) entries.push_back(L"ANDRODOS_WINDOW=" + window_mode_value);
         if (app && start_hidden_mode) entries.push_back(L"ANDRODOS_START_HIDDEN=1");
         if (app && block_ads_mode) entries.push_back(L"ANDRODOS_BLOCK_ADS=1");
@@ -771,10 +773,12 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         const std::wstring libc_value = libc_length > 0 && libc_length < 10 ? std::wstring(libc_choice, libc_length) : std::wstring();
         if (resources && (libc_value == L"original" || libc_value == L"subset"))
             entries.push_back(L"ANDRODOS_BIONIC_LIBC=" + libc_value);
-        // Tests: an app with x86_64 and arm64-v8a code runs the second, translated (docs/ARM-TRANSLATION.md).
-        wchar_t app_abi[12]{};
-        if (app && GetEnvironmentVariableW(L"ANDRODOS_APP_ABI", app_abi, 12) == 9 && std::wcscmp(app_abi, L"arm64-v8a") == 0)
-            entries.push_back(L"ANDRODOS_APP_ABI=arm64-v8a");
+        // Tests: an app with code for several processors runs its ARM code, translated (docs/ARM-TRANSLATION.md).
+        wchar_t app_abi[16]{};
+        const auto abi_length = GetEnvironmentVariableW(L"ANDRODOS_APP_ABI", app_abi, 16);
+        const std::wstring abi_value = abi_length > 0 && abi_length < 16 ? std::wstring(app_abi, abi_length) : std::wstring();
+        if (app && (abi_value == L"arm64-v8a" || abi_value == L"armeabi-v7a"))
+            entries.push_back(L"ANDRODOS_APP_ABI=" + abi_value);
         // The system languages (art/framework/HostLocaleManager): the app
         // process reads the Windows user's display languages itself. A test
         // controller may state the list for a run instead (Windows language
@@ -1514,6 +1518,14 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
         {L"system/lib64/arm64/libstdc++.so", "original libstdc++ for arm64", "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", 1024 * 1024},
         {L"system/lib64/arm64/liblog.so", "AndroDos liblog for arm64", "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", 1024 * 1024},
         {L"system/lib64/arm64/ld-android.so", "AndroDos loader glue for arm64", "42ac8aee49eaf4ed94bb7cb7d726399289822e24f47cb0c4d8195f00a12881de", 1024 * 1024},
+        // And for apps that have 32-bit ARM code only (armeabi-v7a, armeabi).
+        {L"system/lib64/arm/libm.so", "original libm for 32-bit ARM", "af130de94b5e20e2fb1ca818ee6b5843e7d7b4830fa9e8883804e45052d319a9", 1024 * 1024},
+        {L"system/lib64/arm/libz.so", "original libz for 32-bit ARM", "fa74e09178149fd34707213478927e42a24ed7242270190a6b2022b63c118589", 1024 * 1024},
+        {L"system/lib64/arm/libc.so", "original libc for 32-bit ARM", "770b5c9b7545b04c9eb6443fb7093b633ae155fc3323360e911d538bc22b9b60", 4 * 1024 * 1024},
+        {L"system/lib64/arm/libdl.so", "original libdl for 32-bit ARM", "8285c875d0fd70ad4401e9a77fd7a4c9b0b4919f9f003e479b93ba1a90a4ba8c", 1024 * 1024},
+        {L"system/lib64/arm/libstdc++.so", "original libstdc++ for 32-bit ARM", "0411c2a0f2f8dcb180625eecddb4305bfee6bce5f64e10cbfe20d0c9b79f4b1c", 1024 * 1024},
+        {L"system/lib64/arm/liblog.so", "AndroDos liblog for 32-bit ARM", "392fb4ebb3e89012f8900a8c771ae012d83e5a5b514ff506944e4da805e09ca0", 1024 * 1024},
+        {L"system/lib64/arm/ld-android.so", "AndroDos loader glue for 32-bit ARM", "820cdaf24ac10466572b86eb9fd53551318988615fae827a24724dfe50e6775e", 1024 * 1024},
     };
     // The translator of that code (art/windows/arm), which the VM's module loads for such an app only.
     if (resource_probe && fs::is_regular_file(source / L"AndroDosArm.dll")) {
@@ -2286,7 +2298,11 @@ static Handle start_engine(const std::vector<std::wstring>& arguments, const fs:
     return process;
 }
 // The folders of a system user's process: its own, except that it only reads what the engine puts at /data/app.
-static void prepare_system_user(const fs::path& data_root, const std::wstring& user, const std::string& system_user) {
+// Where a system package keeps the code it unpacks for others: Google Play Services' modules. On a phone every app may
+// read them there, as their owner made them so; here every AndroDos app can, and only this folder of the package's data
+// (guest_system_mount.hpp puts it at its Android name).
+static constexpr const wchar_t* kModules = L"app_chimera";
+static void prepare_system_user(const fs::path& data_root, const std::wstring& user, const std::string& system_user, const std::vector<std::string>& packages) {
     const auto sid = system_sid(system_user);
     const auto folder = system_folder(data_root), root = folder / widen(system_user), data = root / L"first", apps = data / L"app";
     fs::create_directories(folder);
@@ -2296,6 +2312,17 @@ static void prepare_system_user(const fs::path& data_root, const std::wstring& u
     if (!fs::is_directory(data)) { fs::create_directory(data); set_acl(data, user, {sid}, true, true); }
     if (!fs::is_directory(apps)) fs::create_directory(apps);
     set_acl(apps, user, {sid}, false, true);
+    for (const auto& package : packages) {
+        // The package's process writes here: no link of its making is followed.
+        auto modules = data;
+        for (const auto& part : {std::wstring(L"user"), std::wstring(L"0"), widen(package), std::wstring(kModules)}) {
+            modules /= part;
+            const auto attributes = GetFileAttributesW(modules.c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) throw ElfError("A link in a system package's data");
+        }
+        fs::create_directories(modules);
+        set_published_acl(modules, user, sid);
+    }
 }
 static bool same_content(const fs::path& a, const fs::path& b) {
     std::error_code error;
@@ -2506,7 +2533,9 @@ int system_host(const std::wstring& runtime, const std::wstring& framework, cons
     SystemHost::Host host;
     host.version = system_apps_sha256;
     for (size_t i = 0; i < manifest.users.size(); ++i) {
-        prepare_system_user(data_root, user, manifest.users[i].name);
+        std::vector<std::string> packages;
+        for (const auto& package : manifest.packages) if (package.user == i + 1) packages.push_back(package.name);
+        prepare_system_user(data_root, user, manifest.users[i].name, packages);
         host.users.push_back({manifest.users[i].name, kFirstSystemUid + static_cast<uint32_t>(i), manifest.users[i].persistent});
     }
     static std::mutex uids_lock;
@@ -2811,8 +2840,12 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
     set_acl(host, user, {}, false, false);
     std::cerr << "ANDRODOS_APP_PROFILE=" << (profile.created ? "created" : "existing")
         << "\nANDRODOS_APP_DATA=" << (existing ? "existing" : "new") << "\n";
-    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); window_mode_value.clear(); hub_link.reset(); } } reset_boot_image_mode;
+    struct BootImageMode { ~BootImageMode() { boot_image_mode = false; app_id_mode.clear(); modules_value.clear(); window_mode_value.clear(); hub_link.reset(); } } reset_boot_image_mode;
     app_id_mode = data_id;
+    for (const auto& package : manifest.packages) {  // of the others: its own are where its data is
+        if (package.user == system_user) continue;
+        modules_value += (modules_value.empty() ? system_folder(data_root).wstring() + L"|" : L";") + widen(manifest.users[package.user - 1].name + "/" + package.name);
+    }
     const auto connect_hub = [&] {
         if (manifest.users.empty()) return;
         const auto begin = start_times->now();

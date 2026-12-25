@@ -22,8 +22,8 @@
 // (Java threads, the loading thread) its TCB, bionic_tls and
 // pthread_internal_t, as __libc_init_main_thread_* and __init_tcb do.
 //
-// Built for arm64 too (docs/ARM-TRANSLATION.md): then it is guest code of an app whose libraries
-// are arm64-v8a only, the host's functions are guest entry stubs, and libc.so's own TLS block is a
+// Built for arm64 and 32-bit arm too (docs/ARM-TRANSLATION.md): then it is guest code of an app whose
+// libraries are ARM only, the host's functions are guest entry stubs, and libc.so's own TLS block is a
 // static TLS module of the layout (on x86_64 it is a TEB slot of the host).
 #define STATIC_TLS_LAYOUT_TEST 1  // fill StaticTlsLayout's fields as its methods would
 #include <dlfcn.h>
@@ -36,6 +36,10 @@
 #include "private/bionic_globals.h"
 #include "private/bionic_tls.h"
 #include "bionic/pthread_internal.h"
+#if defined(__arm__)
+#include <link.h>
+#include <unwind.h>
+#endif
 
 #define EXPORT extern "C" __attribute__((visibility("default")))
 
@@ -60,6 +64,9 @@ struct AndroDosBionicHost {
     const uint8_t* random16;
     uint32_t uid, gid;
     int target_sdk_version;
+#if defined(__arm__)
+    _Unwind_Ptr (*find_exidx)(_Unwind_Ptr pc, int* count);
+#endif
 };
 static constexpr uint32_t kHostVersion = 2;
 
@@ -97,11 +104,18 @@ struct ThreadFunctions {
     void (*notify)();                             // __notify_thread_exit_callbacks
 };
 ThreadFunctions g_threads;
-#if defined(__aarch64__)
+#if defined(__aarch64__) || defined(__arm__)
+#if defined(__arm__)
+char g_platform[] = "v8l";
+// HALF THUMB FAST_MULT VFP EDSP NEON VFPv3 TLS VFPv4 IDIVA IDIVT VFPD32 LPAE; and AES PMULL SHA2 CRC32
+// (not SHA1, which the translator's 32-bit side does not have).
+constexpr unsigned long kHwcap = 0x1fb0d6, kHwcap2 = 0x1b;
+#else
 char g_platform[] = "aarch64";
 // What the translator implements in full: FP ASIMD AES PMULL SHA1 SHA2 CRC32 (no LSE atomics, no
 // half-precision arithmetic, no pointer authentication: an app that asks takes its ARMv8.0 path).
-constexpr unsigned long kHwcap = 0xfb;
+constexpr unsigned long kHwcap = 0xfb, kHwcap2 = 0;
+#endif
 // libc.so's PT_TLS: its place in every thread's static TLS, and the module table until an app
 // library registers a dynamic module.
 size_t g_libc_tls_offset;
@@ -110,9 +124,13 @@ size_t g_libc_tls_init_size;
 TlsModule g_first_modules[1];
 #else
 char g_platform[] = "x86_64";
-constexpr unsigned long kHwcap = 0;
+constexpr unsigned long kHwcap = 0, kHwcap2 = 0;
 #endif
+#if defined(__LP64__)
 char g_execfn[] = "/system/bin/app_process64";
+#else
+char g_execfn[] = "/system/bin/app_process32";
+#endif
 
 __attribute__((noreturn)) void fatal(const char* message) {
     g_host->fatal(message);
@@ -145,7 +163,7 @@ EXPORT int androdos_bionic_init(const AndroDosBionicHost* host) {
     add(AT_UID, host->uid); add(AT_EUID, host->uid); add(AT_GID, host->gid); add(AT_EGID, host->gid);
     add(AT_SECURE, 0);
     add(AT_RANDOM, reinterpret_cast<uintptr_t>(g_random));
-    add(AT_HWCAP, kHwcap); add(AT_HWCAP2, 0);
+    add(AT_HWCAP, kHwcap); add(AT_HWCAP2, kHwcap2);
     add(AT_PLATFORM, reinterpret_cast<uintptr_t>(g_platform));
     add(AT_EXECFN, reinterpret_cast<uintptr_t>(g_execfn));
     add(AT_MINSIGSTKSZ, 2048);
@@ -185,7 +203,7 @@ EXPORT void* androdos_bionic_attach_thread(uintptr_t stack_low, uintptr_t stack_
     thread->bionic_tcb = tcb;
     thread->bionic_tls = tls;
     tcb->tls_slot(TLS_SLOT_BIONIC_TLS) = tls;
-#if defined(__aarch64__)
+#if defined(__aarch64__) || defined(__arm__)
     // As __init_static_tls: the static modules' initialization images.
     if (g_libc_tls_offset) memcpy(block + g_libc_tls_offset, g_libc_tls_init, g_libc_tls_init_size);
 #endif
@@ -232,7 +250,7 @@ EXPORT void* androdos_bionic_end_thread(void* thread_pointer) {
 
 EXPORT uintptr_t androdos_bionic_stack_guard() { return g_stack_guard; }
 
-#if defined(__aarch64__)
+#if defined(__aarch64__) || defined(__arm__)
 // libc.so's PT_TLS (initial-exec), before any thread is attached: a static TLS module after
 // bionic_tls, as bionic's linker places the libraries loaded at start-up (linker_tls.cpp,
 // StaticTlsLayout::reserve_solib_segment); libc's pthread_create sizes and initializes its own
@@ -261,6 +279,8 @@ EXPORT intptr_t androdos_bionic_static_tls(const void* init_ptr, size_t init_siz
     modules.module_count = modules.static_module_count = 1;
     return static_cast<intptr_t>(g_libc_tls_offset - layout.offset_bionic_tcb()) + MIN_TLS_SLOT * static_cast<intptr_t>(sizeof(void*));
 }
+#endif
+#if defined(__aarch64__)
 // TLS descriptors (R_AARCH64_TLSDESC) of app libraries' dynamic modules. The descriptor's argument
 // points to a TlsIndex; the resolver returns the variable's offset from the thread pointer and
 // keeps every register but x0, as the ABI asks (bionic: linker/arch/arm64/tlsdesc_resolver.S).
@@ -347,6 +367,10 @@ EXPORT int __loader_dladdr(const void* addr, Dl_info* info) { return g_host->dla
 EXPORT int __loader_dl_iterate_phdr(int (*cb)(dl_phdr_info*, size_t, void*), void* data) {
     return g_host->dl_iterate_phdr(cb, data);
 }
+#if defined(__arm__)
+// The unwinder's way to a library's unwind table (.ARM.exidx).
+EXPORT _Unwind_Ptr __loader_dl_unwind_find_exidx(_Unwind_Ptr pc, int* count) { return g_host->find_exidx(pc, count); }
+#endif
 EXPORT int __loader_android_get_application_target_sdk_version() { return g_target_sdk; }
 EXPORT void __loader_android_set_application_target_sdk_version(int target) {
     g_target_sdk = target;

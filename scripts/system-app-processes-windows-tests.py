@@ -98,6 +98,12 @@ def check_client(s, signer, need):
     equal('address_result', 'theirs one')
     # The accounts' package's code and native library in the app's process, as the app's user.
     equal('package_code', 'native-token:here:7:%s' % uid)
+    # Code the provider's package unpacked into its own data for every app: read and run in the app's process, not changed; the rest of that data is not there.
+    module = '/data/user/0/%s/app_chimera/m/00000001/module.apk' % SETTINGS
+    equal('module', '%s|%s|true|module 7 %s' % (module, module, uid))
+    starts('module_write', 'FileNotFoundException')
+    equal('module_replace', 'false false true')
+    starts('module_beside', 'FileNotFoundException')
     # What an app must not reach.
     starts('settings_write', 'SecurityException Permission Denial: writing')
     starts('settings_secret', 'SecurityException Permission Denial: opening provider com.androdos.settingsfixture.PrivateProvider')
@@ -111,6 +117,8 @@ def check_client(s, signer, need):
     equal('service_connected', PUSH + '/.PushService')
     push_pid, push_uid = one('service_pid'), one('service_uid')
     need(push_pid not in (None, client_pid, shared_pid) and push_uid not in (None, uid, shared_uid), 'the push service shares a process or a UID: %r %r' % (push_pid, push_uid))
+    # A store of the system's, in its process: it may install, AndroDos asks its user, and it hears only the end.
+    equal('store_install', 'true %s 0 INSTALL_SUCCEEDED com.example.one;' % PUSH)
     equal('register', 'ComponentInfo{%s/%s.PushService}' % (PUSH, PUSH))
     equal('push_registration', 'token for ' + who)
     equal('push_message', 'pushed from pid %s' % push_pid)
@@ -599,7 +607,14 @@ def main():
     def fresh():
         """No hub, no data, no profile of an earlier run."""
         wait(lambda: not hub_log(root) or any(l.startswith('ANDRODOS_HUB ended') for l in hub_log(root)), 60)
-        wait(lambda: not (shutil.rmtree(root, ignore_errors=True) or root.exists()), 30)
+        def writable(remove, path, error):
+            # An app may make its files read-only (the unpacked module): as the program's own FileTree.Delete.
+            try:
+                os.chmod(path, 0o700)
+                remove(path)
+            except OSError:
+                pass  # still in use: tried again
+        require(wait(lambda: not (shutil.rmtree(root, onerror=writable) or root.exists()), 30), 'data of an earlier run is left: %r' % [str(p) for p in root.rglob('*')][:20])
         for profile in profiles:
             tests.delete_app_profile(profile)
 
@@ -648,6 +663,11 @@ def main():
 
         # Run 1: everything. Run 2: the account is still there. Runs 3 and 4: while the hub of run 2 lives.
         fresh()
+        # AndroDos's part for a store of the system's, as the program writes it (AppInstalls.WriteSystemLauncher); scripts/install-answer.py stands for the program.
+        store = root / '.system' / PUSH
+        store.mkdir(parents=True)
+        (store / 'installer.txt').write_bytes('\n'.join(['androdos-launcher 1', sys.executable, str(ROOT / 'scripts/install-answer.py'), '--root', str(root),
+                                                         '--install-from', 'system:' + PUSH, '']).encode())
         for name in ('processes', 'processes-again', 'processes-reopened', 'processes-other-signer'):
             need, record = needs(name), {'run': name}
             result['runs'].append(record)
@@ -656,6 +676,9 @@ def main():
             try:
                 if name == 'processes':
                     accepted_run(ui, windows, run, record, need, signer)
+                    seen = store / 'installs-seen.txt'
+                    record['store'] = [json.loads(l) for l in seen.read_text(encoding='utf-8').splitlines()] if seen.is_file() else []
+                    need(record['store'] == [{'number': '1', 'option': '--install-from', 'files': {'1.apk': "an app of the system's store"}, 'changed': False}], 'what AndroDos was given: %r' % record['store'])
                 else:
                     need(run.until(lambda: 'accounts_before' in run.report(), 420), 'no accounts')
                     record['system'] = run.report()
@@ -682,8 +705,8 @@ def main():
             proof = record.get('proof') or {}
             need(record['exit'] == 0 and proof.get('passed') is True and proof.get('app_ran_and_closed') is True and proof.get('appcontainer') == 1,
                  'the app did not run and close cleanly: exit %r' % record['exit'])
-            need(proof.get('system_processes') == 2 and proof.get('system_app_files') == 3, 'system processes and files %r %r' % (proof.get('system_processes'), proof.get('system_app_files')))
-            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=3 bytes=%d libraries=1 manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*.apk')), digest)], 'staging %r' % record['staged'])
+            need(proof.get('system_processes') == 2 and proof.get('system_app_files') == 4, 'system processes and files %r %r' % (proof.get('system_processes'), proof.get('system_app_files')))
+            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=4 bytes=%d libraries=1 manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*') if f.is_file() and f.name != 'system-apps.sha256'), digest)], 'staging %r' % record['staged'])
             need(record['host'] == ['ANDRODOS_SYSTEM_HOST connected'] and record['streams_closed'], 'hub %r, streams closed %r' % (record['host'], record['streams_closed']))
             need(len(record['installed']) == 3 and not record['package_refused'], 'packages %r %r' % (record['installed'], record['package_refused']))
             need(not record['faults'], 'faults in a log: %r' % record['faults'])
@@ -791,10 +814,12 @@ def main():
         result['failures'].append('%s: %s' % (type(error).__name__, error))
         raise
     finally:
-        fresh()
-        shutil.rmtree(system, ignore_errors=True)
-        shutil.rmtree(managers, ignore_errors=True)
-        save()
+        try:
+            fresh()
+        finally:
+            shutil.rmtree(system, ignore_errors=True)
+            shutil.rmtree(managers, ignore_errors=True)
+            save()
     require(result['passed'], 'System app processes gate failed:\n' + '\n'.join(result['failures']))
 
 

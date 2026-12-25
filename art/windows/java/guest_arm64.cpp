@@ -136,7 +136,7 @@ constexpr uint32_t kSystemCall=0,kReturn=0xffff;  // immediates of svc; between 
 constexpr size_t kPage=4096,kThreadStack=1u<<20,kFirstStack=8u<<20,kStackSlack=512;
 constexpr uint32_t svc(uint32_t n){return 0xd4000001u|(n<<5);}
 
-std::atomic<const AndroDosArmApi*> g_api{nullptr};
+std::atomic<const AndroDosArmApi*> g_api{nullptr},g_loaded{nullptr};  // g_loaded: for 32-bit code too
 Kernel g_kernel{};
 [[noreturn]] void die(const char* message){if(g_kernel.fatal)g_kernel.fatal(message);std::fprintf(stderr,"%s\n",message);std::fflush(stderr);TerminateProcess(GetCurrentProcess(),134);for(;;)Sleep(INFINITE);}
 
@@ -241,20 +241,24 @@ void thread_stack(uintptr_t& low,uintptr_t& high) {
     }
     low=reinterpret_cast<uintptr_t>(t.stack)+kPage;high=reinterpret_cast<uintptr_t>(t.stack)+t.stack_size;
 }
-bool start(std::string& error) {
-    static std::mutex lock;std::lock_guard<std::mutex> guard(lock);
-    if(active())return true;
+const AndroDosArmApi* load_translator(int (*classifier)(uint64_t),std::string& error) {
     // Beside the module that holds this code.
     HMODULE self=nullptr;wchar_t path[1024]{};
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,reinterpret_cast<LPCWSTR>(reinterpret_cast<void*>(&adr_arm64_entry)),&self);
     const DWORD n=GetModuleFileNameW(self,path,1000);
     std::wstring file(path,n);file=file.substr(0,file.find_last_of(L"\\/")+1)+L"AndroDosArm.dll";
     HMODULE module=LoadLibraryExW(file.c_str(),nullptr,LOAD_WITH_ALTERED_SEARCH_PATH);
-    if(!module){error="AndroDosArm.dll could not be loaded (error "+std::to_string(GetLastError())+")";return false;}
+    if(!module){error="AndroDosArm.dll could not be loaded (error "+std::to_string(GetLastError())+")";return nullptr;}
     const auto begin=reinterpret_cast<AndroDosArmStartFunction>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArmStart")));
-    const AndroDosArmConfig config{ADR_ARM_API_VERSION,sizeof(AndroDosArmConfig),size_t{64}<<20,&classify,&translator_log};
+    const AndroDosArmConfig config{ADR_ARM_API_VERSION,sizeof(AndroDosArmConfig),size_t{64}<<20,classifier,&translator_log};
     const AndroDosArmApi* api=begin?begin(&config):nullptr;
-    if(!api || api->version!=ADR_ARM_API_VERSION || api->size!=sizeof(AndroDosArmApi)){error="AndroDosArm.dll does not match this engine";return false;}
+    if(!api || api->version!=ADR_ARM_API_VERSION || api->size!=sizeof(AndroDosArmApi)){error="AndroDosArm.dll does not match this engine";return nullptr;}
+    g_loaded.store(api,std::memory_order_release);return api;
+}
+bool start(std::string& error) {
+    static std::mutex lock;std::lock_guard<std::mutex> guard(lock);
+    if(active())return true;
+    const AndroDosArmApi* api=load_translator(&classify,error);if(!api)return false;
     g_thread_exit=FlsAlloc(&thread_exit);
     g_stubs=static_cast<uint32_t*>(VirtualAlloc(nullptr,kStubBytes,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     if(g_thread_exit==FLS_OUT_OF_INDEXES || !g_stubs){error="no memory for the arm64 stubs";return false;}
@@ -293,7 +297,7 @@ bool is_code(uint64_t address) {
     auto it=g_code.upper_bound(address);if(it==g_code.begin())return false;
     --it;return address<it->second;
 }
-void invalidate(uint64_t start,uint64_t length){if(const auto* api=g_api.load(std::memory_order_acquire))api->invalidate(start,length);}
+void invalidate(uint64_t start,uint64_t length){if(const auto* api=g_loaded.load(std::memory_order_acquire))api->invalidate(start,length);}
 
 uint64_t call_guest(uint64_t function,const uint64_t* arguments,int count,uint64_t x8) {
     Thread& t=thread();uintptr_t low,high;if(!t.s.sp)thread_stack(low,high);
@@ -314,12 +318,17 @@ extern "C" void adr_arm64_enter(uint64_t* frame,uint64_t function,const uint64_t
 }
 void* host_pointer(uint64_t function) {
     if(!function)return nullptr;
-    // Thunks "mov r11, function; mov rax, entry; jmp rax" in sections mapped twice (written through one
-    // view, executed through the other), as app_native.cpp's.
     static std::mutex lock;static auto& known=*new std::unordered_map<uint64_t,void*>;
-    static uint8_t* write=nullptr;static uint8_t* execute=nullptr;static size_t used=0;constexpr size_t kSection=65536;
     std::lock_guard<std::mutex> guard(lock);auto& slot=known[function];
-    if(slot)return slot;
+    if(!slot)slot=make_thunk(function,reinterpret_cast<uint64_t>(&adr_arm64_entry));
+    return slot;
+}
+void* make_thunk(uint64_t value,uint64_t entry) {
+    // "mov r11, value; mov rax, entry; jmp rax" in sections mapped twice (written through one
+    // view, executed through the other), as app_native.cpp's.
+    static std::mutex lock;
+    static uint8_t* write=nullptr;static uint8_t* execute=nullptr;static size_t used=0;constexpr size_t kSection=65536;
+    std::lock_guard<std::mutex> guard(lock);
     if(!execute || used+32>kSection) {
         HANDLE section=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_EXECUTE_READWRITE|SEC_COMMIT,0,kSection,nullptr);
         if(!section)die("ANDRODOS_ARM no memory for call thunks");
@@ -329,9 +338,8 @@ void* host_pointer(uint64_t function) {
         if(!write || !execute)die("ANDRODOS_ARM no memory for call thunks");
     }
     uint8_t code[23]={0x49,0xbb,0,0,0,0,0,0,0,0,0x48,0xb8,0,0,0,0,0,0,0,0,0xff,0xe0,0x90};
-    const uint64_t entry=reinterpret_cast<uint64_t>(&adr_arm64_entry);
-    std::memcpy(code+2,&function,8);std::memcpy(code+12,&entry,8);std::memcpy(write+used,code,sizeof code);
-    slot=execute+used;used+=32;FlushInstructionCache(GetCurrentProcess(),slot,sizeof code);
+    std::memcpy(code+2,&value,8);std::memcpy(code+12,&entry,8);std::memcpy(write+used,code,sizeof code);
+    void* const slot=execute+used;used+=32;FlushInstructionCache(GetCurrentProcess(),slot,sizeof code);
     return slot;
 }
 uint64_t guest_function(Handler handler,uint64_t data) {

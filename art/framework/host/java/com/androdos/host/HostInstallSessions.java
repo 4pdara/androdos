@@ -65,8 +65,16 @@ final class HostInstallSessions extends IPackageInstaller.Default {
 
     /** Whether the app may ask to install others: it says so in its manifest, or is from before Android 8. */
     static boolean allowed() {
-        return ActivityThread.currentApplication().getApplicationInfo().targetSdkVersion < Build.VERSION_CODES.O
+        return direct() || ActivityThread.currentApplication().getApplicationInfo().targetSdkVersion < Build.VERSION_CODES.O
                 || HostPermissions.requestsInstalls();
+    }
+
+    /**
+     * A store that belongs to the system, in its own process, such as Google Play: Android installs for it without a question of the
+     * system's, and it shows its user no intent. Here AndroDos asks all the same, as soon as the session is committed.
+     */
+    private static boolean direct() {
+        return HostSystemApps.own() != null && HostSystemApps.holds(android.os.Process.myUid(), Manifest.permission.INSTALL_PACKAGES);
     }
 
     private static boolean archive(Intent intent) {
@@ -159,13 +167,17 @@ final class HostInstallSessions extends IPackageInstaller.Default {
 
     /** The new session's number; 0: nothing can install here. */
     private static int begin(PackageInstaller.SessionParams params) {
+        return begin(params, HostPermissions.packageName());
+    }
+
+    private static int begin(PackageInstaller.SessionParams params, String installer) {
         String told = ask("begin");
         if (!told.startsWith("session ")) {
             return 0;
         }
         int number = Integer.parseInt(told.substring(8));
         synchronized (LOCK) {
-            SESSIONS.put(number, new Session(number, params));
+            SESSIONS.put(number, new Session(number, params, installer));
         }
         return number;
     }
@@ -194,6 +206,7 @@ final class HostInstallSessions extends IPackageInstaller.Default {
         private final Binder binder = new Binder("android.content.pm.IPackageInstallerSession");
         final int number;
         final PackageInstaller.SessionParams params;
+        final String installer;
         final long created = System.currentTimeMillis();
         private final Set<String> names = new LinkedHashSet<>();
         private IntentSender receiver;
@@ -202,9 +215,10 @@ final class HostInstallSessions extends IPackageInstaller.Default {
         private boolean committed;
         private boolean shown;
 
-        Session(int number, PackageInstaller.SessionParams params) {
+        Session(int number, PackageInstaller.SessionParams params, String installer) {
             this.number = number;
             this.params = params;
+            this.installer = installer;
             binder.attachInterface(this, "android.content.pm.IPackageInstallerSession");
         }
 
@@ -328,6 +342,10 @@ final class HostInstallSessions extends IPackageInstaller.Default {
                 return;
             }
             HostLog.record("installer.commit files=" + getNames().length);
+            if (direct()) {
+                show();
+                return;
+            }
             Intent confirm = new Intent(CONFIRM).putExtra(PackageInstaller.EXTRA_SESSION_ID, number);
             send(new Intent().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION).putExtra(Intent.EXTRA_INTENT, confirm));
         }
@@ -433,7 +451,7 @@ final class HostInstallSessions extends IPackageInstaller.Default {
                 info.active = !committed;
             }
             info.sessionId = number;
-            info.installerPackageName = HostPermissions.packageName();
+            info.installerPackageName = installer;
             info.installerUid = android.os.Process.myUid();
             info.mode = params.mode;
             info.installReason = params.installReason;
@@ -464,7 +482,9 @@ final class HostInstallSessions extends IPackageInstaller.Default {
         if (params.mode != PackageInstaller.SessionParams.MODE_FULL_INSTALL) {
             throw new IllegalArgumentException("Parts of an app are installed with the whole app here");
         }
-        final int number = begin(params);
+        // Packages of one Android user share a process: the one that asks, if it is one of them.
+        final HostSystemApps.SystemApp asker = installerPackageName == null ? null : HostSystemApps.find(installerPackageName);
+        final int number = asker != null && asker.uid == android.os.Process.myUid() ? begin(params, installerPackageName) : begin(params);
         HostLog.record("installer.createSession " + (number == 0 ? "refused" : "made"));
         if (number == 0) {
             throw new SecurityException("User restriction prevents installing");

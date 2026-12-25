@@ -204,6 +204,28 @@ December 2026; the cause is read from the code, Telegram itself was not run). No
 and lets `InputMethodManager.checkFocus` bind the focused field before each. Check: the
 last lines of `pad_run` in `scripts/apps-windows-tests.py`. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
+Forkgram, which has Telegram's screens, then showed what was still missing (full gate
+[51754968981](https://github.com/4pdara/androdos/actions/runs/51754968981), step "typed"): of
+972501234567 typed at once, only the 9 arrived. Its field sets its own text after each
+digit; `InputMethodManager` then starts the input again in a message, and until that has
+run the connection refuses what it gets ("Session id mismatch"). So each character now
+also has a message of its own (`HostInputMethodManager.next`). The two fields of `pad_run`
+set their own text too.
+
+All twelve digits then arrived, in the wrong order ("+731 456972250", full gate
+[51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955)). A record of
+the focused and the served field (diagnosis
+[51786847787](https://github.com/4pdara/androdos/actions/runs/51786847787)) gave the
+cause: that screen has a number pad of its own and sets `FLAG_ALT_FOCUSABLE_IM`, so its
+window takes no input method. `InputMethodManager` does not follow the focus in such a
+window; the connection from before stayed with the country code, and every digit went
+there after the focus had moved to the number. On a device the keys of a connected keyboard
+never pass the input method and reach the focused field. So in such a window
+`HostInputMethodManager.press` gives what is typed to the focused field, as key events or,
+for a character without a key (Hebrew), as an event with the character; with no text field
+in focus the keys stay keys (`hasEditor`). The end of `pad_run` does the same in a window
+with that flag. Not run on Windows yet.
+
 ### Keys on a number pad
 
 A calculator, a dialler or a PIN screen made for a phone has buttons and often no

@@ -46,6 +46,17 @@
 #include <unistd.h>
 #include "sqlite3.h"
 
+#if defined(__arm__)
+// F_OFD_* take the 64-bit structure on every 32-bit system, so the suite uses it (and its commands) throughout.
+#define flock flock64
+#undef F_GETLK
+#undef F_SETLK
+#undef F_SETLKW
+#define F_GETLK F_GETLK64
+#define F_SETLK F_SETLK64
+#define F_SETLKW F_SETLKW64
+#endif
+
 struct text {char* data;size_t length,capacity;};
 static void add(struct text* t,const char* format,...) {
     char line[1024];va_list ap;va_start(ap,format);int n=vsnprintf(line,sizeof line,format,ap);va_end(ap);
@@ -604,6 +615,15 @@ static int context_write(ucontext_t* uc) {
     for(;;){const struct _aarch64_ctx* c=(const void*)at;if(!c->magic)return -1;if(c->magic==ESR_MAGIC)return (((const struct esr_context*)c)->esr>>6)&1;at+=c->size;}
 }
 static void read_context(int sig,ucontext_t* uc){caught_trapno=sig==SIGILL?6:14;caught_err_write=sig==SIGILL?0:context_write(uc);caught_cr2=uc->uc_mcontext.fault_address;caught_rip=uc->uc_mcontext.pc;}
+#elif defined(__arm__)
+// 32-bit ARM's sigcontext: the fault address, the write bit of the fault status and pc.
+#define CONTEXT_PC(uc) ((uc)->uc_mcontext.arm_pc)
+#define CONTEXT_KEPT(uc) ((uc)->uc_mcontext.arm_r4)
+#define ILLEGAL_BYTES 4
+static void read_context(int sig,ucontext_t* uc) {
+    caught_trapno=sig==SIGILL?6:14;caught_err_write=sig==SIGILL?0:(uc->uc_mcontext.error_code>>11)&1;
+    caught_cr2=uc->uc_mcontext.fault_address;caught_rip=uc->uc_mcontext.arm_pc;
+}
 #else
 #define CONTEXT_PC(uc) ((uc)->uc_mcontext.gregs[REG_RIP])
 #define CONTEXT_KEPT(uc) ((uc)->uc_mcontext.gregs[REG_RBX])
@@ -629,6 +649,8 @@ __attribute__((noinline,visibility("default"))) int fault_divide(volatile int a,
 __attribute__((noinline,visibility("default"))) void fault_illegal(void) {
 #if defined(__aarch64__)
     __asm__ volatile(".inst 0");  // udf #0; __builtin_trap() is BRK, a SIGTRAP
+#elif defined(__arm__)
+    __asm__ volatile("udf #0");
 #else
     __builtin_trap();
 #endif
@@ -641,12 +663,20 @@ static void on_ill_resume(int sig,siginfo_t* info,void* raw) {
     (void)sig;ucontext_t* uc=raw;
     caught_code=info->si_code;caught_addr=(uintptr_t)info->si_addr;caught_rip=(uintptr_t)CONTEXT_PC(uc);
     const unsigned char* insn=(const unsigned char*)CONTEXT_PC(uc);
+#if defined(__arm__)
+    if(uc->uc_mcontext.arm_cpsr&0x20){if(insn[0]==0 && insn[1]==0xde)CONTEXT_PC(uc)+=2;}  // the same in Thumb and in ARM code
+    else if(insn[0]==0xf0 && insn[1]==0 && insn[2]==0xf0 && insn[3]==0xe7)CONTEXT_PC(uc)+=4;
+#else
     if(ILLEGAL_BYTES==4?insn[0]+insn[1]+insn[2]+insn[3]==0:insn[0]==0x0f && insn[1]==0x0b)CONTEXT_PC(uc)+=ILLEGAL_BYTES;  // skip ud2 and return: rt_sigreturn resumes there
+#endif
     CONTEXT_KEPT(uc)=0x5151;
 }
 __attribute__((noinline)) static long ud2_then_rbx(void) {
 #if defined(__aarch64__)
     long kept;__asm__ volatile("mov x19, #7\n\t.inst 0\n\tmov %0, x19":"=r"(kept)::"x19","memory");
+    return kept;
+#elif defined(__arm__)
+    long kept;__asm__ volatile("mov r4, #7\n\tudf #0\n\tmov %0, r4":"=r"(kept)::"r4","memory");
     return kept;
 #else
     long rbx;__asm__ volatile("movq $7, %%rbx\n\tud2\n\tmovq %%rbx, %0":"=r"(rbx)::"rbx","memory");
@@ -676,8 +706,8 @@ static void section_signals(struct text* t,const char* dir) {
     got=sigsetjmp(jump,1);if(!got && map!=MAP_FAILED)fault_read((volatile int*)(map+4096+16));
     report(t,"bus-beyond-eof",got);add(t,"bus-beyond-eof addr_ok=%d",map!=MAP_FAILED && caught_addr==(uintptr_t)(map+4096+16));
     if(map!=MAP_FAILED)munmap(map,8192);close(fd);unlink(path);
-#if defined(__aarch64__)
-    // arm64 division has no trap: x/0 is 0 and INT_MIN/-1 is INT_MIN.
+#if defined(__aarch64__) || defined(__arm__)
+    // arm division has no trap: x/0 is 0 and INT_MIN/-1 is INT_MIN.
     add(t,"fpe-none zero=%d overflow=%d",fault_divide(1,0),fault_divide(INT_MIN,-1));
 #else
     // SIGFPE: integer division by zero and INT_MIN / -1 (both #DE: FPE_INTDIV, si_addr the instruction).

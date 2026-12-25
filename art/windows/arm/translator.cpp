@@ -16,12 +16,17 @@
 #include <type_traits>
 
 #include "dynarmic/backend/exception_handler_windows.h"
+#include "a32_extra.hpp"
+#include "dynarmic/interface/A32/a32.h"
+#include "dynarmic/interface/A32/config.h"
+#include "dynarmic/interface/A32/coprocessor.h"
 #include "dynarmic/interface/A64/a64.h"
 #include "dynarmic/interface/A64/config.h"
 #include "dynarmic/interface/exclusive_monitor.h"
 
 namespace {
 namespace A64 = Dynarmic::A64;
+namespace A32 = Dynarmic::A32;
 using A64::VAddr;
 using A64::Vector;
 using Dynarmic::HaltReason;
@@ -32,7 +37,7 @@ constexpr uint32_t encode_svc(uint32_t number) { return 0xd4000001u | (number <<
 
 AndroDosArmConfig g_config;
 std::atomic<uint64_t> g_runs{0};
-Dynarmic::ExclusiveMonitor& monitor() {
+template <class State> Dynarmic::ExclusiveMonitor& monitor() {  // one for each kind of CPU, whose ids both start at 0
     static Dynarmic::ExclusiveMonitor instance{kMaxCpus};
     return instance;
 }
@@ -64,13 +69,79 @@ bool accessible(uint64_t address, size_t size, bool write) {
     return true;
 }
 
-class Cpu final : public A64::UserCallbacks {
+// What the two kinds of CPU share: why a run stops, and memory. Only after the fast path faulted does an
+// access come here.
+template <class JitType, class StateType> class Machine {
+public:
+    using State = StateType;
+    std::unique_ptr<JitType> jit;
+    std::atomic<bool> busy{false};
+    std::atomic<State*> owner{nullptr};  // whose code it runs now
+
+protected:
+    AndroDosArmStop stop{};
+    uint64_t next_code = 1;
+    int code_kind = ADR_ARM_CODE_NONE;
+
+    void execute(State& s) {
+        stop = {};
+        owner.store(&s, std::memory_order_seq_cst);  // before the flag is read: see api_interrupt
+        for (;;) {
+            if (__atomic_exchange_n(&s.interrupt, 0, __ATOMIC_SEQ_CST)) {
+                stop.kind = ADR_ARM_STOP_INTERRUPT;
+                break;
+            }
+            jit->Run();
+            jit->ClearHalt(HaltReason::UserDefined1);
+            jit->ClearHalt(HaltReason::UserDefined2);
+            jit->ClearHalt(HaltReason::MemoryAbort);
+            if (stop.kind) break;
+        }
+    }
+    int kind_of_code(uint64_t address) {  // of the word there; asked again at each page and jump
+        if (address != next_code || (address & 0xfff) == 0) code_kind = g_config.classify(address);
+        next_code = address + 4;
+        return code_kind;
+    }
+    void halt(uint32_t kind, uint64_t address) {
+        if (!stop.kind) {
+            stop.kind = kind;
+            stop.address = address;
+        }
+        jit->HaltExecution(HaltReason::UserDefined1);
+    }
+    bool usable(uint64_t address, size_t size, bool write) {
+        const uint64_t at = untag(address);
+        if (accessible(at, size, write)) return true;
+        if (!stop.kind) {
+            stop.kind = ADR_ARM_STOP_FAULT;
+            stop.address = at;
+            stop.write = write ? 1 : 0;
+        }
+        jit->HaltExecution(HaltReason::MemoryAbort);
+        return false;
+    }
+    template <class T> T read(uint64_t address) {
+        T value{};
+        if (usable(address, sizeof value, false)) std::memcpy(&value, reinterpret_cast<const void*>(untag(address)), sizeof value);
+        return value;
+    }
+    template <class T> void write(uint64_t address, T value) {
+        if (usable(address, sizeof value, true)) std::memcpy(reinterpret_cast<void*>(untag(address)), &value, sizeof value);
+    }
+    template <class T> bool swap(uint64_t address, T value, T expected) {
+        if (!usable(address, sizeof value, true)) return false;
+        return __atomic_compare_exchange_n(reinterpret_cast<T*>(untag(address)), &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    }
+};
+
+class Cpu final : public A64::UserCallbacks, public Machine<A64::Jit, AndroDosArmState> {
 public:
     explicit Cpu(size_t id) {
         A64::UserConfig c;
         c.callbacks = this;
         c.processor_id = id;
-        c.global_monitor = &monitor();
+        c.global_monitor = &monitor<AndroDosArmState>();
         c.tpidr_el0 = &tpidr;
         c.tpidrro_el0 = &tpidrro;
         c.cntfrq_el0 = static_cast<uint32_t>(frequency());
@@ -95,20 +166,7 @@ public:
 
     void run(AndroDosArmState& s, AndroDosArmStop& out) {
         load(s);
-        stop = {};
-        owner.store(&s, std::memory_order_seq_cst);  // before the flag is read: see api_interrupt
-        for (;;) {
-            if (__atomic_exchange_n(&s.interrupt, 0, __ATOMIC_SEQ_CST)) {
-                stop.kind = ADR_ARM_STOP_INTERRUPT;
-                break;
-            }
-            const HaltReason reason = jit->Run();
-            jit->ClearHalt(HaltReason::UserDefined1);
-            jit->ClearHalt(HaltReason::UserDefined2);
-            jit->ClearHalt(HaltReason::MemoryAbort);
-            (void)reason;
-            if (stop.kind) break;
-        }
+        execute(s);
         if (stop.kind == ADR_ARM_STOP_SVC && host_branch) {
             stop.kind = ADR_ARM_STOP_HOST_CALL;
             stop.address = jit->GetPC() - 4;
@@ -122,10 +180,9 @@ public:
 
     // ---- memory: only after the fast path faulted
     std::optional<uint32_t> MemoryReadCode(VAddr address) override {
-        if (address != next_code || (address & 0xfff) == 0) code_kind = g_config.classify(address);
-        next_code = address + 4;
-        if (code_kind == ADR_ARM_CODE_HOST) return encode_svc(kHostCallSvc);
-        if (code_kind != ADR_ARM_CODE_GUEST) return std::nullopt;
+        const int kind = kind_of_code(address);
+        if (kind == ADR_ARM_CODE_HOST) return encode_svc(kHostCallSvc);
+        if (kind != ADR_ARM_CODE_GUEST) return std::nullopt;
         uint32_t word;
         std::memcpy(&word, reinterpret_cast<const void*>(address), sizeof word);
         return word;
@@ -204,15 +261,8 @@ public:
         jit->SetPC(pc);
     }
 
-    std::unique_ptr<A64::Jit> jit;
-    std::atomic<bool> busy{false};
-    std::atomic<AndroDosArmState*> owner{nullptr};  // whose code it runs now
-
 private:
-    AndroDosArmStop stop{};
     uint64_t tpidr = 0, tpidrro = 0;
-    uint64_t next_code = 1;
-    int code_kind = ADR_ARM_CODE_NONE;
     bool host_branch = false;
 
     void load(const AndroDosArmState& s) {
@@ -249,36 +299,6 @@ private:
         uint32_t word;
         std::memcpy(&word, reinterpret_cast<const void*>(jit->GetPC() - 4), sizeof word);
         return word != encode_svc(kHostCallSvc);
-    }
-    void halt(uint32_t kind, uint64_t address) {
-        if (!stop.kind) {
-            stop.kind = kind;
-            stop.address = address;
-        }
-        jit->HaltExecution(HaltReason::UserDefined1);
-    }
-    bool usable(uint64_t address, size_t size, bool write) {
-        const uint64_t at = untag(address);
-        if (accessible(at, size, write)) return true;
-        if (!stop.kind) {
-            stop.kind = ADR_ARM_STOP_FAULT;
-            stop.address = at;
-            stop.write = write ? 1 : 0;
-        }
-        jit->HaltExecution(HaltReason::MemoryAbort);
-        return false;
-    }
-    template <class T> T read(uint64_t address) {
-        T value{};
-        if (usable(address, sizeof value, false)) std::memcpy(&value, reinterpret_cast<const void*>(untag(address)), sizeof value);
-        return value;
-    }
-    template <class T> void write(uint64_t address, T value) {
-        if (usable(address, sizeof value, true)) std::memcpy(reinterpret_cast<void*>(untag(address)), &value, sizeof value);
-    }
-    template <class T> bool swap(uint64_t address, T value, T expected) {
-        if (!usable(address, sizeof value, true)) return false;
-        return __atomic_compare_exchange_n(reinterpret_cast<T*>(untag(address)), &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     }
     static bool swap16(uint64_t address, Vector value, Vector& expected) {
         bool equal;
@@ -352,63 +372,230 @@ private:
     }
 };
 
-// ------------------------------------------------------------------ the pool
+// ------------------------------------------------------------------ 32-bit guest code (armeabi-v7a)
+// CP15 as a program sees it: the thread pointer, the old barriers, the counter.
+class SystemRegisters final : public A32::Coprocessor {
+public:
+    uint32_t tpidrurw = 0, tpidruro = 0, frequency = 0, nothing = 0;
+    std::optional<Callback> CompileInternalOperation(bool, unsigned, A32::CoprocReg, A32::CoprocReg, A32::CoprocReg, unsigned) override { return std::nullopt; }
+    CallbackOrAccessOneWord CompileSendOneWord(bool two, unsigned opc1, A32::CoprocReg n, A32::CoprocReg m, unsigned opc2) override {
+        if (two || opc1) return std::monostate{};
+        if (n == A32::CoprocReg::C13 && m == A32::CoprocReg::C0 && opc2 == 2) return &tpidrurw;
+        if (n == A32::CoprocReg::C7 && ((m == A32::CoprocReg::C10 && (opc2 == 4 || opc2 == 5)) || (m == A32::CoprocReg::C5 && opc2 == 4)))
+            return Callback{[](void*, uint32_t, uint32_t) -> uint64_t { __atomic_thread_fence(__ATOMIC_SEQ_CST); return 0; }, nullptr};
+        return std::monostate{};
+    }
+    CallbackOrAccessTwoWords CompileSendTwoWords(bool, unsigned, A32::CoprocReg) override { return std::monostate{}; }
+    CallbackOrAccessOneWord CompileGetOneWord(bool two, unsigned opc1, A32::CoprocReg n, A32::CoprocReg m, unsigned opc2) override {
+        if (two || opc1) return std::monostate{};
+        if (n == A32::CoprocReg::C13 && m == A32::CoprocReg::C0 && opc2 == 2) return &tpidrurw;
+        if (n == A32::CoprocReg::C13 && m == A32::CoprocReg::C0 && opc2 == 3) return &tpidruro;
+        if (n == A32::CoprocReg::C14 && m == A32::CoprocReg::C0 && opc2 == 0) return &frequency;
+        return std::monostate{};
+    }
+    CallbackOrAccessTwoWords CompileGetTwoWords(bool two, unsigned opc, A32::CoprocReg m) override {
+        if (two || opc != 1 || m != A32::CoprocReg::C14) return std::monostate{};
+        return Callback{[](void*, uint32_t, uint32_t) -> uint64_t {  // CNTVCT
+                            LARGE_INTEGER c;
+                            QueryPerformanceCounter(&c);
+                            return static_cast<uint64_t>(c.QuadPart);
+                        }, nullptr};
+    }
+    std::optional<Callback> CompileLoadWords(bool, bool, A32::CoprocReg, std::optional<uint8_t>) override { return std::nullopt; }
+    std::optional<Callback> CompileStoreWords(bool, bool, A32::CoprocReg, std::optional<uint8_t>) override { return std::nullopt; }
+};
+
+class Cpu32 final : public A32::UserCallbacks, public Machine<A32::Jit, AndroDosArm32State> {
+public:
+    explicit Cpu32(size_t id) : system(std::make_shared<SystemRegisters>()) {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        system->frequency = static_cast<uint32_t>(f.QuadPart);
+        A32::UserConfig c;
+        c.callbacks = this;
+        c.processor_id = id;
+        c.global_monitor = &monitor<AndroDosArm32State>();
+        c.arch_version = A32::ArchVersion::v8;
+        c.coprocessors[15] = system;
+        c.fastmem_pointer = 0;  // guest addresses are host addresses, all below 4 GB
+        c.recompile_on_fastmem_failure = false;
+        c.fastmem_exclusive_access = true;
+        c.recompile_on_exclusive_fastmem_failure = false;
+        c.unsafe_optimizations = true;
+        c.optimizations |= Dynarmic::OptimizationFlag::Unsafe_IgnoreGlobalMonitor;
+        c.define_unpredictable_behaviour = true;
+        c.check_halt_on_memory_access = true;
+        c.enable_cycle_counting = false;
+        c.wall_clock_cntpct = true;
+        c.always_little_endian = true;
+        c.code_cache_size = g_config.code_cache_size;
+        jit = std::make_unique<A32::Jit>(c);
+    }
+
+    void run(AndroDosArm32State& s, AndroDosArmStop& out) {
+        std::memcpy(jit->Regs().data(), s.r, sizeof s.r);
+        std::memcpy(jit->ExtRegs().data(), s.d, sizeof s.d);
+        jit->SetCpsr(s.cpsr);
+        jit->SetFpscr(s.fpscr);
+        jit->ClearExclusiveState();
+        system->tpidruro = s.tpidruro;
+        system->tpidrurw = s.tpidrurw;
+        execute(s);
+        if (stop.kind == ADR_ARM_STOP_HOST_CALL || stop.kind == ADR_ARM_STOP_ILLEGAL || stop.kind == ADR_ARM_STOP_BREAKPOINT || stop.execute)
+            jit->Regs()[15] = static_cast<uint32_t>(stop.address);
+        owner.store(nullptr, std::memory_order_seq_cst);
+        std::memcpy(s.r, jit->Regs().data(), sizeof s.r);
+        std::memcpy(s.d, jit->ExtRegs().data(), sizeof s.d);
+        s.cpsr = jit->Cpsr();
+        s.fpscr = jit->Fpscr();
+        s.tpidrurw = system->tpidrurw;
+        out = stop;
+    }
+
+    std::optional<uint32_t> MemoryReadCode(A32::VAddr address) override {
+        const int kind = kind_of_code(address);
+        if (kind == ADR_ARM_CODE_HOST) return 0xef000000u;  // a word of the table of host functions; always ARM code
+        if (kind != ADR_ARM_CODE_GUEST) return std::nullopt;
+        uint32_t word;
+        std::memcpy(&word, reinterpret_cast<const void*>(uintptr_t{address}), sizeof word);
+        return word;
+    }
+    uint8_t MemoryRead8(A32::VAddr a) override { return read<uint8_t>(a); }
+    uint16_t MemoryRead16(A32::VAddr a) override { return read<uint16_t>(a); }
+    uint32_t MemoryRead32(A32::VAddr a) override { return read<uint32_t>(a); }
+    uint64_t MemoryRead64(A32::VAddr a) override { return read<uint64_t>(a); }
+    void MemoryWrite8(A32::VAddr a, uint8_t v) override { write(a, v); }
+    void MemoryWrite16(A32::VAddr a, uint16_t v) override { write(a, v); }
+    void MemoryWrite32(A32::VAddr a, uint32_t v) override { write(a, v); }
+    void MemoryWrite64(A32::VAddr a, uint64_t v) override { write(a, v); }
+    bool MemoryWriteExclusive8(A32::VAddr a, uint8_t v, uint8_t e) override { return swap(a, v, e); }
+    bool MemoryWriteExclusive16(A32::VAddr a, uint16_t v, uint16_t e) override { return swap(a, v, e); }
+    bool MemoryWriteExclusive32(A32::VAddr a, uint32_t v, uint32_t e) override { return swap(a, v, e); }
+    bool MemoryWriteExclusive64(A32::VAddr a, uint64_t v, uint64_t e) override { return swap(a, v, e); }
+
+    void CallSVC(uint32_t number) override {
+        // A word of the table of host functions is no guest code, so nothing there can be an SVC of the guest's own.
+        const uint32_t at = jit->Regs()[15] - 4;
+        if (!(jit->Cpsr() & 0x20) && g_config.classify(at) == ADR_ARM_CODE_HOST) {
+            halt(ADR_ARM_STOP_HOST_CALL, at);
+            return;
+        }
+        halt(ADR_ARM_STOP_SVC, 0);
+        stop.number = number;
+    }
+    void ExceptionRaised(A32::VAddr pc, A32::Exception exception) override {
+        switch (exception) {
+        case A32::Exception::SendEvent: case A32::Exception::SendEventLocal: case A32::Exception::WaitForInterrupt: case A32::Exception::WaitForEvent:
+        case A32::Exception::Yield: case A32::Exception::PreloadData: case A32::Exception::PreloadDataWithIntentToWrite: case A32::Exception::PreloadInstruction:
+            return;  // hints
+        case A32::Exception::Breakpoint:
+            halt(ADR_ARM_STOP_BREAKPOINT, pc);
+            return;
+        case A32::Exception::NoExecuteFault:
+            halt(ADR_ARM_STOP_FAULT, pc);
+            stop.execute = 1;
+            return;
+        default:
+            if (!extra(pc)) halt(ADR_ARM_STOP_ILLEGAL, pc);
+        }
+    }
+    // Only privileged instructions, SETEND and their like.
+    void InterpreterFallback(A32::VAddr pc, size_t) override {
+        log("ANDRODOS_ARM 32-bit instruction at 0x%llx is not implemented", pc);
+        halt(ADR_ARM_STOP_ILLEGAL, pc);
+    }
+    void AddTicks(uint64_t) override {}
+    uint64_t GetTicksRemaining() override { return 1; }
+
+private:
+    std::shared_ptr<SystemRegisters> system;
+
+    bool extra(uint32_t pc) {
+        uint32_t word;
+        std::memcpy(&word, reinterpret_cast<const void*>(uintptr_t{pc}), sizeof word);
+        const bool thumb = jit->Cpsr() & 0x20;
+        if (thumb) word = word << 16 | word >> 16;
+        uint64_t d[32];
+        std::memcpy(d, jit->ExtRegs().data(), sizeof d);
+        uint32_t fpscr = jit->Fpscr();
+        if (!androdos_a32::extra(word, thumb, d, fpscr)) return false;
+        std::memcpy(jit->ExtRegs().data(), d, sizeof d);
+        jit->SetFpscr(fpscr);
+        return true;
+    }
+};
+
+// ------------------------------------------------------------------ the pools, one for each kind
 // A CPU belongs to a thread only during run(). A thread asks first for the one it used last, whose
 // cache holds its code; a new one is made only when all are in use at the same time.
-std::atomic<Cpu*> g_cpus[kMaxCpus];
-std::atomic<uint32_t> g_cpu_count{0};
-std::mutex g_cpu_lock;
-
-bool take(Cpu* cpu) {
-    bool free = false;
-    return cpu && !cpu->busy.load(std::memory_order_relaxed) && cpu->busy.compare_exchange_strong(free, true, std::memory_order_acquire);
-}
-Cpu* acquire(uint32_t& hint) {
-    for (;;) {
-        const uint32_t count = g_cpu_count.load(std::memory_order_acquire);
-        if (hint < count && take(g_cpus[hint].load(std::memory_order_acquire))) return g_cpus[hint].load(std::memory_order_relaxed);
-        for (uint32_t i = 0; i < count; ++i)
-            if (take(g_cpus[i].load(std::memory_order_acquire))) { hint = i; return g_cpus[i].load(std::memory_order_relaxed); }
-        std::lock_guard<std::mutex> guard(g_cpu_lock);
-        const uint32_t now = g_cpu_count.load(std::memory_order_relaxed);
-        if (now != count) continue;  // another thread added one
-        if (now == kMaxCpus) { Sleep(1); continue; }
-        auto* cpu = new Cpu(now);
-        cpu->busy.store(true, std::memory_order_relaxed);
-        g_cpus[now].store(cpu, std::memory_order_release);
-        g_cpu_count.store(now + 1, std::memory_order_release);
-        hint = now;
-        return cpu;
+template <class C> class Pool {
+public:
+    void run(typename C::State& state, AndroDosArmStop& stop) {
+        C* cpu = acquire(state.cpu);
+        g_runs.fetch_add(1, std::memory_order_relaxed);
+        cpu->run(state, stop);
+        cpu->busy.store(false, std::memory_order_release);
     }
-}
+    // The flag is what counts; the halt only ends a run that is under way. One that lands after the run
+    // ended, or on another state's, costs that run one turn of its loop.
+    void interrupt(typename C::State* state) {
+        __atomic_store_n(&state->interrupt, 1, __ATOMIC_SEQ_CST);
+        each([&](C& cpu) { if (cpu.owner.load(std::memory_order_seq_cst) == state) cpu.jit->HaltExecution(HaltReason::UserDefined2); });
+    }
+    template <class F> void each(F&& f) {
+        const uint32_t count = made.load(std::memory_order_acquire);
+        for (uint32_t i = 0; i < count; ++i) f(*cpus[i].load(std::memory_order_acquire));
+    }
+    uint32_t count() const { return made.load(); }
 
-void api_run(AndroDosArmState* state, AndroDosArmStop* stop) {
-    Cpu* cpu = acquire(state->cpu);
-    g_runs.fetch_add(1, std::memory_order_relaxed);
-    cpu->run(*state, *stop);
-    cpu->busy.store(false, std::memory_order_release);
-}
+private:
+    std::atomic<C*> cpus[kMaxCpus];
+    std::atomic<uint32_t> made{0};
+    std::mutex lock;
+
+    static bool take(C* cpu) {
+        bool free = false;
+        return cpu && !cpu->busy.load(std::memory_order_relaxed) && cpu->busy.compare_exchange_strong(free, true, std::memory_order_acquire);
+    }
+    C* acquire(uint32_t& hint) {
+        for (;;) {
+            const uint32_t count = made.load(std::memory_order_acquire);
+            if (hint < count && take(cpus[hint].load(std::memory_order_acquire))) return cpus[hint].load(std::memory_order_relaxed);
+            for (uint32_t i = 0; i < count; ++i)
+                if (take(cpus[i].load(std::memory_order_acquire))) { hint = i; return cpus[i].load(std::memory_order_relaxed); }
+            std::lock_guard<std::mutex> guard(lock);
+            const uint32_t now = made.load(std::memory_order_relaxed);
+            if (now != count) continue;  // another thread added one
+            if (now == kMaxCpus) { Sleep(1); continue; }
+            auto* cpu = new C(now);
+            cpu->busy.store(true, std::memory_order_relaxed);
+            cpus[now].store(cpu, std::memory_order_release);
+            made.store(now + 1, std::memory_order_release);
+            hint = now;
+            return cpu;
+        }
+    }
+};
+Pool<Cpu> g_pool;
+Pool<Cpu32> g_pool32;
+
+void api_run(AndroDosArmState* state, AndroDosArmStop* stop) { g_pool.run(*state, *stop); }
+void api_run32(AndroDosArm32State* state, AndroDosArmStop* stop) { g_pool32.run(*state, *stop); }
 void api_invalidate(uint64_t start, uint64_t length) {
     if (!length) return;
-    const uint32_t count = g_cpu_count.load(std::memory_order_acquire);
-    for (uint32_t i = 0; i < count; ++i) g_cpus[i].load(std::memory_order_acquire)->jit->InvalidateCacheRange(start, length);
+    g_pool.each([&](Cpu& cpu) { cpu.jit->InvalidateCacheRange(start, length); });
+    if (start >> 32) return;
+    const uint64_t room = (uint64_t{1} << 32) - start;
+    g_pool32.each([&](Cpu32& cpu) { cpu.jit->InvalidateCacheRange(static_cast<uint32_t>(start), static_cast<size_t>(length < room ? length : room)); });
 }
 int api_in_translated_code(uint64_t host_pc) { return Dynarmic::Backend::IsTranslatedCode(host_pc) ? 1 : 0; }
 void api_statistics(uint32_t* caches, uint64_t* runs) {
-    if (caches) *caches = g_cpu_count.load();
+    if (caches) *caches = g_pool.count() + g_pool32.count();
     if (runs) *runs = g_runs.load();
 }
-// The flag is what counts; the halt only ends a run that is under way. One that lands after the run
-// ended, or on another state's, costs that run one turn of its loop.
-void api_interrupt(AndroDosArmState* state) {
-    __atomic_store_n(&state->interrupt, 1, __ATOMIC_SEQ_CST);
-    const uint32_t count = g_cpu_count.load(std::memory_order_acquire);
-    for (uint32_t i = 0; i < count; ++i) {
-        Cpu* cpu = g_cpus[i].load(std::memory_order_acquire);
-        if (cpu->owner.load(std::memory_order_seq_cst) == state) cpu->jit->HaltExecution(HaltReason::UserDefined2);
-    }
-}
-constexpr AndroDosArmApi kApi = {ADR_ARM_API_VERSION, sizeof(AndroDosArmApi), api_run, api_invalidate, api_in_translated_code, api_statistics, api_interrupt};
+void api_interrupt(AndroDosArmState* state) { g_pool.interrupt(state); }
+void api_interrupt32(AndroDosArm32State* state) { g_pool32.interrupt(state); }
+constexpr AndroDosArmApi kApi = {ADR_ARM_API_VERSION, sizeof(AndroDosArmApi), api_run, api_invalidate, api_in_translated_code, api_statistics, api_interrupt, api_run32, api_interrupt32};
 
 void Cpu::InstructionCacheOperationRaised(A64::InstructionCacheOperation op, VAddr address) {
     if (op == A64::InstructionCacheOperation::InvalidateByVAToPoU) api_invalidate(untag(address) & ~uint64_t{63}, 64);

@@ -22,6 +22,10 @@ struct AdrStackUse {
     uint64_t threads, committed_bytes, guard_bytes;
 };
 
+// From now on ART asks AndroDosNativeMethodEntry (app_native.cpp) which code a native method gets.
+void AndroDosWatchNativeMethods();
+const void* AndroDosNativeMethodEntry(const void* code, const char* shorty, bool critical) noexcept;
+
 bool AndroDosMethodCode(JNIEnv* env, jmethodID method, AdrMethodCode* code);
 // Opens an odex through OatFile::Open (not executable); returns true when admitted and
 // copies the refusal reason into `error` otherwise.

@@ -35,9 +35,11 @@ metadata: the base is the APK whose manifest has no `split` attribute.
 2. The manifests give each APK's split name. Exactly one base, each split
    name once.
 3. Splits chosen for this PC, per module (the base and each feature):
-   - ABI: `x86_64`; when a module has none, `arm64_v8a` for the whole app, if
-     the engine translates it ([ARM-TRANSLATION.md](ARM-TRANSLATION.md)).
-     Splits and native code (`lib/<abi>/`) for 32-bit only are refused.
+   - ABI: one for the whole app, the first that every module with native code
+     has: `x86_64`, then what the engine says it translates
+     ([ARM-TRANSLATION.md](ARM-TRANSLATION.md)): `arm64_v8a`, and `armeabi_v7a`
+     or `armeabi` of an engine that says `"arm32_apps":true`. Native code
+     (`lib/<abi>/`) for 32-bit x86 only is refused.
    - Density: the bucket nearest the density the engine gives apps on this
      PC (ldpi 120 ... xxxhdpi 640; a tie goes to the higher one): 160 x the
      primary monitor's effective DPI / 96, where the engine opens an app's
@@ -82,7 +84,7 @@ chosen splits with their role, skipped splits) without importing.
 | Not a ZIP, or encrypted entries | Newer APKMirror `.apkm` files are encrypted for APKMirror's own installer. The message says to open the file with the APKMirror Installer, or to download the app as a plain APK or an unencrypted bundle. |
 | No base / two bases / a split twice | Not a complete split set. |
 | Other package, other signer, other versionCode | Every part must come from the same app build and key. |
-| Native code for neither x86_64 nor arm64-v8a | AndroDos runs x86_64 code, translates arm64-v8a code and does not run 32-bit code. Single APKs too. An engine without the translator refuses arm64-v8a as well. |
+| Native code only for ABIs the engine does not run | AndroDos runs x86_64 code and translates the ARM code that its engine names (`doctor`: `arm64_apps`, `arm32_apps`). It does not run 32-bit x86 code. Single APKs too. |
 | OBB expansion files (`Android/obb/...` or `expansions` in `manifest.json`) | Expansion files are not supported yet. |
 | A chosen part that does not verify | Same rule as a single APK. |
 | Structure (unsafe or duplicate names, no manifest) / size | As for a single APK. |

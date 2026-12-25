@@ -109,9 +109,9 @@ public partial class MainWindow
         if (AppInstalls.AskerOf(library.Paths, library.Apps, file) is not { } asker) return;
         if (InstallPage.Refusal is { } why) { AppInstalls.Refused(file, why); return; }
         AppInstalls.Cancelled(file);
-        if (!AppBackground.IsRunning(library.Paths, asker)) return;
+        if (asker.App is not { } app || !AppBackground.IsRunning(library.Paths, app)) return;
         OpenRequests.LetAppComeForward();
-        AppBackground.Open(library.Paths, asker);
+        AppBackground.Open(library.Paths, app);
     }
 
     /// <summary>Null when the file cannot be read: the install screen then says why.</summary>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds AndroDosArm.dll: arm64-v8a guest code on x86-64 Windows (docs/ARM-TRANSLATION.md).
+"""Builds AndroDosArm.dll: arm64-v8a and armeabi-v7a guest code on x86-64 Windows (docs/ARM-TRANSLATION.md).
 
 dynarmic (0BSD) and its bundled dependencies, and the Boost headers it includes, are fetched as
 the archives GitHub makes of pinned commits (art/windows/arm/dynarmic.lock.json) and verified by a
@@ -99,7 +99,7 @@ def main():
         if a.linux:
             for l in libraries:shutil.copyfile(l,out/l.name)
             if (out/'include').exists():shutil.rmtree(out/'include')
-            shutil.copytree(tree/'src/dynarmic',out/'include/dynarmic',ignore=lambda d,names:[n for n in names if not (Path(d)/n).is_dir() and not n.endswith('.h')])
+            shutil.copytree(tree/'src/dynarmic',out/'include/dynarmic',ignore=lambda d,names:[n for n in names if not (Path(d)/n).is_dir() and not n.endswith(('.h','.inc'))])
             report['libraries']=[l.name for l in libraries]
         else:
             dll=out/'AndroDosArm.dll';cxx='x86_64-w64-mingw32-g++-posix'
@@ -110,6 +110,8 @@ def main():
             imports=sorted({l.split('DLL Name:')[1].strip() for l in dump.splitlines() if 'DLL Name:' in l})
             require({i.lower() for i in imports}<={i.lower() for i in IMPORTS},'Unexpected imports: %r'%imports)
             require('AndroDosArmStart' in dump,'AndroDosArmStart is not exported')
+            # Runs on the Windows hosts of the gate; not shipped.
+            run([cxx,'-std=c++20','-O2','-g0','-Wall','-Wextra','-Werror',prefix,'-ffile-prefix-map=%s=androdos'%ROOT,ROOT/'tests/arm32/translator_test.cpp','-static','-s','-Wl,--no-insert-timestamp','-o',out/'translator_test.exe'],log)
             report['output']={'file':dll.name,'bytes':dll.stat().st_size,'sha256':sha(dll),'imports':imports}
         licenses=out/'licenses';licenses.mkdir(exist_ok=True)
         for row in lock['licenses']:

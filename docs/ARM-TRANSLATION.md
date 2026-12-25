@@ -222,7 +222,10 @@ one never has it in its process.
   both run its arm64 code. For tests; no other value is passed on.
 - The engine's `doctor` says `"arm64_apps":true`. The manager installs an
   arm64-only app only with such an engine, marked "ניסיוני", and chooses the
-  `arm64_v8a` split of a bundle that has no `x86_64` one.
+  `arm64_v8a` split of a bundle that has no `x86_64` one. The manager reads
+  `"arm32_apps":true` in the same way for apps with 32-bit ARM code only
+  (`ArmCode`). That part of the manager goes into a version only after the
+  32-bit gates and real 32-bit apps passed on Windows.
 
 ### Calls
 
@@ -328,15 +331,45 @@ solved.
    build of bionic. It is close to a second port. The named app
    is Angry Birds (the owner's file has `x86` and `armeabi-v7a` only;
    [Google Play asks for a 64-bit version beside each 32-bit one](https://developer.android.com/google/play/requirements/64-bit)).
-   To be examined first, as it may avoid that second port: ART and the app's Java
-   code stay 64-bit, and only the app's own libraries are 32-bit guest code.
-   Their memory, stacks and libc come from a reserved range below 4 GB, so a guest
-   pointer widens to a host pointer by itself; `JNIEnv` and every reference are
-   32-bit tokens of a table; the NDK calls get wrappers that convert structures
-   with pointers and `long`. Open questions: `jlong` handles an app makes from its own
-   pointers (fine), pointers the host gives back (`glMapBufferRange`, direct
-   buffers: need a copy or a mapping below 4 GB), an arm build of bionic, and
-   what the app's Java sees in `Build.SUPPORTED_ABIS`. Nothing is written yet.
+   **The way chosen (25 December 2026), which avoids that second port:** ART and the app's Java code stay
+   64-bit, and only the app's own libraries are 32-bit guest code. Guest memory is below 4 GB at the same
+   address for guest and host; references are 32-bit tokens; a call from guest code to a host function
+   goes through a table of words that are no code, and its arguments are converted by its signature.
+
+   | Part | State |
+   |---|---|
+   | bionic's libc, libdl, libstdc++, libm and zlib for armv7-a, from the pinned sources (`--arch arm`) | built, twice the same bytes; the C library, thread, lock, signal, network and SQLite suites give the results of the x86-64 one, apart from what differs on every 32-bit ARM device |
+   | The translator: `run32` in `art/windows/arm/translator.h`, the instructions dynarmic lacks in `a32_extra.hpp` | done; 43,688 instructions of 787 patterns give QEMU's results (`scripts/arm32-instruction-tests.py`) |
+   | System calls with 32-bit structures, the loader for ELF32 | done (`bionic_arm32.inc`, `app_native_arm32.inc`) |
+   | JNI (`jni_arm32.inc`), the NDK (`ndk_arm32.inc`, `sles_arm32.inc`; 1,701 functions cross by signatures that `scripts/arm32-signatures.py` reads from the NDK's headers), NativeActivity | done; AAudio is there for no app, 64-bit ones included |
+   | Our own app for armeabi-v7a and our own 32-bit native activity, on Windows with ART | passed on windows-2022 and windows-2025 ([run 51780376091](https://github.com/4pdara/androdos/actions/runs/51780376091)) |
+   | The manager and the engine | they install and open such apps (`arm32_apps` in the doctor's answer) |
+   | 17 real apps (`art/framework/app-arm32.lock.json`) | first run on Windows, 25 December 2026 ([51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955)); the table below |
+
+   | Real app | First run | Cause, and what was done |
+   |---|---|---|
+   | Wormhole, Router Keygen, Lobsters, Atomize, opsu!, LBalance, WonderDroid X, Working Time Alert, Comics Reader | open and draw, with and without the graphics card | |
+   | Wesnoth | opens and draws; the pass with the graphics card counts one frame drawn in software | the app draws that frame itself, with `SurfaceHolder.lockCanvas`. The pass's rule is the owner's and stays, so Wesnoth is no required app |
+   | Tanks of Freedom, 2 Player Battle, Cow's Revenge (Godot) | ended when the sound started | a buffer queue's callback got an interface the app never took; it now gets the one it registered through (`opensles.cpp`) |
+   | sudokunst (Qt) | ended while it read the theme | Qt reads `NinePatch`'s native memory by its address, which was above 4 GB; it is below now (`images_check.cpp`) |
+   | KTrip (Qt) | a library not found | its plugin lies in a folder of its own; a needed library is now found by its name, as bionic does |
+   | KOReader | a library not found | it opens `/system/lib/libm.so` itself; `/system/lib` now holds the 32-bit system libraries |
+   | HoloPlay (React Native) | ended by a stub | a library with an undefined C++ symbol was loaded; it is refused now, as on a device, and the app takes its other one |
+
+   The corrections were checked here as far as this goes without Windows: KOReader's 47 libraries and KTrip's load, and
+   HoloPlay's debug libraries are refused while the release ones load. They then ran on
+   Windows in full gate [51788126473](https://github.com/4pdara/androdos/actions/runs/51788126473) (windows-2022 and
+   windows-2025, each with and without the graphics card):
+
+   | Real app | After the corrections |
+   |---|---|
+   | Tanks of Freedom, 2 Player Battle, Cow's Revenge, HoloPlay | open and draw properly (seen in the pictures) |
+   | KTrip | passes the automatic checks, but **its screen is empty**: Qt says that a module "is not installed" (`QtQuick` on one server, `QtQuick.Controls` on the other). Open |
+   | sudokunst | past the theme; stops because Qt does not find its platform plugin `android`, which lies in the app's library folder and which the same Qt finds in the probe under Wine. Open |
+   | KOReader | its libraries load; it then runs the command `chmod`, which AndroDos does not have, and does not expect the error. Open |
+   | Router Keygen | works as before; its new step asks for more change in the picture than the page it opens makes (0.0095, not 0.01), so the report marks it as failed |
+
+   So 14 of 17 open and draw properly, Wesnoth with its one software frame among them.
 
 ## Risks
 

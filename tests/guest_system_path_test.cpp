@@ -58,6 +58,12 @@ int main() {
     const std::vector<adr_system_path::Mount> mounts={{L"system",root},{L"data",data},{L"storage/emulated/0",media},
         {L"apex/com.android.i18n",std::wstring(guest_root)+L"\\i18n"},{L"apex/com.android.tzdata",std::wstring(guest_root)+L"\\tzdata"}};
     using adr_system_path::translate_guest;
+    // /system/lib is a folder of its own inside /system, and only that name is.
+    const std::vector<adr_system_path::Mount> libraries={{L"system",root},{L"system/lib",std::wstring(root)+L"\\lib64\\arm"}};
+    require(translate_guest(L"/system/lib/libm.so",libraries,guest_root).path==std::wstring(root)+L"\\lib64\\arm\\libm.so");
+    require(translate_guest(L"/system/lib",libraries,guest_root).path==std::wstring(root)+L"\\lib64\\arm");
+    require(translate_guest(L"/system/lib64/libm.so",libraries,guest_root).path==std::wstring(root)+L"\\lib64\\libm.so");
+    require(translate_guest(L"/system/lib/../fonts/a.ttf",libraries,guest_root).path==std::wstring(root)+L"\\fonts\\a.ttf");
     auto guest=[&](const wchar_t* path){return translate_guest(path,mounts,guest_root);};
     auto at=[&](const wchar_t* path,const std::wstring& expected,bool mounted) {
         const auto value=guest(path);return value.kind==Mapping::mapped && value.path==expected && value.mounted==mounted;
@@ -107,6 +113,18 @@ int main() {
         require(adr_system_path::to_guest_named(std::wstring(data)+L"\\d\\"+host,data,L"/data")==std::wstring(L"/data/d/")+name);
         const auto path=guest((std::wstring(L"/storage/emulated/0/")+name).c_str()).path;
         require(path.find_first_of(L":*?\"<>|",2)==path.npos && path.back()!=L'.' && path.back()!=L' ' && path.rfind(media,0)==0);
+    }
+    // The modules a system package unpacked for every app: that folder of its data, and nothing beside it.
+    {
+        const auto modules=adr_system_path::system_modules(L"C:\\d a\\.system|com.google.uid.shared/com.google.android.gms;u.v/p.q;../x;a.b/..;a.b/c\\d;/p;a.b/;a.b/c d");
+        require(modules.size()==2 && modules[0].name==L"data/user/0/com.google.android.gms/app_chimera" && modules[1].name==L"data/user/0/p.q/app_chimera");
+        require(modules[0].directory==L"C:\\d a\\.system\\com.google.uid.shared\\first\\user\\0\\com.google.android.gms\\app_chimera");
+        std::vector<adr_system_path::Mount> with={{L"data",data}};with.insert(with.end(),modules.begin(),modules.end());
+        const auto in=[&](const wchar_t* path){return adr_system_path::translate_guest(path,with,top).path;};
+        require(in(L"/data/user/0/com.google.android.gms/app_chimera/m/00000001/x.apk")==modules[0].directory+L"\\m\\00000001\\x.apk");
+        require(in(L"/data/user/0/com.google.android.gms/app_chimera/../files/x")==std::wstring(data)+L"\\user\\0\\com.google.android.gms\\files\\x");
+        require(in(L"/data/user/0/com.google.android.gms/app_chimeras")==std::wstring(data)+L"\\user\\0\\com.google.android.gms\\app_chimeras");
+        for(auto nothing:{L"",L"|a.b/c.d",L"C:\\d",L"C:\\d|"})require(adr_system_path::system_modules(nothing).empty());
     }
     require(!adr_system_path::device_component(L"console") && !adr_system_path::device_component(L"COM10") && !adr_system_path::device_component(L"nul1"));
     require(adr_system_path::to_guest_named(top+L"\\PROGRA~1",top,L"")==L"/PROGRA~1");

@@ -124,6 +124,28 @@ inline Translation translate(std::wstring_view path,std::wstring_view system_dir
 // A guest mount: its guest name ("system", "storage/emulated/0") and the
 // trusted disk directory behind it.
 struct Mount {std::wstring name;std::wstring directory;};
+// The folders of "FOLDER|USER/PACKAGE;USER/PACKAGE" (sandbox.cpp, kModules): each package's unpacked modules, at the name
+// a phone has them. An entry that is not two plain names is left out.
+inline std::vector<Mount> system_modules(std::wstring_view value) {
+    std::vector<Mount> result;
+    const auto bar=value.find(L'|');
+    if(bar==value.npos || !bar)return result;
+    const std::wstring folder(value.substr(0,bar));
+    const auto plain=[](std::wstring_view name) {
+        return !name.empty() && name.front()!=L'.' && name.back()!=L'.' && name.find(L"..")==name.npos && std::all_of(name.begin(),name.end(),[](wchar_t c) {
+            return (c>=L'a' && c<=L'z') || (c>=L'A' && c<=L'Z') || (c>=L'0' && c<=L'9') || c==L'.' || c==L'_';});
+    };
+    for(size_t start=bar+1;start<=value.size();) {
+        size_t end=value.find(L';',start);if(end==value.npos)end=value.size();
+        const auto entry=value.substr(start,end-start);const auto slash=entry.find(L'/');
+        if(slash!=entry.npos && plain(entry.substr(0,slash)) && plain(entry.substr(slash+1))) {
+            const std::wstring user(entry.substr(0,slash)),package(entry.substr(slash+1));
+            result.push_back({L"data/user/0/"+package+L"/app_chimera",folder+L"\\"+user+L"\\first\\user\\0\\"+package+L"\\app_chimera"});
+        }
+        start=end+1;
+    }
+    return result;
+}
 // The guest file system as an app names it: a path absolute, or relative to
 // the app's working directory "/", lexically resolved, so ".." never leaves
 // "/". The mount with the longest matching name maps it; every other name

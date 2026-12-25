@@ -1,6 +1,20 @@
 # AndroDos — handoff to Codex
 
-## 25 December 2026, morning: beta 16's full gate passed (25 December, 03:10 UTC). Read this first
+## 25 December 2026, noon: beta 17's gate runs again, with 32-bit ARM in it. Read this first
+
+- **[51754968981](https://github.com/4pdara/androdos/actions/runs/51754968981) (38f49567), the first full gate of beta 17, failed in one place:** the system apps' processes gate, part "push-closed-app", because of the
+  test itself. Its earlier runs leave a read-only file there now (the module a system package unpacks), and `shutil.rmtree` cannot delete one on Windows. The program can (`FileTree.Delete`). Corrected in the script, and data that stays is
+  a failure now. Everything before it passed: microG, system store installs, modules, the reported, arm64 and regression apps.
+- Its picture of Forkgram showed **a fault of ours**: of twelve digits typed at once one arrived (WINDOW-HOST.md, "Text typed over two fields"). Corrected in `HostInputMethodManager`; `pad_run` has such fields now.
+  In 51773744955 all twelve arrived in the wrong order. The cause (diagnosis 51786847787): Telegram's screen sets `FLAG_ALT_FOCUSABLE_IM`, and our typing stayed with the country code's connection.
+  Corrected in fdd94d14; **full gate 51788126473** runs on it, with the 32-bit corrections (cb01c716). Beta 17 is released from that commit only if Forkgram's picture shows +972 501234567. **It does**, in all four pictures (both servers, with and without the graphics card). 14 of the 17 32-bit apps now draw properly; KTrip (empty), sudokunst and KOReader are open (ARM-TRANSLATION.md). The gate itself was still running at 14:25 UTC.
+- 51765760312 (32-bit ARM build) failed: CI had no Rust library for armv7. Added.
+- 51768917537 (the same, dd0c4012) failed in the build: two 32-bit libraries of our own had the checkout's path in their build ID, so the pins from another folder did not match. The path is out; two folders give the same bytes.
+- **Full gate [51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955) on 93001c3d passed on both servers**, with all of it (only Forkgram's picture was wrong, above, so it is not released): the 32-bit gates are required there, the 17 real 32-bit apps are a report. `windows.yml` 51768920673 passed on dd0c4012.
+- **If the 32-bit gates or apps do not do well:** revert the program's part (6150db0c) for beta 17; the engine's part does nothing without it.
+- Next: merge on main, the engine's Setup with 40 minutes, and the rest of RELEASE-STEPS.md.
+
+## 25 December 2026, morning: beta 16 is published (51753128034). Read this first
 
 - **[51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) (06cb0f1c): everything passed on windows-2022 and windows-2025**: all gates, 50 real apps (32 regression, 11 reported, 7 arm64), the blocking of ads and sites, videos, media buttons, names and packets, threads, fences.
 - main is at 7d7c9aa2: exactly that tree. Next, by RELEASE-STEPS.md: the engine's Setup with 40 minutes of stability (51712561341), its pins, `windows.yml` on main, identity, the release.

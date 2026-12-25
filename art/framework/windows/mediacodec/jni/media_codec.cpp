@@ -126,9 +126,9 @@ public:
         for (size_t i = 0; i < mSegments.size(); ++i) {
             const Segment& g = mSegments[i];
             std::fprintf(stderr, "ANDRODOS_VIDEO_RENDER codec=%s segment=%zu frames=%llu first_pts_us=%lld last_pts_us=%lld late_frames=%llu "
-                         "skew_spread_us=%lld\n", mCodec.c_str(), i + 1, static_cast<unsigned long long>(g.frames),
+                         "skew_spread_us=%lld dropped=%llu\n", mCodec.c_str(), i + 1, static_cast<unsigned long long>(g.frames),
                          static_cast<long long>(g.firstPtsUs), static_cast<long long>(g.lastPtsUs), static_cast<unsigned long long>(g.late),
-                         static_cast<long long>(g.maxSkewUs - g.minSkewUs));
+                         static_cast<long long>(g.maxSkewUs - g.minSkewUs), static_cast<unsigned long long>(g.dropped));
         }
         std::fflush(stderr);
     }
@@ -173,6 +173,7 @@ private:
         const bool attached = vm && vm->AttachCurrentThreadAsDaemon(&env, &args) == JNI_OK;
         // SurfaceFlinger's main thread, whose part this is, runs so.
         androidSetThreadPriority(0, ANDROID_PRIORITY_URGENT_DISPLAY);
+        uint64_t dropped = 0;   // since the last picture shown
         for (;;) {
             Job job;
             {
@@ -184,12 +185,24 @@ private:
             }
             // Not before its presentation time (at most 1 s ahead).
             AndroDosMediaWaitUntil(job.presentNs);
+            // BufferQueueConsumer::acquireBuffer: a window leaves out a picture whose next one is due as well. Not where that
+            // time is over a second ago (not a time of this clock), and not for an ImageReader, which asks for no time.
+            int windowWidth = 0, windowHeight = 0;
+            if (mProducer->size(&windowWidth, &windowHeight)) {
+                const int64_t nowNs = systemTime(SYSTEM_TIME_MONOTONIC);
+                std::lock_guard<std::mutex> guard(mLock);
+                while (!mQueue.empty() && mQueue.front().presentNs <= nowNs && mQueue.front().presentNs >= nowNs - 1000000000LL) {
+                    job = std::move(mQueue.front());
+                    mQueue.pop_front();
+                    ++dropped;
+                }
+            }
             // Without a VM (the reference tool) the queue is not the compositor's: drawn all the same.
             if ((attached || vm == nullptr) && draw(*job.buffer)) {
                 const int64_t postedUs = systemTime(SYSTEM_TIME_MONOTONIC) / 1000;
                 const int64_t skew = postedUs - job.ptsUs;
                 if (mSegments.empty() || job.ptsUs < mSegments.back().lastPtsUs) {
-                    mSegments.push_back(Segment{0, 0, job.ptsUs, job.ptsUs, skew, skew});
+                    mSegments.push_back(Segment{0, 0, 0, job.ptsUs, job.ptsUs, skew, skew});
                 }
                 Segment& g = mSegments.back();
                 // The drift from the second picture on: the player shows a
@@ -201,6 +214,8 @@ private:
                 if (job.presentNs > 0 && postedUs * 1000 - job.presentNs > 50000000LL) ++g.late;
                 g.lastPtsUs = job.ptsUs;
                 ++g.frames;
+                g.dropped += dropped;
+                dropped = 0;
             }
         }
         if (attached) vm->DetachCurrentThread();
@@ -264,7 +279,7 @@ private:
     std::vector<uint8_t> mScaled;
     std::vector<uint32_t> mPixels;
     struct Segment {
-        uint64_t frames, late;
+        uint64_t frames, late, dropped;
         int64_t firstPtsUs, lastPtsUs, minSkewUs, maxSkewUs;
     };
     std::vector<Segment> mSegments;

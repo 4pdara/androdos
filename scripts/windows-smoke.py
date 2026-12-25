@@ -39,6 +39,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--cli", required=True)
 parser.add_argument("--desktop", required=True)
 parser.add_argument("--output", required=True)
+parser.add_argument("--axe", help="AndroDos.Axe.exe: Microsoft's accessibility rules over every screen as well")
 args = parser.parse_args()
 out = Path(args.output).resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -156,13 +157,40 @@ def require_accessible_ui(language):
     nothing that loses or traps the focus, visible focus, target size, Enter and Esc, and where the focus is afterwards."""
     path = out / ("accessibility.json" if language == "he" else "accessibility.%s.json" % language)
     path.unlink(missing_ok=True)
-    proc = subprocess.run([str(Path(args.desktop).resolve()), "--root", str(out / ("accessibility profile " + language)), "--accessibility-output", str(path), "--language", language], timeout=240)
+    command = [str(Path(args.desktop).resolve()), "--root", str(out / ("accessibility profile " + language)), "--accessibility-output", str(path), "--language", language]
+    # Microsoft's rules too, over each screen as it stands (once: the languages have the same controls).
+    axe, scan, scanned = args.axe and language == "he", out / "accessibility-scan.txt", out / "axe.json"
+    for left in (scan, scanned) if axe else ():
+        left.unlink(missing_ok=True)
+    proc = subprocess.Popen(command + (["--accessibility-scan", str(scan)] if axe else []))
+    scanner = subprocess.Popen([str(Path(args.axe).resolve()), str(proc.pid), str(scan), str(scanned)]) if axe else None
+    try:
+        proc.wait(timeout=1200 if axe else 240)
+        assert scanner is None or scanner.wait(timeout=60) == 0, "the scanner failed"
+    finally:
+        for running in filter(None, (proc, scanner)):
+            if running.poll() is None:
+                running.kill()
     error = Path(str(path) + ".error.txt")
     assert proc.returncode == 0, error.read_text(encoding="utf-8") if error.exists() else proc.returncode
     result = json.loads(path.read_text(encoding="utf-8"))
     problems = [screen["Screen"] + ": " + problem for screen in result["Screens"] for problem in screen["Problems"]] + result["Focus"]
     assert not problems, "\n".join([language + ":"] + problems)
     assert result["Complete"] is True and [x["Screen"] for x in result["Screens"]] == SCREENS, [x["Screen"] for x in result["Screens"]]
+    if axe:
+        scans = json.loads(scanned.read_text(encoding="utf-8"))
+        assert [x["Screen"] for x in scans] == SCREENS and all(x["Windows"] and not x["Failed"] for x in scans), [(x["Screen"], x["Windows"], x["Failed"]) for x in scans if x["Failed"] or not x["Windows"]]
+        # Named with its size but not counted: the part of WPF's own scroll bar between its arrow and its thumb, which is as high as
+        # the page is scrolled. The wheel, the keys, the arrows and the thumb all do what it does. Anything else is a failure.
+        def scroll_bar_part(p):
+            return (p["Rule"], p["ClassName"]) == ("BoundingRectangleSizeReasonable", "RepeatButton") and p["AutomationId"] in ("PageUp", "PageDown", "PageLeft", "PageRight") \
+                and p["Parent"] in ("VerticalScrollBar", "HorizontalScrollBar")
+        def told(screen, p):
+            return "%s: %s: %s %s %r in %r, %s" % (screen, p["Rule"], p["ControlType"], p["AutomationId"] or p["ClassName"], p["Name"], p["Parent"], p["Bounds"])
+        found = [(x["Screen"], p) for x in scans for p in x["Problems"]]
+        print("Axe.Windows, %d screens in %d ms; not counted (WPF's own scroll bar): %s" % (len(scans), sum(x["Milliseconds"] for x in scans), [told(s, p) for s, p in found if scroll_bar_part(p)]), flush=True)
+        broken = [told(s, p) for s, p in found if not scroll_bar_part(p)]
+        assert not broken, "Axe.Windows:\n" + "\n".join(broken)
     # The walk itself is not empty: each screen has controls, and the busy ones as many as they show.
     stops = {x["Screen"]: x["TabStops"] for x in result["Screens"]}
     assert min(stops.values()) >= 1 and stops["library"] > 25 and stops["app details"] > 30 and stops["settings"] > 20 and stops["store"] > 60, stops

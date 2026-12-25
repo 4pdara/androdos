@@ -60,6 +60,10 @@ struct Root {
     // The certificates of this PC's own that the engine put beside the app's data, over Android's
     // list (engine/src/windows_roots.cpp); empty without any. The app can only read them.
     std::wstring certificates,canonical_certificates;
+    // Code that system packages in processes of their own unpacked for every app (sandbox.cpp kModules): /data/user/0/PACKAGE/app_chimera
+    // is the folder in that package's data, readable only, and nothing else of it.
+    struct Modules {std::wstring guest,directory;};
+    std::vector<Modules> modules;
     // Every mount over the root, by guest name.
     std::vector<adr_system_path::Mount> mounts;
     // The NT name of the runtime directory's volume (\Device\HarddiskVolumeN),
@@ -108,6 +112,8 @@ struct Root {
             while(data.size()>3 && data.back()==L'\\')data.pop_back();
         }
         mounts.push_back({L"system",disk});
+        // A device's 32-bit libraries, where a 32-bit app that opens them itself looks (KOReader's own loader).
+        mounts.push_back({L"system/lib",disk+L"\\lib64\\arm"});
         // The app's emulated shared storage (/storage/emulated/0) is its own
         // ANDROID_DATA/media/0, as /data/media/0 backs it on a device.
         if(!data.empty()){mounts.push_back({L"data",data});mounts.push_back({L"storage/emulated/0",data+L"\\media\\0"});}
@@ -122,10 +128,24 @@ struct Root {
                 mounts.push_back({L"system/etc/security/cacerts",certificates});
             }
         }
+        add_modules();
         // The i18n and time zone modules, where ANDROID_I18N_ROOT and
         // ANDROID_TZDATA_ROOT name them for the app (ICU and tz data).
         mounts.push_back({L"apex/com.android.i18n",directory+L"i18n"});
         mounts.push_back({L"apex/com.android.tzdata",directory+L"tzdata"});
+    }
+    // ANDRODOS_SYSTEM_MODULES: "FOLDER|USER/PACKAGE;USER/PACKAGE", from the engine.
+    void add_modules() {
+        const auto size=GetEnvironmentVariableW(L"ANDRODOS_SYSTEM_MODULES",nullptr,0);
+        if(!size)return;
+        std::vector<wchar_t> value(size);
+        const auto length=GetEnvironmentVariableW(L"ANDRODOS_SYSTEM_MODULES",value.data(),size);
+        if(!length || length>=size)return;
+        for(auto& entry:adr_system_path::system_modules(std::wstring_view(value.data(),length))) {
+            upper_drive(entry.directory);
+            mounts.push_back(entry);
+            modules.push_back({L"/"+entry.name,entry.directory});
+        }
     }
 };
 inline const Root& root() {static const Root value;return value;}
@@ -175,6 +195,7 @@ inline bool restore(std::wstring& canonical_disk_path) {
         const std::wstring prefix=*base+(base->back()==L'\\'?L"":L"\\");
         resolved=adr_system_path::to_guest_named(host,prefix+L"i18n",L"/apex/com.android.i18n");
         if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"tzdata",L"/apex/com.android.tzdata");
+        if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"system\\lib64\\arm",L"/system/lib");
         if(!resolved)resolved=adr_system_path::to_guest_named(host,prefix+L"system",L"/system");
     }
     for(const auto* directory:{&mount.canonical_certificates,&mount.certificates})
@@ -183,6 +204,14 @@ inline bool restore(std::wstring& canonical_disk_path) {
         if(resolved || directory->empty())continue;
         resolved=adr_system_path::to_guest_named(host,*directory+L"\\media\\0",L"/storage/emulated/0");
         if(!resolved)resolved=adr_system_path::to_guest_named(host,*directory,L"/data");
+    }
+    for(const auto& entry:mount.modules) {
+        if(resolved)break;
+        resolved=adr_system_path::to_guest_named(host,entry.directory,entry.guest);
+        if(resolved)break;
+        // The folder's long, canonical name: looked up only here, as the package's process may make the folder later than this one starts.
+        const auto canonical=canonical_directory(entry.directory,mount.drive);
+        if(!canonical.empty())resolved=adr_system_path::to_guest_named(host,canonical,entry.guest);
     }
     for(const auto* base:{&mount.canonical_root,&mount.root}) {
         if(resolved)break;

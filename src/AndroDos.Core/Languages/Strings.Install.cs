@@ -174,9 +174,9 @@ public static partial class Strings
         "The app does not fit this computer",
         "L’application ne convient pas à cet ordinateur");
     public static string WrongProcessorText => T(
-        "הקובץ הזה נבנה לגרסת 32 ביט בלבד, או למעבד שהמנוע המותקן אינו מריץ. AndroDos מריץ קוד של 64 ביט: x86_64, ובמנוע עדכני גם ARM (‏arm64-v8a, ניסיוני). לכן היא לא יכולה להיפתח כאן. אם יש לה קובץ x86_64 או universal, אפשר להתקין אותו.",
-        "This file was built only for 32-bit, or for a processor that the installed engine does not run. AndroDos runs 64-bit code: x86_64 and, with an up-to-date engine, also ARM (arm64-v8a, experimental). So the app cannot open here. If it has an x86_64 or universal file, you can install that one.",
-        "Ce fichier est conçu uniquement pour le 32 bits, ou pour un processeur que le moteur installé ne prend pas en charge. AndroDos exécute du code 64 bits : x86_64 et, avec un moteur à jour, ARM (arm64-v8a, expérimental). L’application ne peut donc pas s’ouvrir ici. S’il existe un fichier x86_64 ou universal, vous pouvez l’installer.");
+        "הקובץ הזה נבנה רק למעבד שהמנוע המותקן אינו מריץ, ולכן האפליקציה לא יכולה להיפתח כאן. AndroDos מריץ קוד x86_64, ובמנוע עדכני גם קוד ARM (ניסיוני). אם יש לאפליקציה קובץ x86_64,‏ ARM או universal, אפשר להתקין אותו.",
+        "This file was built only for a processor that the installed engine does not run, so the app cannot open here. AndroDos runs x86_64 code and, with an up-to-date engine, also ARM code (experimental). If the app has an x86_64, ARM or universal file, you can install that one.",
+        "Ce fichier est conçu uniquement pour un processeur que le moteur installé ne prend pas en charge ; l’application ne peut donc pas s’ouvrir ici. AndroDos exécute du code x86_64 et, avec un moteur à jour, du code ARM (expérimental). S’il existe un fichier x86_64, ARM ou universal, vous pouvez l’installer.");
     public static string ObbNotSupported => T(
         "קובצי הרחבה (OBB) אינם נתמכים עדיין",
         "Expansion files (OBB) are not supported yet",

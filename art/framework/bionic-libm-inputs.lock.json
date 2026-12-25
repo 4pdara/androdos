@@ -33,6 +33,7 @@
     }
   ],
   "output_arm64": {"file": "libm.so", "sha256": "74afad801c8529d3fb59b04d277ac90e91edf380c4eeab3cb97789bc6253a053", "bytes": 227336},
+  "output_arm": {"file": "libm.so", "sha256": "af130de94b5e20e2fb1ca818ee6b5843e7d7b4830fa9e8883804e45052d319a9", "bytes": 128108},
   "files": [
     {
       "project": "platform/bionic",
@@ -114,6 +115,15 @@
       "bytes": 6664,
       "sha256": "b7db32ae97b471de637256cd17b6b58bb83952af4f0ce221486a3391a0a9cda4",
       "why": "the arm64 flag table (--arch arm64)"
+    },
+    {
+      "project": "platform/build/soong",
+      "commit": "533c3c2c9166b49caa556518bb547d8f9acf9594",
+      "file": "cc/config/arm_device.go",
+      "destination": "build/soong/cc/config/arm_device.go",
+      "bytes": 11365,
+      "sha256": "e1205df88ef23bed208c67329b69cb10b60dee389841385afc7d172107c1caa6",
+      "why": "the 32-bit ARM flag table (--arch arm)"
     }
   ]
 }

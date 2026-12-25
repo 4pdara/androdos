@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 AndroDos contributors
-// AndroDosArm.dll: arm64-v8a guest code on the x86-64 host (docs/ARM-TRANSLATION.md). A thin C
-// interface over dynarmic's A64 translator. Guest addresses are host addresses. The module knows
+// AndroDosArm.dll: arm64-v8a and armeabi-v7a guest code on the x86-64 host (docs/ARM-TRANSLATION.md). A
+// thin C interface over dynarmic's A64 and A32 translators. Guest addresses are host addresses. The module knows
 // nothing about Android: it runs a register state until the guest needs something (a system call,
 // a host function, a signal) and says what. The caller (art/windows/java/guest_arm64.cpp) owns
 // the state, so a thread holds a translated-code cache only while its guest code runs.
@@ -22,6 +22,16 @@ typedef struct AndroDosArmState {
     uint32_t cpu;    // the translated-code cache this state ran on last (a hint; 0 at first)
     uint32_t interrupt, reserved;  // set by interrupt(), cleared when a run ends with ADR_ARM_STOP_INTERRUPT
 } AndroDosArmState;
+
+// 32-bit code (ARM and Thumb). Its addresses are host addresses below 4 GB.
+typedef struct AndroDosArm32State {
+    uint32_t r[16];                // r[15]: without the Thumb bit, which is bit 5 of cpsr
+    uint32_t cpsr, fpscr;
+    uint32_t tpidruro, tpidrurw;   // bionic's thread pointer is tpidruro
+    uint32_t cpu;                  // as above
+    uint32_t interrupt;
+    uint64_t d[32];                // D0..D31
+} AndroDosArm32State;
 
 enum {
     ADR_ARM_STOP_SVC = 1,         // number: the immediate; pc: the next instruction
@@ -57,9 +67,13 @@ typedef struct AndroDosArmApi {
     void (*statistics)(uint32_t* caches, uint64_t* runs);
     // Any thread: the state's run, this one or the next, ends soon with ADR_ARM_STOP_INTERRUPT. The state must exist.
     void (*interrupt)(AndroDosArmState* state);
+    // The same for 32-bit code. A host function there is a word that classify() calls HOST: the guest reaches
+    // it by a branch in ARM state (an even address), and what lies there is never read.
+    void (*run32)(AndroDosArm32State* state, AndroDosArmStop* stop);
+    void (*interrupt32)(AndroDosArm32State* state);
 } AndroDosArmApi;
 
-enum { ADR_ARM_API_VERSION = 2 };
+enum { ADR_ARM_API_VERSION = 3 };
 // Once per process. NULL (with a logged reason) when the configuration does not match.
 typedef const AndroDosArmApi* (*AndroDosArmStartFunction)(const AndroDosArmConfig* config);
 

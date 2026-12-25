@@ -3,7 +3,11 @@ package com.androdos.pushfixture;
 
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.database.Cursor;
@@ -26,12 +30,16 @@ import java.security.MessageDigest;
  */
 public class PushService extends Service {
     static final String SEND = "com.androdos.pushfixture.permission.SEND";
-    static final int WHO = 1, END = 2, PUSH = 3;
+    static final int WHO = 1, END = 2, PUSH = 3, INSTALL = 4;
     private final Handler handler = new Handler(Looper.getMainLooper()) {
         @Override
         public void handleMessage(Message message) {
             if (message.what == END) {
                 Process.killProcess(Process.myPid());
+                return;
+            }
+            if (message.what == INSTALL) {
+                install(message.replyTo);
                 return;
             }
             Message answer = Message.obtain(null, message.what);
@@ -51,6 +59,59 @@ public class PushService extends Service {
             }
         }
     };
+
+    /**
+     * What a store of the system's does (Google Play): it holds the permission to install, writes an app's file into a session and
+     * commits it. AndroDos asks its user, and the store hears only how that ended, not that somebody has to act.
+     */
+    private void install(final Messenger client) {
+        final StringBuilder heard = new StringBuilder();
+        final String action = getPackageName() + ".INSTALLED";
+        registerReceiver(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -9);
+                heard.append(status).append(' ').append(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)).append(' ')
+                        .append(intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)).append(';');
+                if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    unregisterReceiver(this);
+                    tell(client, heard.toString());
+                }
+            }
+        }, new IntentFilter(action), Context.RECEIVER_NOT_EXPORTED);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    PackageInstaller installer = getPackageManager().getPackageInstaller();
+                    heard.append(checkSelfPermission("android.permission.INSTALL_PACKAGES") == PackageManager.PERMISSION_GRANTED).append(' ');
+                    int number = installer.createSession(new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+                    heard.append(installer.getSessionInfo(number).getInstallerPackageName()).append(' ');
+                    try (PackageInstaller.Session session = installer.openSession(number)) {
+                        try (java.io.OutputStream out = session.openWrite("base.apk", 0, -1)) {
+                            out.write("an app of the system's store".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        }
+                        session.commit(PendingIntent.getBroadcast(PushService.this, 0, new Intent(action).setPackage(getPackageName()),
+                                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
+                    }
+                } catch (Exception e) {
+                    tell(client, heard + e.toString());
+                }
+            }
+        }).start();
+    }
+
+    private void tell(Messenger client, String text) {
+        Message answer = Message.obtain(null, INSTALL);
+        Bundle data = new Bundle();
+        data.putString("install", text);
+        answer.setData(data);
+        try {
+            client.send(answer);
+        } catch (RemoteException e) {
+            stopSelf();
+        }
+    }
 
     @Override
     public IBinder onBind(Intent intent) {

@@ -379,10 +379,54 @@
       ],
       "steps": [
         {
-          "name": "tab2",
+          "name": "down",
+          "drag": [
+            640,
+            700,
+            640,
+            60
+          ],
+          "wait": 2
+        },
+        {
+          "name": "bottom",
+          "drag": [
+            640,
+            700,
+            640,
+            60
+          ],
+          "wait": 3
+        },
+        {
+          "name": "later",
+          "click": [
+            1225,
+            760
+          ],
+          "wait": 6
+        },
+        {
+          "name": "ok",
+          "click": [
+            425,
+            546
+          ],
+          "wait": 3
+        },
+        {
+          "name": "alarms",
+          "click": [
+            977,
+            765
+          ],
+          "wait": 4
+        },
+        {
+          "name": "add",
           "click": [
             640,
-            700
+            690
           ],
           "wait": 4
         }
@@ -414,7 +458,7 @@
           "name": "start",
           "click": [
             640,
-            640
+            694
           ],
           "wait": 10
         },

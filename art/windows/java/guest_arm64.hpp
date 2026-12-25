@@ -52,6 +52,9 @@ template <class... A> uint64_t call(uint64_t function,A... a) {
 }
 // A System V function pointer for a guest function, the same one every time.
 void* host_pointer(uint64_t function);
+// For both kinds of guest code: the module, and code that loads r11 with `value` and goes to `entry`.
+const AndroDosArmApi* load_translator(int (*classifier)(uint64_t),std::string& error);
+void* make_thunk(uint64_t value,uint64_t entry);
 // A guest address whose call runs handler(registers, data) on the host with all registers.
 using Handler=void (*)(State& s,uint64_t data);
 uint64_t guest_function(Handler handler,uint64_t data);

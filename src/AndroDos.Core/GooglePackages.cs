@@ -149,6 +149,9 @@ public sealed class GooglePackages(AppPaths paths, GoogleLock? list = null)
 {
     private const int SharedUserId = 0x0101000b, SharedUserMaxSdk = 0x0101064d, PersistentId = 0x0101000d;
 
+    /// <summary>Google Play.</summary>
+    public const string Play = "com.android.vending";
+
     public GoogleLock List { get; } = list ?? GoogleLock.Current;
     /// <summary>Whether this version has anything to offer; if not, the manager shows nothing about it.</summary>
     public bool Offered => !List.IsEmpty;

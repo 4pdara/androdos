@@ -8,6 +8,8 @@
   <uses-permission android:name="com.androdos.pushfixture.permission.SEND" />
   <uses-permission android:name="com.androdos.settingsfixture.permission.READ" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- As a store of the system's: granted by etc/permissions (scripts/system-app-processes-fixture.py). -->
+  <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
   <application android:label="AndroDos push fixture" android:hasCode="true" android:persistent="true">
     <service android:name=".PushService" android:exported="true">
       <intent-filter>

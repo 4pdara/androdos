@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Microsoft's own accessibility rules (Axe.Windows, MIT) over the manager's screens. A check only: nothing of it is in the product. -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF></PropertyGroup>
+  <ItemGroup><PackageReference Include="Axe.Windows" Version="2.4.2" /></ItemGroup>
+</Project>

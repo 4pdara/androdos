@@ -46,7 +46,7 @@ def build(a):
     b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturethreads.so',ROOT/'tests/bionic/fixturethreads.c'],log=out/'threads.log')
     jni=out/'jni-include';jni.mkdir();shutil.copyfile(tc/'sysroot/usr/include/jni.h',jni/'jni.h')
     lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD is required (as for the ART runtime build)')
-    sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'art/windows/java/guest_environment.cpp',ROOT/'art/windows/java/guest_proc.cpp',ROOT/'art/windows/java/guest_arm64.cpp',ROOT/'art/windows/ads/ad_names.cpp',ROOT/'art/windows/sites/site_names.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
+    sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'art/windows/java/guest_environment.cpp',ROOT/'art/windows/java/guest_proc.cpp',ROOT/'art/windows/java/guest_arm64.cpp',ROOT/'art/windows/java/guest_arm32.cpp',ROOT/'art/windows/ads/ad_names.cpp',ROOT/'art/windows/sites/site_names.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp',ROOT/'tests/arm32/jni_check.cpp',ROOT/'tests/arm32/ndk_check.cpp']
     # The standard library with threads (mingw's posix variant), as the ART runtime build takes it.
     gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++-posix','-print-file-name=libstdc++.a'],text=True).strip()).parent
     language=['--target=x86_64-w64-windows-gnu','-std=c++20','-nostdinc++',*[v for d in ('include/c++','include/c++/x86_64-w64-mingw32','include/c++/backward') for v in ('-isystem',gcc/d)],'-L',gcc]

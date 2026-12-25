@@ -29,7 +29,7 @@ const char* tag_or_default(const char* tag) {
     std::lock_guard<std::mutex> guard(tag_lock);
     if(!default_tag) {
         using Name=const char* (SYSV*)();
-        const auto name=reinterpret_cast<Name>(AndroDosAppLibcSymbol("getprogname"));const char* text=name?name():nullptr;
+        const auto name=reinterpret_cast<Name>(AndroDosAppLibcSymbol("getprogname","p"));const char* text=name?name():nullptr;
         default_tag=new std::string(text?text:"");
     }
     return default_tag->c_str();

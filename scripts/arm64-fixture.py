@@ -1,8 +1,8 @@
 """Build and officially sign the ARM fixture (samples/art-arm64, driven by
 scripts/arm64-windows-tests.py), without running it: an app whose native code is
-built for arm64-v8a only, by the official NDK's clang, with the NDK's shared C++
-library beside it as in most apps. The engine translates it
-(docs/ARM-TRANSLATION.md).
+built for one ARM ABI only (--abi arm64-v8a, or armeabi-v7a), by the official
+NDK's clang, with the NDK's shared C++ library beside it as in most apps. The
+engine translates it (docs/ARM-TRANSLATION.md).
 
 The APK is v2-signed with a temporary key. No APK is committed: CI builds it
 from these sources."""
@@ -11,7 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = 'com.androdos.armapp'
-LIBRARIES = ['lib/arm64-v8a/libarmapp.so', 'lib/arm64-v8a/libc++_shared.so', 'lib/arm64-v8a/libplaced.so']
+LIBRARIES = ['libarmapp', 'libc++_shared', 'libplaced']
+ABIS = {'arm64-v8a': ('aarch64-linux-android26', 'aarch64-linux-android'), 'armeabi-v7a': ('armv7a-linux-androideabi26', 'arm-linux-androideabi')}
 VERSION_CODE = 1
 
 
@@ -22,7 +23,10 @@ def sha(p):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', required=True)
+    p.add_argument('--abi', choices=sorted(ABIS), default='arm64-v8a')
     a = p.parse_args()
+    triple, sysroot = ABIS[a.abi]
+    libraries = ['lib/%s/%s.so' % (a.abi, name) for name in LIBRARIES]
     out = Path(a.output).resolve()
     out.mkdir(parents=True, exist_ok=False)
     sdk = Path(os.environ.get('ANDROID_HOME', '/usr/local/lib/android/sdk'))
@@ -55,12 +59,12 @@ def main():
                                                                      ('apksigner', [tools / 'apksigner', 'version']), ('javac', ['javac', '-version']),
                                                                      ('ndk_clang', [ndks[-1] / 'bin/clang', '--version'])]}
     library = work / 'libarmapp.so'
-    run([ndks[-1] / 'bin/clang++', '--target=aarch64-linux-android26', '-std=c++20', '-fPIC', '-O2', '-shared', '-Wall', '-Wextra', '-Werror',
+    run([ndks[-1] / 'bin/clang++', '--target=' + triple, '-std=c++20', '-fPIC', '-O2', '-shared', '-Wall', '-Wextra', '-Werror',
          '-Wl,-soname,libarmapp.so', '-o', library, source / 'jni/armapp.cpp', '-landroid', '-ljnigraphics', '-lEGL', '-lGLESv2', '-lOpenSLES', '-llog', '-lm'], 'ndk-armapp')
     placed = work / 'libplaced.so'  # samples/native/reserved_address.h
-    run([ndks[-1] / 'bin/clang', '--target=aarch64-linux-android26', '-fPIC', '-O2', '-shared', '-Wall', '-Wextra', '-Werror',
+    run([ndks[-1] / 'bin/clang', '--target=' + triple, '-fPIC', '-O2', '-shared', '-Wall', '-Wextra', '-Werror',
          '-Wl,-soname,libplaced.so', '-o', placed, source.parent / 'native/placed.c'], 'ndk-placed')
-    shared = ndks[-1] / 'sysroot/usr/lib/aarch64-linux-android/libc++_shared.so'
+    shared = ndks[-1] / 'sysroot/usr/lib' / sysroot / 'libc++_shared.so'
     classes = work / 'classes'
     classes.mkdir()
     run(['javac', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-classpath', android, '-d', classes, *sorted((source / 'java').rglob('*.java'))], 'javac')
@@ -74,7 +78,7 @@ def main():
     with zipfile.ZipFile(linked) as z, zipfile.ZipFile(unsigned, 'w') as o:
         for info in z.infolist():
             o.writestr(info, z.read(info.filename))
-        for name, file in [('classes.dex', dex / 'classes.dex'), *zip(LIBRARIES, [library, shared, placed])]:
+        for name, file in [('classes.dex', dex / 'classes.dex'), *zip(libraries, [library, shared, placed])]:
             o.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), file.read_bytes(), zipfile.ZIP_DEFLATED)
     key = work / 'temporary-arm64-key.p12'
     run(['keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-alias', 'fixture', '-storepass', 'androdos-fixture-only',
@@ -82,7 +86,7 @@ def main():
          '-dname', 'CN=AndroDos ARM Fixture'], 'keytool')
     aligned = work / 'aligned.apk'
     run([tools / 'zipalign', '-f', '-p', '4', unsigned, aligned], 'zipalign')
-    target = out / 'arm64-fixture.apk'
+    target = out / ('%s-fixture.apk' % ('arm64' if a.abi == 'arm64-v8a' else 'arm'))
     run([tools / 'apksigner', 'sign', '--ks', key, '--ks-key-alias', 'fixture', '--ks-pass', 'pass:androdos-fixture-only',
          '--key-pass', 'pass:androdos-fixture-only', '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'true',
          '--v3-signing-enabled', 'false', '--v4-signing-enabled', 'false', '--min-sdk-version', '26', '--out', target, aligned], 'sign')
@@ -94,9 +98,9 @@ def main():
     if len(certs) != 1:
         raise ValueError('Unambiguous signer required')
     with zipfile.ZipFile(target) as z:
-        if sorted(n for n in z.namelist() if n.startswith('lib/')) != sorted(LIBRARIES):
-            raise ValueError('Native code for arm64-v8a only required: %r' % z.namelist())
-    row = {'file': target.name, 'package': PACKAGE, 'bytes': target.stat().st_size, 'sha256': sha(target),
+        if sorted(n for n in z.namelist() if n.startswith('lib/')) != sorted(libraries):
+            raise ValueError('Native code for %s only required: %r' % (a.abi, z.namelist()))
+    row = {'file': target.name, 'package': PACKAGE, 'abi': a.abi, 'bytes': target.stat().st_size, 'sha256': sha(target),
            'certificate_sha256': next(iter(certs)), 'library_sha256': sha(library)}
     report = {'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apk': row, 'versions': versions, 'steps': steps,
               'sources': [{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}

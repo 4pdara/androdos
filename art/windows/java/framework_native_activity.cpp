@@ -33,11 +33,13 @@
 #include <mutex>
 #include <new>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 #include "app_native.h"
 #include "bionic_runtime.hpp"
 #include "framework_motion.h"
+#include "guest_arm32.hpp"
 
 #define SYSV __attribute__((sysv_abi))
 uint64_t AndroDosQueueAddSource(jlong,HANDLE,void (*)(JNIEnv*,void*),void*);
@@ -305,7 +307,17 @@ struct Activity {
     const char* internalDataPath;const char* externalDataPath;int32_t sdkVersion;void* instance;
     void* assetManager;const char* obbPath;
 };
-static_assert(sizeof(Callbacks)==16*8 && offsetof(Activity,instance)==56 && sizeof(Activity)==80);
+constexpr int kCallbacks=16;
+// What a 32-bit library holds instead (guest_arm32.hpp). It writes its callbacks and `instance` there.
+struct Activity32 {
+    uint32_t callbacks,vm,env,clazz,internal_path,external_path;int32_t sdk;uint32_t instance,assets,obb_path;
+    uint32_t functions[kCallbacks];
+    uint32_t saved_size;ARect rect;
+};
+// The callbacks' signatures, in order. The activity is always the 32-bit one ('p').
+constexpr const char* kCallbackSignatures[kCallbacks]={"vp","vp","ppp","vp","vp","vp","vpi","vpo","vpo","vpo","vpo","vpo","vpo","vpp","vp","vp"};
+static_assert(offsetof(Activity32,instance)==28 && offsetof(Activity32,obb_path)==36);
+static_assert(sizeof(Callbacks)==kCallbacks*8 && offsetof(Activity,instance)==56 && sizeof(Activity)==80);
 using CreateFunction=void (SYSV*)(Activity*,void*,size_t);
 enum Command {kFinish=1,kWindowFormat,kWindowFlags,kShowInput,kHideInput};
 struct Work {Command command;int32_t a,b;};
@@ -313,6 +325,9 @@ struct NativeCode : Activity {
     Callbacks table{};std::string internal_path,external_path,obb_path;
     jobject java_assets=nullptr;ANativeWindow* window=nullptr;int32_t width=0,height=0;
     MainWork work;std::mutex lock;std::deque<Work> commands;
+    Activity32* guest=nullptr;
+    // What the library's callbacks are given.
+    Activity* shown(){return guest?reinterpret_cast<Activity*>(guest):this;}
     void set_window(ANativeWindow* next){AndroDosAppWindowRelease(window);window=next;}
 };
 struct {jmethodID finish=nullptr,window_flags=nullptr,window_format=nullptr,show_ime=nullptr,hide_ime=nullptr;} activity_class;
@@ -360,9 +375,32 @@ SYSV void activity_window_flags(Activity* a,uint32_t add,uint32_t remove) {
 SYSV void activity_show_input(Activity* a,uint32_t flags){post_command(a,kShowInput,static_cast<int32_t>(flags));}
 SYSV void activity_hide_input(Activity* a,uint32_t flags){post_command(a,kHideInput,static_cast<int32_t>(flags));}
 
+// ---- a 32-bit library's activity
+std::mutex guests_lock;std::unordered_map<uint32_t,NativeCode*>& guests=*new std::unordered_map<uint32_t,NativeCode*>;
+bool make_guest(JNIEnv* env,JavaVM* vm,NativeCode* code) {
+    // Not given back: a thread of the library may still look at it after onDestroy.
+    auto* g=static_cast<Activity32*>(adr_arm32::low_reserve(sizeof(Activity32),MEM_COMMIT,PAGE_READWRITE));if(!g)return false;
+    const AndroDosGuestJni jni=AndroDosGuestJniOf(vm,env,env->NewGlobalRef(code->clazz));
+    const auto address=[](const void* p){return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p));};
+    *g={};g->callbacks=address(g->functions);g->vm=jni.vm;g->env=jni.env;g->clazz=jni.object;
+    g->internal_path=adr_arm32::guest_string(code->internalDataPath);g->external_path=adr_arm32::guest_string(code->externalDataPath);g->obb_path=adr_arm32::guest_string(code->obbPath);
+    g->sdk=code->sdkVersion;g->assets=adr_arm32::handle_of(code->assetManager);
+    code->guest=g;std::lock_guard<std::mutex> guard(guests_lock);guests[address(g)]=code;return true;
+}
+// The callbacks as they are now: a library may set them at any time.
+void read_guest(NativeCode* code) {
+    if(!code->guest)return;
+    auto* table=reinterpret_cast<void**>(&code->table);
+    for(int i=0;i<kCallbacks;++i)table[i]=adr_arm32::host_pointer(code->guest->functions[i],kCallbackSignatures[i]);
+}
+
 void destroy_code(JNIEnv* env,NativeCode* code) {
-    AndroDosAppElfEnterThread();
-    if(code->table.onDestroy)code->table.onDestroy(code);
+    AndroDosAppElfEnterThread();read_guest(code);
+    if(code->table.onDestroy)code->table.onDestroy(code->shown());
+    if(code->guest) {
+        AndroDosGuestJniForget(env,code->guest->clazz);
+        std::lock_guard<std::mutex> guard(guests_lock);guests.erase(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(code->guest)));
+    }
     if(code->clazz)env->DeleteGlobalRef(code->clazz);
     if(code->java_assets)env->DeleteGlobalRef(code->java_assets);
     code->set_window(nullptr);
@@ -397,68 +435,79 @@ jlong load_native_code(JNIEnv* env,jobject self,jstring path,jstring function,jo
     jbyte* state=saved?env->GetByteArrayElements(saved,nullptr):nullptr;
     const size_t size=state?static_cast<size_t>(env->GetArrayLength(saved)):0;
     std::fprintf(stderr,"ANDRODOS_NATIVE_ACTIVITY create %s state=%zu\n",name.c_str(),size);std::fflush(stderr);
-    reinterpret_cast<CreateFunction>(entry)(code,state,size);
+    if(adr_arm32::active()) {
+        // The state is read during the call only, and must lie where the library can read it.
+        void* copy=size?adr_arm32::low_reserve(size,MEM_COMMIT,PAGE_READWRITE):nullptr;if(copy)std::memcpy(copy,state,size);
+        const auto create=reinterpret_cast<CreateFunction>(adr_arm32::host_pointer(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(entry)),"vppu"));
+        if(make_guest(env,vm,code))create(code->shown(),copy,copy?size:0);
+        if(copy)VirtualFree(copy,0,MEM_RELEASE);
+    } else reinterpret_cast<CreateFunction>(entry)(code,state,size);
     if(state)env->ReleaseByteArrayElements(saved,state,JNI_ABORT);
     return static_cast<jlong>(reinterpret_cast<uintptr_t>(code));
 }
 jstring get_dl_error(JNIEnv* env,jobject){auto result=env->NewStringUTF(activity_error);activity_error[0]=0;return result;}
 NativeCode* native_code(jlong handle) {
     if(handle)AndroDosAppElfEnterThread();
-    return static_cast<NativeCode*>(pointer(handle));
+    auto* code=static_cast<NativeCode*>(pointer(handle));if(code)read_guest(code);
+    return code;
 }
 void unload_native_code(JNIEnv* env,jobject,jlong handle){if(auto* code=native_code(handle))destroy_code(env,code);}
 template<void (SYSV* Callbacks::*Member)(Activity*)>void on_event(JNIEnv*,jobject,jlong handle) {
-    auto* code=native_code(handle);if(code && code->table.*Member)(code->table.*Member)(code);
+    auto* code=native_code(handle);if(code && code->table.*Member)(code->table.*Member)(code->shown());
 }
 jbyteArray on_save_instance_state(JNIEnv* env,jobject,jlong handle) {
     auto* code=native_code(handle);if(!code || !code->table.onSaveInstanceState)return nullptr;
-    size_t size=0;void* state=code->table.onSaveInstanceState(code,&size);jbyteArray array=nullptr;
+    size_t size=0;if(code->guest)code->guest->saved_size=0;
+    void* state=code->table.onSaveInstanceState(code->shown(),code->guest?reinterpret_cast<size_t*>(&code->guest->saved_size):&size);jbyteArray array=nullptr;
+    if(code->guest)size=code->guest->saved_size;
     if(state && size>0 && size<=INT32_MAX && (array=env->NewByteArray(static_cast<jsize>(size))))
         env->SetByteArrayRegion(array,0,static_cast<jsize>(size),static_cast<const jbyte*>(state));
     AndroDosAppFree(state);  // malloc'd by the app
     return array;
 }
 void on_focus(JNIEnv*,jobject,jlong handle,jboolean focused) {
-    auto* code=native_code(handle);if(code && code->table.onWindowFocusChanged)code->table.onWindowFocusChanged(code,focused?1:0);
+    auto* code=native_code(handle);if(code && code->table.onWindowFocusChanged)code->table.onWindowFocusChanged(code->shown(),focused?1:0);
 }
 void on_surface_created(JNIEnv* env,jobject,jlong handle,jobject surface) {
     auto* code=native_code(handle);if(!code)return;
     code->set_window(AndroDosAppWindowFromSurface(env,surface));
-    if(code->window && code->table.onNativeWindowCreated)code->table.onNativeWindowCreated(code,code->window);
+    if(code->window && code->table.onNativeWindowCreated)code->table.onNativeWindowCreated(code->shown(),code->window);
 }
 void on_surface_changed(JNIEnv* env,jobject,jlong handle,jobject surface,jint,jint,jint) {
     auto* code=native_code(handle);if(!code)return;
     if(!AndroDosAppWindowIsSurface(env,code->window,surface)) {
         ANativeWindow* next=AndroDosAppWindowFromSurface(env,surface);
         if(!code->window && !next)return;
-        if(code->window && code->table.onNativeWindowDestroyed)code->table.onNativeWindowDestroyed(code,code->window);
+        if(code->window && code->table.onNativeWindowDestroyed)code->table.onNativeWindowDestroyed(code->shown(),code->window);
         code->set_window(next);
         if(!next)return;
-        if(code->table.onNativeWindowCreated)code->table.onNativeWindowCreated(code,next);
+        if(code->table.onNativeWindowCreated)code->table.onNativeWindowCreated(code->shown(),next);
         AndroDosAppWindowSize(next,&code->width,&code->height);return;
     }
     int32_t width=0,height=0;AndroDosAppWindowSize(code->window,&width,&height);
     if(width==code->width && height==code->height)return;
     code->width=width;code->height=height;
-    if(code->table.onNativeWindowResized)code->table.onNativeWindowResized(code,code->window);
+    if(code->table.onNativeWindowResized)code->table.onNativeWindowResized(code->shown(),code->window);
 }
 void on_surface_redraw(JNIEnv*,jobject,jlong handle,jobject) {
-    auto* code=native_code(handle);if(code && code->window && code->table.onNativeWindowRedrawNeeded)code->table.onNativeWindowRedrawNeeded(code,code->window);
+    auto* code=native_code(handle);if(code && code->window && code->table.onNativeWindowRedrawNeeded)code->table.onNativeWindowRedrawNeeded(code->shown(),code->window);
 }
 void on_surface_destroyed(JNIEnv*,jobject,jlong handle) {
     auto* code=native_code(handle);if(!code)return;
-    if(code->window && code->table.onNativeWindowDestroyed)code->table.onNativeWindowDestroyed(code,code->window);
+    if(code->window && code->table.onNativeWindowDestroyed)code->table.onNativeWindowDestroyed(code->shown(),code->window);
     code->set_window(nullptr);
 }
 void on_input_created(JNIEnv*,jobject,jlong handle,jlong queue) {
-    auto* code=native_code(handle);if(code && code->table.onInputQueueCreated)code->table.onInputQueueCreated(code,pointer(queue));
+    auto* code=native_code(handle);if(code && code->table.onInputQueueCreated)code->table.onInputQueueCreated(code->shown(),pointer(queue));
 }
 void on_input_destroyed(JNIEnv*,jobject,jlong handle,jlong queue) {
-    auto* code=native_code(handle);if(code && code->table.onInputQueueDestroyed)code->table.onInputQueueDestroyed(code,pointer(queue));
+    auto* code=native_code(handle);if(code && code->table.onInputQueueDestroyed)code->table.onInputQueueDestroyed(code->shown(),pointer(queue));
 }
 void on_content_rect(JNIEnv*,jobject,jlong handle,jint x,jint y,jint w,jint h) {
     auto* code=native_code(handle);if(!code || !code->table.onContentRectChanged)return;
-    const ARect rect{x,y,x+w,y+h};code->table.onContentRectChanged(code,&rect);
+    const ARect rect{x,y,x+w,y+h};
+    if(code->guest)code->guest->rect=rect;
+    code->table.onContentRectChanged(code->shown(),code->guest?&code->guest->rect:&rect);
 }
 JNINativeMethod activity_methods[]={
     MAKE_JNI_NATIVE_METHOD("loadNativeCode","(Ljava/lang/String;Ljava/lang/String;Landroid/os/MessageQueue;Ljava/lang/String;Ljava/lang/String;"
@@ -575,6 +624,9 @@ const Entry kEntries[]={
 #undef ENTRY
 }
 
+void* AndroDosActivityOfGuest(uint32_t activity) {
+    std::lock_guard<std::mutex> guard(guests_lock);const auto it=guests.find(activity);return it==guests.end()?nullptr:static_cast<Activity*>(it->second);
+}
 void* AndroDosNativeActivitySymbol(const char* name) {
     if(name)for(const auto& entry:kEntries)if(std::strcmp(entry.name,name)==0)return entry.address;
     return nullptr;

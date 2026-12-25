@@ -21,11 +21,11 @@ public partial class MainWindow
     private CancellationTokenSource storeIcons = new();
     private StoreService Store => store ??= new StoreService(library.Paths);
 
-    /// <summary>Whether the engine runs apps with ARM code only; without a usable engine they are not offered.</summary>
-    private bool TranslatesArm()
+    /// <summary>The ARM code the engine runs in apps that have no other; without a usable engine they are not offered.</summary>
+    private ArmCode TranslatesArm()
     {
-        try { return InstallPage.EngineRunsArm64(); }
-        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { return false; }
+        try { return InstallPage.EngineTranslates(); }
+        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { return ArmCode.None; }
     }
 
     private readonly Dictionary<string, System.Windows.Media.ImageSource> storeIconsOfApps = new(StringComparer.Ordinal);

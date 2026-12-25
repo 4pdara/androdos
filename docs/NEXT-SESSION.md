@@ -3,7 +3,7 @@
 Read `AGENTS.md`, this page and the first section of [CODEX-HANDOFF.md](CODEX-HANDOFF.md) before anything else. The steps of a release are in
 [RELEASE-STEPS.md](RELEASE-STEPS.md). What is written here are the owner's decisions of December 2026 and the work that is left, in the order they agreed to.
 
-**Where to start from:** the branch `claude/kind-galileo-0s7kix` holds main's beta 14 and, after it, what is written for the next beta. A new conversation
+**Where to start from:** the branch `claude/kind-galileo-0s7kix` holds main's beta 16 and, after it, beta 17 with the 32-bit ARM apps. A new conversation
 with a branch of its own begins with `git fetch origin claude/kind-galileo-0s7kix` and a merge of it.
 
 ## The owner's goal (24 December 2026)
@@ -53,30 +53,18 @@ what to do and go on with the rest; when only such things are left, stop and giv
 - No bypass of a site's bot checks, no unofficial interfaces, no keys other projects published. Google's files are not taken from other sites.
 - microG stays **off by default**, without its attestation services, and reaches the owner in a beta only after its sign-in screen and its memory were checked on Windows.
 
-## What is left, in order
+## What is left (25 December 2026)
 
-1. **Shared microG with a Google account** (`art/framework/SYSTEM-APPS.md`, manifest version 2; `MICROG-HOST.md`). There: a process of its own (`AndroDos.System.<user>`),
-   the hub, accounts kept in the authenticator's process (`HostAccounts`), Android's account chooser, a WebView for the sign-in screen (11a291a, 6a2fafb, 9add024).
-   Written on 24 December 2026, state and next step in the handoff: the program's side, the second agreement, choosing among several accounts, time limits.
-   Not there: account sessions and the access question (SYSTEM-APPS.md, Limits). microG's payment stub only where an app asks for it. Full separation between
-   people is separate Windows users.
-   Apps to try it with, from reports: **Docs** (report #30, beta 12) closes itself right away because it asks for a Google account and nothing answers
-   (`AccountAccessorImpl: addAccount: bind failure`); without microG that is expected, with the account screen it is the test.
-   Before the sign-in screens, one fault of the window host: an activity with a dialog theme and a shadow that is the first screen in its window is drawn beside
-   its touches and over the edge (handoff, "`HostSoundPicker` crashed" and what follows). The account chooser goes around it as a page; look at its picture.
-2. **Notifications (push)** through the same process, also to an app that is closed: written on 24 December 2026 (MICROG-HOST.md "Closed apps",
-   SYSTEM-APPS.md "Apps that wake others", BACKGROUND-HOST.md "Woken by a message"). Left: proof on Windows, and a real message, which needs a real account.
-3. **A sign-in that opens in the Windows browser returns to the app:** written on 24 December 2026 (BACKGROUND-HOST.md "A link that comes back"). Left: proof on
-   Windows, and an app whose sign-in ends with an https address (App Links), which that cannot take.
-4. **Filtered internet:** apps trust Windows' certificates and use Windows' proxy, before a wide release. A store that a filter blocks says so.
-5. **Less committed memory** per app (`memmap/backend.cpp`, about 1.1 GB), then Windows Hello (a weak sensor only), then install sessions of a store app.
-   With it, **space on the disk**: an app installed before beta 11 keeps its second copy of the APK until it is opened; the program can link it by itself. The
-   settings can say how much each app really takes (Windows counts a linked file twice: 9.2 GB shown for 6.1 GB, 36 apps).
-6. **Clear messages before installing:** an APK that is only the base of a split app; who signed the app, and a warning when a known app's signer changed.
-7. **Smart home and cheques:** the list of Wi-Fi networks and joining a device's own network; a picture file as the camera's source; a laptop's real accelerometer.
-8. **Chrome and other browsers with processes of their own** (`android:process`, isolated services): the engine runs one process per app today.
-9. **The final version:** two hours of stability on the final Setup on both hosts, identity in pictures, the accessibility run on every screen, the list of what the
-   owner checks by hand, documents. Known apps that stay closed because of their protection are written down with the reason.
+Items 1 to 7 of the goal are in published betas, each with its proof in the handoff; what cannot be proven on GitHub's servers is under "Waiting for the owner".
+
+1. **Beta 17** (state and runs: the first section of the handoff): installs by a system store, typing into fields that set their own text, late video pictures, the
+   accessibility check with Axe, and apps with 32-bit ARM code only.
+2. **32-bit ARM** (ARM-TRANSLATION.md, "Next" 4): the two gates and the 17 real apps of `app-arm32.lock.json`. Then steps for those apps and a list of those that must go on passing.
+   The program's part (6150db0c) goes into a version only when they pass; without it nothing changes for users.
+3. **Google's services (goal 9)**: what only Google or the owner can supply, in GOOGLE-SERVICES.md.
+4. **Reported faults that are open**: REPORTS.md.
+5. **Ads, stage 4**: silence during sound ads (Spotify), off by default. Needs the owner's PC to be looked at first (BLOCKING-PLAN.he.md).
+6. **The final version:** two hours of stability on the final Setup on both hosts, identity in pictures, the accessibility run on every screen, documents.
 
 New reports come before all of these when they break an app that people use.
 
@@ -87,21 +75,7 @@ New reports come before all of these when they break an app that people use.
 - Try on their PC what each beta says was fixed (the list is in the handoff).
 - Before the repository becomes private: GitHub Pro (the signing environment needs it), a spending limit, a public place for downloads.
 
-## Ads (the owner's request, 24 December 2026)
+## Ads and sites (the owner's request, 24 December 2026)
 
-> יש גם פרסומות שמוצגות שם צריך לסדר שיהיה חסימת פרסומות בכל האפליקציות ששמות פרסומות
-> יש כזו אפשרות לחסום את כל סוגי הפרסומות אני יודע שיש תבדוק את זה
-
-What a search found (AdGuard's own pages, the AdClose module, HaGeZi's lists): no single method takes every kind in every app.
-Each layer below takes what the one before leaves. AndroDos is the "phone", so it needs no VPN and no change of the app's file.
-
-1. **Names of ad servers** are not found (`getaddrinfo` in the engine, and connections of apps with their own DNS). Takes most banners and
-   videos of the ad networks. A list with a licence that lets it be used is needed: HaGeZi's is said to be GPL-3.0, OISD's "all rights
-   reserved"; read the licence files themselves before choosing.
-2. **Ad libraries answer "no ad now"** (AdMob, AppLovin, Unity, Meta and others): what an app gets when the network has no ad for it, so it
-   goes on. Takes ads whose servers are not on the list. A game may then give no reward for "watch a video".
-3. **Web pages inside apps:** the page's requests to ad servers are refused in WebView2.
-4. **Ads from the app's own server**, among its content (YouTube, Facebook, an offer in Moovit): only rules for each app, which break with its updates.
-
-A switch for all apps and one for each app. An app that refuses to run without ads is left as it is: its own protection is not bypassed.
-For the lawyer: Germany's federal court sent a case about ad blockers back in July 2025 without deciding (Springer against Eyeo, I ZR 131/23).
+Built and published in beta 16; the plan, the decisions and what is left (stage 4) are in [BLOCKING-PLAN.he.md](BLOCKING-PLAN.he.md) and [BLOCKING-PLAN.md](BLOCKING-PLAN.md).
+An app that refuses to run without ads is left as it is: its own protection is not bypassed.

@@ -111,10 +111,10 @@ public partial class StoreView : UserControl
     public bool UpdateAllRendered => UpdateAllButton.IsVisible;
     public bool WelcomeRendered => WelcomePanel.IsVisible && StartStoreButton.IsVisible;
 
-    /// <param name="translates">The engine runs apps that have ARM code only; without it they are not offered.</param>
-    public void Bind(StoreCatalog? next, IReadOnlyList<ManagedApp> apps, CompatList? compatibility, bool translates = false)
+    /// <param name="translates">The ARM code the engine runs; apps that have no other, and need more, are not offered.</param>
+    public void Bind(StoreCatalog? next, IReadOnlyList<ManagedApp> apps, CompatList? compatibility, ArmCode translates = ArmCode.None)
     {
-        if (next is not null && !translates) next = next with { Apps = [.. next.Apps.Where(x => !x.Translated)] };
+        if (next is not null) next = next with { Apps = [.. next.Apps.Where(x => x.Arm <= translates)] };
         if (next is not null) next = next with { Apps = StoreService.OnePerApp(next.Apps, apps, compatibility) };
         (catalog, library, tested) = (next, apps, compatibility);
         WelcomePanel.Visibility = next is null ? Visibility.Visible : Visibility.Collapsed;
@@ -200,6 +200,7 @@ public partial class StoreView : UserControl
         Cards.ItemsSource = cards;
         ResultsTitle.Text = found.Count == 0 ? "" : words.Length == 0 && group is null && onlyTested ? Strings.StoreRecommended(found.Count) : Strings.StoreAppCount(found.Count);
         EmptyText.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Cards.Visibility = found.Count == 0 ? Visibility.Collapsed : Visibility.Visible;  // an empty list is nothing to a screen reader
         EmptyText.Text = onlyTested ? Strings.StoreNoneTested : Strings.StoreNone;
         MoreButton.Visibility = found.Count > shown ? Visibility.Visible : Visibility.Collapsed;
         var updates = StoreService.Updates(catalog, library);

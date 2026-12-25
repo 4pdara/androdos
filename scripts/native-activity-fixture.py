@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = 'com.androdos.nativegame'
 ACTIVITY = 'android.app.NativeActivity'
-LIBRARY = 'lib/x86_64/libnativegame.so'
+TRIPLES = {'x86_64': 'x86_64-linux-android26', 'armeabi-v7a': 'armv7a-linux-androideabi26'}
 VERSION_CODE = 1
 
 
@@ -24,7 +24,9 @@ def sha(p):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output', required=True)
+    p.add_argument('--abi', choices=sorted(TRIPLES), default='x86_64', help='armeabi-v7a: the same app for 32-bit ARM only (docs/ARM-TRANSLATION.md)')
     a = p.parse_args()
+    packed = 'lib/%s/libnativegame.so' % a.abi
     out = Path(a.output).resolve()
     out.mkdir(parents=True, exist_ok=False)
     sdk = Path(os.environ.get('ANDROID_HOME', '/usr/local/lib/android/sdk'))
@@ -57,7 +59,7 @@ def main():
     versions = {name: run(cmd, 'version-' + name) for name, cmd in [('aapt2', [tools / 'aapt2', 'version']), ('apksigner', [tools / 'apksigner', 'version']),
                                                                      ('ndk_clang', [ndks[-1] / 'bin/clang', '--version'])]}
     library = work / 'libnativegame.so'
-    clang = [ndks[-1] / 'bin/clang', '--target=x86_64-linux-android26', '-fPIC', '-O2', '-I', glue]
+    clang = [ndks[-1] / 'bin/clang', '--target=' + TRIPLES[a.abi], '-fPIC', '-O2', '-I', glue]
     run([*clang, '-w', '-c', '-o', work / 'glue.o', glue / 'android_native_app_glue.c'], 'ndk-glue')
     run([*clang, '-shared', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-o', library, source / 'jni/nativegame.c', work / 'glue.o',
          '-landroid', '-lEGL', '-lGLESv2', '-llog', '-lm'], 'ndk-nativegame')
@@ -68,7 +70,7 @@ def main():
     with zipfile.ZipFile(linked) as z, zipfile.ZipFile(unsigned, 'w') as o:
         for info in z.infolist():
             o.writestr(info, z.read(info.filename))
-        o.writestr(zipfile.ZipInfo(LIBRARY, (1980, 1, 1, 0, 0, 0)), library.read_bytes(), zipfile.ZIP_DEFLATED)
+        o.writestr(zipfile.ZipInfo(packed, (1980, 1, 1, 0, 0, 0)), library.read_bytes(), zipfile.ZIP_DEFLATED)
     key = work / 'temporary-native-activity-key.p12'
     run(['keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-alias', 'fixture', '-storepass', 'androdos-fixture-only',
          '-keypass', 'androdos-fixture-only', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '3650',
@@ -88,9 +90,9 @@ def main():
         raise ValueError('Unambiguous signer required')
     with zipfile.ZipFile(target) as z:
         names = set(z.namelist())
-        if not {'AndroidManifest.xml', 'assets/greeting.txt', LIBRARY} <= names or any(n.endswith('.dex') for n in names):
+        if not {'AndroidManifest.xml', 'assets/greeting.txt', packed} <= names or any(n.endswith('.dex') for n in names):
             raise ValueError('An APK of native code only required: %r' % sorted(names))
-    row = {'file': target.name, 'package': PACKAGE, 'activity': ACTIVITY, 'bytes': target.stat().st_size, 'sha256': sha(target),
+    row = {'file': target.name, 'package': PACKAGE, 'abi': a.abi, 'activity': ACTIVITY, 'bytes': target.stat().st_size, 'sha256': sha(target),
            'certificate_sha256': next(iter(certs)), 'library_sha256': sha(library)}
     report = {'official_apk_v2_verified': True, 'version_code': VERSION_CODE, 'apk': row, 'versions': versions, 'steps': steps,
               'sources': [{'file': f.relative_to(source).as_posix(), 'sha256': sha(f)} for f in sorted(source.rglob('*')) if f.is_file()]}

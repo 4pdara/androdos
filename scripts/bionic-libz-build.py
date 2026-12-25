@@ -97,7 +97,7 @@ def main():
         libz=bp.resolve('libz','shared');lp=libz['properties']
         require(not bp.unresolved_defaults,'Unresolved Blueprint defaults %r'%bp.unresolved_defaults)
         for key in ('whole_static_libs','static_libs','shared_libs','header_libs','version_script','system_shared_libs','ldflags','include_dirs','local_include_dirs'):
-            require(key not in lp,'Unexpected libz property for android_x86_64: '+key)
+            require(key not in lp or (a.arch,key,lp[key])==('arm','ldflags',['-Wl,--hash-style=both']),'Unexpected libz property for android_%s: %s'%(a.arch,key))
         require(lp.get('stl')=='none' and lp.get('afdo') is True,'Unexpected libz stl/afdo')
         # afdo: the fdo_profile "libz" has an arm64 profile only: the x86_64 build gets afdo's flags, no profile.
         # The arm64 build leaves the profile out too (it only steers inlining and layout on real cores), and says so.
@@ -112,7 +112,7 @@ def main():
         require('target += strconv.Itoa(android.FutureApiLevelInt)' in (src/'build/soong/cc/compiler.go').read_text(),'Soong\'s platform target API not found')
         tc=build.ndk_toolchain(a.ndk,lock,a.api,FUTURE_API);report['compiler']=tc['report']
         report['blueprint']={'files':['external/zlib/Android.bp','bionic/libc/Android.bp','toolchain/pgo-profiles/sampling/Android.bp'],
-                             'modules':None,'unresolved_defaults':[],'afdo_profile':{'fdo_profile':'libz','arch':sorted(profile[0].get('arch',{})),'x86_64_profile':None,'omitted':None if a.arch=='x86_64' else profile[0]['arch'][a.arch]},
+                             'modules':None,'unresolved_defaults':[],'afdo_profile':{'fdo_profile':'libz','arch':sorted(profile[0].get('arch',{})),'x86_64_profile':None,'omitted':None if a.arch=='x86_64' else profile[0]['arch'].get(a.arch)},
                              'bionic_toolchain':crt,'version_script':None}
         report['soong_flags']=dict(build.SOONG_FLAGS_NOTE,omitted_debug_only=[],implicit=[{'flag':x,'pinned_source':w,'reason':r} for x,w,r in implicit],afdo_local_cflags=AFDO_COMPILE,afdo_local_ldflags=AFDO_LINK)
         objects,report['blueprint']['modules'],report['compile_commands']=build.compile_modules([libz],src,work,f,tc,a.jobs,AFDO_COMPILE)
@@ -120,7 +120,7 @@ def main():
         # 4. Link: crt objects + objects + compiler-rt builtins + the NDK stubs of the default system_shared_libs.
         lib=work/'libz.so.unstripped';libdir=tc['libdir'];builtins=tc['builtins']
         link=[tc['clang'],tc['target'],'--sysroot='+str(tc['sysroot'])]+f['ld_global']+['-nostdlib','-Wl,--gc-sections','-shared','-Wl,-soname,libz.so','-Wl,--no-undefined',
-              '-Wl,--pack-dyn-relocs=android+relr','-Wl,--exclude-libs,'+builtins.name]+AFDO_LINK+[libdir/(c+'.o') for c in crt['crt_begin']]+objects+[builtins]+\
+              '-Wl,--pack-dyn-relocs=android+relr','-Wl,--exclude-libs,'+builtins.name]+lp.get('ldflags',[])+AFDO_LINK+[libdir/(c+'.o') for c in crt['crt_begin']]+objects+[builtins]+\
              [libdir/(l+'.so') for l in crt['system_shared_libs']]+[libdir/(c+'.o') for c in crt['crt_end']]+['-o',lib]
         run(link,log=work/'link.log');report['link_command']=[str(v) for v in link]
         final=out/'libz.so';run([tc['strip'],'--strip-all','-o',final,lib]);report['strip_command']=[str(tc['strip']),'--strip-all']

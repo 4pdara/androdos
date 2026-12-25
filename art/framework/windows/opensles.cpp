@@ -98,11 +98,11 @@ struct Player : Object {
     Slot<SLPlayItf_> play;Slot<SLAndroidSimpleBufferQueueItf_> simple_queue;Slot<SLBufferQueueItf_> queue_itf;
     Slot<SLVolumeItf_> volume;Slot<SLAndroidConfigurationItf_> configuration;
     // The PCM format of the buffers.
-    SLuint32 channels=2,rate_hz=44100,bits=16,capacity=1;bool floating=false;bool android_queue=true;
+    SLuint32 channels=2,rate_hz=44100,bits=16,capacity=1;bool floating=false;
     std::mutex lock;std::condition_variable wake;
     struct Buffer{const void* data;SLuint32 size;uint64_t id;};
     std::deque<Buffer> buffers;uint64_t next_id=1;SLuint32 played=0;   // played: buffers consumed since the last Clear (the queue's index)
-    SysvBufferQueueCallback queue_callback=nullptr;void* queue_context=nullptr;
+    SysvBufferQueueCallback queue_callback=nullptr;void* queue_context=nullptr;const void* queue_caller=nullptr;  // the interface it was registered through
     SysvPlayCallback play_callback=nullptr;void* play_context=nullptr;SLuint32 event_mask=0;
     SLuint32 play_state=SL_PLAYSTATE_STOPPED;uint64_t frames=0;
     SLmillibel level=0;bool muted=false;
@@ -146,8 +146,7 @@ struct Player : Object {
                     if(!partial) {
                         buffers.pop_front();++played;front_done=0;
                         const size_t frame_bytes=static_cast<size_t>(channels)*(bits/8);frames+=frame_bytes?buffer.size/frame_bytes:0;
-                        callback=queue_callback;context=queue_context;
-                        caller=android_queue?static_cast<const void*>(&simple_queue.vtbl):static_cast<const void*>(&queue_itf.vtbl);
+                        callback=queue_callback;context=queue_context;caller=queue_caller;
                     }
                 }
             }
@@ -285,23 +284,23 @@ SLresult queue_state(Player* p,SLuint32* count,SLuint32* index) {
     if(!p || !count || !index)return SL_RESULT_PARAMETER_INVALID;
     std::lock_guard<std::mutex> hold(p->lock);*count=static_cast<SLuint32>(p->buffers.size());*index=p->played;return SL_RESULT_SUCCESS;
 }
-SLresult queue_register(Player* p,void* callback,void* context) {
+SLresult queue_register(Player* p,const void* caller,void* callback,void* context) {
     if(!p)return SL_RESULT_PARAMETER_INVALID;
     std::lock_guard<std::mutex> hold(p->lock);
     if(p->play_state!=SL_PLAYSTATE_STOPPED && p->queue_callback)return SL_RESULT_PRECONDITIONS_VIOLATED;
-    p->queue_callback=reinterpret_cast<SysvBufferQueueCallback>(callback);p->queue_context=context;return SL_RESULT_SUCCESS;
+    p->queue_callback=reinterpret_cast<SysvBufferQueueCallback>(callback);p->queue_context=context;p->queue_caller=caller;return SL_RESULT_SUCCESS;
 }
 SYSV SLresult simple_enqueue(SLAndroidSimpleBufferQueueItf self,const void* data,SLuint32 size){return queue_enqueue(owner<Player>(self),data,size);}
 SYSV SLresult simple_clear(SLAndroidSimpleBufferQueueItf self){return queue_clear(owner<Player>(self));}
 SYSV SLresult simple_state(SLAndroidSimpleBufferQueueItf self,SLAndroidSimpleBufferQueueState* state){return state?queue_state(owner<Player>(self),&state->count,&state->index):SL_RESULT_PARAMETER_INVALID;}
-SYSV SLresult simple_register(SLAndroidSimpleBufferQueueItf self,slAndroidSimpleBufferQueueCallback callback,void* context){return queue_register(owner<Player>(self),reinterpret_cast<void*>(callback),context);}
+SYSV SLresult simple_register(SLAndroidSimpleBufferQueueItf self,slAndroidSimpleBufferQueueCallback callback,void* context){return queue_register(owner<Player>(self),self,reinterpret_cast<void*>(callback),context);}
 const SLAndroidSimpleBufferQueueItf_ kSimpleQueue=[]{SLAndroidSimpleBufferQueueItf_ v{};
     v.Enqueue=as<decltype(v.Enqueue)>(&simple_enqueue);v.Clear=as<decltype(v.Clear)>(&simple_clear);
     v.GetState=as<decltype(v.GetState)>(&simple_state);v.RegisterCallback=as<decltype(v.RegisterCallback)>(&simple_register);return v;}();
 SYSV SLresult bq_enqueue(SLBufferQueueItf self,const void* data,SLuint32 size){return queue_enqueue(owner<Player>(self),data,size);}
 SYSV SLresult bq_clear(SLBufferQueueItf self){return queue_clear(owner<Player>(self));}
 SYSV SLresult bq_state(SLBufferQueueItf self,SLBufferQueueState* state){return state?queue_state(owner<Player>(self),&state->count,&state->playIndex):SL_RESULT_PARAMETER_INVALID;}
-SYSV SLresult bq_register(SLBufferQueueItf self,slBufferQueueCallback callback,void* context){return queue_register(owner<Player>(self),reinterpret_cast<void*>(callback),context);}
+SYSV SLresult bq_register(SLBufferQueueItf self,slBufferQueueCallback callback,void* context){return queue_register(owner<Player>(self),self,reinterpret_cast<void*>(callback),context);}
 const SLBufferQueueItf_ kQueue=[]{SLBufferQueueItf_ v{};
     v.Enqueue=as<decltype(v.Enqueue)>(&bq_enqueue);v.Clear=as<decltype(v.Clear)>(&bq_clear);
     v.GetState=as<decltype(v.GetState)>(&bq_state);v.RegisterCallback=as<decltype(v.RegisterCallback)>(&bq_register);return v;}();
@@ -546,7 +545,6 @@ SYSV SLresult engine_create_audio_player(SLEngineItf self,SLObjectItf* out,SLDat
     if(locator!=SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE && locator!=SL_DATALOCATOR_BUFFERQUEUE){unsupported("audio-player-source");return SL_RESULT_CONTENT_UNSUPPORTED;}
     if(*static_cast<const SLuint32*>(sink->pLocator)!=SL_DATALOCATOR_OUTPUTMIX){unsupported("audio-player-sink");return SL_RESULT_CONTENT_UNSUPPORTED;}
     auto* p=new Player;init_object(p);
-    p->android_queue=locator==SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE;
     p->capacity=static_cast<const SLDataLocator_BufferQueue*>(source->pLocator)->numBuffers;
     if(format==SL_DATAFORMAT_PCM || format==SL_ANDROID_DATAFORMAT_PCM_EX) {
         const auto* pcm=static_cast<const SLDataFormat_PCM*>(source->pFormat);

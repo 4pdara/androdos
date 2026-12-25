@@ -50,6 +50,21 @@ def check_arm_lock():
     return len(apps)
 
 
+def check_arm32_lock():
+    """The apps with native code for 32-bit ARM only."""
+    lock = json.loads((ROOT / 'art/framework/app-arm32.lock.json').read_text())
+    apps = {a['id']: a for a in lock['apps']}
+    hexa = re.compile(r'^[0-9a-f]{64}$')
+    require(len(apps) == len(lock['apps']), '32-bit apps: an id twice')
+    for a in lock['apps']:
+        require(hexa.match(a['sha256']) and a['signer_sha256'] and all(hexa.match(s) for s in a['signer_sha256']), a['id'] + ': hashes')
+        require(a['bytes'] > 0 and a['urls'] and all(re.match(r'https://f-droid\.org/(repo|archive)/', u) and u.endswith('/' + a['file']) for u in a['urls']), a['id'] + ': file')
+        require(set(a['abis']) & {'armeabi-v7a', 'armeabi'} and not set(a['abis']) & {'x86_64', 'arm64-v8a'} and a['abi_class'] == c.static_abi(a['abis']), a['id'] + ': has 64-bit code')
+        require(all(sum(k in s for k in ('click', 'drag', 'key', 'type')) == 1 for s in a.get('steps', [])), a['id'] + ': steps')
+    require(set(lock['regression']) <= set(apps) and all(any('changes' in s for s in apps[i]['steps']) for i in lock['regression']), '32-bit apps: the required ones')
+    return len(apps)
+
+
 def passing(**extra):
     record = {'passed': False, 'run': {'window_seconds': 3.0, 'colors': 400, 'exit': 0, 'gpu': {'passed': True}, 'guest_paths_ok': True}, 'first_frame_ms': 900, 'input_ok': True, 'checks': {}}
     record['run'].update(extra.pop('run', {}))
@@ -59,7 +74,8 @@ def passing(**extra):
 
 TRACE = '\tat com.example.App.onCreate(App.java:10)\n\tat android.app.Instrumentation.callApplicationOnCreate(Instrumentation.java:1)\n'
 CASES = [
-    ('abi-arm-only', passing(), 'java.lang.UnsatisfiedLinkError: dlopen failed: library "libfoo.so" not found\n' + TRACE, ['armeabi-v7a']),
+    ('abi-not-run', passing(), 'java.lang.UnsatisfiedLinkError: dlopen failed: library "libfoo.so" not found\n' + TRACE, ['x86']),
+    ('native-loader', passing(run={'exit': 1}), 'java.lang.UnsatisfiedLinkError: dlopen failed: library "libfoo.so" not found\n' + TRACE, ['armeabi-v7a']),
     ('native-loader', passing(run={'exit': 1}), 'java.lang.UnsatisfiedLinkError: dlopen failed: library "libfoo.so" not found\n' + TRACE, ['arm64-v8a']),
     ('gms-required', passing(run={'exit': 1}), 'ANDRODOS_ACTIVITY_RESULT=failed: x\njava.lang.IllegalStateException: Default FirebaseApp is not initialized in this process com.google.firebase\n' + TRACE, []),
     ('missing-jni', passing(run={'exit': 1}), 'java.lang.UnsatisfiedLinkError: No implementation found for void android.os.Foo.bar() (tried Java_android_os_Foo_bar)\n' + TRACE, []),
@@ -170,5 +186,5 @@ def check_software_windows():
 
 
 if __name__ == '__main__':
-    print(json.dumps({'lock_apps': check_lock(), 'arm_lock_apps': check_arm_lock(), 'classifier_cases': check_classifier(), 'frame_report_cases': check_frame_reports(),
+    print(json.dumps({'lock_apps': check_lock(), 'arm_lock_apps': check_arm_lock(), 'arm32_lock_apps': check_arm32_lock(), 'classifier_cases': check_classifier(), 'frame_report_cases': check_frame_reports(),
                       'software_window_cases': check_software_windows(), 'passed': True}))

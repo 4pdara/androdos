@@ -1826,7 +1826,7 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libdl.so, runtime/system/lib64/libm.so, runtime/system/lib64/libstdc++.so, runtime/AndroDosArtVm.dll, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libdl.so, runtime/system/lib64/libm.so, runtime/system/lib64/libstdc++.so, runtime/AndroDosArtVm.dll, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
     "runtime/system/lib64/libdl.so",
@@ -1836,7 +1836,11 @@
     "runtime/system/lib64/arm64/libc.so",
     "runtime/system/lib64/arm64/libdl.so",
     "runtime/system/lib64/arm64/libm.so",
-    "runtime/system/lib64/arm64/libstdc++.so"
+    "runtime/system/lib64/arm64/libstdc++.so",
+    "runtime/system/lib64/arm/libc.so",
+    "runtime/system/lib64/arm/libdl.so",
+    "runtime/system/lib64/arm/libm.so",
+    "runtime/system/lib64/arm/libstdc++.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/bionic/+/09a271af557444c9a6b3f3146d6d474156fd6cdb"
@@ -1864,12 +1868,14 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libm.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, runtime/system/lib64/libm.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
     "runtime/system/lib64/libm.so",
     "runtime/system/lib64/arm64/libc.so",
-    "runtime/system/lib64/arm64/libm.so"
+    "runtime/system/lib64/arm64/libm.so",
+    "runtime/system/lib64/arm/libc.so",
+    "runtime/system/lib64/arm/libm.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/arm-optimized-routines/+/43049f685bc5dae7182a8800e673cab6471f3ac1"
@@ -2214,10 +2220,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/arm64/libc.so"
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/scudo/+/e3a9ec51431e8a7afdba4004c3e4fde3d0ca8544"
@@ -2240,10 +2247,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/arm64/libc.so"
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/gwp_asan/+/72d9d3ad94f4a850dbfe7b950b8b6116b1c1fd6b"
@@ -2266,10 +2274,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/arm64/libc.so"
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/llvm-libc/+/549bb629f8325dc9f5221bb16a3de908a753c304"
@@ -2313,10 +2322,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/arm64/libc.so"
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6"
@@ -2354,10 +2364,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/arm64/libc.so"
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm/libc.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/rust/android-crates-io/+/c991cad10330f37e93d82926bd6dae7f4f6647f6/crates"
@@ -2381,10 +2392,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/arm64/libc.so"
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm/libc.so"
    ],
    "source": [
     "https://github.com/rust-lang/rust/tree/1.83.0/library"
@@ -2410,10 +2422,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libc.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libc.so",
-    "runtime/system/lib64/arm64/libc.so"
+    "runtime/system/lib64/arm64/libc.so",
+    "runtime/system/lib64/arm/libc.so"
    ],
    "source": [
     "https://crates.io/crates/addr2line/0.22.0",
@@ -2840,10 +2853,11 @@
    "products": [
     "engine"
    ],
-   "where": "runtime/system/lib64/libz.so, and the same for ARM apps in runtime/system/lib64/arm64",
+   "where": "runtime/system/lib64/libz.so, and the same for ARM apps in runtime/system/lib64/arm64 and runtime/system/lib64/arm",
    "files": [
     "runtime/system/lib64/libz.so",
-    "runtime/system/lib64/arm64/libz.so"
+    "runtime/system/lib64/arm64/libz.so",
+    "runtime/system/lib64/arm/libz.so"
    ],
    "source": [
     "https://android.googlesource.com/platform/external/zlib/+/c1f2595cae6ef4703003a8c9ea53239a10d7a1dd"
@@ -4548,7 +4562,15 @@
    "what": "AndroDos code (scripts/bionic-libc-build.py)"
   },
   {
+   "glob": "runtime/system/lib64/arm/ld-android.so",
+   "what": "AndroDos code (scripts/bionic-libc-build.py)"
+  },
+  {
    "glob": "runtime/system/lib64/arm64/liblog.so",
+   "what": "AndroDos code (art/windows/bionic/arm64_log.c)"
+  },
+  {
+   "glob": "runtime/system/lib64/arm/liblog.so",
    "what": "AndroDos code (art/windows/bionic/arm64_log.c)"
   }
  ],
@@ -4650,6 +4672,10 @@
   {
    "file": "art/framework/media-video-fixture.lock.json",
    "reason": "Test videos"
+  },
+  {
+   "file": "art/framework/app-arm32.lock.json",
+   "reason": "Apps that only CI installs"
   },
   {
    "file": "art/framework/app-arm64.lock.json",

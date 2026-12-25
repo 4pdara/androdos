@@ -72,6 +72,22 @@ public partial class MainWindow
         Application.Current.Shutdown(complete ? 0 : 1);
     }
 
+    /// <summary>With <c>--accessibility-scan FILE</c>: the name of the screen for a checker outside (tests/AndroDos.Axe), which removes the file when it has read the screen.</summary>
+    private async Task ScanFromOutsideAsync(string screen)
+    {
+        var arguments = Environment.GetCommandLineArgs();
+        if (Array.IndexOf(arguments, "--accessibility-scan") is not (> 0 and var at) || at + 1 >= arguments.Length) return;
+        var request = arguments[at + 1];
+        File.WriteAllText(request + ".part", screen);
+        File.Move(request + ".part", request, overwrite: true);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (File.Exists(request))
+        {
+            if (watch.Elapsed > TimeSpan.FromMinutes(1)) throw new TimeoutException("Nobody read the screen: " + screen);
+            await Task.Delay(20);
+        }
+    }
+
     private static async Task SettleAsync() => await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
 
     /// <summary>One screen: everything in the light theme, and the contrast in the dark and the high contrast themes too.</summary>
@@ -79,6 +95,7 @@ public partial class MainWindow
     {
         await SettleAsync();
         var found = AccessibilityAudit.Run(screen, window, root, isPage);
+        await ScanFromOutsideAsync(screen);
         var problems = found.Problems.ToList();
         if (pictures.Contains(screen)) Capture($"{pictureBase}.{screen}.png".Replace(' ', '-'), window);
         foreach (var (name, apply) in new (string, Action)[] { ("dark", () => App.Theme.SetMode(Theme.Dark)), ("high contrast", () => App.Theme.ShowHighContrast(true)) })

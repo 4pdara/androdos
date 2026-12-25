@@ -12,6 +12,8 @@
 // fixture_sys_text runs the native-gaps suite of libfixturesys.so);
 // elf-libc-probe unix-sockets GUEST_DIRECTORY checks the AF_UNIX sockets libcore's table uses
 // (unix_sockets.h), without any ELF library; elf-libc-probe java-threads LIBRARY (libfixturethreads.so)
+// has libc.so stop and forget threads that it did not start, as those of Java; elf-libc-probe jni LIBRARY
+// (tests/arm32/jnifixture.c) is JNI for 32-bit ARM code, elf-libc-probe ndk LIBRARY (ndkfixture.c) the NDK. The java-threads one:
 // has libc.so stop and forget threads that it did not start, as those of Java.
 #include <windows.h>
 #include <atomic>
@@ -19,13 +21,17 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
 #include <jni.h>
 #include "device_time_zone.hpp"
+#include "guest_arm32.hpp"
 #include "ndk_symbols.h"
 #include "unix_sockets.h"
+int jni_check(const wchar_t* path);  // tests/arm32/jni_check.cpp
+int ndk_check(const wchar_t* path);  // tests/arm32/ndk_check.cpp
 extern "C" int first_locks(int with_winpthreads_alone);  // first-locks.c
 
 extern "C" void* AndroDosAppElfOpen(const wchar_t* path,char* error,size_t error_size) noexcept;
@@ -38,11 +44,13 @@ extern "C" int AndroDosAppElfAddressInfo(const void* address,char* out,size_t si
 uint64_t AndroDosQueueAddSource(jlong,HANDLE,void (*)(JNIEnv*,void*),void*){return 0;}
 jlong AndroDosQueueForCurrentThread(){return 0;}
 void AndroDosPrintFrameStatsAtExit(){}
+void* AndroDosActivityOfGuest(uint32_t){return nullptr;}
 void* AndroDosNativeActivitySymbol(const char*){return nullptr;}
 void AndroDosAppProcessExit(int){}
 // ART calls the hook as a Java thread ends; here a thread that plays one calls it itself.
 static void (*thread_end)()=nullptr;
 namespace art::windows {void SetThreadEndHook(void (*hook)()) noexcept {thread_end=hook;}}
+void AndroDosWatchNativeMethods(){}  // no ART here
 namespace androdos {const char* device_time_zone(){return "UTC";}}
 // The NDK's other libraries: none, but for the log.
 void* AndroDosNdkSymbol(const char*) noexcept {return nullptr;}
@@ -55,14 +63,20 @@ void* AndroDosNdkLibrarySymbol(const void*,const char*) noexcept {return nullptr
 bool AndroDosNdkImportOnly(const char*) noexcept {return false;}
 extern "C" JNIIMPORT jint JNICALL JNI_GetCreatedJavaVMs(JavaVM**,jsize,jsize* count){*count=0;return JNI_OK;}
 
+// A function of the library as the host calls it: 32-bit code through its signature (guest_arm32.hpp).
+static void* function_of(void* library,const char* name,const char* signature) {
+    void* at=AndroDosAppElfSymbol(library,name);
+    return at && adr_arm32::active()?adr_arm32::host_pointer(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(at)),signature):at;
+}
+
 // Threads that Windows started and libc.so must know: stopped by pthread_kill sixty times, then ended.
 static int java_threads_check(const wchar_t* path) {
     char error[1024]="";
     void* library=AndroDosAppElfOpen(path,error,sizeof error);
     if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}
     using Text=const char* (__attribute__((sysv_abi))*)();using Run=void (__attribute__((sysv_abi))*)(int);
-    const auto text=[&](const char* name){return reinterpret_cast<Text>(AndroDosAppElfSymbol(library,name));};
-    static const auto run=reinterpret_cast<Run>(AndroDosAppElfSymbol(library,"threads_run"));
+    const auto text=[&](const char* name){return reinterpret_cast<Text>(function_of(library,name,"p"));};
+    static const auto run=reinterpret_cast<Run>(function_of(library,"threads_run","vi"));
     const auto prepare=text("threads_prepare"),stop=text("threads_stop"),ended=text("threads_ended"),native=text("threads_native");
     if(!run || !prepare || !stop || !ended || !native || !thread_end){std::fprintf(stderr,"PROBE java-threads: functions or the hook\n");return 1;}
     const std::string own=native();  // threads that it did start
@@ -160,7 +174,14 @@ int wmain(int argc,wchar_t** argv) {
         char directory[1024];
         return WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr)?unix_sockets_check(directory):1;
     }
+    if(!std::wcscmp(argv[1],L"jni"))return jni_check(argv[2]);
+    if(!std::wcscmp(argv[1],L"ndk"))return ndk_check(argv[2]);
     if(!std::wcscmp(argv[1],L"java-threads"))return java_threads_check(argv[2]);
+    if(!std::wcscmp(argv[1],L"load")) {  // an app's library with all it needs, and their initializers
+        LoadLibraryW(L"AndroDosFrameworkResources.dll");char why[1024]="";
+        const bool loaded=AndroDosAppElfOpen(argv[2],why,sizeof why)!=nullptr;std::fprintf(stderr,"PROBE load %s%s\n",loaded?"passed":"failed: ",why);
+        return loaded?0:1;
+    }
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);
     if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}
@@ -176,21 +197,29 @@ int wmain(int argc,wchar_t** argv) {
     if(!suite){std::fprintf(stderr,"PROBE %s not found\n",symbol);return 1;}
     char directory[1024];
     if(!WideCharToMultiByte(CP_UTF8,0,argv[2],-1,directory,sizeof directory,nullptr,nullptr))return 1;
+    // 32-bit code: the same calls through a typed pointer, with everything the library is given below 4 GB.
+    const bool narrow=adr_arm32::active();const char* where=directory;
+    if(narrow){suite=reinterpret_cast<Suite>(function_of(library,symbol,"ppp"));where=reinterpret_cast<const char*>(static_cast<uintptr_t>(adr_arm32::guest_string(directory)));}
+    auto* low=narrow?static_cast<uint32_t*>(adr_arm32::low_reserve(4096,MEM_COMMIT,PAGE_READWRITE)):nullptr;
+    const auto run_suite=[=](int slot,char** result){
+        if(!narrow)return suite(where,result);
+        char* full=suite(where,reinterpret_cast<char**>(low+slot));*result=reinterpret_cast<char*>(static_cast<uintptr_t>(low[slot]));return full;
+    };
     if(exit_midway) {
-        struct Midway {Suite suite;const char* dir;} m{suite,directory};
-        HANDLE t=CreateThread(nullptr,0,[](void* p)->DWORD{AndroDosAppElfEnterThread();auto* r=static_cast<Midway*>(p);char* result=nullptr;r->suite(r->dir,&result);return 0;},&m,0,nullptr);
+        std::function<void()> m=[&]{char* result=nullptr;run_suite(0,&result);};
+        HANDLE t=CreateThread(nullptr,0,[](void* p)->DWORD{AndroDosAppElfEnterThread();(*static_cast<std::function<void()>*>(p))();return 0;},&m,0,nullptr);
         if(!t)return 1;
         Sleep(3000);
         std::fprintf(stderr,"PROBE exit midway\n");std::fflush(stderr);
         std::exit(0);
     }
     // A second thread runs it as well, as a Java thread would (attached on entry).
-    struct Run {Suite suite;const char* dir;char* result=nullptr;char* full=nullptr;} second{suite,directory};
-    char* result=nullptr;char* full=suite(directory,&result);
+    struct Run {std::function<char*(char**)> suite;char* result=nullptr;char* full=nullptr;} second{[&](char** r){return run_suite(1,r);}};
+    char* result=nullptr;char* full=run_suite(0,&result);
     std::printf("RESULT %s\n%s",result?result:"(null)",full?full:"");
     std::fflush(stdout);
     // The library's own entry point from another Windows thread.
-    HANDLE thread=CreateThread(nullptr,0,[](void* p)->DWORD{AndroDosAppElfEnterThread();auto* r=static_cast<Run*>(p);r->full=r->suite(r->dir,&r->result);return 0;},&second,0,nullptr);
+    HANDLE thread=CreateThread(nullptr,0,[](void* p)->DWORD{AndroDosAppElfEnterThread();auto* r=static_cast<Run*>(p);r->full=r->suite(&r->result);return 0;},&second,0,nullptr);
     WaitForSingleObject(thread,INFINITE);CloseHandle(thread);
     const bool same=second.result && result && std::strcmp(second.result,result)==0;
     std::fprintf(stderr,"PROBE second thread result %s%s%s\n",same?"identical":"DIFFERENT: ",same?"":(second.result?second.result:"(null)"),"");

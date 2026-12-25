@@ -204,6 +204,7 @@ def main():
                     ('vm/guest_proc.cpp',REPO/'art/windows/java/guest_proc.cpp',native_flags),  # /proc/self/maps, status, cpuinfo...
                     ('vm/device_time_zone.cpp',REPO/'art/windows/java/device_time_zone.cpp',native_flags),  # persist.sys.timezone
                     ('vm/guest_arm64.cpp',REPO/'art/windows/java/guest_arm64.cpp',native_flags),  # arm64-v8a apps: calls to and from translated code
+                    ('vm/guest_arm32.cpp',REPO/'art/windows/java/guest_arm32.cpp',native_flags),  # 32-bit ARM apps
                     ('vm/guest_environment.cpp',REPO/'art/windows/java/guest_environment.cpp',native_flags)]  # the app's environment (Java and native)
         require(len(entries)==len({name for name,_,_ in entries}),'Duplicate native compilation unit')
         def compile_one(entry):

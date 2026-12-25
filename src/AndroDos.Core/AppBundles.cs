@@ -28,6 +28,10 @@ public sealed class AlreadyInstalledException(ManagedApp app, bool sameFile) : I
     public bool SameFile { get; } = sameFile;
 }
 
+/// <summary>The ARM code an app needs translated, or an engine translates: each value has what comes before it as well.
+/// Arm64 is arm64-v8a; Arm32 is armeabi-v7a, and the older armeabi.</summary>
+public enum ArmCode { None, Arm64, Arm32 }
+
 /// <summary>A refusal is an <see cref="InvalidDataException"/> whose Data names the <see cref="InstallRefusal"/>.</summary>
 public static class InstallRefusals
 {
@@ -49,20 +53,31 @@ public static class InstallRefusals
         if (missing.Count > 0) throw Create(InstallRefusal.PartsMissing, "The app needs parts that are not in the file: " + string.Join(", ", missing) + ".");
         if (parts.Count == 1 && parts[0].SplitRequired) throw Create(InstallRefusal.PartsMissing, "The app needs split APKs, and the file has none.");
     }
-    public static InvalidDataException NoRunnableCode(IEnumerable<string> abis, bool arm64) => Create(InstallRefusal.NoX86Code,
-        "The app's native code is only for " + string.Join(", ", abis.Distinct().Order(StringComparer.Ordinal)) + (arm64
-            ? ". AndroDos runs x86_64 code, and arm64-v8a code by translation; it does not run 32-bit code."
-            : ". AndroDos runs x86_64 code; it does not run 32-bit code, and this engine does not translate ARM code."));
-    /// <summary>Refuses an app with native code this engine cannot run (<see cref="ApkIdentity.Abis"/>): the engine is a 64-bit
-    /// process, so 32-bit code does not run in it. x86_64 runs as it is, arm64-v8a is translated by an engine that
-    /// can (<see cref="EngineCapabilities.Arm64"/>).</summary>
-    public static void RequireRunnableCode(string abis, bool arm64)
+    public static InvalidDataException NoRunnableCode(IEnumerable<string> abis, ArmCode arm) => Create(InstallRefusal.NoX86Code,
+        "The app's native code is only for " + string.Join(", ", abis.Distinct().Order(StringComparer.Ordinal)) + arm switch
+        {
+            ArmCode.Arm32 => ". AndroDos runs x86_64 code, and ARM code by translation; it does not run 32-bit x86 code.",
+            ArmCode.Arm64 => ". AndroDos runs x86_64 code, and arm64-v8a code by translation; this engine does not run 32-bit code.",
+            _ => ". AndroDos runs x86_64 code; this engine does not translate ARM code.",
+        });
+    /// <summary>The ABIs the engine can run, in the order in which it chooses one for an app (HostAppAbi.java).</summary>
+    public static IEnumerable<string> RunnableAbis(ArmCode arm)
+    {
+        yield return "x86_64";
+        if (arm >= ArmCode.Arm64) yield return "arm64-v8a";
+        if (arm < ArmCode.Arm32) yield break;
+        yield return "armeabi-v7a";
+        yield return "armeabi";
+    }
+    /// <summary>Refuses an app with native code this engine cannot run (<see cref="ApkIdentity.Abis"/>): x86_64 runs as it is,
+    /// ARM code is translated by an engine that can (<see cref="EngineCapabilities.Arm"/>), 32-bit x86 code does not run.</summary>
+    public static void RequireRunnableCode(string abis, ArmCode arm)
     {
         var all = Split(abis);
-        if (all.Length > 0 && !all.Contains("x86_64") && !(arm64 && all.Contains("arm64-v8a"))) throw NoRunnableCode(all, arm64);
+        if (all.Length > 0 && !RunnableAbis(arm).Any(all.Contains)) throw NoRunnableCode(all, arm);
     }
-    /// <summary>The app has arm64-v8a code and no x86_64 code: it runs translated (experimental).</summary>
-    public static bool IsTranslated(string? abis) => Split(abis ?? "") is var all && all.Contains("arm64-v8a") && !all.Contains("x86_64");
+    /// <summary>The app has ARM code and no x86_64 code: it runs translated (experimental).</summary>
+    public static bool IsTranslated(string? abis) => Split(abis ?? "") is var all && !all.Contains("x86_64") && RunnableAbis(ArmCode.Arm32).Any(all.Contains);
     private static string[] Split(string abis) => abis.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     /// <summary>The refusal an exception (or one it wraps) carries, if any.</summary>
     public static InstallRefusal? Of(Exception? error)
@@ -76,9 +91,9 @@ public static class InstallRefusals
 /// <summary>What the bundle intake chooses for this PC.</summary>
 /// <param name="Dpi">The screen density in Android dots per inch (160 = mdpi = Windows 100%).</param>
 /// <param name="Languages">Language splits to keep, besides the base's own resources.</param>
-/// <param name="Arm64">The engine translates arm64-v8a code: chosen where a module has no x86_64 code.</param>
+/// <param name="Arm">The ARM code the engine translates: chosen where a module has no x86_64 code.</param>
 /// <param name="First">The language apps start in here; a bundle without it says so (<see cref="BundleIntake.MissingLanguage"/>).</param>
-public sealed record BundleOptions(int Dpi = BundleOptions.DefaultDpi, IReadOnlyList<string>? Languages = null, bool Arm64 = false, string? First = null)
+public sealed record BundleOptions(int Dpi = BundleOptions.DefaultDpi, IReadOnlyList<string>? Languages = null, ArmCode Arm = ArmCode.None, string? First = null)
 {
     /// <summary>xhdpi: the default where no density is given (the manager and the command line give the engine's, DisplayDensity).</summary>
     public const int DefaultDpi = 320;
@@ -129,7 +144,7 @@ public sealed class BundleIntake(string kind, string displayName, BundlePart @ba
 /// opened as a ZIP (size, entry-count and name checks as for an APK; nothing is executed), every
 /// APK in it is extracted under a numbered name, the base APK is the one whose manifest has no
 /// split name, and the splits this PC needs are chosen as Play would deliver them to the engine's
-/// device: the x86_64 ABI split (or arm64-v8a without one, where the engine translates it; 32-bit code is refused), the density nearest the
+/// device: the x86_64 ABI split (or an ARM one without it, where the engine translates it; 32-bit x86 code is refused), the density nearest the
 /// screen, the languages he, en and fr and those of Windows, and every feature split with its own configuration splits.
 /// Every chosen APK is verified with AndroDos's own verifier and must have the base's package,
 /// signer and versionCode; the engine then installs the set as PackageManager does
@@ -168,16 +183,17 @@ public static class AppBundles
         var languages = options.ChosenLanguages.Select(Language).ToHashSet(StringComparer.Ordinal);
         var modules = names.Select(x => Parse(x)).Where(x => x.Module is not null).GroupBy(x => x.Module!)
             .Where(x => x.Key == "" || features.Contains(x.Key)).ToList();
-        var translated = options.Arm64 && modules.Any(m => m.Any(x => Abis.Contains(x.Qualifier)) && m.All(x => x.Qualifier != "x86_64"));
+        // One ABI for the whole app: the first that every module with native code has.
+        var code = modules.Select(m => m.Select(x => x.Qualifier).Where(Abis.Contains).ToList()).Where(x => x.Count > 0).ToList();
+        var runs = InstallRefusals.RunnableAbis(options.Arm).Select(x => x.Replace('-', '_')).FirstOrDefault(x => code.All(m => m.Contains(x)))
+            ?? throw InstallRefusals.NoRunnableCode(code.First(m => !m.Contains("x86_64")).Select(x => x.Replace('_', '-')), options.Arm);
         foreach (var module in modules)
         {
             var configs = module.ToList();
             var abis = configs.Where(x => Abis.Contains(x.Qualifier)).ToList();
             if (abis.Count > 0)
             {
-                var abi = abis.FirstOrDefault(x => x.Qualifier == (translated ? "arm64_v8a" : "x86_64"))
-                    ?? throw InstallRefusals.NoRunnableCode(abis.Select(x => x.Qualifier.Replace('_', '-')), options.Arm64);
-                chosen.Add((abi.Name, "abi"));
+                chosen.Add((abis.First(x => x.Qualifier == runs).Name, "abi"));
             }
             var densities = configs.Where(x => Densities.ContainsKey(x.Qualifier)).ToList();
             if (densities.Count > 0)
@@ -348,7 +364,7 @@ public static class AppBundles
             }
             InstallRefusals.RequireWhole([bases[0].Facts, .. splits.Where(x => chosen.Any(c => c.Split == x.Facts.Split)).Select(x => x.Facts)]);
             // Native code in the chosen set (base and splits) must include code this engine runs.
-            InstallRefusals.RequireRunnableCode(string.Join(',', new[] { basePart }.Concat(chosenParts).Select(x => x.Identity.Abis)), options.Arm64);
+            InstallRefusals.RequireRunnableCode(string.Join(',', new[] { basePart }.Concat(chosenParts).Select(x => x.Identity.Abis)), options.Arm);
             var keep = chosenParts.Select(x => x.File).Append(basePart.File).ToHashSet(StringComparer.Ordinal);
             foreach (var part in parts.Where(x => !keep.Contains(x.File))) File.Delete(part.File);
             var skipped = splits.Select(x => x.Facts.Split).Except(chosen.Select(x => x.Split)).Order(StringComparer.Ordinal).ToList();

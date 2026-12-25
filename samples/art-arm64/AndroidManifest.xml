@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An app whose native code is built for arm64-v8a only, as some apps are published:
-     the engine translates it (docs/ARM-TRANSLATION.md). -->
+<!-- An app whose native code is built for one ARM ABI only (arm64-v8a, or armeabi-v7a), as some
+     apps are published: the engine translates it (docs/ARM-TRANSLATION.md). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.androdos.armapp">
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-feature android:glEsVersion="0x00020000" android:required="true" />

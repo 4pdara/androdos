@@ -7,7 +7,7 @@
 // with the thread (SignalTarget::sent) and makes it look:
 //  - waiting in a system call: the wait ends (a futex as woken, the others with -EINTR or, with
 //    SA_RESTART, from the start), and the handler runs as the call returns;
-//  - running arm64 code: the translator stops it between two blocks (adr_arm64::interrupt);
+//  - running ARM code: the translator stops it between two blocks (adr_arm64::interrupt, adr_arm32::interrupt);
 //  - running x86_64 code of the app: the thread is suspended and continued in the handler, on a
 //    signal frame that has every register (redirect);
 //  - in host code (Java, a driver, a function of the engine): nothing happens until it comes back.
@@ -19,7 +19,7 @@ struct SignalTarget {
     std::atomic<uint32_t*> futex{nullptr};
     // The thread's own variables: read or written by others only with `lock` held and not `ended`.
     std::mutex lock;bool ended=false;
-    uint64_t* mask=nullptr;LinuxStackT* altstack=nullptr;PendingFault* fault=nullptr;adr_arm64::State* guest=nullptr;
+    uint64_t* mask=nullptr;LinuxStackT* altstack=nullptr;PendingFault* fault=nullptr;adr_arm64::State* guest=nullptr;adr_arm32::State* guest32=nullptr;
     ~SignalTarget(){if(thread)CloseHandle(thread);if(wake)CloseHandle(wake);}
 };
 std::mutex g_targets_lock;std::map<DWORD,std::shared_ptr<SignalTarget>>& g_targets=*new std::map<DWORD,std::shared_ptr<SignalTarget>>;
@@ -43,7 +43,7 @@ SignalTarget* self_target() {
     auto t=std::make_shared<SignalTarget>();t->tid=GetCurrentThreadId();
     t->thread=OpenThread(THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_SET_CONTEXT|THREAD_QUERY_LIMITED_INFORMATION,FALSE,t->tid);
     t->wake=CreateEventW(nullptr,FALSE,FALSE,nullptr);
-    t->mask=&t_sigmask;t->altstack=&t_altstack;t->fault=&t_fault;if(adr_arm64::active())t->guest=&adr_arm64::state();
+    t->mask=&t_sigmask;t->altstack=&t_altstack;t->fault=&t_fault;if(adr_arm64::active())t->guest=&adr_arm64::state();if(adr_arm32::active())t->guest32=&adr_arm32::state();
     if(exit_slot!=FLS_OUT_OF_INDEXES)FlsSetValue(exit_slot,t.get());
     t_target=t.get();
     std::lock_guard<std::mutex> guard(g_targets_lock);g_targets[t->tid]=t;return t_target;
@@ -173,7 +173,7 @@ bool send_to_thread(DWORD tid,int64_t sig,int32_t code) {
     {std::lock_guard<std::mutex> guard(g_targets_lock);const auto it=g_targets.find(tid);if(it==g_targets.end())return false;t=it->second;}
     g_cross_signals=true;
     t->code[sig]=code;t->sent|=sigbit(sig);
-    {std::lock_guard<std::mutex> guard(t->lock);if(!t->ended && t->guest)adr_arm64::interrupt(t->guest);}
+    {std::lock_guard<std::mutex> guard(t->lock);if(!t->ended && t->guest)adr_arm64::interrupt(t->guest);if(!t->ended && t->guest32)adr_arm32::interrupt(t->guest32);}
     if(t->wake)SetEvent(t->wake);
     notify_ready();
     if(!nudge(*t))return true;

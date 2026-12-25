@@ -64,8 +64,8 @@ public sealed class LibraryService(AppPaths paths,
     public Func<EngineBundle, bool> EngineWakesApps { get; set; } = EngineCapabilities.WakesApps;
     /// <summary>Whether the configured engine can keep an app running after its window closed (<see cref="AppBackground"/>).</summary>
     public Func<EngineBundle, bool> EngineSupportsBackground { get; set; } = EngineCapabilities.BackgroundApps;
-    /// <summary>Whether the configured engine translates arm64-v8a apps; replaceable in tests.</summary>
-    public Func<EngineBundle, bool> EngineSupportsArm64 { get; set; } = EngineCapabilities.Arm64;
+    /// <summary>What ARM code the configured engine translates; replaceable in tests.</summary>
+    public Func<EngineBundle, ArmCode> EngineTranslates { get; set; } = EngineCapabilities.Arm;
 
     /// <summary>Whether the configured engine can block ads in an app; replaceable in tests.</summary>
     public Func<EngineBundle, bool> EngineSupportsAdBlocking { get; set; } = EngineCapabilities.BlocksAds;
@@ -92,14 +92,14 @@ public sealed class LibraryService(AppPaths paths,
         try
         {
             await using var stateLock = await StateLock.AcquireAsync(paths, token);
-            var arm64 = EngineSupportsArm64(EngineCommands.EnsureConfigured(Settings, engine));
+            var arm = EngineTranslates(EngineCommands.EnsureConfigured(Settings, engine));
             Status?.Invoke(Strings.LibraryChecking);
             ApkIdentity identity;
             string digest;
             if (AppBundles.IsBundle(source))
             {
                 Status?.Invoke(Strings.LibraryCheckingBundle);
-                try { bundle = await AppBundles.OpenAsync(source, paths.Staging, BundleOptions with { Arm64 = arm64 }, verify, token); }
+                try { bundle = await AppBundles.OpenAsync(source, paths.Staging, BundleOptions with { Arm = arm }, verify, token); }
                 catch (InvalidDataException e)
                 {
                     Log("verification", new CommandResult(1, "", InstallRefusals.Of(e) + ": " + e.Message));
@@ -127,7 +127,7 @@ public sealed class LibraryService(AppPaths paths,
                 }
                 Log("verification", new CommandResult(0, System.Text.Json.JsonSerializer.Serialize(identity), ""));
                 InstallRefusals.RequireWhole([ApkFiles.ReadManifest(snapshot)]);
-                InstallRefusals.RequireRunnableCode(identity.Abis, arm64);
+                InstallRefusals.RequireRunnableCode(identity.Abis, arm);
             }
             AppBlocking.Require(AppBlocking.Of(Settings), identity.Package, snapshot);
             var catalog = Apps.ToList();
@@ -242,8 +242,9 @@ public sealed class LibraryService(AppPaths paths,
         var engine = EngineCommands.EnsureConfigured(settings, app.Engine);
         var windowModes = EngineSupportsWindowModes(engine);
         // An app added before the intake refused it: said now, instead of a failure in the engine.
-        InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken,
+        InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineTranslates(engine));
+        var system = SystemApps(settings, engine);
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, system, woken,
             blockAds: settings.BlockAds == true && app.ShowsAds != true && EngineSupportsAdBlocking(engine),
             sites: SiteBlocking.Of(settings) is { Any: true } sites && EngineSupportsSiteBlocking(engine) ? sites : null);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
@@ -253,7 +254,16 @@ public sealed class LibraryService(AppPaths paths,
         Directory.CreateDirectory(paths.Data(app));
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
-        try { if (LinkProgram is { } installer) AppInstalls.WriteLauncher(paths, app, installer); }
+        try
+        {
+            if (LinkProgram is { } installer)
+            {
+                AppInstalls.WriteLauncher(paths, app, installer);
+                // Google Play installs through AndroDos too; microG has nothing to install.
+                if (settings.Google && system is not null)
+                    foreach (var user in Google.List.Packages.Select(x => x.User).Distinct()) AppInstalls.WriteSystemLauncher(paths, user, installer);
+            }
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* It hears that it may not install others. */ }
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + (woken ? "-woken-" : "-launch-") + app.Id;  // AppUse counts what the user opened
         var started = CommandRunner.StartInfo(command);

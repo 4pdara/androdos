@@ -430,8 +430,15 @@ sp<HostSurfaceProducer> HostSurfaceProducer::FromJava(JNIEnv*, jobject surface) 
     return surface == nullptr ? sp<HostSurfaceProducer>(new HostSurfaceProducer(nullptr, nullptr)) : nullptr;
 }
 HostSurfaceProducer::~HostSurfaceProducer() {}
-bool HostSurfaceProducer::size(int*, int*) const { return false; }
+// --play-slow: a window of its own size on a PC that needs this long for each picture.
+std::atomic<int> gDrawMs{0};
+bool HostSurfaceProducer::size(int* width, int* height) const {
+    if (gDrawMs.load() == 0) return false;
+    *width = 320; *height = 240;
+    return true;
+}
 bool HostSurfaceProducer::post(const uint32_t*, int, int) const {
+    if (const int ms = gDrawMs.load()) usleep(ms * 1000);
     gPosted.fetch_add(1);
     return true;
 }
@@ -824,6 +831,36 @@ int play(const char* path) {
                 afterSeek, replayed ? 1 : 0, static_cast<unsigned long long>(allPictures - pictures));
     return err == OK && completed ? 0 : 1;
 }
+// A window that draws slower than the video runs (MEDIA-HOST.md, "A decoder and its Surface"): pictures are left out, and the last
+// ones come with the end of the sound and not after it.
+int playSlow(const char* path, int drawMs) {
+    AndroDosMediaHostInit();
+    gDrawMs = drawMs;
+    const int fd = ::open(path, O_RDONLY | O_LARGEFILE);
+    if (fd < 0) { std::printf("play_slow=%s error=open\n", path); return 1; }
+    sp<MediaPlayer> player = new MediaPlayer();
+    sp<PlayerEvents> events = new PlayerEvents();
+    player->setListener(events);
+    status_t err = player->setDataSource(fd, 0, lseek(fd, 0, SEEK_END));
+    ::close(fd);
+    if (err == OK) err = player->setVideoSurfaceTexture(HostSurfaceProducer::FromJava(nullptr, nullptr));
+    if (err == OK) err = player->prepare();
+    int duration = 0;
+    player->getDuration(&duration);
+    if (err == OK) err = player->start();
+    const bool completed = err == OK && events->play(player, MEDIA_PLAYBACK_COMPLETE, 15);
+    usleep(300000 + 2 * drawMs * 1000);
+    const uint64_t shown = gPosted.load();
+    usleep(1000000);
+    const uint64_t behind = gPosted.load() - shown;
+    player->stop();
+    player->reset();
+    player->disconnect();
+    const bool good = completed && behind == 0 && shown * drawMs >= static_cast<uint64_t>(duration) / 2;
+    std::printf("play_slow=%s draw_ms=%d duration_ms=%d completed=%d pictures=%llu after_the_end=%llu %s\n", path, drawMs, duration, completed ? 1 : 0,
+                static_cast<unsigned long long>(shown), static_cast<unsigned long long>(behind), good ? "passed" : "FAILED");
+    return good ? 0 : 1;
+}
 }  // namespace
 // How far MediaCodec's decoder runs ahead of its client (art/framework/MEDIA-HOST.md, "A decoder and its Surface"): one client
 // gives no picture back until nothing more comes, one always keeps |hold| pictures. Every frame has to come in both.
@@ -969,6 +1006,7 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--remux") && i + 2 < argc) { failures += remux(argv[i + 1], argv[i + 2]); i += 2; continue; }
         if (!std::strcmp(argv[i], "--record-tone") && i + 1 < argc) { failures += record_tone(argv[++i]); std::fflush(stdout); continue; }
 #ifdef ANDRODOS_REFERENCE_PLAYER
+        if (!std::strcmp(argv[i], "--play-slow") && i + 1 < argc) return playSlow(argv[i + 1], 150);
         if (!std::strcmp(argv[i], "--play") && i + 1 < argc) { failures += play(argv[++i]); continue; }
 #endif
         failures += decodeFile(argv[i], dump);
