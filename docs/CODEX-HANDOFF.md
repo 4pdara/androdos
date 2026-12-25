@@ -2,7 +2,7 @@
 
 ## 25 December 2026, afternoon: work for beta 18 on the branch (not in beta 17)
 
-- **Beta 17 is merged from commit 2100b863 of the branch** (its program and engine are the gate's, fdd94d14; the rest are documents and two temporary diagnosis commits that were undone). What follows is for beta 18 and has not run on Windows yet.
+- **Beta 17:** the full gate [51788126473](https://github.com/4pdara/androdos/actions/runs/51788126473) (fdd94d14) passed whole on both servers at 15:00 UTC. main is 22f51b36, the merge of 2100b863 (after the gate's commit only documents; two diagnosis commits are undone). The engine's Setup with 40 minutes of stability: [51803606590](https://github.com/4pdara/androdos/actions/runs/51803606590). Next: pin-windows.py, windows.yml on main, identity, pin-release.py, release (RELEASE-STEPS.md 7 to 15). What follows is for beta 18 (Windows run [51801920606](https://github.com/4pdara/androdos/actions/runs/51801920606)).
 - One environment for Java and the app's native code: the original libc.so copied the variables when it started, and `Os.setenv` after that did not reach it, nor its `setenv` Java (`guest_environment.cpp`, `app_native.cpp`). Checks: `PROBE environment shared` (passes under Wine in 32 and 64 bits), `ndk_environment`.
 - `chmod` run as a command is answered in the app's process (`owned_files.cpp`): KOReader's start needs it. Check: `chmod_command`.
 - Router Keygen's step in the 32-bit list opens the settings page instead of the nearly empty form (0.0095 of the picture changed, 0.01 is asked; the threshold stays).
