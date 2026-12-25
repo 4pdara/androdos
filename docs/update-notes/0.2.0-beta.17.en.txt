@@ -1,0 +1,5 @@
+• Videos on a slow PC leave out pictures that are late, and no longer fall behind the sound
+• The home screen and the first screen explain what microG adds, and where to turn it on
+• A problem report also shows why a connection failed, without the name of the site
+• Accessibility: every screen was also checked with Microsoft's tool, and an empty list in the store is no longer shown to screen readers
+• Preparing for Google services: what the Play store will need in order to install apps. Google's files are not included
