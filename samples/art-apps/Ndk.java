@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "thread_ends", "java_threads", "fences", "ads"};
+        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "environment", "thread_ends", "java_threads", "fences", "ads"};
 
     private Ndk() {
     }
@@ -32,6 +32,8 @@ final class Ndk {
 
     private static native String ownPages();
     private static native String seals();
+
+    private static native String environment();
     /** null: the name was found, by every way that native code has. */
     static native String lookup(String name);
     private static native String threadEnds();
@@ -139,6 +141,17 @@ final class Ndk {
                 return watch(watched.getPath());
             case "ads":
                 return ads();
+            case "environment": {
+                // One environment for Java and native code, whichever of them sets a variable.
+                try {
+                    android.system.Os.setenv("ANDRODOS_FROM_JAVA", "one", true);
+                } catch (android.system.ErrnoException e) {
+                    return e.toString();
+                }
+                String wrong = environment();
+                String back = android.system.Os.getenv("ANDRODOS_FROM_NATIVE");
+                return wrong != null ? wrong : "two".equals(back) ? null : "Os.getenv: " + back;
+            }
             case "seals":
                 return seals();
             case "thread_ends":

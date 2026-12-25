@@ -957,6 +957,20 @@ def jit_record(stderr,data,out,name):
     record['app_methods']=record.get('status',{}).get('app_methods',0)
     return record
 
+def remove_data(root,seconds=30):
+    """The data of a run, with files the app made read-only: Windows deletes
+    none of them until the attribute is gone (as the program's own
+    FileTree.Delete). Data that stays is said here and not by the next run."""
+    def writable(remove,path,_):
+        try:os.chmod(path,0o700);remove(path)
+        except OSError:pass
+    end=time.time()+seconds
+    while True:
+        shutil.rmtree(root,onerror=writable)
+        if not Path(root).exists():return
+        require(time.time()<end,'data of an earlier run is left: %r'%[str(p) for p in Path(root).rglob('*')][:5])
+        time.sleep(1)
+
 def delete_app_profile(name):
     """Removes an AppContainer profile registration (DeleteAppContainerProfile)."""
     userenv=ctypes.WinDLL('userenv');userenv.DeleteAppContainerProfile.argtypes=[ctypes.c_wchar_p];userenv.DeleteAppContainerProfile.restype=ctypes.c_long
@@ -1218,7 +1232,7 @@ def product_run(engine,runtime,apk,framework,out,variant=None,gpu_built=True):
     # path too (PrintWindow without PW_RENDERFULLCONTENT), which paints nothing
     # for a window still on its GPU swap chain.
     composed=False
-    root=Path(tempfile.gettempdir())/('AndroDos product שלום'+('' if not variant else ' '+variant));shutil.rmtree(root,ignore_errors=True)
+    root=Path(tempfile.gettempdir())/('AndroDos product שלום'+('' if not variant else ' '+variant));remove_data(root)
     delete_app_profile(profile)
     # The app's data directory: /data/user/0/<id> in the app (guest paths).
     files=root/app_id/'first/user/0'/app_id/'files';ui=ProductRunUser();runs=[]

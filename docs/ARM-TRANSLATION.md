@@ -339,7 +339,7 @@ solved.
    | Part | State |
    |---|---|
    | bionic's libc, libdl, libstdc++, libm and zlib for armv7-a, from the pinned sources (`--arch arm`) | built, twice the same bytes; the C library, thread, lock, signal, network and SQLite suites give the results of the x86-64 one, apart from what differs on every 32-bit ARM device |
-   | The translator: `run32` in `art/windows/arm/translator.h`, the instructions dynarmic lacks in `a32_extra.hpp` | done; 43,688 instructions of 787 patterns give QEMU's results (`scripts/arm32-instruction-tests.py`) |
+   | The translator: `run32` in `art/windows/arm/translator.h`, the instructions dynarmic lacks in `a32_extra.hpp` | done; 44,375 instructions of 799 patterns give QEMU's results (`scripts/arm32-instruction-tests.py`) |
    | System calls with 32-bit structures, the loader for ELF32 | done (`bionic_arm32.inc`, `app_native_arm32.inc`) |
    | JNI (`jni_arm32.inc`), the NDK (`ndk_arm32.inc`, `sles_arm32.inc`; 1,701 functions cross by signatures that `scripts/arm32-signatures.py` reads from the NDK's headers), NativeActivity | done; AAudio is there for no app, 64-bit ones included |
    | Our own app for armeabi-v7a and our own 32-bit native activity, on Windows with ART | passed on windows-2022 and windows-2025 ([run 51780376091](https://github.com/4pdara/androdos/actions/runs/51780376091)) |
@@ -369,7 +369,22 @@ solved.
    | KOReader | its libraries load; it then runs the command `chmod`, which AndroDos does not have, and does not expect the error. Open |
    | Router Keygen | works as before; its new step asks for more change in the picture than the page it opens makes (0.0095, not 0.01), so the report marks it as failed |
 
-   So 14 of 17 open and draw properly, Wesnoth with its one software frame among them.
+   So in beta 17 14 of 17 opened and drew properly, Wesnoth with its one software frame among them.
+
+   For beta 18 ([51801920606](https://github.com/4pdara/androdos/actions/runs/51801920606) and
+   [51810254008](https://github.com/4pdara/androdos/actions/runs/51810254008), both servers, with and without the
+   graphics card; the pictures were looked at):
+
+   | Real app | Cause, and what was done | Now |
+   |---|---|---|
+   | KTrip, sudokunst (Qt) | a 32-bit app's file number has 32 bits, NTFS's have 64; bionic's `realpath` compared a cut one with a whole one and found no file at all. `stat` cuts it now (`bionic_arm32.inc`) | KTrip shows "Start Journey" whole |
+   | sudokunst | then `crc32b` in Thumb, in the system's zlib, which dynarmic knew only in ARM's encoding. CRC32 and CRC32C added (`dynarmic.patch`), compared with QEMU | its board, with the clock running |
+   | KOReader | `chmod` run as a command is answered in the app's process (`owned_files.cpp`), in the folder the app changed to | its Quickstart Guide. It fills its window itself, which the graphics card's pass does not accept, so it is no required app |
+   | Router Keygen | its step opens the settings now | passes |
+
+   All 17 open and draw. Eleven, each used beyond its first screen by a step that must change the picture, are required in the
+   gate since beta 18; 2 Player Battle, LBalance and Wormhole have no such step, HoloPlay
+   waits for its server after its first screen ([51816966216](https://github.com/4pdara/androdos/actions/runs/51816966216)), Wesnoth and KOReader are explained above.
 
 ## Risks
 

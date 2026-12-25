@@ -2916,6 +2916,32 @@ void AndroDosAppSetErrno(int error) {
     static int* (SYSV* const location)()=reinterpret_cast<int* (SYSV*)()>(AndroDosAppLibcSymbol("__errno","p"));
     adr_bionic::ensure_thread();if(location)*location()=error;
 }
+// Os.setenv, Os.unsetenv and Os.getenv in the app's own C library, once it runs (guest_environment.hpp).
+namespace {
+bool environment_functions(void*& set,void*& unset,void*& get) {
+    {
+        std::lock_guard<std::recursive_mutex> guard(loader_lock);
+        if(!original_mode() || !adr_bionic::glue_started())return false;
+        set=AndroDosAppLibcSymbol("setenv","ippi");unset=AndroDosAppLibcSymbol("unsetenv","ip");get=AndroDosAppLibcSymbol("getenv","pp");
+    }
+    if(!set || !unset || !get)return false;
+    adr_bionic::ensure_thread();return true;
+}
+const char* guest_text(const char* text) {
+    return arm32_mode()?reinterpret_cast<const char*>(static_cast<uintptr_t>(adr_arm32::guest_string(text))):text;
+}
+const adr_guest_environment::Library environment_library={
+    [](const char* name,const char* value,int overwrite) {
+        void *set=nullptr,*unset=nullptr,*get=nullptr;if(!environment_functions(set,unset,get))return;
+        if(value)reinterpret_cast<int (SYSV*)(const char*,const char*,int)>(set)(guest_text(name),guest_text(value),overwrite);
+        else reinterpret_cast<int (SYSV*)(const char*)>(unset)(guest_text(name));
+    },
+    [](const char* name,const char** value) {
+        void *set=nullptr,*unset=nullptr,*get=nullptr;if(!environment_functions(set,unset,get))return false;
+        *value=reinterpret_cast<const char* (SYSV*)(const char*)>(get)(guest_text(name));return true;
+    }};
+[[maybe_unused]] const bool environment_library_known=(adr_guest_environment::use_library(&environment_library),true);
+}
 void AndroDosAppFree(void* memory) {
     // Without the app's C library, its memory is kept.
     if(memory)if(void* address=AndroDosAppLibcSymbol("free","vp"))reinterpret_cast<void (SYSV*)(void*)>(address)(memory);

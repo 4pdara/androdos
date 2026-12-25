@@ -31,6 +31,7 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/inotify.h>
@@ -326,6 +327,13 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_lookup(JNIEnv* env,j
 #include "../../native/seals.h"
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_seals(JNIEnv* env,jclass c) {
     (void)c;const char* wrong=seals();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
+// environment: what Java's Os.setenv set, and a variable for Os.getenv.
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_environment(JNIEnv* env,jclass c) {
+    (void)c;const char* set=getenv("ANDRODOS_FROM_JAVA");
+    if(!set || strcmp(set,"one"))return (*env)->NewStringUTF(env,set?set:"getenv: nothing");
+    return setenv("ANDRODOS_FROM_NATIVE","two",1)?(*env)->NewStringUTF(env,"setenv"):NULL;
 }
 
 // java_threads: threads that Java started, stopped as above, and what runs at their end.

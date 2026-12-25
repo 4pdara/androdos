@@ -24,16 +24,33 @@ extern "C" {
 char** AndroDosArtVmGuestEnviron();
 // setenv (value non-null) or unsetenv (value null) in the app's environment,
 // with POSIX's rules: 0, or EINVAL for an empty name or one with '='.
+// On a device Java and native code share one C library. Here the original
+// libc.so copies the table when it starts and keeps its own environ from then
+// on, so a change goes to it too, and Os.getenv asks it first: an app that
+// sets a variable in Java for its native code (or the other way) finds it.
 int AndroDosArtVmGuestSetenv(const char* name,const char* value,int overwrite);
+// getenv as Os.getenv needs it: the running original libc's value, else the table's.
+const char* AndroDosArtVmGuestGetenv(const char* name);
+// The process's working directory as native code set it (chdir), which a command started from Java
+// begins in: its length, 0 for "/" (bionic_runtime.cpp).
+size_t AndroDosArtVmGuestWorkingDirectory(char* out,size_t size);
 }
 
 namespace adr_guest_environment {
+// The app's own C library (app_native.cpp). get returns false while it does not run.
+struct Library {
+    void (*set)(const char* name,const char* value,int overwrite);
+    bool (*get)(const char* name,const char** value);
+};
+void use_library(const Library* library);
 // The table from modules other than AndroDosArtVm.dll (libjavacore), through
 // its exports. Without them the app sees an empty environment, never the
 // Windows one.
 struct Api {
     char** (*table)()=nullptr;
     int (*set)(const char*,const char*,int)=nullptr;
+    const char* (*get)(const char*)=nullptr;
+    size_t (*folder)(char*,size_t)=nullptr;
 };
 inline const Api& api() {
     static const Api value=[] {
@@ -41,6 +58,8 @@ inline const Api& api() {
         if(const HMODULE module=GetModuleHandleW(L"AndroDosArtVm.dll")) {
             result.table=reinterpret_cast<char** (*)()>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestEnviron")));
             result.set=reinterpret_cast<int (*)(const char*,const char*,int)>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestSetenv")));
+            result.get=reinterpret_cast<const char* (*)(const char*)>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestGetenv")));
+            result.folder=reinterpret_cast<size_t (*)(char*,size_t)>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestWorkingDirectory")));
         }
         return result;
     }();

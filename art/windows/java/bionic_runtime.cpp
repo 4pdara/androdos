@@ -4348,6 +4348,11 @@ const AdrUnixSockets* unix_sockets(){return &g_unix_sockets;}
 // For libjavacore.so (owned_files.cpp): Java closed this number.
 extern "C" __attribute__((visibility("default"))) void AndroDosArtVmJavaFileClosed(int fd) {adr_bionic::java_file_closed(fd);}
 extern "C" __attribute__((visibility("default"))) const AdrUnixSockets* AndroDosArtVmUnixSockets() noexcept {return adr_bionic::unix_sockets();}
+extern "C" __attribute__((visibility("default"))) size_t AndroDosArtVmGuestWorkingDirectory(char* out,size_t size) {
+    const std::string folder=adr_bionic::working_directory();
+    if(out && size)std::snprintf(out,size,"%s",folder.c_str());
+    return folder.size();
+}
 
 extern "C" int64_t adr_bionic_syscall(void* frame) noexcept {
     // ANDRODOS_BIONIC_TRACE=1 (tests, diagnostics): every call with its result.
