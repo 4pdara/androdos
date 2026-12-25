@@ -290,7 +290,7 @@ that code into their own process. Here (25 December 2026) each system package in
 - A file made elsewhere in the package's data and moved into the folder keeps the rights it was made with, and an app cannot read it. A file made in the folder can be moved in it.
 - Without the shared runtime (`ANDRODOS_SHARED_RUNTIME=0`) an app has no such capability and reads nothing there.
 
-Check: `module`, `module_write`, `module_replace` and `module_beside` in `scripts/system-app-processes-windows-tests.py`. **Not run on Windows yet.**
+Check: `module`, `module_write`, `module_replace` and `module_beside` in `scripts/system-app-processes-windows-tests.py`. Passes on both servers (full gate [51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955)).
 
 ## Limits (what real GMS still needs)
 

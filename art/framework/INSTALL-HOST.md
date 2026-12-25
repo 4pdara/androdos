@@ -30,7 +30,7 @@ it does not wait for "the user has to act". Here (25 December 2026):
 - The commit itself brings AndroDos's installation screen ("Google Play" asks), and the store hears only the end: installed, cancelled or refused.
 - The permission counts only when the package's own permission file allows it, as on a device. microG's process gets no `installer.txt`: it installs nothing.
 
-Check: `store_install` in `scripts/system-app-processes-windows-tests.py`, with the push fixture as the store. **Not run on Windows yet.** With Google Play itself it needs Google's files
+Check: `store_install` in `scripts/system-app-processes-windows-tests.py`, with the push fixture as the store: installed, cancelled, refused and not allowed. Passes on both servers (full gate [51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955)). With Google Play itself it needs Google's files
 (docs/GOOGLE-SERVICES.md). It does not see the apps that are installed (below), so it may offer to install them again.
 
 ## Rules
