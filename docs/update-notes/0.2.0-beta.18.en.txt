@@ -1,0 +1,3 @@
+• 32-bit apps: all 17 test apps now open and show their screen. In beta 17 some of them stopped or opened with an empty screen
+• Apps built with Qt, and older apps that open PNG pictures, no longer stop because of that
+• Apps that prepare files to run while they start, such as KOReader, go on to their first screen

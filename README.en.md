@@ -29,7 +29,8 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
-- **New in beta 17:** smoother videos on slow PCs, and problem reports that also show why a connection failed.
+- **New in beta 18:** apps for 32-bit ARM: all 17 test apps open and draw their screen, Qt apps among them.
+- **Since beta 17:** smoother videos on slow PCs, and problem reports that also show why a connection failed.
 - **Since beta 16:** ads in apps can be blocked, sites can be blocked by kind and by lists of your own, browsers and other apps can be blocked, and the choices can be locked behind the approval of the PC's administrator.
 - **Since beta 15:** a Google account through microG (off until you turn it on), notifications of apps that are closed, a dot for a notification that waits, sign-ins that return from your browser, Windows Hello in apps, and less memory for each app.
 - **Since beta 14:** a window that tells of a new version; notices of updates to your apps, and "Update all"; an app that got stuck can be closed.
@@ -47,7 +48,7 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 ## Not yet
 
 - **Google services** (Play, Google sign-in, push) are not included; apps that depend on them, most banking apps among them, do not work or work only partly. Google's device attestation (Play Integrity) is not forged or bypassed.
-- **Apps built for 32-bit ARM only** run experimentally since beta 17: of 17 free apps tried on Windows, 14 opened and drew properly, one opened with an empty screen and two stopped. They are slower than others. Of 11 apps for 64-bit ARM, eight passed on both servers; Flauth and Helio do not work, and MuPDF is unsteady with GPU drawing.
+- **Apps built for 32-bit ARM only** run experimentally since beta 17: since beta 18 all 17 free apps tried on Windows open and draw their screen. They are slower than others, and other apps may still stop. Of 11 apps for 64-bit ARM, eight passed on both servers; Flauth and Helio do not work, and MuPDF is unsteady with GPU drawing.
 - **Google's own push** to a closed app was not tried with a real Google account; notifications that arrive while an app is closed were tried with a test app of ours.
 - **No commercial Windows code signing** yet.
 - **Windows ARM64** comes after x64.

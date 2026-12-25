@@ -1,0 +1,3 @@
+• Applications 32 bits : les 17 applications de test s’ouvrent maintenant et affichent leur écran. Dans la bêta 17, certaines s’arrêtaient ou s’ouvraient sur un écran vide
+• Les applications créées avec Qt et les anciennes applications qui ouvrent des images PNG ne s’arrêtent plus pour cette raison
+• Les applications qui préparent des fichiers à exécuter au démarrage, comme KOReader, vont jusqu’à leur premier écran
