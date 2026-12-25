@@ -204,6 +204,14 @@ December 2026; the cause is read from the code, Telegram itself was not run). No
 and lets `InputMethodManager.checkFocus` bind the focused field before each. Check: the
 last lines of `pad_run` in `scripts/apps-windows-tests.py`. Passes on both servers (full gate [51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495)).
 
+Forkgram, which has Telegram's screens, then showed what was still missing (full gate
+[51754968981](https://github.com/4pdara/androdos/actions/runs/51754968981), step "typed"): of
+972501234567 typed at once, only the 9 arrived. Its field sets its own text after each
+digit; `InputMethodManager` then starts the input again in a message, and until that has
+run the connection refuses what it gets ("Session id mismatch"). So each character now
+also has a message of its own (`HostInputMethodManager.next`). The two fields of `pad_run`
+set their own text too. Not run on Windows yet.
+
 ### Keys on a number pad
 
 A calculator, a dialler or a PIN screen made for a phone has buttons and often no

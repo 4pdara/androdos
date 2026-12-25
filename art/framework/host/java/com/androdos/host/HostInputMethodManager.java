@@ -34,6 +34,8 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
     private static IRemoteInputConnection connection;
     private static EditorInfo editor;
     private static int sequence;
+    /** Typed and not delivered yet; the first character stays until its field took it. */
+    private static final StringBuilder waiting = new StringBuilder();
     private final Binder binder = new Binder(DESCRIPTOR);
 
     HostInputMethodManager() {
@@ -141,11 +143,13 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
      * cursor. Returns false when no editor is bound.
      *
      * <p>A field can pass the typing on while it takes a character (Telegram's
-     * country code to the phone number, one box of a code to the next). So
-     * each character goes, on the thread of the views, to the field that has
-     * the focus after the one before it. Sent at once to the field that was
-     * bound when the keys were pressed, digits typed quickly were put back by
-     * such a field at the wrong place.
+     * country code to the phone number, one box of a code to the next), or put
+     * its text back in another form. So each character goes, on the thread of
+     * the views, to the field that has the focus after the one before it, and
+     * in a message of its own: a field that sets its text starts its input
+     * again in a message after that, and the connection from before takes
+     * nothing any more ("Session id mismatch"). In one message all that was
+     * typed after the first digit was lost.
      */
     static boolean typed(final String text) {
         IRemoteInputConnection target;
@@ -160,49 +164,74 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
         if (target == null || text == null || text.isEmpty()) {
             return false;
         }
-        // (Not a constant: this class is there before the main looper.)
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
-            @Override
-            public void run() {
-                deliver(text);
-            }
-        });
+        boolean idle;
+        synchronized (LOCK) {
+            idle = waiting.length() == 0;
+            waiting.append(text);
+        }
+        if (idle) {
+            next();
+        }
         HostLog.record("input_method.typed " + text.length());
         return true;
     }
 
+    private static void next() {
+        // (Not a constant: this class is there before the main looper.)
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+            @Override
+            public void run() {
+                int point;
+                synchronized (LOCK) {
+                    point = waiting.codePointAt(0);
+                }
+                boolean taken = false;
+                try {
+                    taken = deliver(point);
+                } finally {
+                    boolean more;
+                    synchronized (LOCK) {
+                        // Without a field the rest of what was typed for it goes nowhere.
+                        waiting.delete(0, taken ? Character.charCount(point) : waiting.length());
+                        more = waiting.length() > 0;
+                    }
+                    if (more) {
+                        next();
+                    }
+                }
+            }
+        });
+    }
+
     /** On the thread of the views: a connection of this thread takes the character before commitText returns. */
-    private static void deliver(String text) {
+    private static boolean deliver(int point) {
         android.app.Application app = android.app.ActivityThread.currentApplication();
         android.view.inputmethod.InputMethodManager manager = app != null
                 ? app.getSystemService(android.view.inputmethod.InputMethodManager.class) : null;
-        for (int i = 0; i < text.length();) {
-            int point = text.codePointAt(i);
-            i += Character.charCount(point);
-            if (manager != null) {
-                manager.checkFocus();  // binds the field that has the focus now, if it is another one
-            }
-            IRemoteInputConnection target;
-            synchronized (LOCK) {
-                target = connection;
-            }
-            if (target == null) {
-                return;  // the field went away meanwhile
-            }
-            InputConnectionCommandHeader header = new InputConnectionCommandHeader(0);
-            try {
-                if (point == '\b') {
-                    target.deleteSurroundingText(header, 1, 0);
-                } else if (point == '\r') {
-                    target.commitText(header, "\n", 1);
-                } else if (point >= ' ' || point == '\t') {
-                    target.commitText(header, new String(Character.toChars(point)), 1);
-                }
-            } catch (RemoteException e) {
-                HostLog.record("input_method.typed failed " + e);
-                return;
-            }
+        if (manager != null) {
+            manager.checkFocus();  // binds the field that has the focus now, if it is another one
         }
+        IRemoteInputConnection target;
+        synchronized (LOCK) {
+            target = connection;
+        }
+        if (target == null) {
+            return false;  // the field went away meanwhile
+        }
+        InputConnectionCommandHeader header = new InputConnectionCommandHeader(0);
+        try {
+            if (point == '\b') {
+                target.deleteSurroundingText(header, 1, 0);
+            } else if (point == '\r') {
+                target.commitText(header, "\n", 1);
+            } else if (point >= ' ' || point == '\t') {
+                target.commitText(header, new String(Character.toChars(point)), 1);
+            }
+        } catch (RemoteException e) {
+            HostLog.record("input_method.typed failed " + e);
+            return false;
+        }
+        return true;
     }
 
     // No Android input method is installed: text input comes from the Windows
