@@ -414,7 +414,7 @@ Test("an app that asks to install another: the request, its files, the answer", 
         Assert(zip.Entries.Select(x => x.FullName).Order(StringComparer.Ordinal).SequenceEqual(["1.apk", "10.apk", "2.apk"]) && new StreamReader(zip.GetEntry("2.apk")!.Open()).ReadToEnd() == "content of 2.apk");
 
     ManagedApp[] apps = [other, store];
-    Assert(AppInstalls.AskerOf(paths, apps, bundle)?.Id == store.Id && AppInstalls.AskerOf(paths, [other], bundle) is null);
+    Assert(AppInstalls.AskerOf(paths, apps, bundle)?.App?.Id == store.Id && AppInstalls.AskerOf(paths, [other], bundle) is null);
     Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(paths.Data(store), "first", "x", "installs", "4", "1.apk")) is null, "the app's own files are not a request");
     Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(temporary, "x.apk")) is null);
     Assert(AppInstalls.Installed(bundle, "com.example.app") && !AppInstalls.Cancelled(bundle), "the first answer stays");
@@ -422,6 +422,19 @@ Test("an app that asks to install another: the request, its files, the answer", 
     Assert(AppInstalls.Refused(Path.Combine(one, "1.apk"), "two\nlines") && File.ReadAllText(Path.Combine(one, "result.txt")) == "failed two lines\n");
     Directory.Delete(one, true);
     Assert(!AppInstalls.Cancelled(Path.Combine(one, "1.apk")), "nobody asks any more");
+
+    // A store that belongs to the system: Google Play, once its files are there.
+    AppInstalls.WriteSystemLauncher(paths, GooglePackages.Play, "C:\\AndroDos.exe");
+    var home = Path.Combine(paths.DataRoot, ".system", GooglePackages.Play);
+    Assert(File.ReadAllText(Path.Combine(home, "installer.txt")) == $"androdos-launcher 1\nC:\\AndroDos.exe\n--root\n{paths.Root}\n--install-from\nsystem:{GooglePackages.Play}\n");
+    Assert(AppInstalls.Asked(["--root", "r", "--install-from", "system:" + GooglePackages.Play, "1"]) == ("r", "system:" + GooglePackages.Play, 1));
+    foreach (var bad in new[] { "system:", "system:..", "system:com", "system:com..x", "system:com.x\\..", "system:com.x/y", "System:com.x", "system:com.x\n" })
+        Assert(AppInstalls.Asked(["--root", "r", "--install-from", bad, "1"]) is null, bad);
+    var theirs = Directory.CreateDirectory(Path.Combine(home, "installs", "1")).FullName;
+    File.WriteAllText(Path.Combine(theirs, "1.apk"), "x");
+    var asked = AppInstalls.Prepare(paths, "system:" + GooglePackages.Play, 1)!;
+    Assert(asked == Path.Combine(theirs, "1.apk") && AppInstalls.AskerOf(paths, apps, asked) is { DisplayName: "Google Play", App: null });
+    Assert(AppInstalls.AskerOf(paths, apps, Path.Combine(home, "first", "installs", "1", "1.apk")) is null && AppInstalls.AskerOf(paths, apps, Path.Combine(paths.DataRoot, "x", "installs", "1", "1.apk")) is null);
     return Task.CompletedTask;
 });
 Test("a link that comes back from the browser: what an app takes, what Windows is told, what the program obeys", () =>

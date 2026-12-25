@@ -44,13 +44,18 @@ import java.nio.charset.StandardCharsets;
  */
 public class ClientActivity extends Activity {
     static final String PUSH = "com.androdos.pushfixture", ACCOUNTS = "com.androdos.accountfixture", TYPE = "com.androdos.fixture";
-    static final int WHO = 1, END = 2;
+    static final int WHO = 1, END = 2, INSTALL = 4;
     private static final StringBuilder report = new StringBuilder();
     private static ClientActivity current;
     private final Handler handler = new Handler(Looper.getMainLooper()) {
         @Override
         public void handleMessage(Message message) {
             Bundle data = message.getData();
+            if (message.what == INSTALL) {
+                record("store_install", data.getString("install"));
+                register();
+                return;
+            }
             String prefix = ends == 0 ? "service_" : "service_again_";
             record(prefix + "who", data.getString("who"));
             record(prefix + "settings", data.getString("settings"));
@@ -58,7 +63,7 @@ public class ClientActivity extends Activity {
             record(prefix + "uid", data.getInt("uid"));
             record(prefix + "hidden", data.getInt("hidden"));
             if (ends == 0) {
-                register();
+                send(INSTALL);  // the system's store installs an app, then the rest goes on
             } else {
                 failingScreen();
             }

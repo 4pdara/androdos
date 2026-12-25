@@ -36,6 +36,15 @@ SYSTEM = {  # name: (package, directory, Android user, persistent)
     'push': ('com.androdos.pushfixture', 'priv-app/AndroDosPushFixture', 'com.androdos.pushfixture', True),
 }
 CLIENT_PACKAGE = 'com.androdos.processclient'
+# The permission file of a store of the system's (push): as Google's packages bring theirs.
+ALLOWED = 'etc/permissions/privapp-permissions-com.androdos.pushfixture.xml'
+ALLOWED_TEXT = '''<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+  <privapp-permissions package="com.androdos.pushfixture">
+    <permission name="android.permission.INSTALL_PACKAGES"/>
+  </privapp-permissions>
+</permissions>
+'''
 SECOND_PACKAGE = CLIENT_PACKAGE + '2'
 VERSION_CODE = 5
 PASSWORD = 'androdos-fixture-only'
@@ -165,6 +174,9 @@ def main():
         raise ValueError('The second client has the first one\'s signer')
     if len({certificates[n] for n in SYSTEM}) != 1 or certificates['client'] == certificates['push']:
         raise ValueError('One signer for the system apps and another for the client required')
+    allowed = folder / ALLOWED
+    allowed.parent.mkdir(parents=True)
+    allowed.write_text(ALLOWED_TEXT, encoding='utf-8', newline='\n')
     text = manifest_text(folder)
     write = lambda where, value: (where / 'system-apps.sha256').write_text(value, encoding='ascii', newline='\n')
     write(folder, text)
@@ -189,12 +201,14 @@ def main():
             file = where / (app + '.apk')
             rows.append({'file': file.name, 'package': package_name, 'version_code': VERSION_CODE, 'bytes': file.stat().st_size, 'sha256': sha(file),
                          'signer_sha256': [certificates[app]], 'directory': directory, 'user': user, 'persistent': persistent})
-        (where / name).write_text(json.dumps({'schema': 1, 'status': 'fixture', 'packages': rows, 'configuration': []}, indent=2) + '\n')
+        (where / name).write_text(json.dumps({'schema': 1, 'status': 'fixture', 'packages': rows, 'configuration': [
+            {'file': Path(ALLOWED).name, 'path': ALLOWED, 'bytes': allowed.stat().st_size, 'sha256': sha(allowed)}]}, indent=2) + '\n')
 
     delivery = out / 'delivery'
     delivery.mkdir()
     for app in SYSTEM:
         shutil.copyfile(folder / apk_path(app), delivery / (app + '.apk'))
+    shutil.copyfile(allowed, delivery / allowed.name)
     lock(delivery)
     signer = out / 'delivery-signer'
     shutil.copytree(delivery, signer)

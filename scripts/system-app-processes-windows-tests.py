@@ -111,6 +111,8 @@ def check_client(s, signer, need):
     equal('service_connected', PUSH + '/.PushService')
     push_pid, push_uid = one('service_pid'), one('service_uid')
     need(push_pid not in (None, client_pid, shared_pid) and push_uid not in (None, uid, shared_uid), 'the push service shares a process or a UID: %r %r' % (push_pid, push_uid))
+    # A store of the system's, in its process: it may install, AndroDos asks its user, and it hears only the end.
+    equal('store_install', 'true %s 0 INSTALL_SUCCEEDED com.example.one;' % PUSH)
     equal('register', 'ComponentInfo{%s/%s.PushService}' % (PUSH, PUSH))
     equal('push_registration', 'token for ' + who)
     equal('push_message', 'pushed from pid %s' % push_pid)
@@ -648,6 +650,11 @@ def main():
 
         # Run 1: everything. Run 2: the account is still there. Runs 3 and 4: while the hub of run 2 lives.
         fresh()
+        # AndroDos's part for a store of the system's, as the program writes it (AppInstalls.WriteSystemLauncher); scripts/install-answer.py stands for the program.
+        store = root / '.system' / PUSH
+        store.mkdir(parents=True)
+        (store / 'installer.txt').write_bytes('\n'.join(['androdos-launcher 1', sys.executable, str(ROOT / 'scripts/install-answer.py'), '--root', str(root),
+                                                         '--install-from', 'system:' + PUSH, '']).encode())
         for name in ('processes', 'processes-again', 'processes-reopened', 'processes-other-signer'):
             need, record = needs(name), {'run': name}
             result['runs'].append(record)
@@ -656,6 +663,9 @@ def main():
             try:
                 if name == 'processes':
                     accepted_run(ui, windows, run, record, need, signer)
+                    seen = store / 'installs-seen.txt'
+                    record['store'] = [json.loads(l) for l in seen.read_text(encoding='utf-8').splitlines()] if seen.is_file() else []
+                    need(record['store'] == [{'number': '1', 'option': '--install-from', 'files': {'1.apk': "an app of the system's store"}, 'changed': False}], 'what AndroDos was given: %r' % record['store'])
                 else:
                     need(run.until(lambda: 'accounts_before' in run.report(), 420), 'no accounts')
                     record['system'] = run.report()
@@ -682,8 +692,8 @@ def main():
             proof = record.get('proof') or {}
             need(record['exit'] == 0 and proof.get('passed') is True and proof.get('app_ran_and_closed') is True and proof.get('appcontainer') == 1,
                  'the app did not run and close cleanly: exit %r' % record['exit'])
-            need(proof.get('system_processes') == 2 and proof.get('system_app_files') == 3, 'system processes and files %r %r' % (proof.get('system_processes'), proof.get('system_app_files')))
-            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=3 bytes=%d libraries=1 manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*.apk')), digest)], 'staging %r' % record['staged'])
+            need(proof.get('system_processes') == 2 and proof.get('system_app_files') == 4, 'system processes and files %r %r' % (proof.get('system_processes'), proof.get('system_app_files')))
+            need(record['staged'] == ['ANDRODOS_SYSTEM_APPS_STAGED files=4 bytes=%d libraries=1 manifest=%s users=2' % (sum(f.stat().st_size for f in folder.rglob('*') if f.is_file() and f.name != 'system-apps.sha256'), digest)], 'staging %r' % record['staged'])
             need(record['host'] == ['ANDRODOS_SYSTEM_HOST connected'] and record['streams_closed'], 'hub %r, streams closed %r' % (record['host'], record['streams_closed']))
             need(len(record['installed']) == 3 and not record['package_refused'], 'packages %r %r' % (record['installed'], record['package_refused']))
             need(not record['faults'], 'faults in a log: %r' % record['faults'])

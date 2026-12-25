@@ -131,8 +131,8 @@ versions ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424
 - Real FCM: the connection to Google lives in GmsCore's process, so messages
   arrive only while an AndroDos app is open (system processes end 30 seconds
   after the last app).
-- Play Store installing an app: PackageInstaller sessions from a system app do
-  not reach the manager's library. This part is not built.
+- Play Store installing an app: built on 25 December 2026 (art/framework/INSTALL-HOST.md, "A store that belongs to the system"), and to be proven with a store of ours on
+  Windows. What Google Play itself does with it, only its files can show. It does not see which apps are installed.
 - `com.google.android.maps.jar`, if delivered: the engine takes APKs and
   configuration files only.
 

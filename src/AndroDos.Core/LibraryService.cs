@@ -243,7 +243,8 @@ public sealed class LibraryService(AppPaths paths,
         var windowModes = EngineSupportsWindowModes(engine);
         // An app added before the intake refused it: said now, instead of a failure in the engine.
         InstallRefusals.RequireRunnableCode(app.Identity.Abis, EngineSupportsArm64(engine));
-        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, SystemApps(settings, engine), woken,
+        var system = SystemApps(settings, engine);
+        var command = EngineCommands.App(settings, app, apk, paths.DataRoot, splits, windowModes, system, woken,
             blockAds: settings.BlockAds == true && app.ShowsAds != true && EngineSupportsAdBlocking(engine),
             sites: SiteBlocking.Of(settings) is { Any: true } sites && EngineSupportsSiteBlocking(engine) ? sites : null);
         foreach (var (file, digest) in new[] { (apk, app.Sha256) }.Concat(splits.Zip(app.Splits ?? [])))
@@ -253,7 +254,16 @@ public sealed class LibraryService(AppPaths paths,
         Directory.CreateDirectory(paths.Data(app));
         try { DeviceAccess.WriteName(paths, app); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* The question shows the app's ID instead. */ }
-        try { if (LinkProgram is { } installer) AppInstalls.WriteLauncher(paths, app, installer); }
+        try
+        {
+            if (LinkProgram is { } installer)
+            {
+                AppInstalls.WriteLauncher(paths, app, installer);
+                // Google Play installs through AndroDos too; microG has nothing to install.
+                if (settings.Google && system is not null)
+                    foreach (var user in Google.List.Packages.Select(x => x.User).Distinct()) AppInstalls.WriteSystemLauncher(paths, user, installer);
+            }
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* It hears that it may not install others. */ }
         var name = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + (woken ? "-woken-" : "-launch-") + app.Id;  // AppUse counts what the user opened
         var started = CommandRunner.StartInfo(command);
