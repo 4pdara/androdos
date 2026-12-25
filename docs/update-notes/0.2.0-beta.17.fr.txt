@@ -1,5 +1,5 @@
 • Applications 32 bits : les anciennes applications conçues uniquement pour ARM 32 bits peuvent être installées et ouvertes. C’est expérimental, et certaines s’arrêtent
-• Saisie : les chiffres tapés rapidement dans un champ de numéro de téléphone, comme dans Telegram, ne se perdent plus
+• Saisie : les chiffres d’un numéro de téléphone dans Telegram vont dans le bon champ et dans le bon ordre, même tapés rapidement
 • Sur un PC lent, les vidéos sautent les images en retard et ne prennent plus de retard sur le son
 • L’écran d’accueil et le premier écran expliquent ce que microG apporte et où l’activer
 • Un signalement de problème montre aussi pourquoi une connexion a échoué, sans le nom du site

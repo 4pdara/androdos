@@ -42,7 +42,7 @@ Marks "works" (2, 8, 9, 12, 13, 14, 18) need nothing. 1 was the relay's own test
 
 | What | Where it is written | State |
 |---|---|---|
-| Digits typed in Telegram mixed up between two fields | WINDOW-HOST.md, "Text typed over two fields" | the mixing: corrected in beta 15. Forkgram, the same screens, then showed digits **lost** when typed at once (51754968981): cause corrected for beta 17, check: `pad_run` and Forkgram in 51773744955 |
+| Digits typed in Telegram mixed up between two fields | WINDOW-HOST.md, "Text typed over two fields" | the mixing: corrected in beta 15. Forkgram, the same screens, then showed digits **lost** when typed at once (51754968981), and after that correction all of them in the wrong field and order (51773744955). **Cause found on Windows** (51786847787): the screen takes no input method, and our typing stayed with the field from before. Corrected for beta 17; check: `pad_run` and Forkgram's picture in 51788126473 |
 | Wikipedia's lead picture; AntennaPod's covered player | WEBVIEW-HOST.md, "Views over the page" | cause corrected (web gate) |
 | AntennaPod: streaming, notes over the screen before | CODEX-HANDOFF, beta 13 | cause corrected |
 | The taskbar showed Windows' general icon while Setup updated AndroDos | this conversation, beta 14 to 15 | made again on both servers: the taskbar asks Setup's window for its icon, and a busy window that does not answer gets the general one. Setup's window class now has AndroDos's icon too (from beta 16's Setup on); checked with every update test. Seen: AndroDos's icon in all 25 pictures of an update on both servers (51657843307) |

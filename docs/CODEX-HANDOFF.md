@@ -6,6 +6,8 @@
   test itself. Its earlier runs leave a read-only file there now (the module a system package unpacks), and `shutil.rmtree` cannot delete one on Windows. The program can (`FileTree.Delete`). Corrected in the script, and data that stays is
   a failure now. Everything before it passed: microG, system store installs, modules, the reported, arm64 and regression apps.
 - Its picture of Forkgram showed **a fault of ours**: of twelve digits typed at once one arrived (WINDOW-HOST.md, "Text typed over two fields"). Corrected in `HostInputMethodManager`; `pad_run` has such fields now.
+  In 51773744955 all twelve arrived in the wrong order. The cause (diagnosis 51786847787): Telegram's screen sets `FLAG_ALT_FOCUSABLE_IM`, and our typing stayed with the country code's connection.
+  Corrected in fdd94d14; **full gate 51788126473** runs on it, with the 32-bit corrections (cb01c716). Beta 17 is released from that commit only if Forkgram's picture shows +972 501234567.
 - 51765760312 (32-bit ARM build) failed: CI had no Rust library for armv7. Added.
 - 51768917537 (the same, dd0c4012) failed in the build: two 32-bit libraries of our own had the checkout's path in their build ID, so the pins from another folder did not match. The path is out; two folders give the same bytes.
 - **Running: full gate [51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955) on 93001c3d**, with all of it: the 32-bit gates are required there, the 17 real 32-bit apps are a report. `windows.yml` 51768920673 passed on dd0c4012.
