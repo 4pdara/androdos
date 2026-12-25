@@ -885,7 +885,7 @@ jint run_chmod(const std::vector<std::string>& arguments,const std::string& dire
     jint status=0;
     for(++i;i<arguments.size();++i) {
         const std::string& file=arguments[i];
-        if(guest_exists(!file.empty() && file[0]!='/' && !directory.empty()?directory+"/"+file:file) && !file.empty())continue;
+        if(!file.empty() && guest_exists(file[0]=='/'?file:directory+"/"+file))continue;  // an app starts in "/"
         messages+="chmod: "+file+": No such file or directory\n";status=1;
     }
     return status;
