@@ -27,7 +27,9 @@
 #include <vector>
 #include <jni.h>
 #include "device_time_zone.hpp"
+#include "app_native.h"
 #include "guest_arm32.hpp"
+#include "guest_environment.hpp"
 #include "ndk_symbols.h"
 #include "unix_sockets.h"
 int jni_check(const wchar_t* path);  // tests/arm32/jni_check.cpp
@@ -223,5 +225,17 @@ int wmain(int argc,wchar_t** argv) {
     WaitForSingleObject(thread,INFINITE);CloseHandle(thread);
     const bool same=second.result && result && std::strcmp(second.result,result)==0;
     std::fprintf(stderr,"PROBE second thread result %s%s%s\n",same?"identical":"DIFFERENT: ",same?"":(second.result?second.result:"(null)"),"");
-    return same?0:3;
+    if(!same)return 3;
+    // Java's Os.setenv and the library's setenv change one environment, as on a device (guest_environment.hpp).
+    const auto text=[](const char* value){return adr_arm32::active()?reinterpret_cast<const char*>(static_cast<uintptr_t>(adr_arm32::guest_string(value))):value;};
+    auto* get=reinterpret_cast<const char* (__attribute__((sysv_abi))*)(const char*)>(AndroDosAppLibcSymbol("getenv","pp"));
+    auto* set=reinterpret_cast<int (__attribute__((sysv_abi))*)(const char*,const char*,int)>(AndroDosAppLibcSymbol("setenv","ippi"));
+    const auto is=[](const char* value,const char* wanted){return value && !std::strcmp(value,wanted);};
+    bool shared=get && set && !AndroDosArtVmGuestSetenv("ANDRODOS_FROM_JAVA","one",1) && is(get(text("ANDRODOS_FROM_JAVA")),"one") &&
+        !AndroDosArtVmGuestSetenv("ANDRODOS_FROM_JAVA","two",0) && is(get(text("ANDRODOS_FROM_JAVA")),"one") &&
+        !AndroDosArtVmGuestSetenv("ANDRODOS_FROM_JAVA",nullptr,0) && !get(text("ANDRODOS_FROM_JAVA"));
+    shared=shared && !set(text("ANDRODOS_FROM_NATIVE"),text("three"),1) && is(AndroDosArtVmGuestGetenv("ANDRODOS_FROM_NATIVE"),"three") && is(AndroDosArtVmGuestGetenv("ANDROID_ROOT"),"/system") &&
+        !AndroDosArtVmGuestGetenv("ANDRODOS_FROM_JAVA");
+    std::fprintf(stderr,"PROBE environment %s\n",shared?"shared":"NOT SHARED");
+    return shared?0:4;
 }

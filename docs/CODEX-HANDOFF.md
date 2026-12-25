@@ -1,5 +1,13 @@
 # AndroDos — handoff to Codex
 
+## 25 December 2026, afternoon: work for beta 18 on the branch (not in beta 17)
+
+- **Beta 17 is merged from commit 2100b863 of the branch** (its program and engine are the gate's, fdd94d14; the rest are documents and two temporary diagnosis commits that were undone). What follows is for beta 18 and has not run on Windows yet.
+- One environment for Java and the app's native code: the original libc.so copied the variables when it started, and `Os.setenv` after that did not reach it, nor its `setenv` Java (`guest_environment.cpp`, `app_native.cpp`). Checks: `PROBE environment shared` (passes under Wine in 32 and 64 bits), `ndk_environment`.
+- `chmod` run as a command is answered in the app's process (`owned_files.cpp`): KOReader's start needs it. Check: `chmod_command`.
+- Router Keygen's step in the 32-bit list opens the settings page instead of the nearly empty form (0.0095 of the picture changed, 0.01 is asked; the threshold stays).
+- sudokunst and KTrip (Qt): Qt never looks into its plugin and module folders on Windows, though the same libraries do under Wine. Diagnosis 51800309633 records the paths.
+
 ## 25 December 2026, noon: beta 17's gate runs again, with 32-bit ARM in it. Read this first
 
 - **[51754968981](https://github.com/4pdara/androdos/actions/runs/51754968981) (38f49567), the first full gate of beta 17, failed in one place:** the system apps' processes gate, part "push-closed-app", because of the

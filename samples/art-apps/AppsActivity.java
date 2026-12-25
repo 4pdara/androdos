@@ -953,6 +953,11 @@ public class AppsActivity extends Activity {
                 return DeviceAnswers.storageVolumes(AppsActivity.this);
             }
         });
+        check("chmod_command", new Check() {
+            @Override public String run() throws Exception {
+                return DeviceAnswers.chmodCommand(AppsActivity.this);
+            }
+        });
         check("audio_mode", new Check() {
             @Override public String run() throws Exception {
                 return DeviceAnswers.audioMode(AppsActivity.this);

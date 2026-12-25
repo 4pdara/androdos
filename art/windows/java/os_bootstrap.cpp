@@ -310,7 +310,7 @@ jstring Linux_getenv(JNIEnv* env,jobject,jstring name) {
     std::string key;if(!environment_name(env,name,key))return nullptr;
     if(key.empty() || key.find('=')!=std::string::npos){jniThrowException(env,"java/lang/IllegalArgumentException","Invalid environment name");return nullptr;}
     const auto& api=adr_guest_environment::api();
-    const char* value=api.table?adr_guest_environment::find(api.table(),key.c_str()):nullptr;
+    const char* value=api.get?api.get(key.c_str()):nullptr;
     return value?java_string(env,value):nullptr;
 }
 void Linux_setenv(JNIEnv* env,jobject,jstring name,jstring value,jboolean overwrite) {

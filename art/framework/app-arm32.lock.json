@@ -126,9 +126,9 @@
             "settle_seconds": 45,
             "steps": [
                 {
-                    "name": "by-hand",
+                    "name": "settings",
                     "click": [
-                        78,
+                        32,
                         32
                     ],
                     "wait": 6,

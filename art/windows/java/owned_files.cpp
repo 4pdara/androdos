@@ -18,9 +18,11 @@
 #include <cstdlib>
 #include <io.h>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <psapi.h>
+#include <string>
 #include <unordered_map>
 #include <vector>
 jobject AndroDosStatFileHandle(JNIEnv*,HANDLE);
@@ -847,27 +849,103 @@ jlong FileChannelImpl_transferTo0(JNIEnv*,jobject,jobject,jlong,jlong,jobject){r
 // file or directory" (EACCES, error=13, for a guest path that exists), which
 // ProcessBuilder reports as "Cannot run program". Privacy Browser runs a
 // command when a page finishes loading (matrix run 49393741511).
+//
+// One command every device has is answered here instead: chmod, which apps
+// run on their own files and do not expect to be missing (KOReader's start
+// fails on the exception, run 51788126473). It does what Os.chmod does here
+// (the files must exist; modes are not kept) with toybox's messages and exit
+// status. No process starts: the "process" has ended when start() returns.
+std::mutex ended_lock;
+std::map<jint,jint>& ended_commands(){static auto* value=new std::map<jint,jint>;return *value;}
+bool guest_exists(const std::string& name) {
+    const int n=MultiByteToWideChar(CP_UTF8,0,name.c_str(),-1,nullptr,0);
+    std::wstring wide(static_cast<size_t>(std::max(n,1)),L'\0');
+    if(n>0)MultiByteToWideChar(CP_UTF8,0,name.c_str(),-1,wide.data(),n);
+    wide.resize(wcslen(wide.c_str()));
+    return adr_system_mount::guest(wide)==ERROR_SUCCESS && GetFileAttributesW(wide.c_str())!=INVALID_FILE_ATTRIBUTES;
+}
+bool chmod_mode(const std::string& text) {
+    if(text.empty())return false;
+    if(text.find_first_not_of("01234567")==std::string::npos)return text.size()<=5 && std::stoi(text,nullptr,8)<=07777;
+    size_t i=0;
+    for(;;) {  // [ugoa]*([-+=][rwxXstugo]*)+, separated by commas
+        while(i<text.size() && std::strchr("ugoa",text[i]))++i;
+        if(i>=text.size() || !std::strchr("-+=",text[i]))return false;
+        while(i<text.size() && std::strchr("-+=rwxXstugo",text[i]))++i;
+        if(i==text.size())return true;
+        if(text[i++]!=',')return false;
+    }
+}
+jint run_chmod(const std::vector<std::string>& arguments,const std::string& directory,std::string& messages) {
+    size_t i=0;
+    for(;i<arguments.size() && arguments[i].size()>1 && arguments[i][0]=='-' && arguments[i].find_first_not_of("RcfvHLP",1)==std::string::npos;++i);
+    if(i<arguments.size() && arguments[i]=="--")++i;
+    if(arguments.size()<i+2){messages="chmod: Needs 2 arguments\n";return 1;}
+    if(!chmod_mode(arguments[i])){messages="chmod: bad mode '"+arguments[i]+"'\n";return 1;}
+    jint status=0;
+    for(++i;i<arguments.size();++i) {
+        const std::string& file=arguments[i];
+        if(guest_exists(!file.empty() && file[0]!='/' && !directory.empty()?directory+"/"+file:file) && !file.empty())continue;
+        messages+="chmod: "+file+": No such file or directory\n";status=1;
+    }
+    return status;
+}
+// A pipe through android.system.Os: the end the caller keeps, after `text` was written and the
+// other end was closed. -1 with an exception pending.
+jint finished_pipe(JNIEnv* env,bool reads,const std::string& text) {
+    auto os=env->FindClass("android/system/Os");if(!os)return -1;
+    auto pipe=env->GetStaticMethodID(os,"pipe","()[Ljava/io/FileDescriptor;"),close=env->GetStaticMethodID(os,"close","(Ljava/io/FileDescriptor;)V");
+    auto write=env->GetStaticMethodID(os,"write","(Ljava/io/FileDescriptor;[BII)I");if(!pipe || !close || !write)return -1;
+    auto ends=static_cast<jobjectArray>(env->CallStaticObjectMethod(os,pipe));if(env->ExceptionCheck() || !ends)return -1;
+    auto kept=env->GetObjectArrayElement(ends,reads?0:1),other=env->GetObjectArrayElement(ends,reads?1:0);
+    if(reads && !text.empty()) {
+        const auto size=static_cast<jsize>(text.size());auto bytes=env->NewByteArray(size);if(!bytes)return -1;
+        env->SetByteArrayRegion(bytes,0,size,reinterpret_cast<const jbyte*>(text.data()));
+        env->CallStaticIntMethod(os,write,other,bytes,0,size);if(env->ExceptionCheck())return -1;
+    }
+    env->CallStaticVoidMethod(os,close,other);if(env->ExceptionCheck())return -1;
+    auto type=env->GetObjectClass(kept);auto number=env->GetMethodID(type,"getInt$","()I");
+    return number?env->CallIntMethod(kept,number):-1;
+}
+std::string byte_text(JNIEnv* env,jbyteArray bytes) {
+    std::string text(bytes?static_cast<size_t>(env->GetArrayLength(bytes)):0,'\0');
+    if(!text.empty())env->GetByteArrayRegion(bytes,0,static_cast<jsize>(text.size()),reinterpret_cast<jbyte*>(text.data()));
+    return text;
+}
 void UNIXProcess_initIDs(JNIEnv*,jclass){}
-jint UNIXProcess_forkAndExec(JNIEnv* env,jobject,jbyteArray program,jbyteArray,jint,jbyteArray,jint,jbyteArray,jintArray,jboolean) {
+jint UNIXProcess_forkAndExec(JNIEnv* env,jobject,jbyteArray program,jbyteArray argument_block,jint argument_count,jbyteArray,jint,jbyteArray directory,jintArray streams,jboolean errors_to_output) {
     int code=kENOENT;
     if(program) {
-        const jsize length=env->GetArrayLength(program);std::string name(static_cast<size_t>(std::max<jsize>(length,0)),'\0');
-        if(length>0)env->GetByteArrayRegion(program,0,length,reinterpret_cast<jbyte*>(name.data()));
-        while(!name.empty() && name.back()=='\0')name.pop_back();
-        if(!name.empty() && name[0]=='/') {
-            const int n=MultiByteToWideChar(CP_UTF8,0,name.c_str(),-1,nullptr,0);
-            std::wstring wide(static_cast<size_t>(std::max(n,1)),L'\0');
-            if(n>0)MultiByteToWideChar(CP_UTF8,0,name.c_str(),-1,wide.data(),n);
-            wide.resize(wcslen(wide.c_str()));
-            if(adr_system_mount::guest(wide)==ERROR_SUCCESS && GetFileAttributesW(wide.c_str())!=INVALID_FILE_ATTRIBUTES)code=kEACCES;
+        std::string name=byte_text(env,program);while(!name.empty() && name.back()=='\0')name.pop_back();
+        if((name=="chmod" || name=="/system/bin/chmod") && streams && env->GetArrayLength(streams)==3) {
+            std::vector<std::string> arguments;const std::string block=byte_text(env,argument_block);
+            for(size_t at=0;arguments.size()<static_cast<size_t>(std::max<jint>(argument_count,0)) && at<block.size();at+=arguments.back().size()+1)arguments.emplace_back(block.c_str()+at);
+            std::string folder=byte_text(env,directory);folder.resize(std::strlen(folder.c_str()));
+            std::string messages;const jint status=run_chmod(arguments,folder,messages);
+            // -1 asks for a pipe; another number is a descriptor the caller redirected to.
+            jint wanted[3]={-1,-1,-1};env->GetIntArrayRegion(streams,0,3,wanted);
+            jint made[3]={-1,-1,-1};
+            for(int i=0;i<3;++i)if(wanted[i]==-1 && !(i==2 && errors_to_output)) {
+                made[i]=finished_pipe(env,i!=0,i==(errors_to_output?1:2)?messages:std::string());
+                if(env->ExceptionCheck())return -1;
+            }
+            env->SetIntArrayRegion(streams,0,3,made);
+            std::fprintf(stderr,"ANDRODOS_PROCESS chmod arguments=%d status=%d (answered in the app's process)\n",static_cast<int>(arguments.size()),static_cast<int>(status));std::fflush(stderr);
+            static jint next=static_cast<jint>(GetCurrentProcessId()&0x3fffff)+1;
+            std::lock_guard<std::mutex> guard(ended_lock);ended_commands()[next]=status;return next++;
         }
+        if(!name.empty() && name[0]=='/' && guest_exists(name))code=kEACCES;
         std::fprintf(stderr,"ANDRODOS_PROCESS exec refused program=%s error=%d (an app process starts no other process here)\n",name.c_str(),code);std::fflush(stderr);
     }
     char message[96];std::snprintf(message,sizeof(message),"error=%d, %s",code,code==kEACCES?"Permission denied":"No such file or directory");
     jniThrowException(env,"java/io/IOException",message);
     return -1;
 }
-jint UNIXProcess_waitForProcessExit(JNIEnv*,jobject,jint){return -1;}  // no process was started
+jint UNIXProcess_waitForProcessExit(JNIEnv*,jobject,jint process) {
+    std::lock_guard<std::mutex> guard(ended_lock);const auto found=ended_commands().find(process);
+    if(found==ended_commands().end())return -1;  // no such process was started
+    const jint status=found->second;ended_commands().erase(found);return status;
+}
 void UNIXProcess_destroyProcess(JNIEnv*,jclass,jint){}
 JNINativeMethod methods[]={
     NATIVE_METHOD(Linux,strerror,"(I)Ljava/lang/String;"),

@@ -192,6 +192,34 @@ final class DeviceAnswers {
                 ? null : data + " " + shared + " " + free;
     }
 
+    private static String command(String... words) throws Exception {
+        Process process = Runtime.getRuntime().exec(words);
+        java.io.ByteArrayOutputStream text = new java.io.ByteArrayOutputStream();
+        for (java.io.InputStream in : new java.io.InputStream[] {process.getInputStream(), process.getErrorStream()}) {
+            for (int c; (c = in.read()) >= 0;) text.write(c);
+        }
+        return process.waitFor() + ":" + text.toString("UTF-8");
+    }
+
+    /** The command chmod on the app's own file, on a missing one, and a command no device has. */
+    static String chmodCommand(Context context) throws Exception {
+        java.io.File file = new java.io.File(context.getFilesDir(), "chmod תו.sh");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+            out.write(65);
+        }
+        String good = command("chmod", "755", file.getPath()), words = command("/system/bin/chmod", "-R", "u+x,go-w", file.getPath());
+        String missing = command("chmod", "755", file.getPath() + ".none"), mode = command("chmod", "9", file.getPath());
+        String other;
+        try {
+            other = command("androdos-no-such-command");
+        } catch (IOException e) {
+            other = "refused";
+        }
+        return good.equals("0:") && words.equals("0:") && missing.startsWith("1:chmod: ") && missing.contains("No such file or directory")
+                && mode.startsWith("1:chmod: bad mode") && other.equals("refused") && file.length() == 1
+                ? null : good + "|" + words + "|" + missing + "|" + mode + "|" + other;
+    }
+
     static String audioMode(Context context) {
         AudioManager audio = context.getSystemService(AudioManager.class);
         audio.setMode(AudioManager.MODE_IN_COMMUNICATION);

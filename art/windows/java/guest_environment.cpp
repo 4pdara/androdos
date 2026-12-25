@@ -3,6 +3,7 @@
 // code, kept apart from the Windows process environment, which holds the
 // engine's host values.
 #include "guest_environment.hpp"
+#include <atomic>
 #include <cerrno>
 #include <cstring>
 #include <mutex>
@@ -63,8 +64,9 @@ extern "C" char** AndroDosArtVmGuestEnviron() {
     return s.current;
 }
 
-extern "C" int AndroDosArtVmGuestSetenv(const char* name,const char* value,int overwrite) {
-    if(!name || !*name || std::strchr(name,'='))return EINVAL;
+namespace {
+std::atomic<const adr_guest_environment::Library*> app_library{nullptr};
+int set_in_table(const char* name,const char* value,int overwrite) {
     auto& s=state();std::lock_guard<std::mutex> guard(s.lock);
     const std::string prefix=std::string(name)+"=";
     size_t found=s.entries.size();
@@ -79,4 +81,20 @@ extern "C" int AndroDosArtVmGuestSetenv(const char* name,const char* value,int o
     }
     s.publish();
     return 0;
+}
+}
+void adr_guest_environment::use_library(const Library* library){app_library.store(library,std::memory_order_release);}
+extern "C" int AndroDosArtVmGuestSetenv(const char* name,const char* value,int overwrite) {
+    if(!name || !*name || std::strchr(name,'='))return EINVAL;
+    // The table first: a C library that starts now copies it. One that runs already has its own
+    // copy, and is told as well (outside the table's lock: it runs the app's code).
+    const int error=set_in_table(name,value,overwrite);
+    if(!error)if(const auto* library=app_library.load(std::memory_order_acquire))library->set(name,value,overwrite);
+    return error;
+}
+extern "C" const char* AndroDosArtVmGuestGetenv(const char* name) {
+    if(!name || !*name || std::strchr(name,'='))return nullptr;
+    const char* value=nullptr;
+    if(const auto* library=app_library.load(std::memory_order_acquire))if(library->get(name,&value))return value;
+    return adr_guest_environment::find(AndroDosArtVmGuestEnviron(),name);
 }
