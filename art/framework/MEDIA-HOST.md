@@ -1100,6 +1100,9 @@ Two things that Android's `MediaCodec` does and players rely on (found by MDY's 
 - **The pace.** Android's software decoders have about 16 output buffers, and wait when the player holds them. Here a decoder's input buffers stay with it while 12 pictures wait for the player or are with it (`kMostPictures`); four more may
   be in the decoder. Sound decoders have no such limit (their buffers are small).
 
+**Known gap:** pictures that the player gave back for showing wait in a queue without a limit (`SurfaceRenderer`). A PC that draws them slower than the video runs falls behind the sound. Android leaves out a picture when the next one is due
+as well (`BufferQueueConsumer::acquireBuffer`), only for pictures with a time to be shown at. Next step, not seen in a report yet.
+
 Check: `video_images` (`samples/art-apps/VideoImages.java`), a reader of 1x1, `PRIVATE` with callbacks and `YUV_420_888` without. **Not run on Windows yet.**
 
 ## Text to speech
