@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "purpose": "Apps whose native code is published for 32-bit ARM only (no arm64-v8a and no x86_64 build), run through the ARM translator (docs/ARM-TRANSLATION.md). A report on request until the regression list is filled. Fetched in CI only, verified with apksigner; none is committed, uploaded or shipped.",
+    "purpose": "Apps whose native code is published for 32-bit ARM only (no arm64-v8a and no x86_64 build), run through the ARM translator (docs/ARM-TRANSLATION.md). Every app runs in the gate; those of the regression list, each used beyond its first screen by a step that must change the picture, must pass every pass. The others are a report: three without such a step, and two whose drawing the graphics card's check does not accept (KOReader fills its window itself, Wesnoth's first frame is drawn by software). Fetched in CI only, verified with apksigner; none is committed, uploaded or shipped.",
     "provenance": {
         "index": "https://f-droid.org/repo/index-v2.json",
         "index_sha256": "6fb4a8ad167e4279d4aba41fb09e58db11fe513c77b00680b68f6d061a2032ff",
@@ -17,7 +17,20 @@
         "close": "WM_CLOSE",
         "internet": false
     },
-    "regression": [],
+    "regression": [
+        "net.yolosec.routerkeygen2",
+        "com.atelieryl.wonderdroid",
+        "de.asmw.sudokunst",
+        "org.kde.ktrip",
+        "com.nikhiljha.lobstersapp",
+        "org.pipoypipagames.cowsrevenge",
+        "com.wrmndfzzy.atomize",
+        "com.androidfromfrankfurt.workingtimealert",
+        "fluddokt.opsu.android",
+        "com.holoplay",
+        "in.p1x.tanks_of_freedom",
+        "net.kervala.comicsreader"
+    ],
     "apps": [
         {
             "id": "org.lufebe16.lbalance",
@@ -200,7 +213,18 @@
             ],
             "abi_class": "arm-only",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "menu",
+                    "click": [
+                        20,
+                        20
+                    ],
+                    "wait": 8,
+                    "hold": 0.2,
+                    "changes": 0.05
+                }
+            ],
             "license": "MIT",
             "fdroid_page": "https://f-droid.org/packages/de.asmw.sudokunst/"
         },
@@ -227,7 +251,18 @@
             ],
             "abi_class": "arm-only",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "pick-start",
+                    "click": [
+                        640,
+                        106
+                    ],
+                    "wait": 8,
+                    "hold": 0.2,
+                    "changes": 0.05
+                }
+            ],
             "license": "GPL-2.0-or-later",
             "fdroid_page": "https://f-droid.org/packages/org.kde.ktrip/"
         },
@@ -254,7 +289,18 @@
             ],
             "abi_class": "arm-only",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "menu",
+                    "click": [
+                        28,
+                        28
+                    ],
+                    "wait": 8,
+                    "hold": 0.2,
+                    "changes": 0.1
+                }
+            ],
             "license": "MIT",
             "fdroid_page": "https://f-droid.org/packages/com.nikhiljha.lobstersapp/"
         },
@@ -281,7 +327,18 @@
             ],
             "abi_class": "arm-only",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "the-school",
+                    "click": [
+                        638,
+                        282
+                    ],
+                    "wait": 8,
+                    "hold": 0.2,
+                    "changes": 0.3
+                }
+            ],
             "license": "GPL-3.0-only",
             "fdroid_page": "https://f-droid.org/packages/org.pipoypipagames.cowsrevenge/"
         },
@@ -474,7 +531,18 @@
             ],
             "abi_class": "no-x86_64",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "skip",
+                    "click": [
+                        640,
+                        552
+                    ],
+                    "wait": 8,
+                    "hold": 0.2,
+                    "changes": 0.05
+                }
+            ],
             "license": "MIT",
             "fdroid_page": "https://f-droid.org/packages/com.holoplay/"
         },
@@ -500,7 +568,18 @@
             ],
             "abi_class": "arm-only",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "menu",
+                    "click": [
+                        570,
+                        90
+                    ],
+                    "wait": 8,
+                    "hold": 0.2,
+                    "changes": 0.1
+                }
+            ],
             "license": "MIT",
             "fdroid_page": "https://f-droid.org/packages/in.p1x.tanks_of_freedom/"
         },

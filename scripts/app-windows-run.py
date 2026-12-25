@@ -281,7 +281,7 @@ def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False,total_run
     that many, and every run is made even after a failed one."""
     apk=out/app['file'];source=fetch(app,apk) if not apk.is_file() else 'checked copy'
     require(apk.stat().st_size==app['bytes'] and sha(apk)==app['sha256'],'Pinned APK mismatch')
-    root=Path(tempfile.gettempdir())/'AndroDos apps שלום';shutil.rmtree(root,ignore_errors=True)
+    root=Path(tempfile.gettempdir())/'AndroDos apps שלום';tests.remove_data(root)
     profile='AndroDos.App.'+app['id'];tests.delete_app_profile(profile)
     record={'id':app['id'],'mode':mode,'version_code':app['version_code'],'apk_sha256':app['sha256'],'source':source,'runs':[]}
     if label:record['label']=label

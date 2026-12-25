@@ -24,6 +24,8 @@ Every pass is classified (scripts/app-matrix-classify.py) by its first
 failure. The matrix is a report, not a gate (exit 0 whatever the apps do).
 With --regression only the lock's regression apps run, and every one of them
 must pass every pass: the lighter required check of the gate.
+With --require-regression all apps of the lock run, and those of its
+regression list must pass every pass; the others stay a report.
 
 The APKs are fetched here from f-droid.org (archive, mirror) and accepted only
 with the SHA-256 the Linux job verified with apksigner (--verified); they are
@@ -337,6 +339,12 @@ def run_app(app, args, ctx, out):
     return row
 
 
+def required_failures(rows, regression):
+    """The apps of this shard that the lock requires and that did not pass."""
+    return ['%s (%s)' % (r['id'], ','.join('%s:%s' % (m, p.get('class')) for m, p in r['passes'].items() if not p.get('passed')))
+            for r in rows if r['id'] in regression and not r['passed']]
+
+
 def main():
     global appwin
     p = argparse.ArgumentParser(description=__doc__)
@@ -349,6 +357,7 @@ def main():
     p.add_argument('--shard', type=int, default=0)
     p.add_argument('--shards', type=int, default=1)
     p.add_argument('--regression', action='store_true', help='Only the lock\'s regression apps; every pass must pass (the gate)')
+    p.add_argument('--require-regression', action='store_true', help='All apps run; those of the lock\'s regression list must pass every pass')
     p.add_argument('--whatsapp', action='store_true', help='Also run the official WhatsApp APK the Linux job verified (shard 0 only)')
     p.add_argument('--compare-arm64', action='store_true', help='Only the lock\'s apps that ship x86_64 and arm64-v8a: each by its x86_64 code and by its arm64-v8a code (docs/ARM-TRANSLATION.md)')
     p.add_argument('--host', default=os.environ.get('ImageOS', ''))
@@ -444,6 +453,9 @@ def main():
     if a.regression:
         require(result['passed'] and result['apps'], 'Regression apps failed: %s' % ', '.join(
             '%s (%s)' % (r['id'], ','.join('%s:%s' % (m, p.get('class')) for m, p in r['passes'].items() if not p.get('passed'))) for r in result['apps'] if not r['passed']))
+    if a.require_regression:
+        failed = required_failures(result['apps'], lock['regression'])
+        require(not failed, 'Required apps failed: %s' % ', '.join(failed))
 
 
 if __name__ == '__main__':

@@ -912,7 +912,7 @@ jobs:
       build_run: ${{ inputs.diagnose_build }}
       kind: arm64
       shards: '[0]'
-  # Apps whose native code is for 32-bit ARM only: a report until they are required.
+  # Apps whose native code is for 32-bit ARM only; those of the lock's regression list must pass.
   app-arm32:
     needs: [build, resource-apk, angle]
     if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.app_probe && inputs.canvas_probe && (needs.build.result == 'success' && needs.resource-apk.result == 'success' && needs.angle.result == 'success' || inputs.diagnose_build != '') && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'arm32'))
