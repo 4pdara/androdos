@@ -1,5 +1,10 @@
 # AndroDos — handoff to Codex
 
+## 25 December 2026, night: beta 18 is released from main
+
+- Full gate 51819172338, engine Setup with 40 minutes of stability 51832713047, program and Setup [51838559069](https://github.com/4pdara/androdos/actions/runs/51838559069): all green on both servers. Published by `release-alpha.yml` on this commit.
+- Next, on the branch: an app's own fault while it closes is no longer shown as a crash (`faults_run`); not run on Windows yet.
+
 ## 25 December 2026, afternoon: work for beta 18 on the branch (not in beta 17)
 
 - **Beta 17 is out** (next section). What follows is for beta 18.
