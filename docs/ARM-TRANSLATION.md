@@ -382,8 +382,9 @@ solved.
    | KOReader | `chmod` run as a command is answered in the app's process (`owned_files.cpp`), in the folder the app changed to | its Quickstart Guide. It fills its window itself, which the graphics card's pass does not accept, so it is no required app |
    | Router Keygen | its step opens the settings now | passes |
 
-   All 17 open and draw. Twelve, each used beyond its first screen by a step that must change the picture, are required in the
-   gate since beta 18; 2 Player Battle, LBalance and Wormhole have no such step, Wesnoth and KOReader are explained above.
+   All 17 open and draw. Eleven, each used beyond its first screen by a step that must change the picture, are required in the
+   gate since beta 18; 2 Player Battle, LBalance and Wormhole have no such step, HoloPlay
+   waits for its server after its first screen ([51816966216](https://github.com/4pdara/androdos/actions/runs/51816966216)), Wesnoth and KOReader are explained above.
 
 ## Risks
 
