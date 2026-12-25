@@ -445,6 +445,38 @@
             558
           ],
           "wait": 4
+        },
+        {
+          "name": "save",
+          "click": [
+            406,
+            766
+          ],
+          "wait": 4
+        },
+        {
+          "name": "timer",
+          "click": [
+            527,
+            768
+          ],
+          "wait": 4
+        },
+        {
+          "name": "stopwatch",
+          "click": [
+            305,
+            768
+          ],
+          "wait": 4
+        },
+        {
+          "name": "stopwatch-start",
+          "click": [
+            640,
+            690
+          ],
+          "wait": 5
         }
       ],
       "min_sdk": 23,

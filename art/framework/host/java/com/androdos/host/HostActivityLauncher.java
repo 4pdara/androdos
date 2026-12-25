@@ -926,6 +926,21 @@ public final class HostActivityLauncher {
         }
     }
 
+    /** The app's main thread threw: true when the user had closed the app, whose run then ends as closed (HostTask.endAfterFailure). */
+    public static boolean endAfterFailure() {
+        synchronized (LOCK) {
+            if (!interactive || finished || failure != null) {
+                return false;
+            }
+        }
+        if (!HostTask.endAfterFailure()) {
+            return false;
+        }
+        HostBackground.ending();
+        taskEnded();
+        return true;
+    }
+
     public static boolean ranAndClosed() {
         synchronized (LOCK) {
             return interactive && finished && failure == null && "destroyed".equals(state);

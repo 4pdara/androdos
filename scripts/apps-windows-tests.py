@@ -1161,6 +1161,46 @@ def names_run(engine, runtime, apk, framework, root, files, ui, out, result, nee
         (files / 'names').unlink(missing_ok=True)
 
 
+def faults_run(engine, runtime, apk, framework, root, files, ui, out, result, need, closing):
+    """An exception on the app's main thread (Faults.java): after the user closed the window it is in the log and the run
+    ends as closed; while the app is open it is a crash."""
+    name = 'closing' if closing else 'open'
+    record = result.setdefault('faults', {})[name] = {}
+    for flag in ('notices', 'clips', 'backs', 'away', 'pad', 'sound', 'media', 'names', 'apps.txt'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'faults').write_text('closing' if closing else '')
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+    try:
+        window = ui.window(420)
+        require(window, 'no app window that ends with an exception')
+        need(wait(lambda: said('faults') == 'ready' or not alive(), 60), 'faults %s: the app did not start' % name)
+        if closing:
+            time.sleep(3)
+            need(alive(), 'faults closing: the app ended before its window was closed')
+            if alive():
+                ui.close(window)
+        proc.wait(timeout=120)
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        stderr = output.get('stderr', '')
+        (out / ('faults-%s.stderr.log' % name)).write_text(stderr, encoding='utf-8')
+        (files / 'faults').unlink(missing_ok=True)
+    try:
+        proof = json.loads(output.get('stdout', '') or 'null') or {}
+    except ValueError:
+        proof = {}
+    record.update(exit=proc.returncode, closed=proof.get('app_ran_and_closed'), marked='ANDRODOS_CLOSE_EXCEPTION=1' in stderr)
+    need('FATAL EXCEPTION: main' in stderr and 'thrown while ' + name in stderr, 'faults %s: the exception is not in the log' % name)
+    need((proc.returncode == 0) == closing and (proof.get('app_ran_and_closed') is True) == closing and record['marked'] == closing,
+         'faults %s: %r' % (name, record))
+
+
 def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, need, test):
     """The app plays while its sound device goes away ('lost'), or with none at the start ('late')."""
     record = result.setdefault('sound', {})[test] = {}
@@ -1981,6 +2021,8 @@ def main():
             pad_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, gpu)
         media_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         names_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
+        for closing in (True, False):
+            faults_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, closing)
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
         for again in (False, True):

@@ -249,6 +249,7 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
     except RuntimeError as error:
         record['guest_paths_ok']=False;record['guest_paths_error']=str(error)
     record['passed']=bool(record['guest_paths_ok'] and record['webview_ok'] and record['host_calls_ok'] and record['gpu']['passed'] and not record.get('error') and proc.returncode==0 and proof and proof.get('passed') is True and proof.get('app_ran_and_closed') is True
+        and 'ANDRODOS_CLOSE_EXCEPTION=' not in stderr  # the user is not told of a fault while the app closes; this test is
         and (not image_expected or (proof.get('boot_image') is True and record['boot_image_used'] and record['jit']['passed']))
         and proof.get('appcontainer')==1 and proof.get('host_read')==-5 and record.get('colors',0)>2
         and proof.get('data_existing') is (number>1) and proof.get('profile_created') is (number==1 or bool(spec.get('restart'))))

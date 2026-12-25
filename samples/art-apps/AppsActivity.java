@@ -167,6 +167,11 @@ public class AppsActivity extends Activity {
             Calendars.start(this, calendar.length() > 0);
             return;
         }
+        File faults = new File(getFilesDir(), "faults");  // the runs that end with an exception
+        if (faults.exists()) {
+            Faults.start(this, faults.length() > 0);
+            return;
+        }
         if (new File(getFilesDir(), "notices").exists()) {  // the fourth run
             Notices.start(this);
             return;
