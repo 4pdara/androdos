@@ -186,8 +186,10 @@ void emit(const char* format,...) {
     if(length<=0)return;
     size_t size=std::min<size_t>(static_cast<size_t>(length),sizeof(line)-2);
     if(line[size-1]!='\n')line[size++]='\n';
+    _lock_file(stderr);  // the line whole, as every other standard-error writer's (os_bootstrap.cpp)
     std::fflush(stderr);
     DWORD written=0;WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,static_cast<DWORD>(size),&written,nullptr);
+    _unlock_file(stderr);
 }
 bool mark_lost(const char* source,const char* signal) {
     bool expected=false;

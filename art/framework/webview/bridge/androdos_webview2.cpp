@@ -104,11 +104,31 @@ std::string utf8(const std::wstring& text) {
     WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), n, nullptr, nullptr);
     return out;
 }
+// The runtime's writers hold the C runtime's stderr lock for each of their
+// lines (os_bootstrap.cpp). Theirs is msvcrt.dll's and this library has a C
+// runtime of its own, so it takes the lock from there: no line lands inside
+// another. A stream there is 48 bytes (its public x64 _iobuf).
+struct RuntimeStderr {
+    void* stream = nullptr;
+    void (__cdecl* lock)(void*) = nullptr;
+    void (__cdecl* unlock)(void*) = nullptr;
+    RuntimeStderr() {
+        const HMODULE crt = GetModuleHandleW(L"msvcrt.dll");
+        if (!crt) return;
+        const auto streams = reinterpret_cast<char* (__cdecl*)()>(GetProcAddress(crt, "__iob_func"));
+        lock = reinterpret_cast<void (__cdecl*)(void*)>(GetProcAddress(crt, "_lock_file"));
+        unlock = reinterpret_cast<void (__cdecl*)(void*)>(GetProcAddress(crt, "_unlock_file"));
+        if (streams && lock && unlock) stream = streams() + 2 * 48;
+    }
+};
 // Diagnostics go to the process's standard error (the engine's stream).
 void log_line(const std::string& line) {
+    static const RuntimeStderr runtime;
     const std::string text = "ANDRODOS_WEBVIEW_BRIDGE " + line + "\n";
     DWORD written = 0;
+    if (runtime.stream) runtime.lock(runtime.stream);
     WriteFile(GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+    if (runtime.stream) runtime.unlock(runtime.stream);
 }
 // How a page's loading goes, without its address (a problem report holds the log). The first lines only.
 void log_loading(int32_t view, const std::string& what) {
