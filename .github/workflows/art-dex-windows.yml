@@ -685,9 +685,9 @@ jobs:
         run: python3 scripts/bionic-libz-compare.py --libz-build artifacts/windows-bionic/libz --cache artifacts/bionic-google-cache --work artifacts/windows-bionic-libz-compare-work
       # A4 original libc (art/windows/NDK-HOST.md): bionic's ICU4X wrapper is Rust; Soong pins
       # the compiler by version (RustDefaultVersion), installed here with its Android target.
-      - name: Install the Rust toolchain Soong pins for android-16 (1.83.0, x86_64-linux-android and aarch64-linux-android)
+      - name: Install the Rust toolchain Soong pins for android-16 (1.83.0, for x86_64, arm64-v8a and armeabi-v7a)
         if: github.event_name == 'workflow_dispatch'
-        run: rustup toolchain install 1.83.0 --profile minimal --target x86_64-linux-android --target aarch64-linux-android
+        run: rustup toolchain install 1.83.0 --profile minimal --target x86_64-linux-android --target aarch64-linux-android --target armv7-linux-androideabi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch'
         with:

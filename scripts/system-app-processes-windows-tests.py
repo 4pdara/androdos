@@ -607,7 +607,14 @@ def main():
     def fresh():
         """No hub, no data, no profile of an earlier run."""
         wait(lambda: not hub_log(root) or any(l.startswith('ANDRODOS_HUB ended') for l in hub_log(root)), 60)
-        wait(lambda: not (shutil.rmtree(root, ignore_errors=True) or root.exists()), 30)
+        def writable(remove, path, error):
+            # An app may make its files read-only (the unpacked module): as the program's own FileTree.Delete.
+            try:
+                os.chmod(path, 0o700)
+                remove(path)
+            except OSError:
+                pass  # still in use: tried again
+        require(wait(lambda: not (shutil.rmtree(root, onerror=writable) or root.exists()), 30), 'data of an earlier run is left: %r' % [str(p) for p in root.rglob('*')][:20])
         for profile in profiles:
             tests.delete_app_profile(profile)
 
@@ -807,10 +814,12 @@ def main():
         result['failures'].append('%s: %s' % (type(error).__name__, error))
         raise
     finally:
-        fresh()
-        shutil.rmtree(system, ignore_errors=True)
-        shutil.rmtree(managers, ignore_errors=True)
-        save()
+        try:
+            fresh()
+        finally:
+            shutil.rmtree(system, ignore_errors=True)
+            shutil.rmtree(managers, ignore_errors=True)
+            save()
     require(result['passed'], 'System app processes gate failed:\n' + '\n'.join(result['failures']))
 
 

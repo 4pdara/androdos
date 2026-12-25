@@ -110,6 +110,14 @@ final class Pad {
         }, 1000);
     }
 
+    /** As a field that shows a number in groups: it sets its own text after each character, which starts its input again. */
+    private static void putBack(EditText into, CharSequence text) {
+        passing = true;
+        into.setText(text.toString());
+        into.setSelection(into.length());
+        passing = false;
+    }
+
     /** The keys this screen knows: 9, which it takes itself, D and E. */
     static boolean takes(final Activity activity, KeyEvent event) {
         int code = event.getKeyCode();
@@ -128,6 +136,9 @@ final class Pad {
                 @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
                 @Override public void afterTextChanged(Editable text) {
                     AppsActivity.record(activity, "next", text.toString());
+                    if (!passing) {
+                        putBack(next, text);
+                    }
                 }
             });
             field.addTextChangedListener(new TextWatcher() {
@@ -146,6 +157,8 @@ final class Pad {
                         next.setSelection(next.length());
                         android.os.SystemClock.sleep(150);  // the user types on meanwhile
                         passing = false;
+                    } else if (!passing) {
+                        putBack(field, text);
                     }
                 }
             });
