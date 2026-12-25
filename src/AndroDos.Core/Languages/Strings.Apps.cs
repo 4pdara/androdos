@@ -120,9 +120,9 @@ public static partial class Strings
     public static string FeatureSandbox => T("ארגז חול AppContainer", "AppContainer sandbox", "Bac à sable AppContainer");
     public static string FeatureNoEmulator => T("ללא אמולטור", "No emulator", "Sans émulateur");
     public static string GoogleBetaNote => T(
-        "שימו לב: שירותי גוגל (חנות Play, התחברות עם Google והתראות Push) עדיין אינם כלולים בגרסת הבטא.",
-        "Note: Google services (the Play store, signing in with Google and push notifications) are not included in the beta yet.",
-        "Remarque : les services Google (Play Store, connexion avec Google et notifications Push) ne sont pas encore inclus dans la version bêta.");
+        "שימו לב: AndroDos לא כוללת את שירותי Google ואת חנות Play. לכניסה לחשבון Google ולהתראות אפשר להפעיל את microG בהגדרות. לא כל אפליקציה עובדת איתו.",
+        "Note: AndroDos does not include Google services or the Play store. For signing in with Google and for notifications you can turn on microG in the settings. Not every app works with it.",
+        "Remarque : AndroDos n’inclut ni les services Google ni le Play Store. Pour la connexion avec Google et les notifications, vous pouvez activer microG dans les réglages. Toutes les applications ne fonctionnent pas avec lui.");
     public static string NoMatchingApps => T("לא נמצאו אפליקציות תואמות", "No matching apps", "Aucune application correspondante");
     public static string NoMatchingAppsText => T(
         "נסו לשנות את מילות החיפוש או לאפס את סינון התאימות.",
