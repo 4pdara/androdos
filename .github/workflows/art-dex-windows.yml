@@ -547,7 +547,9 @@ jobs:
           python3 scripts/media-video-fixture.py --output artifacts/media-video --check
       - name: Build the original audio and video decoders for Linux, decode the test sounds and clips (the bit-exactness reference; FFmpeg's decode of each clip must equal it)
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
-        run: python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media artifacts/media-video --ffmpeg ffmpeg --jobs 3
+        run: |
+          python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media artifacts/media-video --ffmpeg ffmpeg --jobs 3
+          artifacts/windows-media-reference/media-codec-reference --pace $(ls artifacts/media-video/* | grep -E '\.(mp4|webm|mkv)$')  # how far the decoder runs ahead of its client
       - name: Build the original audio and video decoders, extractors, MediaMuxer and media JNI for Windows
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/media-codec-build.py --target windows --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --java-native artifacts/windows-java-native --output artifacts/windows-media-codec --jobs 3

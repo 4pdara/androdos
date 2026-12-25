@@ -3,8 +3,11 @@
 ## 25 December 2026, night: videos of one colour, decoders without end, and three faults of the gate (25 December, 00:15 UTC). Read this first
 
 - **MDY's videos (report 46; its file came from the owner and is only in the session):** two causes of ours, both corrected. A decoder that draws into an `ImageReader` gives the pictures the video's own size
-  (`HostSurfaceProducer::size` in `media_jni.cpp`); it was scaled to the reader's, which Flutter's player makes 1x1. And a decoder keeps its input buffers once 12 pictures are out (`kMostPictures` in `media_codec.cpp`), as Android's few
-  output buffers make it wait: without that, every player that has data (ExoPlayer has up to 50 seconds) got all of it decoded, 3 MB a picture. This touches **every app that plays video**. Check: `video_images` (`VideoImages.java`).
+  (`HostSurfaceProducer::size` in `media_jni.cpp`); it was scaled to the reader's, which Flutter's player makes 1x1. And a decoder's pictures are limited: 12 out, or 20 together with the frames
+  in the decoder (`picturesEnough`, `giveKept` in `media_codec.cpp`), as Android's few output buffers make it wait. This touches **every app that plays video**. Checks: `video_images` (`VideoImages.java`) on Windows, and
+  `media-codec-reference --pace` on Linux in the build job. The latter runs in the session too, without waiting for Windows: `framework-native-sources.py --profile mediacodec`, `art-memmap-fetch.py`, `media-codec-build.py --target linux`.
+  It found that a first form of the limit could stop a video for good (all four input buffers tied to frames that the decoder was still putting in order).
+- 51694810680 (both servers): the fences, the groups and the media buttons are right now; only the first form of the video limit was not (44 pictures).
 - **51677517847** (683596c5) failed the app patterns gate on both servers, which beta 16's gate 51684879107 would do as well:
   1. `ndk_fences`: after a success of our own, an error of ANGLE's was told as none (`set_error` in `app_gl.cpp`). Corrected.
   2. A group on the network: the check was wrong (Android's `new InetSocketAddress(port)` is `::`, which an IPv4 channel refuses there too), and beside it a real fault: a channel as `DatagramChannel.open()` makes it could not join an
