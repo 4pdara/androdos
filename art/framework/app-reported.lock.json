@@ -463,9 +463,39 @@
           "wait": 10
         },
         {
-          "name": "typed",
-          "type": "972501234567",
-          "wait": 4
+          "name": "code",
+          "type": "972",
+          "wait": 2
+        },
+        {
+          "name": "d5",
+          "type": "5",
+          "wait": 2
+        },
+        {
+          "name": "d0",
+          "type": "0",
+          "wait": 2
+        },
+        {
+          "name": "d1",
+          "type": "1",
+          "wait": 2
+        },
+        {
+          "name": "d2",
+          "type": "2",
+          "wait": 2
+        },
+        {
+          "name": "d3",
+          "type": "3",
+          "wait": 2
+        },
+        {
+          "name": "rest",
+          "type": "4567",
+          "wait": 2
         }
       ],
       "settle_seconds": 45,
