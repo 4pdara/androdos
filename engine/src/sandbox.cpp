@@ -49,6 +49,65 @@
 #include "shared_runtime.h"
 #include "system_host.h"
 
+
+// TEMPORARY (removed after the run): which field has the focus and which one the input serves.
+namespace focus_diagnosis {
+using Fn=void*;
+template<class R,class... A> R call(void* env,int index,A... a){return reinterpret_cast<R(*)(void*,A...)>((*reinterpret_cast<Fn**>(env))[index])(env,a...);}
+template<class R,class... A> R callv(void* env,int index,void* o,void* m,A... a){return reinterpret_cast<R(*)(void*,void*,void*,...)>((*reinterpret_cast<Fn**>(env))[index])(env,o,m,a...);}
+bool bad(void* e){if(call<unsigned char>(e,228)){call<void>(e,16);call<void>(e,17);return true;}return false;}
+void watch() {
+    HMODULE modules[512];DWORD need=0;int(*created)(void**,int,int*)=nullptr;void* vm=nullptr;int count=0;
+    for(int i=0;i<600 && !vm;++i) {
+        Sleep(200);
+        if(!created && K32EnumProcessModules(GetCurrentProcess(),modules,sizeof modules,&need))
+            for(DWORD k=0;k<need/sizeof(HMODULE) && k<512 && !created;++k)created=reinterpret_cast<int(*)(void**,int,int*)>(reinterpret_cast<void*>(GetProcAddress(modules[k],"JNI_GetCreatedJavaVMs")));
+        if(created && (created(&vm,1,&count)!=0 || !count))vm=nullptr;
+    }
+    if(!vm){std::fputs("ANDRODOS_FOCUS no vm\n",stderr);return;}
+    Sleep(4000);
+    bool logs=false;std::string last;
+    for(int i=0;i<1200;++i) {
+        Sleep(150);
+        void* e=nullptr;struct{int version;const char* name;void* group;}args{0x00010006,"FocusDiagnosis",nullptr};
+        if(reinterpret_cast<int(*)(void*,void**,void*)>((*reinterpret_cast<Fn**>(vm))[7])(vm,&e,&args)!=0 || !e)return;
+        [&]{
+            auto* thread=call<void*>(e,6,"android/app/ActivityThread");if(bad(e) || !thread)return;
+            auto* current=call<void*>(e,113,thread,"currentApplication","()Landroid/app/Application;");if(bad(e) || !current)return;
+            auto* app=callv<void*>(e,114,thread,current);if(bad(e) || !app)return;
+            auto* context=call<void*>(e,6,"android/content/Context");
+            if(!logs) {
+                auto* loader=callv<void*>(e,34,app,call<void*>(e,33,context,"getClassLoader","()Ljava/lang/ClassLoader;"));if(bad(e) || !loader)return;
+                auto* type=call<void*>(e,6,"java/lang/ClassLoader");
+                auto* flags=callv<void*>(e,34,loader,call<void*>(e,33,type,"loadClass","(Ljava/lang/String;)Ljava/lang/Class;"),call<void*>(e,167,"ct0"));
+                if(!bad(e) && flags){auto* f=call<void*>(e,144,flags,"a","Z");if(!bad(e) && f){call<void>(e,155,flags,f,static_cast<unsigned char>(1));std::fputs("ANDRODOS_FOCUS logs on\n",stderr);}}
+                logs=true;
+            }
+            auto* type=call<void*>(e,6,"android/view/inputmethod/InputMethodManager");
+            auto* imm=callv<void*>(e,34,app,call<void*>(e,33,context,"getSystemService","(Ljava/lang/Class;)Ljava/lang/Object;"),type);if(bad(e) || !imm)return;
+            auto* view=call<void*>(e,6,"android/view/View");auto* text=call<void*>(e,6,"android/widget/TextView");
+            const auto get=[&](const char* n,const char* t)->void*{auto* f=call<void*>(e,94,type,n,t);if(bad(e) || !f)return nullptr;return call<void*>(e,95,imm,f);};
+            const auto tell=[&](void* v)->std::string {
+                if(!v)return "null";
+                std::string out;char b[128];
+                auto* hash=call<void*>(e,113,call<void*>(e,6,"java/lang/System"),"identityHashCode","(Ljava/lang/Object;)I");
+                std::snprintf(b,sizeof b,"%x",callv<int>(e,129,call<void*>(e,6,"java/lang/System"),hash,v));out=b;
+                const auto flag=[&](const char* n){auto r=callv<unsigned char>(e,37,v,call<void*>(e,33,view,n,"()Z"));if(bad(e))r=9;out+=std::string(" ")+n+"="+std::to_string(r);};
+                flag("isFocused");flag("hasWindowFocus");flag("isTemporarilyDetached");flag("isInTouchMode");flag("hasImeFocus");
+                if(call<unsigned char>(e,32,v,text)){
+                    std::snprintf(b,sizeof b," length=%d start=%d end=%d",callv<int>(e,49,v,call<void*>(e,33,text,"length","()I")),callv<int>(e,49,v,call<void*>(e,33,text,"getSelectionStart","()I")),callv<int>(e,49,v,call<void*>(e,33,text,"getSelectionEnd","()I")));bad(e);out+=b;}
+                return out;
+            };
+            auto* served=get("mServedView","Landroid/view/View;");auto* next=get("mNextServedView","Landroid/view/View;");auto* root=get("mCurRootView","Landroid/view/ViewRootImpl;");
+            void* focus=nullptr;
+            if(root){auto* top=callv<void*>(e,34,root,call<void*>(e,33,call<void*>(e,31,root),"getView","()Landroid/view/View;"));if(!bad(e) && top)focus=callv<void*>(e,34,top,call<void*>(e,33,view,"findFocus","()Landroid/view/View;"));bad(e);}
+            auto now="served=["+tell(served)+"] next=["+tell(next)+"] focus=["+tell(focus)+"]";
+            if(now!=last){last=now;std::fprintf(stderr,"ANDRODOS_FOCUS %llu %s\n",static_cast<unsigned long long>(GetTickCount64()),now.c_str());std::fflush(stderr);}
+        }();
+        reinterpret_cast<int(*)(void*)>((*reinterpret_cast<Fn**>(vm))[5])(vm);
+    }
+}
+}  // namespace focus_diagnosis
 namespace fs = std::filesystem;
 namespace androdos {
 static void require(bool ok, const char* operation) {
@@ -484,6 +543,7 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
             boot += ":boot/framework.jar";
             // AndroDos host services (in-process servicemanager/system_server side).
             if (fs::is_regular_file(runtime / L"boot/androdos-host.jar")) boot += ":boot/androdos-host.jar";
+            if (app) std::thread(::focus_diagnosis::watch).detach();
             const auto run = reinterpret_cast<AdrFrameworkProbe>(GetProcAddress(module, app ? "AndroDosArtVmRunApp" : "AndroDosArtVmFrameworkProbe"));
             require(run != nullptr, app ? "Find ART product run entry" : "Find ART Framework component probe");
             report.framework.version = ADR_FRAMEWORK_PROBE_VERSION;
