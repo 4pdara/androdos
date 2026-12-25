@@ -39,6 +39,9 @@ on:
       build_run:  # diagnostics: the build artifacts of an earlier run
         type: string
         default: ''
+      only:  # diagnostics: package names among other words; none of the lock's apps named - all of them
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -156,6 +159,8 @@ jobs:
         if: inputs.kind == 'reported'
         run: python scripts/webview2-runtime-update.py
       - name: Smoke-run the ${{ inputs.kind }} apps with run-app inside AppContainer (shard ${{ matrix.shard }})
+        env:
+          ONLY_APPS: ${{ inputs.only }}
         run: python scripts/app-matrix-run.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle ${{ inputs.kind == 'reported' && '--lock art/framework/app-reported.lock.json' || '' }} ${{ inputs.kind == 'browsers' && '--lock art/framework/app-browsers.lock.json' || '' }} ${{ (inputs.kind == 'arm64' || inputs.kind == 'arm64-all') && '--lock art/framework/app-arm64.lock.json' || '' }} ${{ inputs.kind == 'arm64-compare' && '--compare-arm64' || '' }} --verified artifacts/app-matrix-verified/report.json --output artifacts/app-matrix-results --host ${{ matrix.os }} --shard ${{ matrix.shard }} --shards ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && 1 || inputs.shard_count }} ${{ (inputs.kind == 'regression' || inputs.kind == 'arm64') && '--regression' || '' }} ${{ inputs.whatsapp && '--whatsapp' || '' }} --symbols artifacts/windows-framework-resource-jni/native-symbols.json artifacts/windows-java-native/native-symbols.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

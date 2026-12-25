@@ -256,6 +256,24 @@ def run_once(app,number,spec,engine,runtime,apk,framework,root,out,ui,mode='cpu'
         'jit':{k:record['jit'].get(k) for k in ['passed','status','art','app_method_sample']}},ensure_ascii=False),flush=True)
     return record
 
+def disk_use(base,apk_bytes):
+    """What the app takes on the disk after its runs, in bytes, by kind. Here the
+    APK comes from outside the library and is copied into the app's folder; an
+    app the manager installed has one APK on the disk (a hard link, checked by
+    the apps gate: ANDRODOS_APP_APKS_SHARED), before beta 13 it had two."""
+    kinds={'apks':0,'libraries':0,'compiled':0,'web_view':0,'caches':0,'data':0};seen=set()
+    for f in Path(base).rglob('*'):
+        try:
+            if f.is_symlink() or not f.is_file():continue
+            info=f.stat();key=(info.st_dev,info.st_ino)
+        except OSError:continue
+        if key in seen or 'jit-code' in f.name:continue  # one file under two names; the test's own dump
+        seen.add(key);parts=f.relative_to(base).parts;suffix=f.suffix.lower()
+        kind=('apks' if suffix=='.apk' else 'libraries' if suffix=='.so' or 'lib' in parts[:-1] else 'compiled' if suffix in ('.oat','.odex','.vdex','.art','.prof')
+              else 'web_view' if 'app_webview' in parts else 'caches' if 'cache' in parts or 'code_cache' in parts else 'data')
+        kinds[kind]+=info.st_size
+    other=sum(v for k,v in kinds.items() if k!='apks')
+    return {**kinds,'one_apk_total':other+apk_bytes,'two_apks_total':other+2*apk_bytes}
 def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False,total_runs=0,label=''):
     """The app's runs over one persistent profile and data directory, then the
     files it must have stored, read from outside the engine. total_runs (A5
@@ -275,6 +293,7 @@ def run(app,engine,runtime,framework,out,ui,mode='cpu',gpu_built=False,total_run
         # A5 stability: the app's last run (it reopens the data) again.
         for number in range(len(specs)+1,total_runs+1) if repeat else []:
             record['runs'].append(run_once(app,number,specs[-1],engine,runtime,apk,framework,root,out,ui,mode,gpu_built,label))
+        record['disk']=disk_use(root/app['id'],app['bytes'])
         # What the app stored in its own storage (ANDROID_DATA/media/0).
         media=root/app['id']/'first/media/0'
         record['storage_files']=sorted([{'file':f.relative_to(media).as_posix(),'bytes':f.stat().st_size} for f in media.rglob('*') if f.is_file()],key=lambda r:r['file']) if media.is_dir() else None

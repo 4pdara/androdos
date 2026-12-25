@@ -16,7 +16,7 @@ matrix are the archives the resource provider links; ICU is AndroDosIcu.dll; zli
 the MinGW sysroot's, as for the other modules. Host code is
 art/framework/windows/pdf. A build is not runtime proof.
 """
-import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subprocess
+import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subprocess,thread_locks
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -134,7 +134,7 @@ def main():
         gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++','-print-file-name=libstdc++.a'],text=True).strip()).parent
         lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD required')
         dll=runtime/'libpdfclient.so'
-        cmd=toolchain+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared','-Wl,--gc-sections','-Wl,--error-limit=0','-Wl,--exclude-all-symbols','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',
+        cmd=toolchain+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared',*thread_locks.link_flags(toolchain,out),'-Wl,--gc-sections','-Wl,--error-limit=0','-Wl,--exclude-all-symbols','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',
              *[str(objects/(name.replace('/','_')+'.o')) for name,_,_ in entries],'-Wl,--start-group',*map(str,archives),'-Wl,--end-group',*map(str,support),
              str(native/'runtime/AndroDosNativeHelper.dll.a'),str(native/'runtime/AndroDosIcu.dll.a'),str(Path(toolchain[2].split('=',1)[1])/'lib/libz.a'),'-latomic','-ladvapi32','-o',str(dll)]
         proc=subprocess.run(cmd,capture_output=True,text=True,timeout=300);(out/'link.log').write_text(proc.stdout+proc.stderr);report['link_command']=cmd

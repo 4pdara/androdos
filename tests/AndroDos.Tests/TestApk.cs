@@ -120,7 +120,7 @@ static class TestApk
     public static byte[] Xml(params (int Depth, string Name, (int Id, string Text)[] Attributes)[] elements)
     {
         var ids = elements.SelectMany(x => x.Attributes).Select(x => x.Id).Distinct().ToList();
-        var strings = ids.Select(x => "a" + x).ToList();
+        var strings = ids.Select(x => x == 0 ? "package" : "a" + x).ToList();  // that one has no resource ID
         int Index(string text) { var at = strings.IndexOf(text, ids.Count); if (at >= 0) return at; strings.Add(text); return strings.Count - 1; }
         var body = new List<byte>();
         void U16(int v) => body.AddRange(BitConverter.GetBytes((ushort)v));

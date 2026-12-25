@@ -1,5 +1,99 @@
 # AndroDos — handoff to Codex
 
+## 25 December 2026, night: videos of one colour, decoders without end, and three faults of the gate (25 December, 00:15 UTC). Read this first
+
+- **MDY's videos (report 46; its file came from the owner and is only in the session):** two causes of ours, both corrected. A decoder that draws into an `ImageReader` gives the pictures the video's own size
+  (`HostSurfaceProducer::size` in `media_jni.cpp`); it was scaled to the reader's, which Flutter's player makes 1x1. And a decoder's pictures are limited: 12 out, or 20 together with the frames
+  in the decoder (`picturesEnough`, `giveKept` in `media_codec.cpp`), as Android's few output buffers make it wait. This touches **every app that plays video**. Checks: `video_images` (`VideoImages.java`) on Windows, and
+  `media-codec-reference --pace` on Linux in the build job. The latter runs in the session too, without waiting for Windows: `framework-native-sources.py --profile mediacodec`, `art-memmap-fetch.py`, `media-codec-build.py --target linux`.
+  It found that a first form of the limit could stop a video for good (all four input buffers tied to frames that the decoder was still putting in order).
+- 51694810680 (both servers): the fences, the groups and the media buttons are right now; only the first form of the video limit was not (44 pictures).
+- **51677517847** (683596c5) failed the app patterns gate on both servers, which beta 16's gate 51684879107 would do as well:
+  1. `ndk_fences`: after a success of our own, an error of ANGLE's was told as none (`set_error` in `app_gl.cpp`). Corrected.
+  2. A group on the network: the check was wrong (Android's `new InetSocketAddress(port)` is `::`, which an IPv4 channel refuses there too), and beside it a real fault: a channel as `DatagramChannel.open()` makes it could not join an
+     IPv4 group. Both corrected.
+  3. Media keys on windows-2022: not ours. That server gives them to no player, Windows' own included (trial 51694388890, MEDIA-HOST.md). The check presses the buttons through Windows' controls there; on Windows 11 and later the keys
+     themselves must work. Real Windows 10: not checked.
+- **The ARM gate** failed on both servers in 51674712225: `java_threads`, `pthread_kill` answered 38 (ENOSYS). A thread was known to senders of signals from its first system call on, and on arm64 a Java thread that only computes makes none.
+  `ensure_thread` makes it known at once now (NDK-HOST.md "Java threads in libc").
+- `SPEED` came: an app downloads as fast as Windows' own curl, near and far (20 MB from Japan 5.7 s and 5.7 s, from Australia 2.5 s and 2.3 s, windows-2025). So AntennaPod's pictures are not held up by the network's speed in AndroDos.
+
+## 25 December 2026, night: an app that ended without a word (24 December, 23:30 UTC)
+
+- **Found through the ads gate's failure on windows-2022 (51669065921):** the app ended with 3 and wrote nothing, at the moment four secure connections began together. `CRYPTO_MUTEX_lock_*` of BoringSSL calls `abort()` when the lock
+  gives an error, and winpthreads 11.0.1 gives one (EINVAL) to a thread that uses a declared lock (`PTHREAD_RWLOCK_INITIALIZER`) for the first time while another thread makes it (`rwlock_static_init`).
+  Reproduced under Wine with 4 threads: 58,000 failures in 20,000 rounds before, none after, three times. That this was the ending seen on windows-2022 follows from the code and the moment; the log itself names no place.
+  It could touch any app whose first connections begin together. **Corrected** in `art/windows/java/thread_locks.c`, linked into every native module of an app's process (`scripts/thread_locks.py`), and into beta 16.
+- **Such an ending now tells its place:** `ANDRODOS_ENGINE_FAULT code=abort ...` and the calls before it (`tell_abort` in `framework_probe.cpp`), which the program's reports and `crash-symbolize.py` already read.
+- **A processor's core that a waiting thread took** (Chromium's ninth run; BROWSERS.md): corrected, and `threads-rest` and `file-times` passed on both servers (51682110084). In beta 16 too.
+- The quick check has `first-locks` now. A new full gate of beta 16 follows; 51677517847 (683596c5, without all this) goes on, to find other faults early.
+
+## 25 December 2026, night: four corrections before beta 16's gate (24 December, 22:50 UTC)
+
+- **51673540255** (test app, both servers) found three faults, and the C library's quick check 51675525103 a fourth. All are corrected here. The fourth is seen right on both servers (51677202995, green: normal, full page heap and relative paths); the first three run in **beta 16's
+  new full gate 51677517847** (`claude/blocking-research` at 683596c5):
+  1. **`DnsResolver` with no network named** ended in "refusing to instantiate NETID_UNSET": `android_getprocdns` answered "none", where netd answers with the active network (`connectivity_host.cpp`, `ndk_net.cpp`). All other
+     lookups passed on both servers (records, no such name, taken back, on the active network as Waze asks).
+  2. **A `java.net` socket for packets waited for ever** after one of its packets reached a closed port: Windows tells that in place of a packet, `poll` said "there is one", and the read after it waited. Linux tells a connected
+     socket only, and so does AndroDos now (`tell_unreachable` in `owned_sockets.cpp`); `DatagramSocket.disconnect()` did nothing and works now. `packets()` in Names.java checks before, while and after connecting.
+  3. **Media keys on Windows 10** (windows-2022): the app's window kept them (MEDIA-HOST.md). On windows-2025 every button works.
+  4. **A native thread that ends** worked on its Windows stack before the stack's bounds were put back, so a deeper call there ended the process (seen under full page heap only, on both servers; `finish_child` in `bionic_runtime.cpp`).
+- **AstroWings4's correction, the C library's half, is seen on both servers:** `java-threads` passed in 51675525103 (stopped by `pthread_kill` thousands of times and ended). The app itself can only be tried by the owner.
+- Disk of each app is read in 51669065921 (reported and arm64 apps so far; A6-PERFORMANCE.md once the regression apps are there).
+- 51674712225 (4e02e07e) cannot pass for the first two. It goes on until its build is ready, for Chromium's ninth run.
+
+## 25 December 2026, night: beta 16 takes everything (24 December, 22:15 UTC)
+
+- **Beta 16's full gate is 51674712225** (`claude/blocking-research` at 4e02e07e: that branch with all of this one up to 0e00102f). The gate before it, 51669065921 (f4b4d176), cannot pass: `media_run` of the test app stopped with
+  a TypeError of its own (`wait()` answers True, not what it waited for), after Windows had shown the song and that it plays, on both servers (seen in 51660641417). As a new gate was needed anyway, the two corrections below went in.
+  If they break something, 690c3b11 is beta 16 without them.
+- **51673540255** runs the test app of 51669065921's build with that check corrected: the buttons, Waze's way of looking up names, java.net's packets, `SPEED` (AntennaPod).
+- **AstroWings4** (the owner's file, 2.2.11): cause found. Unity's collector stops each thread with `pthread_kill`; threads that Java started were not in libc's list, and libc ends the process for an unknown one. They are in the
+  list now and end as `pthread_exit` ends a thread (5816a8f2; NDK-HOST.md "Java threads in libc"; checks `ndk_java_threads`, `java_threads`). `ld-android.so` changed on purpose: its hashes are recorded for both processors
+  (built twice with the same result for x86_64; the arm64 one built once, in the session). **Not run on Windows yet.**
+- **The C library's quick check** (`bionic-libc-windows.yml`) had not run since 14 December and did not build any more. It does now, and stops and ends threads that libc did not start (`java-threads`).
+- **Chromium, the eighth run** (51669791500): first screen in Hebrew on both hosts, then an empty `eglCreateSyncKHR`. EGL fences are made now (BROWSERS.md, `egl_fences.h`, check `ndk_fences`). **Not run on Windows yet**; the
+  ninth run is `diagnose_only=browsers` on the build of 51674712225.
+- **Metrolist's account window** is whole on both servers (51660641417, all four runs; REPORTS.md).
+- **App files for checks** never go to GitHub: the owner's rule. They stay in the cloud session. Aptoide's public service answers without a key, but has old versions, and its YouTube is not signed by Google: compare the signer first.
+- **Next:** read 51673540255 and the quick check; when the build of 51674712225 is ready, Chromium beside it; then RELEASE-STEPS for beta 16.
+
+## 24 December 2026, night: where things stand (21:10 UTC)
+
+- **Beta 16's full gate: 51665519195** (`claude/blocking-research` at 46cdb1ef, a superset of this branch). 51660641417 (0bff4b47) is the same without the resolver work and tells of the rest earlier. The section below names
+  older runs; 51657967521 was stopped after its build.
+- **Seen on both servers:** the taskbar keeps AndroDos's icon through an update (25 of 25 pictures, 51657843307). X hides the manager next to the clock, and the icon, its menu and a second start work
+  (51661165941; its last step, ending with Windows, was the test's fault: Windows' own Restart Manager asks now, and every step passed on both servers, 51663773780). Reported apps 51656171690: 10 of 10.
+- **Written, waiting for that gate:** a dialog as wide as its parent (Metrolist's account window was one pixel wide, `HostWindowSession`, 5fc20dcb); the buttons of headphones and keyboards
+  (`engine/src/media_controls.cpp`, `media_run`); Java's `DnsResolver` and the descriptor listeners of `MessageQueue` (e0c09173, `names_run`), which Waze uses.
+- **Java sockets for packets did not open at all** (found in the log of report 44, YouTube, 24 December, 22:00 UTC): `IP_MULTICAST_ALL` was refused, so each `DatagramSocket` ended in a SocketException. Corrected with multicast
+  groups (`owned_sockets.cpp`, `os_more.cpp`, `bionic_runtime.cpp`); `names_run` checks both. Gate 51665519195 (46cdb1ef) was built without it and must fail in `names_run` for that reason; the gate after it, 51669065921 (f4b4d176), has it.
+- **Waze's missing route: cause found** (24 December, 21:40 UTC; REPORTS.md). Its server can switch Waze's connections to `DnsResolver`, with no second way when that fails. The owner's log of the morning shows
+  connections to its servers and no `DnsResolver`; the log of the evening shows its answering thread and no connection left. The correction is e0c09173. The gate 51665519195 asks without a network named; a step with
+  Waze's exact question (`onNetwork` in Names.java) came after its build and runs in 51669065921. A route itself can be seen only by a user with Waze.
+- **AntennaPod's pictures** (the owner's report, 20:31 UTC): on their PC downloads stop in the middle (HTTP/2 streams time out). On both servers the same podcast shows every picture within 15 seconds (51662994160). `names_run` now
+  measures how fast an app downloads beside Windows' curl, near and far (`speed` in the report, no condition). Next: read it; if AndroDos is slower, find where; if not, the pictures (up to 2.7 MB each) and the line.
+- **Beta 16's manager passed whole:** 51663773780 (d8376e5d), both servers: manager, single Setup, update, store, and the accessibility audit (55 screens in each of three languages, none with a finding). Its
+  artifact AndroDos-0.2.0-beta.16-windows-x64 is not the release: the engine's gate comes first.
+- **Waze's file:** the owner uploaded it into the session of 24 December; it was read there and is lost with that session. This session may not make releases in androdos-reports, so Waze did not run on Windows here. It is only for a check: never into this public repository or an artifact of its runs, which others can download.
+- **Chromium, the seventh run** (51663954886): its own window with its toolbar is made now; it ended at Android's surface control, which it is told to leave alone since (BROWSERS.md). The eighth starts beside the gate when its build ends.
+- **microG on disk:** about 108 MB, once for all apps, and its data; turning it off deletes both.
+
+## 24 December 2026, late evening: where things stand (20:10 UTC)
+
+- **Beta 15 is published** (24 December, 19:35 UTC; the section below).
+- **Beta 16 = branch `claude/blocking-research`** (numbered 0.2.0-beta.16, engine 0.2.0.15): the blocking, everything of this branch up to d0c59a82, and a setting for X (hide the manager next to the clock,
+  `Services/ClockIcon.cs`, `scripts/close-to-clock-windows-tests.py`). **Its full gate 51657967521 (7e165f0c) runs**; beside it, on its build, Chromium. The manager with the new setting: 51658461965.
+  Left after a green gate: installer with 40 minutes, pins (`pin-windows.py` pins the store fixture too), manager run, identity with `taskbar-*.png` of the update test, release.
+- **Setup's icon in the taskbar** (the owner's picture, update 14 to 15): made again on both servers (51657194222: a window that does not answer gets the icon of its class, and without one the general icon);
+  corrected in `packaging/androdos.iss`, watched by `scripts/setup_windows.py` in the update test; first run 51657843307.
+- **Browsers:** the sixth run 51655220351 ended in `AndroidBitmap_lockPixels`; corrected in d0c59a82 (BROWSERS.md), needs a new build (the gate above has it).
+- **Metrolist** (the owner, 24 December): the window behind the account button is dark and empty; and from clip to song takes long. 51657840038 presses both (`diagnose_only=reported com.metrolist.music`
+  runs one app alone). Metrolist's code: the content of that window fades in (`PopupMotion.kt`, alpha from 0 to 1 in the layer).
+- **Written, not run on Windows before that gate:** sign-in in two steps (57076bc8), a store app that installs another (12fd6af1).
+- **Reported apps with Clock and Forkgram:** 51656171690.
+- **Disk of each app:** the matrices write it from 5ace0f1 on (`disk` in report.json: with one APK as installed, and with two as before beta 13). Read it in the next full gate.
+- **Open with the owner:** whether "sects" gets a switch without a list to rely on (asked twice; not to be asked again unprompted).
 ## 24 December 2026: beta 15 as it ships
 
 Published by 51653929549, tag at 769da0e; the update is offered to the managers. Full gate 51625691797 (5292d8c) green on both hosts; engine Setup 0.2.0.14 with 40 minutes 51643540339 (docs/STABILITY.md);
@@ -20,9 +114,13 @@ except Metrolist's pictures; the owner tries them on their PC. Browsers made fro
   program). "Sects" has no switch: no list can be answered for, the owner decides. **Stage 3 is written too** (ff2a524, 2f34ceb): browsers, VPN apps and chosen apps are not added and not opened, and the lock is written by reg.exe under HKLM after Windows' approval; the program with pictures runs in 51617765895. The settings of stage 2 passed on both hosts (51614873399). The real lock passed its test on both hosts there. The ads check first stopped before it ran an app (51617154790: the fixture's line ends on Windows; corrected in 0c309ce): **51618856391: passed on 2022** (four kinds of Google's test ads come without the blocking, none with it, the app goes on; pictures looked at); on 2025 Google sent
   an ad with a video, which asks for OpenGL, and the check had not staged ANGLE as the product has it: the app ended (exit 134). Corrected in 1a599c9. **51608429025 fails its WebView gate on both hosts**, where
   beta 15's own gate passes it: something of the branch's ad checks in the page; 51620463918 (`ads,webview`) told: **the ads gate passed on 2025 too**, with OpenGL;
-  in the WebView gate the ads were refused, but the check had filtered the lines that say so out of the log. Corrected in 740d74e, run again in 51622546133. **Beta 15's gate 51612424991: the location gate
+  in the WebView gate the ads were refused, but the check had filtered the lines that say so out of the log. Corrected in 740d74e; 51622546133 passed on both hosts. **Beta 15's gate 51612424991: the location gate
   failed on both hosts** in its store run only: `install-answer.py` wrote its answer with a CR, which the manager (`AppInstalls.cs`) does not, so "cancelled" was read as something else. The location, Wi-Fi and Hello
-  runs were right. Corrected in 292a835 (a check's file only), run alone in 51623497915; the new full gate at 292a835 is 51623595835. 51608429025 (stage 1 alone) was cancelled, a later gate replaces it. The manager of the blocking
+  runs were right. Corrected in 292a835 (a check's file only), run alone in 51623497915: passed on both. **Its microG gate failed on both hosts at the map only** (51624354489): the class path fix works, microG's map library loads now, but the check had
+  not staged ANGLE as the product has it (`eglGetDisplay failed`). Corrected in 5292d8c, run alone in 51625664250: **passed on both, the map is drawn with its streets, names and marker** (pictures looked at); **beta 15's full gate is now 51625691797**. All its app matrices (regression, reported, arm64) passed on both. The blocking branch's sites gate failed on 2025 in 51618882976; 51628561718 ran it alone: by the lists, by Cloudflare and with Cloudflare cut off the sites are refused, safe search and YouTube's restricted mode are on;
+  the check itself had three faults (the native library not loaded, English titles where the app is in Hebrew, a page's request that cannot tell a refusal from an answer). Corrected in bbdd343; **51629307761 passed on both hosts**, and the pages of a refusal were looked at. The blocking's full gate waits for beta 15's release: then main is merged into
+  the branch, the version becomes beta 16, and one gate runs for all three stages. Beta 15's older gate 51612424991 has ended: nothing but the two corrected checks failed on either host.
+  Browsers run again on that build in 51630952675. The system apps gate (accounts, push, refusals) passed on both in 51612424991. 51608429025 (stage 1 alone) was cancelled, a later gate replaces it. The manager of the blocking
   branch passed again on both hosts in 51620750211, and the pictures of the locked settings were looked at. The full gate of all three stages, 51618882976, has neither correction and is used for
   its build. The program with the lock: 51617765895 passed on both hosts; 51620750211 has clearer words in "My apps". Next: read these runs; stage 4 (silence in sound ads) is only to be looked at. The microG gate failed too in 51593429583.
 - **Read this first (15:20 UTC): the gate 51593429583 (f12da79) is read to its end.** Passed on both hosts: reported apps, ARM apps, the 50 regression apps, window modes. Its last two
@@ -36,7 +134,8 @@ except Metrolist's pictures; the owner tries them on their PC. Browsers made fro
   (2) App patterns on Server 2022: the dot was not on the taskbar button; both window icons change now (BACKGROUND-HOST.md). (3) Location gate: a store app was refused
   `REQUEST_INSTALL_PACKAGES`, because its level is signature and only an app op stands for it on Android; the manifest's request counts now (`HostPermissions.requestsInstalls`).
   (4) The filtered gate failed on both hosts; its log is there only when the job ends. `diagnose_only=location` exists now.
-- **Metrolist's missing pictures: cause found, a correction written, not compiled in the build and not run.** Seen on Windows too (51589038497, 2022: texts of the
+- **Metrolist's missing pictures: corrected and seen on both Windows versions** (51612424991, reported apps, with and without the GPU: the home screen has its pictures). To add to beta 15's lists of changes in the pin commit
+  (`docs/update-notes/0.2.0-beta.15.*.txt`, last line; `docs/RELEASE-NOTES-0.2.md`). The clip that cannot be played is still open. How it was found: Seen on Windows too (51589038497, 2022: texts of the
   web, no picture). `ImageDecoder` of a file answers "Not supported on Windows" in Android's own source, and the app's picture library (Coil 3) reads its cache that way; the
   same for content addresses, and `BitmapRegionDecoder` of a descriptor. `windows/images_check.cpp` `AndroDosGuestFileData` reads the file now; still to write: a check in
   `samples/art-apps` (a file, a part of a file, a content address, `decodeFileDescriptor` twice on one descriptor, a region). **Not in the gate 51593429583** (f12da79),
@@ -92,6 +191,10 @@ except Metrolist's pictures; the owner tries them on their PC. Browsers made fro
   own message. Cause not known. Metrolist 14.1.0 (IzzyOnDroid) is in `app-reported.lock.json` with the internet: run 51563668342 is to show whether the pictures come.
   **Quality, found in its source (24 December, evening):** automatic is also bound by the size of the app's window (`getDeviceDisplayMaxVideoHeight`: below 1280 pixels on the long side
   480p), as in a small window on a tablet; AndroDos tells the window's true size. The user can set "Music video quality" in its settings to 1080p. Not tried on Windows.
+  **"לא ניתן לנגן את הקליפ", from its source (24 December, night):** the app says it when YouTube gives no stream with a picture, when its search for the clip failed, or when
+  preparing it failed (`AndroidVideoModeController`). Before it asks, it answers YouTube's own bot check in a page without a window, in its service `PoTokenService`
+  (17 s to start, 35 s in all). Such pages work in AndroDos (WebView gate, `detached_*`); whether this one passes is between the app and YouTube, and AndroDos does not touch
+  that check. The app writes no reason to its log in a release build, so the cause of one failure cannot be told from a report.
 - **Item 3's first Windows run found a fault** (51573066661, Framework gate, both hosts): where Windows has added certificates the app could not read the folder with
   them (no ACL for it), and then trusted nobody: every HTTPS address failed. Fixed after 33d854b; gates 51573066661, 51577159241 and 51579967636 fail there.
 - **Item 7, Chrome, written, not run on Windows** (`art/framework/BROWSERS.md`): the crash of report #35 is `F_GET_SEALS`, now there; Chromium's one-process mode by
@@ -135,7 +238,7 @@ except Metrolist's pictures; the owner tries them on their PC. Browsers made fro
   (`leave_java`, app_native.cpp; check `thread_ends`). Not run on Windows yet. Waze also took 5.9 GB of memory (working set 5.1 GB) in 72 seconds: cause not known.
   Its Java heap was small (35 MB live), and its log does not say what the rest is. Since 24 December the engine writes `ANDRODOS_APP_MEMORY_LOOK` when an app
   passes 2.5 GB and each GB after it: kinds, sizes and counts of its memory (app_memory.cpp). The next report of Waze will show it.
-- **Item 4, memory and disk, written, not run on Windows** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
+- **Item 4, memory: 1,143 MB committed for an app before, 289 MB after (median of 32 real apps, both hosts, A6-PERFORMANCE.md); disk not measured yet** (1b17eb8, aee4793, 1ca740b; A6-PERFORMANCE.md "Memory of every app"): the Java heap takes memory as it is
   needed and is no longer written over at every collection, the boot image's vdex files are shared, an app's libraries are unpacked once and not at every start. Before:
   1,104-1,210 MB committed, 604-717 MB peak working set (51554859680). Gate 51574833989 (at aee4793) stopped in the build: the list of verified
   patches in `art-vm-windows-java-build.py` lacked the new `memory` group; added. After: the next gate. Then: install sessions.

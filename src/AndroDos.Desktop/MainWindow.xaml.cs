@@ -99,7 +99,7 @@ public partial class MainWindow : Window
             _ = Task.Run(FileMenus.ShowLanguage);
             Loaded += (_, _) => StartUpdateCheck();
             // After the window is on the screen: the dialog is centred on it.
-            Loaded += (_, _) => Dispatcher.InvokeAsync(ShowReleaseNotesAfterUpdate, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Loaded += (_, _) => Dispatcher.InvokeAsync(async () => { ShowReleaseNotesAfterUpdate(); await AskToBlockAdsAsync(); }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Loaded += async (_, _) => await FinishRemovalsAsync();
             Loaded += async (_, _) => await KeepSystemAsync();
             _ = Task.Run(() => library.SyncLinks());  // of an app that ended when no AndroDos was open
@@ -167,6 +167,7 @@ public partial class MainWindow : Window
         AppsPage.PinToggled += OnPinToggled;
         WireArrangement();
         WireBackground();
+        WireClosing();
         AppsPage.ConfigureEngineRequested += ShowSettingsPage;
         AppsPage.OpenFirstRunGuideRequested += ShowFirstRun;
         AppsPage.RetryWithSoftwareRenderingRequested += async app =>
@@ -180,6 +181,7 @@ public partial class MainWindow : Window
 
         // Install page events
         InstallPage.InstallConfirmed += async (file, displayName) => await CommitInstallAsync(file, displayName);
+        InstallPage.Blocked = () => AppBlocking.Of(library.Settings);
         InstallPage.EngineRunsArm64 = () => library.EngineConfigured() && library.EngineSupportsArm64(EngineBundle.Open(library.Settings.EngineBundle));
         InstallPage.Cancelled += ShowAppsPage;
         InstallPage.ConfigureEngineRequested += ShowSettingsPage;
@@ -215,6 +217,13 @@ public partial class MainWindow : Window
         SettingsPage.MicroGChanged += async enabled => await SetMicroGAsync(enabled);
         SettingsPage.MicroGAccountChanged += async enabled => await SetMicroGAccountAsync(enabled);
         SettingsPage.MicroGPushChanged += async enabled => await SetMicroGPushAsync(enabled);
+        SettingsPage.BlockAdsChanged += SetBlockAds;
+        SettingsPage.SiteKindChanged += SetSiteKind;
+        SettingsPage.SiteListsRequested += OpenSiteLists;
+        SettingsPage.BlockBrowsersChanged += SetBlockBrowsers;
+        SettingsPage.AppListsRequested += OpenAppLists;
+        SettingsPage.LockRequested += ChangeLockAsync;
+        DetailsPage.BlockAdsRequested += async (app, blocks) => await SetBlockAdsAsync(app, blocks);
         SettingsPage.GoogleChanged += async enabled => await SetGoogleAsync(enabled);
         SettingsPage.UpdateCheckRequested += async () => await CheckForUpdatesAsync(asked: true);
         SettingsPage.ReleaseNotesRequested += OpenReleaseNotes;
@@ -244,6 +253,7 @@ public partial class MainWindow : Window
         {
             CompleteFirstRun();
             ShowAppsPage();
+            _ = AskToBlockAdsAsync();
         };
         FirstRunOverlay.AccessibilityRequested += OpenAccessibilityDialog;
         FirstRunOverlay.PrivacyRequested += OpenPrivacyDialog;
@@ -336,6 +346,7 @@ public partial class MainWindow : Window
                     CompatibilityOf(latest),
                     library.HasWindowPlacement(latest));
                 BindKeepRunning(latest);
+                BindBlockAds(latest);
                 ShowMarkSending(latest);
             }
             else
@@ -425,6 +436,7 @@ public partial class MainWindow : Window
             CompatibilityOf(app),
             library.HasWindowPlacement(app));
         BindKeepRunning(app);
+        BindBlockAds(app);
         ShowMarkSending(app);
         ShowPage(DetailsPage);
     }
@@ -434,6 +446,7 @@ public partial class MainWindow : Window
         NavSettings.IsChecked = true;
         SettingsPage.BindState(library, prefs, App.Theme.IsHighContrastActive);
         ShowPage(SettingsPage);
+        if (!smokeRun) _ = AskAboutSitesAsync();
     }
 
     private async Task WorkAsync(Func<Task> action, string errorTitle)

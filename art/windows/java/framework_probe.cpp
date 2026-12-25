@@ -1,9 +1,12 @@
 #include "framework_abi.h"
 #include "compiled_introspect.h"
 #include <windows.h>
+#include <tlhelp32.h>
 #include "framework_gpu.h"
 #include <jni.h>
+#include <algorithm>
 #include <atomic>
+#include <csignal>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -77,6 +80,34 @@ static void install_gpu_bridge(HMODULE module,JNIEnv* env) {
     std::fputs(hwui?"ANDRODOS_GPU_HWUI=installed\n":"ANDRODOS_GPU_HWUI=cpu-fallback\n",stderr);std::fflush(stderr);
 }
 
+// The threads that used the processor most, by name: a run whose app never rests shows where it goes.
+static void report_threads() {
+    struct Used {uint64_t ms;DWORD id;std::string name;};
+    std::vector<Used> all;
+    HANDLE list=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);if(list==INVALID_HANDLE_VALUE)return;
+    using Describe=HRESULT (WINAPI*)(HANDLE,PWSTR*);
+    const auto describe=reinterpret_cast<Describe>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernelbase.dll"),"GetThreadDescription")));
+    THREADENTRY32 entry{};entry.dwSize=sizeof entry;
+    for(BOOL more=Thread32First(list,&entry);more;more=Thread32Next(list,&entry)) {
+        if(entry.th32OwnerProcessID!=GetCurrentProcessId())continue;
+        HANDLE thread=OpenThread(THREAD_QUERY_LIMITED_INFORMATION,FALSE,entry.th32ThreadID);if(!thread)continue;
+        FILETIME made,ended,kernel,user;PWSTR wide=nullptr;
+        if(GetThreadTimes(thread,&made,&ended,&kernel,&user)) {
+            const auto ticks=[](const FILETIME& t){return (static_cast<uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime;};
+            Used used{(ticks(kernel)+ticks(user))/10000,entry.th32ThreadID,{}};
+            if(describe && SUCCEEDED(describe(thread,&wide)) && wide)for(const wchar_t* c=wide;*c;++c)used.name+=*c>32 && *c<127?static_cast<char>(*c):'_';
+            all.push_back(std::move(used));
+        }
+        if(wide)LocalFree(wide);
+        CloseHandle(thread);
+    }
+    CloseHandle(list);
+    std::sort(all.begin(),all.end(),[](const Used& a,const Used& b){return a.ms>b.ms;});
+    if(all.size()>6)all.resize(6);
+    std::fputs("ANDRODOS_APP_THREADS_CPU_MS",stderr);
+    for(const auto& used:all)std::fprintf(stderr," %s:%lu=%llu",used.name.empty()?"-":used.name.c_str(),used.id,static_cast<unsigned long long>(used.ms));
+    std::fputc('\n',stderr);
+}
 // A6 M-c: what ART's JIT did in this app process, from ART itself (its code
 // cache report) and from the app's methods whose entry point is JIT code. With
 // ANDRODOS_JIT_CODE_DUMP=1 (tests) every JIT code body is also written to the
@@ -281,6 +312,7 @@ void AndroDosAppProcessExit(int status,const char* reason) {
     if(AndroDosHardwareRendererInstalled())stats->renderer_threads=1;
     std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=%s status=%d ran-and-closed=%d threads-left %d\n",reason,status,closed?1:0,static_cast<int>(left));
     if(app_process_exit.boot_image)report_jit();
+    report_threads();
     std::fflush(stderr);
     if(app_process_exit.report)app_process_exit.report(app_process_exit.context);
 }
@@ -310,12 +342,34 @@ void AndroDosAppEndsItself(int signal) {
     TerminateProcess(GetCurrentProcess(),0);for(;;)Sleep(INFINITE);
 }
 extern "C" __declspec(dllexport) void AndroDosArtVmAppEndsItself(int signal){AndroDosAppEndsItself(signal);}  // os_more.cpp
+// abort() in a module of ours ends the process with 3 and, unless its caller wrote something, without a word
+// (BoringSSL's never does). It is the same abort for them all (msvcrt.dll), so one handler tells who called it,
+// in the engine's words for a fault (sandbox.cpp, crash_location; scripts/crash-symbolize.py names the places).
+static void tell_abort(int) {
+    void* frames[40]{};const unsigned depth=RtlCaptureStackBackTrace(1,40,frames,nullptr);bool told=false;
+    for(int pass=0;pass<2;++pass)for(unsigned i=0;i<depth;++i) {
+        HMODULE module=nullptr;wchar_t path[512]{};
+        if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,static_cast<LPCWSTR>(frames[i]),&module))module=nullptr;
+        if(!module && pass==0)continue;
+        const DWORD count=module?GetModuleFileNameW(module,path,512):0;const wchar_t* leaf=path;
+        for(const wchar_t* c=path;*c;++c)if(*c==L'\\')leaf=c+1;
+        if(pass==0 && (count==0 || _wcsicmp(leaf,L"msvcrt.dll")==0))continue;
+        const auto pc=reinterpret_cast<unsigned long long>(frames[i]),base=reinterpret_cast<unsigned long long>(module);
+        char line[256];int size;
+        if(module)size=std::snprintf(line,sizeof line,"%s pc=%016llx base=%016llx rva=%016llx module=%.60ls\n",pass?"ANDRODOS_BACKTRACE":"ANDRODOS_ENGINE_FAULT code=abort",pc,base,pc-base,leaf);
+        else size=std::snprintf(line,sizeof line,"ANDRODOS_BACKTRACE pc=%016llx\n",pc);
+        DWORD written=0;if(size>0)WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,static_cast<DWORD>(size),&written,nullptr);
+        if(pass==0){told=true;break;}
+    }
+    if(!told){static const char line[]="ANDRODOS_ENGINE_FAULT code=abort\n";DWORD written=0;WriteFile(GetStdHandle(STD_ERROR_HANDLE),line,sizeof line-1,&written,nullptr);}
+}
 extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         const char* boot,const char* apk,AdrFrameworkProbeStats* stats) {
     if(!stats || stats->version!=ADR_FRAMEWORK_PROBE_VERSION || !boot || !apk)return 64;
     *stats={ADR_FRAMEWORK_PROBE_VERSION};
     AppProcessExitScope process_exit_scope;
     std::setvbuf(stderr,nullptr,_IONBF,0);
+    std::signal(SIGABRT,tell_abort);
     // An app that fails once its VM runs ends like a crashed Android app: the
     // process is killed. Returning would wait for the app's own threads.
 #define REQUIRE_APP(value) do {if(!(value)){stats->failure_line=__LINE__;std::fprintf(stderr,"ANDRODOS_APP_FAILURE_LINE=%d\n",__LINE__); \
@@ -421,7 +475,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
             // HWUI's RenderThread and workers stay as well (reported as for a
             // process whose VM was destroyed).
             if(AndroDosHardwareRendererInstalled())stats->renderer_threads=1;
-            std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=threads-left %d\n",static_cast<int>(left));std::fflush(stderr);
+            std::fprintf(stderr,"ANDRODOS_APP_PROCESS_END=threads-left %d\n",static_cast<int>(left));report_threads();std::fflush(stderr);
             return 0;
         }
         // No thread left: the process ends here as well. Destroying the VM under
@@ -431,7 +485,7 @@ extern "C" __declspec(dllexport) int AndroDosArtVmRunApp(
         if(!(GetEnvironmentVariableA("ANDRODOS_APP_DESTROY_VM",destroy,2)==1 && destroy[0]=='1')) {
             stats->process_ended=1;
             if(AndroDosHardwareRendererInstalled())stats->renderer_threads=1;
-            std::fputs("ANDRODOS_APP_PROCESS_END=closed\n",stderr);std::fflush(stderr);
+            std::fputs("ANDRODOS_APP_PROCESS_END=closed\n",stderr);report_threads();std::fflush(stderr);
             return 0;
         }
     }

@@ -50,6 +50,7 @@
 #include "../../native/seals.h"
 #include "../../native/reserved_address.h"
 #include "../../native/stop_threads.h"
+#include "../../native/java_threads.h"
 #include "../../native/thread_ends.h"
 
 #if !defined(__aarch64__)
@@ -566,7 +567,14 @@ ARM(jint, paint)(JNIEnv* env, jclass, jobject bitmap) {
     AndroidBitmapInfo info;
     void* pixels;
     if (AndroidBitmap_getInfo(env, bitmap, &info) || info.width != 16 || info.height != 8) return -100;
-    if (const int result = AndroidBitmap_lockPixels(env, bitmap, &pixels)) return result;
+    // As Chromium does: this thread's JNIEnv has a copy of its table, with a function of the app's own.
+    static JNINativeInterface copy;
+    const JNINativeInterface* own = env->functions;
+    copy = *own;
+    env->functions = &copy;
+    const int locked = AndroidBitmap_lockPixels(env, bitmap, &pixels);
+    env->functions = own;
+    if (locked) return locked;
     for (uint32_t y = 0; y < info.height; ++y)
         for (uint32_t x = 0; x < info.width; ++x) reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(pixels) + y * info.stride)[x] = 0xff20140a;
     return AndroidBitmap_unlockPixels(env, bitmap);
@@ -585,9 +593,22 @@ ARM(void, check)(JNIEnv* env, jclass, jobject activity, jstring report, jstring 
         {"jni_calls", [&] { return jni_calls(env, activity); }}, {"jni_threads", [&] { return jni_threads(env, activity); }},
         {"cpp", cpp}, {"threads", threads}, {"atomics", atomics}, {"neon", neon}, {"files", [&] { return files(cache); }}, {"sockets", sockets},
         {"signals", signals},
-        {"stop_threads", [] { return right(stop_threads()); }}, {"own_pages", [] { return right(own_pages()); }}, {"seals", [] { return right(seals()); }}, {"reserved_address", [] { return right(reserved_address()); }}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
+        {"stop_threads", [] { return right(stop_threads()); }},
+        {"java_threads", [&] {
+            jclass own = env->GetObjectClass(activity);
+            auto wrong = static_cast<jstring>(env->CallStaticObjectMethod(own, env->GetStaticMethodID(own, "javaThreads", "()Ljava/lang/String;")));
+            if (!wrong) return right("");
+            const char* text = env->GetStringUTFChars(wrong, nullptr);
+            const std::string said = text;
+            env->ReleaseStringUTFChars(wrong, text);
+            return right(said.c_str());
+        }}, {"own_pages", [] { return right(own_pages()); }}, {"seals", [] { return right(seals()); }}, {"reserved_address", [] { return right(reserved_address()); }}, {"code", code}, {"libraries", libraries}, {"asset", [&] { return asset(env, assets); }}, {"sound", sound}};
     for (const auto& [name, run] : checks) say(name, "%s", run().c_str());
 }
+ARM(jstring, prepareJavaThreads)(JNIEnv* env, jclass) { const char* wrong = jt_prepare(); return wrong[0] ? env->NewStringUTF(wrong) : nullptr; }
+ARM(void, javaThread)(JNIEnv*, jclass, jint index) { jt_thread(index); }
+ARM(jstring, stopJavaThreads)(JNIEnv* env, jclass) { const char* wrong = jt_stop(); return wrong[0] ? env->NewStringUTF(wrong) : nullptr; }
+ARM(jstring, javaThreadsEnded)(JNIEnv* env, jclass) { const char* wrong = jt_ended(); return wrong[0] ? env->NewStringUTF(wrong) : nullptr; }
 ARM(jstring, createPicture)(JNIEnv* env, jclass) {
     g_program = glCreateProgram();
     glAttachShader(g_program, shader(GL_VERTEX_SHADER, "attribute vec2 at; varying vec2 v; void main() { v = at; gl_Position = vec4(at, 0.0, 1.0); }"));

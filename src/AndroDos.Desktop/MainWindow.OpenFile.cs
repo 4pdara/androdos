@@ -40,6 +40,7 @@ public partial class MainWindow
     private void ComeForward()
     {
         aside = false;
+        ComeBack();
         if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
         Activate();
     }

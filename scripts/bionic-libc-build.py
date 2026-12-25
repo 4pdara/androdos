@@ -402,7 +402,8 @@ def link_shared(builder,name,soname,objects,whole_archives,static_archives,share
     run(argv,log=builder.work/(name+'.link.log'));return lib,[str(v) for v in argv]
 
 GLUE=ROOT/'art/windows/bionic/androdos_ld.cpp'
-GLUE_EXPORTS=['androdos_bionic_init','androdos_bionic_attach_thread','androdos_bionic_stack_guard','androdos_bionic_register_tls']
+GLUE_EXPORTS=['androdos_bionic_init','androdos_bionic_attach_thread','androdos_bionic_stack_guard','androdos_bionic_register_tls',
+              'androdos_bionic_set_threads','androdos_bionic_end_thread']
 LOG=ROOT/'art/windows/bionic/arm64_log.c'
 def build_log(builder,libc_lib,out):
     """liblog.so of arm64-v8a app libraries (art/windows/bionic/arm64_log.c), compiled as a C source of

@@ -13,6 +13,14 @@ size_t NativePageSize() noexcept {
     return info.dwPageSize;
 }
 
+namespace {
+std::atomic<void (*)()> g_thread_end_hook{nullptr};
+}
+void SetThreadEndHook(void (*hook)()) noexcept { g_thread_end_hook.store(hook, std::memory_order_release); }
+void RunThreadEndHook() noexcept {
+    if (void (*const hook)() = g_thread_end_hook.load(std::memory_order_acquire)) hook();
+}
+
 unsigned long QueryThreadSnapshot(uint64_t tid, ThreadSnapshot* snapshot) noexcept {
     if (snapshot == nullptr || tid > MAXDWORD) return ERROR_INVALID_PARAMETER;
     HANDLE thread = tid == 0 ? GetCurrentThread() :

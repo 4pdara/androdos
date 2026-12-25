@@ -85,6 +85,66 @@ try
                 Print(new { changed.Id, Window = changed.WindowMode.ToString(), Engine = AppWindowModes.EngineName(changed.WindowMode) });
             }
             break;
+        case "ads":
+            // docs/ADS.md: ads block|show for all apps, or for one: ads APP_ID block|show
+            var one = Arg(1).ToLowerInvariant() is "block" or "show" ? null : Arg(1);
+            var shows = Arg(one is null ? 1 : 2).ToLowerInvariant() switch { "show" => true, "block" => false, _ => throw new ArgumentException("ads takes block or show.") };
+            if (one is null) library.SaveSettings(library.Settings with { BlockAds = !shows });
+            else await library.SetShowsAdsAsync(one, shows);
+            Print(new { App = one, ShowsAds = shows });
+            break;
+        case "sites":
+            // docs/SITES.md: sites | sites KIND on|off | sites youtube on|off | sites allow|refuse|forget DOMAIN
+            if (arguments.Count > 1)
+            {
+                var (word, now) = (Arg(1).ToLowerInvariant(), library.Settings);
+                var blocked = SiteBlocking.Of(now);
+                if (word is "allow" or "refuse" or "forget")
+                {
+                    var domain = SiteBlocking.Domain(Arg(2)) ?? throw new ArgumentException("That is not the address of a site.");
+                    IEnumerable<string> With(IReadOnlyList<string> list, bool mine) => mine ? list.Append(domain).Distinct() : list.Where(x => x != domain);
+                    now = now with { SitesAllowed = SiteBlocking.Join(With(blocked.Allowed, word == "allow")), SitesRefused = SiteBlocking.Join(With(blocked.Refused, word == "refuse")) };
+                }
+                else
+                {
+                    var on = Arg(2).ToLowerInvariant() switch { "on" => true, "off" => false, _ => throw new ArgumentException("sites takes on or off.") };
+                    if (word == "youtube") now = now with { SafeYouTube = on };
+                    else if (!SiteBlocking.Kinds.Contains(word)) throw new ArgumentException("sites takes one of: " + string.Join(", ", SiteBlocking.Kinds) + ", youtube, allow, refuse, forget.");
+                    else now = now with { SiteKinds = SiteBlocking.Join(SiteBlocking.Kinds.Where(x => x == word ? on : blocked.Kinds.Contains(x))) };
+                    // The manager asks for the user's agreement here; at the command line the word itself is one, once it is told what it means.
+                    if (on && SiteBlocking.AsksService(word)) Console.Error.WriteLine("The names of the sites that apps open are now checked with Cloudflare (docs/SITES.md).");
+                }
+                library.SaveSettings(now);
+            }
+            Print(SiteBlocking.Of(library.Settings));
+            break;
+        case "block":
+            // docs/SITES.md, "Apps" and "The lock": block | block browsers on|off | block allow|refuse|forget PACKAGE | block lock|unlock
+            if (arguments.Count > 1)
+            {
+                var (word, now) = (Arg(1).ToLowerInvariant(), library.Settings);
+                if (word is "lock" or "unlock")
+                {
+                    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The lock is Windows' own.");
+                    if (word == "unlock") library.SaveSettings(now);  // what was locked stays as the user's own choice
+                    if (!await BlockingLock.SetAsync(word == "lock" ? BlockingLock.Text(now) : null)) throw new InvalidOperationException(Strings.LockNotChanged);
+                }
+                else
+                {
+                    var blocked = AppBlocking.Of(now);
+                    if (word == "browsers") now = now with { BlockBrowsers = Arg(2).ToLowerInvariant() switch { "on" => true, "off" => false, _ => throw new ArgumentException("block browsers takes on or off.") } };
+                    else if (word is "allow" or "refuse" or "forget")
+                    {
+                        var package = AppBlocking.Package(Arg(2)) ?? throw new ArgumentException("That is not the package of an app.");
+                        IEnumerable<string> With(IReadOnlyList<string> list, bool mine) => mine ? list.Append(package).Distinct() : list.Where(x => x != package);
+                        now = now with { AppsAllowed = SiteBlocking.Join(With(blocked.Allowed, word == "allow")), AppsRefused = SiteBlocking.Join(With(blocked.Refused, word == "refuse")) };
+                    }
+                    else throw new ArgumentException("block takes browsers, allow, refuse, forget, lock or unlock.");
+                    library.SaveSettings(now);
+                }
+            }
+            Print(new { Apps = AppBlocking.Of(library.Settings), Locked = library.LockedBlocking() is not null });
+            break;
         case "device":
             // The user's decisions about the PC's microphone, location, camera and Bluetooth for an app (docs: DEVICE-ACCESS.md).
             var owner = library.Apps.SingleOrDefault(x => x.Id == Arg(1)) ?? throw new ArgumentException("The application is not in the library.");

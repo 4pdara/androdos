@@ -28,10 +28,19 @@ public partial class SettingsView : UserControl
     public event Action<ThemeMode>? ThemeChanged;
     public event Action<GraphicsPreference>? GraphicsChanged;
     public event Action<bool>? AutoUpdatesChanged;
+    public event Action<bool>? CloseToClockChanged;
     public event Action<bool>? MicroGChanged;
     public event Action<bool>? MicroGAccountChanged;
     public event Action<bool>? MicroGPushChanged;
+    public event Action<bool>? BlockAdsChanged;
     public event Action<bool>? GoogleChanged;
+    /// <summary>A kind of <see cref="SiteBlocking.Kinds"/>, or "youtube", and whether it is now to be blocked.</summary>
+    public event Action<string, bool>? SiteKindChanged;
+    public event Action? SiteListsRequested;
+    public event Action<bool>? BlockBrowsersChanged;
+    public event Action? AppListsRequested;
+    /// <summary>True: lock the blocking; false: unlock it.</summary>
+    public event Action<bool>? LockRequested;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
     public event Action? ReleaseNotesRequested;
@@ -99,9 +108,14 @@ public partial class SettingsView : UserControl
 
             LanguageCombo.SelectedIndex = (int)UiLanguages.Current;
 
+            CloseToClockSwitch.IsChecked = prefs.CloseToClock;
+            CloseToClockText.Text = prefs.CloseToClock ? Strings.CloseToClockOn : Strings.CloseToClockOff;
             AutoUpdatesSwitch.IsChecked = prefs.AutoUpdatesEnabled;
             UpdatesCaptionText.Text = Strings.YourVersion(Product.DisplayVersion, prefs.AutoUpdatesEnabled ? Strings.UpdatesAutoText : Strings.UpdatesManualText);
 
+            BlockAdsSwitch.IsChecked = library.Settings.BlockAds == true;
+            BlockAdsStatusText.Text = library.Settings.BlockAds == true ? Strings.BlockAdsOn : Strings.BlockAdsOff;
+            BindBlocking(library.Settings, library.LockedBlocking() is not null);
             MicroGSwitch.IsChecked = library.Settings.MicroG && library.MicroG.Installed;
             MicroGStatusText.Text = MicroGSwitch.IsChecked == true ? Strings.MicroGOnVersion(Core.MicroG.Version) : Strings.MicroGOff;
             MicroGAccountPanel.Visibility = MicroGSwitch.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -225,6 +239,13 @@ public partial class SettingsView : UserControl
         AutoUpdatesChanged?.Invoke(AutoUpdatesSwitch.IsChecked == true);
     }
 
+    private void CloseToClockSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        CloseToClockText.Text = CloseToClockSwitch.IsChecked == true ? Strings.CloseToClockOn : Strings.CloseToClockOff;
+        CloseToClockChanged?.Invoke(CloseToClockSwitch.IsChecked == true);
+    }
+
     private void CompatListSwitch_Changed(object sender, RoutedEventArgs e)
     {
         if (syncing) return;
@@ -249,6 +270,55 @@ public partial class SettingsView : UserControl
     private void MicroGSwitch_Changed(object sender, RoutedEventArgs e)
     {
         if (!syncing) MicroGChanged?.Invoke(MicroGSwitch.IsChecked == true);
+    }
+
+    // The rows stay: a list made anew would take the focus from the switch that was just used.
+    private readonly List<Models.SiteKindRow> siteRows = [.. SiteBlocking.Kinds.Append(Models.SiteKindRow.YouTube).Select(x => new Models.SiteKindRow(x))];
+    /// <summary>Whether the installed engine can block sites; until it was asked, it can.</summary>
+    public bool SitesAble { get; set; } = true;
+
+    private bool blockingLocked;
+
+    public void BindBlocking(Settings settings, bool locked)
+    {
+        blockingLocked = locked;
+        BindSites(SiteBlocking.Of(settings));
+        var apps = AppBlocking.Of(settings);
+        BlockBrowsersSwitch.IsChecked = apps.Browsers;
+        AppListsText.Text = Strings.AppListsCount(apps.Allowed.Count, apps.Refused.Count);
+        BlockBrowsersSwitch.IsEnabled = AppListsButton.IsEnabled = !locked;
+        var some = SiteBlocking.Of(settings).Any || apps.Any;
+        LockStatusText.Text = locked ? Strings.LockOn : some ? Strings.LockOff : Strings.LockNothing;
+        LockButton.Content = locked ? Strings.LockEnd : Strings.LockNow;
+        LockButton.IsEnabled = locked || some;
+    }
+
+    private void BlockBrowsersSwitch_Click(object sender, RoutedEventArgs e) => BlockBrowsersChanged?.Invoke(BlockBrowsersSwitch.IsChecked == true);
+    private void AppLists_Click(object sender, RoutedEventArgs e) => AppListsRequested?.Invoke();
+    private void Lock_Click(object sender, RoutedEventArgs e) => LockRequested?.Invoke(!blockingLocked);
+
+    public void BindSites(BlockedSites sites)
+    {
+        var able = SitesAble && !blockingLocked;
+        SiteKindsList.ItemsSource ??= siteRows;
+        foreach (var row in siteRows) row.Set(row.Kind == Models.SiteKindRow.YouTube ? sites.SafeYouTube : sites.Kinds.Contains(row.Kind), able);
+        SitesStatusText.Text = !SitesAble ? Strings.SitesOldEngine : sites.Any ? Strings.SitesOn : Strings.SitesOff;
+        SiteListsText.Text = Strings.SiteListsCount(sites.Allowed.Count, sites.Refused.Count);
+        SiteListsButton.IsEnabled = able;
+    }
+
+    private void SiteKindSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: Models.SiteKindRow row } box) SiteKindChanged?.Invoke(row.Kind, box.IsChecked == true);
+    }
+
+    private void SiteLists_Click(object sender, RoutedEventArgs e) => SiteListsRequested?.Invoke();
+
+    private void BlockAdsSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing) return;
+        BlockAdsStatusText.Text = BlockAdsSwitch.IsChecked == true ? Strings.BlockAdsOn : Strings.BlockAdsOff;
+        BlockAdsChanged?.Invoke(BlockAdsSwitch.IsChecked == true);
     }
 
     private void MicroGPushSwitch_Changed(object sender, RoutedEventArgs e)

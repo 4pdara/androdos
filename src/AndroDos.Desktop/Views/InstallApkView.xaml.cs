@@ -49,6 +49,8 @@ public partial class InstallApkView : UserControl
 
     /// <summary>Whether the configured engine translates ARM apps (asks the engine; called off the UI thread).</summary>
     public Func<bool> EngineRunsArm64 { get; set; } = () => false;
+    /// <summary>The apps that the settings refuse.</summary>
+    public Func<BlockedApps> Blocked { get; set; } = () => new(false, false, [], []);
 
     /// <summary>The app opens when it is installed: its file was opened from Windows, not chosen here.</summary>
     public bool ThenOpen { get; private set; }
@@ -144,6 +146,7 @@ public partial class InstallApkView : UserControl
                         options, ApkVerifier.VerifyAsync);
                     var bundleAbis = string.Join(',', new[] { intake.Base }.Concat(intake.Splits)
                         .SelectMany(x => x.Identity.Abis.Split(',', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order(StringComparer.Ordinal));
+                    AppBlocking.Require(Blocked(), intake.Base.Identity.Package, intake.Base.File);
                     var own = ApkPresentation.Read(intake.Base.File, intake.Splits.Select(x => x.File));
                     return (intake.Base.Identity, ApkIconLoader.ExtractIconFromApk(intake.Base.File, own), sizeText, bundleAbis,
                         own.Label ?? intake.DisplayName, (Func<string?>)(() => BundleMessages.PartsSummary(intake)), await ApkFiles.HashAsync(intake.Base.File));
@@ -157,6 +160,7 @@ public partial class InstallApkView : UserControl
                 }
                 InstallRefusals.RequireWhole([ApkFiles.ReadManifest(filePath)]);
                 InstallRefusals.RequireRunnableCode(verified.Abis, options.Arm64);
+                AppBlocking.Require(Blocked(), verified.Package, filePath);
                 var stated = ApkPresentation.Read(filePath);
                 return (verified, ApkIconLoader.ExtractIconFromApk(filePath, stated), sizeText, verified.Abis, stated.Label, (Func<string?>)(() => null), await ApkFiles.HashAsync(filePath));
             });

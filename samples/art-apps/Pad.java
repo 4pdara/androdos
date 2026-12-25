@@ -20,6 +20,7 @@ import android.widget.TextView;
  * ("own"), and what the text field has, which the key E opens ("text"). At its
  * third character that field passes the typing to the next one ("next"), and
  * puts what came to it afterwards in front, as Telegram's country code does.
+ * The key D opens a dialog as wide as the screen ("wide", "grown", "touched").
  */
 final class Pad {
     private static EditText field;
@@ -61,14 +62,64 @@ final class Pad {
         AppsActivity.record(activity, "pad", "");
     }
 
-    /** The keys this screen knows: 9, which it takes itself, and E. */
+    /**
+     * A dialog as Compose makes them (Metrolist's account window): as wide as
+     * its parent, as high as its content, which fades in. It changes its dim
+     * and then grows downwards; a click in the part that came last closes it.
+     */
+    private static void wide(final Activity activity) {
+        final android.app.Dialog dialog = new android.app.Dialog(activity);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        final View content = new View(activity);
+        content.setBackgroundColor(android.graphics.Color.MAGENTA);
+        final android.widget.FrameLayout holder = new android.widget.FrameLayout(activity);
+        holder.addView(content, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 200));
+        dialog.setContentView(holder);
+        final android.view.Window window = dialog.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        window.setGravity(Gravity.TOP);
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        content.setAlpha(0);
+        dialog.show();
+        content.animate().alpha(1).setDuration(600).setStartDelay(100);
+        content.postDelayed(new Runnable() {
+            @Override public void run() {
+                window.setDimAmount(0.3f);
+                content.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        AppsActivity.record(activity, "wide", content.getWidth() + "x" + content.getHeight() + " of " + all.getWidth());
+                        content.getLayoutParams().height = 400;
+                        content.requestLayout();
+                        content.setOnTouchListener(new View.OnTouchListener() {
+                            @Override public boolean onTouch(View view, android.view.MotionEvent event) {
+                                if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                                    AppsActivity.record(activity, "touched", String.valueOf(event.getY() > 200));
+                                    dialog.dismiss();
+                                }
+                                return true;
+                            }
+                        });
+                        content.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                AppsActivity.record(activity, "grown", content.getWidth() + "x" + content.getHeight() + " of " + all.getWidth());
+                            }
+                        }, 1000);
+                    }
+                }, 1000);
+            }
+        }, 1000);
+    }
+
+    /** The keys this screen knows: 9, which it takes itself, D and E. */
     static boolean takes(final Activity activity, KeyEvent event) {
         int code = event.getKeyCode();
-        if (all == null || field != null || code != KeyEvent.KEYCODE_9 && code != KeyEvent.KEYCODE_E) {
+        if (all == null || field != null || code != KeyEvent.KEYCODE_9 && code != KeyEvent.KEYCODE_D && code != KeyEvent.KEYCODE_E) {
             return false;
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_9) {
             AppsActivity.record(activity, "own", String.valueOf(++own));
+        } else if (event.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_D) {
+            wide(activity);
         } else if (event.getAction() == KeyEvent.ACTION_UP && code == KeyEvent.KEYCODE_E) {
             field = new EditText(activity);
             final EditText next = new EditText(activity);

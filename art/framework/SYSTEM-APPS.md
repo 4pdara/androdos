@@ -289,11 +289,10 @@ closed, that a covered screen ends with its app, and that the other app's stays.
   different processes (`android:process`) run in one, as they already do for
   an app.
 - A socket of the network does not cross processes (a file, a pipe, a socket
-  pair and `SharedMemory` do): the call fails with a `RemoteException`. File
-  descriptors between processes have not run on Windows yet (24 December 2026).
+  pair and `SharedMemory` do): the call fails with a `RemoteException`.
 - An address (`content://`) can be given to another package only by the process whose provider it is, with an intent, a result or
   `grantUriPermission`; it ends with either process. Not passed on by the one who got it, not kept (`takePersistableUriPermission`), and not
-  for AndroDos's own document, media and download providers, which every process has for itself. Not run on Windows yet (24 December 2026).
+  for AndroDos's own document, media and download providers, which every process has for itself.
 - A closed app gets only pushed messages, and only from a package that `stays`.
 - The screens one system process shows for several apps are one stack: only the
   last is visible, the others come back when it closes.
@@ -307,8 +306,10 @@ closed, that a covered screen ends with its app, and that the other app's stays.
   with it). Since then it reads the certificates only, as Android does for its verified system partition.
 - Android's own account chooser (`newChooseAccountIntent`, `HostAccountScreens`) runs in the
   authenticator's process, and an app hears `AuthenticatorException` when that process ends while it
-  waits. Both not run on Windows yet (24 December 2026).
-- Not there across processes: access dialogs, account sessions (`startAddAccountSession`),
+  waits.
+- A sign-in in two steps (`startAddAccountSession`, `finishSession`) goes on only while the
+  accounts' process runs: what the authenticator said between them is kept there, and the app holds a name for it.
+- Not there across processes: access dialogs,
   cancel listeners of another process's PendingIntent, and the chooser activity.
 - **Not implemented yet for system apps:**
   - in version 1: activities and broadcast receivers;

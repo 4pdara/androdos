@@ -1070,6 +1070,44 @@ MediaRouter2 and failed without the service. No other device is ever found.
 `VpnService.prepare` is answered as a user who refused.
 Checks `bitmap_parcel` and `media_router` of `samples/art-apps`.
 
+## The buttons of headphones and keyboards (after the owner's word on Bluetooth earbuds, 24 December 2026)
+
+A press on earbuds changes nothing in Windows' sound: it is a command (play, pause, next) that Windows gives to the program whose
+media controls (`SystemMediaTransportControls`) played last, as it does with the media keys of a keyboard. The volume needs no
+program. AndroDos had no such controls, so a press reached no app.
+
+- **App side** (`HostMediaControls`, called by `HostMediaSessionService`): of the app's active media sessions the one that played last
+  is current. Its state, title and artist go to the engine on a thread of their own, only when they change; before an app first
+  plays nothing is opened. A button comes to the session as MediaSessionService sends it: the key down and up, through
+  `ISessionCallback.onMediaButton`, from the system (`isTrusted` says so of nobody else).
+- **Engine side** (`engine/src/media_controls.cpp`, outside the AppContainer, over a pair of pipes like the notifications'): the controls of a window
+  that is never shown, with the identity of the app's own windows. The texts are bounded and cleaned, and never logged.
+- Windows shows the title and the artist beside the volume and on the lock screen, and other programs on the PC can ask for them,
+  as with every player.
+- An app without a media session (some games and simple players) gets no button. Pictures, the place in the song and seeking are not passed on.
+- **Check:** `media_run` in `scripts/apps-windows-tests.py` with `samples/art-apps/MediaKeys.java`: what Windows shows, pause and stop through Windows'
+  own interface, and the media keys. Run [51673540255](https://github.com/4pdara/androdos/actions/runs/51673540255): on windows-2025 every
+  button reached the app and Windows showed what it played. On windows-2022 Windows' own interface did, the keys did not. The app's window kept
+  them, which was a fault (it leaves the volume and media keys to Windows now, `windows_key` in `framework_surface.cpp`), but that was not the reason: **Windows Server 2022 gives the media keys to no player at all**, not to Windows'
+  own (`Windows.Media.Playback.MediaPlayer`) either, whatever its window and identity, while windows-2025 gives them to every one
+  ([51694388890](https://github.com/4pdara/androdos/actions/runs/51694388890), `tools/research/media-keys`). So the check presses the buttons through Windows' own controls there, and the keys on
+  Windows 11 and later. **The media keys on a real Windows 10 are not checked**, and real earbuds are for a person to try.
+
+## A decoder and its Surface
+
+Two things that Android's `MediaCodec` does and players rely on (found by MDY's videos, REPORTS.md):
+
+- **The size.** On Android the decoder decides the size of the buffers it queues. A window's layer scales them, so here a picture is scaled to the size of the window's queue before it is posted. An `ImageReader` gets the picture in the
+  video's own size, whatever size it was made with: Flutter's video player makes it 1x1. An encoder's input Surface keeps the size it was configured with, and the picture is scaled to it.
+- **The pace.** Android's software decoders have about 16 output buffers, and wait when the player holds them. Here a decoder's input buffers stay with it while 12 pictures wait for the player or are with it, or 20 together with
+  those still in the decoder (`kMostPictures`, `kMostInVideo`); at the start, before the first picture, up to 24 frames go in, as a decoder may need 17 of them for it. Sound decoders have no such limit (their buffers are small).
+
+**Known gap:** pictures that the player gave back for showing wait in a queue without a limit (`SurfaceRenderer`). A PC that draws them slower than the video runs falls behind the sound. Android leaves out a picture when the next one is due
+as well (`BufferQueueConsumer::acquireBuffer`), only for pictures with a time to be shown at. Next step, not seen in a report yet.
+
+Check: `video_images` (`samples/art-apps/VideoImages.java`), a reader of 1x1, `PRIVATE` with callbacks and `YUV_420_888` without; and `media-codec-reference --pace` on Linux, with the clips of the media tests: at most 24 pictures for a client
+that gives none back, and every picture for one that keeps none, one or three. The first form of the limit counted only the pictures that were out, and 44 to 46 came on Windows (51694810680); the present one passes on Linux and has **not run on Windows yet**.
+
 ## Text to speech
 
 In a file of its own: [SPEECH-HOST.md](SPEECH-HOST.md).

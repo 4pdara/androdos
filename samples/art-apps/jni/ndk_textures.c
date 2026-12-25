@@ -152,3 +152,15 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_textures(JNIEnv* env
     for(EGLint version=2;version<=3;++version){const char* r=check(java,version);if(r)FAIL("%s",r);}
     eglTerminate(display);return NULL;
 }
+
+// fences: EGL fences between threads and contexts, as Chromium's graphics use them.
+#include "../../native/egl_fences.h"
+static void* egl_function(const char* name){return (void*)eglGetProcAddress(name);}
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_fences(JNIEnv* env,jclass c) {
+    (void)c;
+    const EGLDisplay own=eglGetDisplay(EGL_DEFAULT_DISPLAY);if(!eglInitialize(own,NULL,NULL))FAIL("eglInitialize");
+    const char* wrong=egl_fences_check(own,egl_function);
+    eglTerminate(own);
+    if(wrong)FAIL("%s",wrong);
+    return NULL;
+}

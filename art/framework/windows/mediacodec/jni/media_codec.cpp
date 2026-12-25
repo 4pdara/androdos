@@ -31,6 +31,7 @@
 // Not served here: crypto and descramblers (no DRM/CAS HAL), the block model
 // (queueBuffer/queueLinearBlock), tunnelling, vendor parameters, codec
 // resources.
+#include <algorithm>
 #include <media/stagefright/MediaCodec.h>
 
 #include <C2Buffer.h>
@@ -76,6 +77,10 @@ namespace android {
 
 namespace {
 constexpr size_t kInputSlots = 4;
+// Pictures a decoder may have out (waiting for the client, or with it), alone and together with those still in the
+// component, before its input buffers stay here: about as many as CCodec's output slots for a software decoder. Without it a
+// player that shows a picture at its time, and has more to decode, gets every picture it has the data of: 3 MB each at 1080p.
+constexpr size_t kMostPictures = 12, kMostInVideo = 20;
 constexpr size_t kDefaultInputSize = 8192;
 constexpr int32_t kActionFatal = 0;   // CodecException: neither transient nor recoverable
 
@@ -97,7 +102,8 @@ int64_t elapsed(std::chrono::steady_clock::time_point since) {
 // and ALooper::GetNowUs read it; SurfaceFlinger presents a buffer no earlier
 // than its desired present time), converts it to the queue's BGRA at the
 // queue's size (libyuv: the stream's colour matrix and range, scaled to fit,
-// as SurfaceFlinger scales a buffer to its layer) and queues it to the
+// as SurfaceFlinger scales a buffer to its layer; an ImageReader gets the
+// picture's own size, whatever it was made with) and queues it to the
 // compositor. It is attached to the VM, as the compositor's commit calls Java.
 class SurfaceRenderer {
 public:
@@ -299,6 +305,7 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
     std::vector<sp<MediaCodecBuffer>> inputs;
     std::vector<bool> inputWithClient;
     std::deque<size_t> freeInputs;
+    std::deque<size_t> keptInputs;   // free, but the client has pictures enough
     std::map<uint64_t, ssize_t> inFlight;   // frame index -> input slot (-1: none)
     std::vector<Output> outputs;
     // The output array last given by getOutputBuffers (the deprecated array
@@ -397,7 +404,10 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
         std::vector<sp<AMessage>> notifications;
         {
             std::lock_guard<std::mutex> guard(lock);
-            for (auto& work : works) handleWork(*work, &notifications);
+            for (auto& work : works) {
+                handleWork(*work, &notifications);
+                giveKept(&notifications);
+            }
             changed.notify_all();
         }
         for (auto& message : notifications) message->post();
@@ -433,8 +443,36 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
         return message;
     }
 
+    // Never while the client has no picture: a decoder may need 17 frames (16 to put in order) before its first one.
+    bool picturesEnough() const {
+        if (!video || encoder) return false;
+        const auto out = static_cast<size_t>(std::count_if(outputs.begin(), outputs.end(), [](const Output& o) { return o.used; }));
+        return out >= kMostPictures || (out && out + inFlight.size() >= kMostInVideo);
+    }
+    size_t depth() const { return video && !encoder ? kMostInVideo : kPipelineDepth; }
+    // The buffers that stayed here, once there are fewer pictures, and those of works that wait in the component (it may
+    // need more frames before it gives a picture, and has its own copy of the bytes).
+    void giveKept(std::vector<sp<AMessage>>* notifications) {
+        if (picturesEnough()) return;
+        std::deque<size_t> kept;
+        kept.swap(keptInputs);
+        if (inFlight.size() < depth()) {
+            for (auto& work : inFlight) {
+                if (work.second < 0) continue;
+                kept.push_back(static_cast<size_t>(work.second));
+                work.second = -1;
+            }
+        }
+        if (kept.empty()) return;
+        for (size_t slot : kept) releaseInput(slot, notifications);
+        changed.notify_all();
+    }
     void releaseInput(size_t slot, std::vector<sp<AMessage>>* notifications) {
         if (state != STARTED) return;
+        if (picturesEnough()) {
+            keptInputs.push_back(slot);
+            return;
+        }
         if (callback) {
             inputWithClient[slot] = true;
             inputs[slot]->setRange(0, inputs[slot]->capacity());
@@ -608,7 +646,7 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
         }
         auto found = inFlight.find(index);
         if (found != inFlight.end()) {
-            if (found->second >= 0) releaseInput(static_cast<size_t>(found->second), notifications);
+            if (found->second >= 0) keptInputs.push_back(static_cast<size_t>(found->second));   // given by giveKept, once this work's picture counts
             inFlight.erase(found);
         }
         if (work.result != C2_OK && work.result != C2_NOT_FOUND) {
@@ -685,7 +723,9 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
     // keeps the work pending: a video decoder holds several works until it
     // can output in display order, more than there are slots here). The slot
     // goes back at once while fewer than kPipelineDepth works are in the
-    // component, else when its work is done, which bounds the queue.
+    // component (kMostInVideo for a video decoder, whose queue turns into
+    // pictures), else when enough other works are done (giveKept), which
+    // bounds the queue.
     static constexpr size_t kPipelineDepth = 32;
     status_t queueWork(ssize_t slot, const uint8_t* data, size_t size, int64_t timeUs, uint32_t flags,
                        std::vector<sp<AMessage>>* notifications = nullptr) {
@@ -726,7 +766,7 @@ struct MediaCodec::Host : public C2Component::Listener, public HostEncoder::Clie
         if (flags & BUFFER_FLAG_EOS) inputEnded = true;
         ++stats.inputs;
         if (flags & BUFFER_FLAG_EOS) ++stats.inputEos;
-        if (slot >= 0 && notifications && inFlight.size() <= kPipelineDepth) {
+        if (slot >= 0 && notifications && inFlight.size() <= depth()) {
             inFlight[frameIndex - 1] = -1;
             releaseInput(static_cast<size_t>(slot), notifications);
         }
@@ -974,6 +1014,7 @@ status_t MediaCodec::start() {
         host.ready.clear();
         for (auto& output : host.outputs) output = Host::Output();
         host.freeInputs.clear();
+        host.keptInputs.clear();
         // The codec-specific data of the format, ahead of any client input.
         for (const sp<ABuffer>& buffer : host.csd) {
             status_t err = host.queueWork(-1, buffer->data(), buffer->size(), 0, BUFFER_FLAG_CODECCONFIG);
@@ -1002,6 +1043,7 @@ status_t MediaCodec::stop() {
     host.queuedAt.clear();
     host.ready.clear();
     host.freeInputs.clear();
+    host.keptInputs.clear();
     host.changed.notify_all();
     return OK;
 }
@@ -1066,6 +1108,7 @@ status_t MediaCodec::flush() {
     host.ready.clear();
     for (auto& output : host.outputs) output = Host::Output();
     host.freeInputs.clear();
+    host.keptInputs.clear();
     host.inputEnded = false;
     host.formatAnnounced = true;   // the format stays; MediaCodec does not announce it again after a flush
     std::fill(host.inputWithClient.begin(), host.inputWithClient.end(), false);
@@ -1277,7 +1320,8 @@ status_t MediaCodec::renderOutputBufferAndRelease(size_t index) { return renderO
 status_t MediaCodec::releaseOutputBuffer(size_t index) {
     if (!mHost) return NO_INIT;
     Host& host = *mHost;
-    std::lock_guard<std::mutex> guard(host.lock);
+    std::vector<sp<AMessage>> notifications;
+    std::unique_lock<std::mutex> guard(host.lock);
     if (host.state != Host::STARTED) return INVALID_OPERATION;
     if (index >= host.outputs.size() || !host.outputs[index].used || !host.outputs[index].client) return BAD_INDEX;
     // A picture given back without rendering it (dropped).
@@ -1290,6 +1334,9 @@ status_t MediaCodec::releaseOutputBuffer(size_t index) {
     host.outputs[index].picture.reset();   // the decoded picture returns to its pool
     host.outputs[index].graphic.reset();
     host.outputs[index].client = false;
+    host.giveKept(&notifications);
+    guard.unlock();
+    for (auto& message : notifications) message->post();
     return OK;
 }
 

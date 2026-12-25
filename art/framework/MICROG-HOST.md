@@ -72,7 +72,8 @@ with the app.
 
 - microG's maps: an app that shows a Google map runs microG's map code, with a native library, in its own process. Until beta 15 that library
   lay in the data of microG's process, which an app cannot open. The engine now unpacks the libraries of system apps once, beside their APKs in the
-  copy of `/system` that all processes read. The microG gate opens such a map; not seen on Windows yet (24 December 2026). The map's own pictures
+  copy of `/system` that all processes read. The microG gate opens such a map; passed on Windows Server 2022 and 2025 on 24 December 2026
+  ([51625664250](https://github.com/4pdara/androdos/actions/runs/51625664250)): streets, names and the app's marker are drawn. It draws with OpenGL (ANGLE). The map's own pictures
   come from microG's map service, not from Google.
 - microG's font provider names `Roboto-Regular.ttf`, which our `/system` does
   not have: an app that asks for a Google font gets its own fallback.

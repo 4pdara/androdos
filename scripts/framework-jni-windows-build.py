@@ -2,7 +2,7 @@
 
 Building a DLL does not establish that its native methods execute on Windows.
 """
-import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subprocess
+import argparse,concurrent.futures,hashlib,importlib.util,json,re,shutil,subprocess,thread_locks
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 MORE_GRAPHICS=['android_graphics_Color.cpp','Camera.cpp','PathIterator.cpp','BitmapRegionDecoder.cpp','AnimatedImageDrawable.cpp','pdf/PdfDocument.cpp']
@@ -484,7 +484,7 @@ def main():
         gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++','-print-file-name=libstdc++.a'],text=True).strip()).parent
         lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD required')
         dll=runtime/'AndroDosFrameworkResources.dll'
-        cmd=flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared','-Wl,--exclude-all-symbols','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',*[str(objects/(name.replace('/','_')+'.o')) for name,_ in entries],str(archive),*map(str,support),str(helper),str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-latomic','-ladvapi32','-lws2_32','-o',str(dll)]
+        cmd=flags[:3]+['-fuse-ld='+lld,'-L'+str(gcc),'-static','-pthread','-shared',*thread_locks.link_flags(flags[:3],out),'-Wl,--exclude-all-symbols','-Wl,--dynamicbase,--high-entropy-va,--nxcompat',*[str(objects/(name.replace('/','_')+'.o')) for name,_ in entries],str(archive),*map(str,support),str(helper),str(Path(flags[2].split('=',1)[1])/'lib/libz.a'),'-latomic','-ladvapi32','-lws2_32','-o',str(dll)]
         if a.hwui:
             cmd.insert(cmd.index('-latomic'),str(native/'runtime/AndroDosIcu.dll.a'))
         if media_codec:

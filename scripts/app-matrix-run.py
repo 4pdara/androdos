@@ -317,7 +317,7 @@ def run_app(app, args, ctx, out):
                             'exit': run.get('exit'), 'resources': run.get('resources'), 'native_loaded': record.get('native_loaded', [])[:8],
                             'native_failures': record.get('native_failures', [])[:8], 'crash': (run.get('crash') or {}).get('summary'),
                             'activity_result': next((l[:300] for l in run.get('lines', []) if l.startswith('ANDRODOS_ACTIVITY_RESULT')), None),
-                            'data_files': run.get('data_files'), 'log': log.name})
+                            'data_files': run.get('data_files'), 'disk': record.get('disk'), 'log': log.name})
             # Owner decision, 15 December 2026: windows that asked for software
             # drawing (component, reason, software frames), listed, not counted.
             if (run.get('gpu') or {}).get('software_windows'):
@@ -360,6 +360,9 @@ def main():
     verified_report = json.loads(Path(a.verified).read_text())
     verified = {r['sha256'] for r in verified_report['apps'] if r.get('verified')}
     apps = [x for x in lock['apps'] if not a.regression or x['id'] in lock.get('regression', [])]
+    named = set(os.environ.get('ONLY_APPS', '').replace(',', ' ').split()) & {x['id'] for x in apps}  # a diagnosis of some apps
+    if named and not a.regression:
+        apps = [x for x in apps if x['id'] in named]
     if a.compare_arm64:
         apps = [x for x in apps if {'x86_64', 'arm64-v8a'} <= set(x['abis'])]
     apps = [x for i, x in enumerate(apps) if i % a.shards == a.shard]

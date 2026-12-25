@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "thread_ends"};
+        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "thread_ends", "java_threads", "fences", "ads"};
 
     private Ndk() {
     }
@@ -32,6 +32,8 @@ final class Ndk {
 
     private static native String ownPages();
     private static native String seals();
+    /** null: the name was found, by every way that native code has. */
+    static native String lookup(String name);
     private static native String threadEnds();
 
     private static native String reservedAddress();
@@ -84,6 +86,45 @@ final class Ndk {
         return wrong != null ? wrong : file.delete() ? null : "not deleted";
     }
 
+    /** Threads that Java starts and native code knows (samples/native/java_threads.h): null when right. */
+    static String javaThreads() {
+        String wrong = prepareJavaThreads();
+        if (wrong != null) {
+            return wrong;
+        }
+        Thread[] threads = new Thread[6];
+        for (int i = 0; i < threads.length; i++) {
+            final int index = i;
+            threads[i] = new Thread("native knows " + i) {
+                @Override
+                public void run() {
+                    javaThread(index);
+                }
+            };
+            threads[i].start();
+        }
+        wrong = stopJavaThreads();
+        try {
+            for (Thread thread : threads) {
+                thread.join(20000);
+            }
+        } catch (InterruptedException e) {
+            return e.toString();
+        }
+        String ended = javaThreadsEnded();
+        return wrong != null ? wrong : ended;
+    }
+
+    private static native String prepareJavaThreads();
+
+    private static native void javaThread(int index);
+
+    private static native String stopJavaThreads();
+
+    private static native String javaThreadsEnded();
+
+    private static native String fences();
+
     /** null when right, else what was wrong. */
     static String run(String name, File cache) {
         System.loadLibrary("ndk");
@@ -96,6 +137,8 @@ final class Ndk {
                 File watched = new File(cache, "watched");
                 watched.mkdirs();
                 return watch(watched.getPath());
+            case "ads":
+                return ads();
             case "seals":
                 return seals();
             case "thread_ends":
@@ -106,6 +149,10 @@ final class Ndk {
                 return reservedAddress();
             case "stop_threads":
                 return stopThreads();
+            case "java_threads":
+                return javaThreads();
+            case "fences":
+                return fences();
             case "critical":
                 return critical();
             case "resolver":
@@ -172,6 +219,8 @@ final class Ndk {
     private static native String watch(String folder);
 
     private static native String resolver();
+
+    private static native String ads();
 
     private static native String log();
 

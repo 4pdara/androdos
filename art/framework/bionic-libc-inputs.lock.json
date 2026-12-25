@@ -31,9 +31,9 @@
       "note": "bionic's libstdc++ (operator new/delete, the static-local guards, __cxa_pure_virtual), added 14 December 2026 (NDK apps: libGDX's libgdx.so links it); first built in run 49292293851"
     },
     "ld-android.so": {
-      "sha256": "1113e72b8c54306cfd5a591c5bf77494527dd2a13e5b808095fcdcecbd181246",
+      "sha256": "0da12e8a4abe0b413a01155b55fdb058d099a50658940d9cfd91c616d0111ea2",
       "bytes": 15128,
-      "note": "the AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), not AOSP code; changed 9 December 2026 (native gaps): androdos_bionic_register_tls registers app libraries' ELF TLS as dynamic modules; changed 24 December 2026 (host table version 2): android_dlopen_ext passes its extinfo on, built by run 51479570002 and again by itself with the same NDK"
+      "note": "the AndroDos loader glue (art/windows/bionic/androdos_ld.cpp), not AOSP code; changed 9 December 2026 (native gaps): androdos_bionic_register_tls registers app libraries' ELF TLS as dynamic modules; changed 24 December 2026 (host table version 2): android_dlopen_ext passes its extinfo on, built by run 51479570002 and again by itself with the same NDK; changed 25 December 2026: threads that Java starts are in libc's list and end as pthread_exit ends them, built by run 51672105216 and again by itself with the same NDK"
     }
   },
   "licenses": [
@@ -561,7 +561,7 @@
       "max_archive_bytes": 1048576
     }
   ],
-  "outputs_arm64": {"ld-android.so": {"sha256": "fd200d627f7349ee5fb3555a6ce0a3a1f0fc9cb28d95a7db5c998bd4fb72712e", "bytes": 19424}, "libc.so": {"sha256": "ab8de0b46c39edd00fc2a0b0158ff639699a8d49b1715ff5fc7d3f520e72fc7f", "bytes": 1580680}, "libdl.so": {"sha256": "15f924d0b6799f92db8fed61b459d04bf3c751b66d87ffe8da8ca4093a12d438", "bytes": 17712}, "liblog.so": {"sha256": "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", "bytes": 13984}, "libstdc++.so": {"sha256": "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", "bytes": 22344}},
+  "outputs_arm64": {"ld-android.so": {"sha256": "42ac8aee49eaf4ed94bb7cb7d726399289822e24f47cb0c4d8195f00a12881de", "bytes": 19424}, "libc.so": {"sha256": "ab8de0b46c39edd00fc2a0b0158ff639699a8d49b1715ff5fc7d3f520e72fc7f", "bytes": 1580680}, "libdl.so": {"sha256": "15f924d0b6799f92db8fed61b459d04bf3c751b66d87ffe8da8ca4093a12d438", "bytes": 17712}, "liblog.so": {"sha256": "c2bcca67156d003617f19e522b8b3bf10a753888322e4a1f1adec519adc5f0d8", "bytes": 13984}, "libstdc++.so": {"sha256": "e96a53b410fbc5abf48c7c5366d3b8df099e21964bea73115b25044f6dc95d0e", "bytes": 22344}},
   "files": [
     {
       "project": "platform/bionic",

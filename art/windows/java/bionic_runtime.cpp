@@ -253,6 +253,7 @@ std::atomic<bool> g_initialized{false};
 uint64_t g_tls_image=0;bool g_has_tls=false;
 using GlueAttach=void* (SYSV*)(uintptr_t,uintptr_t);
 GlueAttach g_attach=nullptr;
+std::atomic<uint64_t> g_end_attached{0};
 LoaderHooks g_hooks{};
 std::atomic<uint64_t> g_restores{0};
 // Executable ranges of rewritten ELF code, append-only and read without a lock (the safety net
@@ -420,6 +421,14 @@ template<class F> bool each_run(uintptr_t start,uintptr_t end,F f) {
         at=run_end;
     }
     return true;
+}
+// Whether the app could write there itself. The kernel answers EFAULT where it could not, and Chromium
+// asks just that of memory it has locked (getrlimit into a read-only page, base/memory/protected_memory_posix.cc).
+// For calls that are made seldom: each look is a call to Windows.
+bool app_writes(const void* address,size_t size) {
+    const auto start=reinterpret_cast<uintptr_t>(address);
+    return start && start+size>start && each_run(start,start+size,[](uintptr_t,size_t,const MEMORY_BASIC_INFORMATION& mbi){
+        return mbi.State==MEM_COMMIT && (mbi.Protect&(PAGE_READWRITE|PAGE_WRITECOPY|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY));});
 }
 // Fresh zero pages with `prot` over [start, start+size) inside one of our reservations.
 bool fresh_pages(uintptr_t start,size_t size,int prot) {
@@ -674,14 +683,21 @@ int socket_slice_ms(){return g_cross_signals?20:1000;}
 // ------------------------------------------------------------------ readiness
 // Every in-process object (channel, counter, listener, lock) that changes state bumps one
 // process-wide generation and wakes the waiters; a waiter re-evaluates what it waits for.
-// Winsock sockets are waited for with WSAPoll (in slices of at most 5 ms when in-process
-// objects are waited for at the same time).
+// Winsock sockets are waited for with WSAPoll, which a waker's socket ends when in-process state changes.
 std::mutex g_ready_lock;std::condition_variable& g_ready_cv=*new std::condition_variable;uint64_t g_ready_gen=0;  // (never destroyed, as g_fds)
 // Windows events set on every readiness change, for waiters outside this layer (a Java
 // MessageQueue whose thread's native Looper watches descriptors: app_native.cpp).
 std::mutex g_watchers_lock;std::vector<HANDLE>& g_watchers=*new std::vector<HANDLE>;
+// A thread that sleeps in WSAPoll sleeps with a socket of its own among the others (bound to the
+// loopback address and connected to itself): a packet to it ends the sleep. Kept for the next sleeper.
+struct Waker {SOCKET s=INVALID_SOCKET;bool told=false;};
+std::vector<Waker*>& g_sleepers=*new std::vector<Waker*>;std::vector<Waker*>& g_wakers=*new std::vector<Waker*>;  // under g_ready_lock
 void notify_ready() {
-    {std::lock_guard<std::mutex> guard(g_ready_lock);++g_ready_gen;}g_ready_cv.notify_all();
+    {
+        std::lock_guard<std::mutex> guard(g_ready_lock);++g_ready_gen;
+        for(Waker* w:g_sleepers)if(!w->told){w->told=true;const char b=0;send(w->s,&b,1,0);}
+    }
+    g_ready_cv.notify_all();
     std::lock_guard<std::mutex> guard(g_watchers_lock);for(HANDLE h:g_watchers)SetEvent(h);
 }
 uint64_t ready_generation(){std::lock_guard<std::mutex> guard(g_ready_lock);return g_ready_gen;}
@@ -697,6 +713,41 @@ bool wait_change(uint64_t seen,int64_t deadline_ns) {
         g_ready_cv.wait_for(lock,std::chrono::nanoseconds(std::min<int64_t>(left,1000000000)));
     }
     return true;
+}
+Waker* new_waker() {
+    SOCKET s=WSASocketW(AF_INET,SOCK_DGRAM,IPPROTO_UDP,nullptr,0,WSA_FLAG_NO_HANDLE_INHERIT);if(s==INVALID_SOCKET)return nullptr;
+    sockaddr_in a{};a.sin_family=AF_INET;a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);int size=sizeof a;u_long on=1;
+    if(bind(s,reinterpret_cast<sockaddr*>(&a),size)!=0 || getsockname(s,reinterpret_cast<sockaddr*>(&a),&size)!=0 ||
+       connect(s,reinterpret_cast<sockaddr*>(&a),size)!=0 || ioctlsocket(s,FIONBIO,&on)!=0){closesocket(s);return nullptr;}
+    return new Waker{s};
+}
+// WSAPoll that a readiness change ends as well (one since `seen`: at once). `polled` gets the
+// waker's own entry at its end while it sleeps. True: one of the caller's sockets has something.
+bool poll_sockets(std::vector<WSAPOLLFD>& polled,uint64_t seen,int ms) {
+    Waker* waker=nullptr;
+    {
+        std::lock_guard<std::mutex> guard(g_ready_lock);if(g_ready_gen!=seen)return false;
+        if(!g_wakers.empty()){waker=g_wakers.back();g_wakers.pop_back();}
+    }
+    if(!waker)waker=new_waker();
+    if(waker) {
+        std::lock_guard<std::mutex> guard(g_ready_lock);
+        if(g_ready_gen!=seen){g_wakers.push_back(waker);return false;}
+        g_sleepers.push_back(waker);
+    } else ms=std::min(ms,5);
+    const size_t own=polled.size();
+    if(waker){WSAPOLLFD p{};p.fd=waker->s;p.events=POLLRDNORM;polled.push_back(p);}
+    const int r=WSAPoll(polled.data(),static_cast<ULONG>(polled.size()),ms);
+    if(waker) {
+        const bool woken=polled.back().revents!=0;polled.pop_back();
+        std::lock_guard<std::mutex> guard(g_ready_lock);
+        g_sleepers.erase(std::find(g_sleepers.begin(),g_sleepers.end(),waker));
+        if(waker->told || woken){char b[8];while(recv(waker->s,b,sizeof b,0)>=0);waker->told=false;}
+        g_wakers.push_back(waker);
+    }
+    if(r<0)return true;  // refused: the caller waits in another way
+    for(size_t i=0;i<own;++i)if(polled[i].revents)return true;
+    return false;
 }
 int64_t deadline_after(int64_t ns){return ns<0?-1:to_ns(monotonic())+ns;}
 int remaining_ms(int64_t deadline_ns,int cap) {
@@ -845,7 +896,7 @@ struct Counter {std::mutex lock;uint64_t value=0;bool semaphore=false;uint64_t a
 struct Timer {
     std::mutex lock;int clock=1;int64_t next=0,interval=0;  // next: absolute ns on `clock`; 0: disarmed
     uint64_t pending=0,arrivals=0;PTP_TIMER wake=nullptr;
-    ~Timer(){if(wake){SetThreadpoolTimer(wake,nullptr,0,0);WaitForThreadpoolTimerCallbacks(wake,TRUE);CloseThreadpoolTimer(wake);}}
+    ~Timer(){{std::lock_guard<std::mutex> guard(lock);next=0;}if(wake){SetThreadpoolTimer(wake,nullptr,0,0);WaitForThreadpoolTimerCallbacks(wake,TRUE);CloseThreadpoolTimer(wake);}}
 };
 int64_t clock_ns(int clock){LinuxTimespec now{};clock_now(clock,now);return to_ns(now);}
 // Moves the expirations due by now into `pending` (lock held).
@@ -866,6 +917,13 @@ void timer_arm(Timer& t) {
     FILETIME when;when.dwLowDateTime=due.LowPart;when.dwHighDateTime=due.HighPart;
     const DWORD period=t.interval>0?static_cast<DWORD>(std::clamp<int64_t>(t.interval/1000000,1,0x7fffffff)):0;
     SetThreadpoolTimerEx(t.wake,&when,period,0);
+}
+// Windows may call a little before the deadline: whoever looks then sees nothing, and a Java MessageQueue
+// (watch_readiness) would not look again. So the waker is armed anew for what is left.
+void CALLBACK timer_wakes(PTP_CALLBACK_INSTANCE,PVOID context,PTP_TIMER) {
+    Timer& t=*static_cast<Timer*>(context);
+    {std::lock_guard<std::mutex> guard(t.lock);if(t.next && !t.interval && clock_ns(t.clock)<t.next)timer_arm(t);}
+    notify_ready();
 }
 uint32_t timer_readiness(Timer& t){std::lock_guard<std::mutex> guard(t.lock);timer_update(t);return t.pending?kPOLLIN|kPOLLRDNORM:0;}
 int64_t timer_read(File& f,uint8_t* buffer,size_t n) {
@@ -1124,6 +1182,8 @@ std::string narrow(const wchar_t* w) {
     std::string s(static_cast<size_t>(n),'\0');WideCharToMultiByte(CP_UTF8,0,w,-1,s.data(),n,nullptr,nullptr);s.resize(static_cast<size_t>(n)-1);return s;
 }
 std::atomic<uint32_t> g_dns_queries{0};
+bool refused_name(const std::wstring& host){return AndroDosArtVmRefusedName(host.c_str(),host.size())!=0;}  // not found: an ad server or a blocked site
+const wchar_t* looked_up(const std::wstring& host){const wchar_t* other=AndroDosArtVmSafeName(host.c_str(),host.size());return other?other:host.c_str();}  // safe search
 std::string dns_failure(){std::string r("401",4);put_be32(r,4);r.append(4,'\0');return r;}  // DnsProxyOperationFailed
 std::string dns_answer(const std::string& command) {
     std::vector<std::string> word;size_t at=0;
@@ -1136,8 +1196,9 @@ std::string dns_answer(const std::string& command) {
         hints.ai_flags=flags==-1?0:flags;hints.ai_family=family==kAF_INET?AF_INET:family==kAF_INET6?AF_INET6:AF_UNSPEC;
         hints.ai_socktype=std::atoi(word[5].c_str())==-1?0:std::atoi(word[5].c_str());hints.ai_protocol=std::atoi(word[6].c_str())==-1?0:std::atoi(word[6].c_str());
         const std::wstring host=wide(word[1]),service=wide(word[2]);
+        if(word[1]!="^" && refused_name(host))return dns_failure();
         ADDRINFOW* result=nullptr;
-        const int r=GetAddrInfoW(word[1]=="^"?nullptr:host.c_str(),word[2]=="^"?nullptr:service.c_str(),&hints,&result);
+        const int r=GetAddrInfoW(word[1]=="^"?nullptr:looked_up(host),word[2]=="^"?nullptr:service.c_str(),&hints,&result);
         if(n<=16)logf("ANDRODOS_BIONIC_DNS getaddrinfo family=%d result=%s",family,r==0?"answered":"failed");
         if(r!=0)return dns_failure();
         std::string out("222",4);
@@ -1164,7 +1225,8 @@ std::string dns_answer(const std::string& command) {
         const int af=std::atoi(word[3].c_str());if(af!=kAF_INET && af!=kAF_INET6)return dns_failure();
         ADDRINFOW hints{};hints.ai_family=af==kAF_INET?AF_INET:AF_INET6;hints.ai_flags=AI_CANONNAME;hints.ai_socktype=SOCK_STREAM;
         ADDRINFOW* result=nullptr;const std::wstring host=wide(word[2]);
-        const int r=GetAddrInfoW(host.c_str(),nullptr,&hints,&result);
+        if(refused_name(host))return dns_failure();
+        const int r=GetAddrInfoW(looked_up(host),nullptr,&hints,&result);
         if(n<=16)logf("ANDRODOS_BIONIC_DNS gethostbyname af=%d result=%s",af,r==0?"answered":"failed");
         if(r!=0)return dns_failure();
         std::vector<std::string> addresses;std::string canonical=word[2];
@@ -1321,7 +1383,7 @@ File::~File() {
 struct LinuxTimeval {int64_t sec,usec;};
 // One readiness engine for every descriptor kind: in-process objects are evaluated directly,
 // Winsock sockets with WSAPoll; a blocked caller sleeps on the readiness generation, or in
-// WSAPoll when sockets are involved (5 ms slices when in-process objects are waited for too).
+// WSAPoll when sockets are involved (poll_sockets, which a readiness change ends too).
 void broken_pipe(int64_t nr,bool nosignal);
 uint32_t epoll_ready_bits(Epoll& e);
 uint32_t file_bits(File& f) {
@@ -1341,8 +1403,8 @@ uint32_t file_bits(File& f) {
     default:return kPOLLIN|kPOLLOUT|kPOLLRDNORM|kPOLLWRNORM;  // files, directories, devices: always ready (DEFAULT_POLLMASK)
     }
 }
-struct PollItem {int fd;uint32_t want;Slot slot;uint32_t got=0;};
-struct PollRound {std::vector<WSAPOLLFD> sockets;std::vector<size_t> which;bool inprocess=false;};
+struct PollItem {int fd;uint32_t want;Slot slot;uint32_t got=0,told=0;};  // told: edge-triggered, reported already and not to be waited for
+struct PollRound {std::vector<WSAPOLLFD> sockets;std::vector<size_t> which;};
 // Evaluates every item once (no waiting): the number with events.
 int64_t poll_evaluate(std::vector<PollItem>& items,PollRound& round) {
     round=PollRound{};int64_t ready=0;
@@ -1354,7 +1416,6 @@ int64_t poll_evaluate(std::vector<PollItem>& items,PollRound& round) {
         if(it.slot.standard>=0){it.got=(it.slot.standard==0?kPOLLIN|kPOLLRDNORM:kPOLLOUT|kPOLLWRNORM)&mask;if(it.got)++ready;continue;}
         File& f=*it.slot.file;
         if(f.kind==Kind::socket){WSAPOLLFD p{};p.fd=f.sock;p.events=POLLRDNORM|POLLWRNORM;round.sockets.push_back(p);round.which.push_back(i);continue;}
-        round.inprocess=true;
         it.got=file_bits(f)&mask;if(it.got)++ready;
     }
     if(!round.sockets.empty() && WSAPoll(round.sockets.data(),static_cast<ULONG>(round.sockets.size()),0)>0)
@@ -1366,25 +1427,33 @@ int64_t poll_evaluate(std::vector<PollItem>& items,PollRound& round) {
     return ready;
 }
 // Sleeps until something may have changed or the deadline passed. False: the deadline passed.
-bool poll_block(PollRound& round,uint64_t seen,int64_t deadline) {
-    if(deadline>=0 && to_ns(monotonic())>=deadline)return false;
-    if(!round.sockets.empty()) {
-        interruption_point();
-        const int ms=round.inprocess?std::min(5,remaining_ms(deadline,5)):remaining_ms(deadline,socket_slice_ms());
-        for(auto& p:round.sockets)p.revents=0;
-        WSAPoll(round.sockets.data(),static_cast<ULONG>(round.sockets.size()),ms);
-        return true;
+// Only what the caller waits for ends the sleep: an idle connection can always be written to.
+// `empty`: the last sleep ended for something that was no event for the caller (a peer that hung
+// up, which Windows always tells); the next one is a short one that does not look at the sockets.
+bool poll_block(PollRound& round,const std::vector<PollItem>& items,uint64_t seen,int64_t deadline,bool& empty) {
+    const int64_t now=to_ns(monotonic());
+    if(deadline>=0 && now>=deadline)return false;
+    if(round.sockets.empty())return wait_change(seen,deadline) || true;
+    interruption_point();
+    if(empty){empty=false;const int64_t soon=now+5000000;wait_change(seen,deadline<0?soon:std::min(deadline,soon));return true;}
+    bool told=false;
+    for(size_t k=0;k<round.sockets.size();++k) {
+        const PollItem& it=items[round.which[k]];const uint32_t want=it.want&~it.told;auto& p=round.sockets[k];
+        p.revents=0;p.events=static_cast<short>((want&(kPOLLIN|kPOLLRDNORM|kPOLLRDHUP)?POLLRDNORM:0)|(want&(kPOLLOUT|kPOLLWRNORM)?POLLWRNORM:0));
+        told|=(it.told&(kPOLLIN|kPOLLRDNORM))!=0;
     }
-    return wait_change(seen,deadline) || true;
+    // What was told and not read yet: another thread may read it, and more may come then.
+    empty=poll_sockets(round.sockets,seen,remaining_ms(deadline,told?5:socket_slice_ms()));
+    return true;
 }
 int64_t poll_wait(std::vector<PollItem>& items,int64_t timeout_ns) {
-    const int64_t deadline=deadline_after(timeout_ns);
+    const int64_t deadline=deadline_after(timeout_ns);bool empty=false;
     for(;;) {
         const uint64_t seen=ready_generation();PollRound round;
         const int64_t ready=poll_evaluate(items,round);
         if(ready || timeout_ns==0)return ready;
         if(deadline>=0 && to_ns(monotonic())>=deadline)return 0;
-        poll_block(round,seen,deadline);
+        poll_block(round,items,seen,deadline,empty);
     }
 }
 struct LinuxPollfd {int32_t fd;int16_t events,revents;};
@@ -1509,7 +1578,7 @@ int64_t do_epoll_wait(int64_t epfd,LinuxEpollEvent* events,int64_t max,int64_t t
     if(!e.file || e.file->kind!=Kind::epoll)return -kEINVAL;
     Epoll& ep=*e.file->epoll;
     MaskScope scope(mask);
-    const int64_t deadline=deadline_after(timeout_ns);
+    const int64_t deadline=deadline_after(timeout_ns);bool empty=false;
     for(;;) {
         const uint64_t seen=ready_generation();const uint64_t drained=g_drained.load();
         std::vector<int> keys;std::vector<PollItem> items;
@@ -1527,14 +1596,14 @@ int64_t do_epoll_wait(int64_t epfd,LinuxEpollEvent* events,int64_t max,int64_t t
                 // seen EAGAIN (drained what was there), as Winsock gives no arrival events here.
                 const File* file=items[i].slot.file.get();const uint64_t seq=file?arrivals_of(*file):0;
                 const bool socket=file && file->kind==Kind::socket;
-                if((in.events&kEPOLLET) && !(got&~in.last) && (socket?in.last_drained==drained:in.last_seq==seq))continue;
+                if((in.events&kEPOLLET) && !(got&~in.last) && (socket?in.last_drained==drained:in.last_seq==seq)){items[i].told=got;continue;}
                 in.last=got;in.last_drained=drained;in.last_seq=seq;
                 events[n].events=got;events[n].data=in.data;++n;
                 if(in.events&kEPOLLONESHOT)in.disabled=true;
             }
         }
         if(n || timeout_ns==0)return n;
-        if(!poll_block(round,seen,deadline))return 0;
+        if(!poll_block(round,items,seen,deadline,empty))return 0;
     }
 }
 
@@ -1660,6 +1729,8 @@ int64_t do_connect(int64_t fd,const void* address,uint64_t length) {
         if(err)return -wsa_errno(err);
         return (got&(POLLERR|POLLHUP)) && !(got&POLLWRNORM)?-kECONNREFUSED:0;
     }
+    // A datagram socket may connect to port 0 on Linux (which address would a packet leave from); Windows refuses it.
+    if(auto& port=reinterpret_cast<sockaddr_in*>(&a)->sin_port;!port && f.type==kSOCK_DGRAM)port=htons(9);
     if(::connect(f.sock,reinterpret_cast<sockaddr*>(&a),a_length)==0)return 0;
     const int e=WSAGetLastError();
     if(e!=WSAEWOULDBLOCK)return e==WSAEINVAL?-kEALREADY:-wsa_errno(e);
@@ -1937,7 +2008,9 @@ int64_t set_option(File& f,int64_t level,int64_t name,const void* value,uint64_t
     int v=0;if(length>=4)std::memcpy(&v,value,4);
     if(level==kSOL_SOCKET) {
         switch(name) {
-        case 2:if(length<4)return -kEINVAL;f.reuseaddr=v!=0;return 0;   // SO_REUSEADDR: Winsock binds as Linux with it by default; recorded
+        case 2:if(length<4)return -kEINVAL;f.reuseaddr=v!=0;  // SO_REUSEADDR: Winsock binds streams as Linux with it by default; datagram sockets share a port with it on both
+            if(f.kind==Kind::socket && f.type==kSOCK_DGRAM){const BOOL on=v!=0;setsockopt(f.sock,SOL_SOCKET,SO_REUSEADDR,reinterpret_cast<const char*>(&on),sizeof on);}
+            return 0;
         case 15:if(length<4)return -kEINVAL;f.reuseport=v!=0;return 0;  // SO_REUSEPORT: recorded
         case 20:case 21: {  // SO_RCVTIMEO, SO_SNDTIMEO: a struct timeval
             if(length<16)return -kEINVAL;
@@ -1958,10 +2031,14 @@ int64_t set_option(File& f,int64_t level,int64_t name,const void* value,uint64_t
         if(level==kSOL_SOCKET && name==16){if(length<4)return -kEINVAL;f.passcred=v!=0;return 0;}  // SO_PASSCRED
         return unsupported_option(54,"AF_UNIX option",level*1000+name,level==kSOL_SOCKET?-kENOPROTOOPT:-kEOPNOTSUPP);
     }
+    // IP_MULTICAST_ALL, IPV6_MULTICAST_ALL: a socket hears only the groups it joined, which is what 0 asks for; Windows has no other way.
+    if((level==kIPPROTO_IP && name==49) || (level==kIPPROTO_IPV6 && name==29))return length<4?-kEINVAL:v?-kENOPROTOOPT:0;
     const OptionMap* o=option_of(level,name);
     if(!o)return unsupported_option(54,"option (level*1000+name)",level*1000+name,-kENOPROTOOPT);
-    if(length<4)return -kEINVAL;
     const char* data=static_cast<const char*>(value);int win_length=static_cast<int>(length);
+    if(level==kIPPROTO_IP && (name==33 || name==34) && length>=1 && length<4) {  // IP_MULTICAST_TTL and IP_MULTICAST_LOOP: Linux takes one byte too
+        v=*static_cast<const unsigned char*>(value);data=reinterpret_cast<const char*>(&v);win_length=4;
+    } else if(length<4)return -kEINVAL;
     if(level==kSOL_SOCKET && (name==7 || name==8)){v=std::max(v,0);data=reinterpret_cast<const char*>(&v);win_length=4;}
     return setsockopt(f.sock,o->win_level,o->win_name,data,win_length)==0?0:-wsa_errno(WSAGetLastError());
 }
@@ -2010,6 +2087,7 @@ int64_t get_option(File& f,int64_t level,int64_t name,void* value,uint32_t* leng
         if(level==kSOL_SOCKET && name==16)return put_int(value,length,f.passcred?1:0);
         return unsupported_option(55,"AF_UNIX option",level*1000+name,level==kSOL_SOCKET?-kENOPROTOOPT:-kEOPNOTSUPP);
     }
+    if((level==kIPPROTO_IP && name==49) || (level==kIPPROTO_IPV6 && name==29))return put_int(value,length,0);
     const OptionMap* o=option_of(level,name);
     if(!o)return unsupported_option(55,"option (level*1000+name)",level*1000+name,-kENOPROTOOPT);
     int v=0;int n=sizeof v;
@@ -2326,14 +2404,16 @@ std::atomic<void (*)()> g_thread_end{nullptr};
 // Before the thread leaves the stack ART knows it on.
 void end_thread() {if(void (*const end)()=g_thread_end.load(std::memory_order_acquire))end();}
 [[noreturn]] void finish_child(void* raw) {
-    end_target();
-    forget_waiter(static_cast<int>(GetCurrentThreadId()));
     auto* record=static_cast<ThreadRecord*>(raw);
-    // Back on this thread's own Windows stack: restore its bounds, then release the bionic
-    // stack (if the thread asked to unmap it) and tell joiners (CLONE_CHILD_CLEARTID).
+    // Back on this thread's own Windows stack: restore its bounds before anything else, for this
+    // stack still grows by its guard page, and Windows takes that page for a fault while the bounds
+    // are another stack's. Then release the bionic stack (if the thread asked to unmap it) and tell
+    // joiners (CLONE_CHILD_CLEARTID).
     auto* tib=reinterpret_cast<NT_TIB*>(NtCurrentTeb());
     tib->StackBase=reinterpret_cast<void*>(record->stack_base);tib->StackLimit=reinterpret_cast<void*>(record->stack_limit);
     teb_deallocation_stack()=record->deallocation_stack;
+    end_target();
+    forget_waiter(static_cast<int>(GetCurrentThreadId()));
     // As the kernel's CLONE_CHILD_CLEARTID: a tid field inside memory the thread just unmapped
     // is not written (bionic's detached threads also turn it off with set_tid_address(NULL)).
     const auto tid=reinterpret_cast<uintptr_t>(record->clear_tid);
@@ -2376,6 +2456,7 @@ DWORD WINAPI child_main(void* raw) {
         if(it!=g_regions.end()) {
             const uintptr_t base=it->first,top=it->first+it->second.size;
             const uintptr_t room=std::min<uintptr_t>(48*1024,(top-base)/4)&~static_cast<uintptr_t>(kPage-1);
+            record->stack_limit=reinterpret_cast<ULONG_PTR>(tib->StackLimit);  // it may have grown since
             teb_deallocation_stack()=base;
             tib->StackLimit=reinterpret_cast<void*>(base+room);tib->StackBase=reinterpret_cast<void*>(top);
         }
@@ -2674,7 +2755,7 @@ int64_t do_timer_create(int64_t clock,const LinuxSigevent* event,int32_t* id) {
     if(event->notify!=1 && (event->signo<1 || event->signo>64 || (event->notify==4 && event->tid<=0)))return -kEINVAL;
     auto t=std::make_shared<PosixTimer>();t->timer.clock=clock==8?0:clock==9?7:static_cast<int>(clock);
     if(event->notify!=1){t->tid=own_thread?0:event->tid;t->signo=event->signo;t->value=event->value;}
-    t->timer.wake=CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE,PVOID,PTP_TIMER){notify_ready();},nullptr,nullptr);
+    t->timer.wake=CreateThreadpoolTimer(timer_wakes,&t->timer,nullptr);
     if(!t->timer.wake)return -kEAGAIN;
     std::lock_guard<std::mutex> guard(g_waited_lock);
     int32_t free_id=0;while(g_posix_timers.count(free_id))++free_id;
@@ -3414,6 +3495,7 @@ int64_t do_prlimit(int64_t pid,int64_t resource,const LinuxRlimit* set,LinuxRlim
     else if(resource==8)value={64u<<10,64u<<10};  // RLIMIT_MEMLOCK
     else if(resource==6)value={16384,16384};    // RLIMIT_NPROC
     else if(resource==14)value={0,0};           // RLIMIT_RTPRIO
+    if(old && !app_writes(old,sizeof *old))return -kEFAULT;
     if(old)*old=value;
     if(set)return unsupported_option(302,"setting resource",resource,-kEPERM);
     return 0;
@@ -3735,7 +3817,7 @@ int64_t dispatch(SyscallFrame* f) {
         if(a2&~static_cast<int64_t>(kO_NONBLOCK|kO_CLOEXEC))return -kEINVAL;
         auto f=std::make_shared<File>();f->kind=Kind::timer;f->status=static_cast<int>(a2&kO_NONBLOCK);
         f->timer=std::make_shared<Timer>();f->timer->clock=a1==8?0:a1==9?7:static_cast<int>(a1);
-        f->timer->wake=CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE,PVOID,PTP_TIMER){notify_ready();},nullptr,nullptr);
+        f->timer->wake=CreateThreadpoolTimer(timer_wakes,f->timer.get(),nullptr);
         if(!f->timer->wake)return -kENOMEM;
         return install(std::move(f),a2&kO_CLOEXEC);
     }
@@ -3779,6 +3861,31 @@ int64_t dispatch(SyscallFrame* f) {
         const DWORD attributes=GetFileAttributesW(host.c_str());if(attributes==INVALID_FILE_ATTRIBUTES)return -linux_error(GetLastError());
         if(attributes&FILE_ATTRIBUTE_DIRECTORY)return 0;
         return SetFileAttributesW(host.c_str(),(a3&0222)?(attributes&~FILE_ATTRIBUTE_READONLY):(attributes|FILE_ATTRIBUTE_READONLY))?0:-linux_error(GetLastError());
+    }
+    case 280: {  // utimensat, and with no path futimens: the times of a file's last reading and writing
+        if(a4&~0x1100L)return -kEINVAL;
+        const auto* times=ptr<const LinuxTimespec>(a3);const LinuxTimespec now=realtime();FILETIME set[2]{};bool change[2]{true,true};
+        for(int i=0;i<2;++i) {
+            const LinuxTimespec wanted=times?times[i]:now;constexpr int64_t kNow=0x3fffffff,kOmit=0x3ffffffe;
+            if(times && wanted.nsec==kOmit){change[i]=false;continue;}
+            const LinuxTimespec at=times && wanted.nsec==kNow?now:wanted;
+            if(at.nsec<0 || at.nsec>999999999)return -kEINVAL;
+            if(at.sec<=-11644473600 || at.sec>900000000000)return -kEINVAL;  // what a FILETIME holds
+            const uint64_t v=static_cast<uint64_t>(at.sec*10000000+at.nsec/100+116444736000000000);
+            set[i].dwLowDateTime=static_cast<DWORD>(v);set[i].dwHighDateTime=static_cast<DWORD>(v>>32);
+        }
+        HANDLE h=INVALID_HANDLE_VALUE;
+        if(a2) {
+            std::wstring host;if(int64_t r=resolve(a1,ptr<const char>(a2),host))return r;
+            h=open_host(host,FILE_WRITE_ATTRIBUTES,OPEN_EXISTING);
+        } else {
+            Slot s=slot_of(a1);if(!valid(s))return -kEBADF;
+            if(!s.file || s.file->kind!=Kind::file || s.file->handle==INVALID_HANDLE_VALUE)return 0;  // pipes, sockets and devices keep no times here
+            h=ReOpenFile(s.file->handle,FILE_WRITE_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_FLAG_BACKUP_SEMANTICS);
+        }
+        if(h==INVALID_HANDLE_VALUE)return -linux_error(GetLastError());
+        const BOOL ok=!change[0] && !change[1]?TRUE:SetFileTime(h,nullptr,change[0]?&set[0]:nullptr,change[1]?&set[1]:nullptr);const DWORD e=GetLastError();CloseHandle(h);
+        return ok?0:-linux_error(e);
     }
     // ---- memory
     case 9:return do_mmap(static_cast<uintptr_t>(a1),static_cast<size_t>(a2),static_cast<int>(a3),static_cast<int>(a4),a5,a6);
@@ -3845,7 +3952,7 @@ int64_t dispatch(SyscallFrame* f) {
         sleep_app(ns,(a2&1)?nullptr:ptr<LinuxTimespec>(a4));return 0;
     }
     case 98: {  // getrusage
-        if(!a2)return -kEFAULT;
+        if(!app_writes(ptr<void>(a2),sizeof(LinuxRusage)))return -kEFAULT;
         LinuxRusage* u=ptr<LinuxRusage>(a2);std::memset(u,0,sizeof *u);
         FILETIME c,e,k,us;const BOOL ok=a1==1?GetThreadTimes(GetCurrentThread(),&c,&e,&k,&us):GetProcessTimes(GetCurrentProcess(),&c,&e,&k,&us);
         if(ok){auto tv=[](const FILETIME& t){const uint64_t v=(static_cast<uint64_t>(t.dwHighDateTime)<<32)|t.dwLowDateTime;return LinuxTimeval{static_cast<int64_t>(v/10000000),static_cast<int64_t>((v%10000000)/10)};};
@@ -3862,13 +3969,13 @@ int64_t dispatch(SyscallFrame* f) {
     case 105:case 106:case 113:case 114:case 116:case 117:case 119:case 109:case 112:case 122:case 123:
         return unsupported_option(nr,"changing the process's identity, value",a1,-kEPERM);
     case 63: {  // uname
-        if(!a1)return -kEFAULT;
+        if(!app_writes(ptr<void>(a1),sizeof(LinuxUtsname)))return -kEFAULT;
         auto* u=ptr<LinuxUtsname>(a1);std::memset(u,0,sizeof *u);
         std::strcpy(u->sysname,"Linux");std::strcpy(u->nodename,"localhost");std::strcpy(u->release,"6.6.0-androdos");
         std::strcpy(u->version,"#1 SMP PREEMPT");std::strcpy(u->machine,"x86_64");std::strcpy(u->domainname,"(none)");return 0;
     }
     case 99: {  // sysinfo
-        if(!a1)return -kEFAULT;
+        if(!app_writes(ptr<void>(a1),sizeof(LinuxSysinfo)))return -kEFAULT;
         auto* s=ptr<LinuxSysinfo>(a1);std::memset(s,0,sizeof *s);
         MEMORYSTATUSEX m{};m.dwLength=sizeof m;GlobalMemoryStatusEx(&m);
         s->uptime=static_cast<int64_t>(GetTickCount64()/1000);s->totalram=m.ullTotalPhys;s->freeram=m.ullAvailPhys;
@@ -4032,6 +4139,15 @@ bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& er
     return true;
 }
 bool glue_started(){return g_attach!=nullptr;}
+void set_thread_end_glue(uint64_t end){g_end_attached.store(end,std::memory_order_release);}
+void java_thread_ends() {
+    const uint64_t end=g_end_attached.load(std::memory_order_acquire);
+    void* const tp=thread_pointer();
+    if(!end || !tp || t_record)return;  // t_record: made by libc, which ends it itself
+    void* const block=adr_arm64::active()?reinterpret_cast<void*>(adr_arm64::call(end,tp)):reinterpret_cast<void* (SYSV*)(void*)>(end)(tp);
+    host_set_tp(nullptr);
+    if(block)VirtualFree(block,0,MEM_RELEASE);
+}
 // Code built for Linux never probes its stack page by page (no __chkstk): a frame larger than a
 // page moves rsp past a Windows thread's guard page into reserved memory, where not even the
 // exception dispatcher can run (the process ends). A thread that runs ELF code therefore gets its
@@ -4057,12 +4173,14 @@ void ensure_thread() {
         // Attaching runs guest code, which comes back here through its entry.
         set_thread_pointer(&g_host);
         g_attach(low,high);  // ends in host_set_tp
+        self_target();
         return;
     }
     commit_thread_stack();
     const auto [low,high]=androdos_stack::current();
     g_attach(low,high);
     init_thread_tls_slot();
+    self_target();  // a thread that only computes makes no system call, and pthread_kill reaches it all the same
 }
 void* syscall_entry(){return reinterpret_cast<void*>(&adr_bionic_syscall_entry);}
 void register_code(uintptr_t start,uintptr_t end) {

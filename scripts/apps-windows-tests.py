@@ -74,7 +74,7 @@ From outside:
   the clock with changed occurrences, days, search, an observer; the second run finds
   them and gets the reminder of the first.
 """
-import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, tempfile, threading, time
+import argparse, contextlib, ctypes, importlib.util, json, os, platform, re, shutil, subprocess, sys, tempfile, threading, time
 import xml.etree.ElementTree
 from pathlib import Path
 
@@ -98,7 +98,7 @@ APP_ID = 'com.androdos.appsfixture'
 CHECKS = [*('as_android_' + name for name in ('time_zone', 'time_zones', 'file_types', 'http_agent', 'class_loaders', 'uncaught', 'maps', 'abi', 'provider_order', 'library_of_library')),
           'dialog_popup', 'popup_shown', 'color_hsv', 'camera', 'path_iterator',
           'native_text', 'native_drawing', 'picture_files', 'native_absent', 'native_parcels', 'native_libcore', 'native_metadata', 'renderscript', 'region_decoder', 'mapped_file', 'file_names', 'expat', 'big_integer',
-          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'ndk_watch', 'ndk_seals', 'ndk_thread_ends', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
+          'network_interfaces', 'pipe', 'pipe_streams', 'local_socket', 'ads', 'socket_close', 'sysconf', 'services', 'ndk_trace', 'ndk_resolver', 'ndk_log', 'ndk_choreographer', 'ndk_services', 'ndk_shared_memory', 'ndk_hardware_buffer', 'ndk_fonts', 'ndk_image', 'ndk_surface_texture', 'ndk_media_format', 'ndk_media_audio', 'ndk_media_images', 'ndk_image_textures', 'ndk_media_video', 'ndk_surface_control', 'ndk_critical', 'ndk_stop_threads', 'ndk_own_pages', 'ndk_reserved_address', 'ndk_java_file', 'ndk_watch', 'ndk_seals', 'ndk_thread_ends', 'ndk_java_threads', 'ndk_fences', 'video_images', 'ndk_ads', 'audio_devices', 'packed_code', 'bitmap_parcel', 'media_router', 'replace_open_file', 'file_dup', 'audio_record', 'proc', 'package_lists', 'change_icon', 'telephony', 'system_services', 'normal_permissions', 'battery_state', 'phone_listeners', 'own_process', 'other_packages', 'setting_values',
           'storage_volumes', 'audio_mode', 'job_scheduled', 'job', 'two_binders', 'download', 'finish_affinity', 'features', 'media_store', 'saved_files', 'bitmap_bytes', 'shared_memory', 'memory_info', 'pdf_document', 'pdf_edit', 'pdf_render', 'pdf_text', 'pdf_password', 'pdf_large', 'pdf_refused', 'pdf_save', 'animated_image', 'tone_generator', 'texture_image', 'hardware_images', 'hardware_bitmaps', 'emoji', 'scripts',
           'fonts', 'main_stack', 'recreated', 'second_back', 'toast', 'settings', 'chooser', 'shared_text', 'save_asked', 'save', 'link']
 SAVED_NAME = 'קובץ שמור.txt'
@@ -159,12 +159,12 @@ def message_text(dialogs, box):
     return '\n'.join(texts)
 
 
-def start(engine, runtime, apk, framework, root, gpu=None, extra={}, app=APP_ID, window='auto'):
+def start(engine, runtime, apk, framework, root, gpu=None, extra={}, app=APP_ID, window='auto', options=('--block-ads', '--keep-ads-of', 'amazon-adsystem.com')):
     env = {**{k: v for k, v in os.environ.items() if k not in ('ANDRODOS_GPU', 'ANDRODOS_GPU_TEST')}, **extra}
     if gpu:
         env['ANDRODOS_GPU'] = gpu
     proc = subprocess.Popen([str(engine), 'run-app', str(runtime), str(apk), str(framework), sha(framework), str(root), app, '--window', window,
-                             '--internet'],  # as the manager starts an app that asks for INTERNET
+                             '--internet', *options],  # as the manager starts an app that asks for INTERNET
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace', env=env)
     output = {}
     readers = [threading.Thread(target=lambda key, stream: output.__setitem__(key, stream.read()), args=(key, stream), daemon=True)
@@ -949,6 +949,24 @@ def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need,
         key('Q, which no button has', ord('Q'), 'pad', pressed)
         need(said('pad') == pressed, '%s: the app took the 9 and its button was pressed too: %r' % (name, said('pad')))
         (out / (name + '.bmp')).write_bytes(ui.capture(window, bool(gpu)))
+        # A dialog as wide as its parent whose content fades in, changes and grows (Metrolist's account window stayed empty).
+        ui.key(window, ord('D'))
+        wait(lambda: said('grown') or not alive(), 20, 0.1)
+        time.sleep(0.5)
+        picture = ui.capture(window, True)
+        (out / (name + '-dialog.bmp')).write_bytes(picture)
+        width, height = ui.size(window)
+        stride, own = (width * 3 + 3) & ~3, bytes((255, 0, 255))
+        rows = [picture[54 + y * stride:54 + y * stride + width * 3] for y in range(height)]
+        filled = sum(row[i:i + 3] == own for row in rows for i in range(0, width * 3, 3))
+        inside = re.fullmatch(r'(\d+)x400 of (\d+)', said('grown') or '')
+        record['dialog'] = {'wide': said('wide'), 'grown': said('grown'), 'filled': filled}
+        # A dialog's own frame has a margin; the content fills the rest of the width.
+        need(inside and int(inside[1]) >= int(inside[2]) * 0.8 and said('wide') == said('grown').replace('x400', 'x200')
+             and abs(filled - int(inside[1]) * 400) <= int(inside[1]) * 400 // 50, '%s: the wide dialog: %r' % (name, record['dialog']))
+        ui.click(window, width // 2, 340)
+        need(wait(lambda: said('touched') or not alive(), 10, 0.1) and said('touched') == 'true', '%s: a click where the dialog grew: %r' % (name, said('touched')))
+        time.sleep(1)
         # With a text field, what is typed is text and no button.
         key('E opens a text field', ord('E'), 'field', 'true')
         key('4 in the field', ord('4'), 'text', '4')
@@ -976,6 +994,158 @@ def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need,
             reader.join(30)
         (out / (name + '.stderr.log')).write_text(output.get('stderr', ''), encoding='utf-8')
         (files / 'pad').unlink(missing_ok=True)
+
+
+MEDIA = r'''
+param([string]$Title, [string]$Do)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+$as = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+function Wait-For($operation, $type) { $task = $as.MakeGenericMethod($type).Invoke($null, @($operation)); if (-not $task.Wait(20000)) { throw 'no answer from Windows' }; $task.Result }
+$manager = Wait-For ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+$found = @()
+foreach ($session in $manager.GetSessions()) {
+  $shown = Wait-For ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  $info = $session.GetPlaybackInfo()
+  $row = @{ title = $shown.Title; artist = $shown.Artist; status = "$($info.PlaybackStatus)"; app = $session.SourceAppUserModelId; next = $info.Controls.IsNextEnabled; previous = $info.Controls.IsPreviousEnabled }
+  if ($Do -eq 'pause' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryPauseAsync()) ([bool]) }
+  if ($Do -eq 'play' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryPlayAsync()) ([bool]) }
+  if ($Do -eq 'next' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TrySkipNextAsync()) ([bool]) }
+  if ($Do -eq 'stop' -and $shown.Title -eq $Title) { $row.done = Wait-For ($session.TryStopAsync()) ([bool]) }
+  $found += $row
+}
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+ConvertTo-Json -Compress @($found)
+'''
+MEDIA_TITLE, MEDIA_ARTIST = 'שיר לבדיקה & <מבחן>', 'זמרת לבדיקה'
+
+
+def media_run(engine, runtime, apk, framework, root, files, ui, out, result, need):
+    """The buttons of headphones and keyboards (MEDIA-HOST.md), through Windows' own media controls: what they show of the
+    app that plays, and what each button makes of it."""
+    record = result['media'] = {}
+    for flag in ('notices', 'clips', 'backs', 'away', 'pad', 'sound'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'media').write_text('')
+    script = out / 'media.ps1'
+    script.write_text(MEDIA, encoding='utf-8-sig')
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+
+    def windows(do='look'):
+        """The app as Windows shows it, or None."""
+        r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Title', MEDIA_TITLE, '-Do', do],
+                           capture_output=True, encoding='utf-8', errors='replace', timeout=120)
+        if r.returncode:
+            raise RuntimeError('Windows\' media controls: ' + r.stderr[-600:])
+        rows = json.loads(r.stdout.strip() or '[]')
+        record.setdefault('looks', []).append([do, rows])
+        return next((row for row in rows if row['title'] == MEDIA_TITLE), None)
+
+    def key(code):
+        ctypes.windll.user32.keybd_event(code, 0, 0, 0)
+        ctypes.windll.user32.keybd_event(code, 0, 2, 0)
+
+    # Windows Server 2022 gives the media keys to no player, Windows' own included (tools/research/media-keys, run 51694388890): there
+    # the same buttons are pressed through Windows' own controls, and the keys are not checked. From Windows 11 on they must work.
+    keys = record['keys'] = sys.getwindowsversion().build >= 22000
+
+    def press(code, button):
+        if keys:
+            key(code)
+        else:
+            row = windows(button)
+            need(row and row.get('done'), 'media: Windows did not take the button %s: %r' % (button, row))
+
+    def asked(want, what):
+        wait(lambda: said('media') == want or not alive(), 15, 0.1)
+        time.sleep(0.5)  # the same button twice would have come
+        need(said('media') == want, 'media: %s: the app was asked for %r, not %r' % (what, said('media'), want))
+
+    try:
+        window = ui.window(420)
+        require(window and wait(lambda: said('media') is not None or not alive(), 60) and said('media') is not None, 'no app window with a player')
+        shown = windows() if wait(windows, 20, 1) else None
+        need(shown and shown['artist'] == MEDIA_ARTIST and shown['status'] == 'Playing' and shown['next'] and not shown['previous'], 'media: Windows shows %r' % shown)
+        windows('pause')
+        asked('pause', 'pause')
+        paused = wait(lambda: (lambda row: row if row and row['status'] == 'Paused' else None)(windows()), 10, 0.5)
+        need(paused, 'media: Windows does not say that it is paused')
+        press(0xB3, 'play')  # VK_MEDIA_PLAY_PAUSE, which headphones send as well
+        asked('pause,play', 'the play key')
+        wait(lambda: (windows() or {}).get('status') == 'Playing', 10, 0.5)
+        press(0xB3, 'pause')
+        asked('pause,play,pause', 'the play key again')
+        press(0xB0, 'next')  # VK_MEDIA_NEXT_TRACK
+        asked('pause,play,pause,next', 'the next key')
+        windows('stop')
+        asked('pause,play,pause,next,stop', 'stop')
+        need(wait(lambda: windows() is None, 10, 0.5), 'media: Windows still shows a player that ended')
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the media run ended with %r' % proc.returncode)
+        need('ANDRODOS_MEDIA_CONTROLS ready' in output.get('stderr', '') and MEDIA_TITLE not in output.get('stderr', ''), 'media: the log')
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'media.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'media').unlink(missing_ok=True)
+
+
+# Near, and far away (a long way there and back needs a window that grows).
+SPEEDS = ['https://speed.cloudflare.com/__down?bytes=20000000', 'https://ftp.jaist.ac.jp/pub/Linux/ubuntu/ls-lR.gz',
+          'https://mirror.aarnet.edu.au/pub/ubuntu/archive/ls-lR.gz']
+NAMES = ('pipes', 'network sockets', 'addresses', 'an A record', 'no HTTPS record', 'a name that is not there', 'a query taken back', 'addresses on the active network', 'packets of java.net', 'a group on the network')
+
+
+def names_run(engine, runtime, apk, framework, root, files, ui, out, result, need):
+    """Descriptors that the main thread's MessageQueue watches, and android.net.DnsResolver over them (Names.java)."""
+    record = result['names'] = {}
+    for flag in ('notices', 'clips', 'backs', 'away', 'pad', 'sound', 'media'):
+        (files / flag).unlink(missing_ok=True)
+    (files / 'apps.txt').unlink(missing_ok=True)
+    (files / 'names').write_text('\n'.join(SPEEDS))
+    proc, output, readers = start(engine, runtime, apk, framework, root)
+    said = lambda key: pick.read_report(files / 'apps.txt').get(key)
+    alive = lambda: proc.poll() is None
+    try:
+        window = ui.window(420)
+        require(window, 'no app window that looks names up')
+        wait(lambda: said('names') == 'done' or not alive(), 300)
+        for step, what in enumerate(NAMES):
+            record[what] = said('names%d' % step)
+            need(record[what] and set(record[what].split(',')) == {'ok'}, 'names: %s: %r' % (what, record[what]))
+        # Not a condition, as the network of the day decides: the same bytes by the app and by Windows' own curl, side by side.
+        record['speed'] = []
+        for i, address in enumerate(SPEEDS):
+            by_curl = subprocess.run(['curl.exe', '-s', '-o', 'NUL', '-r', '0-19999999', '-m', '60', '-w', '%{size_download} %{time_total}', address],
+                                     capture_output=True, text=True).stdout
+            record['speed'].append({'address': address, 'app_bytes_ms': said('speed%d' % i), 'curl_bytes_s': by_curl})
+        print('SPEED ' + json.dumps(record['speed']), flush=True)
+        if alive():
+            ui.close(window)
+        proc.wait(timeout=180)
+        for reader in readers:
+            reader.join(30)
+        need(proc.returncode == 0, 'the names run ended with %r' % proc.returncode)
+    finally:
+        if alive():
+            proc.kill()
+            proc.wait()
+        for reader in readers:
+            reader.join(30)
+        (out / 'names.stderr.log').write_text(output.get('stderr', ''), encoding='utf-8')
+        (files / 'names').unlink(missing_ok=True)
 
 
 def sound_run(engine, runtime, apk, framework, root, files, ui, out, result, need, test):
@@ -1796,6 +1966,8 @@ def main():
             away_run(engine, native / 'runtime', apk, framework, root, files, dialogs, ui, out, result, need, mode, languages, gpu)
         for gpu in (None, 'warp'):
             pad_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, gpu)
+        media_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
+        names_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need)
         for test in ('lost', 'late'):
             sound_run(engine, native / 'runtime', apk, framework, root, files, ui, out, result, need, test)
         for again in (False, True):

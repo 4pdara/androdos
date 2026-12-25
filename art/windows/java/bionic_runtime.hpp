@@ -13,6 +13,11 @@
 #include <memory>
 #include <string>
 
+// 1: ads are blocked in this app and the host is an ad server's (art/windows/ads/ad_names.cpp).
+extern "C" int AndroDosArtVmAdName(const wchar_t* name,size_t length) noexcept;
+// 1: that, or a site of a kind that the user has blocked; and the name to look up for safe search, or null (art/windows/sites/site_names.hpp).
+extern "C" int AndroDosArtVmRefusedName(const wchar_t* name,size_t length) noexcept;
+extern "C" const wchar_t* AndroDosArtVmSafeName(const wchar_t* name,size_t length) noexcept;
 namespace adr_bionic {
 
 #define ADR_SYSV __attribute__((sysv_abi))
@@ -40,6 +45,12 @@ bool set_libc_tls(const void* image,size_t filesz,size_t memsz,std::string& erro
 // The glue was loaded: its init and attach entry points (System V).
 bool start_glue(void* init,void* attach,const LoaderHooks& hooks,std::string& error);
 bool glue_started();
+// libc.so's functions for its own threads were given to the glue: java_thread_ends may use `end`
+// (androdos_bionic_end_thread).
+void set_thread_end_glue(uint64_t end);
+// At the end of a Java thread, on it (art::windows::SetThreadEndHook): what pthread_exit does, for a
+// thread that ensure_thread gave to libc.
+void java_thread_ends();
 // Attaches the calling thread (TCB, bionic_tls, pthread_internal_t) if it has no thread pointer yet.
 void ensure_thread();
 // The assembler entry every syscall stub calls (System V context, number in eax).

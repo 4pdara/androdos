@@ -18,7 +18,7 @@ libc.so rewritten and no FS base restore; then the native-gaps suite, whose
 result must equal FIXTURE_SYS (Google's libc.so under Linux), and the AF_UNIX
 sockets as Java's socket table uses them (elf-libc-probe unix-sockets).
 """
-import argparse,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile
+import argparse,hashlib,importlib.util,json,os,re,shutil,subprocess,sys,tempfile,thread_locks
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 LIBS=('libc.so','libdl.so','ld-android.so')
@@ -43,16 +43,23 @@ def build(a):
     spec=importlib.util.spec_from_file_location('c',ROOT/'scripts/bionic-libc-compare.py');c=importlib.util.module_from_spec(spec);spec.loader.exec_module(c)
     work=out/'sys-build';work.mkdir();shutil.copyfile(c.build_sys_suite(tc/'bin/clang',a.sqlite_sources,work),out/'libfixturesys.so')
     b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturetls.so',ROOT/'samples/art-resource/jni/fixturetls.c'],log=out/'tls.log')
+    b.run([tc/'bin/clang','--target=x86_64-linux-android35','-shared','-fPIC','-O2','-Wall','-Werror','-Wextra','-o',out/'libfixturethreads.so',ROOT/'tests/bionic/fixturethreads.c'],log=out/'threads.log')
     jni=out/'jni-include';jni.mkdir();shutil.copyfile(tc/'sysroot/usr/include/jni.h',jni/'jni.h')
     lld=shutil.which('ld.lld-18') or shutil.which('ld.lld');require(lld,'LLD is required (as for the ART runtime build)')
-    sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'art/windows/java/guest_environment.cpp',ROOT/'art/windows/java/guest_proc.cpp',ROOT/'art/windows/java/guest_arm64.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
-    command=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O2','-femulated-tls','-Wall','-Wextra','-I',jni,'-I',ROOT/'art/windows/java',*sources,
-             '-fuse-ld='+lld,'-static','-municode','-pthread','-lsynchronization','-lws2_32',*math_wrap(),'-o',out/'elf-libc-probe.exe']
+    sources=[ROOT/'art/windows/java/app_native.cpp',ROOT/'art/windows/java/bionic_runtime.cpp',ROOT/'art/windows/java/guest_environment.cpp',ROOT/'art/windows/java/guest_proc.cpp',ROOT/'art/windows/java/guest_arm64.cpp',ROOT/'art/windows/ads/ad_names.cpp',ROOT/'art/windows/sites/site_names.cpp',ROOT/'tests/bionic/elf-libc-probe.cpp']
+    # The standard library with threads (mingw's posix variant), as the ART runtime build takes it.
+    gcc=Path(subprocess.check_output(['x86_64-w64-mingw32-g++-posix','-print-file-name=libstdc++.a'],text=True).strip()).parent
+    language=['--target=x86_64-w64-windows-gnu','-std=c++20','-nostdinc++',*[v for d in ('include/c++','include/c++/x86_64-w64-mingw32','include/c++/backward') for v in ('-isystem',gcc/d)],'-L',gcc]
+    # The first use of a declared lock by several threads (thread_locks.c), linked as into the runtime's modules.
+    b.run([a.cxx,'--target=x86_64-w64-windows-gnu','-x','c','-std=gnu11','-O2','-Wall','-Wextra','-Werror','-c','-o',out/'first-locks.o',ROOT/'tests/bionic/first-locks.c'],log=out/'locks.log')
+    locks=[out/'first-locks.o',*thread_locks.link_flags([a.cxx,'--target=x86_64-w64-windows-gnu'],out)]
+    command=[a.cxx,*language,'-O2','-femulated-tls','-Wall','-Wextra','-I',jni,'-I',ROOT/'art/windows/java',*sources,
+             '-fuse-ld='+lld,'-static','-municode',*locks,'-pthread','-lsynchronization','-lws2_32',*math_wrap(),'-o',out/'elf-libc-probe.exe']
     r=subprocess.run([str(c) for c in command],capture_output=True,text=True);(out/'probe-build.log').write_text(r.stdout+r.stderr)
     require(r.returncode==0,'Probe build failed: '+r.stderr[-4000:])
     for n in LIBS:shutil.copyfile(libc/n,out/n)
     # AddressSanitizer with the same toolchain: tried, recorded (see NDK-HOST.md).
-    asan=[a.cxx,'--target=x86_64-w64-windows-gnu','-std=c++17','-O1','-g','-fsanitize=address','-femulated-tls','-I',jni,'-I',ROOT/'art/windows/java',*sources,
+    asan=[a.cxx,*language,'-O1','-g','-fsanitize=address','-femulated-tls','-I',jni,'-I',ROOT/'art/windows/java',*sources,
           '-fuse-ld='+lld,'-municode','-pthread','-lsynchronization','-lws2_32',*math_wrap(),'-o',out/'elf-libc-probe-asan.exe']
     r=subprocess.run([str(c) for c in asan],capture_output=True,text=True)
     info={'built':True,'compiler':subprocess.run([a.cxx,'--version'],capture_output=True,text=True).stdout.splitlines()[0],'command':[str(c) for c in command],
@@ -85,7 +92,7 @@ def run(a):
             data=root/'data';(data/'files').mkdir(parents=True)
             for n in LIBS:shutil.copyfile(probe/n,lib64/n)
             shutil.copyfile(probe/'libfixturelibc.so',data/'libfixturelibc.so');shutil.copyfile(probe/'elf-libc-probe.exe',root/'elf-libc-probe.exe')
-            shutil.copyfile(probe/'libfixturesys.so',data/'libfixturesys.so');shutil.copyfile(probe/'libfixturetls.so',data/'libfixturetls.so')
+            shutil.copyfile(probe/'libfixturesys.so',data/'libfixturesys.so');shutil.copyfile(probe/'libfixturetls.so',data/'libfixturetls.so');shutil.copyfile(probe/'libfixturethreads.so',data/'libfixturethreads.so')
             env=dict(os.environ,ANDROID_DATA=str(data),ANDRODOS_BIONIC_LIBC='original')
             if trace:env['ANDRODOS_BIONIC_TRACE']='1'
             if heap:page_heap('elf-libc-probe.exe',True)
@@ -102,6 +109,8 @@ def run(a):
                                   stdin=subprocess.DEVNULL,capture_output=True,timeout=300)
                 # The AF_UNIX sockets as libcore's table (Java's LocalSocket) uses them.
                 ru=subprocess.run([str(root/'elf-libc-probe.exe'),'unix-sockets',directory],cwd=runtime,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=120)
+                # Threads that libc.so did not start, as Java's (samples/native/java_threads.h).
+                rj=subprocess.run([str(root/'elf-libc-probe.exe'),'java-threads',str(data/'libfixturethreads.so')],cwd=runtime,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=300)
             finally:
                 if heap:page_heap('elf-libc-probe.exe',False)
             sys_stdout=rs.stdout.decode('utf-8',errors='replace');sys_stderr=rs.stderr.decode('utf-8',errors='replace')
@@ -130,6 +139,7 @@ def run(a):
                  'tls_second_thread_identical':'PROBE second thread result identical' in rt.stderr.decode('utf-8',errors='replace'),
                  'tls_stderr_tail':rt.stderr.decode('utf-8',errors='replace')[-3000:],
                  'unix_exit':ru.returncode,'unix':ru.stderr.decode('utf-8',errors='replace').splitlines()[-60:],
+                 'java_threads_exit':rj.returncode,'java_threads':rj.stderr.decode('utf-8',errors='replace').splitlines()[-40:],
                  'exit_midway':{'exit':rx.returncode,'reached':'PROBE exit midway' in rx.stderr.decode('utf-8',errors='replace'),'stderr_tail':rx.stderr.decode('utf-8',errors='replace')[-1500:]}}
             row['passed']=bool(r.returncode==0 and row['result_equal'] and row['second_thread_identical'] and len(libc)==1 and ' fs_unrewritten=0 ' in libc[0]
                            and ' syscall_traps=0 ' in libc[0] and ' stubbed=0' in libc[0] and not row['fs_restores']
@@ -137,13 +147,14 @@ def run(a):
                            and rs.returncode==0 and row['sys_result_equal'] and row['sys_second_thread_identical'] and not row['sys_fs_restores']
                            and row['sys_loaded'] and all(' fs_unrewritten=0 ' in l and ' stubbed=0' in l for l in row['sys_loaded'])
                            and rt.returncode==0 and row['tls_result']=='RESULT '+info['tls_expected'] and row['tls_second_thread_identical'] and row['tls_loaded']
-                           and ru.returncode==0 and rx.returncode==0 and row['exit_midway']['reached'])
+                           and ru.returncode==0 and rx.returncode==0 and row['exit_midway']['reached']
+                           and rj.returncode==0 and 'PROBE java-threads passed' in row['java_threads'] and 'PROBE threads-rest passed' in row['java_threads'] and 'PROBE file-times passed' in row['java_threads'] and 'PROBE first-locks passed' in row['java_threads'])
             report['runs'].append(row);shutil.rmtree(root,ignore_errors=True)
             # A failed normal run is repeated with every system call traced (diagnostics only).
             if label=='normal' and not row['passed']:runs.append(('trace',False,True,'/data/files'))
         report['asan']=info['asan']
         report['passed']=all(r['passed'] for r in report['runs'])
-        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail','tls_exit','tls_result','tls_stderr_tail','unix_exit','unix','exit_midway')} for r in report['runs'] if not r['passed']])[:8000])
+        require(report['passed'],'Probe failed: '+json.dumps([{k:r[k] for k in ('run','exit','result','second_thread_identical','fs_restores','stderr_tail','sys_exit','sys_result','sys_stderr_tail','tls_exit','tls_result','tls_stderr_tail','unix_exit','unix','java_threads_exit','java_threads','exit_midway')} for r in report['runs'] if not r['passed']])[:8000])
     finally:(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps([{k:r[k] for k in ('run','passed','result','sys_result','tls_result')} for r in report['runs']]))
 

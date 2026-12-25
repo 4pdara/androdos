@@ -26,7 +26,8 @@ public:
     // The same for a reference to a compositor queue, which it takes (null: null).
     static sp<HostSurfaceProducer> FromQueue(void* queue);
     ~HostSurfaceProducer() override;
-    // The queue's buffer size; false once the queue is abandoned.
+    // The size pictures are scaled to; false where they keep their own (an
+    // ImageReader's queue), and once the queue is abandoned.
     bool size(int* width, int* height) const;
     // Queues one frame (top-down BGRA, premultiplied; the calling thread is
     // attached to the VM, as the compositor's commit calls Java listeners).

@@ -15,7 +15,9 @@ public enum InstallRefusal
     /// <summary>The app's base APK says that it does not work without splits that are not there.</summary>
     PartsMissing,
     /// <summary>Another key than the installed app's; or an older version than it.</summary>
-    SignerChanged, OlderVersion
+    SignerChanged, OlderVersion,
+    /// <summary>The settings refuse such apps, or this one (<see cref="AppBlocking"/>).</summary>
+    BlockedBrowser, BlockedVpn, BlockedApp
 }
 
 /// <summary>The app is in the library in this very version. SameFile: from this very file; otherwise another build with

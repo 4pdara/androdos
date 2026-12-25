@@ -41,12 +41,16 @@
 
 bool AndroDosFileFcntl(jint,jint,jint*,int*);  // owned_files.cpp
 void AndroDosCloseDescriptor(jint);
+unsigned long AndroDosWindowsInterface(int index,bool v6);  // os_more.cpp: the PC's number of an interface apps see, 0 for none
 namespace {
 #define ADR_OS_CONSTANT(name,value) constexpr jint k##name=value;
 #include "os-constants.inc"
 #undef ADR_OS_CONSTANT
 // Linux MSG_DONTWAIT and MSG_NOSIGNAL (not in OsConstants).
 constexpr jint kLinuxMsgDontWait=0x40,kLinuxMsgNoSignal=0x4000;
+// Linux's multicast options (linux/in.h, linux/in6.h; OsConstants has only some).
+constexpr jint kLinuxMulticastIf=32,kLinuxMulticastTtl=33,kLinuxMulticastLoop=34,kLinuxMulticastAll=49,kLinuxJoinGroup=42,kLinuxLeaveGroup=45,
+    kLinuxMulticast6If=17,kLinuxMulticast6Hops=18,kLinuxMulticast6Loop=19,kLinuxMulticast6All=29;
 
 // A pipe of this process (IOUtil.makePipe): a stream pair, data[i] holds what
 // end i reads.
@@ -55,6 +59,9 @@ struct Local {
     std::string data[2];bool read_shut[2]{},write_shut[2]{},closed[2]{};
     static constexpr size_t kCapacity=262144;
 };
+// Set at every change of a pipe while a MessageQueue watches descriptors (AndroDosGuestWatchDescriptors), or null.
+std::atomic<HANDLE> descriptor_watch{nullptr};
+void local_changed(Local& l){l.changed.notify_all();if(const HANDLE event=descriptor_watch.load())SetEvent(event);}
 // The runtime's AF_UNIX sockets (bionic_runtime.cpp, in the VM's module), or null.
 const AdrUnixSockets* unix_sockets() {
     static const AdrUnixSockets* const table=[]()->const AdrUnixSockets* {
@@ -64,6 +71,24 @@ const AdrUnixSockets* unix_sockets() {
         const AdrUnixSockets* t=get?get():nullptr;return t && t->version==ADR_UNIX_SOCKETS_VERSION?t:nullptr;
     }();
     return table;
+}
+// An ad server's name while ads are blocked, or a blocked site's (site_names.hpp, in the VM's module).
+bool refused_name(const std::wstring& name) {
+    using Ask=int (*)(const wchar_t*,size_t) noexcept;
+    static const Ask ask=[]()->Ask {
+        HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+        return vm?reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmRefusedName"))):nullptr;
+    }();
+    return ask && ask(name.c_str(),name.size())!=0;
+}
+// The name to look up for `name`: with safe search, a search engine's servers for it (site_names.hpp).
+const wchar_t* looked_up(const std::wstring& name) {
+    using Ask=const wchar_t* (*)(const wchar_t*,size_t) noexcept;
+    static const Ask ask=[]()->Ask {
+        HMODULE vm=GetModuleHandleW(L"AndroDosArtVm.dll");
+        return vm?reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(vm,"AndroDosArtVmSafeName"))):nullptr;
+    }();
+    const wchar_t* other=ask?ask(name.c_str(),name.size()):nullptr;return other?other:name.c_str();
 }
 struct Socket {
     std::atomic<SOCKET> handle{INVALID_SOCKET};
@@ -78,7 +103,7 @@ struct Socket {
         if(unix_end && !hung_up.exchange(true))unix_sockets()->hang_up(unix_end);
         if(!local)return;
         {std::lock_guard<std::mutex> guard(local->lock);local->closed[side]=true;}
-        local->changed.notify_all();
+        local_changed(*local);
     }
     ~Socket(){for(auto* h:{&handle,&closing}){const SOCKET s=h->exchange(INVALID_SOCKET);if(s!=INVALID_SOCKET)closesocket(s);}close_local();if(unix_end)unix_sockets()->release(unix_end);}
 };
@@ -157,7 +182,7 @@ int local_read(Socket& s,char* data,int count,bool nonblocking,bool peek,jint ti
     if(l.data[me].empty() || l.read_shut[me])return 0;
     const int n=static_cast<int>(std::min<size_t>(l.data[me].size(),static_cast<size_t>(std::max(count,0))));
     std::memcpy(data,l.data[me].data(),static_cast<size_t>(n));
-    if(!peek){l.data[me].erase(0,static_cast<size_t>(n));guard.unlock();l.changed.notify_all();}
+    if(!peek){l.data[me].erase(0,static_cast<size_t>(n));guard.unlock();local_changed(l);}
     return n;
 }
 int local_write(Socket& s,const char* data,int count,bool nonblocking) {
@@ -168,7 +193,7 @@ int local_write(Socket& s,const char* data,int count,bool nonblocking) {
     if(l.closed[me])return -kEBADF;
     if(l.write_shut[me] || l.closed[peer] || l.read_shut[peer])return -kEPIPE;
     const int n=static_cast<int>(std::min<size_t>(Local::kCapacity-l.data[peer].size(),static_cast<size_t>(std::max(count,0))));
-    l.data[peer].append(data,static_cast<size_t>(n));guard.unlock();l.changed.notify_all();
+    l.data[peer].append(data,static_cast<size_t>(n));guard.unlock();local_changed(l);
     return n;
 }
 jshort local_events(Socket& s,jshort events) {
@@ -208,7 +233,7 @@ int end_shutdown(Socket& s,jint how) {
     {std::lock_guard<std::mutex> guard(s.local->lock);
      if(how!=kSHUT_WR)s.local->read_shut[s.side]=true;
      if(how!=kSHUT_RD)s.local->write_shut[s.side]=true;}
-    s.local->changed.notify_all();return 0;
+    local_changed(*s.local);return 0;
 }
 std::shared_ptr<Socket> new_unix_socket(void* end,bool nonblocking) {
     auto s=std::make_shared<Socket>();s->family=AF_UNIX;s->unix_end=end;s->nonblocking=nonblocking;
@@ -357,6 +382,20 @@ bool local_refused(JNIEnv* env,Socket& s,const char* operation,int code) {
 }
 
 // libcore.io.Linux
+bool is_datagram(SOCKET handle) {int type=0,size=sizeof type;return getsockopt(handle,SOL_SOCKET,SO_TYPE,reinterpret_cast<char*>(&type),&size)==0 && type==SOCK_DGRAM;}
+// Whether a packet that reached a closed port is told to the socket it came from (WSAECONNRESET, and WSAENETRESET for one
+// that ran out of hops): Linux tells a connected socket only. Windows tells every one, in place of the next packet: poll
+// then says that there is one, and the read after it waits for ever.
+void tell_unreachable(SOCKET handle,bool told) {
+    BOOL on=told;DWORD size=0;
+    for(const DWORD code:{12u,15u})WSAIoctl(handle,_WSAIOW(IOC_VENDOR,code),&on,sizeof on,nullptr,0,&size,nullptr,nullptr);  // SIO_UDP_CONNRESET, SIO_UDP_NETRESET
+}
+// DatagramSocket.disconnect(): a socket for packets forgets its peer (Linux: a connect to AF_UNSPEC; Winsock: to the zero address).
+bool forget_peer(SOCKET handle,int family) {
+    sockaddr_storage none{};none.ss_family=static_cast<ADDRESS_FAMILY>(family);
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&none),family==AF_INET6?sizeof(sockaddr_in6):sizeof(sockaddr_in))!=0)return false;
+    tell_unreachable(handle,false);return true;
+}
 jobject Linux_socket(JNIEnv* env,jobject,jint domain,jint type,jint protocol) {
     int family;
     if(domain==kAF_UNIX && unix_sockets()) {
@@ -377,19 +416,35 @@ jobject Linux_socket(JNIEnv* env,jobject,jint domain,jint type,jint protocol) {
     if(handle==INVALID_SOCKET){wsa_exception(env,"socket");return nullptr;}
     auto s=std::make_shared<Socket>();s->handle=handle;s->family=family;
     if(family==AF_INET6){DWORD off=0;setsockopt(handle,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof(off));}
+    if(windows_type==SOCK_DGRAM)tell_unreachable(handle,false);
     if(nonblocking){u_long on=1;ioctlsocket(handle,FIONBIO,&on);s->nonblocking=true;}
     return new_descriptor(env,std::move(s));
 }
-void connect_to(JNIEnv* env,jobject fd,const sockaddr_storage& ss,int length,SOCKET handle,const std::shared_ptr<Socket>& s) {
-    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0)return;
+void connect_to(JNIEnv* env,jobject fd,sockaddr_storage ss,int length,SOCKET handle,const std::shared_ptr<Socket>& s) {
+    // Linux connects a datagram socket to port 0, which sends nothing: DnsResolver asks so which address a packet to a
+    // place would leave from, and whether there is IPv4 or IPv6 at all. Windows refuses port 0: the discard port says the same.
+    auto& port=reinterpret_cast<sockaddr_in*>(&ss)->sin_port;  // the same place in sockaddr_in6
+    const bool datagram=is_datagram(handle);
+    if(!port && datagram)port=htons(9);
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0){if(datagram)tell_unreachable(handle,true);return;}
     const int error=WSAGetLastError(),code=failure(*s);
     // A non-blocking connect is in progress, as Linux reports it.
     if(error==WSAEWOULDBLOCK && s->nonblocking){adr_java::errno_exception(env,"connect",kEINPROGRESS);return;}
     adr_java::errno_exception(env,"connect",code);(void)fd;
 }
+// An InetAddress of no family (AF_UNSPEC), which PlainDatagramSocketImpl.disconnect0 connects to.
+bool no_address(JNIEnv* env,jobject address) {
+    auto type=env->FindClass("java/net/InetAddress");auto get=type?env->GetMethodID(type,"getAddress","()[B"):nullptr;env->DeleteLocalRef(type);
+    auto bytes=get?env->CallObjectMethod(address,get):nullptr;const bool none=get && !bytes && !env->ExceptionCheck();env->DeleteLocalRef(bytes);
+    return none;
+}
 void Linux_connect(JNIEnv* env,jobject,jobject fd,jobject address,jint port) {
     SOCKET handle;auto s=lookup(env,fd,"connect",handle);if(!s)return;
     if(s->in_process()){adr_java::errno_exception(env,"connect",kEAFNOSUPPORT);return;}
+    if(address && no_address(env,address)) {
+        if(!is_datagram(handle) || !forget_peer(handle,s->family))adr_java::errno_exception(env,"connect",kEAFNOSUPPORT);
+        return;
+    }
     sockaddr_storage ss;int length=0;if(!to_sockaddr(env,address,port,s->family,ss,length))return;
     connect_to(env,fd,ss,length,handle,s);
 }
@@ -492,6 +547,7 @@ jint Linux_sendtoBytesSocketAddress(JNIEnv* env,jobject,jobject fd,jobject buffe
     sockaddr_storage ss;int length=0;if(!socket_address(env,address,s->family,ss,length))return -1;
     return send_bytes(env,fd,buffer,offset,count,flags,&ss,length);
 }
+bool is_connected(SOCKET handle) {sockaddr_storage peer;int size=sizeof peer;return getpeername(handle,reinterpret_cast<sockaddr*>(&peer),&size)==0;}
 jint Linux_recvfromBytes(JNIEnv* env,jobject,jobject fd,jobject buffer,jint offset,jint count,jint flags,jobject source) {
     SOCKET handle;auto s=lookup(env,fd,"recvfrom",handle);if(!s)return -1;
     ScopedBytesRW bytes(env,buffer);if(!bytes.get())return -1;
@@ -500,11 +556,22 @@ jint Linux_recvfromBytes(JNIEnv* env,jobject,jobject fd,jobject buffer,jint offs
         if(n<0){adr_java::errno_exception(env,"recvfrom",-n);return -1;}
         return n;
     }
-    if(would_block(handle,flags,POLLRDNORM)){adr_java::errno_exception(env,"recvfrom",kEAGAIN);return -1;}
-    sockaddr_storage ss{};int length=sizeof(ss);
+    sockaddr_storage ss{};int length=0,received=0;
     char* data=reinterpret_cast<char*>(bytes.get())+offset;
-    const int received=source?recvfrom(handle,data,count,windows_flags(flags),reinterpret_cast<sockaddr*>(&ss),&length)
-                              :recv(handle,data,count,windows_flags(flags));
+    for(;;) {
+        if(would_block(handle,flags,POLLRDNORM)){adr_java::errno_exception(env,"recvfrom",kEAGAIN);return -1;}
+        length=sizeof(ss);
+        received=source?recvfrom(handle,data,count,windows_flags(flags),reinterpret_cast<sockaddr*>(&ss),&length)
+                       :recv(handle,data,count,windows_flags(flags));
+        if(received!=SOCKET_ERROR)break;
+        const int error=WSAGetLastError();
+        if(error==WSAEMSGSIZE){received=count;break;}  // a datagram larger than the buffer: Linux gives the part that fits
+        if(error==WSAECONNRESET && is_datagram(handle)) {
+            if(!is_connected(handle))continue;  // an earlier packet reached a closed port: Linux tells only a connected socket
+            adr_java::errno_exception(env,"recvfrom",kECONNREFUSED);return -1;
+        }
+        WSASetLastError(error);break;
+    }
     if(received==SOCKET_ERROR){adr_java::errno_exception(env,"recvfrom",failure(*s));return -1;}
     if(received==0 && count>0 && s->handle.load()==INVALID_SOCKET){adr_java::errno_exception(env,"recvfrom",kEBADF);return -1;}  // our close, not the peer's
     if(source && length>0)fill_socket_address(env,source,reinterpret_cast<const sockaddr*>(&ss));
@@ -549,14 +616,41 @@ bool windows_option(jint level,jint option,int& out_level,int& out_option) {
         return true;
     }
     if(level==kIPPROTO_TCP){out_level=IPPROTO_TCP;if(option==kTCP_NODELAY){out_option=TCP_NODELAY;return true;}return false;}
-    if(level==kIPPROTO_IP){out_level=IPPROTO_IP;if(option==kIP_TOS)out_option=IP_TOS;else if(option==kIP_TTL)out_option=IP_TTL;else return false;return true;}
+    if(level==kIPPROTO_IP){out_level=IPPROTO_IP;if(option==kIP_TOS)out_option=IP_TOS;else if(option==kIP_TTL)out_option=IP_TTL;
+        else if(option==kLinuxMulticastTtl)out_option=IP_MULTICAST_TTL;else if(option==kLinuxMulticastLoop)out_option=IP_MULTICAST_LOOP;else return false;return true;}
     if(level==kIPPROTO_IPV6) {
         out_level=IPPROTO_IPV6;
         if(option==kIPV6_V6ONLY)out_option=IPV6_V6ONLY;else if(option==kIPV6_UNICAST_HOPS)out_option=IPV6_UNICAST_HOPS;
-        else if(option==kIPV6_TCLASS)out_option=IPV6_TCLASS;else return false;
+        else if(option==kIPV6_TCLASS)out_option=IPV6_TCLASS;
+        else if(option==kLinuxMulticast6Hops)out_option=IPV6_MULTICAST_HOPS;else if(option==kLinuxMulticast6Loop)out_option=IPV6_MULTICAST_LOOP;else return false;
         return true;
     }
     return false;
+}
+// Multicast. A socket hears only the groups it joined itself, always, on Windows: what Linux calls IP_MULTICAST_ALL=0, which every
+// java.net.DatagramSocket asks for as it opens. Linux's other way, every group that anything on the device joined, there is not.
+bool multicast_all(jint level,jint option) {return (level==kIPPROTO_IP && option==kLinuxMulticastAll) || (level==kIPPROTO_IPV6 && option==kLinuxMulticast6All);}
+// The interface that multicast leaves by: 0 is the system's choice.
+int set_multicast_interface(SOCKET handle,bool v6,jint index) {
+    const DWORD own=index?AndroDosWindowsInterface(index,v6):0;
+    if(index && !own){WSASetLastError(WSAEADDRNOTAVAIL);return SOCKET_ERROR;}
+    const DWORD value=v6?own:htonl(own);  // for IPv4 an address, of which 0.0.0.x is the interface x
+    return setsockopt(handle,v6?IPPROTO_IPV6:IPPROTO_IP,v6?IPV6_MULTICAST_IF:IP_MULTICAST_IF,reinterpret_cast<const char*>(&value),sizeof value);
+}
+jint multicast_interface6(SOCKET handle) {
+    DWORD value=0;int size=sizeof value;
+    if(getsockopt(handle,IPPROTO_IPV6,IPV6_MULTICAST_IF,reinterpret_cast<char*>(&value),&size)!=0)return -1;
+    if(!value)return 0;
+    for(const jint index:{1,2})if(AndroDosWindowsInterface(index,true)==value)return index;
+    return 0;
+}
+// Joins or leaves a group on an interface; 0 is the network that apps see, as a phone has one.
+int change_group(SOCKET handle,bool join,const sockaddr_storage& group,jint index) {
+    const bool v6=group.ss_family==AF_INET6;
+    const DWORD own=AndroDosWindowsInterface(index?index:2,v6);
+    if(index && !own){WSASetLastError(WSAEADDRNOTAVAIL);return SOCKET_ERROR;}
+    GROUP_REQ request{};request.gr_interface=own;request.gr_group=group;
+    return setsockopt(handle,v6?IPPROTO_IPV6:IPPROTO_IP,join?MCAST_JOIN_GROUP:MCAST_LEAVE_GROUP,reinterpret_cast<const char*>(&request),sizeof request);
 }
 jint Linux_getsockoptInt(JNIEnv* env,jobject,jobject fd,jint level,jint option) {
     SOCKET handle;auto s=lookup(env,fd,"getsockopt",handle);if(!s)return 0;
@@ -568,6 +662,8 @@ jint Linux_getsockoptInt(JNIEnv* env,jobject,jobject fd,jint level,jint option) 
         if(getsockopt(handle,SOL_SOCKET,SO_PROTOCOL_INFOW,reinterpret_cast<char*>(&info),&size)!=0){wsa_exception(env,"getsockopt");return 0;}
         return info.iProtocol;
     }
+    if(multicast_all(level,option))return 0;
+    if(level==kIPPROTO_IPV6 && option==kLinuxMulticast6If){const jint index=multicast_interface6(handle);if(index<0){wsa_exception(env,"getsockopt");return 0;}return index;}
     int wl,wo;if(!windows_option(level,option,wl,wo)){adr_java::errno_exception(env,"getsockopt",kENOPROTOOPT);return 0;}
     int value=0;int length=sizeof(value);
     if(getsockopt(handle,wl,wo,reinterpret_cast<char*>(&value),&length)!=0){wsa_exception(env,"getsockopt");return 0;}
@@ -578,8 +674,35 @@ jint Linux_getsockoptInt(JNIEnv* env,jobject,jobject fd,jint level,jint option) 
 void Linux_setsockoptInt(JNIEnv* env,jobject,jobject fd,jint level,jint option,jint value) {
     SOCKET handle;auto s=lookup(env,fd,"setsockopt",handle);if(!s)return;
     if(s->unix_end){const int32_t v=value;unix_done(env,*s,"setsockopt",unix_sockets()->set_option(s->unix_end,level,option,&v,sizeof v));return;}
+    if(multicast_all(level,option) && value==0)return;
+    if(level==kIPPROTO_IPV6 && option==kLinuxMulticast6If){if(set_multicast_interface(handle,true,value)!=0)wsa_exception(env,"setsockopt");return;}
     int wl,wo;if(!windows_option(level,option,wl,wo)){adr_java::errno_exception(env,"setsockopt",kENOPROTOOPT);return;}
     if(setsockopt(handle,wl,wo,reinterpret_cast<const char*>(&value),sizeof(value))!=0)wsa_exception(env,"setsockopt");
+}
+// The two options that Linux keeps in one byte: how far multicast goes, and whether the PC itself hears it.
+void Linux_setsockoptByte(JNIEnv* env,jobject,jobject fd,jint level,jint option,jint value) {
+    SOCKET handle;auto s=lookup(env,fd,"setsockopt",handle);if(!s)return;
+    if(s->in_process() || level!=kIPPROTO_IP || (option!=kLinuxMulticastTtl && option!=kLinuxMulticastLoop)){adr_java::errno_exception(env,"setsockopt",kENOPROTOOPT);return;}
+    const DWORD wide=static_cast<unsigned char>(value);
+    if(setsockopt(handle,IPPROTO_IP,option==kLinuxMulticastTtl?IP_MULTICAST_TTL:IP_MULTICAST_LOOP,reinterpret_cast<const char*>(&wide),sizeof wide)!=0)wsa_exception(env,"setsockopt");
+}
+void Linux_setsockoptIpMreqn(JNIEnv* env,jobject,jobject fd,jint level,jint option,jint index) {
+    SOCKET handle;auto s=lookup(env,fd,"setsockopt",handle);if(!s)return;
+    if(s->in_process() || level!=kIPPROTO_IP || option!=kLinuxMulticastIf){adr_java::errno_exception(env,"setsockopt",kENOPROTOOPT);return;}
+    if(set_multicast_interface(handle,false,index)!=0)wsa_exception(env,"setsockopt");
+}
+void Linux_setsockoptGroupReq(JNIEnv* env,jobject,jobject fd,jint level,jint option,jobject request) {
+    SOCKET handle;auto s=lookup(env,fd,"setsockopt",handle);if(!s)return;
+    if(s->in_process() || (level!=kIPPROTO_IP && level!=kIPPROTO_IPV6) || (option!=kLinuxJoinGroup && option!=kLinuxLeaveGroup) || !request) {
+        adr_java::errno_exception(env,"setsockopt",kENOPROTOOPT);return;
+    }
+    auto type=env->GetObjectClass(request);
+    auto index=env->GetFieldID(type,"gr_interface","I");auto group=index?env->GetFieldID(type,"gr_group","Ljava/net/InetAddress;"):nullptr;env->DeleteLocalRef(type);
+    if(!group)return;
+    auto address=env->GetObjectField(request,group);
+    sockaddr_storage where;int length=0;
+    if(!to_sockaddr(env,address,0,level==kIPPROTO_IP?AF_INET:AF_INET6,where,length))return;
+    if(change_group(handle,option==kLinuxJoinGroup,where,env->GetIntField(request,index))!=0)wsa_exception(env,"setsockopt");
 }
 jobject Linux_getsockoptLinger(JNIEnv* env,jobject,jobject fd,jint level,jint option) {
     SOCKET handle;auto s=lookup(env,fd,"getsockopt",handle);if(!s)return nullptr;
@@ -758,8 +881,9 @@ jobjectArray Linux_android_getaddrinfo(JNIEnv* env,jobject,jstring node,jobject 
     wanted.ai_protocol=env->GetIntField(hints,protocol_field);
     const jchar* chars=env->GetStringChars(node,nullptr);if(!chars)return nullptr;
     std::wstring name(reinterpret_cast<const wchar_t*>(chars),env->GetStringLength(node));env->ReleaseStringChars(node,chars);
+    if(refused_name(name)){gai_exception(env,"android_getaddrinfo",WSANO_DATA);return nullptr;}  // "No address associated with hostname", as a phone says
     ADDRINFOW* list=nullptr;
-    const int rc=GetAddrInfoW(name.c_str(),nullptr,&wanted,&list);
+    const int rc=GetAddrInfoW(looked_up(name),nullptr,&wanted,&list);
     if(rc!=0){gai_exception(env,"android_getaddrinfo",rc);return nullptr;}
     std::vector<const sockaddr*> addresses;
     for(auto* ai=list;ai;ai=ai->ai_next)if(ai->ai_family==AF_INET || ai->ai_family==AF_INET6) {
@@ -1099,7 +1223,7 @@ void PollArrayWrapper_interrupt(JNIEnv* env,jclass,jint fd) {
 // Net
 jboolean Net_isIPv6Available0(JNIEnv*,jclass){return JNI_TRUE;}  // dual-stack Winsock sockets
 jint Net_isExclusiveBindAvailable(JNIEnv*,jclass){return -1;}     // as on Linux: no exclusive bind option
-jboolean Net_canIPv6SocketJoinIPv4Group0(JNIEnv*,jclass){return JNI_FALSE;}  // no multicast groups in this profile
+jboolean Net_canIPv6SocketJoinIPv4Group0(JNIEnv*,jclass){return JNI_TRUE;}  // with IP_ADD_MEMBERSHIP, as on Linux: DatagramChannel.open() makes an IPv6 socket
 jboolean Net_canJoin6WithIPv4Group0(JNIEnv*,jclass){return JNI_FALSE;}
 jint Net_socket0(JNIEnv* env,jclass,jboolean prefer_ipv6,jboolean stream,jboolean,jboolean) {
     // SO_REUSEADDR (reuse) is not set: Winsock's SO_REUSEADDR would let another socket take a
@@ -1110,6 +1234,7 @@ jint Net_socket0(JNIEnv* env,jclass,jboolean prefer_ipv6,jboolean stream,jboolea
         handle=WSASocketW(family=AF_INET,stream?SOCK_STREAM:SOCK_DGRAM,0,nullptr,0,WSA_FLAG_OVERLAPPED|WSA_FLAG_NO_HANDLE_INHERIT);
     if(handle==INVALID_SOCKET){io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));return -1;}
     if(family==AF_INET6){DWORD off=0;setsockopt(handle,IPPROTO_IPV6,IPV6_V6ONLY,reinterpret_cast<const char*>(&off),sizeof(off));}
+    if(!stream)tell_unreachable(handle,false);
     auto s=std::make_shared<Socket>();s->handle=handle;s->family=family;
     std::lock_guard<std::mutex> guard(table_lock);
     if(table.size()>=kMaxSockets){closesocket(s->handle.exchange(INVALID_SOCKET));io_exception(env,"java/net/SocketException",kEMFILE);return -1;}
@@ -1129,7 +1254,7 @@ jint Net_connect0(JNIEnv* env,jclass,jboolean,jobject fd,jobject address,jint po
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
     sockaddr_storage ss;int length=0;
     if(!to_sockaddr(env,address,port,s->family,ss,length)){if(!env->ExceptionCheck())socket_error(env,kEAFNOSUPPORT);return kIosThrown;}
-    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0)return 1;
+    if(connect(handle,reinterpret_cast<const sockaddr*>(&ss),length)==0){if(is_datagram(handle))tell_unreachable(handle,true);return 1;}
     const int error=WSAGetLastError();
     if(error==WSAEWOULDBLOCK || error==WSAEINPROGRESS)return kIosUnavailable;
     if(error==WSAEINTR)return kIosInterrupted;
@@ -1162,6 +1287,7 @@ jobject Net_localInetAddress(JNIEnv* env,jclass,jobject fd) {
 jint Net_getIntOption0(JNIEnv* env,jclass,jobject fd,jboolean,jint level,jint option) {
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return -1;
     int wl,wo;
+    if(!s->in_process() && multicast_all(level,option))return 0;
     if(s->in_process() || !windows_option(level,option,wl,wo)){io_exception(env,"java/net/SocketException",kENOPROTOOPT);return -1;}
     if(wl==SOL_SOCKET && wo==SO_LINGER) {
         linger l{};int length=sizeof(l);
@@ -1177,25 +1303,54 @@ jint Net_getIntOption0(JNIEnv* env,jclass,jobject fd,jboolean,jint level,jint op
 void Net_setIntOption0(JNIEnv* env,jclass,jobject fd,jboolean,jint level,jint option,jint argument,jboolean) {
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
     int wl,wo;
+    if(!s->in_process() && multicast_all(level,option) && argument==0)return;
     if(s->in_process() || !windows_option(level,option,wl,wo)){io_exception(env,"java/net/SocketException",kENOPROTOOPT);return;}
     int result;
     if(wl==SOL_SOCKET && wo==SO_LINGER) {
         linger l{static_cast<u_short>(argument>=0),static_cast<u_short>(argument>=0?argument:0)};
         result=setsockopt(handle,SOL_SOCKET,SO_LINGER,reinterpret_cast<const char*>(&l),sizeof(l));
-    } else if(wl==SOL_SOCKET && wo==SO_REUSEADDR)result=0;  // as Net_socket0: Linux's meaning is Winsock's default
+    } else if(wl==SOL_SOCKET && wo==SO_REUSEADDR && !is_datagram(handle))result=0;  // as Net_socket0: Linux's meaning is Winsock's default; datagram sockets share a port with it on both
     else result=setsockopt(handle,wl,wo,reinterpret_cast<const char*>(&argument),sizeof(argument));
     if(result!=0)io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));
 }
-// Multicast membership and interfaces are not part of this profile: the calls fail as on a
-// kernel without multicast routing (ENOPROTOOPT; blockOrUnblock answers IOS_UNAVAILABLE as Net.c does).
-jint Net_joinOrDrop4(JNIEnv* env,jclass,jboolean,jobject,jint,jint,jint){return socket_error(env,kENOPROTOOPT);}
+// Multicast membership and interfaces, as libnio's Net.c. Sources that are blocked or let in one by one are not offered (IOS_UNAVAILABLE, as Net.c answers).
+jint Net_joinOrDrop4(JNIEnv* env,jclass,jboolean join,jobject fd,jint group,jint from,jint source) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    if(s->in_process() || source)return socket_error(env,kENOPROTOOPT);
+    ip_mreq request{};request.imr_multiaddr.s_addr=htonl(static_cast<u_long>(group));request.imr_interface.s_addr=htonl(static_cast<u_long>(from));
+    if(setsockopt(handle,IPPROTO_IP,join?IP_ADD_MEMBERSHIP:IP_DROP_MEMBERSHIP,reinterpret_cast<const char*>(&request),sizeof request)==0)return 0;
+    return socket_error(env,linux_errno(WSAGetLastError()));
+}
 jint Net_blockOrUnblock4(JNIEnv*,jclass,jboolean,jobject,jint,jint,jint){return kIosUnavailable;}
-jint Net_joinOrDrop6(JNIEnv* env,jclass,jboolean,jobject,jbyteArray,jint,jbyteArray){return socket_error(env,kENOPROTOOPT);}
+jint Net_joinOrDrop6(JNIEnv* env,jclass,jboolean join,jobject fd,jbyteArray group,jint index,jbyteArray source) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
+    if(s->in_process() || source || !group || env->GetArrayLength(group)!=16)return socket_error(env,kENOPROTOOPT);
+    sockaddr_storage where{};auto& v6=reinterpret_cast<sockaddr_in6&>(where);v6.sin6_family=AF_INET6;
+    env->GetByteArrayRegion(group,0,16,reinterpret_cast<jbyte*>(&v6.sin6_addr));
+    return change_group(handle,join,where,index)==0?0:socket_error(env,linux_errno(WSAGetLastError()));
+}
 jint Net_blockOrUnblock6(JNIEnv*,jclass,jboolean,jobject,jbyteArray,jint,jbyteArray){return kIosUnavailable;}
-void Net_setInterface4(JNIEnv* env,jclass,jobject,jint){io_exception(env,"java/net/SocketException",kENOPROTOOPT);}
-jint Net_getInterface4(JNIEnv*,jclass,jobject){return 0;}  // INADDR_ANY: the default interface
-void Net_setInterface6(JNIEnv* env,jclass,jobject,jint){io_exception(env,"java/net/SocketException",kENOPROTOOPT);}
-jint Net_getInterface6(JNIEnv*,jclass,jobject){return 0;}
+void Net_setInterface4(JNIEnv* env,jclass,jobject fd,jint from) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
+    const DWORD value=htonl(static_cast<u_long>(from));
+    if(s->in_process())io_exception(env,"java/net/SocketException",kENOPROTOOPT);
+    else if(setsockopt(handle,IPPROTO_IP,IP_MULTICAST_IF,reinterpret_cast<const char*>(&value),sizeof value)!=0)io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));
+}
+jint Net_getInterface4(JNIEnv* env,jclass,jobject fd) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return -1;
+    DWORD value=0;int size=sizeof value;
+    if(s->in_process() || getsockopt(handle,IPPROTO_IP,IP_MULTICAST_IF,reinterpret_cast<char*>(&value),&size)!=0)return 0;  // INADDR_ANY: the default interface
+    return static_cast<jint>(ntohl(value));
+}
+void Net_setInterface6(JNIEnv* env,jclass,jobject fd,jint index) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
+    if(s->in_process())io_exception(env,"java/net/SocketException",kENOPROTOOPT);
+    else if(set_multicast_interface(handle,true,index)!=0)io_exception(env,"java/net/SocketException",linux_errno(WSAGetLastError()));
+}
+jint Net_getInterface6(JNIEnv* env,jclass,jobject fd) {
+    SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return -1;
+    return s->in_process()?0:std::max<jint>(multicast_interface6(handle),0);
+}
 jint Net_poll(JNIEnv* env,jclass,jobject fd,jint events,jlong timeout) {
     const jint id=descriptor_of(env,fd);if(env->ExceptionCheck())return kIosThrown;
     int32_t entry[2]{id,0};reinterpret_cast<short*>(entry+1)[0]=static_cast<short>(events);
@@ -1265,11 +1420,7 @@ void DatagramChannelImpl_initIDs(JNIEnv*,jclass){}
 void DatagramChannelImpl_disconnect0(JNIEnv* env,jclass,jobject fd,jboolean) {
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return;
     if(s->in_process()){io_exception(env,"java/io/IOException",kEOPNOTSUPP);return;}
-    // Winsock dissolves a datagram socket's association with a connect to the zero address
-    // (Linux: AF_UNSPEC).
-    sockaddr_storage none{};none.ss_family=static_cast<ADDRESS_FAMILY>(s->family);
-    if(connect(handle,reinterpret_cast<const sockaddr*>(&none),s->family==AF_INET6?sizeof(sockaddr_in6):sizeof(sockaddr_in))!=0)
-        socket_error(env,linux_errno(WSAGetLastError()));
+    if(!forget_peer(handle,s->family))socket_error(env,linux_errno(WSAGetLastError()));
 }
 jint DatagramChannelImpl_receive0(JNIEnv* env,jobject channel,jobject fd,jlong address,jint length,jboolean connected) {
     SOCKET handle;auto s=channel_socket(env,fd,handle);if(!s)return kIosThrown;
@@ -1478,6 +1629,9 @@ JNINativeMethod linux_methods[]={
     MAKE_JNI_NATIVE_METHOD("accept","(Ljava/io/FileDescriptor;Ljava/net/SocketAddress;)Ljava/io/FileDescriptor;",Linux_accept),
     MAKE_JNI_NATIVE_METHOD("sendtoBytes","(Ljava/io/FileDescriptor;Ljava/lang/Object;IIILjava/net/InetAddress;I)I",Linux_sendtoBytes),
     MAKE_JNI_NATIVE_METHOD("sendtoBytes","(Ljava/io/FileDescriptor;Ljava/lang/Object;IIILjava/net/SocketAddress;)I",Linux_sendtoBytesSocketAddress),
+    MAKE_JNI_NATIVE_METHOD("setsockoptByte","(Ljava/io/FileDescriptor;III)V",Linux_setsockoptByte),
+    MAKE_JNI_NATIVE_METHOD("setsockoptIpMreqn","(Ljava/io/FileDescriptor;III)V",Linux_setsockoptIpMreqn),
+    MAKE_JNI_NATIVE_METHOD("setsockoptGroupReq","(Ljava/io/FileDescriptor;IILandroid/system/StructGroupReq;)V",Linux_setsockoptGroupReq),
     MAKE_JNI_NATIVE_METHOD("recvfromBytes","(Ljava/io/FileDescriptor;Ljava/lang/Object;IIILjava/net/InetSocketAddress;)I",Linux_recvfromBytes),
     MAKE_JNI_NATIVE_METHOD("shutdown","(Ljava/io/FileDescriptor;I)V",Linux_shutdown),
     MAKE_JNI_NATIVE_METHOD("getsockname","(Ljava/io/FileDescriptor;)Ljava/net/SocketAddress;",Linux_getsockname),
@@ -1631,6 +1785,51 @@ long long AndroDosSocketTransferVector(jint id,jlong address,jint count,bool wri
     auto s=find(id);SOCKET handle=s?s->handle.load():INVALID_SOCKET;
     if(!s || (handle==INVALID_SOCKET && !s->in_process()))return -kEBADF;
     return vector_transfer(*s,handle,address,count,write,false);
+}
+// What a MessageQueue's descriptor listeners ask (framework_queue.cpp, in the VM's module).
+// `event` is set at every change of a pipe from here on; null: none any more. The runtime's AF_UNIX sockets have
+// a watch of their own (adr_bionic::watch_readiness); a socket of the network has none.
+extern "C" __attribute__((visibility("default"))) void AndroDosGuestWatchDescriptors(HANDLE event){descriptor_watch=event;}
+// The poll bits of a descriptor now, of `wanted` and those poll always tells; *asked: nothing tells of its changes, it is
+// to be asked again. -EBADF: not a number of this table (a file's, which epoll does not take either, or a closed one's).
+extern "C" __attribute__((visibility("default"))) int AndroDosGuestDescriptorEvents(jint id,int wanted,int* asked) {
+    *asked=0;const auto s=find(id);const SOCKET handle=s?s->handle.load():INVALID_SOCKET;
+    if(!s || (handle==INVALID_SOCKET && !s->in_process()))return -kEBADF;
+    if(s->in_process())return static_cast<uint16_t>(end_events(*s,static_cast<jshort>(wanted)));
+    *asked=1;WSAPOLLFD one{handle,0,0};
+    if(wanted&kPOLLIN)one.events|=POLLRDNORM;
+    if(wanted&kPOLLOUT)one.events|=POLLWRNORM;
+    if(WSAPoll(&one,1,0)<=0)return 0;
+    return ((one.revents&(POLLRDNORM|POLLRDBAND))?kPOLLIN:0)|((one.revents&POLLWRNORM)?kPOLLOUT:0)|((one.revents&POLLERR)?kPOLLERR:0)
+        |((one.revents&POLLHUP)?kPOLLHUP:0)|((one.revents&POLLNVAL)?kPOLLNVAL:0);
+}
+// A descriptor that is answered later, once and from any thread (a query of DnsResolver, connectivity_host.cpp):
+// it can be read when the answer is there, and ends after it. -errno.
+extern "C" __attribute__((visibility("default"))) jint AndroDosGuestOpenAnswer(void** end) {
+    try {
+        auto pipe=std::make_shared<Local>();auto keeps=std::make_unique<std::shared_ptr<Local>>(pipe);
+        auto s=std::make_shared<Socket>();s->family=AF_UNIX;s->local=std::move(pipe);
+        std::lock_guard<std::mutex> guard(table_lock);if(table.size()>=kMaxSockets)return -kEMFILE;
+        const jint id=next_id++;table.emplace(id,std::move(s));*end=keeps.release();return id;
+    } catch(const std::bad_alloc&) {return -kENOMEM;}
+}
+extern "C" __attribute__((visibility("default"))) void AndroDosGuestAnswer(void* end,const char* data,size_t size) {
+    const std::unique_ptr<std::shared_ptr<Local>> keeps(static_cast<std::shared_ptr<Local>*>(end));Local& pipe=**keeps;
+    {std::lock_guard<std::mutex> guard(pipe.lock);
+     if(!pipe.closed[0])try{pipe.data[0].assign(data,size);}catch(const std::bad_alloc&){}
+     pipe.closed[1]=true;}
+    local_changed(pipe);
+}
+// Reads until `size` bytes are there or the stream ends: their number, or -errno.
+extern "C" __attribute__((visibility("default"))) int AndroDosGuestReadDescriptor(jint id,char* data,int size) {
+    int done=0;
+    while(done<size) {
+        const auto n=AndroDosSocketTransfer(id,data+done,size-done,false);
+        if(n<0)return static_cast<int>(n);
+        if(!n)break;
+        done+=static_cast<int>(n);
+    }
+    return done;
 }
 // FileDispatcherImpl.preClose0 for a socket number: the number then names a closed stream end
 // (as the original dup2s /dev/null over it) until close0, and the socket closes, so threads

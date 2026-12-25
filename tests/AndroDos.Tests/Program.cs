@@ -963,6 +963,181 @@ Test("run-app command: engine bundle, stored APK, data root, app ID, window mode
     await Reject(() => { EngineCommands.App(settings, app with { Id = "../outside" }, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
     await Reject(() => { EngineCommands.App(new Settings(), app, paths.Apk(app.Sha256), paths.DataRoot); return Task.CompletedTask; });
 });
+Test("ads: blocked once the user chose so, but not in an app that the user let out, only with an engine that can and for an app with INTERNET", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "ads"));
+    var told = new List<bool>();
+    using var library = Library(paths, new FakeVerifier(Facts() with { Internet = true }), info => { told.Add(info.ArgumentList.Contains("--block-ads")); return null; });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    async Task Launch() { try { await library.LaunchAsync(library.Apps.Single()); } catch (IOException) { /* nothing is started here */ } }
+    library.EngineSupportsAdBlocking = _ => true;
+    await Launch();  // not asked yet
+    Assert(library.Settings.BlockAds is null);
+    library.SaveSettings(library.Settings with { BlockAds = true });
+    library.EngineSupportsAdBlocking = _ => false;
+    await Launch();
+    library.EngineSupportsAdBlocking = _ => true;
+    await Launch();
+    Assert((await library.SetShowsAdsAsync(app.Id, true)).ShowsAds == true);
+    await Launch();
+    Assert((await library.SetShowsAdsAsync(app.Id, false)).ShowsAds is null && !File.ReadAllText(paths.CatalogFile).Contains("ShowsAds", StringComparison.OrdinalIgnoreCase));
+    await Launch();
+    library.SaveSettings(library.Settings with { BlockAds = false });
+    await Launch();
+    Assert(told.SequenceEqual([false, false, true, false, true, false]), string.Join(" | ", told));
+    var offline = app with { Identity = Facts() };
+    Assert(!EngineCommands.App(library.Settings, offline, paths.Apk(app.Sha256), paths.DataRoot, blockAds: true).Arguments.Contains("--block-ads"));
+    string[] Of(string package) => [.. EngineCommands.App(library.Settings, app with { Identity = Facts() with { Internet = true, Package = package } }, paths.Apk(app.Sha256), paths.DataRoot, blockAds: true).Arguments];
+    Assert(Of("com.amazon.mShop.android.shopping")[^3..].SequenceEqual(["--block-ads", "--keep-ads-of", "amazon-adsystem.com"]) && !Of("com.amazonish.app").Contains("--keep-ads-of"));
+
+    // What the last run said, on the app's page.
+    Assert(AdBlocking.LastRun(paths, app) is null);
+    void Log(string time, string text) => File.WriteAllText(Path.Combine(paths.Logs, $"{time}-launch-{app.Id}.stderr.txt"), text);
+    Log("20300101-000000-000", "ANDRODOS_ADS not-found=ads.example count=3\n");
+    Log("20300101-000001-000", "ANDRODOS_ADS blocked=1\nother\nANDRODOS_ADS not-found=a.applovin.com count=1\nANDRODOS_ADS not-found=a.applovin.com count=2\n");
+    Assert(AdBlocking.LastRun(paths, app) == new AdBlocking.Refusals(2, false));
+    Log("20300101-000002-000", "ANDRODOS_ADS blocked=1\nANDRODOS_ADS not-found=a.applovin.com count=120\n");
+    Assert(AdBlocking.LastRun(paths, app) == new AdBlocking.Refusals(120, true));
+    Log("20300101-000003-000", "ANDRODOS_ADS blocked=1\n");
+    Assert(AdBlocking.LastRun(paths, app) == new AdBlocking.Refusals(0, false));
+    Log("20300101-000004-000", "no word of ads\n");
+    Assert(AdBlocking.LastRun(paths, app) is null);
+});
+Test("sites: the chosen kinds and the user's own lists reach an engine that can block them, for an app with INTERNET", async () =>
+{
+    var paths = new AppPaths(Path.Combine(temporary, "sites"));
+    var told = new List<string>();
+    string[] options = ["--block-sites", "--sites-refused", "--sites-allowed", "--safe-youtube"];
+    using var library = Library(paths, new FakeVerifier(Facts() with { Internet = true }), info =>
+    {
+        var arguments = info.ArgumentList.ToList();
+        told.Add(string.Join(' ', arguments.Skip(Math.Max(0, arguments.FindIndex(options.Contains))).Take(arguments.Any(options.Contains) ? 99 : 0)));
+        return null;
+    });
+    var app = await library.ImportAsync(Fixture(temporary), EngineKind.AndroDos);
+    async Task Launch() { try { await library.LaunchAsync(library.Apps.Single()); } catch (IOException) { /* nothing is started here */ } }
+    library.EngineSupportsSiteBlocking = _ => true;
+    Assert(!SiteBlocking.Of(library.Settings).Any, "something is blocked before the user chose it");
+    await Launch();
+    library.SaveSettings(library.Settings with { SiteKinds = "around,adults,nonsense" });
+    await Launch();
+    library.SaveSettings(library.Settings with { SitesAllowed = "work-vpn.example", SitesRefused = "a.example,b.example", SafeYouTube = true });
+    await Launch();
+    library.EngineSupportsSiteBlocking = _ => false;
+    await Launch();
+    library.EngineSupportsSiteBlocking = _ => true;
+    library.SaveSettings(library.Settings with { SiteKinds = null, SitesRefused = null, SafeYouTube = false });  // what is allowed has nothing to do then
+    await Launch();
+    Assert(told.SequenceEqual(["", "--block-sites adults,around", "--block-sites adults,around --sites-refused a.example,b.example --sites-allowed work-vpn.example --safe-youtube", "", ""]), string.Join(" | ", told));
+    Assert(!EngineCommands.App(library.Settings, app with { Identity = Facts() }, paths.Apk(app.Sha256), paths.DataRoot, sites: new(["adults"], [], [], true)).Arguments.Any(options.Contains));
+    // The words are the engine's own.
+    var header = File.ReadAllText(Path.Combine(LanguageTests.Repository, "art", "windows", "sites", "site_lists.hpp"));
+    foreach (var kind in SiteBlocking.Kinds) Assert(header.Contains('"' + kind + '"', StringComparison.Ordinal), kind);
+
+    // What a user writes or pastes.
+    foreach (var (written, domain) in new (string, string?)[] { ("Example.com", "example.com"), (" https://user@www.example.com:8443/a?b=c.d ", "example.com"), ("*.example.co.il", "example.co.il"),
+        ("www.il", "www.il"), ("example", null), ("exa mple.com", null), ("-a.com", null), ("a..com", null), ("", null), ("com.", null) })
+        Assert(SiteBlocking.Domain(written) == domain, written + ": " + SiteBlocking.Domain(written));
+    Assert(SiteBlocking.Domain("מפעל.קום")!.StartsWith("xn--", StringComparison.Ordinal));
+    Assert(SiteBlocking.Read("a.example\r\n\r\nhttps://b.example/x, a.example", out var wrong) is ["a.example", "b.example"] && wrong is null);
+    Assert(SiteBlocking.Read("a.example\nword", out wrong) is null && wrong == "word");
+    Assert(SiteBlocking.Read(string.Join('\n', Enumerable.Range(0, 900).Select(x => $"site{x}.example")), out wrong) is null && wrong is null, "a list longer than the engine takes");
+
+    // What the last run said: counts and kinds, never a name.
+    Assert(SiteBlocking.LastRun(paths, app) is null);
+    void Log(string time, string text) => File.WriteAllText(Path.Combine(paths.Logs, $"{time}-launch-{app.Id}.stderr.txt"), text);
+    Log("20300101-000000-000", "ANDRODOS_SITES blocked=1\nANDRODOS_SITES file=read\n");
+    Assert(SiteBlocking.LastRun(paths, app) == new SiteBlocking.Refusals(0, false, false));
+    Log("20300101-000001-000", "ANDRODOS_SITES blocked=1\nANDRODOS_SITES refused=gambling count=1\nANDRODOS_SITES refused=no-answer count=2\n");
+    Assert(SiteBlocking.LastRun(paths, app) == new SiteBlocking.Refusals(2, false, true));
+    Log("20300101-000002-000", "ANDRODOS_SITES refused=service count=1200\n");
+    Assert(SiteBlocking.LastRun(paths, app) == new SiteBlocking.Refusals(1200, true, false));
+    Log("20300101-000003-000", "nothing of the kind\n");
+    Assert(SiteBlocking.LastRun(paths, app) is null);
+});
+byte[] KindApk(params (int, string, (int, string)[])[] inside) => TestApk.Zip(TestApk.Xml([(1, "manifest", [(0, "lab.androdos.fixture")]), (2, "application", []), .. inside]));
+Test("blocked apps: a browser, a VPN app and a chosen one are neither added nor opened, and an allowed one is", async () =>
+{
+    const int name = 0x01010003, permission = 0x01010006, type = 0x01010026, scheme = 0x01010027, host = 0x01010028, path = 0x0101002c;
+    (int, string, (int, string)[]) At(int depth, string element, params (int, string)[] attributes) => (depth, element, attributes);
+    (int, string, (int, string)[])[] Opens(params (int, string)[][] data) => [At(3, "activity"), At(4, "intent-filter"), At(5, "action", (name, "android.intent.action.VIEW")),
+        At(5, "category", (name, "android.intent.category.BROWSABLE")), .. data.Select(x => At(5, "data", x))];
+    AppKind Kind(params (int, string, (int, string)[])[] inside)
+    {
+        var file = Path.Combine(temporary, "kind.apk");
+        File.WriteAllBytes(file, KindApk(inside));
+        return AppBlocking.KindOf(file);
+    }
+    Assert(Kind(Opens([(scheme, "http")], [(scheme, "https")])) == AppKind.Browser);
+    Assert(Kind(Opens([(scheme, "https"), (host, "example.com")])) == AppKind.None, "an app for the addresses of its own site");
+    Assert(Kind(Opens([(scheme, "https")], [(type, "video/*")])) == AppKind.None, "a player");
+    Assert(Kind(Opens([(scheme, "http")], [(host, "*")])) == AppKind.Browser && Kind(Opens([(scheme, "http")], [(host, "*"), (path, ".*\\.mkv")])) == AppKind.None, "a player by the ends of addresses");
+    Assert(Kind(Opens([(scheme, "com.example.app")])) == AppKind.None);
+    Assert(Kind(At(3, "activity"), At(4, "intent-filter"), At(5, "action", (name, "android.intent.action.MAIN")), At(5, "category", (name, "android.intent.category.APP_BROWSER"))) == AppKind.Browser);
+    Assert(Kind(At(3, "service", (permission, "android.permission.BIND_VPN_SERVICE"))) == AppKind.Vpn && Kind(At(3, "service", (permission, "android.permission.BIND_JOB_SERVICE"))) == AppKind.None);
+    Assert(Kind([.. Opens([(scheme, "http")]), At(3, "service"), At(4, "intent-filter"), At(5, "action", (name, "android.net.VpnService"))]) == (AppKind.Browser | AppKind.Vpn));
+
+    // The user's own word goes first, and an older file of settings blocks nothing.
+    Assert(!AppBlocking.Of(new Settings()).Any && AppBlocking.Of(new Settings(SiteKinds: "around")) is { Vpn: true, Browsers: false });
+    var all = new BlockedApps(true, true, ["a.allowed"], ["a.refused"]);
+    Assert(all.Why("a.allowed", AppKind.Browser) is null && all.Why("a.refused", AppKind.None) == InstallRefusal.BlockedApp && all.Why("a.b", AppKind.None) is null);
+    Assert(all.Why("a.b", AppKind.Browser) == InstallRefusal.BlockedBrowser && all.Why("a.b", AppKind.Vpn) == InstallRefusal.BlockedVpn);
+    foreach (var (written, package) in new (string, string?)[] { (" com.example.app ", "com.example.app"), ("https://play.google.com/store/apps/details?id=com.example.app&hl=he", "com.example.app"),
+        ("https://f-droid.org/packages/com.example.app/", "com.example.app"), ("https://f-droid.org/he/packages/org.example/", "org.example"), ("example", null), ("https://example.com/", null), ("a.b;c", null) })
+        Assert(AppBlocking.Package(written) == package, written + ": " + AppBlocking.Package(written));
+    Assert(AppBlocking.Read("com.a\r\ncom.b com.a", out var wrong) is ["com.a", "com.b"] && AppBlocking.Read("com.a word", out wrong) is null && wrong == "word");
+    // A choice for each installed app.
+    var (open, closed) = AppBlocking.Chosen(new(true, false, ["x.reader", "y.away"], []), [("x.browser", AppKind.Browser, true), ("x.reader", AppKind.Browser, false), ("x.game", AppKind.None, true), ("x.other", AppKind.None, false)], ["y.away"], ["y.never"]);
+    Assert(open.SequenceEqual(["y.away", "x.reader"]) && closed.SequenceEqual(["y.never", "x.game"]), string.Join(",", open) + " | " + string.Join(",", closed));
+    Assert(AppBlocking.Chosen(new(false, false, ["x.reader"], []), [("x.reader", AppKind.Browser, false)], [], []).Allowed is ["x.reader"], "allowed stays while browsers are not blocked");
+
+    // In the library: adding and opening, from every way there is, for both go through it.
+    var paths = new AppPaths(Path.Combine(temporary, "blocked-apps"));
+    var started = 0;
+    string? locked = null;
+    using var library = Library(paths, new FakeVerifier(Facts()), _ => { started++; return null; });
+    library.LockedBlocking = () => locked;
+    var browser = Path.Combine(temporary, "browser.apk");
+    File.WriteAllBytes(browser, KindApk(Opens([(scheme, "http")], [(scheme, "https")])));
+    async Task<InstallRefusal?> Refused(Func<Task> work) { try { await work(); return null; } catch (InvalidDataException e) { if (InstallRefusals.Of(e) is { } why) return why; throw; } catch (IOException) { return null; } }
+    library.SaveSettings(library.Settings with { BlockBrowsers = true });
+    Assert(await Refused(() => library.ImportAsync(browser, EngineKind.AndroDos)) == InstallRefusal.BlockedBrowser && library.Apps.Count == 0);
+    library.SaveSettings(library.Settings with { BlockBrowsers = false });
+    var app = await library.ImportAsync(browser, EngineKind.AndroDos);
+    Assert(await Refused(() => library.LaunchAsync(app)) is null && started == 1);
+    library.SaveSettings(library.Settings with { BlockBrowsers = true });
+    Assert(await Refused(() => library.LaunchAsync(app)) == InstallRefusal.BlockedBrowser && await Refused(() => library.LaunchAsync(app, woken: true)) == InstallRefusal.BlockedBrowser && started == 1);
+    library.SaveSettings(library.Settings with { AppsAllowed = app.Identity.Package });
+    Assert(await Refused(() => library.LaunchAsync(app)) is null && started == 2);
+
+    // The lock: what an administrator wrote goes over the user's file, whatever is written in that.
+    var chosen = new Settings(SiteKinds: "adults,around", SitesAllowed: "work.example", SitesRefused: "a.example,b.example", SafeYouTube: true, BlockBrowsers: true, AppsAllowed: "a.allowed", AppsRefused: "a.refused,b.refused");
+    Assert(BlockingLock.Over(new Settings(Dark: false), BlockingLock.Text(chosen)) == chosen with { Dark = false }, "all that is locked comes back");
+    Assert(BlockingLock.Over(chosen, BlockingLock.Text(new Settings())) == new Settings() && BlockingLock.Over(chosen, null) == chosen);
+    Assert(!BlockingLock.Text(chosen).Any(x => x is ' ' or '"' or '%' or '\\'));
+    locked = BlockingLock.Text(new Settings(SiteKinds: "gambling", AppsRefused: app.Identity.Package));
+    Assert(library.Settings is { SiteKinds: "gambling", BlockBrowsers: false, AppsAllowed: null } && await Refused(() => library.LaunchAsync(app)) == InstallRefusal.BlockedApp && started == 2);
+    library.SaveSettings(library.Settings with { Dark = false });
+    Assert(!library.Settings.Dark, "other settings change while the blocking is locked");
+    var kept = false;
+    try { library.SaveSettings(library.Settings with { SiteKinds = null }); } catch (InvalidOperationException) { kept = true; }
+    Assert(kept && library.Settings.SiteKinds == "gambling");
+    var command = BlockingLock.Command("S-1-5-21-1-2-3-1001", locked);
+    Assert(command is { UseShellExecute: true, Verb: "runas" } && Path.GetFileName(command.FileName) == "reg.exe" && command.ArgumentList is ["add", @"HKLM\SOFTWARE\Policies\AndroDos\Users\S-1-5-21-1-2-3-1001", "/v", "Blocking", "/t", "REG_SZ", "/d", _, "/f", "/reg:64"]);
+    Assert(BlockingLock.Command("S-1-5-21-1", null).ArgumentList is ["delete", @"HKLM\SOFTWARE\Policies\AndroDos\Users\S-1-5-21-1", "/f", "/reg:64"]);
+    if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+    // On GitHub's machines the approval is given without a question; on a person's computer this would ask.
+    Assert(BlockingLock.Read() is null, "nothing is locked on this machine");
+    var longest = BlockingLock.Text(new Settings(SitesRefused: string.Join(',', Enumerable.Range(100, 999).Select(x => $"site{x}.example"))))[..BlockingLock.Longest].TrimEnd('.');
+    try
+    {
+        foreach (var text in new[] { BlockingLock.Text(chosen), longest })
+            Assert(await BlockingLock.SetAsync(text) && BlockingLock.Read() == text, "not locked with " + text.Length + " characters");
+        using var real = new LibraryService(paths, new FakeVerifier(Facts()).Verify);
+        Assert(await BlockingLock.SetAsync(BlockingLock.Text(chosen)) && real.Settings.SiteKinds == "adults,around", "the program reads the real lock");
+    }
+    finally { Assert(await BlockingLock.SetAsync(null) && BlockingLock.Read() is null, "unlocked again"); }
+});
 Test("removing an app deletes its data and APK, never what a link leads to; diagnostic export omits app identity", async () =>
 {
     var paths = new AppPaths(Path.Combine(temporary, "removal"));

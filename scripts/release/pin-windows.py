@@ -28,6 +28,7 @@ pins = {'ENGINE_RUN': f"'{engine}'", 'ENGINE_COMMIT': ec, 'GATE_RUN': f"'{gate}'
         'ENGINE_SETUP_SHA256': one(zi, setup), 'FIXTURE_SHA256': one(zf, 'resource-fixture.apk')}
 for k, f in (('BASE', 'base'), ('IW', 'split_config.iw'), ('MDPI', 'split_config.mdpi'), ('X86_64', 'split_config.x86_64'), ('FEATURE', 'split_feature')):
     pins[f'SPLIT_{k}_SHA256'] = one(zb, f'apps/split-fixture/{f}.apk')
+pins['STORE_FIXTURE_SHA256'] = one(zb, 'apps/store-fixture.apk')
 p = pathlib.Path('.github/workflows/windows.yml'); s = p.read_bytes().decode()
 for k, v in pins.items():
     s, n = re.subn(rf'(?m)^  {k}: [^\r\n]*', f'  {k}: {v}', s); assert n == 1, k

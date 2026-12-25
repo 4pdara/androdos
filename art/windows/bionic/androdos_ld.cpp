@@ -86,6 +86,17 @@ uint8_t g_random[16];
 uintptr_t g_stack_guard;
 int g_target_sdk;
 bool g_main_attached;
+// What libc keeps to itself about its threads (local symbols of libc.so, which the loader looks up
+// in its symbol table), in the order of kThreadFunctions in app_native.cpp.
+struct ThreadFunctions {
+    pthread_t (*add)(pthread_internal_t*);        // __pthread_internal_add
+    void (*remove)(pthread_internal_t*);          // __pthread_internal_remove
+    void (*finalize)();                           // __cxa_thread_finalize
+    void (*clean_keys)();                         // pthread_key_clean_all
+    void (*free_dynamic_tls)(bionic_tcb*);        // __free_dynamic_tls
+    void (*notify)();                             // __notify_thread_exit_callbacks
+};
+ThreadFunctions g_threads;
 #if defined(__aarch64__)
 char g_platform[] = "aarch64";
 // What the translator implements in full: FP ASIMD AES PMULL SHA1 SHA2 CRC32 (no LSE atomics, no
@@ -155,7 +166,9 @@ EXPORT int androdos_bionic_init(const AndroDosBionicHost* host) {
 // threads): its static TLS block (bionic_tcb and bionic_tls at the layout's offsets) and its
 // pthread_internal_t, initialized as __init_tcb, __init_tcb_dtv, __init_tcb_stack_guard and
 // __init_bionic_tls_ptrs do; the first one is libc's main thread (libc adds it to its thread
-// list in __libc_init_common). Returns the thread pointer (&tcb->tls_slot(0)).
+// list in __libc_init_common), and the others join that list here as pthread_create's do: libc ends
+// a process that gives pthread_kill a thread it does not know, and a garbage collector gives it every
+// thread, Java's too (AstroWings4, Unity's IL2CPP). Returns the thread pointer (&tcb->tls_slot(0)).
 EXPORT void* androdos_bionic_attach_thread(uintptr_t stack_low, uintptr_t stack_high) {
     const StaticTlsLayout& layout = g_globals.static_tls_layout;
     const size_t thread_offset = align_up(layout.size(), alignof(pthread_internal_t));
@@ -191,7 +204,30 @@ EXPORT void* androdos_bionic_attach_thread(uintptr_t stack_low, uintptr_t stack_
     atomic_store_explicit(&thread->join_state, main ? THREAD_NOT_JOINED : THREAD_DETACHED, memory_order_relaxed);
     thread->stack_top = stack_high;
     g_host->set_thread_pointer(&tcb->tls_slot(kThreadPointerSlot));
+    if (!main && g_threads.add) g_threads.add(thread);
     return &tcb->tls_slot(kThreadPointerSlot);
+}
+// libc.so is relocated and none of its code has run.
+EXPORT void androdos_bionic_set_threads(const ThreadFunctions* functions) { g_threads = *functions; }
+// The end of a thread that androdos_bionic_attach_thread made, on that thread, as pthread_exit ends
+// a detached one: thread_local destructors, the keys' destructors (a garbage collector forgets the
+// thread there), and only then libc forgets it. Returns the memory of its block, for the host to
+// free once nothing uses the thread pointer; null for libc's main thread, which stays in the list
+// without an ID, as on Android.
+EXPORT void* androdos_bionic_end_thread(void* thread_pointer) {
+    auto* thread = static_cast<pthread_internal_t*>(static_cast<void**>(thread_pointer)[TLS_SLOT_THREAD_ID - kThreadPointerSlot]);
+    bionic_tcb* tcb = thread->bionic_tcb;
+    g_threads.finalize();
+    g_threads.clean_keys();
+    atomic_store(&thread->terminating, true);
+    if (atomic_load(&thread->join_state) != THREAD_DETACHED) {
+        thread->tid = 0;
+        return nullptr;
+    }
+    g_threads.free_dynamic_tls(tcb);
+    g_threads.remove(thread);
+    g_threads.notify();
+    return reinterpret_cast<char*>(tcb) - g_globals.static_tls_layout.offset_bionic_tcb();
 }
 
 EXPORT uintptr_t androdos_bionic_stack_guard() { return g_stack_guard; }

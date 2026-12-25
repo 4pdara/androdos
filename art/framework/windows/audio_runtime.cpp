@@ -111,11 +111,10 @@ jint list_audio_product_strategies(JNIEnv* env,jclass,jobject strategies) {
 // argument checks. With a microphone the ports are that one input: a
 // built-in microphone without a name, because which one it is stays with
 // Windows (its default device, which may change while an app records).
-// Without one the answer is the status of AudioSystem::listAudioPorts without
-// a policy service (NO_INIT): AudioManager's port cache logs the failure and
-// keeps no device ports (an app's AudioDeviceCallback sees none; Luanti
-// registers one through SDL, matrix run 49369399500). The output is not
-// listed yet. The generation stays 0, AudioManager's AUDIOPORT_GENERATION_INIT:
+// Without one the list is empty (an app's AudioDeviceCallback sees none; Luanti
+// registers one through SDL, matrix run 49369399500). It is no failure: after one
+// AudioManager asks again every 100 ms for as long as the app has a callback
+// (Chromium, run 51642308685). The output is not listed yet. The generation stays 0, AudioManager's AUDIOPORT_GENERATION_INIT:
 // it lists again every time and so sees a microphone come and go.
 constexpr jint kDeviceInBuiltinMic=static_cast<jint>(0x80000004);  // AudioSystem.DEVICE_IN_BUILTIN_MIC
 bool add_microphone(JNIEnv* env,jobject list) {
@@ -144,7 +143,7 @@ bool add_microphone(JNIEnv* env,jobject list) {
     return added && !env->ExceptionCheck();
 }
 jint list_ports(JNIEnv* env,jobject list,jintArray generation,bool ports) {
-    constexpr jint kAudioJavaSuccess=0,kAudioJavaBadValue=-2,kAudioJavaError=-1,kAudioJavaNoInit=-5;
+    constexpr jint kAudioJavaSuccess=0,kAudioJavaBadValue=-2,kAudioJavaError=-1;
     if(!list)return kAudioJavaBadValue;
     jclass type=env->FindClass("java/util/ArrayList");if(!type)return kAudioJavaBadValue;
     const bool is_list=env->IsInstanceOf(list,type);env->DeleteLocalRef(type);
@@ -153,11 +152,10 @@ jint list_ports(JNIEnv* env,jobject list,jintArray generation,bool ports) {
     const bool present=androdos::microphone::present();
     static std::atomic<int> logged{-1};
     if(logged.exchange(present?1:0)!=(present?1:0)){
-        std::fprintf(stderr,"ANDRODOS_AUDIO_POLICY listAudioPorts=%s\n",present?"microphone":"no-init (no audio policy service)");std::fflush(stderr);
+        std::fprintf(stderr,"ANDRODOS_AUDIO_POLICY listAudioPorts=%s\n",present?"microphone":"none");std::fflush(stderr);
     }
     const jint first=0;env->SetIntArrayRegion(generation,0,1,&first);
-    if(!present)return kAudioJavaNoInit;
-    return !ports || add_microphone(env,list) ? kAudioJavaSuccess : kAudioJavaError;
+    return !present || !ports || add_microphone(env,list) ? kAudioJavaSuccess : kAudioJavaError;
 }
 jint list_audio_ports(JNIEnv* env,jclass,jobject ports,jintArray generation){return list_ports(env,ports,generation,true);}
 jint list_audio_patches(JNIEnv* env,jclass,jobject patches,jintArray generation){return list_ports(env,patches,generation,false);}

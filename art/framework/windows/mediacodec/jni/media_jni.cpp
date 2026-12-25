@@ -38,6 +38,7 @@
 #include "framework_gpu.h"
 #include "encoder/video_encoder.h"
 #include "host_surface.h"
+#include "image_reader.h"
 
 extern "C" void AndroDosMediaHostInit();
 
@@ -83,8 +84,13 @@ sp<HostSurfaceProducer> HostSurfaceProducer::FromQueue(void* queue) {
 HostSurfaceProducer::~HostSurfaceProducer() {
     static_cast<const AndroDosNativeWindowBridge*>(mBridge)->release(mWindow);
 }
+// A codec decides the size of its buffers: an ImageReader's own is only what a producer without one gets, and Flutter's
+// video player makes its reader 1x1. An encoder's input is of the size it was configured with: scaled to it.
 bool HostSurfaceProducer::size(int* width, int* height) const {
-    return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->size(mWindow, width, height) == 1;
+    const auto* bridge = static_cast<const AndroDosNativeWindowBridge*>(mBridge);
+    const auto* taker = static_cast<const AndroDosPictureTaker*>(bridge->image_context(mWindow));
+    if (taker && !taker->waits()) return false;
+    return bridge->size(mWindow, width, height) == 1;
 }
 bool HostSurfaceProducer::post(const uint32_t* bgra, int width, int height) const {
     return static_cast<const AndroDosNativeWindowBridge*>(mBridge)->post(mWindow, bgra, width, height, -2) == 1;   // -2: a media producer's picture

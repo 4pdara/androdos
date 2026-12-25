@@ -316,6 +316,62 @@ def open_from_windows(files, manager_exe, library, out, language):
             subprocess.run(['taskkill', '/F', '/PID', str(process)], capture_output=True)
 
 
+def installed_by_an_app(fixture, offered, package, manager_exe, cli, library, out):
+    """An app that installs others (art/framework/INSTALL-HOST.md), the whole way: it asks, the installed AndroDos shows its
+    installation screen, the user agrees there, and the app hears it. AndroDos is closed before and after."""
+    store = script_of('store-windows-tests')
+    base = store.base
+    require(not base.processes(manager_exe), 'AndroDos is open before the app that installs')
+
+    def ask(*arguments):
+        done = subprocess.run([cli, '--root', str(library), *arguments], capture_output=True, text=True, encoding='utf-8', timeout=600)
+        require(done.returncode == 0, 'AndroDos.Cli %s: %s' % (arguments[0], done.stderr[-1500:]))
+        return json.loads(done.stdout)
+
+    def ui(action, control, seconds=60):
+        r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(out / 'ui.ps1'), '-Process', str(manager), '-Action', action,
+                            '-Id', control, '-Seconds', str(seconds)], capture_output=True, text=True, encoding='utf-8')
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    known = lambda: [x['Identity']['Package'] for x in ask('list')]
+    for app in ask('list'):
+        if app['Identity']['Package'] == package:
+            ask('remove', app['Id'])
+    require(package not in known(), 'Still in the library: ' + package)
+    asker = ask('import', str(fixture))
+    files = library / 'data' / asker['Id'] / 'first/user/0' / asker['Id'] / 'files'
+    (files / 'offer').mkdir(parents=True)
+    for file in offered:
+        (files / 'offer' / file.name).write_bytes(file.read_bytes())
+
+    def said():
+        report = files / 'location.txt'
+        return dict(x.split('=', 1) for x in report.read_text(encoding='utf-8').splitlines() if '=' in x) if report.is_file() else {}
+
+    try:
+        os.startfile(str(fixture))
+        require(base.wait(lambda: base.processes(manager_exe), 60), 'AndroDos did not start')
+        manager = min(base.processes(manager_exe))
+        require(base.wait(app_windows, 240), 'The app that installs has no window')
+        shown = base.wait(lambda: ui('text', 'SummaryPackageText', 0) == package and ui('text', 'ConfirmInstallButton', 0), 120)
+        subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(out / 'picture.ps1'), '-Process', str(manager), '-Path', str(out / 'asked-by-app.png')])
+        require(shown, 'The installation screen does not show what the app asked for: %r' % said())
+        asks = ui('text', 'OriginFromText', 0)
+        require(asker['DisplayName'] in (asks or ''), 'The screen does not say which app asks: %r' % asks)
+        require('answer' not in said() and package not in known(), 'Something was installed before the user agreed: %r' % said())
+        require(ui('press', 'ConfirmInstallButton'), 'the install button')
+        require(base.wait(lambda: 'end' in said(), 240), 'The app did not hear the answer: %r' % said())
+        require(said().get('answer') == 'asked 0 ' + package and said().get('offered') == str(len(offered)), 'The app heard: %r' % said())
+        require(package in known(), 'Not in the library: ' + package)
+        for hwnd in app_windows():
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        require(base.wait(lambda: not app_windows(), 120), 'The app that installs did not close')
+        return {'app': asker['DisplayName'], 'asks': asks, 'heard': said()['answer'], 'files': len(offered)}
+    finally:
+        for process in base.processes(manager_exe):
+            subprocess.run(['taskkill', '/F', '/PID', str(process)], capture_output=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--setup', required=True, type=lambda x: str(Path(x).resolve()))
@@ -323,6 +379,7 @@ def main():
     p.add_argument('--fixture', required=True, type=lambda x: str(Path(x).resolve()))
     p.add_argument('--split-fixture', required=True, type=lambda x: str(Path(x).resolve()),
                    help='folder with the split fixture APKs (hashes pinned by the workflow)')
+    p.add_argument('--store-fixture', type=Path, help='the app that installs others, of a gate that has it')
     p.add_argument('--engine-version', required=True)
     p.add_argument('--output', required=True)
     a = p.parse_args()
@@ -476,6 +533,12 @@ def main():
         clicked.write_bytes(Path(a.fixture).read_bytes())
         opened = open_from_windows([(clicked, app['Identity']['Package']), (bundle, 'com.androdos.splitfixture')], manager_exe, library, out, spoken)
         report['steps'].append({'step': 'app files opened from Windows by a double click', 'opens_with': given, 'opened': opened})
+
+        if a.store_fixture:
+            report['steps'].append({'step': 'an app that installs others, and the user who agrees in AndroDos', **installed_by_an_app(
+                a.store_fixture.resolve(), [split_dir / name for name in parts], 'com.androdos.splitfixture', manager_exe, a.cli, library, out)})
+        else:
+            report['steps'].append({'step': 'an app that installs others', 'not_checked': 'this gate has no such fixture'})
 
         # AndroDos was open: it is in the language of Windows, and so are the menus that Setup had written in Hebrew.
         require_words(spoken, 'After AndroDos was open')

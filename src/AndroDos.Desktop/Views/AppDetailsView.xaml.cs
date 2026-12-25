@@ -231,6 +231,49 @@ public partial class AppDetailsView : UserControl
         finally { syncing = before; }
     }
 
+    /// <summary>The user chose whether ads are blocked in this app.</summary>
+    public event Action<ManagedApp, bool>? BlockAdsRequested;
+
+    /// <param name="all">Ads are blocked in the apps at all (the settings).</param>
+    /// <param name="able">The installed engine can block them.</param>
+    public void BindBlockAds(ManagedApp app, bool all, bool able)
+    {
+        var before = syncing;
+        syncing = true;
+        try
+        {
+            RefusedAdsText.Visibility = RefusedSitesCard.Visibility = Visibility.Collapsed;
+            var can = able && all && app.Identity.Internet;
+            BlockAdsHereSwitch.IsEnabled = can;
+            BlockAdsHereSwitch.IsChecked = can && app.ShowsAds != true;
+            BlockAdsHereText.Text = !app.Identity.Internet ? Strings.BlockAdsNoInternet : !able ? Strings.BlockAdsOldEngine : !all ? Strings.BlockAdsAllOffText
+                : app.ShowsAds == true ? Strings.BlockAdsHereOffText : Strings.BlockAdsHereOnText;
+        }
+        finally { syncing = before; }
+    }
+
+    /// <summary>What the last run said, so that the user can see whether the blocking is what changed the app.</summary>
+    public void ShowRefusedAds(AdBlocking.Refusals? last)
+    {
+        RefusedAdsText.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
+        RefusedAdsText.Text = last switch { null => "", { Count: 0 } => Strings.RefusedAdsNone, { More: true } => Strings.RefusedAdsMore(last.Count), _ => Strings.RefusedAds(last.Count) };
+    }
+
+    /// <summary>A count alone: which sites they were is written nowhere.</summary>
+    public void ShowRefusedSites(SiteBlocking.Refusals? last)
+    {
+        RefusedSitesCard.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
+        RefusedSitesText.Text = last is null ? "" : (last.Count == 0 ? Strings.RefusedSitesNone : Strings.RefusedSites(last.Count, last.More)) + (last.NoAnswer ? " " + Strings.RefusedSitesNoAnswer : "");
+    }
+
+    private void BlockAdsHereSwitch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (syncing || currentApp is null) return;
+        var blocks = BlockAdsHereSwitch.IsChecked == true;
+        BlockAdsHereText.Text = blocks ? Strings.BlockAdsHereOnText : Strings.BlockAdsHereOffText;
+        BlockAdsRequested?.Invoke(currentApp, blocks);
+    }
+
     public void ShowRunning(bool runs, bool inBackground, bool hasNotice)
     {
         NoticeDot.Visibility = NoticeText.Visibility = hasNotice ? Visibility.Visible : Visibility.Collapsed;

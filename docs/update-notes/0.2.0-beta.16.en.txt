@@ -1,0 +1,12 @@
+• Ads in apps can be blocked, in all of them or only in some. AndroDos asks once when it opens
+• Sites can be blocked by kind, each with its own switch: adults, gambling, dating, violence, drugs, fraud, crypto, and ways around such as VPN and proxies. All off until you turn them on
+• Your own lists of allowed and blocked sites
+• Browsers, VPN apps and any other app can be blocked
+• A lock: changing the blocking asks for the approval of the PC's administrator
+• The buttons of headphones and the media keys of the keyboard pause, resume and change the song in the app that plays
+• In the settings, on the "Closing the window" card, X can hide AndroDos next to the clock
+• Videos that appeared as an area of one colour, as in MDY Daf Yomi, should play as they should, and playing videos takes less memory
+• Windows in apps that opened empty, such as the account and settings in Metrolist, are shown as they should be
+• During an update, AndroDos keeps its icon on the taskbar
+• Apps that closed suddenly without a message, while opening several internet connections together, should not do so any more
+• Apps that wait for an answer from the internet no longer keep the processor busy while they wait

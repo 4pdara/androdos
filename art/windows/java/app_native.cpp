@@ -49,6 +49,7 @@
 #include "bionic_runtime.hpp"
 #include "ndk_symbols.h"
 #include "elf_rewrite.hpp"
+namespace art::windows {void SetThreadEndHook(void (*hook)()) noexcept;}  // vm/thread_platform.h
 
 // ELF64 definitions (the System V gABI; MinGW has no <elf.h>).
 struct Elf64_Ehdr {unsigned char e_ident[16];uint16_t e_type,e_machine;uint32_t e_version;uint64_t e_entry,e_phoff,e_shoff;
@@ -56,6 +57,7 @@ struct Elf64_Ehdr {unsigned char e_ident[16];uint16_t e_type,e_machine;uint32_t 
 struct Elf64_Phdr {uint32_t p_type,p_flags;uint64_t p_offset,p_vaddr,p_paddr,p_filesz,p_memsz,p_align;};
 struct Elf64_Dyn {int64_t d_tag;union {uint64_t d_val;uint64_t d_ptr;} d_un;};
 struct Elf64_Sym {uint32_t st_name;unsigned char st_info,st_other;uint16_t st_shndx;uint64_t st_value,st_size;};
+struct Elf64_Shdr {uint32_t sh_name,sh_type;uint64_t sh_flags,sh_addr,sh_offset,sh_size;uint32_t sh_link,sh_info;uint64_t sh_addralign,sh_entsize;};
 struct Elf64_Rela {uint64_t r_offset,r_info;int64_t r_addend;};
 #define ELFMAG "\177ELF"
 #define SELFMAG 4
@@ -1131,6 +1133,7 @@ bool decide_libc_mode() {
         if(!adr_bionic::initialize(error)){adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=runtime-failed %s",error.c_str());return fail_load(error);}
         adr_bionic::set_code_hooks({&release_code,&claim_code});
         adr_bionic::set_thread_end(&leave_java);
+        art::windows::SetThreadEndHook(&adr_bionic::java_thread_ends);
         libc_mode=LibcMode::original;
         adr_bionic::log_line("ANDRODOS_BIONIC_LIBC=original reason=%s",reason);
     }
@@ -1240,6 +1243,39 @@ Library* loaded_system(const char* name) {
     std::lock_guard<std::mutex> g(phdr_lock);
     for(const auto& l:libraries)if(l->system && l->name==name)return l.get();
     return nullptr;
+}
+// libc.so's own functions for its threads: local symbols, which only the file's symbol table names
+// (scripts/bionic-libc-build.py keeps it, as Android's libc.so does). The glue calls them for the
+// threads that Java made (androdos_ld.cpp, ThreadFunctions: this order).
+constexpr const char* kThreadFunctions[]={"_Z22__pthread_internal_addP18pthread_internal_t","_Z25__pthread_internal_removeP18pthread_internal_t",
+    "__cxa_thread_finalize","_Z21pthread_key_clean_allv","_Z18__free_dynamic_tlsP10bionic_tcb","_Z30__notify_thread_exit_callbacksv"};
+bool give_thread_functions(const Library& libc,const std::vector<unsigned char>& file) {
+    constexpr size_t kCount=std::size(kThreadFunctions);uint64_t found[kCount]{};
+    Elf64_Ehdr header;std::memcpy(&header,file.data(),sizeof header);
+    const auto inside=[&file](uint64_t at,uint64_t size){return at<=file.size() && size<=file.size()-at;};
+    std::vector<Elf64_Shdr> sections;
+    if(header.e_shentsize==sizeof(Elf64_Shdr) && inside(header.e_shoff,uint64_t{header.e_shnum}*sizeof(Elf64_Shdr))) {
+        sections.resize(header.e_shnum);std::memcpy(sections.data(),file.data()+header.e_shoff,sections.size()*sizeof(Elf64_Shdr));
+    }
+    for(const auto& s:sections) {  // SHT_SYMTAB, and its STT_FUNC entries
+        if(s.sh_type!=2 || s.sh_entsize!=sizeof(Elf64_Sym) || s.sh_link>=sections.size() || !inside(s.sh_offset,s.sh_size))continue;
+        const auto& names=sections[s.sh_link];if(!names.sh_size || !inside(names.sh_offset,names.sh_size) || file[names.sh_offset+names.sh_size-1])continue;
+        for(uint64_t i=0;i<s.sh_size/sizeof(Elf64_Sym);++i) {
+            Elf64_Sym symbol;std::memcpy(&symbol,file.data()+s.sh_offset+i*sizeof symbol,sizeof symbol);
+            if((symbol.st_info&0xf)!=2 || symbol.st_name>=names.sh_size)continue;
+            const char* name=reinterpret_cast<const char*>(file.data()+names.sh_offset+symbol.st_name);
+            for(size_t k=0;k<kCount;++k)if(!std::strcmp(name,kThreadFunctions[k]))found[k]=reinterpret_cast<uint64_t>(libc.base+symbol.st_value-libc.min_vaddr);
+        }
+    }
+    for(size_t k=0;k<kCount;++k)if(!found[k]){fail_load(std::string("libc.so does not name its function ")+kThreadFunctions[k]);return false;}
+    Library* glue=loaded_system("ld-android.so");
+    const auto* set=glue?find_symbol(*glue,"androdos_bionic_set_threads"):nullptr;const auto* end=glue?find_symbol(*glue,"androdos_bionic_end_thread"):nullptr;
+    if(!set || !end){fail_load("ld-android.so is not the AndroDos loader glue");return false;}
+    void* const function=defined_value(*glue,*set);
+    if(arm_mode())adr_arm64::call(reinterpret_cast<uint64_t>(function),&found[0]);
+    else reinterpret_cast<void (SYSV*)(const uint64_t*)>(function)(found);
+    adr_bionic::set_thread_end_glue(reinterpret_cast<uint64_t>(defined_value(*glue,*end)));
+    return true;
 }
 // The loader glue's TLS descriptor resolver, once it knows libc.so's __tls_get_addr.
 uint64_t arm_tls_resolver() {
@@ -1729,6 +1765,7 @@ Library* load(const std::wstring& path,const std::wstring& directory,const std::
         raw->needed.size(),rewritten,fs_other,raw->stubbed.size(),stubs.c_str());
     std::fflush(stderr);
     if(original_mode() && (!arm_mode() || arm_tls_placed))adr_bionic::ensure_thread();
+    if(original_mode() && raw->system && name=="libc.so" && !give_thread_functions(*raw,file))return nullptr;
     // Initializers: DT_INIT, then DT_INIT_ARRAY (bionic passes argc, argv, envp).
     using Init=void (SYSV*)(int,char**,char**);
     if(init)if(auto* f=at(init))reinterpret_cast<Init>(callable(f))(0,nullptr,nullptr);
@@ -2040,7 +2077,9 @@ ANDRODOS_BIONIC_MATH(ANDRODOS_MATH_WRAP)
 // its shadow before jumping to the library's function (@CriticalNative methods
 // get no JNIEnv, and nothing is swapped).
 namespace {
-struct ShadowEnv {const void* table;JNIEnv* real;};
+// own: its own address, which tells it from a real JNIEnv. The table does not: an app may put a copy of it, with
+// functions of its own, in its JNIEnv, and calls through that go on working (Chromium's lockPixels ended here).
+struct ShadowEnv {const void* table;JNIEnv* real;const ShadowEnv* own;};
 struct ShadowVm {const void* table;JavaVM* real;};
 std::mutex shadow_lock;std::unordered_map<JNIEnv*,ShadowEnv*> shadow_envs;std::unordered_map<JavaVM*,ShadowVm*> shadow_vms;
 void** sysv_env_table=nullptr;void** sysv_vm_table=nullptr;
@@ -2055,7 +2094,7 @@ extern "C" SYSV JNIEnv* adr_shadow_env(JNIEnv* real) {
     if(real==last_real)return last_shadow;
     std::lock_guard<std::mutex> guard(shadow_lock);build_tables();
     auto& slot=shadow_envs[real];
-    if(!slot)slot=new ShadowEnv{sysv_env_table,real};
+    if(!slot){slot=new ShadowEnv{sysv_env_table,real,nullptr};slot->own=slot;}
     last_real=real;last_shadow=reinterpret_cast<JNIEnv*>(slot);return last_shadow;
 }
 extern "C" SYSV JavaVM* adr_shadow_vm(JavaVM* real) {
@@ -2403,8 +2442,8 @@ const AndroDosNdkAssets* ndk_assets() {
 }
 // The library passes its System V JNIEnv (the shadow); the resource module calls the real one.
 JNIEnv* unshadowed(JNIEnv* env) {
-    if(env && sysv_env_table && *reinterpret_cast<void* const*>(env)==static_cast<const void*>(sysv_env_table))return real_env(env);
-    return env;
+    const auto* shadow=reinterpret_cast<const ShadowEnv*>(env);
+    return shadow && shadow->own==shadow?shadow->real:env;  // a real one has its JavaVM in that place (JNIEnvExt)
 }
 SYSV void* a_manager_from_java(JNIEnv* env,jobject manager){auto* t=ndk_assets();return t && manager?t->manager_from_java(unshadowed(env),manager):nullptr;}
 SYSV void* a_manager_open(void* m,const char* name,int mode){auto* t=ndk_assets();return t && m && name?t->manager_open(m,name,mode):nullptr;}

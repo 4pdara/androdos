@@ -718,8 +718,8 @@ decide. (Done with the native gaps: "Default C library" below.)
   `statfs`, `flock` and `fallocate`: "NDK apps" below).
 - System properties (`/dev/__properties__`) are read-only and only the
   ones of `system_properties.hpp` ("M3 round 5" below); `dladdr` names are sonames; libraries never
-  unload; thread exit of Java threads that used libc leaks their bionic TLS
-  block and does not run pthread key destructors.
+  unload. (Java threads: libc knows them, and ends them, since 25 December 2026:
+  "Java threads in libc" below.)
 - Linker namespaces (`android_create_namespace` and friends stop the process
   naming the call), CFI (`__loader_cfi_fail`).
 - ASan (above), and the loader itself is not yet fuzzed.
@@ -1196,6 +1196,14 @@ AHardwareBuffer), shared GPU frames for apps' surfaces (each frame is read
 back), Vulkan. EGL images of Android buffers: `art/framework/GPU-HOST.md`,
 "Hardware buffers".
 
+**EGL fences (25 December 2026, not run on Windows yet):** ANGLE's Direct3D 11 back end says EGL 1.5 and refuses `EGL_SYNC_FENCE`
+(`EGL_KHR_fence_sync` is not among its extensions), which no Android device does; Chromium's own ANGLE called an empty pointer for it (BROWSERS.md). `egl_fences.h`
+makes them over OpenGL ES 3's fences: `eglCreateSync`, `eglClientWaitSync`, `eglGetSyncAttrib`, `eglWaitSync`, `eglDestroySync` and their `KHR` names, with `EGL_KHR_fence_sync`
+and `EGL_KHR_wait_sync` listed. A thread with a context outside the share group, or with none, borrows a context that the group gets with its first fence. An
+OpenGL ES 2 context, or a group that can have no such context, finishes its commands as the fence is made (`ANDRODOS_APP_GL_FENCES=<GL fences> finished=<others>`). `eglWaitSync` has nothing
+to do: all contexts of a display use one immediate context of Direct3D. Fences with file descriptors (`EGL_ANDROID_native_fence_sync`) are still not offered. Checks:
+`samples/native/egl_fences.h` in the test app (`ndk_fences`), and on Linux `tests/egl-fences/linux.cpp`.
+
 ### libOpenSLES.so
 
 AOSP's own OpenSL ES (frameworks/wilhelm) was not built: its Android
@@ -1416,10 +1424,16 @@ and DatagramDispatcher over the owned socket table (owned_sockets.cpp).
 Results are the original's IOStatus values and exceptions (IOUtil.c's
 convertReturnVal, Net.c's handleSocketError). A pipe is an in-process stream
 pair of the socket table, read at one end and written at the other. Not
-given: multicast membership and interfaces (as a kernel without multicast
-routing), sendfile (transferTo0 answers IOS_UNSUPPORTED, FileChannel copies
-through buffers), SO_REUSEADDR (Winsock's would let another socket take a
-bound port; Winsock already binds as Linux does with it).
+given: single sources in multicast groups, sendfile (transferTo0 answers
+IOS_UNSUPPORTED, FileChannel copies through buffers), SO_REUSEADDR of streams
+(Winsock's would let another socket take a bound port; Winsock already binds as
+Linux does with it; datagram sockets get it).
+
+Multicast (24 December 2026): groups are joined and left on the interface an app
+names (`wlan0` is the PC's network, `AndroDosWindowsInterface`), and
+IP_MULTICAST_ALL takes 0 only, which is how Windows always works. IP_MULTICAST_LOOP
+counts at the sender on Linux and at the receiver on Windows; an app that sets
+it on both sees no difference.
 
 ### FIFOs (Element)
 
@@ -1458,9 +1472,10 @@ file of the same guest directory, never an alternate data stream, a drive, a dev
 or another file's name. Listings, canonical paths and /proc/self/fd links give the characters back.
 Refused: a guest name containing a stand-in itself (the mapping stays
 one-to-one), a component that starts like a drive ("C:", "c:x"), a device
-name, also one followed by '.' or ':' ("nul.txt", "COM1:x"), control characters, UNC and device
+name, also one followed by '.' or ':' ("nul.txt", "COM1:x"), a NUL, UNC and device
 prefixes, and other spellings of a mount's name ("/System", "/data."). Until beta 13 only ':' was stored and the
-others were refused: an app that names its files so (`<account>||.entitystore`) could not open them.
+others were refused: an app that names its files so (`<account>||.entitystore`) could not open them. Until beta 15
+control characters were refused too; Chromium names a folder by the raw bytes of its profile's key (`actor_tabs_\n\x07Default…`) and ended there.
 tests/guest_system_path_test.cpp checks the rule; the apps fixture (`file_names`) writes, lists, renames and reads such files.
 
 ### Also in this round
@@ -1698,3 +1713,49 @@ What the owner's PC showed with beta 9, each fixed for every app and checked by 
   Israel Standard Time.
 - **`/proc/self/maps`** names the runtime's module `/apex/com.android.art/lib64/libart.so` and the
   loader's `/apex/com.android.runtime/bin/linker64`: apps look for both by these endings.
+
+## Java threads in libc (25 December 2026)
+
+Not run on Windows yet.
+
+A thread that Java started runs ELF code as soon as it calls a native method.
+On Android such a thread is one of libc's own (ART starts it with
+`pthread_create`); here ART starts a Windows thread, and `ensure_thread` gives
+it bionic's thread structures at its first native call. Two things were missing,
+and Unity's garbage collector (IL2CPP; AstroWings4, report 39) needs both:
+
+- **libc did not know the thread.** `pthread_kill`, `pthread_getattr_np`,
+  `pthread_getcpuclockid` and others look their argument up in libc's list
+  and end the process when it is not there (from target SDK 26 on). The
+  collector stops every thread that it knows with `pthread_kill`, and Unity's
+  main thread is one that Java started. The glue now puts the thread in the
+  list (`androdos_bionic_attach_thread`), with libc's own function.
+- **Nothing ran at its end:** no `thread_local` destructors, no destructors of
+  `pthread_key_create`, and its block was never freed. The collector forgets a
+  thread in such a destructor. ART now calls a hook when a Java thread is over
+  (`windows::RunThreadEndHook` at the end of `Thread::CreateCallback`), and
+  `androdos_bionic_end_thread` does what `pthread_exit` does for a detached
+  thread, in the same order.
+
+- **Signals did not know the thread before its first system call.** On arm64,
+  attaching makes none, so a thread that only computed got no signal and
+  `pthread_kill` answered ENOSYS (ARM gate of 51674712225, both servers:
+  `java_threads`). `ensure_thread` makes the thread known to senders now.
+
+libc keeps these functions to itself. Its symbol table names them (Android
+ships `libc.so` with it, and so do we), and the loader reads them there
+(`kThreadFunctions` in `app_native.cpp`); a `libc.so` without one of them is
+refused with its name. libc itself is not changed.
+
+Also corrected: a thread's entry for signals from others was found through a
+`thread_local`, whose storage may be gone when the thread ends; it is found
+through its FLS slot.
+
+Checks: `ndk_java_threads` (x86_64) and `java_threads` (arm64), both
+`samples/native/java_threads.h`: six Java threads stopped 60 times as the
+collector does it, then ended, with every destructor counted.
+
+What remains: a Java thread that waits in Java code takes a signal only when it
+comes back to native code ("Signals to another thread"); a thread that neither
+Java nor libc started (one of the engine's) stays in the list after its end, and
+`pthread_kill` then answers ESRCH, as for Android's main thread.

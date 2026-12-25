@@ -67,7 +67,7 @@ on:
         type: boolean
         default: false
       diagnose_only:
-        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps', browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
+        description: With diagnose_build, run only these gates of the Windows job - framework, webview, apps, bluetooth, microg, modes, filtered, location, ads, sites, or several of the words; arm64 runs the ARM apps' job beside it, reported (with app_reported) the reported apps' (all, or those whose package names stand beside the word), browsers (with app_reported) Chromium itself instead of them (minutes instead of an hour; no evidence for a release)
         required: false
         default: ''
         type: string
@@ -155,6 +155,8 @@ jobs:
         run: python3 scripts/arm64-fixture.py --output artifacts/windows-resource-apk/arm64
       - name: Build and officially sign the microG fixture, and fetch the pinned microG packages (tests only)
         run: python3 scripts/microg-fixture.py --output artifacts/windows-resource-apk/microg
+      - name: Build the ads fixture (Google's ad library with Google's test ads; tests only)
+        run: python3 scripts/ads-fixture.py --output artifacts/windows-resource-apk/ads
       - name: Build and officially sign the split APK fixture (base.apk with density, language, x86_64 ABI and feature splits; refused sets)
         run: python3 scripts/split-apk-fixture.py --output artifacts/windows-resource-apk/split
       - name: Build and officially sign the system apps fixture (M4 groundwork - a privileged system app in a pinned /system folder, and a client app)
@@ -211,6 +213,7 @@ jobs:
             artifacts/windows-resource-apk/microg/set
             artifacts/windows-resource-apk/microg/shared-system-apps.sha256
             artifacts/windows-resource-apk/microg/shared-microg.xml
+            artifacts/windows-resource-apk/ads
             artifacts/windows-resource-apk/split/report.json
             artifacts/windows-resource-apk/split/*.log
             artifacts/windows-resource-apk/split/set/*.apk
@@ -544,7 +547,9 @@ jobs:
           python3 scripts/media-video-fixture.py --output artifacts/media-video --check
       - name: Build the original audio and video decoders for Linux, decode the test sounds and clips (the bit-exactness reference; FFmpeg's decode of each clip must equal it)
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
-        run: python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media artifacts/media-video --ffmpeg ffmpeg --jobs 3
+        run: |
+          python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media artifacts/media-video --ffmpeg ffmpeg --jobs 3
+          artifacts/windows-media-reference/media-codec-reference --pace $(ls artifacts/media-video/* | grep -E '\.(mp4|webm|mkv)$')  # how far the decoder runs ahead of its client
       - name: Build the original audio and video decoders, extractors, MediaMuxer and media JNI for Windows
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/media-codec-build.py --target windows --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --java-native artifacts/windows-java-native --output artifacts/windows-media-codec --jobs 3
@@ -638,6 +643,8 @@ jobs:
             mkdir -p artifacts/windows-java-native/runtime/etc/security/cacerts
             cp artifacts/windows-framework-cacerts/source/system/ca-certificates/files/* artifacts/windows-java-native/runtime/etc/security/cacerts/
           fi
+          mkdir -p artifacts/windows-java-native/runtime/etc/sites
+          cp art/windows/sites/sites.bin art/windows/sites/NOTICE.site-lists.txt artifacts/windows-java-native/runtime/etc/sites/
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -825,6 +832,7 @@ jobs:
             artifacts/windows-java-native/runtime/boot/*.jar
             artifacts/windows-java-native/runtime/icu/*.dat
             artifacts/windows-java-native/runtime/etc/security/cacerts/*
+            artifacts/windows-java-native/runtime/etc/sites/*
             artifacts/windows-java-native/runtime/etc/tz/*
             artifacts/windows-java-native/runtime/media/audio/**
             artifacts/windows-vm-java/java-build-report.json
@@ -910,6 +918,7 @@ jobs:
     with:
       build_run: ${{ inputs.diagnose_build }}
       kind: ${{ contains(inputs.diagnose_only, 'browsers') && 'browsers' || 'reported' }}
+      only: ${{ inputs.diagnose_only }}
       shards: '[0]'
       shard_count: 1
   windows:
@@ -1211,6 +1220,17 @@ jobs:
       - name: Record the engine's test tone in an app the user allowed (microphone gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.diagnose_only == ''
         run: python scripts/microphone-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --output artifacts/windows-microphone-results
+      # Ads gate (docs/ADS.md): an app with Google's own ad library shows its
+      # ads without the blocking, and with it none, and goes on as well.
+      - name: Run an app with ads, without and with the blocking (ads gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'ads'))
+        run: python scripts/ads-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --angle artifacts/windows-angle --output artifacts/windows-ads-results
+      # Sites gate (docs/SITES.md): the app patterns fixture asks for sites that the
+      # engine was told to block: by Java, native code and a WebView; with the lists,
+      # with Cloudflare's service, and with that service cut off.
+      - name: Refuse the sites that the user blocked in an app (sites gate)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.app_probe && steps.webview-bridge.outcome == 'success' && (inputs.diagnose_only == '' || contains(inputs.diagnose_only, 'sites'))
+        run: python scripts/sites-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --webview-provider artifacts/windows-webview-provider --webview-bridge artifacts/windows-webview-bridge --output artifacts/windows-sites-results
       # Filtered network gate (art/framework/FILTERED-NETWORK.md): the same
       # fixture behind a filter of the script's own: a proxy on this PC that signs
       # every site with a certificate it added to Windows. Changes Windows' settings
@@ -1364,6 +1384,8 @@ jobs:
             artifacts/windows-file-pick-results
             artifacts/windows-microphone-results
             artifacts/windows-filtered-results
+            artifacts/windows-ads-results
+            artifacts/windows-sites-results
             artifacts/windows-speech-results
             artifacts/windows-apps-results
             artifacts/windows-camera-results

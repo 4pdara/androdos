@@ -120,6 +120,11 @@ public class AppsActivity extends Activity {
             Filtered.start(this, filtered.length() > 0);
             return;
         }
+        File sites = new File(getFilesDir(), "sites");  // scripts/sites-windows-tests.py
+        if (sites.exists()) {
+            Sites.start(this, sites);
+            return;
+        }
         File microphone = new File(getFilesDir(), "microphone");  // scripts/microphone-windows-tests.py
         if (microphone.exists()) {
             Microphone.start(this, microphone.length() > 0);
@@ -135,6 +140,14 @@ public class AppsActivity extends Activity {
         }
         if (new File(getFilesDir(), "pad").exists()) {  // the run with a number pad
             Pad.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "media").exists()) {  // the run of a player
+            MediaKeys.start(this);
+            return;
+        }
+        if (new File(getFilesDir(), "names").exists()) {  // the run that looks names up
+            Names.start(this);
             return;
         }
         if (new File(getFilesDir(), "away").exists()) {  // the runs that minimise it
@@ -530,7 +543,7 @@ public class AppsActivity extends Activity {
         check("file_names", new Check() {
             /** Names Android allows and Windows does not: a file each, not a pattern, a stream or another file. */
             @Override public String run() throws Exception {
-                String[] names = {"me@x||.entitystore", "what?.txt", "a*b", "\"<q>\"", "10:30", "end.", "end ", "end", "aXb"};
+                String[] names = {"me@x||.entitystore", "what?.txt", "a*b", "\"<q>\"", "10:30", "end.", "end ", "end", "aXb", "\n\u0007Default\u0010\u0001\u001f"};
                 File folder = new File(getFilesDir(), "names?|. ");
                 if (!folder.isDirectory() && !folder.mkdir()) {
                     return "no folder";
@@ -632,6 +645,11 @@ public class AppsActivity extends Activity {
         check("local_socket", new Check() {
             @Override public String run() throws Exception {
                 return LocalSockets.run(AppsActivity.this);
+            }
+        });
+        check("ads", new Check() {
+            @Override public String run() throws Exception {
+                return Ads.run();
             }
         });
         check("socket_close", new Check() {
@@ -1128,6 +1146,12 @@ public class AppsActivity extends Activity {
             // Flutter died here: an app with a map or an advertisement in it (image.getHardwareBuffer() was null).
             @Override public String run() throws Exception {
                 return HardwareImages.images();
+            }
+        });
+        check("video_images", new Check() {
+            // A video of Flutter's player was one colour, and every decoded picture stayed in memory (MDY).
+            @Override public String run() throws Exception {
+                return VideoImages.run();
             }
         });
         check("hardware_bitmaps", new Check() {

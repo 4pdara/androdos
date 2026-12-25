@@ -173,6 +173,43 @@ public final class MainActivity extends Activity {
     private static native void throwing(int value);
     private static native void check(MainActivity activity, String report, String directory, android.content.res.AssetManager assets);
     private static native String createPicture();
+
+    /** Threads that Java starts and native code knows (samples/native/java_threads.h): null when right. */
+    static String javaThreads() {
+        String wrong = prepareJavaThreads();
+        if (wrong != null) {
+            return wrong;
+        }
+        Thread[] threads = new Thread[6];
+        for (int i = 0; i < threads.length; i++) {
+            final int index = i;
+            threads[i] = new Thread("native knows " + i) {
+                @Override
+                public void run() {
+                    javaThread(index);
+                }
+            };
+            threads[i].start();
+        }
+        wrong = stopJavaThreads();
+        try {
+            for (Thread thread : threads) {
+                thread.join(20000);
+            }
+        } catch (InterruptedException e) {
+            return e.toString();
+        }
+        String ended = javaThreadsEnded();
+        return wrong != null ? wrong : ended;
+    }
+
+    private static native String prepareJavaThreads();
+
+    private static native void javaThread(int index);
+
+    private static native String stopJavaThreads();
+
+    private static native String javaThreadsEnded();
     private static native void resize(int width, int height);
     private static native String draw();
     private static native void colour(float red, float green, float blue);

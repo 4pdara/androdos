@@ -88,6 +88,8 @@ public sealed class DesktopPreferences
         set => ChosenLanguage = value;
     }
     public bool FirstRunCompleted { get; set; }
+    /// <summary>X hides AndroDos behind an icon next to the clock and does not close it.</summary>
+    public bool CloseToClock { get; set; }
     public bool DefaultStoragePermission { get; set; } = true;
     public bool DefaultNetworkPermission { get; set; } = true;
     public List<string> PinnedAppIds { get; set; } = [];

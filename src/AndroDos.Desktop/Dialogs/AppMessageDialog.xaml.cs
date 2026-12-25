@@ -108,6 +108,21 @@ public partial class AppMessageDialog : Window
         return dialog;
     }
 
+    /// <summary>A question without a recommended answer: two equal buttons, and none that Enter presses from elsewhere. True: the first;
+    /// false: the second; null: closed without an answer.</summary>
+    public static bool? Choose(Window owner, string title, string message, string first, string second)
+    {
+        var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, first, second) { equal = true };
+        dialog.PrimaryActionButton.Style = dialog.SecondaryActionButton.Style;
+        dialog.PrimaryActionButton.IsDefault = dialog.SecondaryActionButton.IsDefault = dialog.SecondaryActionButton.IsCancel = false;
+        ConfigureOwner(dialog, owner);
+        dialog.ShowDialog();
+        return dialog.answer;
+    }
+
+    private bool equal;
+    private bool? answer;
+
     private static void ConfigureOwner(Window dialog, Window? owner)
     {
         if (owner is not null && owner.IsVisible)
@@ -123,12 +138,14 @@ public partial class AppMessageDialog : Window
 
     private void PrimaryAction_Click(object sender, RoutedEventArgs e)
     {
+        answer = true;
         DialogResult = true;
         Close();
     }
 
     private void SecondaryAction_Click(object sender, RoutedEventArgs e)
     {
+        if (equal) answer = false;
         DialogResult = false;
         Close();
     }

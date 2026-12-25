@@ -68,6 +68,12 @@ static class LanguageTests
         }
         foreach (var text in Texts) Look(text.Name, [.. Languages.Select(x => In(x, () => (string)text.GetValue(null)!))]);
         foreach (var text in TextsWithValues) Look(text.Name, [.. Languages.Select(x => In(x, () => Say(text, 5)))]);
+        foreach (var kind in SiteBlocking.Kinds)
+        {
+            Look("SiteKind-" + kind, [.. Languages.Select(x => In(x, () => Strings.SiteKind(kind)))]);
+            Look("SiteKindText-" + kind, [.. Languages.Select(x => In(x, () => Strings.SiteKindText(kind)))]);
+            if (Languages.Any(x => In(x, () => Strings.SiteKindText(kind).Contains("Cloudflare", StringComparison.Ordinal)) != SiteBlocking.AsksService(kind))) wrong.Add($"{kind}: the text beside the switch must say whether Cloudflare is asked");
+        }
         None(wrong);
     }
 
@@ -296,7 +302,7 @@ static class LanguageTests
 
     // ---- The source files ----
 
-    private static readonly string Repository = FindRepository();
+    internal static readonly string Repository = FindRepository();
 
     private static string FindRepository()
     {

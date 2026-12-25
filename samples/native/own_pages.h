@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -44,6 +45,13 @@ static const char* own_pages(void) {
     if (!op_is(op_data, 7, OP_PAGE) || !op_is(page, 0, 2 * OP_PAGE) || !op_is(page + 2 * OP_PAGE, 7, OP_PAGE)) OP_WRONG("data: other pages");
     page[5] = 9;
     if (page[5] != 9) OP_WRONG("data: not writable");
+
+    // The kernel does not write into a page that is locked: Chromium asks for a limit into its own to see that they are.
+    if (mprotect(page, OP_PAGE, PROT_READ) != 0) OP_WRONG("locked: mprotect %d", errno);
+    errno = 0;
+    if (getrlimit(RLIMIT_NPROC, (struct rlimit*)(void*)page) != -1 || errno != EFAULT || page[5] != 9) OP_WRONG("locked: %d", errno);
+    if (mprotect(page, OP_PAGE, PROT_READ | PROT_WRITE) != 0) OP_WRONG("unlocked: mprotect %d", errno);
+    if (getrlimit(RLIMIT_NPROC, (struct rlimit*)(void*)page) != 0) OP_WRONG("unlocked: %d", errno);
 
     got = mmap(op_code, 2 * OP_PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
     if (got != op_code) OP_WRONG("code: %d", errno);

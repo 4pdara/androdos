@@ -39,14 +39,69 @@
       "internet": true,
       "steps": [
         {
-          "name": "home",
-          "key": 40,
-          "wait": 30
+          "name": "continue",
+          "click": [
+            640,
+            476
+          ],
+          "wait": 45,
+          "changes": 0.1
         },
         {
-          "name": "later",
-          "key": 40,
-          "wait": 30
+          "name": "no-notifications",
+          "click": [
+            568,
+            580
+          ],
+          "wait": 6
+        },
+        {
+          "name": "address",
+          "click": [
+            640,
+            66
+          ],
+          "wait": 5
+        },
+        {
+          "name": "typed",
+          "type": "example.com",
+          "wait": 5
+        },
+        {
+          "name": "page",
+          "key": 13,
+          "wait": 40,
+          "changes": 0.02
+        },
+        {
+          "name": "address-again",
+          "click": [
+            640,
+            66
+          ],
+          "wait": 5
+        },
+        {
+          "name": "typed-again",
+          "type": "he.wikipedia.org",
+          "wait": 5
+        },
+        {
+          "name": "large-page",
+          "key": 13,
+          "wait": 60,
+          "changes": 0.02
+        },
+        {
+          "name": "scrolled",
+          "drag": [
+            640,
+            600,
+            640,
+            250
+          ],
+          "wait": 8
         }
       ],
       "settle_seconds": 60,

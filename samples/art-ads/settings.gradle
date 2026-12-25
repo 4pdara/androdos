@@ -1,0 +1,4 @@
+// The ads fixture (docs/ADS.md): built in CI for the test alone, with Google's published ad library and its test ads. Never published.
+pluginManagement { repositories { google(); mavenCentral() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'art-ads'

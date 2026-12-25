@@ -111,10 +111,9 @@ Built for this delivery, and described in art/framework/SYSTEM-APPS.md
   show nothing. microG and Google's packages cannot both be on. Turning it off
   deletes the files and everything they stored, accounts included.
 
-Evidence so far, with our own four apps: on Windows (windows-2022, gate run
-51189014274, 22 December 2026) everything above except one point: a sign-in
-screen stayed after the app that opened it was closed. That is changed, tried
-under wine, and **waits for the next gate run**. What the run showed is in
+Evidence, with our own four apps: everything above passed on both Windows
+versions ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991),
+24 December 2026). What the runs showed is in
 [SYSTEM-APPS.md](../art/framework/SYSTEM-APPS.md) "How it is proven".
 
 ## What only the real files can show
@@ -126,7 +125,7 @@ under wine, and **waits for the next gate run**. What the run showed is in
 - Whether Google's servers accept an uncertified device. Google's sign-in page itself opens in
   microG's screen on both Windows versions (51583239823); nobody has signed in there yet.
 - Modules that GmsCore downloads and loads by itself (Chimera, Dynamite). An app runs such a module's code in its own process. When it
-  comes from the package's APK, that works here since 24 December 2026 (written, not run on Windows yet). When GmsCore has unpacked it into its own data
+  comes from the package's APK, that works here since 24 December 2026 (both Windows versions, [51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991), and microG's map in 51625664250). When GmsCore has unpacked it into its own data
   (`app_chimera/m`), a phone lets every app read it there; here an app cannot open another package's data, so that part is **missing**, and how
   to open exactly those files is to be decided with the real files in hand.
 - Real FCM: the connection to Google lives in GmsCore's process, so messages
@@ -139,10 +138,10 @@ under wine, and **waits for the next gate run**. What the run showed is in
 
 Not carried between processes yet: access dialogs
 (art/framework/SYSTEM-APPS.md, "Limits"). The account chooser works across
-processes since 24 December 2026. Written and still to pass on Windows: file
-descriptors (files, pipes, shared memory), addresses given to another package
-(`content://`), and a package's code with its native libraries in an app's
-process, as Google's modules (maps) run.
+processes since 24 December 2026, and so do file descriptors (files, pipes,
+shared memory), addresses given to another package (`content://`), and a
+package's code with its native libraries in an app's process, as Google's
+modules (maps) run: all passed on both Windows versions ([51612424991](https://github.com/4pdara/androdos/actions/runs/51612424991), system apps gate).
 
 ## The day they arrive
 

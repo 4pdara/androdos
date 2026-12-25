@@ -30,6 +30,8 @@ import java.util.concurrent.TimeUnit;
  * The store fixture (art/framework/INSTALL-HOST.md): what an app that installs
  * others does. The files are not real APKs: AndroDos looks at them, not the
  * host, and in this test scripts/install-answer.py is in AndroDos's place.
+ * With real APKs in files/offer it asks for those, as one app, and nothing
+ * else: scripts/combined-setup-windows-test.py, with the installed AndroDos.
  * Writes what it saw to files/location.txt, one "name=value" a line, "end=1"
  * last (scripts/location-windows-tests.py).
  */
@@ -69,7 +71,12 @@ public class StoreActivity extends Activity {
             @Override public void run() {
                 try {
                     Thread.sleep(1500);
-                    install();
+                    File[] offer = new File(getFilesDir(), "offer").listFiles();
+                    if (offer != null) {
+                        offer(offer);
+                    } else {
+                        install();
+                    }
                 } catch (Exception e) {
                     say("error", e);
                 }
@@ -105,9 +112,13 @@ public class StoreActivity extends Activity {
 
     /** What the app hears after a commit, as "status package"; it shows the question when it is told to. */
     private String heard() throws InterruptedException {
+        return heard(60);
+    }
+
+    private String heard(int seconds) throws InterruptedException {
         StringBuilder all = new StringBuilder();
         while (true) {
-            Intent answer = answers.poll(60, TimeUnit.SECONDS);
+            Intent answer = answers.poll(seconds, TimeUnit.SECONDS);
             if (answer == null) {
                 return all.append("nothing").toString();
             }
@@ -123,6 +134,21 @@ public class StoreActivity extends Activity {
                 }
             });
         }
+    }
+
+    private void offer(File[] apks) throws Exception {
+        int id = create();
+        try (PackageInstaller.Session session = installer.openSession(id)) {
+            for (File apk : apks) {
+                try (OutputStream out = session.openWrite(apk.getName(), 0, apk.length())) {
+                    java.nio.file.Files.copy(apk.toPath(), out);
+                    session.fsync(out);
+                }
+            }
+            session.commit(to(id));
+        }
+        say("offered", apks.length);
+        say("answer", heard(600));
     }
 
     private void install() throws Exception {

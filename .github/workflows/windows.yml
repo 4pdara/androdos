@@ -33,7 +33,9 @@ env:
   SPLIT_MDPI_SHA256: 6eccf48ee6b42a34857bc2bbb674d6936d507ca6332b5fd30f1a0a419a718a8d
   SPLIT_X86_64_SHA256: 0301dd86d4c4b75b9a8a1a8cd89748192f551ae50fd5b84f111912d9ee03e2d2
   SPLIT_FEATURE_SHA256: 4bcb13a630c028b106ba65b5841a5cfb6c4d41197815e82a573abf330fc018a2
-  VERSION_NAME: 0.2.0-beta.15
+  # The gate's app that installs others; '' for a gate from before it (pin-windows.py writes it).
+  STORE_FIXTURE_SHA256: ''
+  VERSION_NAME: 0.2.0-beta.16
 jobs:
   windows:
     name: Windows ${{ matrix.os }}
@@ -59,6 +61,8 @@ jobs:
           python scripts/version-identity-check.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/third-party-notices-tests.py
+          python scripts/ad-names-generate.py --check
+          python scripts/site-lists-generate.py --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/third-party-sources-tests.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -73,6 +77,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Own APK verifier, engine bundle intake checks and rendered UI checks
         run: python scripts/windows-smoke.py --cli artifacts/cli/AndroDos.Cli.exe --desktop artifacts/desktop/AndroDos.exe --output artifacts/evidence
+      - name: X hides the manager next to the clock when its user chose that
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow==12.0.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/close-to-clock-windows-tests.py --desktop artifacts/desktop/AndroDos.exe --version $env:VERSION_NAME --output artifacts/evidence/close-to-clock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Require the pinned engine gate run
         if: matrix.os == 'windows-2022'
         shell: pwsh
@@ -115,11 +126,12 @@ jobs:
             artifacts/evidence/*.json
             artifacts/evidence/*.txt
             artifacts/evidence/test-profile*/logs/
+            artifacts/evidence/close-to-clock/
           retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
         with:
-          name: AndroDos-0.2.0-beta.15-windows-x64
+          name: AndroDos-0.2.0-beta.16-windows-x64
           path: |
             artifacts/AndroDos-*.zip
             artifacts/AndroDos-Setup-*.exe
@@ -150,7 +162,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: AndroDos-0.2.0-beta.15-windows-x64
+          name: AndroDos-0.2.0-beta.16-windows-x64
           path: artifacts/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -182,12 +194,20 @@ jobs:
             if ((Get-FileHash (Join-Path $splits $name) -Algorithm SHA256).Hash.ToLower() -ne $pins[$name]) { throw "The split fixture $name does not match its pin" }
           }
           $setup = (Resolve-Path "artifacts/release/AndroDos-Setup-$env:VERSION_NAME-x64.exe").Path
-          python scripts/combined-setup-windows-test.py --setup $setup --cli artifacts/cli/AndroDos.Cli.exe --fixture $fixture --split-fixture $splits --engine-version $env:ENGINE_VERSION --output artifacts/setup-results
+          $store = @()
+          if ($env:STORE_FIXTURE_SHA256) {
+            $file = (Resolve-Path artifacts/owner/apps/store-fixture.apk).Path
+            if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $env:STORE_FIXTURE_SHA256) { throw 'The store fixture does not match its pin' }
+            $store = @('--store-fixture', $file)
+          }
+          python scripts/combined-setup-windows-test.py --setup $setup --cli artifacts/cli/AndroDos.Cli.exe --fixture $fixture --split-fixture $splits @store --engine-version $env:ENGINE_VERSION --output artifacts/setup-results
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Update the installed manager from its own window (forged manifest, changed file, real update)
         if: success() || failure()
         shell: pwsh
         run: |
+          python -m pip install --quiet pillow==12.0.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/update-windows-tests.py --setup "artifacts/release/AndroDos-Setup-$env:VERSION_NAME-x64.exe" --output artifacts/update-results
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Open the store in the installed manager and install an app from the real F-Droid

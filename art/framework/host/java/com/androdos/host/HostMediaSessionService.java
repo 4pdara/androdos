@@ -41,9 +41,10 @@ import java.util.function.Consumer;
  * MediaSessionManager's service was null). The host is the only process: a
  * session is the app's own, kept here as MediaSessionRecord keeps it (flags,
  * metadata, playback state, extras, rating type, launch intent), and its
- * controller reads them back. No other app, notification shade or media key
- * routing exists, so no session is ever offered to another controller: the
- * active session list is empty and no key event is dispatched. Transport
+ * controller reads them back. No other app or notification shade exists, so no
+ * session is ever offered to another controller: the active session list is
+ * empty. The buttons of headphones and keyboards, and what Windows shows of
+ * the app that plays, are {@link HostMediaControls}. Transport
  * controls a controller sends (play, pause, seek, ...) go to the session's
  * callback, as MediaSessionRecord forwards them.
  */
@@ -76,7 +77,8 @@ final class HostMediaSessionService extends ISessionManager.Default {
 
     @Override
     public boolean isTrusted(String controllerPackageName, int controllerPid, int controllerUid) {
-        return false;
+        // Buttons come from the system, which every session trusts.
+        return HostMediaControls.SYSTEM.equals(controllerPackageName) && controllerUid == android.os.Process.SYSTEM_UID;
     }
 
     /** One session (ISession) and its controller (ISessionController). */
@@ -91,8 +93,11 @@ final class HostMediaSessionService extends ISessionManager.Default {
         long flags;
         boolean active;
         boolean destroyed;
+        /** HostMediaControls' own, under its lock: it played when it was last asked. */
+        boolean played;
         PendingIntent launchIntent;
         MediaMetadata metadata;
+        private String adMark = "none";
         PlaybackState playbackState;
         CharSequence queueTitle;
         List<MediaSession.QueueItem> queue;
@@ -130,8 +135,11 @@ final class HostMediaSessionService extends ISessionManager.Default {
         }
 
         @Override
-        public synchronized void setActive(boolean active) {
-            this.active = active;
+        public void setActive(boolean active) {
+            synchronized (this) {
+                this.active = active;
+            }
+            HostMediaControls.changed(this);
         }
 
         @Override
@@ -140,26 +148,44 @@ final class HostMediaSessionService extends ISessionManager.Default {
         }
 
         @Override
-        public synchronized void destroySession() {
-            destroyed = true;
-            active = false;
-            for (ISessionControllerCallback cb : new ArrayList<>(callbacks)) {
-                try {
-                    cb.onSessionDestroyed();
-                } catch (RemoteException e) {
-                    callbacks.remove(cb);
+        public void destroySession() {
+            synchronized (this) {
+                destroyed = true;
+                active = false;
+                for (ISessionControllerCallback cb : new ArrayList<>(callbacks)) {
+                    try {
+                        cb.onSessionDestroyed();
+                    } catch (RemoteException e) {
+                        callbacks.remove(cb);
+                    }
                 }
+                callbacks.clear();
             }
-            callbacks.clear();
+            HostMediaControls.changed(this);
+        }
+
+        /** Whether what plays is marked by the app itself as an ad (docs/BLOCKING-PLAN.md, C): how, and never what. */
+        private void sayOfAd(MediaMetadata metadata) {
+            String mark = "none";
+            if (metadata != null) {
+                String id = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID);
+                if (metadata.getLong("android.media.metadata.ADVERTISEMENT") != 0) mark = "flag";
+                else if (id != null && id.contains(":ad:")) mark = "id";
+            }
+            if (mark.equals(adMark)) return;
+            adMark = mark;
+            System.err.println("ANDRODOS_MEDIA_SESSION ad=" + mark);
         }
 
         @Override
         public void setMetadata(MediaMetadata metadata, long duration, String metadataDescription) {
+            sayOfAd(metadata);
             List<ISessionControllerCallback> listeners;
             synchronized (this) {
                 this.metadata = metadata;
                 listeners = new ArrayList<>(callbacks);
             }
+            HostMediaControls.changed(this);
             for (ISessionControllerCallback cb : listeners) {
                 try {
                     cb.onMetadataChanged(metadata);
@@ -176,6 +202,7 @@ final class HostMediaSessionService extends ISessionManager.Default {
                 playbackState = state;
                 listeners = new ArrayList<>(callbacks);
             }
+            HostMediaControls.changed(this);
             for (ISessionControllerCallback cb : listeners) {
                 try {
                     cb.onPlaybackStateChanged(state);
