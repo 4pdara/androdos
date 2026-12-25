@@ -475,6 +475,14 @@ int internal_child(int argc, wchar_t** argv, bool guest, bool native_activity) {
         const auto module = LoadLibraryExW((runtime / L"AndroDosArtVm.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         require(module != nullptr, "Load original ART VM inside AppContainer");
+        // TEMPORARY (removed after the run): Qt says which plugin files it looks at.
+        if (app) {
+            using Setenv = int (*)(const char*, const char*, int);
+            if (const auto set = reinterpret_cast<Setenv>(GetProcAddress(module, "AndroDosArtVmGuestSetenv"))) {
+                set("QT_DEBUG_PLUGINS", "1", 1); set("QML_IMPORT_TRACE", "1", 1);
+            }
+            SetEnvironmentVariableW(L"ANDRODOS_BIONIC_TRACE", L"1");
+        }
         wchar_t compiled_flag[2]{};
         const bool compiled_test = !app && GetEnvironmentVariableW(L"ANDRODOS_COMPILED_TEST", compiled_flag, 2) == 1 &&
             compiled_flag[0] == L'1';
