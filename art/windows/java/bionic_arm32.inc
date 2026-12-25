@@ -318,6 +318,7 @@ int64_t arm32_call(adr_arm32::State& s,uint32_t number) {
     }
     case 55:case 221: {                                                      // fcntl, fcntl64
         if(b>=12 && b<=14)return linux_call(72,a,b-7,c);                     // F_GETLK64 F_SETLK64 F_SETLKW64: the layout is the same
+        if(b>=36 && b<=38)return linux_call(72,a,b,c);                       // F_OFD_*: always the 64-bit layout
         if(b>=5 && b<=7) {
             auto* user=low<Flock32>(c);if(!user)return -kEFAULT;
             LinuxFlock l{};l.type=user->type;l.whence=user->whence;l.start=user->start;l.len=user->len;l.pid=user->pid;
@@ -377,9 +378,8 @@ int64_t arm32_call(adr_arm32::State& s,uint32_t number) {
     case 162:case 265: {                                                     // nanosleep, clock_nanosleep
         const uint32_t want=number==162?a:c,left=number==162?b:d;if(!want)return -kEFAULT;
         LinuxTimespec rest{};const LinuxTimespec* in=time.get(want);
-        const int64_t r=number==162?linux_call(35,in,left?&rest:nullptr):linux_call(230,s32(a),b,in,left?&rest:nullptr);
-        if(r==-kEINTR && left)*low<Timespec32>(left)=narrow(rest);
-        return r;
+        try {return number==162?linux_call(35,in,left?&rest:nullptr):linux_call(230,s32(a),b,in,left?&rest:nullptr);}
+        catch(const Interrupted&) {if(left && !(number==265 && (b&1)))*low<Timespec32>(left)=narrow(rest);throw;}
     }
     case 78: {                                                               // gettimeofday
         LinuxTimeval t{};const int64_t r=linux_call(96,&t,b);if(!r && a)*low<Timespec32>(a)={static_cast<int32_t>(t.sec),static_cast<int32_t>(t.usec)};return r;
