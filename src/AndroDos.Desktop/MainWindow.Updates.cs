@@ -131,6 +131,7 @@ public partial class MainWindow
             if (AppsAreRunning()) throw new InvalidOperationException(Strings.UpdateAppOpened);
             SettingsPage.ShowUpdateStatus(Strings.UpdateInstalling);
             await Task.Run(() => UpdateClient.StartSetup(file, offer).Dispose());
+            leaving = true;
             Application.Current.Shutdown(0);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or InvalidOperationException

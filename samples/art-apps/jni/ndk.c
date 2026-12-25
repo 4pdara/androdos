@@ -61,6 +61,26 @@ CHECK(trace) {
     return NULL;
 }
 
+// Started with --block-ads (docs/ADS.md): an ad server's name does not exist, any other is looked up as before.
+CHECK(ads) {
+    (void)c;
+    const char* const names[]={"googleads.g.doubleclick.net","ads.applovin.com","auction.unityads.unity3d.com"};
+    for(int i=0;i<3;++i) {
+        struct addrinfo* found=NULL;const int r=getaddrinfo(names[i],"443",NULL,&found);
+        if(!r)FAIL("%s was found",names[i]);
+        if(gethostbyname(names[i]))FAIL("gethostbyname found %s",names[i]);
+        uint8_t answer[4096];int rcode=-1,fd=android_res_nquery(NETWORK_UNSPECIFIED,names[i],ns_c_in,ns_t_a,0);
+        if(fd<0)FAIL("query: %d",fd);
+        struct pollfd ready={fd,POLLIN,0};if(poll(&ready,1,60000)!=1)FAIL("no answer");
+        const int n=android_res_nresult(fd,&rcode,answer,sizeof answer);
+        if(n<0 || rcode!=ns_r_nxdomain)FAIL("%s: answer %d rcode %d",names[i],n,rcode);
+    }
+    struct addrinfo* here=NULL;const int r=getaddrinfo("localhost",NULL,NULL,&here);
+    if(r || !here)FAIL("localhost: %d",r);
+    freeaddrinfo(here);
+    return NULL;
+}
+
 // Cronet's resolver queries. Offline the answer is an error or SERVFAIL: its form is what is checked.
 CHECK(resolver) {
     (void)c;
@@ -287,6 +307,19 @@ JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_ownPages(JNIEnv* env
 #include "../../native/reserved_address.h"
 JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_reservedAddress(JNIEnv* env,jclass c) {
     (void)c;const char* wrong=reserved_address();return wrong[0]?(*env)->NewStringUTF(env,wrong):NULL;
+}
+
+// Sites.java: whether a name is found, by the three ways that native code has.
+JNIEXPORT jstring JNICALL Java_com_androdos_appsfixture_Ndk_lookup(JNIEnv* env,jclass c,jstring name) {
+    (void)c;char asked[256]={0},said[128];
+    const char* text=(*env)->GetStringUTFChars(env,name,NULL);strncpy(asked,text,sizeof asked-1);(*env)->ReleaseStringUTFChars(env,name,text);
+    struct addrinfo* found=NULL;const int r=getaddrinfo(asked,"443",NULL,&found);if(!r)freeaddrinfo(found);
+    const int host=gethostbyname(asked)!=NULL;
+    uint8_t answer[4096];int rcode=-1,n=-1;const int fd=android_res_nquery(NETWORK_UNSPECIFIED,asked,ns_c_in,ns_t_a,0);
+    if(fd>=0){struct pollfd ready={fd,POLLIN,0};if(poll(&ready,1,60000)==1)n=android_res_nresult(fd,&rcode,answer,sizeof answer);}
+    if(!r && host && n>0 && rcode==ns_r_noerror)return NULL;
+    snprintf(said,sizeof said,"%s getaddrinfo %d gethostbyname %d query %d",r && !host && rcode==ns_r_nxdomain?"not found":"unclear",r,host,rcode);
+    return (*env)->NewStringUTF(env,said);
 }
 
 // seals: a memory file that is sealed, as Chromium's shared memory is.

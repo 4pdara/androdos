@@ -1,0 +1,144 @@
+<Window x:Class="AndroDos.Desktop.Dialogs.AppListsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:AndroDos.Desktop.Controls"
+        xmlns:controls="clr-namespace:AndroDos.Desktop.Controls"
+        Title="{l:Text AppListsOpen}"
+        Width="560"
+        Height="640"
+        MinWidth="420"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        FlowDirection="{DynamicResource UiFlow}"
+        Language="{DynamicResource UiLanguage}"
+        Background="{DynamicResource BgElevatedBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource UiFontFamily}"
+        KeyDown="Window_KeyDown">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <Border Background="{DynamicResource BgElevatedBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="22,16">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,12,0">
+          <TextBlock Text="{l:Text AppListsOpen}" TextWrapping="Wrap" Style="{StaticResource TitleSectionTextStyle}" AutomationProperties.HeadingLevel="Level1" />
+          <TextBlock Text="{l:Text AppListsIntro}" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" Margin="0,3,0,0" />
+        </StackPanel>
+        <Button Grid.Column="1"
+                Style="{StaticResource CardActionButtonStyle}"
+                Width="36"
+                Height="36"
+                Padding="0"
+                VerticalAlignment="Top"
+                Click="Close_Click"
+                ToolTip="{l:Text CloseEscTip}"
+                AutomationProperties.Name="{l:Text AppListsClose}">
+          <Viewbox Width="14" Height="14" FlowDirection="LeftToRight">
+            <Path Data="{StaticResource IconClose}"
+                  Width="24"
+                  Height="24"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="2.2"
+                  StrokeStartLineCap="Round" />
+          </Viewbox>
+        </Button>
+      </Grid>
+    </Border>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="22,18">
+        <Border x:Name="WrongBanner"
+                Visibility="Collapsed"
+                Background="{DynamicResource StatusBrokenBgBrush}"
+                BorderBrush="{DynamicResource StatusBrokenBorderBrush}"
+                BorderThickness="{DynamicResource CardBorderThickness}"
+                CornerRadius="12"
+                Padding="14,12"
+                Margin="0,0,0,14">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Viewbox Width="18" Height="18" Margin="0,2,10,0" VerticalAlignment="Top" FlowDirection="LeftToRight">
+              <Path Data="{StaticResource IconStatusBroken}" Width="24" Height="24" Stroke="{DynamicResource StatusBrokenFgBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Viewbox>
+            <TextBlock x:Name="WrongText" Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource StatusBrokenFgBrush}" controls:Announcer.Live="Assertive" />
+          </Grid>
+        </Border>
+
+        <TextBlock Text="{l:Text AppListsInstalled}" Style="{StaticResource BodyStrongTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+        <TextBlock x:Name="NoneText" Text="{l:Text AppListsNone}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="Collapsed" />
+        <ItemsControl x:Name="AppsList" Focusable="False">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding About}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
+                <CheckBox Grid.Column="1"
+                          Style="{StaticResource ToggleSwitchStyle}"
+                          VerticalAlignment="Center"
+                          Tag="Blocks"
+                          IsChecked="{Binding Blocked}"
+                          AutomationProperties.AutomationId="{Binding Package}"
+                          AutomationProperties.Name="{Binding Says}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="{l:Text AppsAllowedLabel}" Style="{StaticResource BodyStrongTextStyle}" Margin="0,22,0,0" />
+        <TextBlock Text="{l:Text AppsByNameText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,6" />
+        <TextBox x:Name="AllowedBox"
+                 Style="{StaticResource AppTextBoxStyle}"
+                 AcceptsReturn="True"
+                 FlowDirection="LeftToRight"
+                 Height="84"
+                 VerticalContentAlignment="Top"
+                 VerticalScrollBarVisibility="Auto"
+                 MaxLength="20000"
+                 AutomationProperties.Name="{l:Text AppsAllowedLabel}"
+                 AutomationProperties.HelpText="{l:Text AppsByNameText}" />
+
+        <TextBlock Text="{l:Text AppsRefusedLabel}" Style="{StaticResource BodyStrongTextStyle}" Margin="0,18,0,0" />
+        <TextBlock Text="{l:Text AppsByNameText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,6" />
+        <TextBox x:Name="RefusedBox"
+                 Style="{StaticResource AppTextBoxStyle}"
+                 AcceptsReturn="True"
+                 FlowDirection="LeftToRight"
+                 Height="84"
+                 VerticalContentAlignment="Top"
+                 VerticalScrollBarVisibility="Auto"
+                 MaxLength="20000"
+                 AutomationProperties.Name="{l:Text AppsRefusedLabel}"
+                 AutomationProperties.HelpText="{l:Text AppsByNameText}" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="2" Background="{DynamicResource BgNavBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="22,14">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Button Content="{l:Text SiteListsSave}" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Click="Save_Click" />
+        <Button Grid.Column="1" Content="{l:Text Cancel}" Style="{StaticResource SubtleButtonStyle}" IsCancel="True" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -178,8 +178,10 @@ int resolve_query(const std::string& query,const Question& q,uint32_t flags,std:
     constexpr uint32_t kNoCacheLookup=4;  // ANDROID_RESOLV_NO_CACHE_LOOKUP
     constexpr uint16_t kTypeSvcb=64,kTypeHttps=65;
     RecordList list;DNS_STATUS status=DNS_ERROR_RCODE_SERVER_FAILURE;
-    if(q.type_class==DNS_CLASS_INTERNET && carried(q.type))
-        status=DnsQuery_W(q.name.c_str(),q.type,(flags&kNoCacheLookup?DNS_QUERY_BYPASS_CACHE:DNS_QUERY_STANDARD)|DNS_QUERY_TREAT_AS_FQDN,nullptr,
+    const wchar_t* safe=AndroDosArtVmSafeName(q.name.c_str(),q.name.size());
+    if(AndroDosArtVmRefusedName(q.name.c_str(),q.name.size()))status=DNS_ERROR_RCODE_NAME_ERROR;
+    else if(q.type_class==DNS_CLASS_INTERNET && carried(q.type))
+        status=DnsQuery_W(safe?safe:q.name.c_str(),q.type,(flags&kNoCacheLookup?DNS_QUERY_BYPASS_CACHE:DNS_QUERY_STANDARD)|DNS_QUERY_TREAT_AS_FQDN,nullptr,
             reinterpret_cast<PDNS_RECORD*>(&list.first),nullptr);
     else if(q.type_class==DNS_CLASS_INTERNET && (q.type==kTypeSvcb || q.type==kTypeHttps))status=DNS_INFO_NO_RECORDS;
     uint8_t rcode=kServFail;
@@ -191,6 +193,11 @@ int resolve_query(const std::string& query,const Question& q,uint32_t flags,std:
     default:break;
     }
     uint16_t answers=0;std::string records;
+    if(status==ERROR_SUCCESS && safe) {  // the answers are of another name: say so, as the network's own server would
+        std::string data;
+        if(!put_name(records,q.name.c_str()) || !put_name(data,safe))return kServFail;
+        be16(records,DNS_TYPE_CNAME);be16(records,DNS_CLASS_INTERNET);be32(records,300);be16(records,static_cast<uint32_t>(data.size()));records+=data;++answers;
+    }
     if(status==ERROR_SUCCESS)for(const DNS_RECORDW* r=list.first;r;r=r->pNext) {
         if(r->Flags.S.Section!=DnsSectionAnswer)continue;
         std::string record,data;

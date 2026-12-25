@@ -13,6 +13,11 @@
 #include <memory>
 #include <string>
 
+// 1: ads are blocked in this app and the host is an ad server's (art/windows/ads/ad_names.cpp).
+extern "C" int AndroDosArtVmAdName(const wchar_t* name,size_t length) noexcept;
+// 1: that, or a site of a kind that the user has blocked; and the name to look up for safe search, or null (art/windows/sites/site_names.hpp).
+extern "C" int AndroDosArtVmRefusedName(const wchar_t* name,size_t length) noexcept;
+extern "C" const wchar_t* AndroDosArtVmSafeName(const wchar_t* name,size_t length) noexcept;
 namespace adr_bionic {
 
 #define ADR_SYSV __attribute__((sysv_abi))

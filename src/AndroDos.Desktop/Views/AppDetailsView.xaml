@@ -775,6 +775,47 @@
         </StackPanel>
       </Border>
 
+      <!-- Ads in this app (docs/ADS.md) -->
+      <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{l:Text AdsTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{l:Text BlockAdsHere}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <CheckBox x:Name="BlockAdsHereSwitch"
+                      Grid.Column="1"
+                      Style="{StaticResource ToggleSwitchStyle}"
+                      VerticalAlignment="Center"
+                      Checked="BlockAdsHereSwitch_Changed"
+                      Unchecked="BlockAdsHereSwitch_Changed"
+                      AutomationProperties.AutomationId="DetailsBlockAds"
+                      AutomationProperties.Name="{l:Text BlockAdsHere}" />
+          </Grid>
+          <TextBlock x:Name="BlockAdsHereText"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Margin="0,6,0,0"
+                     controls:Announcer.Live="Polite" />
+          <TextBlock x:Name="RefusedAdsText"
+                     Style="{StaticResource CaptionTextStyle}"
+                     TextWrapping="Wrap"
+                     Visibility="Collapsed"
+                     Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+
+      <!-- Sites that this app was refused in its last run (docs/SITES.md); only when some kind is blocked -->
+      <Border x:Name="RefusedSitesCard" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Text="{l:Text SitesTitle}" Style="{StaticResource TitleSectionTextStyle}" Margin="0,0,0,10" />
+          <TextBlock x:Name="RefusedSitesText" TextWrapping="Wrap" />
+          <TextBlock Text="{l:Text RefusedSitesHint}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,6,0,0" />
+        </StackPanel>
+      </Border>
+
       <!-- Sandbox, Storage & Signature Technical Details -->
       <Border Style="{StaticResource CardBorderStyle}">
         <StackPanel>

@@ -14,8 +14,23 @@ public enum EngineKind { AndroDos = 2 }
 /// <param name="MicroGPush">The user wants notifications of closed apps too (<see cref="PushBackground"/>); off by default,
 /// and nothing without <paramref name="MicroGAccount"/>.</param>
 /// <param name="Google">The user turned Google's own packages on (<see cref="GooglePackages"/>); off by default, and never with microG.</param>
+/// <param name="BlockAds">Apps do not find ad servers (docs/ADS.md). Null: the user was not asked yet, and ads show.</param>
+/// <param name="SiteKinds">Kinds of sites that apps do not find, with commas between them (<see cref="SiteBlocking"/>); null for none, as at first.</param>
+/// <param name="SitesAllowed">The user's own domains that are never refused, likewise.</param>
+/// <param name="SitesRefused">Those that always are.</param>
+/// <param name="SafeYouTube">YouTube's restricted mode in the apps.</param>
+/// <param name="BlockBrowsers">Browsers are not added and not opened (<see cref="AppBlocking"/>).</param>
+/// <param name="AppsAllowed">Packages that are never refused, with commas between them.</param>
+/// <param name="AppsRefused">Those that always are.</param>
 public sealed record Settings(string EngineBundle = "", bool Dark = true, bool MicroG = false, bool Google = false, bool MicroGAccount = false,
-    bool MicroGPush = false)
+    bool MicroGPush = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? BlockAds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SiteKinds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SitesAllowed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? SitesRefused = null,
+    bool SafeYouTube = false, bool BlockBrowsers = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AppsAllowed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AppsRefused = null)
 {
     /// <summary>All three: microG, the account, and messages for closed apps.</summary>
     public bool WakesApps => MicroG && MicroGAccount && MicroGPush;
@@ -37,6 +52,7 @@ public sealed record ApkIdentity(string Package, long VersionCode, string Versio
 /// <see cref="AppWindowMode.Automatic"/> (and catalogs written before window modes).</param>
 /// <param name="FirstImportedAt">When the app was first added, once an update replaced <paramref name="ImportedAt"/>;
 /// null for an app that was never updated (and in catalogs written before it was kept).</param>
+/// <param name="ShowsAds">True: this app shows ads also while they are blocked (docs/ADS.md); null for the rest.</param>
 public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engine,
     string Sha256, string DisplayName, DateTimeOffset ImportedAt, string[]? Splits = null, string[]? SplitNames = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -46,7 +62,9 @@ public sealed record ManagedApp(string Id, ApkIdentity Identity, EngineKind Engi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     AppWindowMode? Window = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    DateTimeOffset? FirstImportedAt = null)
+    DateTimeOffset? FirstImportedAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? ShowsAds = null)
 {
     /// <summary>When the user installed the app; updates do not change it.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

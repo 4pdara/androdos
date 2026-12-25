@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 final class Ndk {
     static final String[] CHECKS = {"trace", "resolver", "log", "choreographer", "services",
         "shared_memory", "hardware_buffer", "fonts", "image", "surface_texture", "media_format",
-        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "thread_ends", "java_threads", "fences"};
+        "media_audio", "media_images", "image_textures", "media_video", "surface_control", "critical", "stop_threads", "own_pages", "reserved_address", "java_file", "watch", "seals", "thread_ends", "java_threads", "fences", "ads"};
 
     private Ndk() {
     }
@@ -32,6 +32,8 @@ final class Ndk {
 
     private static native String ownPages();
     private static native String seals();
+    /** null: the name was found, by every way that native code has. */
+    static native String lookup(String name);
     private static native String threadEnds();
 
     private static native String reservedAddress();
@@ -135,6 +137,8 @@ final class Ndk {
                 File watched = new File(cache, "watched");
                 watched.mkdirs();
                 return watch(watched.getPath());
+            case "ads":
+                return ads();
             case "seals":
                 return seals();
             case "thread_ends":
@@ -215,6 +219,8 @@ final class Ndk {
     private static native String watch(String folder);
 
     private static native String resolver();
+
+    private static native String ads();
 
     private static native String log();
 

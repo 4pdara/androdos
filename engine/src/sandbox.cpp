@@ -1,3 +1,4 @@
+#include "../../art/windows/sites/site_lists.hpp"
 #include "sandbox.hpp"
 #include "elf.hpp"
 #include "image.hpp"
@@ -621,6 +622,28 @@ static std::wstring app_id_mode;
 static std::wstring window_mode_value;
 // run-app --start-hidden: the app starts without a window (ANDRODOS_START_HIDDEN).
 static bool start_hidden_mode = false;
+// run-app --block-ads: the app does not find ad servers (ANDRODOS_BLOCK_ADS, docs/ADS.md).
+static bool block_ads_mode = false;
+static std::wstring kept_ads_value;  // run-app --keep-ads-of (ANDRODOS_ADS_KEPT)
+static BlockedSites blocked_sites;  // run-app --block-sites and its companions (docs/SITES.md)
+bool plain_domain(const std::wstring& name) {
+    return name.size() > 3 && name.size() < 100 && name.find(L'.') != std::wstring::npos &&
+        std::ranges::all_of(name, [](wchar_t c) { return (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'-'; });
+}
+bool plain_domains(const std::wstring& names) {
+    if (names.empty() || names.size() > 8000) return false;
+    for (size_t at = 0; at <= names.size();) {
+        const size_t end = std::min(names.find(L',', at), names.size());
+        if (!plain_domain(names.substr(at, end - at))) return false;
+        at = end + 1;
+    }
+    return names.back() != L',';
+}
+bool site_kinds(const std::wstring& words) {
+    bool valid = false;
+    adr_sites::kinds_of(narrow(words), &valid);
+    return valid && words.back() != L',';
+}
 // The last window placement the app process reported this run
 // (ANDRODOS_WINDOW_PLACEMENT on its standard error, read by StreamDrain):
 // x, y, width, height, dpi.
@@ -687,6 +710,14 @@ static std::vector<wchar_t> environment(const fs::path& temporary, bool positive
         if (app && !app_id_mode.empty()) entries.push_back(L"ANDRODOS_APP_ID=" + app_id_mode);
         if (app && !window_mode_value.empty()) entries.push_back(L"ANDRODOS_WINDOW=" + window_mode_value);
         if (app && start_hidden_mode) entries.push_back(L"ANDRODOS_START_HIDDEN=1");
+        if (app && block_ads_mode) entries.push_back(L"ANDRODOS_BLOCK_ADS=1");
+        if (app && block_ads_mode && !kept_ads_value.empty()) entries.push_back(L"ANDRODOS_ADS_KEPT=" + kept_ads_value);
+        if (app) {
+            if (!blocked_sites.kinds.empty()) entries.push_back(L"ANDRODOS_BLOCK_SITES=" + blocked_sites.kinds);
+            if (!blocked_sites.allowed.empty()) entries.push_back(L"ANDRODOS_SITES_ALLOWED=" + blocked_sites.allowed);
+            if (!blocked_sites.refused.empty()) entries.push_back(L"ANDRODOS_SITES_REFUSED=" + blocked_sites.refused);
+            if (blocked_sites.safe_youtube) entries.push_back(L"ANDRODOS_SAFE_YOUTUBE=1");
+        }
         // Activity host (A1/A2/A3): only the exact values 1 or 2 from the
         // controller, or the runner's explicit 2 or 3, are forwarded, and only
         // together with the resource JNI. 1 runs the lifecycle gate; 2 also
@@ -1351,6 +1382,8 @@ static bool stage_art_runtime(const fs::path& source, const fs::path& runtime, c
             stage(item.path(), target, "CA certificate", 64 * 1024);
         }
     }
+    // The numbers of blocked sites' names (docs/SITES.md), beside the module that reads them.
+    if (fs::exists(source / L"etc/sites/sites.bin")) stage(source / L"etc/sites/sites.bin", runtime / L"sites.bin", "list of sites", 16 * 1024 * 1024);
     // Android's alarm, ringtone, notification and camera sounds (frameworks/base
     // data/sounds, pinned by sounds-inputs.lock.json), where a device has them:
     // /system/media/audio (SOUNDS-HOST.md). Plain names, read-only for the app.
@@ -2873,12 +2906,20 @@ static int run_profiled(const std::wstring& runtime_input, const std::wstring& a
 
 int run_app(const std::wstring& runtime, const std::wstring& apk, const std::wstring& framework, const std::string& framework_sha256,
             const std::wstring& data_root, const std::wstring& app_id, bool internet, const std::vector<std::wstring>& splits,
-            const std::wstring& system_apps, const std::string& system_apps_sha256, const std::wstring& window_mode, bool start_hidden) {
+            const std::wstring& system_apps, const std::string& system_apps_sha256, const std::wstring& window_mode, bool start_hidden, bool block_ads,
+            const std::wstring& kept_ads, const BlockedSites& sites) {
 #if defined(ANDRODOS_ARM64)
     (void)runtime; (void)apk; (void)framework; (void)framework_sha256; (void)data_root; (void)app_id; (void)internet;
-    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode; (void)start_hidden;
+    (void)splits; (void)system_apps; (void)system_apps_sha256; (void)window_mode; (void)start_hidden; (void)block_ads; (void)kept_ads; (void)sites;
     throw ElfError("The product run requires Windows x64");
 #else
+    block_ads_mode = block_ads;
+    if (block_ads) std::cerr << "ANDRODOS_ADS blocked=1\n";
+    kept_ads_value = kept_ads;
+    // Without its list the app would open what the user has blocked: better not at all.
+    if (!sites.kinds.empty() && !fs::exists(fs::path(runtime) / L"etc/sites/sites.bin")) throw ElfError("The list of blocked sites is missing");
+    blocked_sites = sites;
+    if (!sites.kinds.empty() || !sites.refused.empty()) std::cerr << "ANDRODOS_SITES blocked=1\n";
     try {
         return run_profiled(runtime, apk, framework, framework_sha256, data_root, app_id, internet, splits, system_apps, system_apps_sha256, window_mode, 0, 0, start_hidden);
     } catch (const AlreadyRuns&) {

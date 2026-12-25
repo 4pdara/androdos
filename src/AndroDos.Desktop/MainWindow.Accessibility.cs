@@ -34,8 +34,19 @@ public partial class MainWindow
     private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details", "the question about ads", "agreeing to a check of sites", "my sites", "my apps", "locking the blocking"];
     private string pictureBase = "";
+
+    /// <summary>Pictures of the settings where the cards of the blocking are.</summary>
+    private async Task ShowBlockingAsync(string state)
+    {
+        foreach (var part in new[] { "SitesStatusText", "SiteListsButton", "LockButton" })
+        {
+            Named<FrameworkElement>(SettingsPage, part).BringIntoView();
+            await SettleAsync();
+            Capture($"{pictureBase}.blocking{state}.{part}.png");
+        }
+    }
 
     /// <summary>A made-up picture in the webcam's place, for the screens' checks: nothing is saved.</summary>
     private static (int, int, byte[]) SampleCameraPicture()
@@ -213,6 +224,9 @@ public partial class MainWindow
 
         ShowDetailsPage(samples[0]);
         DetailsPage.BindKeepRunning(true, able: true);
+        DetailsPage.BindBlockAds(samples[0] with { Identity = samples[0].Identity with { Internet = true } }, all: true, able: true);
+        DetailsPage.ShowRefusedAds(new(37, false));
+        DetailsPage.ShowRefusedSites(new(12, false, true));
         DetailsPage.BindDevices(DeviceAccess.All.ToHashSet(), DeviceAccess.All.ToDictionary(x => x, _ => DeviceDecision.Unasked));
         DetailsPage.BindNotifications(asks: true, requested: true, DeviceDecision.Unasked);
         DetailsPage.BindCameraPicture(true, SampleCameraPicture());
@@ -326,6 +340,25 @@ public partial class MainWindow
             () => UpdateWindow(new UpdateOffer("0.2.0-beta.999", "2026-12-24", string.Join("\n", ReleaseHistory.All[0].Changes.Select(x => "• " + x)), "AndroDos-Setup.exe", 200_000_000, new string('0', 64))).ShowDialog(),
             starts: x => x is Button { IsCancel: true });
         await AuditDialogAsync("a question", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AppMessageDialog.Confirm(this, Strings.SampleInstallTitle, Strings.SampleInstallText, Strings.Install, Strings.Cancel), starts: x => x is Button { IsDefault: true });
+        await AuditDialogAsync("the question about ads", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AskToBlockAds(), starts: x => x is Button);
+        await AuditDialogAsync("agreeing to a check of sites", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AgreeToCheckSites(), starts: x => x is Button { IsCancel: true });
+        await AuditDialogAsync("my sites", Named<Button>(SettingsPage, "SiteListsButton"), () => new SiteListsDialog(new([], ["example.com"], ["example.org"], false)) { Owner = this }.ShowDialog(),
+            async dialog => { ((SiteListsDialog)dialog).ShowWrong("example"); await SettleAsync(); }, starts: x => x is TextBox);
+        await AuditDialogAsync("my apps", Named<Button>(SettingsPage, "AppListsButton"),
+            () => new AppListsDialog(new(true, false, ["com.example.allowed"], ["com.example.game"]), [(Strings.SampleApp, "com.example.app", AppKind.None), ("Browser", "com.example.browser", AppKind.Browser), ("Game", "com.example.game", AppKind.None)]) { Owner = this }.ShowDialog(),
+            async dialog => { ((AppListsDialog)dialog).ShowWrong("example"); await SettleAsync(); }, starts: x => x is CheckBox);
+        await AuditDialogAsync("locking the blocking", Named<Button>(SettingsPage, "CheckUpdatesButton"), () => AgreeToLock(), starts: x => x is Button { IsCancel: true });
+        // Told as the registry would: every change of the theme reads the settings again.
+        var real = library.LockedBlocking;
+        library.LockedBlocking = () => BlockingLock.Text(new Settings(SiteKinds: "gambling", BlockBrowsers: true, SitesRefused: "example.org"));
+        RefreshAll();
+        Named<Button>(SettingsPage, "LockButton").BringIntoView();
+        await SettleAsync();
+        await AuditAsync("settings, the blocking is locked", this, SettingsPage);
+        await ShowBlockingAsync(".locked");
+        library.LockedBlocking = real;
+        RefreshAll();
+        await ShowBlockingAsync("");
         await AuditDialogAsync("agreeing to a Google account", Named<Button>(SettingsPage, "CheckUpdatesButton"),
             () => AppMessageDialog.Confirm(this, Strings.MicroGAccountOnTitle, Strings.MicroGAccountOnText, Strings.MicroGAccountAgree, Strings.Cancel), starts: x => x is Button { IsDefault: true });
         await AuditDialogAsync("notifications of closed apps", Named<Button>(SettingsPage, "CheckUpdatesButton"),

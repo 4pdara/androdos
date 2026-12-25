@@ -1,0 +1,37 @@
+# Our own names of the kind "crypto" (docs/SITES.md): each had an address, and evidence of what it is, on 24 December 2026.
+binance.com
+bit2c.co.il
+bitcoinchange.co.il
+bitget.com
+bitsofgold.co.il
+bybit.com
+coinbase.com
+coinbox.co.il
+coinmama.com
+crypto.com
+cryptojungle.co.il
+gate.com
+gemini.com
+kraken.com
+kucoin.com
+ledger.com
+metamask.com
+metamask.io
+mexc.com
+okx.com
+phantom.com
+trezor.io
+trustwallet.com
+uniswap.org
+
+# Not refused, although a list has it: not crypto, general trading, and servers that other apps use.
+!chainalysis.com
+!etoro.com
+!infura.io
+!instaforex.com
+!iqoption.com
+!joyreactor.cc
+!kiwifarms.net
+!publicnode.com
+!walletconnect.com
+!walletconnect.org

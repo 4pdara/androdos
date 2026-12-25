@@ -1,0 +1,12 @@
+• Les publicités peuvent être bloquées dans toutes les applications ou seulement dans certaines. AndroDos le demande une seule fois à l’ouverture
+• Blocage de sites par type, chacun avec son interrupteur : adultes, jeux d’argent, rencontres, violence, drogues, fraude, cryptomonnaies et moyens de contournement comme les VPN et les proxys. Tout est désactivé au départ
+• Vos propres listes de sites autorisés et bloqués
+• Les navigateurs, les applications VPN et toute autre application peuvent être bloqués
+• Un verrou : modifier le blocage demande l’accord de l’administrateur du PC
+• Les boutons des écouteurs et les touches multimédias du clavier mettent en pause, reprennent et changent le morceau dans l’application en lecture
+• Dans les paramètres, sur la carte « Fermeture de la fenêtre », X peut masquer AndroDos près de l’horloge
+• Les vidéos qui apparaissaient comme une surface d’une seule couleur, comme dans MDY Daf Yomi, devraient être lues correctement, et la lecture de vidéos prend moins de mémoire
+• Les fenêtres d’applications qui s’ouvraient vides, comme le compte et les paramètres dans Metrolist, s’affichent correctement
+• Pendant une mise à jour, l’icône d’AndroDos reste dans la barre des tâches
+• Les applications qui se fermaient d’un coup, sans message, en ouvrant plusieurs connexions Internet à la fois ne devraient plus le faire
+• Les applications qui attendent une réponse d’Internet n’occupent plus le processeur pendant l’attente

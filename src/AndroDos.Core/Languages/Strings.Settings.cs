@@ -104,6 +104,19 @@ public static partial class Strings
         "Tout AndroDos s’affiche aussitôt dans la langue choisie. Tant que vous n’en choisissez pas, il suit la langue de Windows.");
     /// <summary>After a choice, in the status bar.</summary>
     public static string LanguageNow => T("השפה הוחלפה לעברית.", "The language is now English.", "La langue est maintenant le français.");
+    public static string CloseToClockTitle => T("X מסתיר את AndroDos ליד השעון", "X hides AndroDos next to the clock", "X masque AndroDos près de l’horloge");
+    public static string CloseToClockOff => T(
+        "עכשיו X סוגר את AndroDos. אפליקציות שפתוחות ממשיכות לפעול גם אחרי זה.",
+        "Now X closes AndroDos. Apps that are open go on running after that.",
+        "Actuellement, X ferme AndroDos. Les applications ouvertes continuent de fonctionner.");
+    public static string CloseToClockOn => T(
+        "החלון נסגר, ו-AndroDos נשאר כסמל ליד השעון של Windows, לפעמים מאחורי החץ. לחיצה עליו פותחת את החלון, ולחיצה ימנית מאפשרת לסגור את AndroDos לגמרי.",
+        "The window closes and AndroDos stays as an icon next to the Windows clock, sometimes behind the arrow. A click opens the window, and a right click lets you close AndroDos completely.",
+        "La fenêtre se ferme et AndroDos reste sous forme d’icône près de l’horloge de Windows, parfois derrière la flèche. Un clic ouvre la fenêtre, et un clic droit permet de fermer complètement AndroDos.");
+    public static string CloseToClockSaved => T("מעכשיו X מסתיר את AndroDos ליד השעון.", "From now on X hides AndroDos next to the clock.", "Désormais, X masque AndroDos près de l’horloge.");
+    public static string CloseClosesSaved => T("מעכשיו X סוגר את AndroDos.", "From now on X closes AndroDos.", "Désormais, X ferme AndroDos.");
+    public static string OpenAndroDos => T("פתח את AndroDos", "Open AndroDos", "Ouvrir AndroDos");
+    public static string CloseAndroDos => T("סגור את AndroDos", "Close AndroDos", "Fermer AndroDos");
     public static string AutomaticUpdates => T("עדכונים אוטומטיים", "Automatic updates", "Mises à jour automatiques");
     public static string UpdatesOnText => T(
         "התוכנה בודקת פעם ביום אם יש גרסה חדשה שלה, ואחרי שפתחת את החנות גם אם יש עדכונים לאפליקציות מהחנות. ההתקנה תמיד רק באישור שלך.",
