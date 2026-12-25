@@ -2,7 +2,7 @@
  "comment": "AndroDosArm.dll (scripts/arm64-translator-build.py). tree_sha256: over the sorted lines \"x|- path sha256\" of the archive's regular files. Boost is release 1.83.0, headers only.",
  "patch": {
   "file": "dynarmic.patch",
-  "sha256": "475ad7bee5fcbcc2c8b69621710e5c94346450d9133ce8fc3c0dc7bc30fcee6b"
+  "sha256": "22e283e89e56d120c99370f6ecc379e8cd3fb3b1774a77526c33e24b1fc03e51"
  },
  "sources": [
   {

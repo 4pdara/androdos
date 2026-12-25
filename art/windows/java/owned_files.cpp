@@ -7,6 +7,7 @@
 // access (its own data directory): the engine adds no rights, and every
 // denial is the operating system's.
 #include "windows_path.hpp"
+#include "guest_environment.hpp"
 #include <nativehelper/jni_macros.h>
 #include <nativehelper/ScopedPrimitiveArray.h>
 #include "ScopedBytes.h"
@@ -885,7 +886,7 @@ jint run_chmod(const std::vector<std::string>& arguments,const std::string& dire
     jint status=0;
     for(++i;i<arguments.size();++i) {
         const std::string& file=arguments[i];
-        if(!file.empty() && guest_exists(file[0]=='/'?file:directory+"/"+file))continue;  // an app starts in "/"
+        if(!file.empty() && guest_exists(file[0]=='/'?file:directory+"/"+file))continue;
         messages+="chmod: "+file+": No such file or directory\n";status=1;
     }
     return status;
@@ -921,6 +922,10 @@ jint UNIXProcess_forkAndExec(JNIEnv* env,jobject,jbyteArray program,jbyteArray a
             std::vector<std::string> arguments;const std::string block=byte_text(env,argument_block);
             for(size_t at=0;arguments.size()<static_cast<size_t>(std::max<jint>(argument_count,0)) && at<block.size();at+=arguments.back().size()+1)arguments.emplace_back(block.c_str()+at);
             std::string folder=byte_text(env,directory);folder.resize(std::strlen(folder.c_str()));
+            if(folder.empty()) {  // ProcessBuilder without a folder: the app's own
+                char own[4096]="";const auto& process=adr_guest_environment::api();
+                if(process.folder)folder.assign(own,std::min(process.folder(own,sizeof own),sizeof own-1));
+            }
             std::string messages;const jint status=run_chmod(arguments,folder,messages);
             // -1 asks for a pipe; another number is a descriptor the caller redirected to.
             jint wanted[3]={-1,-1,-1};env->GetIntArrayRegion(streams,0,3,wanted);

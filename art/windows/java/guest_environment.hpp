@@ -31,6 +31,9 @@ char** AndroDosArtVmGuestEnviron();
 int AndroDosArtVmGuestSetenv(const char* name,const char* value,int overwrite);
 // getenv as Os.getenv needs it: the running original libc's value, else the table's.
 const char* AndroDosArtVmGuestGetenv(const char* name);
+// The process's working directory as native code set it (chdir), which a command started from Java
+// begins in: its length, 0 for "/" (bionic_runtime.cpp).
+size_t AndroDosArtVmGuestWorkingDirectory(char* out,size_t size);
 }
 
 namespace adr_guest_environment {
@@ -47,6 +50,7 @@ struct Api {
     char** (*table)()=nullptr;
     int (*set)(const char*,const char*,int)=nullptr;
     const char* (*get)(const char*)=nullptr;
+    size_t (*folder)(char*,size_t)=nullptr;
 };
 inline const Api& api() {
     static const Api value=[] {
@@ -55,6 +59,7 @@ inline const Api& api() {
             result.table=reinterpret_cast<char** (*)()>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestEnviron")));
             result.set=reinterpret_cast<int (*)(const char*,const char*,int)>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestSetenv")));
             result.get=reinterpret_cast<const char* (*)(const char*)>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestGetenv")));
+            result.folder=reinterpret_cast<size_t (*)(char*,size_t)>(reinterpret_cast<void*>(GetProcAddress(module,"AndroDosArtVmGuestWorkingDirectory")));
         }
         return result;
     }();

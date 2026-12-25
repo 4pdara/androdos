@@ -35,7 +35,7 @@ def tool(*names):
 def patterns(tables):
     for kind in ('arm','asimd','vfp','thumb16','thumb32'):
         for line in (tables/(kind+'.inc')).read_text().splitlines():
-            m=re.match(r'(//)?INST\((\w+),\s*"[^"]*",\s*"([^"]+)"\)',line)
+            m=re.match(r'(//)?INST\((\w+),\s*"[^"]*"\s*,\s*"([^"]+)"\)',line)
             if not m or (m[1] and kind!='asimd') or LEFT_OUT.search(m[2]) or m[2].startswith('v8M'):continue
             yield kind,m[2],m[3]
 def fields(pattern):
