@@ -711,7 +711,7 @@ jobs:
         id: arm64-translator
         with:
           path: artifacts/windows-bionic/arm64/translator
-          key: arm64-translator-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/arm/**', 'tests/arm64/**', 'scripts/arm64-translator-build.py', 'scripts/arm64-instruction-tests.py') }}
+          key: arm64-translator-${{ steps.native-toolchain.outputs.fingerprint }}-${{ hashFiles('art/windows/arm/**', 'tests/arm64/**', 'tests/arm32/**', 'scripts/arm64-translator-build.py', 'scripts/arm64-instruction-tests.py', 'scripts/arm32-instruction-tests.py') }}
       - name: Build the ARM translator AndroDosArm.dll from the pinned dynarmic
         if: github.event_name == 'workflow_dispatch' && steps.arm64-translator.outputs.cache-hit != 'true'
         run: python3 scripts/arm64-translator-build.py --cache artifacts/arm64-translator-cache --work artifacts/arm64-translator-work --output artifacts/windows-bionic/arm64/translator --jobs 3
@@ -722,6 +722,9 @@ jobs:
           set -eu
           python3 scripts/arm64-translator-build.py --linux --cache artifacts/arm64-translator-cache --work artifacts/arm64-translator-linux-work --output artifacts/arm64-translator-linux --jobs 3
           python3 scripts/arm64-instruction-tests.py --translator artifacts/arm64-translator-linux --cache artifacts/arm64-translator-cache --work artifacts/arm64-instruction-tests-work --output artifacts/windows-bionic/arm64/translator --jobs 3
+          # 32-bit ARM and Thumb: the same results as QEMU's, instruction by instruction.
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends qemu-user-static
+          python3 scripts/arm32-instruction-tests.py --translator artifacts/arm64-translator-linux --work artifacts/arm32-instruction-tests-work --output artifacts/windows-bionic/arm64/translator
       - name: Reject corrupted managed graphics JNI tables
         if: github.event_name == 'workflow_dispatch' && inputs.canvas_probe
         run: python3 scripts/framework-canvas-jni-tests.py --framework artifacts/windows-framework --jni artifacts/windows-framework-resource-jni/geometry-jni ${{ inputs.image_probe && '--images' || '' }} ${{ inputs.font_probe && '--fonts' || '' }}
@@ -1295,6 +1298,9 @@ jobs:
       - name: Play an app written wholly in native code (native activity gate)
         if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe && inputs.diagnose_only == ''
         run: python scripts/native-activity-windows-tests.py --engine build-engine/Release/AndroDos.Engine.exe --native-build artifacts/windows-java-native --framework artifacts/windows-framework --resource-fixture artifacts/windows-resource-apk --bionic artifacts/windows-bionic --angle artifacts/windows-angle --output artifacts/windows-native-activity-results
+      - name: The ARM translator through its interface, 32 and 64 bits (faults, host functions, threads)
+        if: (success() || failure()) && github.event_name == 'workflow_dispatch' && inputs.framework_probe && inputs.resource_probe && inputs.canvas_probe && inputs.diagnose_only == ''
+        run: artifacts/windows-bionic/arm64/translator/translator_test.exe artifacts/windows-bionic/arm64/translator/AndroDosArm.dll
       # ARM gate (docs/ARM-TRANSLATION.md): an app whose native code is built for
       # arm64-v8a only, translated inside the AppContainer: Java and native code
       # calling each other, C++ exceptions, threads, atomics, vectors, files,

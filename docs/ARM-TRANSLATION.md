@@ -328,15 +328,19 @@ solved.
    build of bionic. It is close to a second port. The named app
    is Angry Birds (the owner's file has `x86` and `armeabi-v7a` only;
    [Google Play asks for a 64-bit version beside each 32-bit one](https://developer.android.com/google/play/requirements/64-bit)).
-   To be examined first, as it may avoid that second port: ART and the app's Java
-   code stay 64-bit, and only the app's own libraries are 32-bit guest code.
-   Their memory, stacks and libc come from a reserved range below 4 GB, so a guest
-   pointer widens to a host pointer by itself; `JNIEnv` and every reference are
-   32-bit tokens of a table; the NDK calls get wrappers that convert structures
-   with pointers and `long`. Open questions: `jlong` handles an app makes from its own
-   pointers (fine), pointers the host gives back (`glMapBufferRange`, direct
-   buffers: need a copy or a mapping below 4 GB), an arm build of bionic, and
-   what the app's Java sees in `Build.SUPPORTED_ABIS`. Nothing is written yet.
+   **The way chosen (25 December 2026), which avoids that second port:** ART and the app's Java code stay
+   64-bit, and only the app's own libraries are 32-bit guest code. Guest memory is below 4 GB at the same
+   address for guest and host; references are 32-bit tokens; a call from guest code to a host function
+   goes through a table of words that are no code, and its arguments are converted by its signature.
+
+   | Part | State |
+   |---|---|
+   | bionic's libc, libdl, libstdc++, libm and zlib for armv7-a, from the pinned sources (`--arch arm`) | built, twice the same bytes; run nowhere yet |
+   | The translator: `run32` in `art/windows/arm/translator.h`, the instructions dynarmic lacks in `a32_extra.hpp` | done; 43,688 instructions of 787 patterns give QEMU's results (`scripts/arm32-instruction-tests.py`), and `tests/arm32/translator_test.cpp` passes under Wine; not on Windows yet |
+   | System calls with 32-bit structures, the loader for ELF32, JNI, the NDK's functions | not started |
+   | An app of our own for armeabi-v7a, then the owner's | not started |
+
+   Until the last line is done the manager and the engine go on refusing such apps with a clear message.
 
 ## Risks
 

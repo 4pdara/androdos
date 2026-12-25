@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "purpose": "What scripts/arm32-instruction-tests.py accepts as different from QEMU: by the name of dynarmic's pattern, with the reason.",
+  "differences": {
+    "asimd_VRECPS": "The last bit: dynarmic multiplies and subtracts with one rounding, as arm64 does; 32-bit ARM rounds twice. It is a step of an approximation.",
+    "thumb_asimd_VRECPS": "The same in Thumb.",
+    "asimd_VRSQRTS": "The same, for the reciprocal square root.",
+    "thumb_asimd_VRSQRTS": "The same in Thumb."
+  }
+}
