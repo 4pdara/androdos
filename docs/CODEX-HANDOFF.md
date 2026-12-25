@@ -6,7 +6,7 @@
 - One environment for Java and the app's native code: the original libc.so copied the variables when it started, and `Os.setenv` after that did not reach it, nor its `setenv` Java (`guest_environment.cpp`, `app_native.cpp`). Checks: `PROBE environment shared` (passes under Wine in 32 and 64 bits), `ndk_environment`.
 - `chmod` run as a command is answered in the app's process (`owned_files.cpp`): KOReader's start needs it. Check: `chmod_command`.
 - Router Keygen's step in the 32-bit list opens the settings page instead of the nearly empty form (0.0095 of the picture changed, 0.01 is asked; the threshold stays).
-- sudokunst and KTrip (Qt): Qt never looks into its plugin and module folders on Windows, though the same libraries do under Wine. Diagnosis 51800309633 records the paths.
+- **sudokunst and KTrip (Qt), the cause:** a 32-bit app's `ino_t` has 32 bits, and NTFS file numbers have 64 (the reuse count is in the top 16). bionic's `realpath` keeps the number in an `ino_t`, compares it with the 64-bit `st_ino`, and answers ENOENT for every file. Qt then has an empty plugin folder. Seen in diagnosis 51800309633 (the folder is opened and read, and nothing follows), proven under Wine with NTFS-like numbers: without the correction `realpath` fails, with it it answers. Corrected in `bionic_arm32.inc` (`arm32_stat`). Check: `PROBE realpath`. The two apps have not run on Windows with it yet.
 
 ## 25 December 2026, noon: beta 17's gate runs again, with 32-bit ARM in it. Read this first
 

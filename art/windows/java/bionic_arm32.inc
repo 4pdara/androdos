@@ -257,7 +257,11 @@ struct Message32 {
 int64_t arm32_stat(int64_t r,const LinuxStat& x,uint32_t to) {
     if(r)return r;
     if(!to)return -kEFAULT;
-    Stat32 a{};a.dev=x.dev;a.ino32=static_cast<uint32_t>(x.ino);a.ino=x.ino;a.mode=x.mode;a.nlink=static_cast<uint32_t>(x.nlink);a.uid=x.uid;a.gid=x.gid;a.rdev=x.rdev;a.size=x.size;
+    // ino_t has 32 bits here, and NTFS puts a file's reuse count above its 48-bit record number: bionic's
+    // realpath, which keeps an ino_t and compares it with st_ino, said ENOENT for every file (Qt then
+    // had no folder for its plugins, run 51800309633). The low half names one file, as an inode does.
+    const uint32_t inode=static_cast<uint32_t>(x.ino)?static_cast<uint32_t>(x.ino):static_cast<uint32_t>(x.ino>>32);
+    Stat32 a{};a.dev=x.dev;a.ino32=inode;a.ino=inode;a.mode=x.mode;a.nlink=static_cast<uint32_t>(x.nlink);a.uid=x.uid;a.gid=x.gid;a.rdev=x.rdev;a.size=x.size;
     a.blksize=static_cast<uint32_t>(x.blksize);a.blocks=static_cast<uint64_t>(x.blocks);
     a.atime=static_cast<uint32_t>(x.atime.sec);a.atime_nsec=static_cast<uint32_t>(x.atime.nsec);a.mtime=static_cast<uint32_t>(x.mtime.sec);a.mtime_nsec=static_cast<uint32_t>(x.mtime.nsec);
     a.ctime=static_cast<uint32_t>(x.ctime.sec);a.ctime_nsec=static_cast<uint32_t>(x.ctime.nsec);

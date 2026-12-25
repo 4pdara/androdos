@@ -237,5 +237,10 @@ int wmain(int argc,wchar_t** argv) {
     shared=shared && !set(text("ANDRODOS_FROM_NATIVE"),text("three"),1) && is(AndroDosArtVmGuestGetenv("ANDRODOS_FROM_NATIVE"),"three") && is(AndroDosArtVmGuestGetenv("ANDROID_ROOT"),"/system") &&
         !AndroDosArtVmGuestGetenv("ANDRODOS_FROM_JAVA");
     std::fprintf(stderr,"PROBE environment %s\n",shared?"shared":"NOT SHARED");
-    return shared?0:4;
+    if(!shared)return 4;
+    // realpath compares the file's number before and after, in 32 bits for a 32-bit app.
+    auto* real=reinterpret_cast<char* (__attribute__((sysv_abi))*)(const char*,char*)>(AndroDosAppLibcSymbol("realpath","ppp"));
+    const char* found=real?real(text("/data"),nullptr):nullptr;
+    std::fprintf(stderr,"PROBE realpath %s\n",found?found:"NOTHING");
+    return is(found,"/data")?0:5;
 }
