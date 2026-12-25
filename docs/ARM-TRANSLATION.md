@@ -357,7 +357,19 @@ solved.
    | HoloPlay (React Native) | ended by a stub | a library with an undefined C++ symbol was loaded; it is refused now, as on a device, and the app takes its other one |
 
    The corrections were checked here as far as this goes without Windows: KOReader's 47 libraries and KTrip's load, and
-   HoloPlay's debug libraries are refused while the release ones load. **They have not run on Windows yet.**
+   HoloPlay's debug libraries are refused while the release ones load. They then ran on
+   Windows in full gate [51788126473](https://github.com/4pdara/androdos/actions/runs/51788126473) (windows-2022 and
+   windows-2025, each with and without the graphics card):
+
+   | Real app | After the corrections |
+   |---|---|
+   | Tanks of Freedom, 2 Player Battle, Cow's Revenge, HoloPlay | open and draw properly (seen in the pictures) |
+   | KTrip | passes the automatic checks, but **its screen is empty**: Qt says that a module "is not installed" (`QtQuick` on one server, `QtQuick.Controls` on the other). Open |
+   | sudokunst | past the theme; stops because Qt does not find its platform plugin `android`, which lies in the app's library folder and which the same Qt finds in the probe under Wine. Open |
+   | KOReader | its libraries load; it then runs the command `chmod`, which AndroDos does not have, and does not expect the error. Open |
+   | Router Keygen | works as before; its new step asks for more change in the picture than the page it opens makes (0.0095, not 0.01), so the report marks it as failed |
+
+   So 14 of 17 open and draw properly, Wesnoth with its one software frame among them.
 
 ## Risks
 
