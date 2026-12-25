@@ -1,6 +1,6 @@
 # AndroDos — handoff to Codex
 
-## 25 December 2026, morning: beta 16's full gate passed (25 December, 03:10 UTC). Read this first
+## 25 December 2026, morning: beta 16 is published (51753128034). Read this first
 
 - **[51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) (06cb0f1c): everything passed on windows-2022 and windows-2025**: all gates, 50 real apps (32 regression, 11 reported, 7 arm64), the blocking of ads and sites, videos, media buttons, names and packets, threads, fences.
 - main is at 7d7c9aa2: exactly that tree. Next, by RELEASE-STEPS.md: the engine's Setup with 40 minutes of stability (51712561341), its pins, `windows.yml` on main, identity, the release.
