@@ -976,6 +976,19 @@ def pad_run(engine, runtime, apk, framework, root, files, ui, out, result, need,
         wait(lambda: len(said('next') or '') >= 10 or not alive(), 15, 0.1)
         time.sleep(0.5)
         need((said('text'), said('next')) == ('497', '0501234567'), '%s: digits typed over two fields: %r %r' % (name, said('text'), said('next')))
+        # The same in a window that takes no input method, as Telegram's with its own number pad: the
+        # connection stays with the first field there, and what is typed belongs to the focused one.
+        ui.type(window, '*')
+        need(wait(lambda: said('alone') or not alive(), 15, 0.1) and said('alone') == 'true' and (said('text'), said('next')) == ('', ''),
+             '%s: the fields without an input method: %r %r %r' % (name, said('alone'), said('text'), said('next')))
+        ui.type(window, '970501234567\u05d0')
+        wait(lambda: len(said('next') or '') >= 10 or not alive(), 15, 0.1)
+        time.sleep(0.5)
+        need((said('text'), said('next')) == ('970', '501234567\u05d0'), '%s: digits typed over two fields without an input method: %r %r' % (name, said('text'), said('next')))
+        ui.key(window, 0x08)
+        ui.key(window, ord('8'))
+        wait(lambda: said('next') == '5012345678' or not alive(), 10, 0.1)
+        need((said('text'), said('next')) == ('970', '5012345678'), '%s: Backspace and a key without an input method: %r %r' % (name, said('text'), said('next')))
         record['report'] = pick.read_report(files / 'apps.txt')
         if alive():
             ui.close(window)

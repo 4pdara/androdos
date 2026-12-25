@@ -20,6 +20,7 @@ import android.widget.TextView;
  * ("own"), and what the text field has, which the key E opens ("text"). At its
  * third character that field passes the typing to the next one ("next"), and
  * puts what came to it afterwards in front, as Telegram's country code does.
+ * A star in the next field begins again in a window without an input method.
  * The key D opens a dialog as wide as the screen ("wide", "grown", "touched").
  */
 final class Pad {
@@ -118,6 +119,24 @@ final class Pad {
         passing = false;
     }
 
+    /**
+     * Both fields empty again, in a window that takes no input method, as
+     * Telegram makes its own while it shows a number pad ("alone").
+     */
+    private static void withoutInputMethod(final Activity activity, EditText next) {
+        passing = true;
+        next.setText("");
+        field.setText("");
+        passing = false;
+        field.requestFocus();
+        activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        field.postDelayed(new Runnable() {
+            @Override public void run() {
+                AppsActivity.record(activity, "alone", String.valueOf(field.isFocused()));
+            }
+        }, 1000);
+    }
+
     /** The keys this screen knows: 9, which it takes itself, D and E. */
     static boolean takes(final Activity activity, KeyEvent event) {
         int code = event.getKeyCode();
@@ -136,7 +155,13 @@ final class Pad {
                 @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
                 @Override public void afterTextChanged(Editable text) {
                     AppsActivity.record(activity, "next", text.toString());
-                    if (!passing) {
+                    if (text.toString().endsWith("*")) {
+                        next.post(new Runnable() {
+                            @Override public void run() {
+                                withoutInputMethod(activity, next);
+                            }
+                        });
+                    } else if (!passing) {
                         putBack(next, text);
                     }
                 }

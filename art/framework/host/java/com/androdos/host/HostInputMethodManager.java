@@ -130,8 +130,35 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
         return String.valueOf(value);
     }
 
-    /** True while an editor's input connection is bound. */
+    /**
+     * The focused window when it takes no input method
+     * ({@code FLAG_ALT_FOCUSABLE_IM}), or null: Telegram's phone number screen,
+     * which shows a number pad of its own. The app's InputMethodManager does not
+     * follow the focus there, so the connection from before still belongs to the
+     * field that had it then. A keyboard connected to a device types into the
+     * focused field all the same: its keys never pass the input method.
+     */
+    private static android.view.View windowWithoutInputMethod() {
+        for (android.view.View root : android.view.WindowManagerGlobal.getInstance().getWindowViews()) {
+            if (root.hasWindowFocus()) {
+                return root.hasImeFocus() ? null : root;
+            }
+        }
+        return null;
+    }
+
+    /** Whether typed text has a field to go to: a bound editor, or the focused one of a window without an input method. */
     static boolean hasEditor() {
+        try {
+            android.view.View root = windowWithoutInputMethod();
+            if (root != null) {
+                android.view.View focus = root.findFocus();
+                return focus != null && focus.onCheckIsTextEditor();
+            }
+        } catch (RuntimeException e) {
+            // Asked on the engine's window thread while the app changes its views: the bound editor says it.
+            HostLog.record("input_method.focus " + e.getClass().getName());
+        }
         synchronized (LOCK) {
             return connection != null;
         }
@@ -152,16 +179,13 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
      * typed after the first digit was lost.
      */
     static boolean typed(final String text) {
-        IRemoteInputConnection target;
-        synchronized (LOCK) {
-            target = connection;
-        }
-        if (target == null && text != null && !text.isEmpty()) {
+        boolean editor = hasEditor();
+        if (!editor && text != null && !text.isEmpty()) {
             // Typed with no editor bound: record what the app's
             // InputMethodManager tracks, to see why nothing is served.
             HostLog.record("input_method.typed unbound " + clientState());
         }
-        if (target == null || text == null || text.isEmpty()) {
+        if (!editor || text == null || text.isEmpty()) {
             return false;
         }
         boolean idle;
@@ -203,8 +227,41 @@ final class HostInputMethodManager extends IInputMethodManager.Default {
         });
     }
 
+    /**
+     * A character for the focused field of a window without an input method, as
+     * from a connected keyboard: the keys that type it, or, for one that the
+     * virtual keyboard has no key for (Hebrew), an event with the character
+     * itself, as Instrumentation.sendStringSync sends it. A TextView gets all
+     * but digits so: of the keys of letters it would make capitals of its own.
+     */
+    private static boolean press(android.view.View root, int point) {
+        android.view.KeyEvent[] events = null;
+        if (point == '\b' || point == '\r') {
+            int code = point == '\b' ? android.view.KeyEvent.KEYCODE_DEL : android.view.KeyEvent.KEYCODE_ENTER;
+            events = new android.view.KeyEvent[] {
+                    new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code),
+                    new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code)};
+        } else if (point >= '0' && point <= '9' || point < 0x80 && !(root.findFocus() instanceof android.widget.TextView)) {
+            events = HostKeyboard.virtualKeyboard().getEvents(new char[] {(char) point});
+        }
+        if (events == null) {
+            root.dispatchKeyEvent(new android.view.KeyEvent(android.os.SystemClock.uptimeMillis(),
+                    new String(Character.toChars(point)), android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0));
+            return true;
+        }
+        for (android.view.KeyEvent event : events) {
+            // (The map gives the events an old time; a field takes what is pressed now.)
+            root.dispatchKeyEvent(android.view.KeyEvent.changeTimeRepeat(event, android.os.SystemClock.uptimeMillis(), 0));
+        }
+        return true;
+    }
+
     /** On the thread of the views: a connection of this thread takes the character before commitText returns. */
     private static boolean deliver(int point) {
+        android.view.View root = windowWithoutInputMethod();
+        if (root != null) {
+            return press(root, point);
+        }
         android.app.Application app = android.app.ActivityThread.currentApplication();
         android.view.inputmethod.InputMethodManager manager = app != null
                 ? app.getSystemService(android.view.inputmethod.InputMethodManager.class) : null;
