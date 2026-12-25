@@ -2,7 +2,8 @@
 
 ## 25 December 2026, night: beta 18 is released from main
 
-- Full gate 51819172338, engine Setup with 40 minutes of stability 51832713047, program and Setup [51838559069](https://github.com/4pdara/androdos/actions/runs/51838559069): all green on both servers. Published by `release-alpha.yml` on this commit.
+- Full gate 51819172338, engine Setup with 40 minutes of stability 51832713047, program and Setup [51838559069](https://github.com/4pdara/androdos/actions/runs/51838559069): all green on both servers. Published 20:07 UTC as [v0.2.0-beta.18](https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.18) by [51841000463](https://github.com/4pdara/androdos/actions/runs/51841000463); the files' digests match, and the update address serves 0.2.0-beta.18.
+- Identity looked at on both hosts: name, version, publisher and rights in the three files and the removal entry, the icon of Setup and the program, and AndroDos's icon in all 24 pictures of the taskbar during an update. Axe: 55 screens, only the named exception.
 - Next, on the branch: an app's own fault while it closes is no longer shown as a crash (`faults_run`); not run on Windows yet.
 
 ## 25 December 2026, afternoon: work for beta 18 on the branch (not in beta 17)
