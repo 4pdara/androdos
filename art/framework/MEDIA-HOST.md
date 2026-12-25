@@ -1102,8 +1102,9 @@ Two things that Android's `MediaCodec` does and players rely on (found by MDY's 
 - **The pace.** Android's software decoders have about 16 output buffers, and wait when the player holds them. Here a decoder's input buffers stay with it while 12 pictures wait for the player or are with it, or 20 together with
   those still in the decoder (`kMostPictures`, `kMostInVideo`); at the start, before the first picture, up to 24 frames go in, as a decoder may need 17 of them for it. Sound decoders have no such limit (their buffers are small).
 
-**Known gap:** pictures that the player gave back for showing wait in a queue without a limit (`SurfaceRenderer`). A PC that draws them slower than the video runs falls behind the sound. Android leaves out a picture when the next one is due
-as well (`BufferQueueConsumer::acquireBuffer`), only for pictures with a time to be shown at. Next step, not seen in a report yet.
+**A PC that draws slower than the video runs** (25 December 2026, after beta 16): pictures waited in a queue without a limit (`SurfaceRenderer`), and the picture fell behind the sound. Now a window leaves out a picture when the next one is
+due as well, as `BufferQueueConsumer::acquireBuffer` does; an `ImageReader` gets them all, as on Android. `ANDRODOS_VIDEO_RENDER` says how many (`dropped`). Check on Linux: `media-codec-reference --play-slow` with a window that needs 150 ms for
+a picture: before, 6 and 7 pictures of a second's video came after the end of the sound; now none, and 8 are shown on time. Not run on Windows yet; the media player gate goes on asking for every picture there.
 
 Check: `video_images` (`samples/art-apps/VideoImages.java`), a reader of 1x1, `PRIVATE` with callbacks and `YUV_420_888` without; and `media-codec-reference --pace` on Linux, with the clips of the media tests: at most 24 pictures for a client
 that gives none back, and every picture for one that keeps none, one or three. The first form of the limit counted only the pictures that were out, and 44 to 46 came on Windows (51694810680); the present one passes on Linux and, on both servers, on Windows ([51701967282](https://github.com/4pdara/androdos/actions/runs/51701967282)). MDY itself has not run with it: its file is not taken to GitHub.

@@ -550,6 +550,7 @@ jobs:
         run: |
           python3 scripts/media-codec-build.py --target linux --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --output artifacts/windows-media-reference --reference-media samples/art-resource/assets/media artifacts/media-video --ffmpeg ffmpeg --jobs 3
           artifacts/windows-media-reference/media-codec-reference --pace $(ls artifacts/media-video/* | grep -E '\.(mp4|webm|mkv)$')  # how far the decoder runs ahead of its client
+          for clip in artifacts/media-video/clip-*; do artifacts/windows-media-reference/media-codec-reference --play-slow "$clip"; done  # a window slower than the video leaves pictures out
       - name: Build the original audio and video decoders, extractors, MediaMuxer and media JNI for Windows
         if: github.event_name == 'workflow_dispatch' && inputs.hwui_probe
         run: python3 scripts/media-codec-build.py --target windows --sources artifacts/windows-framework-media-codec-sources --snapshot artifacts/windows-art-snapshot --core-build artifacts/windows-vm --java-native artifacts/windows-java-native --output artifacts/windows-media-codec --jobs 3
