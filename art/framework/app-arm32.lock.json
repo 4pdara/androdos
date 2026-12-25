@@ -124,7 +124,17 @@
             ],
             "abi_class": "no-x86_64",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "by-hand",
+                    "click": [
+                        78,
+                        32
+                    ],
+                    "wait": 6,
+                    "changes": 0.01
+                }
+            ],
             "license": "GPL-3.0-only",
             "fdroid_page": "https://f-droid.org/packages/net.yolosec.routerkeygen2/"
         },
@@ -153,7 +163,17 @@
             ],
             "abi_class": "no-x86_64",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "settings",
+                    "click": [
+                        1208,
+                        33
+                    ],
+                    "wait": 6,
+                    "changes": 0.1
+                }
+            ],
             "license": "GPL-2.0-only",
             "fdroid_page": "https://f-droid.org/packages/com.atelieryl.wonderdroid/"
         },
@@ -288,7 +308,17 @@
             ],
             "abi_class": "arm-only",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "agree",
+                    "click": [
+                        410,
+                        632
+                    ],
+                    "wait": 6,
+                    "changes": 0.01
+                }
+            ],
             "license": "GPL-3.0-only",
             "fdroid_page": "https://f-droid.org/packages/com.wrmndfzzy.atomize/"
         },
@@ -315,7 +345,18 @@
             ],
             "abi_class": "arm-only",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "come-in",
+                    "click": [
+                        320,
+                        220
+                    ],
+                    "wait": 6,
+                    "hold": 0.3,
+                    "changes": 0.1
+                }
+            ],
             "license": "Unlicense",
             "fdroid_page": "https://f-droid.org/packages/com.androidfromfrankfurt.workingtimealert/"
         },
@@ -395,7 +436,18 @@
             ],
             "abi_class": "no-x86_64",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "play",
+                    "click": [
+                        1096,
+                        236
+                    ],
+                    "wait": 8,
+                    "hold": 0.4,
+                    "changes": 0.3
+                }
+            ],
             "license": "GPL-3.0-only",
             "fdroid_page": "https://f-droid.org/packages/fluddokt.opsu.android/"
         },
@@ -476,7 +528,17 @@
             ],
             "abi_class": "no-x86_64",
             "settle_seconds": 45,
-            "steps": [],
+            "steps": [
+                {
+                    "name": "close-changelog",
+                    "click": [
+                        640,
+                        634
+                    ],
+                    "wait": 5,
+                    "changes": 0.1
+                }
+            ],
             "license": "GPL-3.0-only",
             "fdroid_page": "https://f-droid.org/packages/net.kervala.comicsreader/"
         }

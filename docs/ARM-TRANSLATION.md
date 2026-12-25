@@ -338,14 +338,26 @@ solved.
 
    | Part | State |
    |---|---|
-   | bionic's libc, libdl, libstdc++, libm and zlib for armv7-a, from the pinned sources (`--arch arm`) | built, twice the same bytes; libc runs our C library, thread, lock, signal, network and SQLite suites under Wine with the results of the x86-64 one, apart from what differs on every 32-bit ARM device; not on Windows yet |
-   | The translator: `run32` in `art/windows/arm/translator.h`, the instructions dynarmic lacks in `a32_extra.hpp` | done; 43,688 instructions of 787 patterns give QEMU's results (`scripts/arm32-instruction-tests.py`), and `tests/arm32/translator_test.cpp` passes under Wine; not on Windows yet |
-   | System calls with 32-bit structures, the loader for ELF32 | done (`bionic_arm32.inc`, `app_native_arm32.inc`); under Wine only |
-   | JNI (`jni_arm32.inc`) | done; `tests/arm32/jnifixture.c` passes over a small Java whose objects all lie above 4 GB; under Wine only, not with ART yet |
-   | The NDK: EGL, OpenGL ES, OpenSL ES, windows, assets, bitmaps, hardware buffers, pictures, sensors, NativeActivity | written. 1,701 functions cross by signatures that `scripts/arm32-signatures.py` reads from the NDK's headers; those that hold pointers in structures have code of their own (`ndk_arm32.inc`, `sles_arm32.inc`). `tests/arm32/ndkfixture.c` passes over stand-ins (`ndk_host.cpp`) under Wine; NativeActivity, bitmaps, hardware buffers and pictures have been run nowhere yet |
-   | An app of our own for armeabi-v7a, then the owner's | not started |
+   | bionic's libc, libdl, libstdc++, libm and zlib for armv7-a, from the pinned sources (`--arch arm`) | built, twice the same bytes; the C library, thread, lock, signal, network and SQLite suites give the results of the x86-64 one, apart from what differs on every 32-bit ARM device |
+   | The translator: `run32` in `art/windows/arm/translator.h`, the instructions dynarmic lacks in `a32_extra.hpp` | done; 43,688 instructions of 787 patterns give QEMU's results (`scripts/arm32-instruction-tests.py`) |
+   | System calls with 32-bit structures, the loader for ELF32 | done (`bionic_arm32.inc`, `app_native_arm32.inc`) |
+   | JNI (`jni_arm32.inc`), the NDK (`ndk_arm32.inc`, `sles_arm32.inc`; 1,701 functions cross by signatures that `scripts/arm32-signatures.py` reads from the NDK's headers), NativeActivity | done; AAudio is there for no app, 64-bit ones included |
+   | Our own app for armeabi-v7a and our own 32-bit native activity, on Windows with ART | passed on windows-2022 and windows-2025 ([run 51780376091](https://github.com/4pdara/androdos/actions/runs/51780376091)) |
+   | The manager and the engine | they install and open such apps (`arm32_apps` in the doctor's answer) |
+   | 17 real apps (`art/framework/app-arm32.lock.json`) | first run on Windows, 25 December 2026 ([51773744955](https://github.com/4pdara/androdos/actions/runs/51773744955)); the table below |
 
-   Until the last line is done the manager and the engine go on refusing such apps with a clear message.
+   | Real app | First run | Cause, and what was done |
+   |---|---|---|
+   | Wormhole, Router Keygen, Lobsters, Atomize, opsu!, LBalance, WonderDroid X, Working Time Alert, Comics Reader | open and draw, with and without the graphics card | |
+   | Wesnoth | opens and draws; the pass with the graphics card counts one frame drawn in software | the app draws that frame itself, with `SurfaceHolder.lockCanvas`. The pass's rule is the owner's and stays, so Wesnoth is no required app |
+   | Tanks of Freedom, 2 Player Battle, Cow's Revenge (Godot) | ended when the sound started | a buffer queue's callback got an interface the app never took; it now gets the one it registered through (`opensles.cpp`) |
+   | sudokunst (Qt) | ended while it read the theme | Qt reads `NinePatch`'s native memory by its address, which was above 4 GB; it is below now (`images_check.cpp`) |
+   | KTrip (Qt) | a library not found | its plugin lies in a folder of its own; a needed library is now found by its name, as bionic does |
+   | KOReader | a library not found | it opens `/system/lib/libm.so` itself; `/system/lib` now holds the 32-bit system libraries |
+   | HoloPlay (React Native) | ended by a stub | a library with an undefined C++ symbol was loaded; it is refused now, as on a device, and the app takes its other one |
+
+   The corrections were checked here as far as this goes without Windows: KOReader's 47 libraries and KTrip's load, and
+   HoloPlay's debug libraries are refused while the release ones load. **They have not run on Windows yet.**
 
 ## Risks
 
