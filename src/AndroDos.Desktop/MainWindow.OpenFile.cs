@@ -22,6 +22,7 @@ public partial class MainWindow
         if (file is null || FirstRunOverlay.Visibility == Visibility.Visible) ComeForward();
         if (file is null) return;
         filesToOpen.Enqueue(file);
+        adsQuestion?.Close();  // Not in the way of what the user just opened: it is asked at the next start.
         _ = OpenNextFileAsync();
     }
 

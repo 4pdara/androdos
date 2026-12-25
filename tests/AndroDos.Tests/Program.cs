@@ -1855,6 +1855,7 @@ Test("launch failure: every kind of failure is told apart, not only the engine's
         var found = LaunchFailure.Find(text, 1);
         Assert(found == new LaunchFailure(kind, code, component) && found.Text.Length > 10, found.ToString());
     }
+    Is("ANDRODOS_ACTIVITY_FAILURE_LINE=122\nFATAL EXCEPTION: main\njava.lang.IllegalStateException: APK has no launcher Activity\n\tat com.androdos.host.HostActivityLauncher.prepare(HostActivityLauncher.java:314)\n", FailureKind.NoScreen, "NO-SCREEN");
     Is(Java("java.lang.IllegalStateException: x"), FailureKind.AppError, "JAVA-IllegalStateException");
     Is(Java("java.lang.RuntimeException: x", "java.lang.UnsatisfiedLinkError: No implementation found for int a.b.c()"), FailureKind.MissingFeature, "MISSING-UnsatisfiedLinkError");
     Is(Java("java.lang.NullPointerException: Attempt to invoke interface method 'boolean android.media.IMediaRouterService.isPlaybackActive(x)' on a null object reference"),

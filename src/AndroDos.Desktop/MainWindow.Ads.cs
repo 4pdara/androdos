@@ -9,6 +9,8 @@ namespace AndroDos.Desktop;
 public partial class MainWindow
 {
     private bool cannotBlockAds;
+    /// <summary>The question while it is open.</summary>
+    private Window? adsQuestion;
 
     private void BindBlockAds(ManagedApp app)
     {
@@ -47,13 +49,18 @@ public partial class MainWindow
             try { return library.EngineConfigured() && library.EngineSupportsAdBlocking(EngineBundle.Open(library.Settings.EngineBundle)); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
         });
-        // The user went on meanwhile: not over another window, nor over a file that opened AndroDos.
-        if (!able || busy || library.Settings.BlockAds is not null || filesToOpen.Count > 0 || AppsPage.Visibility != Visibility.Visible
+        // The user went on meanwhile: not over another window, a file that opened AndroDos or an app that runs, nor behind a window that is minimized.
+        if (!able || busy || library.Settings.BlockAds is not null || openingFile || filesToOpen.Count > 0 || runningAppIds.Count > 0
+            || !IsVisible || WindowState == WindowState.Minimized || AppsPage.Visibility != Visibility.Visible
             || OwnedWindows.OfType<Window>().Any(x => x.IsVisible)) return;
         if (AskToBlockAds() is { } blocks) { SetBlockAds(blocks); RefreshAll(); }
     }
 
-    private bool? AskToBlockAds() => AppMessageDialog.Choose(this, Strings.AdsQuestionTitle, Strings.AdsQuestionText, Strings.AdsQuestionBlock, Strings.AdsQuestionShow);
+    private bool? AskToBlockAds()
+    {
+        try { return AppMessageDialog.Choose(this, Strings.AdsQuestionTitle, Strings.AdsQuestionText, Strings.AdsQuestionBlock, Strings.AdsQuestionShow, x => adsQuestion = x); }
+        finally { adsQuestion = null; }
+    }
 
     private void SetBlockAds(bool blocks)
     {

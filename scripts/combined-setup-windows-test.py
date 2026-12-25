@@ -293,6 +293,7 @@ def open_from_windows(files, manager_exe, library, out, language):
             catalog = library / 'apps.json'
             require(not app_windows() and package not in (catalog.read_text(encoding='utf-8') if catalog.is_file() else ''), 'Something was installed or run before the user agreed')
             ps('picture.ps1', '-Process', manager, '-Path', out / ('open-%d-review.png' % index))
+            require(ui('text', 'TitleText', 0) is None, 'Something is asked over the file that was opened')
             require(ui('press', 'ConfirmInstallButton'), 'the install button')
             first = run_and_close('installing ' + package)
             require(package in catalog.read_text(encoding='utf-8'), 'Not in the library: ' + package)
@@ -310,6 +311,18 @@ def open_from_windows(files, manager_exe, library, out, language):
         shown = windows_of(manager)
         report.append({'file': files[0][0].name, 'androdos_was_closed': True, 'window_seconds': run_and_close('a double click with AndroDos closed'), 'own_windows_shown': shown})
         require(not shown, 'The management window covers the app that was opened: %r' % shown)
+        # A file opened while AndroDos asks about ads: the question goes, the app opens, and nothing was decided for the user.
+        subprocess.run(['taskkill', '/F', '/PID', str(manager)], capture_output=True)
+        require(base.wait(lambda: not base.processes(manager_exe), 30), 'AndroDos did not close')
+        subprocess.Popen([str(manager_exe)])
+        require(base.wait(lambda: base.processes(manager_exe), 60), 'AndroDos did not start')
+        manager = min(base.processes(manager_exe))
+        asked = ui('text', 'TitleText', 90)
+        require(asked, 'The question about ads did not come')
+        os.startfile(str(files[0][0]))
+        report.append({'file': files[0][0].name, 'over_the_question': asked, 'window_seconds': run_and_close('a double click over the question about ads')})
+        require(ui('text', 'TitleText', 0) is None, 'The question about ads stayed')
+        require('BlockAds' not in json.loads((library / 'settings.json').read_text(encoding='utf-8-sig')), 'An answer about ads was kept that the user did not give')
         return report
     finally:
         for process in base.processes(manager_exe):

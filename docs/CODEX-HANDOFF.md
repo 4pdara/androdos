@@ -4,6 +4,10 @@
 
 - **[51698852495](https://github.com/4pdara/androdos/actions/runs/51698852495) (06cb0f1c): everything passed on windows-2022 and windows-2025**: all gates, 50 real apps (32 regression, 11 reported, 7 arm64), the blocking of ads and sites, videos, media buttons, names and packets, threads, fences.
 - main is at 7d7c9aa2: exactly that tree. Next, by RELEASE-STEPS.md: the engine's Setup with 40 minutes of stability (51712561341), its pins, `windows.yml` on main, identity, the release.
+- The engine's Setup and its 40 minutes passed (51712561341, STABILITY.md). `windows.yml` on main (51718800427) **failed in the single Setup on both hosts**: the
+  new question about ads came over a file opened by a double click (a real fault, corrected in `MainWindow.Ads.cs` and `MainWindow.OpenFile.cs`), and the tests of the
+  update and the store did not answer it (they do now, and check the answer). Next: `windows.yml` on the branch, then the same commit on main and `windows.yml` there.
+- Report 47 (Galaxy Buds FE): a module without a screen of its own; the program says so now (REPORTS.md).
 - The owner asked why betas wait for the 40 minutes, and decided on 25 December to keep them for now.
 - Lines that said "not run on Windows yet" about what this gate checks now say so.
 

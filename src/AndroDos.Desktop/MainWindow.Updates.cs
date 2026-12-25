@@ -54,7 +54,7 @@ public partial class MainWindow
     /// makes the taskbar button flash, as Windows does.</summary>
     private void TellOfUpdate()
     {
-        if (updateOffer is not { } offer || updateBusy || !prefs.AutoUpdatesEnabled || !IsVisible || !IsEnabled || WindowState == WindowState.Minimized
+        if (updateOffer is not { } offer || updateBusy || openingFile || filesToOpen.Count > 0 || !prefs.AutoUpdatesEnabled || !IsVisible || !IsEnabled || WindowState == WindowState.Minimized
             || OwnedWindows.Count > 0 || FirstRunOverlay.IsVisible || DownloadPanel.IsVisible || !UpdateNotice.Due(offer.Version, prefs.UpdateShownVersion, prefs.UpdateShownUtc, DateTimeOffset.UtcNow)) return;
         prefs.UpdateShownVersion = offer.Version;
         prefs.UpdateShownUtc = DateTimeOffset.UtcNow;

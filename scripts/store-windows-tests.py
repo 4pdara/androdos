@@ -66,6 +66,12 @@ def main():
         (root / 'desktop-ui.json').write_text(json.dumps({'Language': 'he', 'FirstRunCompleted': True, 'AutoUpdatesEnabled': False, 'CompatibilityListEnabled': True, 'LastSeenVersion': '9999.0.0'}), encoding='utf-8')
         manager = subprocess.Popen([str(app / 'AndroDos.exe'), '--root', str(root)])
         require(wait((root / 'compat/compat.json').is_file, 120), 'the compatibility list did not arrive')
+        # Everyone is asked once about ads (docs/ADS.md); the store comes after the answer.
+        asked = ui('text', 'TitleText', 90)
+        require(asked and 'פרסומות' in asked, 'the question about ads did not come: %r' % asked)
+        picture('ads-question.png')
+        require(ui('press', 'PrimaryActionButton'), 'the answer about ads')
+        require(wait(lambda: ui('text', 'TitleText', 0) is None, 20) and json.loads((root / 'settings.json').read_text(encoding='utf-8-sig')).get('BlockAds') is True, 'the answer about ads was not kept')
         require(ui('press', 'StoreNav') and ui('text', 'StartStoreButton'), 'the store page did not open')
         time.sleep(3)
         require(not (root / 'store').exists(), 'the store fetched something before the user agreed')

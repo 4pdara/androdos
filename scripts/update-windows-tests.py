@@ -142,11 +142,13 @@ def main():
                             '-Action', 'text', '-Id', control, '-Seconds', str(seconds)], capture_output=True, text=True, encoding='utf-8')
         return r.stdout.strip() if r.returncode == 0 else None
 
-    def open_manager(automatic, seen=None):
+    def open_manager(automatic, seen=None, settings=None):
         shutil.rmtree(root, ignore_errors=True)
         root.mkdir()
         # In Hebrew, as the settings of everyone from before the other languages say, on a Windows in English.
         (root / 'desktop-ui.json').write_text(json.dumps({'Language': 'he', 'FirstRunCompleted': True, 'AutoUpdatesEnabled': automatic, 'CompatibilityListEnabled': False, 'LastSeenVersion': seen}), encoding='utf-8')
+        if settings:
+            (root / 'settings.json').write_bytes(settings)  # the answer about ads stands
         requests.clear()
         return subprocess.Popen([str(exe), '--root', str(root)], env=env)
 
@@ -165,6 +167,12 @@ def main():
         require(changes['first'] and 'עודכן לגרסה' in changes['first'], 'the list of changes did not open: %r' % changes)
         require(text(manager, 'AllVersionsButton', 5), 'the other versions are not offered')
         press(manager, 'ReleaseNotesCloseButton')
+        # A user from before is asked once about ads, after the list of changes (docs/ADS.md).
+        asked = text(manager, 'TitleText', 90)
+        require(asked and 'פרסומות' in asked, 'the question about ads did not come: %r' % asked)
+        press(manager, 'SecondaryActionButton')
+        require(wait(lambda: text(manager, 'TitleText', 0) is None, 20) and json.loads((root / 'settings.json').read_text(encoding='utf-8-sig')).get('BlockAds') is False, 'the answer about ads was not kept')
+        result['steps'].append({'ads': asked, 'answer': 'show'})
         seen = json.loads((root / 'desktop-ui.json').read_text(encoding='utf-8'))['LastSeenVersion']
         manager.terminate()
         manager.wait(30)
@@ -196,7 +204,8 @@ def main():
         manager.wait(30)
 
         served['file'] = sound
-        manager = open_manager(automatic=True, seen='0.2.0-beta.5')
+        answered = (root / 'settings.json').read_bytes()
+        manager = open_manager(automatic=True, seen='0.2.0-beta.5', settings=answered)
         first = manager.pid
         require(text(manager, 'ReleaseNotesTitle', 60), 'the list of changes did not open after beta 5')
         press(manager, 'ReleaseNotesCloseButton')

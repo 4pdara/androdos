@@ -110,12 +110,13 @@ public partial class AppMessageDialog : Window
 
     /// <summary>A question without a recommended answer: two equal buttons, and none that Enter presses from elsewhere. True: the first;
     /// false: the second; null: closed without an answer.</summary>
-    public static bool? Choose(Window owner, string title, string message, string first, string second)
+    public static bool? Choose(Window owner, string title, string message, string first, string second, Action<Window>? opening = null)
     {
         var dialog = new AppMessageDialog(title, message, AppDialogTone.Info, first, second) { equal = true };
         dialog.PrimaryActionButton.Style = dialog.SecondaryActionButton.Style;
         dialog.PrimaryActionButton.IsDefault = dialog.SecondaryActionButton.IsDefault = dialog.SecondaryActionButton.IsCancel = false;
         ConfigureOwner(dialog, owner);
+        opening?.Invoke(dialog);
         dialog.ShowDialog();
         return dialog.answer;
     }

@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace AndroDos.Core;
 
-public enum FailureKind { MissingFeature, Memory, Storage, AppError, NativeCrash, NativeAbort, NotStarted, ClosedItself, Unknown, StillRunning }
+public enum FailureKind { MissingFeature, Memory, Storage, AppError, NativeCrash, NativeAbort, NotStarted, ClosedItself, Unknown, StillRunning, NoScreen }
 
 /// <summary>
 /// Why a run failed. The engine itself always ends with exit code 1 when the app failed; the app's own end
@@ -30,6 +30,7 @@ public sealed record LaunchFailure(FailureKind Kind, string Code, string? Compon
         FailureKind.ClosedItself => Strings.FailureSelfClosed,
         FailureKind.NotStarted => Strings.FailureStart,
         FailureKind.StillRunning => Strings.FailureStillRunning,
+        FailureKind.NoScreen => Strings.FailureNoScreen,
         _ => Strings.FailureUnknown,
     };
 
@@ -45,6 +46,8 @@ public sealed record LaunchFailure(FailureKind Kind, string Code, string? Compon
             var name = Name.Match(cause) is { Success: true } named ? named.Groups[1].Value : "Exception";
             if (summary.Contains("OutOfMemoryError", StringComparison.Ordinal)) return new(FailureKind.Memory, "MEMORY");
             if (summary.Contains("ENOSPC", StringComparison.Ordinal) || summary.Contains("No space left", StringComparison.Ordinal)) return new(FailureKind.Storage, "STORAGE");
+            // The engine's own words (HostActivityLauncher): a part or an add-on that another app opens, such as an earbuds' module.
+            if (cause.Contains("APK has no launcher Activity", StringComparison.Ordinal)) return new(FailureKind.NoScreen, "NO-SCREEN");
             var missing = name is "UnsatisfiedLinkError" or "ServiceNotFoundException" || MissingService.IsMatch(cause)
                 || cause.Contains("No implementation found", StringComparison.Ordinal) || cause.Contains("hosted Windows", StringComparison.Ordinal)
                 || cause.Contains("Windows host profile", StringComparison.Ordinal);

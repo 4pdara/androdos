@@ -48,7 +48,8 @@ A new list is a new version of AndroDos: nothing is downloaded while an app runs
 ## Choices
 
 Asked once: "Block ads in apps?", two equal buttons, after the first start's screens, or at the next start for a user from before. Closed without an
-answer it is asked again at the next start, and ads show until then. `Settings.BlockAds` (all apps; null: not asked) and `ManagedApp.ShowsAds` (one app
+answer it is asked again at the next start, and ads show until then. It never comes over a file that Windows opened, an
+app that runs or a minimized window, and it goes when a file is opened over it (the first run of beta 16's Setup, 51718800427, showed that it did not). `Settings.BlockAds` (all apps; null: not asked) and `ManagedApp.ShowsAds` (one app
 let out). In the program: Settings, "Ads"; and the app's page, "Ads". Command line: `ads block|show` and `ads APP_ID block|show`.
 
 ## Law

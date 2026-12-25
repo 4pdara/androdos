@@ -67,6 +67,10 @@ public static partial class Strings
         "AndroDos לא הצליח להפעיל את האפליקציה.",
         "AndroDos could not start the app.",
         "AndroDos n’a pas pu démarrer l’application.");
+    public static string FailureNoScreen => T(
+        "לאפליקציה הזו אין מסך משלה. זו תוספת שאפליקציה אחרת פותחת, ולכן אי אפשר לפתוח אותה לבד.",
+        "This app has no screen of its own. It is an add-on that another app opens, so it cannot be opened by itself.",
+        "Cette application n’a pas d’écran à elle. C’est un module qu’une autre application ouvre : elle ne peut pas être ouverte seule.");
     public static string FailureStillRunning => T(
         "האפליקציה עוד פועלת מההפעלה הקודמת ולא הגיבה. אפשר להמתין דקה ולפתוח אותה שוב.",
         "The app is still running from the last time it was opened and did not respond. Wait a minute, then open it again.",
