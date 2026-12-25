@@ -177,6 +177,11 @@ int wmain(int argc,wchar_t** argv) {
     if(!std::wcscmp(argv[1],L"jni"))return jni_check(argv[2]);
     if(!std::wcscmp(argv[1],L"ndk"))return ndk_check(argv[2]);
     if(!std::wcscmp(argv[1],L"java-threads"))return java_threads_check(argv[2]);
+    if(!std::wcscmp(argv[1],L"load")) {  // an app's library with all it needs, and their initializers
+        LoadLibraryW(L"AndroDosFrameworkResources.dll");char why[1024]="";
+        const bool loaded=AndroDosAppElfOpen(argv[2],why,sizeof why)!=nullptr;std::fprintf(stderr,"PROBE load %s%s\n",loaded?"passed":"failed: ",why);
+        return loaded?0:1;
+    }
     char error[1024]="";
     void* library=AndroDosAppElfOpen(argv[1],error,sizeof error);
     if(!library){std::fprintf(stderr,"PROBE load failed: %s\n",error);return 1;}
