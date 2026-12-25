@@ -16,25 +16,25 @@ env:
   # windows-2025) from the owner bundle of the full gate GATE_RUN
   # (art-dex-windows.yml, green on both hosts), whose commit is in main's
   # history. A new engine is a deliberate change of these pins.
-  ENGINE_RUN: '51643540339'
-  ENGINE_COMMIT: 21d4c461886c547a5c0c4ba6e54daebc8245e1db
-  GATE_RUN: '51625691797'
-  GATE_COMMIT: 5292d8cff34775c96590a311a896656ea4a0bee5
-  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.14-x64.exe
-  ENGINE_VERSION: 0.2.0.14
-  ENGINE_SETUP_SHA256: be6cfa6800fa1e7d1b684cc87c91c3d8f840a3c045fb2eb1617a540d5738c89b
+  ENGINE_RUN: '51712561341'
+  ENGINE_COMMIT: 7d7c9aa2336d3140c8aa699d4708593702136362
+  GATE_RUN: '51698852495'
+  GATE_COMMIT: 06cb0f1c9f5f29ace5f3f9266c7d556d2b59b4fe
+  ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.15-x64.exe
+  ENGINE_VERSION: 0.2.0.15
+  ENGINE_SETUP_SHA256: 7a659e582b5c2df9e47292c8821fa31717bb098434666832fa6809c60439577c
   # The gate's signed resource fixture (tests only, never shipped).
-  FIXTURE_SHA256: 8d2bfdeb45d2420753c65184c867a9479d8aa2e4ed75ce3ca409288d5a1b4efd
+  FIXTURE_SHA256: 9a34cd4553e51130bce00a13e6a49a443bec8cb08129d36fdd292f461f31d2c4
   # The gate's split APK fixture (samples/art-split, in GATE_RUN's
   # androdos-owner-test-bundle; tests only, never shipped): zipped into an
   # .apks bundle by the Single Setup test (docs/BUNDLES.md).
-  SPLIT_BASE_SHA256: f2eb7a18b7d60c393c95a6fa5668f0fb01f7ad8722c7fe22f3bce8ebb4ec5b80
-  SPLIT_IW_SHA256: 0bfe4e7a190b77be232c80959425b463b26034fe0617bc4086e2ebbd21860c18
-  SPLIT_MDPI_SHA256: 6eccf48ee6b42a34857bc2bbb674d6936d507ca6332b5fd30f1a0a419a718a8d
-  SPLIT_X86_64_SHA256: 0301dd86d4c4b75b9a8a1a8cd89748192f551ae50fd5b84f111912d9ee03e2d2
-  SPLIT_FEATURE_SHA256: 4bcb13a630c028b106ba65b5841a5cfb6c4d41197815e82a573abf330fc018a2
+  SPLIT_BASE_SHA256: ad0a43fd0c7227b3d757433e0ef63436725c41e1b41ca624c59b4dc951ee1b33
+  SPLIT_IW_SHA256: 3cdf137e9b1a0660ea17ae4f251fa04c2707244e5a9577d94cc54dc62becb3c2
+  SPLIT_MDPI_SHA256: 5ef5a551288b9641ab004ba2227f1f03028ae2856a639b0fc2f2657b26ca7862
+  SPLIT_X86_64_SHA256: 23e563f39b286d8a3adbdce3dd106853be86b81f48c80799b9a292d065993924
+  SPLIT_FEATURE_SHA256: 3fdfb13346fc6f318f760527e14c4e56fb6b705ff87d9de81fc9b6f655bb222a
   # The gate's app that installs others; '' for a gate from before it (pin-windows.py writes it).
-  STORE_FIXTURE_SHA256: ''
+  STORE_FIXTURE_SHA256: 7d5243416566c3f3b20363d99d773f168d6544cbbe0f1a7f434c6767355a2f47
   VERSION_NAME: 0.2.0-beta.16
 jobs:
   windows:
