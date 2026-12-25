@@ -29,7 +29,8 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
-- **New in beta 18:** apps for 32-bit ARM: all 17 test apps open and draw their screen, Qt apps among them.
+- **New in beta 19:** an app that has a fault of its own while you close it is no longer shown as crashed.
+- **Since beta 18:** apps for 32-bit ARM: all 17 test apps open and draw their screen, Qt apps among them.
 - **Since beta 17:** smoother videos on slow PCs, and problem reports that also show why a connection failed.
 - **Since beta 16:** ads in apps can be blocked, sites can be blocked by kind and by lists of your own, browsers and other apps can be blocked, and the choices can be locked behind the approval of the PC's administrator.
 - **Since beta 15:** a Google account through microG (off until you turn it on), notifications of apps that are closed, a dot for a notification that waits, sign-ins that return from your browser, Windows Hello in apps, and less memory for each app.
