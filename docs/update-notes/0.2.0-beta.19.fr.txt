@@ -1,2 +1,2 @@
 • Une application qui rencontre une erreur interne pendant sa fermeture n’est plus présentée comme ayant planté
-• Le journal joint à un signalement est plus clair : ses lignes ne devraient plus être coupées au milieu
+• Le journal joint à un signalement est plus clair : moins de lignes y sont coupées au milieu
