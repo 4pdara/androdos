@@ -35,6 +35,7 @@ again, and is told after each one. Only `gh api` (REST) is used.
 6. Engine Setup with stability: `installer-windows.yml` with `-f ref=main -f 'inputs[bundle_run]=GATE_RUN' -f 'inputs[stability_minutes]=40'`; **120 for the final version**.
 7. `python3 scripts/release/pin-windows.py ENGINE_RUN GATE_RUN ENGINE_VERSION`, commit, push.
 8. `windows.yml` with `-f ref=main`. This run makes the Setup people download.
+   Then the keyboard pass with a real screen reader on that build: `installer-windows.yml` with `desktop_run` and `screen_reader=true`; both servers must pass, and look at its pictures.
 9. Identity (AGENTS.md): download the run's artifacts, `scripts/release/file-identity.py` over the Setup and `AndroDos.exe`, and look at the pictures of both hosts:
    the icon of the file, of the program, of the Start menu, of the window and taskbar, of Setup's own button in the taskbar during an update (`taskbar-*.png` of `update-windows-tests.py`) and of the removal entry; name, version, publisher, rights.
 10. `python3 scripts/release/pin-release.py DESKTOP_RUN BETA_NUMBER`, commit (it touches `.github/`), push.
