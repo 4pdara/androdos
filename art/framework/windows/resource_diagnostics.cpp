@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 namespace {
 std::atomic<bool> installed{false};
 char* append(char* out,const char* text){while(*text)*out++=*text++;return out;}
@@ -44,7 +45,9 @@ LONG CALLBACK observe(EXCEPTION_POINTERS* error) {
         char line[200]{};char* cursor=append(line,"ANDRODOS_IMPLICIT_NULL_CHECK pc=");cursor=hex(cursor,error->ContextRecord->Rip);
         cursor=append(cursor," fault_address=");cursor=hex(cursor,error->ExceptionRecord->ExceptionInformation[1]);
         cursor=append(cursor," region=");cursor=append(cursor,region);cursor=append(cursor," handler=art-null-pointer\n");
-        write(line,cursor);
+        // The line whole, as every other standard-error writer's (os_bootstrap.cpp). Compiled Java code faulted here, so this
+        // thread is in no writer. A fault of native code (below) may be inside one, and takes no lock.
+        _lock_file(stderr);write(line,cursor);_unlock_file(stderr);
         return EXCEPTION_CONTINUE_SEARCH;
     }
     location("ANDRODOS_RESOURCE_NATIVE_FAULT",error->ContextRecord->Rip);
