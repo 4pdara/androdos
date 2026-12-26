@@ -38,11 +38,12 @@ public partial class ReportProblemDialog : Window
         }
 
         syncing = true;
-        AppSelectorCombo.ItemsSource = apps;
+        // Entries of their own: of a list bound to the apps a screen reader reads the whole record, with its hashes, as the choice.
+        foreach (var app in apps) AppSelectorCombo.Items.Add(new ComboBoxItem { Content = app.DisplayName, Tag = app });
         var initial = initialApp is not null
             ? apps.FirstOrDefault(x => x.Id == initialApp.Id) ?? apps[0]
             : apps[0];
-        AppSelectorCombo.SelectedItem = initial;
+        AppSelectorCombo.SelectedItem = AppSelectorCombo.Items.OfType<ComboBoxItem>().First(x => ReferenceEquals(x.Tag, initial));
         AppSelectorPanel.Visibility = initialApp is null && apps.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         syncing = false;
 
@@ -170,7 +171,7 @@ public partial class ReportProblemDialog : Window
     private void AppSelectorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (syncing) return;
-        if (AppSelectorCombo.SelectedItem is ManagedApp app)
+        if (AppSelectorCombo.SelectedItem is ComboBoxItem { Tag: ManagedApp app })
         {
             LoadDraftForApp(app);
         }

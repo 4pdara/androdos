@@ -923,7 +923,6 @@
     <Setter Property="BorderThickness" Value="{DynamicResource ControlBorderThickness}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisualStyle}" />
-    <Setter Property="AutomationProperties.HelpText" Value="{Binding Path=(controls:TextBoxHelper.Placeholder), RelativeSource={RelativeSource Self}}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
@@ -982,6 +981,10 @@
       </Setter.Value>
     </Setter>
     <Style.Triggers>
+      <!-- The example text is said while it is seen: "no folder was chosen" beside a chosen folder would be wrong. -->
+      <Trigger Property="Text" Value="">
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding Path=(controls:TextBoxHelper.Placeholder), RelativeSource={RelativeSource Self}}" />
+      </Trigger>
       <!-- A caret in read-only text: a screen reader reads it line by line. -->
       <Trigger Property="IsReadOnly" Value="True">
         <Setter Property="IsReadOnlyCaretVisible" Value="True" />

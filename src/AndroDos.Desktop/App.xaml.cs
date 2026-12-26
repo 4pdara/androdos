@@ -27,6 +27,7 @@ public partial class App : Application
         }
 
         var root = Value("--root");
+        UiLanguages.MarksDirections = true;
         // --language he|en|fr: for the display checks; nothing is kept. Before the first window or message.
         UiLanguages.Use(UiLanguages.Parse(Value("--language")) ?? UiLanguages.Choose(new DesktopPreferencesStore(new AppPaths(root)).Load().ChosenLanguage, UiLanguages.Windows));
         Controls.UiText.Attach(this);

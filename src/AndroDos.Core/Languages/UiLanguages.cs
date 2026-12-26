@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace AndroDos.Core;
 
@@ -51,10 +52,24 @@ public static class UiLanguages
     /// <summary>The text of the current language.</summary>
     public static string Pick(string he, string en, string fr) => Current switch
     {
-        UiLanguage.Hebrew => he,
+        UiLanguage.Hebrew => MarksDirections ? Directed(he) : he,
         UiLanguage.French => FrenchSpaces(fr),
         _ => en
     };
+
+    /// <summary>The windows turn it on: their texts then carry the invisible marks of <see cref="Directed"/>. A console and a file get the plain text.</summary>
+    public static bool MarksDirections { get; set; }
+
+    /// <summary>Hebrew with invisible marks for the screen. WPF turns brackets around English words in a Hebrew line the wrong
+    /// way ("(Ctrl+O)", "AA (WCAG 2.2 AA)", "(.zip)") and puts a unit before its number ("KB 262.8").</summary>
+    public static string Directed(string text)
+    {
+        if (!text.Any(c => c is >= '\u0590' and <= '\u05FF')) return text;
+        // A size and a key with its Ctrl are one English piece; so is a bracket with nothing Hebrew in it. Every bracket belongs to the Hebrew around it.
+        text = Regex.Replace(text, @"(?<![\d.])\d[\d.,]* (?:KB|MB|GB|B)\b(?: APK\b)?|\b(?:Ctrl|Alt|Shift|Win)\+(?:[A-Za-z0-9]+|,)", "\u202A$0\u202C");
+        text = Regex.Replace(text, @"\([^()\u0590-\u05FF]*[A-Za-z][^()\u0590-\u05FF]*\)", "\u202A$0\u202C");
+        return Regex.Replace(Regex.Replace(text, @"\u202A?\(", "\u200F$0"), @"\)\u202C?", "$0\u200F");
+    }
 
     /// <summary>A text of a language from outside <see cref="Strings"/> (the lists of changes), as it is shown.</summary>
     public static string Written(string text, UiLanguage language) => language == UiLanguage.French ? FrenchSpaces(text) : text;

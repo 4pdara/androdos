@@ -2395,6 +2395,22 @@ Test("app files opened from Windows: the argument, and handing it to the AndroDo
     closing.Cancel();
     await listening.WaitAsync(patience.Token);
 });
+Test("marks of direction in a Hebrew line: brackets, sizes and keys stay whole, the words do not change", () =>
+{
+    static string Plain(string x) => string.Concat(x.Where(c => c is not ('\u200F' or '\u202A' or '\u202C')));
+    foreach (var text in new[] { "גרסת Android (Min / Target SDK)", "התקנת קובץ APK (Ctrl+2 או Ctrl+O)", "הגדרות (Ctrl+3 או Ctrl+,)", "תיקיית נתוני האפליקציה (262.8 KB APK • 0 B נתונים מקומיים)" })
+    {
+        var shown = UiLanguages.Directed(text);
+        Assert(Plain(shown) == text, "the words of " + text);
+        Assert(shown.Count(c => c == '\u202A') == shown.Count(c => c == '\u202C'), "every piece ends: " + text);
+        Assert(shown.Contains("\u200F", StringComparison.Ordinal) && shown.TrimEnd('\u202C').EndsWith('\u200F'), "the last bracket belongs to the Hebrew: " + text);
+    }
+    Assert(UiLanguages.Directed("(262.8 KB APK • 0 B נתונים)").Contains("\u202A262.8 KB APK\u202C", StringComparison.Ordinal), "a size is one piece");
+    Assert(UiLanguages.Directed("(Ctrl+3 או Ctrl+,)").Contains("\u202ACtrl+,\u202C", StringComparison.Ordinal), "a key is one piece");
+    Assert(UiLanguages.Directed("Settings (Ctrl+3)") == "Settings (Ctrl+3)", "a text without Hebrew stays");
+    Assert(!UiLanguages.MarksDirections, "a console gets the plain text");
+    return Task.CompletedTask;
+});
 Test("arrows in the grid of icons: by row and column, to the end of a short last row, never outside", () =>
 {
     // 0 1 2 3 / 4 5 6 7 / 8 9

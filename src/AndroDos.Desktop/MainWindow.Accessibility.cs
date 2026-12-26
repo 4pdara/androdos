@@ -34,7 +34,7 @@ public partial class MainWindow
     private double manyApps = -1;
 
     // For a person's eyes, beside the result: the light, dark and high contrast themes.
-    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details", "the question about ads", "agreeing to a check of sites", "my sites", "my apps", "locking the blocking"];
+    private readonly string[] pictures = ["first run", "library after a crash", "apps as icons", "apps as icons with large text", "settings with large text", "store with large text", "library with updates of apps", "a new version", "install, before it is added", "install, another signer, asked by an app", "install, a part of an app", "app details", "the question about ads", "agreeing to a check of sites", "my sites", "my apps", "locking the blocking"];
     private string pictureBase = "";
 
     /// <summary>Pictures of the settings where the cards of the blocking are.</summary>
@@ -408,9 +408,11 @@ public partial class MainWindow
         AppsPage.SetArrangement(default, AppsLook.Icons);
         await AuditAsync("apps as icons with large text", this, AppsPage);
         AppsPage.SetArrangement(default, AppsLook.Cards);
+        ShowPage(StorePage);
+        await AuditAsync("store with large text", this, StorePage);
         ShowSettingsPage();
         await AuditAsync("settings with large text", this, SettingsPage);
-        await AuditDialogAsync("problem report with large text", NavReport, () => OpenReportDialog(samples[0]));
+        await AuditDialogAsync("problem report with large text", NavReport, () => OpenReportDialog(null));
         await AuditDialogAsync("a deletion with large text", NavReport, () => AppMessageDialog.ConfirmDestructive(this, Strings.SampleRemoveTitle, string.Join(' ', Enumerable.Repeat(Strings.SampleRemoveText, 12)), Strings.ConfirmRemoveAndDelete));
     }
 

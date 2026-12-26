@@ -225,6 +225,22 @@ class Pass:
                 return said
         raise RuntimeError('Tab did not come to %r' % (words,))
 
+    def seen(self, field):
+        """The text in a field is drawn in a colour that stands out from the field."""
+        from PIL import ImageGrab
+        script = ("Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $A = [System.Windows.Automation.AutomationElement]; "
+                  "$p = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, %d); $i = New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, '%s'); "
+                  "$r = $A::RootElement.FindFirst('Children', $p).FindFirst('Descendants', $i).Current.BoundingRectangle; '{0} {1} {2} {3}' -f [int]$r.Left, [int]$r.Top, [int]$r.Right, [int]$r.Bottom") % (self.pid, field)
+        at = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60).stdout.split()
+        require(len(at) == 4, 'no field ' + field)
+        left, top, right, bottom = map(int, at)
+        box = ImageGrab.grab((left + 8, top + 8, right - 8, bottom - 8), all_screens=True).convert('L')
+        shades = box.histogram()
+        ground = max(range(256), key=shades.__getitem__)
+        ink = sum(n for shade, n in enumerate(shades) if abs(shade - ground) > 110)
+        self.now.append('(%s: ground %d, %d points of ink)' % (field, ground, ink))
+        require(ink > 60, 'the text in %s is not seen: ground %d, %d points stand out' % (field, ground, ink))
+
     def where(self, *words):
         """NVDA is asked what has the focus."""
         return self.key('insert+tab', *words)
@@ -252,7 +268,7 @@ def main():
               'reader': 'NVDA ' + NVDA['version'], 'steps': []}
     root = work / 'library'
     root.mkdir()
-    (root / 'desktop-ui.json').write_text(json.dumps({'Language': 'he', 'FirstRunCompleted': True, 'AutoUpdatesEnabled': False, 'CompatibilityListEnabled': False,
+    (root / 'desktop-ui.json').write_text(json.dumps({'Language': 'he', 'FirstRunCompleted': True, 'AutoUpdatesEnabled': False, 'CompatibilityListEnabled': True,
                                                       'LastSeenVersion': version}), encoding='utf-8')
     (root / 'settings.json').write_text(json.dumps({'BlockAds': False}), encoding='utf-8')
     exe, reader, manager = Path(os.environ['LOCALAPPDATA']) / 'Programs/AndroDos/AndroDos.exe', None, None
@@ -285,7 +301,7 @@ def main():
         manager = start()
         t.pid = manager.pid
 
-        t.step('1 opening', lambda: t.expect('אפליקציות', 'לחצן אפשרויות', 'מסומן', seconds=15))
+        t.step('1 opening', lambda: t.expect('אפליקציות', 'כפתור בחירה', 'מסומן', seconds=15))
 
         def install(file):
             t.key('ctrl+2')
@@ -296,14 +312,7 @@ def main():
             write(str(file))
             t.key('enter', 'חתימת ה־APK אומתה', seconds=60)
             t.tab_to('התקן אפליקציה לספרייה')
-            t.key('enter')
-            for _ in range(60):
-                if any(x.is_dir() for x in root.rglob(file_id(file))):
-                    break
-                t.quiet(1)
-
-        def file_id(file):
-            return next(k for k, v in files.items() if v == file)
+            t.key('enter', 'האפליקציה נוספה לספרייה', seconds=120)
 
         def first():
             t.key('ctrl+o')
@@ -368,8 +377,10 @@ def main():
 
         def details():
             title()
-            t.key('enter')
-            t.tab_to('חזרה לאפליקציות', most=30)
+            t.key('enter', 'חזרה לאפליקציות')
+            for _ in range(5):
+                require(t.key('tab'), 'a stop where nothing is said')
+            t.picture('details')
             t.key('esc')
             t.where('פתח פרטים עבור', 'Editor')
         t.step('6 details and Esc', details)
@@ -412,17 +423,17 @@ def main():
                 t.key('right')
                 t.where('תצוגת סמלים')
             t.key('space')
-            t.tab_to('Editor')
+            t.tab_to('אפליקציות מותקנות סמלים', 'Markor')  # the newest is first
             t.picture('icons')
-            t.key('left')
-            t.key('right')
-            t.where()
+            t.key('left', 'Editor')
+            t.key('right', 'Markor')
+            t.key('left', 'Editor')
             require(t.key('menu'), 'the menu says nothing')
             require(t.key('down'), 'a line of the menu says nothing')
             t.key('esc')
-            t.where()
+            t.where('Editor')
             t.key('ctrl+1')
-            t.tab_to('תצוגת')
+            t.tab_to('תצוגת סמלים')
             t.key('right')
             t.where('תצוגת כרטיסים')
             t.key('space')
@@ -451,6 +462,8 @@ def main():
         def settings():
             t.key('ctrl+comma')
             t.where('הגדרות')
+            field = ' '.join(t.tab_to('נתיב תיקיית מנוע'))
+            require('AndroDos Engine' in field and plain('טרם נבחרה') not in plain(field), 'the folder is chosen, and is said to be: ' + field)
             t.tab_to('ציור תוכנה')
             t.key('space')
             t.where('ציור תוכנה', 'מסומן')
@@ -478,6 +491,9 @@ def main():
         def report():
             t.key('ctrl+1')
             t.key('ctrl+r', 'דיווח תקלה')
+            t.where('אפליקציה לדיווח', 'Editor')
+            t.key('down', 'Markor')
+            t.key('up', 'Editor')
             said = [' '.join(t.where())] + [' '.join(t.key('tab')) for _ in range(9)]
             t.picture('report')
             require(all(said), 'a stop where nothing is said: %r' % said)
@@ -489,6 +505,15 @@ def main():
         def contrast():
             show_contrast(True)
             time.sleep(4)
+            t.key('ctrl+f')
+            write('Editor')
+            time.sleep(1)
+            t.seen('AppsSearchBox')
+            t.picture('contrast-search')
+            t.key('ctrl+a')
+            t.key('delete')
+            t.key('ctrl+comma')
+            t.seen('EnginePathBox')
             for name, key in (('apps', 'ctrl+1'), ('store', 'ctrl+4'), ('settings', 'ctrl+comma')):
                 t.key(key)
                 t.key('tab')
@@ -496,8 +521,19 @@ def main():
             t.key('ctrl+r')
             t.picture('contrast-report')
             t.key('esc')
+        def contrast_first():
+            nonlocal manager
+            manager.terminate()
+            manager.wait(30)
+            manager = start()
+            t.pid = manager.pid
+            time.sleep(3)
+            t.key('ctrl+comma')
+            t.seen('EnginePathBox')
+            t.picture('contrast-started')
         try:
-            t.step('15 high contrast', contrast)
+            t.step('15 high contrast, turned on while AndroDos is open', contrast)
+            t.step('15 high contrast, before AndroDos opens', contrast_first)
         finally:
             show_contrast(False)
             time.sleep(3)
@@ -523,6 +559,8 @@ def main():
         finally:
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, scale) as key:
                 winreg.SetValueEx(key, 'TextScaleFactor', 0, winreg.REG_DWORD, 100)
+        inside = [x for s in t.steps for x in s['heard'] if re.search(r'\w \{ \w+ = ', x)]
+        require(not inside, 'NVDA reads the inside of the program: %r' % inside[:2])
         result['passed'] = all(s['passed'] for s in t.steps)
     finally:
         for process in (manager, reader and reader.process):

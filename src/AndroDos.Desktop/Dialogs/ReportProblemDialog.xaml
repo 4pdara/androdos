@@ -94,7 +94,6 @@
           <StackPanel x:Name="AppSelectorPanel" Margin="0,0,0,14">
             <TextBlock Text="{l:Text ReportWhichApp}" Style="{StaticResource BodyStrongTextStyle}" Margin="0,0,0,6" />
             <ComboBox x:Name="AppSelectorCombo"
-                      DisplayMemberPath="DisplayName"
                       SelectionChanged="AppSelectorCombo_SelectionChanged"
                       AutomationProperties.Name="{l:Text ReportWhichApp}" />
           </StackPanel>

@@ -40,7 +40,7 @@ public static class AccessibilityAudit
             if (!NeedsName(peer)) continue;
             controls++;
             var name = peer.GetName();
-            if (string.IsNullOrWhiteSpace(name) || name.Contains("AndroDos.", StringComparison.Ordinal) && name.Contains("Desktop", StringComparison.Ordinal) || name.StartsWith("System.", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(name) || IsInternal(name))
                 problems.Add($"no name: {Describe(peer)}");
             else if (peer is UIElementAutomationPeer { Owner: ButtonBase button } && VisibleLabel(button) is { Length: > 0 } label && !Words(name).Contains(Words(label), StringComparison.OrdinalIgnoreCase))  // who speaks the words says no capitals
                 problems.Add($"the name \"{name}\" does not contain the visible text \"{label}\"");
@@ -50,7 +50,9 @@ public static class AccessibilityAudit
         Contrast(root, problems);
         Order(root, problems);
         Cut(root, problems);
+        Squeezed(root, problems);
         Fields(root, problems);
+        Choices(root, problems);
         Languages(peers, root, problems);
         var stops = Walk(window, root, problems);
         return new(screen, controls, stops, headings, problems);
@@ -92,6 +94,23 @@ public static class AccessibilityAudit
         // Kept from the last time it was asked; a client that listens gets the changes by events.
         peer.ResetChildrenCache();
         foreach (var child in peer.GetChildren() ?? []) Collect(child, root, inside, all);
+    }
+
+    /// <summary>The name of a class or the inside of a record, which .NET gives for an object that has no text of its own.</summary>
+    private static bool IsInternal(string name) =>
+        name.Contains("AndroDos.", StringComparison.Ordinal) && name.Contains("Desktop", StringComparison.Ordinal) || name.StartsWith("System.", StringComparison.Ordinal)
+        || System.Text.RegularExpressions.Regex.IsMatch(name, @"^\w+ \{ \w+ = ");
+
+    /// <summary>A closed list says the choice that it shows: a screen reader asks the chosen entry for its name.</summary>
+    private static void Choices(UIElement root, List<string> problems)
+    {
+        foreach (var list in Within<ComboBox>(root).Where(x => x.IsVisible && x.SelectedItem is not null))
+        {
+            var shown = Within<TextBlock>(list).Where(x => x.IsVisible).Select(x => x.Text).FirstOrDefault(HasLetters) ?? "";
+            var chosen = (UIElementAutomationPeer.CreatePeerForElement(list).GetPattern(PatternInterface.Selection) as System.Windows.Automation.Provider.ISelectionProvider)?.GetSelection() ?? [];
+            var said = chosen.Length == 1 ? chosen[0].GetPropertyValue(System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id) as string ?? "" : "";
+            if (Words(said) != Words(shown)) problems.Add($"the list {Path(list)} shows \"{Short(shown)}\" and says \"{Short(said)}\"");
+        }
     }
 
     private static bool NeedsName(AutomationPeer peer) =>
@@ -163,6 +182,13 @@ public static class AccessibilityAudit
                     problems.Add($"cut to {clip.Bounds.Width:0}x{clip.Bounds.Height:0} of {part.RenderSize.Width:0}x{part.RenderSize.Height:0}: \"{Short(text.Text)}\" {Path(text)}");
                     break;
                 }
+    }
+
+    /// <summary>A label that others leave no room for: words broken into a column of a few letters.</summary>
+    private static void Squeezed(UIElement root, List<string> problems)
+    {
+        foreach (var text in Within<TextBlock>(root).Where(x => x.IsVisible && x.TextWrapping != TextWrapping.NoWrap && HasLetters(x.Text)))
+            if (text.ActualWidth < text.FontSize * 4 && text.ActualHeight > text.FontSize * 5) problems.Add($"squeezed to {text.ActualWidth:0}x{text.ActualHeight:0}: \"{Short(text.Text)}\" {Path(text)}");
     }
 
     /// <summary>What is typed in an empty field starts where its example text stands, so nothing jumps with the first letter.</summary>

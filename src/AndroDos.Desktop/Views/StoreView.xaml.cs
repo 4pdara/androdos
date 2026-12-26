@@ -174,6 +174,24 @@ public partial class StoreView : UserControl
         focused?.Focus();
     }
 
+    /// <summary>The switch and the sources share a line only while the words of both fit in it; with a large text of Windows they do not.</summary>
+    private void SourceRow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double Whole(TextBlock text)
+        {
+            var one = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight };
+            one.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return one.DesiredSize.Width + 10;
+        }
+        var under = TestedOnlySwitch.DesiredSize.Width + Whole(TestedOnlyText) + Whole(SourceText) + RefreshButton.DesiredSize.Width + 16 > SourceRow.ActualWidth;
+        if (Grid.GetRow(SourcePart) == (under ? 1 : 0)) return;
+        Grid.SetRow(SourcePart, under ? 1 : 0);
+        Grid.SetColumn(SourcePart, under ? 0 : 2);
+        Grid.SetColumnSpan(SourcePart, under ? 3 : 1);
+        SourcePart.HorizontalAlignment = under ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        SourcePart.Margin = new Thickness(0, under ? 10 : 0, 0, 0);
+    }
+
     private void Head_SizeChanged(object sender, SizeChangedEventArgs e) => Dispatcher.InvokeAsync(PlaceHead, DispatcherPriority.Loaded);
 
     private void Render()

@@ -213,7 +213,7 @@ public static partial class Strings
         $"The app “{app}” closed unexpectedly",
         $"L’application « {app} » s’est fermée de façon inattendue");
     public static string CrashReason(object? reason, object? code) => T(
-        $"{reason} (סוג התקלה: \u2066{code}\u2069)\n",
+        $"{reason} (סוג התקלה: {code})\n",
         $"{reason} (type of fault: {code})\n",
         $"{reason} (type d’erreur : {code})\n");
     public static string CrashAdviceMark => T(

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using AndroDos.Core;
 
 namespace AndroDos.Desktop.Services;
 
@@ -14,10 +15,7 @@ public sealed record LegalPart(LegalPartKind Kind, string Text)
         get
         {
             if (!Text.Any(c => c is >= '\u0590' and <= '\u05FF')) return Text;
-            // Every bracket belongs to the Hebrew around it; one with nothing Hebrew in it is one English piece, brackets included.
-            var text = Regex.Replace(Text, @"\([^()\u0590-\u05FF]*[A-Za-z][^()\u0590-\u05FF]*\)", "\u202A$0\u202C");
-            text = Regex.Replace(Regex.Replace(text, @"\u202A?\(", "\u200F$0"), @"\)\u202C?", "$0\u200F");
-            return Regex.Replace(text, @"\b(Ctrl|Alt)\+(?=\S)", "$1\u2060+\u2060");
+            return Regex.Replace(UiLanguages.Directed(Text), @"\b(Ctrl|Alt)\+(?=\S)", "$1\u2060+\u2060");
         }
     }
 }

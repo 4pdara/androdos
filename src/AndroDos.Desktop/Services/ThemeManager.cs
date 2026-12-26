@@ -21,6 +21,7 @@ public sealed class ThemeManager
 
     private bool subscribed;
     private bool shownHighContrast;
+    private Color? contrastText;
 
     public ThemeMode CurrentMode { get; private set; } = ThemeMode.Light;
     public bool IsHighContrastActive => SystemParameters.HighContrast || shownHighContrast;
@@ -124,7 +125,23 @@ public sealed class ThemeManager
             merged.Add(nextDict);
         }
 
+        FollowContrast(nextDict);
         ThemeChanged?.Invoke();
+    }
+
+    /// <summary>Windows may say that high contrast is on before WPF has its colours: the brushes then change in place a moment later.
+    /// Everything follows but the text in fields, which stays as it was drawn (black on black). New brushes draw it again.</summary>
+    private void FollowContrast(ResourceDictionary theme)
+    {
+        if (!IsHighContrastActive) { contrastText = null; return; }
+        if (theme["TextPrimaryBrush"] is not SolidColorBrush { IsFrozen: false } text) return;
+        contrastText ??= text.Color;
+        text.Changed += (_, _) =>
+        {
+            if (!IsHighContrastActive || contrastText == text.Color) return;
+            contrastText = text.Color;
+            Application.Current?.Dispatcher.InvokeAsync(ApplyEffectiveTheme);
+        };
     }
 
     public static bool IsWindowsDarkMode()

@@ -155,19 +155,24 @@
           </WrapPanel>
         </WrapPanel>
 
-        <Grid Margin="0,4,0,14">
+        <!-- PlaceSource puts the sources under the switch when both do not fit in one line. -->
+        <Grid x:Name="SourceRow" Margin="0,4,0,14" SizeChanged="SourceRow_SizeChanged">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
           <CheckBox x:Name="TestedOnlySwitch" IsChecked="True" Style="{StaticResource ToggleSwitchStyle}" VerticalAlignment="Center"
                     Checked="Tested_Changed" Unchecked="Tested_Changed" AutomationProperties.Name="{l:Text TestedOnly}" />
-          <TextBlock Grid.Column="1" Text="{l:Text TestedOnly}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
-          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock x:Name="SourceText" Text="{l:Text StoreSource}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,10,0" />
-            <Button x:Name="RefreshButton" Content="{l:Text Refresh}" Style="{StaticResource SecondarySmallButtonStyle}" Click="Refresh_Click" AutomationProperties.Name="{l:Text RefreshStoreName}" />
-          </StackPanel>
+          <TextBlock x:Name="TestedOnlyText" Grid.Column="1" Text="{l:Text TestedOnly}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+          <DockPanel x:Name="SourcePart" Grid.Column="2" VerticalAlignment="Center">
+            <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="{l:Text Refresh}" Style="{StaticResource SecondarySmallButtonStyle}" Click="Refresh_Click" AutomationProperties.Name="{l:Text RefreshStoreName}" />
+            <TextBlock x:Name="SourceText" Text="{l:Text StoreSource}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" Margin="0,0,10,0" TextWrapping="Wrap" />
+          </DockPanel>
         </Grid>
       </StackPanel>
       </StackPanel>

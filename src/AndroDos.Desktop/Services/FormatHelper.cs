@@ -78,7 +78,7 @@ public static class FormatHelper
 
     public static string DescribeAbis(string? abis)
     {
-        if (string.IsNullOrWhiteSpace(abis)) return Strings.JavaOnly;
+        if (string.IsNullOrWhiteSpace(abis)) return UiLanguages.RightToLeft ? "\u202B" + Strings.JavaOnly + "\u202C" : Strings.JavaOnly;  // its field is written from the left
         return abis;
     }
 }
