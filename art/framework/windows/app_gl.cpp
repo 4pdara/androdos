@@ -88,7 +88,9 @@ void line(const char* format,...) {
     char text[1024];va_list args;va_start(args,format);std::vsnprintf(text,sizeof text,format,args);va_end(args);
     std::string out=text;out+='\n';
     HANDLE error=GetStdHandle(STD_ERROR_HANDLE);DWORD written=0;
+    _lock_file(stderr);std::fflush(stderr);  // the line whole, as every other standard-error writer's (os_bootstrap.cpp)
     if(error && error!=INVALID_HANDLE_VALUE)WriteFile(error,out.data(),static_cast<DWORD>(out.size()),&written,nullptr);
+    _unlock_file(stderr);
 }
 JavaVM* java_vm=nullptr;
 

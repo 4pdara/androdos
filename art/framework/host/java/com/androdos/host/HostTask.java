@@ -912,6 +912,31 @@ final class HostTask {
         post();
     }
 
+    /**
+     * The app threw on its main thread while its last activities ended, after
+     * the user had closed its window: nothing of it is seen any more. Android
+     * shows no message for an app in the background either; its process ends,
+     * and so does this one. False: the exception ends the run as a failure.
+     */
+    static boolean endAfterFailure() {
+        synchronized (LOCK) {
+            if (ended || !closing || HostRemote.user() != 0) {
+                return false;
+            }
+            for (Record r : stack) {
+                if (!r.finishing) {
+                    return false;  // started meanwhile, and still to be seen
+                }
+            }
+            if (!pending.isEmpty()) {
+                return false;
+            }
+            ended = true;
+            HostLog.record("task.endAfterFailure " + stack.size());
+            return true;
+        }
+    }
+
     /** The user closed the task (closeAll), or its last activity was destroyed. */
     static boolean closedOrEnded() {
         synchronized (LOCK) {

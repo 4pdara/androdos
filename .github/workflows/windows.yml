@@ -35,7 +35,7 @@ env:
   SPLIT_FEATURE_SHA256: 32ae3378b824862ca740621fa5fc3691a9f7d2cfdaefbef444efc1117fa40d07
   # The gate's app that installs others; '' for a gate from before it (pin-windows.py writes it).
   STORE_FIXTURE_SHA256: 5166b1ff20b1d57ade2bb9ca3a9eca4be8cd01f31c4658b260fa10b6e46645c9
-  VERSION_NAME: 0.2.0-beta.18
+  VERSION_NAME: 0.2.0-beta.19
 jobs:
   windows:
     name: Windows ${{ matrix.os }}
@@ -134,7 +134,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success() && matrix.os == 'windows-2022'
         with:
-          name: AndroDos-0.2.0-beta.18-windows-x64
+          name: AndroDos-0.2.0-beta.19-windows-x64
           path: |
             artifacts/AndroDos-*.zip
             artifacts/AndroDos-Setup-*.exe
@@ -165,7 +165,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: AndroDos-0.2.0-beta.18-windows-x64
+          name: AndroDos-0.2.0-beta.19-windows-x64
           path: artifacts/release
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:

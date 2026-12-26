@@ -241,6 +241,8 @@ def smoke_verdict(app_record, run, stderr, limits, image_expected, step_count=le
         'input_ok': dispatched >= 3,
         'exit': run.get('exit') == 0,
         'no_native_fault': not run.get('crash'),
+        # The user is not told of a fault after they closed the app (HostTask.endAfterFailure); this test is.
+        'no_close_fault': 'ANDRODOS_CLOSE_EXCEPTION=' not in stderr,
         'proof_passed': proof.get('passed') is True,
         'app_ran_and_closed': proof.get('app_ran_and_closed') is True,
         'appcontainer': proof.get('appcontainer') == 1 and proof.get('host_read') == -5,

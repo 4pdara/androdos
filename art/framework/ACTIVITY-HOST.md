@@ -177,6 +177,11 @@ AndroDos.Engine.exe run-app RUNTIME APK FRAMEWORK.jar FRAMEWORK_SHA256 DATA_ROOT
   activity host's mode 4 runs the launcher Activity with its windows and no
   test steps or timeout, until the user closes the window. That finishes the
   Activity through the original pause/stop/destroy.
+  An exception the app throws on its main thread during that is in the log
+  (`FATAL EXCEPTION: main`, `ANDRODOS_CLOSE_EXCEPTION=1`) and ends the run as
+  closed (`HostTask.endAfterFailure`): Android shows no message for an app
+  that is not seen either. Before the window is closed it is a crash
+  (`faults_run`); the tests of real apps fail on it in both cases.
 - **Result.** One JSON line on stdout: `passed`, the profile and SID, whether
   the profile and data already existed, isolation (`host_read` of a user file
   next to the data must be access denied), and `app_ran_and_closed`.

@@ -153,7 +153,22 @@ bool AndroDosRunActivityHost(JNIEnv* env,const char* apk,int mode,bool* lifecycl
         const bool done=env->CallStaticBooleanMethodA(launcher,finished,nullptr);ACTIVITY_CHECK(!env->ExceptionCheck());
         if(done){std::fprintf(stderr,"ANDRODOS_ACTIVITY_MESSAGES=%u\n",messages);break;}
         jvalue loop_args[3]{};loop_args[0].l=looper;loop_args[1].j=identity;loop_args[2].i=-1;
-        const bool more=env->CallStaticBooleanMethodA(looper_class,loop_once,loop_args);ACTIVITY_CHECK(!env->ExceptionCheck() && more);
+        const bool more=env->CallStaticBooleanMethodA(looper_class,loop_once,loop_args);
+        if(mode==4 && env->ExceptionCheck()) {
+            // After the user closed the app's window its own fault is no crash to them (HostTask.endAfterFailure);
+            // the log has it all the same.
+            auto error=env->ExceptionOccurred();env->ExceptionClear();
+            auto end=env->GetStaticMethodID(launcher,"endAfterFailure","()Z");
+            const bool closed=end && env->CallStaticBooleanMethodA(launcher,end,nullptr) && !env->ExceptionCheck();
+            if(env->ExceptionCheck())env->ExceptionClear();
+            env->Throw(error);env->DeleteLocalRef(error);
+            if(closed) {
+                std::fprintf(stderr,"ANDRODOS_CLOSE_EXCEPTION=1\nFATAL EXCEPTION: main\n");std::fflush(stderr);
+                env->ExceptionDescribe();env->ExceptionClear();
+                std::fprintf(stderr,"ANDRODOS_ACTIVITY_MESSAGES=%u\n",messages);break;
+            }
+        }
+        ACTIVITY_CHECK(!env->ExceptionCheck() && more);
     }
     stage("Main-Looper-finished");
     report(env,launcher);

@@ -227,6 +227,6 @@ def classify(record, stderr, abis, limits=None):
         return result('jit', 'boot image or JIT check: %r' % {k: run['jit'].get(k) for k in ('status', 'art')}, [])
     if exception:
         return result('crash-java', exception[0], exception + result_lines)
-    failed = [k for k in ('exit', 'proof_passed', 'app_ran_and_closed', 'appcontainer', 'host_read', 'webview_ok', 'host_calls_ok', 'steps_ok', 'native_ok')
+    failed = [k for k in ('exit', 'proof_passed', 'app_ran_and_closed', 'no_close_fault', 'appcontainer', 'host_read', 'webview_ok', 'host_calls_ok', 'steps_ok', 'native_ok')
               if record.get('checks', {}).get(k) is False]
     return result('other', 'failed checks: ' + (', '.join(failed) or 'unknown'), result_lines + [str(run.get('error') or '')])
