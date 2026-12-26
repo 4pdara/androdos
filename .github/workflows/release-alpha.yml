@@ -22,7 +22,7 @@ jobs:
       REPOSITORY: 4pdara/androdos
       TAG: v0.2.0-beta.20
       TITLE: AndroDos 0.2.0 beta 20 (גרסת בדיקה)
-      NOTES: docs/RELEASE-NOTES-0.2.md
+      NOTES: docs/RELEASE-NOTES-1.0.md
       # Desktop manager: "Desktop manager on Windows (manual)", windows.yml. Its
       # Setup carries the engine installer below (same pin) and passed the
       # single-Setup job on windows-2022 and windows-2025.

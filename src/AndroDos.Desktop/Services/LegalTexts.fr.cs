@@ -146,6 +146,7 @@ internal static class FrenchLegalTexts
     /// <summary>The words about the beta stage, and what a final version says there (LegalTexts.TermsOf).</summary>
     public static readonly (string, string)[] BetaStage =
     [
+        ("Dernière mise à jour : 23 décembre 2026", "Dernière mise à jour : 26 décembre 2026"),
         ("Nature du service et version bêta", "Nature du service"),
         ("Cette version est une bêta publique. ", ""),
         ("Le logiciel est fourni pour une utilisation au stade bêta ; rien dans", "Rien dans")

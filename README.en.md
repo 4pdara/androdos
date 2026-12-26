@@ -4,7 +4,7 @@
 
 AndroDos runs Android apps (APK files) directly on Windows 11 x64. Each app gets its own Windows window and runs isolated by Windows (AppContainer), with no virtual machine and no emulator.
 
-> State as of 21 December 2026. A test (beta) version is on [Releases](https://github.com/4pdara/androdos/releases); it is not meant for wide distribution yet. Full progress log: [CODEX-HANDOFF.md](docs/CODEX-HANDOFF.md). Release gates: [RELEASE-X64.md](docs/RELEASE-X64.md). Evidence: [docs/validation](docs/validation).
+> State as of 26 December 2026. The latest version is 1.0.0, on [Releases](https://github.com/4pdara/androdos/releases). Full progress log: [CODEX-HANDOFF.md](docs/CODEX-HANDOFF.md). Release gates: [RELEASE-X64.md](docs/RELEASE-X64.md). Evidence: [docs/validation](docs/validation).
 
 ## Download and install
 
@@ -29,28 +29,26 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - **Compatibility:** 48 of 50 test apps from F-Droid pass every check on both hosts ([list](docs/APP-COMPATIBILITY.md)).
 - **In the manager:** light, dark and system themes; problem reports; and a per-app mark ("works well", "works partly", "doesn't work") with a "works" report to the developers. Both reports show exactly what is sent before sending.
 
-- **New in beta 20:** Settings say correctly what there is of Google: signing in and notifications come with microG.
-- **Since beta 19:** an app that has a fault of its own while you close it is no longer shown as crashed.
-- **Since beta 18:** apps for 32-bit ARM: all 17 test apps open and draw their screen, Qt apps among them.
-- **Since beta 17:** smoother videos on slow PCs, and problem reports that also show why a connection failed.
-- **Since beta 16:** ads in apps can be blocked, sites can be blocked by kind and by lists of your own, browsers and other apps can be blocked, and the choices can be locked behind the approval of the PC's administrator.
-- **Since beta 15:** a Google account through microG (off until you turn it on), notifications of apps that are closed, a dot for a notification that waits, sign-ins that return from your browser, Windows Hello in apps, and less memory for each app.
-- **Since beta 14:** a window that tells of a new version; notices of updates to your apps, and "Update all"; an app that got stuck can be closed.
-- **Since beta 13:** Android's alarm, ringtone and notification sounds; calendars kept on the PC; typing in calculators and code screens that only have buttons; IzzyOnDroid's apps in the store; clearing an app's cache or data.
-- **Since beta 12:** apps can connect to Bluetooth devices, classic and Low Energy, after you allow it; an app can go on running in the background after its window is closed, with an icon beside the clock; the sound goes on in the next device when headphones are disconnected.
-- **From beta 11:** the manager, its Setup and the questions it asks are in Hebrew, English and French; the language is that of Windows until you choose another in Settings.
-- **Also from beta 11:** apps get the computer's time zone; a web page stays when another screen of the app covers it; more apps start, because the engine finds native code the way Android does; removing an app always removes its data.
-- **Since beta 10:** the privacy policy and accessibility statement are up to date, and the source code of the open source components comes with every release.
-- **Since beta 9:** apps whose native libraries are built for 64-bit ARM only run through translation ([details](docs/ARM-TRANSLATION.md)); apps open faster, from one runtime copy for all of them.
-- **Since beta 8:** apps record video with sound from the PC's camera; text to speech with Windows' own voices, such as navigation; the whole manager works by keyboard and screen reader.
-- **Since beta 7:** the PC's microphone, camera and location for apps, after AndroDos asks and you agree (change it in the app's details); apps' notifications as Windows notifications; copy and paste both ways; old apps signed only with the old (v1) scheme, PDF documents and fully native apps.
-- **Since beta 6:** apps save files through Windows' own Save dialog; links from apps open in the Windows browser after you agree; copying the PC's files into an app; apps open in a phone-sized window; emoji, symbols and Arabic.
-- **Since beta 5:** a store of free apps from F-Droid ([details](docs/STORE.md)); updates of AndroDos from inside the manager, only with your consent and only from a signed file; opening the PC's files through Windows' own Open dialog; a window size per app (phone, tablet, regular, full screen or automatic); and opt-in microG, off by default ([details](art/framework/MICROG-HOST.md)).
+- Apps for 32-bit ARM: all 17 test apps open and draw their screen, Qt apps among them.
+- Smoother videos on slow PCs, and problem reports that also show why a connection failed.
+- Ads in apps can be blocked, sites can be blocked by kind and by lists of your own, browsers and other apps can be blocked, and the choices can be locked behind the approval of the PC's administrator.
+- A Google account through microG (off until you turn it on), notifications of apps that are closed, a dot for a notification that waits, sign-ins that return from your browser, Windows Hello in apps, and less memory for each app.
+- A window that tells of a new version; notices of updates to your apps, and "Update all"; an app that got stuck can be closed.
+- Android's alarm, ringtone and notification sounds; calendars kept on the PC; typing in calculators and code screens that only have buttons; IzzyOnDroid's apps in the store; clearing an app's cache or data.
+- Apps can connect to Bluetooth devices, classic and Low Energy, after you allow it; an app can go on running in the background after its window is closed, with an icon beside the clock; the sound goes on in the next device when headphones are disconnected.
+- The manager, its Setup and the questions it asks are in Hebrew, English and French; the language is that of Windows until you choose another in Settings.
+- Apps get the computer's time zone; a web page stays when another screen of the app covers it; more apps start, because the engine finds native code the way Android does; removing an app always removes its data.
+- The source code of the open source components comes with every release.
+- Apps whose native libraries are built for 64-bit ARM only run through translation ([details](docs/ARM-TRANSLATION.md)); apps open faster, from one runtime copy for all of them.
+- Apps record video with sound from the PC's camera; text to speech with Windows' own voices, such as navigation; the whole manager works by keyboard and screen reader.
+- The PC's microphone, camera and location for apps, after AndroDos asks and you agree (change it in the app's details); apps' notifications as Windows notifications; copy and paste both ways; old apps signed only with the old (v1) scheme, PDF documents and fully native apps.
+- Apps save files through Windows' own Save dialog; links from apps open in the Windows browser after you agree; copying the PC's files into an app; apps open in a phone-sized window; emoji, symbols and Arabic.
+- A store of free apps from F-Droid ([details](docs/STORE.md)); updates of AndroDos from inside the manager, only with your consent and only from a signed file; opening the PC's files through Windows' own Open dialog; a window size per app (phone, tablet, regular, full screen or automatic); and opt-in microG, off by default ([details](art/framework/MICROG-HOST.md)).
 
 ## Not yet
 
-- **Google services** (Play, Google sign-in, push) are not included; apps that depend on them, most banking apps among them, do not work or work only partly. Google's device attestation (Play Integrity) is not forged or bypassed.
-- **Apps built for 32-bit ARM only** run experimentally since beta 17: since beta 18 all 17 free apps tried on Windows open and draw their screen. They are slower than others, and other apps may still stop. Of 11 apps for 64-bit ARM, eight passed on both servers; Flauth and Helio do not work, and MuPDF is unsteady with GPU drawing.
+- **Google's own services** (Play and what needs it) are not included. Signing in and notifications come with microG, off until you turn it on. Apps that depend on them, most banking apps among them, do not work or work only partly. Google's device attestation (Play Integrity) is not forged or bypassed.
+- **Apps built for 32-bit ARM only** run experimentally: all 17 free apps tried on Windows open and draw their screen. They are slower than others, and other apps may still stop. Of 11 apps for 64-bit ARM, eight passed on both servers; Flauth and Helio do not work, and MuPDF is unsteady with GPU drawing.
 - **Google's own push** to a closed app was not tried with a real Google account; notifications that arrive while an app is closed were tried with a test app of ours.
 - **No commercial Windows code signing** yet.
 - **Windows ARM64** comes after x64.
@@ -76,7 +74,7 @@ Each item is tested automatically on Windows Server 2022 and 2025 in GitHub Acti
 - The app matrix ([`app-matrix-windows.yml`](.github/workflows/app-matrix-windows.yml)) runs 50 F-Droid apps pinned by SHA-256 and signer, on CPU and GPU.
 - [`installer-windows.yml`](.github/workflows/installer-windows.yml) builds and signs the engine installer and tests clean install, upgrade, rollback and uninstall.
 - [`windows.yml`](.github/workflows/windows.yml) builds the manager and the single Setup and tests, on a clean runner, install, engine discovery, an app and a bundle run through the manager, and uninstall.
-- [`release-alpha.yml`](.github/workflows/release-alpha.yml) publishes a test version only from files that passed all of the above and match pinned SHA-256 digests.
+- [`release-alpha.yml`](.github/workflows/release-alpha.yml) publishes a version only from files that passed all of the above and match pinned SHA-256 digests.
 - Every step that passed is recorded in [`docs/validation`](docs/validation) with its run id, commit and per-host result.
 
 ## Repository layout

@@ -146,6 +146,7 @@ internal static class EnglishLegalTexts
     /// <summary>The words about the beta stage, and what a final version says there (LegalTexts.TermsOf).</summary>
     public static readonly (string, string)[] BetaStage =
     [
+        ("Last updated: 23 December 2026", "Last updated: 26 December 2026"),
         ("What the service is, and the beta version", "What the service is"),
         ("This version is a public beta. ", ""),
         ("The program is provided for use at the beta stage; nothing in", "Nothing in")

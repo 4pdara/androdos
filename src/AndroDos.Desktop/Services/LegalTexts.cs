@@ -148,6 +148,7 @@ internal static class HebrewLegalTexts
     /// <summary>The words about the beta stage, and what a final version says there (LegalTexts.TermsOf).</summary>
     public static readonly (string, string)[] BetaStage =
     [
+        ("עדכון אחרון: 23 בדצמבר 2026", "עדכון אחרון: 26 בדצמבר 2026"),
         ("מהות השירות וגרסת הבטא", "מהות השירות"),
         ("גרסה זו היא גרסת בטא ציבורית. ", ""),
         ("התוכנה מסופקת לשימוש בשלב בטא; אין בתנאים", "אין בתנאים")

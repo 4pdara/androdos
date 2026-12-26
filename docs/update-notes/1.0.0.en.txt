@@ -1,0 +1,3 @@
+• The first final version of AndroDos
+• Everything the test versions had is here, and your apps and their data stay
+• The terms of use no longer say that this is a test version

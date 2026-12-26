@@ -7,7 +7,7 @@ again, and is told after each one. Only `gh api` (REST) is used.
 ## 1. On the branch
 
 1. Version: `packaging/androdos.iss` (two places and `VersionInfoVersion`), `.github/workflows/windows.yml` (three), `Directory.Build.props`
-   (two), the engine's in `scripts/installer/installer-build.py` (`--previous-version`, `--version`), `docs/RELEASE-NOTES-0.2.md`, both READMEs,
+   (two), the engine's in `scripts/installer/installer-build.py` (`--previous-version`, `--version`), the release notes (`docs/RELEASE-NOTES-1.0.md`; `RELEASE-NOTES-0.2.md` was the betas'), the READMEs,
    `docs/update-notes/<version>.{he,en,fr}.txt` (the same number of lines in each).
    `python3 scripts/version-identity-check.py` says whether they agree.
 2. Local checks: `dotnet run --project tests/AndroDos.Tests -c Release`; `dotnet build src/AndroDos.Desktop -c Release -p:EnableWindowsTargeting=true`;
@@ -54,7 +54,9 @@ again, and is told after each one. Only `gh api` (REST) is used.
 
 - Its number is above the betas': **1.0.0**, not 0.2.0. Setup's file version is MAJOR.MINOR.PATCH.BETA, and 0.2.0.0 would look older to Windows than 0.2.0.19 (`version-identity-check.py` refuses it).
 - A version without `-beta.N` says nowhere that it is a beta: the mark beside the name, the first screen, the terms of use (`LegalTexts.TermsOf`), the title of a report (`Product.IsBeta`). The unit tests check both forms.
-- Before it: `docs/RELEASE-NOTES-0.2.md` and the READMEs without "beta" and "test version" (the publishing refuses notes that say so), the date at the top of the terms of use, `docs/update-notes/1.0.0.{he,en,fr}.txt`.
+- Before it: the release notes and the READMEs without "beta" and "test version" (the publishing refuses notes that say so), the date at the top of the terms of use, `docs/update-notes/1.0.0.{he,en,fr}.txt`.
+- The goal asks for two hours **on the final Setup file itself**: `installer-windows.yml` with `desktop_run=DESKTOP_RUN` and `stability_minutes=120` installs that run's
+  `AndroDos-Setup-VERSION-x64.exe` as a user does and measures it. No engine is built then.
 - Step 6 with **120** minutes; step 10 is `pin-release.py DESKTOP_RUN 1.0.0`. `release-alpha.yml` then publishes it as the latest release and not as a pre-release.
 
 When the job `offer` cannot run, `scripts/owner/publish-update.py` does its work on the owner's PC.

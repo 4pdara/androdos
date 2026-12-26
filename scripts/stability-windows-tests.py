@@ -274,15 +274,20 @@ def soak(engine, apk, minutes, ui, out, result, failures):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--installer', required=True, help='the folder with AndroDos-Engine-Setup-*.exe')
+    which = p.add_mutually_exclusive_group(required=True)
+    which.add_argument('--installer', help='the folder with AndroDos-Engine-Setup-*.exe')
+    which.add_argument('--product', help="the folder with the one AndroDos-Setup-*.exe that people download; it installs the manager and its engine")
     p.add_argument('--minutes', type=int, required=True)
     p.add_argument('--output', required=True)
     a = p.parse_args()
     require(platform.system() == 'Windows', 'Windows required')
     out = Path(a.output).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    setups = sorted(Path(a.installer).resolve().glob('AndroDos-Engine-Setup-*.exe'), key=lambda f: tuple(map(int, re.search(r'Setup-([\d.]+)-x64', f.name).group(1).split('.'))))
+    setups = sorted(Path(a.installer or a.product).resolve().glob('AndroDos-Engine-Setup-*.exe'), key=lambda f: tuple(map(int, re.search(r'Setup-([\d.]+)-x64', f.name).group(1).split('.'))))
     require(setups, 'No engine Setup')
+    if a.product:
+        engine_setup, setups = setups[-1], [f for f in Path(a.product).resolve().glob('AndroDos-Setup-*.exe')]
+        require(len(setups) == 1, 'Expected one Setup: %r' % setups)
     pinned = {}
     for lock in ('app-matrix.lock.json', 'app-probes.lock.json'):
         for row in json.loads((ROOT / 'art/framework' / lock).read_text(encoding='utf-8'))['apps']:
@@ -301,6 +306,14 @@ def main():
     try:
         code = subprocess.run([str(setups[-1]), '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], timeout=900).returncode
         require(code == 0 and (engine / 'engine/AndroDos.Engine.exe').is_file(), 'Setup failed: %r' % code)
+        if a.product:
+            # The engine inside is the pinned one beside it in the same run, and the manager is installed with it.
+            name = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -like 'AndroDos*').DisplayName"],
+                                        capture_output=True, text=True).stdout.split('\n')
+            result['installed'] = sorted(x.strip() for x in name if x.strip())
+            result['engine_setup'] = {'file': engine_setup.name, 'sha256': sha(engine_setup)}
+            require('AndroDos Engine ' + re.search(r'Setup-([\d.]+)-x64', engine_setup.name).group(1) in result['installed'], 'Installed: %r' % result['installed'])
+            require((Path(os.environ['LOCALAPPDATA']) / 'Programs/AndroDos/AndroDos.exe').is_file(), 'The manager is not installed')
         soak(engine, apks[SOAK], a.minutes, ui, out, result, result['failures'])
         launches(engine, apks, ui, out, result, result['failures'])
         result['passed'] = not result['failures']

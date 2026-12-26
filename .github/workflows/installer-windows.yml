@@ -14,8 +14,12 @@ on:
     inputs:
       bundle_run:
         description: Id of an art-dex-windows.yml run (app_probe) whose androdos-owner-test-bundle artifact is used
-        required: true
         type: string
+        default: ''
+      desktop_run:
+        description: Instead of building an engine Setup, measure the product's own Setup (manager and engine) of this windows.yml run; bundle_run is then not used
+        type: string
+        default: ''
       stability_minutes:
         description: Measure the stability thresholds (docs/STABILITY.md) with this many minutes of continuous work; 40 before a beta, 120 before wide distribution, 0 skips it
         type: number
@@ -23,6 +27,9 @@ on:
   workflow_call:
     inputs:
       bundle_run:
+        type: string
+        default: ''
+      desktop_run:
         type: string
         default: ''
       stability_minutes:
@@ -36,6 +43,7 @@ env:
 jobs:
   build:
     name: Build and sign the installer
+    if: inputs.desktop_run == ''
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -125,6 +133,38 @@ jobs:
         if: always()
         with:
           name: stability-results-${{ matrix.os }}
+          path: artifacts/stability-results
+          retention-days: 90
+          if-no-files-found: error
+  # The file people download, measured as it is: the pinned engine Setup is inside it.
+  product-stability:
+    name: Stability of the product's Setup on ${{ matrix.os }}
+    if: inputs.desktop_run != '' && inputs.stability_minutes > 0
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    env:
+      ANDRODOS_UI_LANGUAGES: he-IL;en-US
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: AndroDos-*-windows-x64
+          merge-multiple: true
+          path: artifacts/product
+          run-id: ${{ inputs.desktop_run }}
+          github-token: ${{ github.token }}
+      - name: Hold the engine that the product's Setup installs to the stability thresholds (docs/STABILITY.md)
+        run: python scripts/stability-windows-tests.py --product artifacts/product --minutes ${{ inputs.stability_minutes }} --output artifacts/stability-results
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: product-stability-results-${{ matrix.os }}
           path: artifacts/stability-results
           retention-days: 90
           if-no-files-found: error
