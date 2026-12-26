@@ -101,14 +101,14 @@ public static class AccessibilityAudit
         name.Contains("AndroDos.", StringComparison.Ordinal) && name.Contains("Desktop", StringComparison.Ordinal) || name.StartsWith("System.", StringComparison.Ordinal)
         || System.Text.RegularExpressions.Regex.IsMatch(name, @"^\w+ \{ \w+ = ");
 
-    /// <summary>A closed list says the choice that it shows: a screen reader asks the chosen entry for its name.</summary>
+    /// <summary>A closed list says the choice that it shows: a screen reader asks the chosen entry for its name (NVDA, scripts/screen-reader-windows-tests.py).</summary>
     private static void Choices(UIElement root, List<string> problems)
     {
         foreach (var list in Within<ComboBox>(root).Where(x => x.IsVisible && x.SelectedItem is not null))
         {
             var shown = Within<TextBlock>(list).Where(x => x.IsVisible).Select(x => x.Text).FirstOrDefault(HasLetters) ?? "";
-            var chosen = (UIElementAutomationPeer.CreatePeerForElement(list).GetPattern(PatternInterface.Selection) as System.Windows.Automation.Provider.ISelectionProvider)?.GetSelection() ?? [];
-            var said = chosen.Length == 1 ? chosen[0].GetPropertyValue(System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id) as string ?? "" : "";
+            // Of a list bound to data the entry has no element while the list is closed, and .NET's text of the data is its name.
+            var said = list.SelectedItem is UIElement entry ? UIElementAutomationPeer.CreatePeerForElement(entry)?.GetName() ?? "" : list.SelectedItem.ToString() ?? "";
             if (Words(said) != Words(shown)) problems.Add($"the list {Path(list)} shows \"{Short(shown)}\" and says \"{Short(said)}\"");
         }
     }
