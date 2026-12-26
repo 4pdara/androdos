@@ -24,6 +24,10 @@ on:
         description: Measure the stability thresholds (docs/STABILITY.md) with this many minutes of continuous work; 40 before a beta, 120 before wide distribution, 0 skips it
         type: number
         default: 0
+      screen_reader:
+        description: With desktop_run, do the manual keyboard pass with NVDA on that run's Setup (scripts/screen-reader-windows-tests.py)
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       bundle_run:
@@ -166,5 +170,37 @@ jobs:
         with:
           name: product-stability-results-${{ matrix.os }}
           path: artifacts/stability-results
+          retention-days: 90
+          if-no-files-found: error
+  # docs/ui/ACCESSIBILITY-MANUAL-PASS.he.md, with a real screen reader and real keys.
+  screen-reader:
+    name: Keyboard and screen reader on ${{ matrix.os }}
+    if: inputs.desktop_run != '' && inputs.screen_reader
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: AndroDos-*-windows-x64
+          merge-multiple: true
+          path: artifacts/product
+          run-id: ${{ inputs.desktop_run }}
+          github-token: ${{ github.token }}
+      - name: Do the keyboard pass while NVDA reads
+        run: |
+          python -m pip install --quiet pillow==12.0.0
+          python scripts/screen-reader-windows-tests.py --product artifacts/product --output artifacts/screen-reader
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: screen-reader-results-${{ matrix.os }}
+          path: artifacts/screen-reader
           retention-days: 90
           if-no-files-found: error
