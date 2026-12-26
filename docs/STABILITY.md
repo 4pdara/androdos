@@ -31,6 +31,21 @@ resume, several apps at once, two monitors.
 
 ## Results
 
+**The 1.0.0 candidate's own Setup, two hours**, 26 December 2026, run 51918232894 on the
+branch: the file a user gets, `AndroDos-Setup-1.0.0-x64.exe` (`537251b6…`, build
+51916164283), installed whole, with its engine 0.2.0.19 (`12cc2cf2…`), **120 minutes**.
+All thresholds met on both hosts. Not published: a release from main is built again
+there, and that file needs its own two hours.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 6,543, none | 6,524, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 46.7 / 75.3 ms | 53.1 / 75.4 ms | 100 / 250 ms |
+| Memory trend over two hours | +4.5 MB of 243 MB | +4.3 MB of 243 MB | +32 MB |
+| Handles trend over two hours | 0 of 469 | 0 of 483 | +50 |
+
 **Beta 20's engine as it ships, two hours**, 26 December 2026, run 51899694045 on main: the
 installed engine 0.2.0.19 (Setup `12cc2cf2…`, gate 51886114774), **120 minutes**. All
 thresholds met on both hosts. The response is slower than in beta 19's 40 minutes, and
