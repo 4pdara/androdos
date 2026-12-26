@@ -138,6 +138,22 @@ State on 26 December, beta 20: the full gate [51886114774](https://github.com/4p
 | A version that is not a beta | The program can be one: a trial as 1.0.0 passed on both hosts ([51883782757](https://github.com/4pdara/androdos/actions/runs/51883782757)). The 1.0.0 candidate (Setup `726f778d…`) passed on both hosts: its build, identity and Axe ([51942683009](https://github.com/4pdara/androdos/actions/runs/51942683009)), the keyboard pass with a real screen reader, 20 of 20 steps ([51945003219](https://github.com/4pdara/androdos/actions/runs/51945003219)), and two hours of stability on its own Setup ([51945708066](https://github.com/4pdara/androdos/actions/runs/51945708066)). Not published: it waits for the owner |
 | Cut lines in the log | 5 of our own in the whole gate (8 in beta 19's), none by the null-check line; the rest come from two C libraries in one process |
 
+The goal's items and their proof, gone over on 26 December. Where it is possible the proof is the last full gate, [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774), which is green as a
+whole: some runs named further down (51612424991, 51669065921, 51581154822) ended red because of another check, and prove only the steps that passed in them.
+
+| Item of the goal | Proof on both hosts | Not proved |
+| --- | --- | --- |
+| 1. Shared microG | [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774): microG gate (off, on, shared) and system apps gate (Android's own account chooser, two accounts). Google's sign-in page opens: [51583239823](https://github.com/4pdara/androdos/actions/runs/51583239823) | An actual Google account |
+| 2. Push to a closed app; a sign-in that returns from the browser | [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774): `push-closed-app`, and `link_browser` of the apps gate | A real push from Google |
+| 3. Filtered internet | [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774): filtered network gate, with a filter made for the test | A real filter |
+| 4. Memory, disk, Hello, store app | Memory 1,143 to 289 MB (51612424991) and disk 27.3 to 15.4 MB (51669065921), medians of real apps. [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774): `hello`, `install` of the location gate | Windows' own Hello box |
+| 5. Part of an app; another signing key | [51573070087](https://github.com/4pdara/androdos/actions/runs/51573070087), and the unit tests in [51942683009](https://github.com/4pdara/androdos/actions/runs/51942683009) | |
+| 6. Wi-Fi list; a picture as the camera | [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774): `wifi`, `wifi-denied`; camera gate | A real Wi-Fi device |
+| 7. Browsers with processes of their own | Chromium: [51688619024](https://github.com/4pdara/androdos/actions/runs/51688619024) | Google's own Chrome |
+| 8. Reported faults | `docs/REPORTS.md`, one line each | What is marked open there |
+| 9. Google's official services | `docs/GOOGLE-SERVICES.md`; the ground for them in the system apps gate of [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774) | The services themselves: Google does not give them without an agreement |
+| 10. The final version | The candidate, in the table above | It is not published |
+
 State on 26 December, beta 19: the full gate [51855856695](https://github.com/4pdara/androdos/actions/runs/51855856695) passed on both hosts. Its Setup is of [51878211052](https://github.com/4pdara/androdos/actions/runs/51878211052), with every screen checked for accessibility by our own audit and by Axe (the same named exception) and the identity looked at in pictures; 40 minutes of stability: [51870084840](https://github.com/4pdara/androdos/actions/runs/51870084840) (STABILITY.md).
 
 | Item | State |
