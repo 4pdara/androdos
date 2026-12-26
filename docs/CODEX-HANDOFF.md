@@ -1,5 +1,11 @@
 # AndroDos — handoff to Codex
 
+## 26 December 2026, morning: beta 20 is released from main
+
+- Published 07:29 UTC as [v0.2.0-beta.20](https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.20) by [51915586374](https://github.com/4pdara/androdos/actions/runs/51915586374), from edd25086; the files' digests match the pins, and the update address serves 0.2.0-beta.20. Its evidence is in the list on beta 20 in the next section.
+- **Next: the final version, 1.0.0** (RELEASE-STEPS.md, "The final version"), with the same engine 0.2.0.19 if the owner's tries find nothing. The owner was asked whether to start it now or after their tries. What is left before it: the texts (release notes, READMEs, date of the terms, update-notes/1.0.0), the numbers, `windows.yml`, identity and accessibility of its own Setup.
+- Waits for the owner: tries of MDY, Waze, Metrolist, AntennaPod, Galaxy Buds and Angry Birds with a report after a failure; a real Google sign-in with microG and a notification to a closed app. Waits for Google: item 9 of the goal.
+
 ## 26 December 2026, night: beta 19 is released from main
 
 - Full gate 51855856695, engine Setup with 40 minutes of stability 51870084840, program and Setup [51878211052](https://github.com/4pdara/androdos/actions/runs/51878211052): all green on both servers. Published 01:55 UTC as [v0.2.0-beta.19](https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.19) by [51880333997](https://github.com/4pdara/androdos/actions/runs/51880333997); the files' digests match the pins, and the update address serves 0.2.0-beta.19.
@@ -13,7 +19,7 @@
   - Full gate [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774) passed on both servers: 60 gate reports; 32 regression, 11 reported and 7 arm64 apps; 14 of 17 32-bit apps (Wesnoth's graphics-card pass, HoloPlay and KOReader as before, not required). The first pictures of 67 passes per server were looked at. Cut log lines of our own in the whole gate: 5, 8 in beta 19's; none by the null-check line any more. The rest come from two C libraries writing in one process.
   - The program's build on the branch, [51886116428](https://github.com/4pdara/androdos/actions/runs/51886116428), passed. Merged on main as b4394dea; 690d27e7 corrects one sentence of the release notes.
   - Engine Setup with **120 minutes of stability**, [51899694045](https://github.com/4pdara/androdos/actions/runs/51899694045), on main: all thresholds met on both servers (60 of 60 clean opens; 6,494 and 6,540 typed texts, none unseen; median 55.0 and 51.2 ms; memory trend +3.3 and +4.5 MB; handles 0). Pinned on main in 6d8b6c21.
-  - **Running:** the program and its Setup on main, [51913215270](https://github.com/4pdara/androdos/actions/runs/51913215270). Next: RELEASE-STEPS.md from step 9 (`pin-release.py 51913215270 20`).
+  - Program and Setup [51913215270](https://github.com/4pdara/androdos/actions/runs/51913215270): green on both servers. Identity looked at on both: name, version, publisher and rights in the three files and the removal entry, the icon of Setup and the program, AndroDos's icon in all 24 pictures of the taskbar during an update. Axe: 55 screens, only the named exception. Pinned in release-alpha.yml; published from this commit as [v0.2.0-beta.20](https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.20).
 - Beta 19's page on GitHub still says that log lines "should no longer be cut"; the program's own list is right. The page is changed only with the owner's word.
 - Open faults (REPORTS.md) were gone over once more: each waits for a log of the owner's PC or for others, none can be made again here.
 
