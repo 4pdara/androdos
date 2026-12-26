@@ -5,6 +5,9 @@
 - Commit 9ae3d11e on the branch has beta 19's numbers (engine 0.2.0.18): an app's own fault while it closes is no longer shown as a crash, and the log's writers hold one lock.
 - Running: the full gate [51855856695](https://github.com/4pdara/androdos/actions/runs/51855856695) and `windows.yml` [51855859013](https://github.com/4pdara/androdos/actions/runs/51855859013). When both pass: look for cut lines in the logs (`[^ ]ANDRODOS_`), then RELEASE-STEPS from step 5, merging exactly 9ae3d11e.
 
+- **00:20 UTC, 26 December:** `windows.yml` 51855859013 passed. In the full gate every part on Windows passed on both servers (60 reports of the gates, 50 real apps, 14 of 17 32-bit apps; Wesnoth, HoloPlay and KOReader as before, not required); the first pictures of all 67 passes on each server were looked at. Its engine Setup is still being built.
+- Cut lines: none by the four corrected writers (`APP_GL`, `WEBVIEW_BRIDGE`, OpenSL ES, `GPU_SELECT`). About six others remain in the whole run. They have two causes: `ANDRODOS_IMPLICIT_NULL_CHECK` (`resource_diagnostics.cpp`) writes past the C runtime from a fault handler, and the engine's own process writes to the same file while the app's process is in the middle of a line. They touch only the log. Open: writers that send a line in one write.
+
 ## 25 December 2026, night: beta 18 is released from main
 
 - Full gate 51819172338, engine Setup with 40 minutes of stability 51832713047, program and Setup [51838559069](https://github.com/4pdara/androdos/actions/runs/51838559069): all green on both servers. Published 20:07 UTC as [v0.2.0-beta.18](https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.18) by [51841000463](https://github.com/4pdara/androdos/actions/runs/51841000463); the files' digests match, and the update address serves 0.2.0-beta.18.
