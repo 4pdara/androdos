@@ -15,6 +15,9 @@ public static class Product
     public static string VersionName { get; } =
         typeof(Product).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
 
+    /// <summary>False in a final version (one without "-beta.N"): then nothing in the program calls it a beta.</summary>
+    public static bool IsBeta { get; } = !ProductVersion.TryParse(VersionName, out var own) || own.Beta is not null;
+
     /// <summary>For people: "0.2.0 בטא 5".</summary>
     public static string DisplayVersion => Display(VersionName);
 

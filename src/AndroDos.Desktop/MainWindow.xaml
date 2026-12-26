@@ -65,7 +65,8 @@
                        FontWeight="Bold"
                        FlowDirection="LeftToRight"
                        VerticalAlignment="Center" />
-            <Border Background="{DynamicResource AccentSoftBgBrush}"
+            <Border x:Name="BetaPill"
+                    Background="{DynamicResource AccentSoftBgBrush}"
                     BorderBrush="{DynamicResource AccentPrimaryBrush}"
                     BorderThickness="1"
                     CornerRadius="6"

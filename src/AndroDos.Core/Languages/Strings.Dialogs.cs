@@ -266,9 +266,9 @@ public static partial class Strings
         "Something went wrong while creating the ZIP file.",
         "Une erreur s’est produite lors de la création du fichier ZIP.");
     public static string IssueTitle(object? app, object? package) => T(
-        $"[בטא] בעיה ב־{app} ({package})",
-        $"[Beta] Problem with {app} ({package})",
-        $"[Bêta] Problème avec {app} ({package})");
+        $"{(Product.IsBeta ? "[בטא] " : "")}בעיה ב־{app} ({package})",
+        $"{(Product.IsBeta ? "[Beta] " : "")}Problem with {app} ({package})",
+        $"{(Product.IsBeta ? "[Bêta] " : "")}Problème avec {app} ({package})");
     public static string ReportSentNumber(object? number) => T(
         $"הדוח נשלח לצוות AndroDos. מספר הדוח: {number}. הוא נשמר 90 יום ומשמש רק לתיקון התקלה.",
         $"The report was sent to the AndroDos team. Report number: {number}. It is kept for 90 days and used only to fix the problem.",

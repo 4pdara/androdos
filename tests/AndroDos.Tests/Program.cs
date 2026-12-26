@@ -576,6 +576,8 @@ Test("product versions are ordered, a release after its betas", () =>
         Assert(ProductVersion.TryParse(ordered[i - 1], out var a) && ProductVersion.TryParse(ordered[i], out var b) && a.CompareTo(b) < 0, ordered[i]);
     foreach (var bad in new[] { "", "0.2", "0.2.0-rc.1", "v0.2.0", "0.2.0-beta.5+x", "0.2.0-beta.5\n" }) Assert(!ProductVersion.TryParse(bad, out _), bad);
     Assert(ProductVersion.TryParse(Product.VersionName, out _), Product.VersionName);
+    Assert(Product.IsBeta == Product.VersionName.Contains("-beta.", StringComparison.Ordinal), "a beta says so, a final version does not");
+    Assert(Strings.IssueTitle("App", "com.example").Contains("בטא", StringComparison.Ordinal) == Product.IsBeta && Strings.PillarHonest.Contains("בטא", StringComparison.Ordinal) == Product.IsBeta);
     Assert(Product.Display("0.2.0-beta.5") == "0.2.0 בטא 5" && Product.Display("0.2.0") == "0.2.0");
     return Task.CompletedTask;
 });

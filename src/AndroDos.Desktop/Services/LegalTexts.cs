@@ -144,4 +144,12 @@ internal static class HebrewLegalTexts
         • המנוע ומנהל התוכנה עושים שימוש ברכיבי קוד פתוח (כולל רכיבי .NET, AOSP/ART ו־Skia בהתאם לרישיונותיהם המקוריים). רשימת הרישיונות המלאה כלולה בחבילת ההפצה ונפתחת בכפתור "רישיונות קוד פתוח".
         • קוד המקור המלא של הרכיבים שברישיונות GNU GPL, GNU LGPL, MPL ו־FDK AAC, כולל השינויים של AndroDos בהם, נמצא בקובץ AndroDos-<version>-third-party-sources.tar.gz לצד הגרסה הזו בעמוד הגרסאות של AndroDos, ללא תשלום.
         """;
+
+    /// <summary>The words about the beta stage, and what a final version says there (LegalTexts.TermsOf).</summary>
+    public static readonly (string, string)[] BetaStage =
+    [
+        ("מהות השירות וגרסת הבטא", "מהות השירות"),
+        ("גרסה זו היא גרסת בטא ציבורית. ", ""),
+        ("התוכנה מסופקת לשימוש בשלב בטא; אין בתנאים", "אין בתנאים")
+    ];
 }

@@ -14,6 +14,9 @@ m = re.fullmatch(r'(\d+\.\d+\.\d+)(?:-beta\.(\d+))?', version)
 assert m, version
 numeric = '%s.%s' % (m.group(1), m.group(2) or 0)
 problems = []
+# Setup's file version is MAJOR.MINOR.PATCH.BETA, so a final 0.2.0 (0.2.0.0) would look older to Windows than its betas (0.2.0.19).
+if m.group(1) == '0.2.0' and not m.group(2):
+    problems.append('a final version needs a number above the betas\', such as 1.0.0: its file version would be below theirs')
 
 
 def same(what, found, expected):

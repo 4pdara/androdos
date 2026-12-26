@@ -190,7 +190,8 @@ static class LanguageTests
         {
             ("accessibility", () => AndroDos.Desktop.Services.LegalTexts.AccessibilityBody),
             ("privacy", () => AndroDos.Desktop.Services.LegalTexts.PrivacyBody),
-            ("terms", () => AndroDos.Desktop.Services.LegalTexts.TermsBody)
+            ("terms", () => AndroDos.Desktop.Services.LegalTexts.TermsOf(beta: true)),
+            ("terms of a final version", () => AndroDos.Desktop.Services.LegalTexts.TermsOf(beta: false))
         })
         {
             var said = Languages.Select(x => In(x, body).Split('\n')).ToArray();
@@ -205,6 +206,7 @@ static class LanguageTests
                 if (read.Parts.Count(x => x.Kind == AndroDos.Desktop.Services.LegalPartKind.Heading) != name switch { "privacy" => 14, "accessibility" => 3, _ => 4 }) wrong.Add($"{name}: headings");
                 if (Letters(read.Updated + string.Concat(read.Parts.Select(x => x.Text))) != Letters(text)) wrong.Add($"{name}: the window leaves something out");
                 if (read.Parts.Any(x => Letters(x.Shown) != Letters(x.Text))) wrong.Add($"{name}: the marks change the text");
+                if (name.EndsWith("final version", StringComparison.Ordinal) && Regex.IsMatch(text, "בטא|\\bbeta|bêta", RegexOptions.IgnoreCase)) wrong.Add($"{name}: speaks of a beta");
                 if (Regex.IsMatch(text, "עורך דין|lawyer|avocat")) wrong.Add($"{name}: says who approved it");
             }
         }

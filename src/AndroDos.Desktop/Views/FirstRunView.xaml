@@ -27,7 +27,8 @@
 
         <WrapPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,8">
           <TextBlock Style="{StaticResource TitlePageTextStyle}" VerticalAlignment="Center"><Run Text="{l:Text WelcomeTo}" /><Run Text="AndroDos" FlowDirection="LeftToRight" /></TextBlock>
-          <Border Background="{DynamicResource AccentSoftBgBrush}"
+          <Border x:Name="BetaPill"
+                  Background="{DynamicResource AccentSoftBgBrush}"
                   BorderBrush="{DynamicResource AccentPrimaryBrush}"
                   BorderThickness="1"
                   CornerRadius="6"

@@ -50,4 +50,11 @@ again, and is told after each one. Only `gh api` (REST) is used.
 14. Tell the owner: what is new, what was not checked, and that Settings, "בדוק עדכונים עכשיו" brings it.
 15. Merge main back into the branch.
 
+## The final version
+
+- Its number is above the betas': **1.0.0**, not 0.2.0. Setup's file version is MAJOR.MINOR.PATCH.BETA, and 0.2.0.0 would look older to Windows than 0.2.0.19 (`version-identity-check.py` refuses it).
+- A version without `-beta.N` says nowhere that it is a beta: the mark beside the name, the first screen, the terms of use (`LegalTexts.TermsOf`), the title of a report (`Product.IsBeta`). The unit tests check both forms.
+- Before it: `docs/RELEASE-NOTES-0.2.md` and the READMEs without "beta" and "test version" (the publishing refuses notes that say so), the date at the top of the terms of use, `docs/update-notes/1.0.0.{he,en,fr}.txt`.
+- Step 6 with **120** minutes; step 10 is `pin-release.py DESKTOP_RUN 1.0.0`. `release-alpha.yml` then publishes it as the latest release and not as a pre-release.
+
 When the job `offer` cannot run, `scripts/owner/publish-update.py` does its work on the owner's PC.

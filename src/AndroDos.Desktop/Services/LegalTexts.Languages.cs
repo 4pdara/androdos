@@ -16,5 +16,18 @@ public static class LegalTexts
     public static string PrivacyWith(IReadOnlyList<SiteRecord> sites) => UiLanguages.Pick(HebrewLegalTexts.PrivacyBody, EnglishLegalTexts.PrivacyBody, FrenchLegalTexts.PrivacyBody)
         + (sites.Count == 0 ? "" : "\n\n" + Strings.SitesPrivacy(string.Join(", ", sites.Select(x => x.Name)), string.Join(", ", sites.Select(x => x.Domains[0]))).ReplaceLineEndings("\n"));
     public static string TermsTitle => UiLanguages.Pick(HebrewLegalTexts.TermsTitle, EnglishLegalTexts.TermsTitle, FrenchLegalTexts.TermsTitle);
-    public static string TermsBody => UiLanguages.Pick(HebrewLegalTexts.TermsBody, EnglishLegalTexts.TermsBody, FrenchLegalTexts.TermsBody);
+    public static string TermsBody => TermsOf(Product.IsBeta);
+    /// <summary>The same terms for a beta and for a final version. Only the words about the beta stage differ: a final version has none.</summary>
+    public static string TermsOf(bool beta) => UiLanguages.Pick(Staged(HebrewLegalTexts.TermsBody, HebrewLegalTexts.BetaStage, beta),
+        Staged(EnglishLegalTexts.TermsBody, EnglishLegalTexts.BetaStage, beta), Staged(FrenchLegalTexts.TermsBody, FrenchLegalTexts.BetaStage, beta));
+    private static string Staged(string text, (string, string)[] words, bool beta)
+    {
+        if (beta) return text;
+        foreach (var (stage, final) in words)
+        {
+            if (!text.Contains(stage, StringComparison.Ordinal)) throw new InvalidOperationException("The terms do not say: " + stage);
+            text = text.Replace(stage, final, StringComparison.Ordinal);
+        }
+        return text;
+    }
 }

@@ -200,13 +200,13 @@ public static partial class Strings
         "Send my marks to AndroDos automatically",
         "Envoyer automatiquement mes avis à AndroDos");
     public static string GoogleLimitsTitle => T(
-        "שירותי גוגל ומגבלות הבטא",
-        "Google services and the limits of the beta",
-        "Services Google et limites de la bêta");
+        "שירותי Google והמגבלות",
+        "Google services and their limits",
+        "Services Google et leurs limites");
     public static string GoogleLimitsText => T(
-        "שירותי גוגל (חנות Google Play, התחברות עם Google והתראות Push) אינם כלולים עדיין ב־AndroDos. אפליקציות שתלויות בהם עשויות לעבוד חלקית בלבד או לא לעבוד כלל.",
-        "Google services (the Google Play store, signing in with Google and push notifications) are not part of AndroDos yet. Apps that depend on them may work only in part, or not at all.",
-        "Les services Google (Google Play Store, connexion avec Google et notifications Push) ne font pas encore partie d’AndroDos. Les applications qui en dépendent peuvent ne fonctionner qu’en partie, ou pas du tout.");
+        "שירותי Google וחנות Google Play אינם כלולים ב־AndroDos. לכניסה לחשבון Google ולהתראות אפשר להפעיל את microG, תוכנה חופשית שמחליפה חלק מהם. אפליקציות שתלויות בשאר עשויות לעבוד חלקית בלבד או לא לעבוד כלל.",
+        "Google services and the Google Play store are not part of AndroDos. For signing in with Google and for notifications you can turn on microG, free software that stands in for some of them. Apps that depend on the rest may work only in part, or not at all.",
+        "Les services Google et le Google Play Store ne font pas partie d’AndroDos. Pour la connexion avec Google et les notifications, vous pouvez activer microG, un logiciel libre qui en remplace une partie. Les applications qui dépendent du reste peuvent ne fonctionner qu’en partie, ou pas du tout.");
     public static string LegalTitle => T(
         "נגישות, פרטיות, אבחון ומידע משפטי",
         "Accessibility, privacy, diagnostics and legal information",

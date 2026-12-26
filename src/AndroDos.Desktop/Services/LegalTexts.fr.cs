@@ -142,4 +142,12 @@ internal static class FrenchLegalTexts
         • Le moteur et le gestionnaire utilisent des composants open source (dont des composants .NET, AOSP/ART et Skia, selon leurs licences d’origine). La liste complète des licences fait partie du logiciel distribué et s’ouvre avec le bouton « Licences open source ».
         • Le code source complet des composants sous licence GNU GPL, GNU LGPL, MPL et FDK AAC, y compris les modifications apportées par AndroDos, se trouve dans le fichier AndroDos-<version>-third-party-sources.tar.gz à côté de cette version, sur la page des versions d’AndroDos, gratuitement.
         """;
+
+    /// <summary>The words about the beta stage, and what a final version says there (LegalTexts.TermsOf).</summary>
+    public static readonly (string, string)[] BetaStage =
+    [
+        ("Nature du service et version bêta", "Nature du service"),
+        ("Cette version est une bêta publique. ", ""),
+        ("Le logiciel est fourni pour une utilisation au stade bêta ; rien dans", "Rien dans")
+    ];
 }

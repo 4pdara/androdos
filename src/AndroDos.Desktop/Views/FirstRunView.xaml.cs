@@ -14,6 +14,7 @@ public partial class FirstRunView : UserControl
     public FirstRunView()
     {
         InitializeComponent();
+        if (!Product.IsBeta) BetaPill.Visibility = Visibility.Collapsed;
     }
 
     public event Action<ThemeMode>? ThemeChanged;
