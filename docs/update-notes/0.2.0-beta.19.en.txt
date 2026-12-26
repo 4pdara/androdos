@@ -1,2 +1,2 @@
 • An app that has a fault of its own while you close it is no longer shown as crashed
-• The log in a problem report is clearer: its lines should no longer be cut in the middle
+• The log in a problem report is clearer: fewer of its lines are cut in the middle
