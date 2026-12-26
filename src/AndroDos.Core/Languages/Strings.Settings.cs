@@ -291,7 +291,7 @@ public static partial class Strings
         $"Téléchargement de la mise à jour… {percent}");
 
     public static string StorageUsed(object? size, int apps) => T(
-        $"{size} בשימוש על ידי {apps} אפליקציות",
+        $"{size} בשימוש על ידי {(apps == 1 ? "אפליקציה אחת" : $"{apps} אפליקציות")}",
         $"{size} used by {(apps == 1 ? "1 app" : $"{apps} apps")}",
         $"{size} utilisés par {(UiFormat.One(apps) ? $"{apps} application" : $"{apps} applications")}");
     public static string YourVersion(object? version, object? updates) => T($"הגרסה שלך: {version}. {updates}", $"Your version: {version}. {updates}", $"Votre version : {version}. {updates}");

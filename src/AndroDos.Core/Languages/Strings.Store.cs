@@ -216,7 +216,7 @@ public static partial class Strings
     public static string StoreNotInstalled(object? app) => T($"{app}: האפליקציה לא הותקנה", $"{app}: the app was not installed", $"{app} : l’application n’est pas installée");
     public static string StoreNotUpdated(object? app) => T($"{app}: העדכון לא הותקן", $"{app}: the update was not installed", $"{app} : la mise à jour n’est pas installée");
     public static string StoreAppCount(int count) => T(
-        $"{UiFormat.Number(count)} אפליקציות",
+        count == 1 ? "אפליקציה אחת" : $"{UiFormat.Number(count)} אפליקציות",
         count == 1 ? "1 app" : $"{UiFormat.Number(count)} apps",
         count == 1 ? "1 application" : $"{UiFormat.Number(count)} applications");
 }

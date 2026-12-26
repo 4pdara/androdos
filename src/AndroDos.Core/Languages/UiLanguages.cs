@@ -67,6 +67,7 @@ public static class UiLanguages
         if (!text.Any(c => c is >= '\u0590' and <= '\u05FF')) return text;
         // A size and a key with its Ctrl are one English piece; so is a bracket with nothing Hebrew in it. Every bracket belongs to the Hebrew around it.
         text = Regex.Replace(text, @"(?<![\d.])\d[\d.,]* (?:KB|MB|GB|B)\b(?: APK\b)?|\b(?:Ctrl|Alt|Shift|Win)\+(?:[A-Za-z0-9]+|,)", "\u202A$0\u202C");
+        text = text.Replace("+,\u202C", "+,\u200E\u202C", StringComparison.Ordinal);  // the comma of Ctrl+, stays after the plus
         text = Regex.Replace(text, @"\([^()\u0590-\u05FF]*[A-Za-z][^()\u0590-\u05FF]*\)", "\u202A$0\u202C");
         return Regex.Replace(Regex.Replace(text, @"\u202A?\(", "\u200F$0"), @"\)\u202C?", "$0\u200F");
     }

@@ -195,6 +195,10 @@ class Pass:
                 self.picture('failed-%02d' % len(self.steps))
             except Exception:
                 pass
+            # A window that the step left open is not the next step's.
+            for _ in range(3):
+                press('esc')
+                time.sleep(0.3)
         print(('ok   ' if row['passed'] else 'FAIL ') + name + ('' if row['passed'] else ': ' + row['error']), flush=True)
 
     def expect(self, *words, seconds=6.0):
@@ -312,7 +316,7 @@ def main():
             write(str(file))
             t.key('enter', 'חתימת ה־APK אומתה', seconds=60)
             t.tab_to('התקן אפליקציה לספרייה')
-            t.key('enter', 'האפליקציה נוספה לספרייה', seconds=120)
+            t.key('enter', 'נוספה לספרייה', 'מצב', seconds=120)
 
         def first():
             t.key('ctrl+o')
@@ -491,9 +495,9 @@ def main():
         def report():
             t.key('ctrl+1')
             t.key('ctrl+r', 'דיווח תקלה')
-            t.where('אפליקציה לדיווח', 'Editor')
-            t.key('down', 'Markor')
-            t.key('up', 'Editor')
+            t.where('אפליקציה לדיווח', 'Aegis')  # by name
+            t.key('down', 'Editor')
+            t.key('up', 'Aegis')
             said = [' '.join(t.where())] + [' '.join(t.key('tab')) for _ in range(9)]
             t.picture('report')
             require(all(said), 'a stop where nothing is said: %r' % said)

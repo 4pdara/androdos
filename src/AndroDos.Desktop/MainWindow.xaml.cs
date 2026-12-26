@@ -57,7 +57,12 @@ public partial class MainWindow : Window
 
         VersionText.Text = Strings.VersionLine(Product.DisplayVersion);
 
-        library.Status += value => Dispatcher.InvokeAsync(() => StatusText.Text = value);
+        library.Status += value =>
+        {
+            // At once when it can be: a step that waits its turn would come after the result ("X was installed") and take its place.
+            if (Dispatcher.CheckAccess()) StatusText.Text = value;
+            else Dispatcher.InvokeAsync(() => StatusText.Text = value);
+        };
 
         WindowFit.Apply(this);
         KeepFocus();
