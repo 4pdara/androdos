@@ -241,7 +241,8 @@ def main():
     setups = list(Path(a.product).resolve().glob('AndroDos-Setup-*.exe'))
     require(len(setups) == 1, 'Expected one Setup: %r' % setups)
     version = re.search(r'Setup-(.+)-x64', setups[0].name).group(1)
-    pinned = {row['id']: row for row in json.loads((ROOT / 'art/framework/app-matrix.lock.json').read_text(encoding='utf-8'))['apps']}
+    pinned = {row['id']: row for lock in ('app-matrix.lock.json', 'app-probes.lock.json')
+              for row in json.loads((ROOT / 'art/framework' / lock).read_text(encoding='utf-8'))['apps']}
     work = Path(tempfile.mkdtemp(prefix='AndroDos-reader-'))
     files = {}
     for app in APPS:
