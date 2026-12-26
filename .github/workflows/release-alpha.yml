@@ -20,32 +20,32 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: 4pdara/androdos
-      TAG: v0.2.0-beta.18
-      TITLE: AndroDos 0.2.0 beta 18 (גרסת בדיקה)
+      TAG: v0.2.0-beta.19
+      TITLE: AndroDos 0.2.0 beta 19 (גרסת בדיקה)
       NOTES: docs/RELEASE-NOTES-0.2.md
       # Desktop manager: "Desktop manager on Windows (manual)", windows.yml. Its
       # Setup carries the engine installer below (same pin) and passed the
       # single-Setup job on windows-2022 and windows-2025.
-      DESKTOP_RUN: '51838559069'
-      DESKTOP_COMMIT: 937bc51aeb2c996e7ad7a64efc52f3a84dbb6d0b
-      DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.18-windows-x64
-      DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.18-x64.exe
-      DESKTOP_SETUP_SHA256: 4133624d37865ace71562c561ca5fe2448b848f16e0b673190060ad7547bec55
-      DESKTOP_ZIP: AndroDos-0.2.0-beta.18-win-x64.zip
-      DESKTOP_ZIP_SHA256: db8ee71fbd3c75cb0cb9b5884636cc226c44a4d5c7933f21075096670c595ebc
+      DESKTOP_RUN: '51878211052'
+      DESKTOP_COMMIT: 2d9fbda17edb239428b53675f264b35af8a7997b
+      DESKTOP_ARTIFACT: AndroDos-0.2.0-beta.19-windows-x64
+      DESKTOP_SETUP: AndroDos-Setup-0.2.0-beta.19-x64.exe
+      DESKTOP_SETUP_SHA256: 202ef3520a400d249402cfe3a842ebbade60a3abf90266a68acf42ce4f3ea6f9
+      DESKTOP_ZIP: AndroDos-0.2.0-beta.19-win-x64.zip
+      DESKTOP_ZIP_SHA256: 89e92e70f4c5df07ec9eaab674942bc1e5ae45389c8d6fa93e389196a2f938cc
       # Engine: installer-windows.yml on main, built from the owner bundle of
-      # the full gate 51819172338 (green on both hosts) and tested on both hosts.
-      ENGINE_RUN: '51832713047'
-      ENGINE_COMMIT: 199c99c11b679eeab9f9a31bc90a2d480fe29ee4
+      # the full gate 51855856695 (green on both hosts) and tested on both hosts.
+      ENGINE_RUN: '51870084840'
+      ENGINE_COMMIT: c353a948434058ae92bfd8ee14c871c7b8197513
       ENGINE_ARTIFACT: androdos-engine-installer
-      ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.17-x64.exe
-      ENGINE_SETUP_SHA256: fe8bb0f66ae754bfb57591ec7f9c48beb9ef0364f3639169ed4612fbe1b97b46
+      ENGINE_SETUP: AndroDos-Engine-Setup-0.2.0.18-x64.exe
+      ENGINE_SETUP_SHA256: 8775e2dd62ee75e559769b04e6f8c4cab9a37794eb2bb8aa6f8a06e2530026ab
       # The source code of the third-party components (GPL, LGPL, MPL, FDK AAC),
       # from the same desktop run. Off while SOURCES_SHA256 is empty: then nothing
       # is downloaded or added. To attach it, pin the archive's SHA-256 here.
       SOURCES_ARTIFACT: androdos-third-party-sources
-      SOURCES_ARCHIVE: AndroDos-0.2.0-beta.18-third-party-sources.tar.gz
-      SOURCES_SHA256: bc753f38325407d24ae942efcdd9240e61a1ca66eaaa7776962d0617c9fa768a
+      SOURCES_ARCHIVE: AndroDos-0.2.0-beta.19-third-party-sources.tar.gz
+      SOURCES_SHA256: dc9c0427e5911dcd63998d9ed31f619c0639923922cf03b6373f4620068752bb
       # The tag goes on the commit this workflow runs from ($GITHUB_SHA, the
       # tip of main). The Actions token may not create a tag that would add or
       # change workflow files (HTTP 403, run 50761545576), so that commit's own
