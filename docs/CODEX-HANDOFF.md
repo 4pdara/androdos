@@ -1,5 +1,12 @@
 # AndroDos — handoff to Codex
 
+## 26 December 2026, night: beta 19 is released from main
+
+- Full gate 51855856695, engine Setup with 40 minutes of stability 51870084840, program and Setup [51878211052](https://github.com/4pdara/androdos/actions/runs/51878211052): all green on both servers. Published by `release-alpha.yml` on this commit.
+- The first Setup ([51875828587](https://github.com/4pdara/androdos/actions/runs/51875828587)) passed too, and was not released: its list of changes said that the log's lines should no longer be cut, and the gate's logs still had about six. The list says "fewer" now, and the Setup was built again.
+- Identity looked at on both hosts: name, version, publisher and rights in the three files and the removal entry, the icon of Setup and the program, and AndroDos's icon in all 24 pictures of the taskbar during an update. Axe: 55 screens, only the named exception.
+- Next, on the branch: the app's log is passed on in whole lines (cdffdaf0); not run on Windows yet.
+
 ## 25 December 2026, night: beta 18 is released from main
 
 - Full gate 51819172338, engine Setup with 40 minutes of stability 51832713047, program and Setup [51838559069](https://github.com/4pdara/androdos/actions/runs/51838559069): all green on both servers. Published 20:07 UTC as [v0.2.0-beta.18](https://github.com/4pdara/androdos/releases/tag/v0.2.0-beta.18) by [51841000463](https://github.com/4pdara/androdos/actions/runs/51841000463); the files' digests match, and the update address serves 0.2.0-beta.18.

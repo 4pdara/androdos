@@ -130,6 +130,13 @@ Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
 measurement (peak memory, CPU, run time, time to window) is recorded per
 run from 4c85a26.
 
+State on 26 December, beta 19: the full gate [51855856695](https://github.com/4pdara/androdos/actions/runs/51855856695) passed on both hosts. Its Setup is of [51878211052](https://github.com/4pdara/androdos/actions/runs/51878211052), with every screen checked for accessibility by our own audit and by Axe (the same named exception) and the identity looked at in pictures; 40 minutes of stability: [51870084840](https://github.com/4pdara/androdos/actions/runs/51870084840) (STABILITY.md).
+
+| Item | State |
+| --- | --- |
+| An app's own fault while it closes | In the log, no longer shown as a crash; the same fault in an open app still is one (`faults_run`, both hosts) |
+| Cut lines in the log | Fewer, not none: the four corrected writers cut none in the gate's logs, about six lines were cut by others |
+
 State on 25 December, beta 18: the full gate [51819172338](https://github.com/4pdara/androdos/actions/runs/51819172338) passed on both hosts. Its Setup is of [51838559069](https://github.com/4pdara/androdos/actions/runs/51838559069), with every screen checked for accessibility by our own audit and by Axe (the same named exception) and the identity looked at in pictures; 40 minutes of stability: [51832713047](https://github.com/4pdara/androdos/actions/runs/51832713047) (STABILITY.md).
 
 | Item | State |
