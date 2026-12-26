@@ -31,11 +31,26 @@ resume, several apps at once, two monitors.
 
 ## Results
 
-**The 1.0.0 candidate's own Setup, two hours**, 26 December 2026, run 51918232894 on the
-branch: the file a user gets, `AndroDos-Setup-1.0.0-x64.exe` (`537251b6…`, build
-51916164283), installed whole, with its engine 0.2.0.19 (`12cc2cf2…`), **120 minutes**.
+**The 1.0.0 candidate's own Setup, two hours**, 26 December 2026, run 51945708066 on the
+branch: the file a user gets, `AndroDos-Setup-1.0.0-x64.exe` (`726f778d…`, build
+51942683009), installed whole, with its engine 0.2.0.19 (`12cc2cf2…`), **120 minutes**.
 All thresholds met on both hosts. Not published: a release from main is built again
 there, and that file needs its own two hours.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 6,547, none | 6,542, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 46.4 / 73.5 ms | 48.5 / 70.4 ms | 100 / 250 ms |
+| Memory trend over two hours | +4.6 MB of 243 MB | +4.5 MB of 244 MB | +32 MB |
+| Handles trend over two hours | +1 of 470 | 0 of 483 | +50 |
+
+**The first 1.0.0 candidate's Setup, two hours**, 26 December 2026, run 51918232894 on the
+branch: the file a user gets, `AndroDos-Setup-1.0.0-x64.exe` (`537251b6…`, build
+51916164283), installed whole, with its engine 0.2.0.19 (`12cc2cf2…`), **120 minutes**.
+All thresholds met on both hosts. Replaced by the candidate above after the pass with a
+screen reader.
 
 | | windows-2022 | windows-2025 | Threshold |
 |---|---|---|---|
