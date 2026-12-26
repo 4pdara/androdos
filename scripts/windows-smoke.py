@@ -62,6 +62,8 @@ def command(*items, success=True):
 
 
 LANGUAGES = ("he", "en", "fr")
+# A final version (one without "-beta.N") nowhere calls itself a beta.
+BETA = "-beta." in (Path(__file__).resolve().parents[1] / "Directory.Build.props").read_text(encoding="utf-8").split("<AndroDosVersionName>")[1].split("<")[0]
 # What the window says in each language, as in src/AndroDos.Core/Languages. A space that does not break a line is written as a space.
 WORDS = {
     "he": {"sort": "מיון: שם, מא׳ עד ת׳", "beta": "בטא", "works": "עובד טוב", "now": "השפה הוחלפה לעברית.",
@@ -94,8 +96,8 @@ def screenshot_ui(name, language="he"):
     assert arranged["IconRendered"] and arranged["SortNoteShown"] and arranged["BackToCards"], arranged
     for shot in (".sorted.png", ".icons.png", ".icons.dark.png"):
         assert Path(str(path) + shot).stat().st_size > 10_000, shot
-    # The update offer (made up: nothing is requested) with its button, in light and dark; the beta number is shown.
-    assert metadata.get("UpdateOfferRendered") is True and WORDS[language]["beta"] in metadata["Version"], metadata
+    # The update offer (made up: nothing is requested) with its button, in light and dark; the beta number is shown, in a beta.
+    assert metadata.get("UpdateOfferRendered") is True and (WORDS[language]["beta"] in metadata["Version"]) == BETA, metadata
     # The store: nothing is fetched before the user agrees; then seven tested apps of nine (made up) are shown.
     assert metadata.get("StoreWelcomeRendered") is True and metadata.get("StoreCards") == 7, metadata
     assert not (root / "store" / "catalog.json").exists()

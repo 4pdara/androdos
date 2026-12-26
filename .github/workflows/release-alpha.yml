@@ -1,4 +1,4 @@
-name: Publish the beta pre-release (manual)
+name: Publish a version (manual)
 # It publishes only files that
 # came out of the pinned, successful runs on main and match the pinned SHA-256
 # digests below; it builds nothing. A deliberate change of the published files
@@ -123,14 +123,19 @@ jobs:
           (out / 'SHA256SUMS.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
           print('\n'.join(lines))
           PY
-      - name: Publish the pre-release
+      - name: Publish the release (a beta as a pre-release)
         shell: bash
         run: |
           gh api "repos/$REPOSITORY/contents/$NOTES?ref=$GITHUB_SHA" --jq .content | base64 --decode > notes.md
           files=(dist/"$ENGINE_SETUP" dist/"$DESKTOP_SETUP" dist/"$DESKTOP_ZIP" dist/SHA256SUMS.txt)
           if [ -n "$SOURCES_SHA256" ]; then files+=(dist/"$SOURCES_ARCHIVE"); fi
+          # A final version must not call itself a test version, in its title or in its notes.
+          case "$TAG" in
+            *-beta.*) kind=(--prerelease) ;;
+            *) kind=(--latest); if printf '%s\n' "$TITLE" | cat - notes.md | grep -niE 'beta|בטא|גרסת בדיקה|pre-release'; then echo "::error::the notes speak of a beta"; exit 1; fi ;;
+          esac
           gh release create "$TAG" "${files[@]}" \
-            --repo "$REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$TITLE" --notes-file notes.md
+            --repo "$REPOSITORY" --target "$GITHUB_SHA" "${kind[@]}" --title "$TITLE" --notes-file notes.md
   # The same version, offered inside the program: signed here instead of on the
   # owner's PC (owner's decision, 23 December 2026; no approval click). The
   # secrets are in the environment "update-signing", which only main may use:

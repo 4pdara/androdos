@@ -19,7 +19,9 @@ public static partial class Strings
         "חתימת כל קובץ APK נבדקת לפני ההתקנה, וכל אפליקציה פועלת בארגז חול נפרד (AppContainer).",
         "The signature of every APK file is checked before it is installed, and every app runs in a sandbox of its own (AppContainer).",
         "La signature de chaque fichier APK est vérifiée avant l’installation, et chaque application s’exécute dans son propre bac à sable (AppContainer).");
-    public static string PillarHonest => T("כנות מלאה בבטא", "An honest beta", "Une bêta honnête");
+    public static string PillarHonest => Product.IsBeta
+        ? T("כנות מלאה בבטא", "An honest beta", "Une bêta honnête")
+        : T("כנות מלאה", "Honest about its limits", "Franc sur ses limites");
     public static string PillarHonestText => T(
         "שירותי Google וחנות Play לא כלולים. לכניסה לחשבון Google אפשר להפעיל את microG בהגדרות. אפליקציות שלא נבדקו מסומנות בבירור כ״לא נבדק עדיין״.",
         "Google services and the Play store are not included. To sign in with Google, turn on microG in the settings. Apps that were not tested are clearly marked “Not tested yet”.",

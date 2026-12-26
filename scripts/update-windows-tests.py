@@ -5,7 +5,7 @@ manager is opened, and its real buttons are pressed (UI Automation).
 The manager is pointed at a server on this computer (ANDRODOS_UPDATE_TEST,
 which accepts only http://127.0.0.1 and the test's own key). The manifest is
 built and signed by the owner's tool (scripts/owner/publish-update.py), with a
-key made here; it offers version 0.2.0-beta.999, whose file is the same Setup.
+key made here; it offers a newer version (0.2.0-beta.999 to a beta of 0.2.0), whose file is the same Setup.
 
 1. forged: the manifest is signed with another key. Nothing may be offered.
 2. changed: the manifest is sound, the served file has one changed byte. The
@@ -25,7 +25,7 @@ it should, and does not open again (the second start).
 Every request may carry only the manager's version, and no request may be
 made while the automatic check is off.
 """
-import argparse, hashlib, http.server, importlib.util, json, os, platform, shutil, subprocess, sys, tempfile, threading, time
+import argparse, hashlib, http.server, importlib.util, json, os, platform, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +34,9 @@ owner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(owner)
 sys.path.insert(0, str(ROOT / 'scripts'))
 import setup_windows  # noqa: E402
-OFFERED = '0.2.0-beta.999'
+# Newer than the version under test, whether that is a beta or a final one.
+VERSION = re.search(r'<AndroDosVersionName>(\d+)\.(\d+)\.(\d+)(-beta)?', (ROOT / 'Directory.Build.props').read_text(encoding='utf-8'))
+OFFERED = '%s.%s.%d-beta.999' % (VERSION[1], VERSION[2], int(VERSION[3]) + (0 if VERSION[4] else 1))
 SETUP = 'AndroDos-Setup-%s-x64.exe' % OFFERED
 UIA = r'''
 param([int]$Process, [string]$Action, [string]$Id, [int]$Seconds)

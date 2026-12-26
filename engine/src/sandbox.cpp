@@ -31,6 +31,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
+#include <string_view>
+#include <syncstream>
 #include <tuple>
 #include <vector>
 #include "webview_job.h"
@@ -899,20 +901,30 @@ public:
         reader_ = std::thread([this] {
             std::array<char, 4096> chunk{};
             std::string line;  // window placement reports (scan_placement)
+            std::string held;  // the start of a line whose end has not come yet
+            // One write, in turn with the engine's own lines (they use osyncstream too).
+            const auto pass_on = [](std::string_view text) {
+                if (text.empty()) return;
+                if (text.size() > stream_limit) { stream_limit = 0; return; }
+                std::osyncstream(std::cerr) << text << std::flush;
+                if (stream_limit != UINT64_MAX) stream_limit -= text.size();
+            };
             for (;;) {
                 DWORD n = 0;
                 if (!ReadFile(pipe_, chunk.data(), static_cast<DWORD>(chunk.size()), &n, nullptr) || n == 0) break;
-                if (n <= stream_limit) {
-                    std::cerr.write(chunk.data(), n); std::cerr.flush();
-                    if (stream_limit != UINT64_MAX) stream_limit -= n;
-                } else stream_limit = 0;
+                // Whole lines only: a piece of the pipe ends anywhere in a line, and a line of the
+                // engine's between two pieces cut the app's in two. One with no end is not kept for long.
+                held.append(chunk.data(), n);
+                const auto end = held.size() >= 65536 ? held.size() : held.rfind('\n') + 1;  // npos + 1 is 0
+                pass_on(std::string_view(held).substr(0, end));
+                held.erase(0, end);
                 for (DWORD i = 0; i < n; ++i) {
                     if (chunk[i] == '\n') { scan_placement(line); if (start_times) start_times->line(line); line.clear(); }
                     else if (line.size() < 1024) line.push_back(chunk[i]);
                 }
-                // Between two lines of the app's.
-                if (start_times && chunk[n - 1] == '\n') { std::cerr << start_times->print(false); std::cerr.flush(); }
+                if (start_times && held.empty()) std::osyncstream(std::cerr) << start_times->print(false) << std::flush;
             }
+            pass_on(held);  // the app ended in the middle of a line
             scan_placement(line);
         });
     }

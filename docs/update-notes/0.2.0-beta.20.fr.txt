@@ -1,0 +1,2 @@
+• Les Paramètres indiquent maintenant correctement ce qu’il y a de Google et ce qu’il n’y a pas : la connexion et les notifications viennent avec microG
+• Encore une amélioration du journal joint à un signalement

@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     public MainWindow(string? root, string? smokeOutput, string? accessibilityOutput = null, (string Output, string Address)? siteCheck = null)
     {
         InitializeComponent();
+        if (!Product.IsBeta) BetaPill.Visibility = Visibility.Collapsed;
         Icon = ThemeManager.CreateWindowIcon();
 
         var paths = new AppPaths(root);
