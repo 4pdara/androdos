@@ -130,6 +130,14 @@ Run 47715847819 at 25004cb: a C++ library over the NDK's libc++_shared.so
 measurement (peak memory, CPU, run time, time to window) is recorded per
 run from 4c85a26.
 
+State on 26 December, beta 20: the full gate [51886114774](https://github.com/4pdara/androdos/actions/runs/51886114774) passed on both hosts. Its Setup is of [51913215270](https://github.com/4pdara/androdos/actions/runs/51913215270), with every screen checked for accessibility by our own audit and by Axe (the same named exception) and the identity looked at in pictures; **two hours** of stability: [51899694045](https://github.com/4pdara/androdos/actions/runs/51899694045) (STABILITY.md).
+
+| Item | State |
+| --- | --- |
+| Two hours of continuous work | All thresholds met on both hosts with the engine as it ships (0.2.0.19), which the final version may carry |
+| A version that is not a beta | The program can be one: a trial as 1.0.0 passed on both hosts ([51883782757](https://github.com/4pdara/androdos/actions/runs/51883782757)), not published |
+| Cut lines in the log | 5 of our own in the whole gate (8 in beta 19's), none by the null-check line; the rest come from two C libraries in one process |
+
 State on 26 December, beta 19: the full gate [51855856695](https://github.com/4pdara/androdos/actions/runs/51855856695) passed on both hosts. Its Setup is of [51878211052](https://github.com/4pdara/androdos/actions/runs/51878211052), with every screen checked for accessibility by our own audit and by Axe (the same named exception) and the identity looked at in pictures; 40 minutes of stability: [51870084840](https://github.com/4pdara/androdos/actions/runs/51870084840) (STABILITY.md).
 
 | Item | State |

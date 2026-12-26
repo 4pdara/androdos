@@ -31,6 +31,20 @@ resume, several apps at once, two monitors.
 
 ## Results
 
+**Beta 20's engine as it ships, two hours**, 26 December 2026, run 51899694045 on main: the
+installed engine 0.2.0.19 (Setup `12cc2cf2…`, gate 51886114774), **120 minutes**. All
+thresholds met on both hosts. The response is slower than in beta 19's 40 minutes, and
+well inside the thresholds.
+
+| | windows-2022 | windows-2025 | Threshold |
+|---|---|---|---|
+| Clean opens, uses and closes | 60 of 60 | 60 of 60 | 60 of 60 |
+| Texts typed, not seen within 5 s | 6,494, none | 6,540, none | none |
+| Window did not answer | 0 | 0 | 0 |
+| Response, median / 95 of 100 | 55.0 / 86.4 ms | 51.2 / 71.1 ms | 100 / 250 ms |
+| Memory trend over two hours | +3.3 MB of 244 MB | +4.5 MB of 244 MB | +32 MB |
+| Handles trend over two hours | 0 of 470 | 0 of 483 | +50 |
+
 **Beta 19's engine as it ships**, 26 December 2026, run 51870084840 on main: the
 installed engine 0.2.0.18 (Setup `8775e2dd…`, gate 51855856695), 40 minutes. All
 thresholds met on both hosts. The two-hour measurement is for the final version.
