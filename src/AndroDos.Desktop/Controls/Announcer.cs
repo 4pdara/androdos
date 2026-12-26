@@ -34,6 +34,9 @@ public static class Announcer
     static Announcer() => EventManager.RegisterClassHandler(typeof(Window), Keyboard.GotKeyboardFocusEvent,
         new KeyboardFocusChangedEventHandler((_, _) => focusMoved = Environment.TickCount64), handledEventsToo: true);
 
+    /// <summary>How many texts wait to be announced, for the accessibility check: it goes on when they were, as a person would.</summary>
+    internal static int Pending { get; private set; }
+
     /// <summary>Everything announced, for the accessibility check.</summary>
     internal static event Action<string>? Announced;
 
@@ -94,6 +97,7 @@ public static class Announcer
         var state = States.GetOrCreateValue(element);
         if (state.Waiting) return;
         state.Waiting = true;
+        Pending++;
         // Together with everything else that changes in this turn: once, with the last text.
         var since = Environment.TickCount64;
         element.Dispatcher.InvokeAsync(async () =>
@@ -101,6 +105,7 @@ public static class Announcer
             while (FocusRest.TotalMilliseconds - (Environment.TickCount64 - focusMoved) is > 0 and var rest
                 && Environment.TickCount64 - since < LongestWait.TotalMilliseconds) await Task.Delay((int)rest);
             state.Waiting = false;
+            Pending--;
             if (!state.Shown || !element.IsVisible || string.IsNullOrWhiteSpace(element.Text) || element.Text == state.Said) return;
             state.Said = element.Text;
             Say(element);

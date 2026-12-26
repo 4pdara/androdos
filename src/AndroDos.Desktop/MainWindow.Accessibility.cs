@@ -88,7 +88,13 @@ public partial class MainWindow
         }
     }
 
-    private static async Task SettleAsync() => await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+    private static async Task SettleAsync()
+    {
+        await DrawnAsync();
+        while (Announcer.Pending > 0) await Task.Delay(20);
+    }
+
+    private static async Task DrawnAsync() => await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
 
     /// <summary>One screen: everything in the light theme, and the contrast in the dark and the high contrast themes too.</summary>
     private async Task AuditAsync(string screen, Window window, UIElement root, bool isPage = true)
@@ -509,7 +515,7 @@ public partial class MainWindow
         var time = System.Diagnostics.Stopwatch.StartNew();
         AppsPage.SetData(many, engineConfigured: true);
         UpdateLayout();
-        await SettleAsync();
+        await DrawnAsync();
         manyApps = Math.Round(time.Elapsed.TotalMilliseconds, 1);
         Expect(AppsPage.ShownIds.Count == 200, "200 apps are not all shown");
         Capture($"{pictureBase}.many-apps-as-icons.png");
