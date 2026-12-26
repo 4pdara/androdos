@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace AndroDos.Desktop.Controls;
@@ -24,6 +25,14 @@ public static class Announcer
 
     public static AutomationLiveSetting GetLive(DependencyObject element) => (AutomationLiveSetting)element.GetValue(LiveProperty);
     public static void SetLive(DependencyObject element, AutomationLiveSetting value) => element.SetValue(LiveProperty, value);
+
+    // A result often comes together with a new page and a new focus. A screen reader that is busy with the focus may drop the
+    // result, so it waits until the focus has stayed in its place for a moment, but never long.
+    private static readonly TimeSpan FocusRest = TimeSpan.FromMilliseconds(400), LongestWait = TimeSpan.FromMilliseconds(1500);
+    private static long focusMoved = Environment.TickCount64 - 10_000;
+
+    static Announcer() => EventManager.RegisterClassHandler(typeof(Window), Keyboard.GotKeyboardFocusEvent,
+        new KeyboardFocusChangedEventHandler((_, _) => focusMoved = Environment.TickCount64), handledEventsToo: true);
 
     /// <summary>Everything announced, for the accessibility check.</summary>
     internal static event Action<string>? Announced;
@@ -86,8 +95,11 @@ public static class Announcer
         if (state.Waiting) return;
         state.Waiting = true;
         // Together with everything else that changes in this turn: once, with the last text.
-        element.Dispatcher.InvokeAsync(() =>
+        var since = Environment.TickCount64;
+        element.Dispatcher.InvokeAsync(async () =>
         {
+            while (FocusRest.TotalMilliseconds - (Environment.TickCount64 - focusMoved) is > 0 and var rest
+                && Environment.TickCount64 - since < LongestWait.TotalMilliseconds) await Task.Delay((int)rest);
             state.Waiting = false;
             if (!state.Shown || !element.IsVisible || string.IsNullOrWhiteSpace(element.Text) || element.Text == state.Said) return;
             state.Said = element.Text;

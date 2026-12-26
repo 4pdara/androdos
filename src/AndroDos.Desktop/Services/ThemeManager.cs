@@ -27,6 +27,9 @@ public sealed class ThemeManager
     public bool IsHighContrastActive => SystemParameters.HighContrast || shownHighContrast;
     public bool IsEffectiveDark { get; private set; }
 
+    /// <summary>How many times a theme was put in place.</summary>
+    internal static int Applied { get; private set; }
+
     public event Action? ThemeChanged;
 
     public void Initialize(ThemeMode initialMode)
@@ -125,6 +128,7 @@ public sealed class ThemeManager
             merged.Add(nextDict);
         }
 
+        Applied++;
         FollowContrast(nextDict);
         ThemeChanged?.Invoke();
     }

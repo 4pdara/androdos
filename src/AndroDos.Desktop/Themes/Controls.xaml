@@ -911,6 +911,7 @@
   <!-- TextBox (with placeholder, focus border, inline error state)          -->
   <!-- ===================================================================== -->
   <Style x:Key="AppTextBoxStyle" TargetType="TextBox">
+    <Setter Property="controls:TextBoxHelper.FollowsTheme" Value="True" />
     <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
     <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
     <Setter Property="MinHeight" Value="38" />
