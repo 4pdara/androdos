@@ -1,0 +1,2 @@
+• Settings now say correctly what there is of Google and what not: signing in and notifications come with microG
+• One more improvement of the log in a problem report
